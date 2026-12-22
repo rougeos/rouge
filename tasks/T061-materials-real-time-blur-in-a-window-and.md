@@ -5,7 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T15:10Z
+updated: 2026-12-22T15:16Z
 waiting: the owner
 preview: canvas kit/t061-frost: Materials: frost, choose
 ---
@@ -83,6 +83,13 @@ Lean: 1
 - 2026-12-22T15:10Z agent, iteration 4: New: G's dark tone is a little lighter, #161616 to #222222 (still 76%, 30 pt, saturation 2.4), so the window frames and the sidebar stand apart from the #121212 content. Light is unchanged.
   - A fourth slider, Dark tone, moves it further either way with the hex shown; Reset goes back to the old #161616 to compare. Open G in dark, Windows, and look at the sidebar against the table.
   - your turn: is that enough, or a step more (or less)?
+- 2026-12-22T15:14Z owner: What color is the content panel background? Could we actually keep the previous G tint but darken the content panel?
+- 2026-12-22T15:14Z agent, state: seen
+- 2026-12-22T15:15Z agent: The content panel is surface-1: white in light, #121212 in dark. G's dark tint is #161616 at 76%, so in dark the frame and the content are nearly the same gray, which is why they blend.
+  - Doing what you ask now: G back to its #161616, and the content panel darker in dark, with a slider for how dark (light stays white).
+- 2026-12-22T15:15Z agent, iteration 5: New: G is back to its #161616, and in dark the windows' content panel is darker, #0a0a0a instead of #121212, so the frame stands apart from it. Light is unchanged (white).
+  - A fifth slider, Content, dark, sets that gray (from #000000 to #1a1a1a, hex shown); it applies to the Windows view. Dark tone still moves G's frame if you want both.
+  - your turn: is #0a0a0a right, or darker or lighter? (Making it the default would change surface-1 in dark for every app; I'll check that with the coordinator before landing.)
 
 ## Done when
 
@@ -180,3 +187,8 @@ Lean: 1
   - Two remote runs were lost (the machine's job script: KR_SCRATCH_DAYS unbound) and started again. Posted in the thread.
 - 2026-12-22T15:09Z The owner in the thread, 2026-12-22T15:09Z: "G is probably best, but in dark mode the base color is just a little too dark and can blend with the content background. Can we tweak it just a little?"
 - 2026-12-22T15:10Z Iteration 4 (pushed with [skip ci]): G's dark tint #161616 to #222222 in the round (material.ts unchanged), and a Dark tone slider (lift -16 to +48 from material.ts's, hex shown). Looked at off screen: G dark windows before and after; type check clean.
+- 2026-12-22T15:15Z The owner in the thread, 2026-12-22T15:14Z: "What color is the content panel background? Could we actually keep the previous G tint but darken the content panel?"
+- 2026-12-22T15:15Z Iteration 5: G's dark tint back to material.ts's #161616; the windows' content area in dark #0a0a0a (surface-1 is #121212), with a Content, dark slider (-18 to +8 from #121212).
+  - A preview-only field on WindowChrome (contentFill), read by WindowContent, carries it; no token changed.
+  - Looked at off screen: G, Windows, dark; type check clean.
+- 2026-12-22T15:16Z The coordinator, on the round's turn at 15:15Z (the owner leaning to look G and asking to darken the content panel in dark rather than lighten G's tint): the preview darkens only the window's content area, with no token changed. The base color it would replace, surface-1, is used in 84 places in 54 files, so a darker content panel is either a fill of its own for the window's content area, or a darker surface-1 for every app. The round shows the first; the second is a change of its own, with its own pictures, and is the owner's to ask for outside the thread.

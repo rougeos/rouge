@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:01Z
+updated: 2026-12-22T15:17Z
 blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
 waiting: the owner
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
@@ -67,6 +67,20 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - Wi-Fi: our own glyph in the macOS shape: a wedge and two bands on one centre, all on the same 90 degree angle. It is a filled shape like the sound icon, with our set's round ends, on its 24 unit grid. Still canvas only. I removed the two Wi-Fi knobs from the last round.
   - Battery: wider. The body runs from 1 to 19.5 instead of 2 to 18, the same height as before, and the tip is a unit nearer. The bolt is re-centred. "Menu bar: battery levels" shows it at every level.
   - Waiting for: the Wi-Fi and the battery's width. Also still open: the mark, the icon size, and the battery outline's weight.
+- 2026-12-22T15:12Z owner: Ok. That's better. I think the Wifi icon can be just a little taller. And we'll go with the asterisk for the left menu icon as a temporary placeholder.
+- 2026-12-22T15:12Z agent, state: seen
+- 2026-12-22T15:12Z agent, state: Working on it: Wi-Fi a little taller, the asterisk as the system menu's mark.
+- 2026-12-22T15:13Z agent, iteration 6: Asterisk and a taller Wi-Fi:
+  - System menu: the asterisk is now the bar's mark (a temporary placeholder) and the mark knob is gone. It follows the Battery outline knob's weight, as the battery does.
+  - Wi-Fi: a little taller, 15.5 units from its point to the top instead of 14. The wedge and bands are a touch thicker, so the proportions stay.
+  - Still open: the icon size (16, 18 or 20 pt), the battery outline's weight, the battery's new width, and whether the design is right as a whole.
+- 2026-12-22T15:15Z owner: The wifi icon is too wide, and still not tall enough. I want the bottom edge to align with the speaker's bottom edge.
+- 2026-12-22T15:15Z agent, state: seen
+- 2026-12-22T15:17Z agent, iteration 7: Wi-Fi narrower and taller, its point on the speaker's bottom edge:
+  - Its lowest point now sits exactly on the filled speaker's bottom edge.
+  - It reaches about as high as the speaker's top.
+  - A new Wi-Fi spread knob sets how far it fans either side of vertical: 26°, 30° (the default) or 35°. The last try was 45°. At 26° and 30° it reaches the speaker's height; at 35° it is a little shorter, to keep it inside the icon's box.
+  - Waiting for: which spread. Also still open: the icon size, the battery outline's weight, the battery's width.
 
 ## Done when
 
@@ -175,3 +189,8 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - Wi-Fi: a glyph of our own, a wedge and two bands on one centre (half angle 45 degrees, wedge 4.8, bands 2.8 thick, gaps 1.8, outer radius 14), filled, round ends; canvas only; the earlier Wi-Fi knobs removed;
   - battery wider: body 1 to 19.5, tip at 22.5, bolt re-centred.
   - Checked: tsc clean; all three entries rendered off screen at 1x and looked at, enlarged.
+- 2026-12-22T15:12Z Owner, in the thread, 2026-12-22: "Ok. That's better. I think the Wifi icon can be just a little taller. And we'll go with the asterisk for the left menu icon as a temporary placeholder."
+  - Settled: the system menu's mark is the icon set's asterisk, as a temporary placeholder.
+- 2026-12-22T15:13Z Iteration 6 pushed (f23bf39c, [skip ci]): asterisk folded in as the system menu's mark (knob removed); the canvas's Wi-Fi 15.5 tall (was 14), wedge 5.3, bands 3, gaps 2.1. Checked: tsc clean; three entries rendered at 1x and looked at, enlarged.
+- 2026-12-22T15:15Z Owner, in the thread, 2026-12-22: "The wifi icon is too wide, and still not tall enough. I want the bottom edge to align with the speaker's bottom edge."
+- 2026-12-22T15:17Z Iteration 7 pushed (f3eb1d47, [skip ci]): the canvas's Wi-Fi with its point on the speaker's bottom edge (21.31), reaching 19 (26 and 30 degrees) or 17 (35), narrower than the 45 degrees before; knob Wi-Fi spread, default 30. Checked: tsc clean; each spread rendered at 1x and looked at, enlarged, beside the speaker.

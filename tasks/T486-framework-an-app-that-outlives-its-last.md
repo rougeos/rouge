@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:08Z
+updated: 2026-12-22T15:17Z
 ---
 
 ## Goal
@@ -140,3 +140,17 @@ Lean: 1
   - A second start forwards in 23 ms and ends 0; two starts at once give one process; a start during a quit gives a new owner; --new-instance owns nothing, and is refused for a kept app.
   - Warm: Activate on a windowless kept app to its first frame 10.7 ms (gdbus's own start included); cold start of the same app 57 ms.
   - lifetime and closing unchanged and passing; kit-core's launch tests 9 of 9.
+- 2026-12-22T15:15Z Step 2's caller checks and bus module went to both outside readers at 15:10Z, from an empty folder outside the repository, the project's names replaced, the prompt scanned.
+  - The first reader declined the security reading (not worked around) and gave a correctness reading of 15 findings. The ones that matter most: on the image, a first start from a terminal owns the app's name outside the app's unit, so a second start refuses it; a launch can be delivered twice when the owner ends between acting and answering; letting go of the name at closing is signalled but not waited for; a start with no launch of its own forwards an activation; the path of an open is folded by text, which names another file when a link is on the way.
+  - The coordinator's own reading added: a malformed escape accepted, refusals that can fill the app's log, arguments decoded before their bounds apply.
+  - The agent works them check first. The second reader's answer, the security reading, is still running.
+- 2026-12-22T15:17Z Working the first outside reading (15 findings) and the coordinator's four (A to D).
+  - Way of working: the checks first, run on the remote machine and seen to fail at a commit with the old behaviour, then the fixes.
+  - Where no check can fail for a finding (a crash between a launch's delivery and its reply; the image's unit in a container without one), the log says so.
+- 2026-12-22T15:17Z The second outside reader gave the security reading: nine security findings and fifteen of correctness, nearly all real, read whole by the coordinator. The ones that matter most:
+  - A second start would hand its paths and token to a sandboxed app that took the name first, when the image ships no unit for the app; and with a unit, the owner's group was matched by its last two parts only.
+  - A sandboxed caller is told by its control group alone, which Flatpak does not guarantee (the scope's creation may fail, and older versions name it otherwise).
+  - A refused caller is neither limited nor quieted: it can fill the app's log and hold the serving thread.
+  - A call's arguments are decoded whole before any bound; a failed credentials connection leaves an app that owns its name and refuses every launch for good; a call that arrives with the name can sit unread.
+  - The coordinator's rulings are given to the agent: all taken, check first; paths are no longer folded; a terminal start on the image goes through the app's unit; the design's text stops claiming what the checks cannot enforce against a program of the same person outside a sandbox.
+  - Asked of the OS coordinator: which bus and kernel the image runs (the caller's process descriptor needs dbus-broker 34 or dbus-daemon 1.16 on a kernel 6.5 or later), and whether a store remote may install an app under one of our system apps' ids.

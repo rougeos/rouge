@@ -5,7 +5,7 @@ status: in-progress
 owner: table agent (t521-table)
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:11Z
+updated: 2026-12-22T15:16Z
 parent: T484
 ---
 
@@ -49,3 +49,11 @@ The owner, 2026-12-22, on Files T484
   - Remote run 20261222-150455-b581 started: type check, unit tests, pictures before and after, the tables, lists, table-columns and assistive behaviour parts.
 - 2026-12-22T15:11Z The owner approved the Files design (T484, iteration 4), 2026-12-22T15:10Z: "Ok yeah that's pretty good. At least good enough to implement a first version. The rest will be UI tweaks later."
   - So for the base table: the inset is 8 pt; the icon tone by row and the filled icon stand; the 26 pt rows and the bounce stay Files' own settings. Whether bounce becomes the base's default still waits on the nested-scroll measurement.
+- 2026-12-22T15:12Z The Files agent reports the owner approved iteration 4 (2026-12-22T15:10Z): an 8 pt inset in the base table, accent folders, neutral files, filled icons. The base uses 8 pt.
+- 2026-12-22T15:16Z Remote run 20261222-150455-b581 (b8fbef7e):
+  - type check and the components' unit tests pass;
+  - behaviour parts tables, lists, table-columns: every check passes (188), the 6 new inset checks among them, each reading 8.0 pt;
+  - assistive.tree.tables fails as expected: the stored tree lists one row fewer in view now that the rows start 8 pt lower; re-recording it next;
+  - pictures: 630 before, 638 after; changed are the 9 table entries of the components (both scales), 35 prototypes pictures (the Files windows and the desktops that show them), and the code examples' Table page; nothing else;
+  - checks.mjs at scale 2 failed on the new entry only: a filled icon (and an outline one on the accent) counted in the row's text band. Fixed in the check (1b9aa137): a table row's leading icon is left out as a list row's is.
+  - Next run 20261222-151633-38e1: the workflow's whole pictures stage, the tables tree re-recorded, and the nested scrolling measurement the coordinator asked for.
