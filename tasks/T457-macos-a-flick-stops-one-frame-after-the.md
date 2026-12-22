@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T09:10Z
+updated: 2026-12-22T09:37Z
 ---
 
 ## Goal
@@ -42,3 +42,11 @@ Find which change did it (the renderer's move to upstream's head, T042, and the 
   - The scroll distance change (T369) is ruled out: it touches Wayland files only. A recording from the day before, at the older pin, shows the same system events and our glide going 900 to 4,200 points.
   - Why the port's gate did not see it: no macOS check lifted the fingers.
   - The fix: a renderer patch; the host's mode applies only when the app has not chosen its own glide. It goes on the fork after the fonts and hold patches, and lands on main after T371.
+- 2026-12-22T09:36Z On the macOS VM, scroll.mac-flick.glides (a flick posted through the system with its momentum after the lift) fails at pin-2026-12-22f: glide 0, the list stops at the fingers' 240 pt.
+  - With the patch (kit/patches/rune/proposed/own-glide.patch, ScrollPhysics::own_glide), the last 30 of 30 runs glide 946 to 2,298 pt past the fingers. The model gives 1,347.
+  - Three of the first seven patched runs did not glide, for a reason not yet found. An unpatched rebuild is under way to look at the frames.
+  - The patch has been sent to the coordinator to push as the fork's next pin.
+- 2026-12-22T09:37Z The fix is written and on our fork (17e0db91, tag pin-2026-12-22h; read by the coordinator before the push): 23 lines in three files. A scroll physics can say it keeps its own glide, and the renderer's one reader of the host's choice then answers no; kit sets it for both of its physics. Off by default, so the renderer's other users see no change.
+  - The check that fails first, on the macOS test VM (the scroll agent): a flick posted with the system's own phases, then the system's momentum 5 ms after the lift. Unpatched: the list stops at exactly the fingers' 240 points. Patched: 30 of the last 30 runs glide, 946 to 2,298 points past the fingers.
+  - Not explained yet: three of the first seven patched runs did not glide. It does not land until those are understood.
+  - Corrected by the agent: our earlier patch was dropped at the port as unused, not because upstream had the same idea. The real gap was that the macOS behavior was held only by a comparison made by hand, which was not made against upstream's new mode.

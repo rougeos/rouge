@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T09:01Z
+updated: 2026-12-22T09:16Z
 ---
 
 ## Goal
@@ -59,3 +59,24 @@ The first step is a design, not code: what waits for what (presses and keys held
   - First the typing check, as asked: a hold trace in the backend (KIT_HOLD_TRACE) logs, for each key, how long strict order would hold it. Each event sent to the app is followed by a ping, so the app's answer is known as soon as it comes.
   - New behaviour part held-typing: 45 keys at 15 a second into the Tasks app's answer field and into a field whose change handler takes 30 ms, idle and with every core busy.
   - Running on the remote build machine (20261222-090109-e768).
+- 2026-12-22T09:10Z Typing check, first numbers (remote build machine, 18 cores, run 20261222-090839-f310): 45 keys at 15 a second, each pressed for 50 ms, real key input.
+  - Tasks app's answer field, idle: no key and no release held. The app answered each key in 1.9 ms (median), 4.6 ms at worst.
+  - The same with 94% of the cores busy: none held; answers 1.3 ms median, 5.6 ms worst.
+  - A field whose change handler takes 30 ms, idle and loaded: none held; answers 30.4 and 31.2 ms median, 34 ms worst. The next key comes 67 ms later.
+  - All 45 keys reached the field in every case.
+  - So strict order would hold ordinary typing nowhere here. A CI run on 4-core runners, both architectures, is next for the same part.
+- 2026-12-22T09:11Z The typing check, before any patch (the held-input agent, remote run 20261222-090839-f310): ordinary typing would not be held.
+  - 45 keys at 15 a second into the Tasks answer field: 0 keys and 0 releases would wait, idle and with 94% of the cores busy; the app answers a key in about 2 ms, 5.6 ms at worst.
+  - Into a field with a 30 ms change handler: 0 would wait; answers in about 30 ms.
+  - The margin: a key's release waits only if the app takes more than about 50 ms to answer, the next key past about 67 ms.
+  - Next: the same on the 4-core runners, both architectures, then the patch.
+- 2026-12-22T09:16Z The patch is written, not yet built.
+  - Renderer: input-hold.patch under kit/patches/rune/proposed/, on pin-2026-12-22f.
+  - A new module in the host's input folder holds the queue. The host's window event handler gets two calls: one takes an input in, one lets held input go when the loop is about to wait.
+  - Input fed from the hold keeps its arrival time, and a press counts its clicks by it. 6 files, 249 lines.
+  - Backend: busy.rs answers the renderer's question.
+  - An input goes when nothing is outstanding.
+  - Once the window is drawn busy, presses are dropped and keys wait up to 10 s.
+  - Otherwise the input waits, and the app is pinged at once.
+  - KIT_INPUT_HOLD=0 turns the hold off, for measuring without it.
+  - Building on the remote machine against the patched renderer (20261222-091630-c034), in a renderer checkout of this task's own under the slot's build folder. It will be removed when the work there ends.

@@ -5,7 +5,7 @@ status: in-progress
 owner: commands agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T08:40Z
+updated: 2026-12-22T09:22Z
 ---
 
 ## Goal
@@ -187,3 +187,7 @@ Three choices are yours; the options here are the recommended set and the main a
   - With the merge base's registry, scope and window: all five commands.* checks fail; Delete is a conflict (hasConflict, not enabled), nothing runs, no focus in the document.
   - On the branch: commands.first-panel-at-start, delete-key-in-focused-panel, menu-select-all-in-focused-panel, menu-delete-in-focused-panel, back-to-first-panel and inactive-window-panel-current pass; focus-at-start.sway.list and list-scoped pass.
   - Workflow run 51008461858 (arm64) failed on two things of mine: canvas.switch (the Commands page with both examples took 7.6 frames, budget 6), so focus scopes got a canvas page of their own; and the desktop's new Select All check pressed a row out of view, fixed.
+- 2026-12-22T09:22Z Workflow run 51014047360 on 88e8cfc0 (main merged in): arm64 all green; x86_64 green but conformance.
+  - My parts pass on both: commands.* (6 checks), focus-at-start list and list-scoped (sway; ours on arm64), files.commands-select-all-follows-panel, desktop.bar.menu-select-all-in-table, the commands unit tests.
+  - x86_64 conformance failed on canvas.switch: the Focus scopes page's second visit took 6.02 frames (budget 6; its first visit 3.22, the Commands page 2.99). Main's conformance is green on its last seven runs.
+  - The page now keeps its lists' items out of view (as notesApp and settingRow do); a new run is started on the head with [x86_64].

@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T09:08Z
+updated: 2026-12-22T09:35Z
 ---
 
 ## Goal
@@ -83,3 +83,12 @@ The values (how far along an edge the diagonal reaches, how far inside the outli
   - So the rule landed in b77a9d70 (the grip is everything outside the outline, up to 8 points beyond the rectangle; nothing inside is a grip) is not right. That rule was the coordinator's design.
   - Next: research first, as asked (what other systems do, what macOS changed with its larger corners), then a proposal, with the band's values changeable on a running session so that the owner can settle them on the laptop without a build for each try.
 - 2026-12-22T09:08Z unblocked: The owner tried it: not good yet. Research and a second design.
+- 2026-12-22T09:10Z The owner tried it on the laptop (relayed by the Mac coordinator, 2026-12-22; the laptop draws at 1.75):
+  - "Rounded corner resizing is still not good. The cursor changes way outside the window, and it's hard to find the right place. Look at best practices for this, and what macOS had to change for this when they release 26."
+  - The coordinator reopened T448 in two stages. Stage 1 is research and a proposal: what macOS 26 changed, measured on the macOS test VM, other systems' values, why the owner's two complaints happen, the values, pictures, and a set_grips control command. It goes to desktop/compositor/docs/proposals/resize-grips.md on branch kit/t448-grips. Stage 2, the build, waits for the coordinator's word.
+  - The macOS test VM runs macOS 27.0.1 (build 26A434); measuring there, under ~/rouge-test/t448, in a session of my own (t448-grips).
+- 2026-12-22T09:35Z Stage 1, macOS measured on the test VM (macOS 27.0.1), a standard window, at scale 1, by pointer shape and by a 6 pt drag at each point:
+  - Its corner is a continuous curve like ours, about 18 pt (fitted from a picture of the window: 22 pt span, as our 1.25 r at r 17.6).
+  - Along an edge: the shape and the drag both from about 3.5 pt outside to 3 pt inside the visible edge. A press past 3 pt inside goes to the app.
+  - Around a corner: one diagonal area, from 2 to 3 pt outside the rectangle to 16 pt in along each edge, cut on the inside at about i + j = 21, so about 7 pt inside the visible curve on the diagonal. Half of it lies inside the window, and a press there resizes; the app does not get it.
+  - Cursor and drag agree at the bottom-right corner; the top-left drag map is spoiled after a resize moved the window (my probe's limit), the shapes there match the bottom-right.
