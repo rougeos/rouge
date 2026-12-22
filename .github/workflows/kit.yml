@@ -394,6 +394,55 @@ jobs:
       with:
         name: kit-compositor-${{ runner.arch }}
         path: kit/target/compositor
+    # The image's own fonts, for the shard that runs the part image-fonts (T371): carried from an
+    # earlier run as a workflow artifact named by the image's pinned digest, as the renderer is,
+    # else read from the registry once (kit/tests/ci/image_fonts.py). A failed pull makes the part
+    # UNJUDGED with its reason, never PASS.
+    - name: Find the image's fonts from an earlier run
+      id: fonts
+      if: ${{ startsWith(matrix.suite, 'behaviour-') }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        SUITE: ${{ matrix.suite }}
+      run: |
+        # The shard is the one the part's own file names (`part image-fonts N`, T436).
+        shard=$(sed -nE 's/^part image-fonts ([0-9]+)$/\1/p' kit/packages/components/test/parts/*.sh)
+        [ -n "$shard" ] || { echo "::error::no part file declares image-fonts"; exit 1; }
+        [ "$shard" = "${SUITE#behaviour-}" ] || exit 0
+        key=$(python3 kit/tests/ci/image_fonts.py key)
+        run=$(kit/tests/ci/renderer.sh find "$key" || true)
+        echo "want=yes" >> "$GITHUB_OUTPUT"; echo "key=$key" >> "$GITHUB_OUTPUT"; echo "run=$run" >> "$GITHUB_OUTPUT"
+        if [ -n "$run" ]; then echo "image fonts $key: from run $run"; else echo "image fonts $key: none, read from the registry"; fi
+    - name: Download them
+      if: ${{ steps.fonts.outputs.want == 'yes' && steps.fonts.outputs.run != '' }}
+      continue-on-error: true
+      timeout-minutes: 5
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ steps.fonts.outputs.key }}
+        path: ${{ runner.temp }}/image-fonts
+        run-id: ${{ steps.fonts.outputs.run }}
+        github-token: ${{ github.token }}
+    - name: Read them from the registry if not, and unpack them
+      id: fonts-pull
+      if: ${{ steps.fonts.outputs.want == 'yes' }}
+      timeout-minutes: 15
+      run: |
+        d=$RUNNER_TEMP/image-fonts; mkdir -p "$d"
+        if [ ! -f "$d/image-fonts.tar.zst" ]; then
+          python3 kit/tests/ci/image_fonts.py pull "$d"
+          [ -f "$d/image-fonts.tar.zst" ] && echo "pulled=yes" >> "$GITHUB_OUTPUT"
+        fi
+        if [ -f "$d/image-fonts.tar.zst" ]; then python3 kit/tests/ci/image_fonts.py unpack "$d"; fi
+    - name: Keep them for later runs
+      if: ${{ steps.fonts-pull.outputs.pulled == 'yes' }}
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ steps.fonts.outputs.key }}
+        path: ${{ runner.temp }}/image-fonts/image-fonts.tar.zst
+        retention-days: 30
+        compression-level: 0
     - name: Start the Fedora 44 container
       timeout-minutes: 25
       run: |

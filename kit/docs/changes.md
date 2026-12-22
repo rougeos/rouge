@@ -36,6 +36,15 @@ Each entry says what changed, and one of:
   each add a part add a file each and no longer conflict. An app's behaviour check is added the
   same way ([making-an-app.md](making-an-app.md), "Checked in the workflow"). The parts are now in
   four shards, one more job a run on each architecture, for about 3 minutes off a run's verdict.
+- **Note. The app's language reaches the text engine** (T371, D217). The renderer sends it before
+  the first commit and on each change (`onLanguageChange` and `languageTag` in `@rouge-kit/intl`;
+  the protocol's `language` request). Nothing to change: the interface is in English today, so
+  nothing drawn moves. With a language of its own, Han text takes that language's forms.
+- **Note. A script that Inter lacks is drawn in the system's sans-serif face for it** (T371; the
+  renderer's pin `pin-2026-12-22e`). On the image, Arabic, Hebrew, Thai and Devanagari came out in
+  DejaVu Sans, FreeSerif or FreeSans, at the wrong weights; they now come out in their Noto Sans
+  face at the weight asked. Nothing to change. The behaviour part `image-fonts` checks it against
+  the image's own fonts.
 - **Note. The inspect interface's `act` acts on what the app has answered** (T440;
   `crates/backend-rune/src/inspect.rs`, docs/backend.md). Nothing to change.
   - An `act` now waits, up to 2 s, until the app has answered every event sent before it, then

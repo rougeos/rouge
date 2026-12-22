@@ -381,6 +381,11 @@ need the compositor, in shard 2; `start-failures` (6 s) and `live-query` (3 s) i
 last line, and is in shard 3.
 `closing` (T432: what runs as an app's process ends, 14 short app starts) needs the compositor
 too and is in shard 2: about 2 s in run 50991951164.
+`image-fonts` (T371: the fallback for each script drawn against the image's own fonts) is in
+shard 2 since T436 (it was in 3), and the workflow's fonts step goes with it: the step reads the
+shard from the part's own file, `parts/225-image-fonts.sh`. It takes 16 s on the remote machine. Its job also fetches the fonts before the container starts
+(see "What is carried, and where"). Reading them from the registry, the first time a digest is
+seen, took 90 s on arm64 (run 51010311369), when behaviour-3 took 12m44s.
 
 Four shards since T436 (2026-12-22). With the cuts of T418 to conformance and the pictures, the
 three shards had become the last jobs of a run: 12m32s, 10m59s and 10m43s (run 50982065061),
@@ -397,9 +402,9 @@ split, from estimates, left shard 3 at 12m13s (`prototypes` took 259 s, not the 
 | 3 | `prototypes` 259, `motion-set` 118, `shell-appearance` 15, then `tasks` 88 | 480 |
 | 4 | `caret` 156, `animated-number` 63, `desktop` 56, `fade` 53, `canvas-reload` 50, `assistive` 26, `table-columns` 22, `pseudo-entries` 21, `fallback-fonts` 15, `min-size` 10, `template` 9, `blur` 9 (last), and twelve parts of 1 to 7 s | 520 |
 
-Three parts came after that run, each in the shard with room for it: `shell-feed` (T431) in
-shard 1, `closing` (T432, under our compositor) in shard 2, `back-to-back` (T440, 36 s) in
-shard 3.
+Four parts came after that run, each in the shard with room for it: `shell-feed` (T431, 5 s) in
+shard 1, `closing` (T432, under our compositor, 3 s) and `image-fonts` (T371, 16 s on the remote
+machine, with the fonts' fetch) in shard 2, `back-to-back` (T440, 36 s) in shard 3.
 
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 
@@ -606,6 +611,12 @@ Both need a `gh` token with the `read:packages` and `delete:packages` scopes
   stale in it, which is always our own crates. A run started by hand with `fresh` ignores it.
   The macOS job carries its own the same way, as `kit-renderer-macos-arm64-<renderer
   commit>-rust<toolchain>` (737 MB).
+- Between runs: the image's own fonts and fontconfig files, for the behaviour part `image-fonts`
+  (T371), as the artifact `kit-image-fonts-<arch>-<image digest>` (about 120 MB, kept 30 days).
+  Only the shard that runs the part fetches it. When none exists, that shard reads the dev
+  image pinned in `tests/ci/image_fonts.py` from the registry (2.1 GB streamed, about 80 s on
+  the remote machine) and keeps only the fonts. A failed read makes the part UNJUDGED with the
+  reason.
 - Nothing goes in the repository's Actions cache: the OS builds need all of it.
 
 ## What stays local
