@@ -3078,11 +3078,8 @@ def grip_band(renderer, target, work):
             # off takes it away: pixels of the picture against the one
             # before, blended with the edge's blue (40%) or the diagonal's
             # orange (50%), premultiplied (grips_show.rs).
-            def shot(changed=True):
-                """The screen, once the frame a change asked for is drawn."""
-                f0 = frames(ctl)
-                if changed:
-                    wait_for(lambda: frames(ctl) > f0, 2)
+            def shot():
+                """The screen (`picture` composes the scene as it is now)."""
                 return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
 
             def px_at(rows, x, y):
@@ -3105,7 +3102,7 @@ def grip_band(renderer, target, work):
                 ((ar - 39, ab + 2), blue, "2 points below its bottom edge, 39 from the right"),
                 ((bx - 2, by + bh / 2), blue, "2 points outside the front window's left edge"),
             )
-            plain = shot(changed=False)
+            plain = shot()
             s = ask(ctl, {"cmd": "set_grips", "show": True})
             shown = shot()
             back = ask(ctl, {"cmd": "grips"}).get("grips") or {}
@@ -9620,9 +9617,9 @@ STEP_SECONDS = {
     "focus_after_menu": (8, 8),
     # T448: measured on run 51007547152 (16.5 s pixman, 16.7 s gles).
     "corner_grips": (17, 17),
-    # T448, second round: 47.9 s pixman, 48.6 s gles on run 51032730457; with
-    # the tint's three pictures a scale, about 55 s on the build machine.
-    "grip_band": (54, 54),
+    # T448, second round: 47.9 s pixman, 48.6 s gles on run 51032730457; the
+    # tint's three pictures a scale since, about a second in all.
+    "grip_band": (50, 50),
 }
 DEFAULT_SECONDS = 15
 SHARD_TOTAL = [0]
