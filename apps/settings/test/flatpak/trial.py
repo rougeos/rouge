@@ -2,7 +2,12 @@
 
 Run apps/settings/test/flatpak/run.sh on Linux with bubblewrap, Flatpak,
 GnuPG, bash, ldd and Python 3.
-The shell peer exercises the wire format only. It does not run React.
+The default peer is a shell script. To exercise React on Linux with Node installed,
+run from the repository root with the Flatpak tools directory and the generated file.
+
+    mkdir -p build/t489
+    node apps/settings/test/provider/child.mjs --bundle > build/t489/peer.mjs
+    bash apps/settings/test/flatpak/run.sh TOOL_DIRECTORY build/t489/peer.mjs
 """
 
 import asyncio
@@ -17,15 +22,21 @@ APP = "org.rouge.Test.Settings"
 RUNTIME = "org.rouge.Test.SettingsPlatform"
 
 
+PEER = Path("/peer.mjs")
+
+
 def run(*args):
     return subprocess.check_output(args, text=True, timeout=30).strip()
 
 
 def runtime(arch, signing):
-    # Minimal runtime like os/tests/flatpak-repo.sh. Only bring in bash and
-    # its loader and libraries. No network access or external SDK required.
-    bash = "/usr/bin/bash"
-    for source in [bash, *re.findall(r"/\S+", run("ldd", bash))]:
+    # Only the selected executables and their loader and libraries.
+    sources = {"/usr/bin/bash"}
+    if PEER.exists():
+        sources.add("/usr/bin/node")
+    for binary in sorted(sources):
+        sources.update(re.findall(r"/\S+", run("ldd", binary)))
+    for source in sorted(sources):
         target = Path("platform/usr") / source.removeprefix("/usr/").lstrip("/")
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(source, target)
@@ -44,7 +55,15 @@ def publish(arch, signing, rows):
     )
     Path("app/files/rows.json").write_text(json.dumps(rows))
     peer = Path("app/files/bin/page")
-    peer.write_text("""#!/usr/bin/bash
+    if PEER.exists():
+        shutil.copy(PEER, "app/files/bin/peer.mjs")
+        peer.write_text("""#!/usr/bin/bash
+set -eu
+[[ -f /.flatpak-info ]]
+exec /usr/bin/node /app/bin/peer.mjs
+""")
+    else:
+        peer.write_text("""#!/usr/bin/bash
 set -eu
 [[ -f /.flatpak-info ]]
 echo '{"version":1,"revision":0,"isChecked":false,"status":"off"}'
@@ -57,7 +76,14 @@ echo '{"version":1,"revision":1,"isChecked":true,"status":"on"}'
     run("flatpak", "build-update-repo", *signing, "repo")
 
 
-async def exchange(rows):
+def deployed():
+    return run("flatpak", "info", "--user", "--show-commit", APP)
+
+
+async def exchange(rows, update):
+    # This probe controls all deployment changes. Comparing commits here tests
+    # dropping a delayed reply, not authenticating the process that was launched.
+    opened = deployed()
     location = Path(run("flatpak", "info", "--user", "--show-location", APP))
     if json.loads((location / "files/rows.json").read_text()) != rows:
         raise ValueError("wrong installed rows")
@@ -72,6 +98,10 @@ async def exchange(rows):
         request = {"version": 1, "revision": initial["revision"], "isChecked": True}
         peer.stdin.write((json.dumps(request, separators=(",", ":")) + "\n").encode())
         await peer.stdin.drain()
+        if update:
+            # Keep the old pipe open through the install. Its revision 1 reply
+            # would otherwise look exactly like a response from the new peer.
+            await asyncio.to_thread(run, "flatpak", "update", "--user", "-y", APP)
         reply = json.loads(await peer.stdout.readline())
         if reply != {"version": 1, "revision": 1, "isChecked": True, "status": "on"}:
             raise ValueError("unexpected reply")
@@ -82,11 +112,20 @@ async def exchange(rows):
         if peer.returncode is None:
             peer.kill()
             await peer.wait()
-    print(rows, "Mail off -> on")
+    return reply if opened == deployed() else None
+
+
+def check(rows, *, update=False):
+    reply = asyncio.run(asyncio.wait_for(exchange(rows, update), 40 if update else 10))
+    if update and reply is not None:
+        raise ValueError("accepted a reply from the previous deployment")
+    if not update and reply is None:
+        raise ValueError("lost the current session")
+    print(rows, "discarded previous deployment reply" if update else "Mail off -> on")
 
 
 def probe():
-    print(run("flatpak", "--version"))
+    print(run("flatpak", "--version"), "React" if PEER.exists() else "shell")
     arch = run("flatpak", "--default-arch")
     run("gpg", "--batch", "--passphrase", "", "--quick-gen-key", "Trial <test@invalid>", "ed25519", "sign", "never")
     keys = run("gpg", "--batch", "--with-colons", "--list-secret-keys")
@@ -97,17 +136,15 @@ def probe():
     publish(arch, signing, ["mail"])
     run("flatpak", "remote-add", "--user", "--gpg-import=key.gpg", "trial", Path("repo").absolute().as_uri())
     run("flatpak", "install", "--user", "-y", "trial", APP)
-    first = run("flatpak", "info", "--user", "--show-commit", APP)
-    asyncio.run(asyncio.wait_for(exchange(["mail"]), 10))
+    first = deployed()
+    check(["mail"])
     publish(arch, signing, ["mail", "calendar"])
-    run("flatpak", "update", "--user", "-y", APP)
-    if first == run("flatpak", "info", "--user", "--show-commit", APP):
-        raise ValueError("deployment unchanged")
-    asyncio.run(asyncio.wait_for(exchange(["mail", "calendar"]), 10))
+    check(["mail"], update=True)
+    check(["mail", "calendar"])
     run("flatpak", "update", "--user", "-y", f"--commit={first}", APP)
-    if first != run("flatpak", "info", "--user", "--show-commit", APP):
+    if first != deployed():
         raise ValueError("rollback failed")
-    asyncio.run(asyncio.wait_for(exchange(["mail"]), 10))
+    check(["mail"])
     run("flatpak", "uninstall", "--user", "-y", APP)
     if APP in run("flatpak", "list", "--user", "--app", "--columns=application").splitlines():
         raise ValueError("app still installed")
