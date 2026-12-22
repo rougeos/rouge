@@ -33,25 +33,35 @@ pub struct Host {
 }
 
 impl Host {
-    /// The backend's tables kept by node id let go of the nodes the batch deleted: a template
-    /// list's scratch tree and row actions, a list's scroll state and range, a scroll view's
-    /// offset. Without it, each window of a kept app left about 1.9 MB behind for its two template
-    /// lists (Files: 1,000 entries; T541). Swept once per batch that deleted anything; each table
-    /// holds a few entries a live list.
-    fn forget_deleted(&self) {
-        let live = |id: NodeId| self.tree.nodes.contains_key(&id);
-        crate::template::forget_deleted(&live);
-        crate::rows::forget_deleted(&live);
+    /// The backend's tables kept by node id let go of the nodes an op deleted: a template list's
+    /// scratch tree and row actions, a list's scroll state and range, a scroll view's offset, a
+    /// node's bindings. Without it, each window of a kept app left about 1.9 MB behind for its two
+    /// template lists (Files: 1,000 entries; T541). Exactly those ids: the work is the deleted
+    /// nodes', not the tables' size.
+    fn forget_deleted(&self, gone: &[NodeId]) {
+        let t0 = Instant::now();
+        crate::template::forget_deleted(gone);
+        crate::rows::forget_deleted(gone);
         let mut sh = shared();
-        // A template row's own nodes are not in this tree (template.rs keeps them); they go with
-        // their list's scratch tree.
-        let kept = |id: NodeId| id >= crate::template::BASE || live(id);
-        sh.scrolls.retain(|id, _| kept(*id));
-        sh.at_end.retain(|id, _| kept(*id));
-        sh.ranges.retain(|id, _| kept(*id));
-        sh.rects.retain(|id, _| kept(*id));
-        sh.offsets.retain(|id, _| kept(*id));
-        sh.targets.retain(|(id, _), _| kept(*id));
+        for id in gone {
+            sh.scrolls.remove(id);
+            sh.at_end.remove(id);
+            sh.ranges.remove(id);
+            sh.rects.remove(id);
+            sh.offsets.remove(id);
+            if !sh.targets.is_empty() {
+                for t in kit_core::props::BindTarget::ALL {
+                    sh.targets.remove(&(*id, t));
+                }
+            }
+        }
+        drop(sh);
+        let us = t0.elapsed().as_secs_f64() * 1e6;
+        let mut s = STATS.lock().unwrap();
+        s.forgets += 1;
+        s.forgot_nodes += gone.len() as u64;
+        s.forget_us += us;
+        s.max_forget_us = s.max_forget_us.max(us);
     }
 
     pub fn apply_batch(&mut self, b: Batch, tx: &mut Tx) -> bool {
@@ -59,15 +69,11 @@ impl Host {
         let n = b.ops.len() as u64;
         let mut changed = false;
         let had_nodes = !self.tree.nodes.is_empty();
-        let deleted = self.tree.deleted;
         for op in b.ops {
             match self.tree.apply(op) {
                 Ok(c) => changed |= c,
                 Err(message) => emit(Event::Error { message }),
             }
-        }
-        if self.tree.deleted != deleted {
-            self.forget_deleted();
         }
         if had_nodes && self.tree.nodes.is_empty() && !crate::closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed) {
             crate::closing::tree_emptied();
@@ -195,6 +201,7 @@ impl Host {
                     crate::autocorrect::set_correcting(e.model_id(), false);
                 }
             }
+            Effect::Deleted(gone) => self.forget_deleted(&gone),
             // Taken above, with the batch's other askers.
             Effect::AutoFocusCreated(_) => {}
             // What is bound to the value follows in this frame, laid out again with no view run

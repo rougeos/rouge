@@ -106,7 +106,7 @@ fn inputs_fence_stale_values() {
     t.take_effects();
     apply(&mut t, r#"[["d",1,5]]"#);
     assert_eq!(t.nodes[&1].inputs_below, 0);
-    assert_eq!(t.take_effects(), vec![Effect::InputRemoved(5)]);
+    assert_eq!(t.take_effects(), vec![Effect::InputRemoved(5), Effect::Deleted(vec![5])]);
 }
 
 #[test]

@@ -100,10 +100,20 @@ thread_local! {
     static BUSY: RefCell<HashMap<NodeId, u64>> = RefCell::new(HashMap::new());
 }
 
-/// Lists no longer in the tree take their scroll state with them (host.rs).
-pub(crate) fn forget_deleted(live: &dyn Fn(NodeId) -> bool) {
-    LISTS.with(|l| l.borrow_mut().retain(|id, _| live(*id)));
-    BUSY.with(|b| b.borrow_mut().retain(|id, _| live(*id)));
+/// Deleted lists take their scroll state with them (host.rs).
+pub(crate) fn forget_deleted(gone: &[NodeId]) {
+    LISTS.with(|l| {
+        let mut l = l.borrow_mut();
+        for id in gone {
+            l.remove(id);
+        }
+    });
+    BUSY.with(|b| {
+        let mut b = b.borrow_mut();
+        for id in gone {
+            b.remove(id);
+        }
+    });
 }
 
 /// The rows' tables, for the inspect interface's `memory` (T541).

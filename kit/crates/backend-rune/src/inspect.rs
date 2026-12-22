@@ -346,7 +346,9 @@ impl Inspector for RuneInspector {
             false
         });
         let tree = recv.recv_timeout(Duration::from_secs(10)).map_err(|_| "the interface thread did not answer in 10 s")?;
-        Ok(json!({ "tree": tree, "malloc": malloc(trim) }))
+        let st = *crate::STATS.lock().unwrap();
+        let forget = json!({ "times": st.forgets, "nodes": st.forgot_nodes, "us": st.forget_us, "max_us": st.max_forget_us });
+        Ok(json!({ "tree": tree, "malloc": malloc(trim), "forget": forget }))
     }
 
     fn drags(&self) -> Result<Value, String> {

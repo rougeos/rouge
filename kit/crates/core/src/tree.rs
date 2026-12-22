@@ -67,6 +67,9 @@ pub enum Effect {
     /// An input's `secure` or `multiline` changed.
     InputConfigured(NodeId),
     InputRemoved(NodeId),
+    /// The nodes an `Op::Remove` deleted, the subtree's root and every descendant: a backend that
+    /// keeps tables by node id removes them (T541).
+    Deleted(Vec<NodeId>),
     /// The interface set a shared value (the `sv` op).
     Value(String, f32),
 }
@@ -80,9 +83,6 @@ pub struct Tree {
     pub inputs: HashMap<NodeId, InputState>,
     /// Bumped on every change.
     pub rev: u64,
-    /// Bumped each time a node is deleted: a backend that keeps tables by node id sweeps them
-    /// when it moves (T541).
-    pub deleted: u64,
     effects: Vec<Effect>,
     /// Per virtual list: (its version, row index -> child id).
     rows: RefCell<HashMap<NodeId, (u64, HashMap<usize, NodeId>)>>,
@@ -155,9 +155,9 @@ impl Tree {
         }
     }
 
-    fn delete(&mut self, id: NodeId) {
+    fn delete(&mut self, id: NodeId, gone: &mut Vec<NodeId>) {
         if let Some(n) = self.nodes.remove(&id) {
-            self.deleted += 1;
+            gone.push(id);
             if self.inputs.remove(&id).is_some() {
                 self.effects.push(Effect::InputRemoved(id));
             }
@@ -165,7 +165,7 @@ impl Tree {
             self.lists.remove(&id);
             self.arrangements.remove(&id);
             for c in n.children {
-                self.delete(c)
+                self.delete(c, gone)
             }
         }
     }
@@ -315,7 +315,11 @@ impl Tree {
             }
             Op::Remove { parent: _, child } => {
                 self.detach(child);
-                self.delete(child);
+                let mut gone = Vec::new();
+                self.delete(child, &mut gone);
+                if !gone.is_empty() {
+                    self.effects.push(Effect::Deleted(gone));
+                }
                 // A map keeps its room after its entries go: room for the largest tree ever
                 // shown, a slot of about 3.4 KB a node (28 MB for a page of 1,000 buttons). With
                 // no node left, as when an app kept with no window has closed it, the map starts
