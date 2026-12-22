@@ -268,8 +268,10 @@ Patches added after this base, with the checks their authors named (not reverted
 | A finger scroll in surface points, one for one (at today's pin the tag `pin-2026-12-22a`, `8a60ba7f`; at the port `1ae1efae`, the same constant set to one in `rune-window`'s Wayland seat and in `rune-host`'s layer-shell machine): a finger or continuous Wayland scroll moves a view by the points the compositor sent, and the compositor decides how far a finger's travel scrolls (D200). Upstream multiplied it by 12 (a browser's wheel units), about 126 points per millimeter of finger travel on a laptop's trackpad | behaviour `scroll-points`: `scroll.points.1x.finger`, `scroll.points.2x.finger` (12 times the points sent without it); revert: the check failed at the pin before it; at the port, the same factor of 12 was read in both places before `1ae1efae` | T369 |
 | A Wayland scroll at the compositor's time for it (`d86d455f`, tag `pin-2026-12-22c`): a flick's glide the same however late a Wayland app reads its movements | behaviour `flick`: `flick.*.paced-travel`, `.frames`, `.burst`; revert: at the pin before it the part failed, its travels changing from run to run (972 to 4747 points for one flick), and with it every reading of each stroke was within 0.1 point of the others (remote machine) | T404 |
 | A floating configure of a size the window has since left (`de03c1af`, tag `pin-2026-12-22d`): two sizes asked back to back end at the second, not at the compositor's late answer to the first; a size left more than a second ago is no longer set aside | behaviour `window-size`: `window-size.sway.grow-after-shrink` (5 rounds of a shrink and a grow on the renderer's socket); `later-size` for the bound. It gives the agent canvas's fit of a stage (two fits in a row) and any app's own resize under sway. Revert: at the pin before it, 4 and 5 of 5 rounds ended at the shrink under sway (remote machine, three runs); with the patch 5 of 5 grow. The one-second bound is argued: `later-size` passes with and without it, because sway answers every size (which clears the list) and our compositor sends no later configure of that size that a check can ask for | T410 |
-| A scroll physics keeps its own glide where the host would take the platform's momentum (`own-glide.patch`, `17e0db91`, tag `pin-2026-12-22h`): on macOS a flick glides on our physics after the lift | `scroll.mac-flick.glides` (`tests/conformance/mac_flick.py`, in the macOS job): a flick posted through the system with its momentum after the lift must go on by our glide's distance for the launch the window measured from the events it took (v0 T / 4, within 5%), with every momentum event dropped. Revert: at pin-2026-12-22f the list stops at the fingers' 240 pt (glide 0, with the window drawing throughout); with the patch it glides as the formula says, within 4 pt, in the macOS test VM. Kit's use (`with_own_glide` in `platform.rs`) is the same patch's other half: without it the check fails the same way | T457 |
+| A scroll physics keeps its own glide where the host would take the platform's momentum (`own-glide.patch`, `17e0db91`, tag `pin-2026-12-22h`): on macOS a flick glides on our physics after the lift | `scroll.mac-flick.glides` (`tests/conformance/mac_flick.py`, in the macOS job): a flick posted through the system with its momentum after the lift must go on by our glide's distance for the launch the window measured from the events it took (v0 T / 4, within 5%), with every momentum event dropped. Revert: at pin-2026-12-22f the list stops at the fingers' 240 pt (glide 0, with the window drawing throughout); with the patch it glides as the formula says, within 4 pt, in the macOS test VM (50 in a row) and on GitHub's macOS runner (run 51040061776; with kit's own glide off, run 51041944181 FAILs with glide 0). Kit's use (`with_own_glide` in `platform.rs`) is the same patch's other half: without it the check fails the same way | T457 |
 | The script fallback asks for sans-serif (`32f51fd9`, tag `pin-2026-12-22e`) | each script drawn in the image's own face for it, at the weight asked | behaviour `image-fonts`: `image-fonts.page.ar`, `.he`, `.th`, `.hi` and `image-fonts.first.*` (DejaVu Sans, FreeSerif, FreeSans without it) | revert, on the remote machine with the image's fonts: the same probe at the pin without the patch (T371's log) |
+| A pill's longer, smoother end (`cb0f6aa1`, tag `pin-2026-12-22i`): `El::pill_end(run, exponent)`, drawn by every copy of the corner's distance | pictures: `pill-ends.*` (`packages/components/test/pill-ends.mjs`): the bar's pills' column heights along their ends against the exact end, within 0.3 pt of it where today's end is 1 to 2 pt away; the liquid scene's pill against the element's within a device pixel. Build: kit uses `El::pill_end` | T347 |
+| One corner radius for every selection highlight (`9944ebd3`, tag `pin-2026-12-22g`): kit sets it to 0, square highlights in fields and in selectable text | behaviour `caret`: `selection-shape.*` (every corner of a selection within one line, over several lines and of two shapes that do not meet over 90% the highlight); revert: at main's pin before it every case failed on its corners alone, 16 of 16 at scale 1 and at scale 2 (remote run 20261222-091241-ab86) | T207 |
 
 ## Worth offering upstream
 
@@ -310,6 +312,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A floating configure of a size the window has since left (`de03c1af`) | yes | xdg-shell lets a client choose its floating size; a late answer to a size it left takes its window back under sway |
 | A scroll physics keeps its own glide (`own-glide.patch`) | yes | an app that draws its own glide on macOS cannot have it while the host chooses the platform's momentum for every window |
 | The script fallback asks for sans-serif (`32f51fd9`) | yes | without a family in the query, fontconfig's preferences are ignored: on a system with DejaVu Sans and GNU FreeFont, Hebrew falls back to DejaVu Sans and Thai to FreeSerif where `fc-match sans-serif` names Noto |
+| One corner radius for every selection highlight (`9944ebd3`) | yes | a small general setting, default unchanged; square highlights are a common look |
 
 ## The patches
 
@@ -1091,7 +1094,10 @@ This is the renderer's part of the running list of patches that their own projec
   hightlights to end of line." Each line's highlight was its own rounded box, so two lines met in
   notches and the right side was ragged (kit/docs/caret.md, "Selection").
 - **Used by**: `kit-backend-rune` (`paint::caret_style`), for every text field; only a field
-  whose selection spans lines (text areas, multi-line fields) changes.
+  whose selection spans lines (text areas, multi-line fields) changes. Since T207's second answer
+  kit's highlights are square (`SelectionStyle::set_corner_radius(0)`, "Text selection: one
+  corner radius for every highlight"), so the outer corners this patch rounds are drawn square;
+  its edge extension and its one box a line are what kit uses.
 - **Defaults**: `selection_one_shape: false`, each line's boxes each rounded, unchanged.
   Selectable text that is not a field (`push_selection`, which joins words flowed as separate
   texts) does not read it.
@@ -1430,6 +1436,104 @@ This is the renderer's part of the running list of patches that their own projec
 - **Upstream**: ours, worth offering: `fc-match` and browsers ask with a generic family, and
   without one a system's font preferences are ignored.
 - **In the pin** since 2026-12-22: 32f51fd9 (tag pin-2026-12-22e), on de03c1af.
+
+### Shapes: a pill's longer, smoother end
+
+- **What**: `pill-ends.patch` (this folder; the fork's commit cb0f6aa1, tag pin-2026-12-22i,
+  written against pin-2026-12-22f). `El::pill_end(run, exponent)`: on an element with
+  `continuous_corners` whose radius reaches half its shorter side m, each end of the pill is
+  |x / (run m)|^n + |y / m|^2 = 1 (run 1 to 4, n the exponent, 2 to 8) instead of the superellipse
+  of the half height. The end leaves the long edges with zero curvature and its tip stays round.
+  It is carried as a continuous radius tagged with exponent 2^30 (`rune_paint::pill_end_radius`;
+  11 bits of run and 12 of exponent in the mantissa), so the instance format, its size and every
+  path that does not know it are unchanged: such a radius clamped to half the shorter side reads
+  as today's continuous pill. Every copy of the corner's distance takes it: `clip.wgsl` (the three
+  copies, render core, paint and fx), the light shaders (`common.wgsl`, `glass.wgsl`), the video
+  shader, and the CPU painters (`rune-cpu-boot`, `rune-ref`, `rune-light`'s reference). The
+  element's fill, border, crisp shadow, own rounded clip and an ancestor's clip of its children
+  take the tagged radius (`helpers::continuous_radius`); the occluder cull skips such an element
+  (its end lies inside the circular corners the cull is made of), and the residual-clip shortcut
+  treats it as covering only the same end on the same box. About 200 lines with the unit tests of
+  the tag and the distance (`rune-paint/src/pill_end_tests.rs`, not compiled on our side).
+- **Why**: T347. The owner, in the system overlays round (T344): "I'm not fully satisfied with
+  the shape of the pill though, the rounded corners are still too sharp (nor enough curvature
+  continuity), and they could be a little more elongated." Settled in the round, 2026-12-22:
+  "Let's go with 0.25 for the bigger black pills. Let's keep what we had before for the rest."
+- **Defaults**: an element without `pill_end` draws exactly as before (the tag is never made, and
+  every changed path takes the old branch); a smaller radius than a pill's, a blurred shadow, a
+  focus ring, an outline, a backdrop blur, an effect slot and a system material on such an
+  element keep the plain continuous pill. The flat-layers fallback of the render core reads a
+  tagged clip as the plain continuous pill too.
+- **Used by**: `kit-backend-rune` (`paint.rs`) for the style value `cornerSmoothing`
+  (`corner-smoothing-bar-pill`), with run 1 + s and exponent 2 + 2s.
+- **Shaders left stale**: the patch changes the WGSL of the render core's uber and core modules,
+  the effects, the light passes and the video shader, and regenerates nothing. The generated
+  copies are stale: `rune-render-core/src/uber_wgsl_gen.rs.inc`, `rune-fx/src/wgsl_gen.rs.inc`,
+  `rune-light/src/wgsl_gen.rs.inc` and `rune-media-surface/src/native_surface/wgsl_gen.rs.inc`
+  (the minified copies for the web, and the BLAKE3 sentinels a compiler-free native build
+  checks), and the Metal libraries. The fork's own freshness tests would fail on them; they are not
+  run (the renderer's suite is never compiled). The same modules were already stale on the pin,
+  since the continuous corners (`4c2d607a` at the port) changed them after upstream's last
+  regeneration, so this patch adds no new miss: on macOS those shaders are compiled from their
+  WGSL at run time, as before. A move to a newer upstream regenerates them or drops them.
+- **Tests**: in the framework, `packages/components/test/pill-ends.mjs` (in the picture suite):
+  on "Pill ends (compare)", each pill's column heights along its ends against the exact outline,
+  today's against the superellipse of the half height and the bar's against its end, at 1x and
+  2x, light and dark, within 0.3 pt, where the two outlines differ by 1 to 2 pt; on the liquid
+  overlay's stills, the scene's pill at rest against the element's alone, within a device pixel
+  along the ends. Without the patch kit does not build (`El::pill_end`).
+- **What a port carries**: 26 files, +342 lines. Nine copies of the corner's distance take the
+  tag before the continuous corner: `clip.wgsl` three times (rune-render-core, rune-paint,
+  rune-fx), rune-light's `common.wgsl` and `glass.wgsl`, the native surface's `video.wgsl`,
+  `rune-cpu-boot`'s `shade.rs`, `rune-ref`'s `sdf.rs` and rune-light's `cpu.rs` (the last two
+  WGSL-free copies keep their own decoding). Beside them: the tag and its distance
+  (`rune-paint/src/pill_end.rs`), `pack_clip_radii`, the field on `VisualRare` with its two
+  equality checks and the clip-only test, `El::pill_end`, the four places the paint build negates
+  a continuous radius, the residual-clip shortcut and the occluder cull. A move that adds a copy
+  of the corner's distance must add the tag there too, and a move that regenerates the shaders
+  regenerates these.
+- **Upstream**: ours.
+- **In the pin** since 2026-12-22: cb0f6aa1 (tag pin-2026-12-22i), on 17e0db91. Main's pin moves
+  from e to i with it; i holds e (32f51fd9, the script fallback, above), f (28df50bc, two fingers
+  resting on a touchpad start a touchpad scroll), g (9944ebd3, one corner radius for every
+  selection highlight), h (17e0db91, a scroll physics that keeps its own glide on macOS) and this
+  patch. g and h change nothing until kit sets them; kit sets g from T207 ("Text selection: one
+  corner radius for every highlight").
+
+### Text selection: one corner radius for every highlight
+
+- **What**: `selection-corner-radius.patch` (this folder; the fork's commit 9944ebd3, tag
+  pin-2026-12-22g, written against pin-2026-12-22f, 28df50bc). `SelectionStyle::set_corner_radius(pt)` and `SelectionStyle::corner_radius()`: the
+  corner radius, in points, of every selection highlight the process draws, held in one atomic
+  and read at paint with a relaxed load, no lock. It replaces the 2 pt the renderer wrote in four
+  places: a field's selection (`push_field_selection`, whose one-shape outer corners take it too),
+  selectable text's (`push_selection`, and the positioned text's in `selection/positioned.rs`),
+  and the selection boxes of `Runtime::frame_snapshot` (`paint/build/snapshot/text/field.rs`), so
+  the inspect recording and the pixels agree. Negative or non-finite becomes 0, capped at
+  `CaretStyle::MAX_RADIUS`. A highlight already painted keeps its corners until it repaints, so it
+  is set before the first frame. Search marks (`text_marks::push_mark`) were square already and are
+  untouched. About 30 lines in `el/selection_style.rs`, one line in each of the three others, and a
+  changelog fragment.
+- **Why**: T207. The owner, 2026-12-22, on the selection over several lines drawn as one shape
+  (rounded at its outer ends): "Let's not round text selection." So a highlight has square corners
+  everywhere: within one line and over several, in fields and in selectable text. The radius was a
+  constant; a process-wide setting is the framework's one look, not an element's choice, so it
+  is not a prop and not a field of `CaretStyle` (which our backend sets only on fields).
+- **Used by**: `kit-backend-rune`, `paint::selection_look`, called where a window's `App` is made
+  (`lib.rs`) and where the picture runtime is made (`picture.rs`), with the core's constant
+  `theme::SELECTION_RADIUS` (0, square).
+- **Defaults**: `SelectionStyle::DEFAULT_CORNER_RADIUS`, 2 pt, the drawing before the patch: an
+  app that does not set it sees no difference.
+- **Tests**: none in the renderer (type-checked by building). In the framework: behaviour `caret`,
+  `selection-shape.*` (`packages/components/test/selection_shape.py`), at scale 1 and 2, light and
+  dark: every corner pixel of a selection within one line, of one over several lines (its outer
+  ends and its joins), and of each of two shapes that do not meet is over 90% the highlight's
+  colour. At the pin before it (main's, de03c1af), all 16 cases failed at scale 1 and all 16
+  at scale 2, each on its corners alone (remote run 20261222-091241-ab86).
+- **To drop it**: take `paint::selection_look` out of the backend; the renderer's default is the
+  earlier drawing.
+- **Upstream**: opt-in, default unchanged; a small general setting, worth offering.
+- **In the pin** since 2026-12-22: 9944ebd3 (tag pin-2026-12-22g), on 28df50bc.
 
 ## Open
 

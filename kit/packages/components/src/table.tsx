@@ -45,7 +45,7 @@ import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronUp } from "@rouge-kit/icons";
 import { native, TemplateList, type AdjustEvent, type HostNode, type KeyDownEvent, type TrackEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
@@ -176,8 +176,12 @@ export interface TableProps<T> {
   /** When its rows fit, a drag still stretches the table and springs it back (`bounce-always-y` on
    *  its rows). Off by default: a table with nothing to scroll does not move. */
   readonly shouldBounce?: boolean;
-  /** Take the focus when the table appears. */
+  /** The table takes the keyboard focus as it appears, as a field's `shouldAutoFocus` does: in
+   *  the window's first frame or mounted later, the first element that asks, only when nothing in
+   *  the window has the focus, never inside an `ignoresAutoFocus` container (a canvas entry). The
+   *  panel a window starts in (docs/commands.md, "Focus scopes"). */
   readonly shouldAutoFocus?: boolean;
+
   /** Keep this row in view: the table is built showing it (its first frame is already there),
    *  and is moved to it, in the same frame, whenever the value changes (a row the app just added
    *  or came back to). Centred unless it is already in view. */
@@ -664,11 +668,6 @@ export function Table<T>(props: TableProps<T>) {
     }
     s.onKey(e);
   };
-  useEffect(() => {
-    if (shouldAutoFocus && s.wrapRef.current) {
-      native.focus(s.wrapRef.current);
-    }
-  }, []);
   // The row to show: given to the list when it is built (`initialScroll`, before its first frame),
   // and sent with the commit that changes it afterwards (a layout effect's op travels in the same
   // batch), so no frame shows the list elsewhere first.
@@ -821,6 +820,7 @@ export function Table<T>(props: TableProps<T>) {
       aria-multiselectable={selectionMode === "multiple"}
       testID={testID}
       focusable
+      autoFocus={shouldAutoFocus}
       forceState={forced.forceState}
       keys={SELECTABLE_KEYS}
       onKeyDown={onKey}

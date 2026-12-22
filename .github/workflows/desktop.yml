@@ -21,6 +21,10 @@ on:
       # The cursor theme and what it is made from (T106, D218).
       - desktop/cursor-theme/**
       - kit/design/cursors/ours/**
+      # The framework's window radius, toolbar inset and control sizes: the
+      # grips' checks read them (T448: our controls keep their presses).
+      - kit/packages/components/src/window-context.ts
+      - kit/packages/components/src/scale.ts
       - .github/workflows/desktop.yml
   workflow_dispatch:
 
@@ -63,7 +67,7 @@ jobs:
         ours() { # on.push.paths above, in the same order: a later line wins over an earlier one
           case "$1" in
             desktop/compositor/*.md) return 1 ;;
-            desktop/compositor/*|desktop/cursor-theme/*|kit/design/cursors/ours/*|.github/workflows/desktop.yml) return 0 ;;
+            desktop/compositor/*|desktop/cursor-theme/*|kit/design/cursors/ours/*|kit/packages/components/src/window-context.ts|kit/packages/components/src/scale.ts|.github/workflows/desktop.yml) return 0 ;;
           esac
           return 1
         }

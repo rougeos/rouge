@@ -255,7 +255,7 @@ def files_checks(a):
     head, sub = title()
     key("ctrl+shift+n")
     head2, sub2 = title()
-    check("files.commands-inspect-then-press", len(by_key) == 1 and by_key[0].get("id") == "file.new-folder" and by_key[0].get("isEnabled")
+    check("files.commands-inspect-then-press", len(by_key) == 1 and by_key[0].get("id") == "file.newFolder" and by_key[0].get("isEnabled")
           and not doc.get("errors") and head2 == "sam" and sub == "7 items" and sub2 == "1 of 8 selected"
           and any(x.startswith("untitled folder") for x in rows()),
           {"by Shift+Mod+N": by_key, "errors": doc.get("errors"), "before": sub, "after": sub2})
@@ -272,6 +272,17 @@ def files_checks(a):
     chord("ctrl", "bracketleft")
     check("files.commands-chord-from-field", title()[0] == "Pictures" and any((i or "").startswith("files-search") for i in focused(a)),
           {"title": title(), "focused": focused(a)})
+    # The sidebar and the table are two panels, each a focus scope (D220): the table handles Select
+    # All. The focus in the search field leaves the sidebar the current panel (it had the focus
+    # last), where nothing claims Select All; a press in the table makes the table current.
+    def select_all():
+        d = a.inspect.call("commands") or {}
+        return d.get("focus"), next((c.get("isEnabled") for c in d.get("commands") or [] if c.get("id") == "edit.selectAll"), None), d.get("errors")
+    in_sidebar = select_all()
+    click(a, "files-table-20")
+    in_table = wait_for(lambda: (lambda r: r if r[0] == ["table"] else None)(select_all())) or select_all()
+    check("files.commands-select-all-follows-panel", in_sidebar[:2] == (["sidebar"], False) and in_table[:2] == (["table"], True)
+          and not in_sidebar[2] and not in_table[2], {"search field focused": in_sidebar, "table pressed": in_table})
 
 
 def messages_checks(a):
@@ -946,12 +957,29 @@ def desktop_checks(a):
     n_before = [n.get("label") for n in walk(before) if n.get("label")]
     click(a, f"{D}-bar-files-file")
     settle()
-    disabled = "disabled" in (node(a, f"{D}-bar-files-file-menu-file.new-window").get("states") or [])
-    click(a, f"{D}-bar-files-file-menu-file.new-folder")
+    disabled = "disabled" in (node(a, f"{D}-bar-files-file-menu-file.newWindow").get("states") or [])
+    click(a, f"{D}-bar-files-file-menu-file.newFolder")
     settle()
     n_after = [n.get("label") for n in walk(node(a, f"{D}-files-title")) if n.get("label")]
     check("desktop.bar.menu-new-folder", disabled and n_after != n_before and any("untitled folder" in str(n.get("label", "")).lower()
           for n in walk(node(a, f"{D}-files-table-list"))), [disabled, n_before, n_after])
+    # Edit > Select All runs in the panel that has the focus: the table, after a press on a row.
+    # A row in view: the list draws rows above and below its viewport too.
+    first = next((n.get("id") for n in walk(node(a, f"{D}-files-table-list")) if n.get("role") == "row"
+                  and in_view(a, f"{D}-files-table-list", n.get("id"))[0]), None)
+    if first:
+        click(a, first)
+        settle()
+    click(a, f"{D}-bar-files-edit")
+    settle()
+    item = node(a, f"{D}-bar-files-edit-menu-edit.selectAll")
+    enabled = bool(item) and "disabled" not in (item.get("states") or [])
+    click(a, f"{D}-bar-files-edit-menu-edit.selectAll")
+    settle()
+    rows_now = [n for n in walk(node(a, f"{D}-files-table-list")) if n.get("role") == "row"]
+    check("desktop.bar.menu-select-all-in-table", enabled and rows_now and all("selected" in (n.get("states") or []) for n in rows_now),
+          {"row pressed": first, "item": item and item.get("states"), "rows": len(rows_now),
+           "selected": sum("selected" in (n.get("states") or []) for n in rows_now)})
     key("Escape")
     settle()
     # The menu bar: with a menu open, the pointer on another title opens that one in its place

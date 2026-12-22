@@ -1,11 +1,11 @@
 ---
 id: T371
 title: Fonts: our apps draw each script in the system's preferred font (the renderer's fallback lookup goes around it)
-status: in-progress
+status: done
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T09:57Z
+updated: 2026-12-22T10:02Z
 ---
 
 ## Goal
@@ -25,9 +25,9 @@ The renderer update at its gate (T042) changes part of this: it samples letters 
 
 ## Done when
 
-- [ ] The fonts probe (kit/tests/tools/font-probe) run at the new pin on the image's fonts with the image's defaults file: the table of script, face drawn, face intended
+- [x] The fonts probe (kit/tests/tools/font-probe) run at the new pin on the image's fonts with the image's defaults file: the table of script, face drawn, face intended
 - [ ] Each script the image has a Noto face for is drawn in it by our apps, at the weight asked for where the family has it; the language of the text (the app's locale, D217) picks the Chinese, Japanese or Korean forms
-- [ ] The fix is in the renderer fork or in the framework's own font setup, with the probe as its check in the workflow; nothing in what a developer writes names a font library
+- [x] The fix is in the renderer fork or in the framework's own font setup, with the probe as its check in the workflow; nothing in what a developer writes names a font library
 
 ## Log
 
@@ -108,3 +108,28 @@ The renderer update at its gate (T042) changes part of this: it samples letters 
   - Arabic, Hebrew, Thai and Devanagari are drawn in their Noto Sans face at 400, 500 and 600 (Regular, Medium, Bold), on a page and in a window's first frame; Japanese, Chinese (both), Korean and emoji pass.
   - The third shard: 567 PASS, no FAIL, nothing UNJUDGED, on arm64 and on x86_64. Pictures: 772 of 772 unchanged against main on arm64, as reported by the agent.
   - Still to answer before the task closes: where the probe's table at the new pin is kept, and whether a line judges the Han forms with a language set.
+- 2026-12-22T09:58Z The probe's table at the new pin (pin-2026-12-22e).
+  - Taken from behaviour-3 of run 51019928810 (head 6d814a3e, landed as main 385341ad), part image-fonts.
+  - Fonts: rougeos/rouge-dev@sha256:decb18f361ae, with the image's own fontconfig files. Only the font folder and cache paths are rewritten to the unpacked root, and fc-list sees no file outside it.
+  - The same table on arm64 and x86_64. Columns: script, then the face drawn at 400 / 500 / 600, then whether it is the intended face (each identified as same pixels unless noted).
+  - Arabic: Noto Sans Arabic Regular / Medium / Bold; intended at every weight.
+  - Hebrew: Noto Sans Hebrew Regular / Medium / Bold; intended.
+  - Thai: Noto Sans Thai Regular / Medium / Bold; intended.
+  - Devanagari: Noto Sans Devanagari Regular / Medium / Bold; intended.
+  - Japanese, Simplified Chinese, Traditional Chinese, Korean: Noto Sans CJK Regular at 400 and 500; intended, and at 500 lighter than asked, because the image's CJK has no Medium. Japanese at 500 is nearest (0.006 against 0.118), not same pixels. The log line's length cap cuts the 600 column.
+  - Emoji: Noto Color Emoji at every weight; intended.
+  - The same four scripts drawn as the first font (first.*): the same faces.
+  - At the old pin (de03c1af), on the remote machine: Arabic and Hebrew in DejaVu Sans, Thai in FreeSerif, Devanagari in FreeSans, at every weight.
+  - Han with no language (REPORT image-fonts.han-forms): drawn in the forms of none of ja, zh-TW or ko.
+  - Not checked yet: Han forms when a language is set.
+- 2026-12-22T10:02Z checked: The fonts probe (kit/tests/tools/font-probe) run at the new pin on the image's fonts with the image's defaults file: the table of script, face drawn, face intended
+- 2026-12-22T10:02Z checked: The fix is in the renderer fork or in the framework's own font setup, with the probe as its check in the workflow; nothing in what a developer writes names a font library
+- 2026-12-22T10:02Z done
+
+## Result
+
+On the image, a script the interface font lacks is drawn in its Noto Sans face at the weight asked, on main as 385341ad.
+
+Read by the coordinator in the landing run on both architectures: Arabic, Hebrew, Thai and Devanagari at Regular, Medium and Bold, on a page and in a window's first frame; Japanese, Chinese, Korean and emoji in their faces. 772 of 772 pictures unchanged on both architectures (the agent's count).
+
+Not checked, and left unticked on purpose: that a language picks the Chinese, Japanese or Korean forms of Han characters. The language now reaches the text engine, but no line judges the forms with a language set, and no app can set one of these languages yet. That check is its own task (T466).

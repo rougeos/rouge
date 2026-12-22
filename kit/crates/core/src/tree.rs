@@ -59,6 +59,9 @@ pub enum Effect {
     Follow(String, NodeId),
     /// A text input was created; its state is in [`Tree::inputs`].
     InputCreated(NodeId),
+    /// An element other than an input was created with `autofocus` (a list): the backend gives
+    /// it the focus as it gives a field's (T094).
+    AutoFocusCreated(NodeId),
     /// The interface replaced an input's text; the backend replaces its editor's text.
     InputReplaced(NodeId),
     /// An input's `secure` or `multiline` changed.
@@ -178,6 +181,8 @@ impl Tree {
                     let state = InputState { value: String::new(), seq: 0, secure: props.secure, multiline: props.multiline };
                     self.inputs.insert(id, state);
                     self.effects.push(Effect::InputCreated(id));
+                } else if props.autofocus {
+                    self.effects.push(Effect::AutoFocusCreated(id));
                 }
                 if kind == Kind::TList {
                     self.set_template(id, &raw);

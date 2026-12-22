@@ -1,11 +1,11 @@
 ---
 id: T436
 title: Checks: two branches that each add a behaviour part no longer conflict
-status: in-progress
+status: done
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T09:31Z
+updated: 2026-12-22T10:46Z
 ---
 
 ## Goal
@@ -19,8 +19,8 @@ What would lift it: a part declares itself (its name, its shard) in a file of it
 ## Done when
 
 - [x] Adding a behaviour part touches no line that another new part touches; shown by merging two branches that each add one.
-- [ ] The shard check still holds that every part is in exactly one shard, and the three shards' measured times are unchanged.
-- [ ] Checked by the coordinator and on main; kit/docs/ci.md says how a part is added.
+- [x] The shard check still holds that every part is in exactly one shard, and the three shards' measured times are unchanged.
+- [x] Checked by the coordinator and on main; kit/docs/ci.md says how a part is added.
 
 ## Log
 
@@ -82,3 +82,28 @@ What would lift it: a part declares itself (its name, its shard) in a file of it
   - Docs: a branch run is now 10 jobs (T437's compositor plus a fourth shard), 17 on main.
 - 2026-12-22T09:29Z Pushed 95477a76 [x86_64] after T438's run ended; run 51022557418 in progress.
 - 2026-12-22T09:31Z Merged kit/t438-speed-gauge into kit/t436-parts (coordinator's plan: one landing run for both) as dce716d3 [x86_64]; no conflict. Run 51022860708 is the landing run for T436 and T438; 51022557418 is superseded.
+- 2026-12-22T10:11Z Landing run 51022860708 (dce716d3, with T438) green on both architectures.
+  - Shard check (arm64): 4 shards, 1665 PASS, 0 FAIL, 3 KNOWN (back-to-back's T444 ones), 0 UNJUDGED. No 'FAIL stopped.' line in any shard.
+  - Parts a shard and arm64 job times: 1, 8 parts (7 + worker), 9m27s; 2, 14 parts, 9m09s; 3, 5 parts (4 + tasks), 9m39s; 4, 25 parts, 10m04s. Conformance 9m59s. x86_64 shards 8m03s to 10m15s.
+  - closing ran under our compositor on arm64 (closing.ours.* PASS) in 3 s; back-to-back 36 s, 6 PASS and 3 KNOWN; shell-feed 5 s.
+  - Push to arm64's last result 16m05s (build 5m06s); to x86_64's last 30m48s.
+  - Jobs: 18 ran (with macOS and [x86_64]); a branch without them is 10.
+- 2026-12-22T10:12Z The landing run for this and T438 together (51022860708 on dce716d3) passed on both architectures, as reported: four shards, 1,665 PASS, no FAIL, nothing UNJUDGED; arm64 verdict 16 minutes after the push, x86_64 at 31.
+  - Not landed on it: the coordinator landed the fonts fix twelve minutes before the run ended, and it touched the very files this change replaces, so the branch no longer merges. The coordinator's ordering fault. The branch merges main once more and runs once more; nothing else of kit lands before it.
+  - The command system's branch (T094) merges this branch's new head and runs in parallel, so that it can land right after without a third run.
+- 2026-12-22T10:13Z Merged main (318841ca, T371 fonts) as e82ee46e [x86_64]; run 51031106516 is the landing run for T436 and T438.
+  - image-fonts is a part file, 225-image-fonts.sh, in shard 2 (the shortest: 9m09s arm64, 8m03s x86_64).
+  - kit.yml's fonts step now reads its shard from that file, so moving the part moves the fetch; a missing declaration fails the job.
+  - Head given to t094-commands before the run.
+- 2026-12-22T10:46Z Landed on main as 50ee45c4 with T438, from run 51031106516 on e82ee46e, read by the coordinator on both architectures: four shards, no FAIL, no part stopped early; the fonts part and its fetch in the second shard; back-to-back and closing passing in their shards. Time to an arm64 verdict about 16 minutes from the push.
+- 2026-12-22T10:46Z checked: The shard check still holds that every part is in exactly one shard, and the three shards' measured times are unchanged.
+- 2026-12-22T10:46Z checked: Checked by the coordinator and on main; kit/docs/ci.md says how a part is added.
+- 2026-12-22T10:46Z done
+
+## Result
+
+Each behaviour part is its own file that names its shard, on main as 50ee45c4.
+
+Two branches that each add a part no longer touch the same lines: the command system's branch added one on top of this with no conflict in the checks' files. The workflow runs four shards (the task said three; a fourth was added so that none runs past the conformance job) and its own check holds that every part is in exactly one.
+
+Read by the coordinator in the landing run on both architectures: no FAIL, no part stopped early, an arm64 verdict about 16 minutes after the push. kit/docs/ci.md says how a part is added.

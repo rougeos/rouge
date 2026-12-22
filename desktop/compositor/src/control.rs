@@ -2,10 +2,10 @@
 //! `XDG_RUNTIME_DIR` (`$WAYLAND_DISPLAY.control`, mode 0600), off unless
 //! `--control` is given. It speaks JSON lines, one request and one answer a
 //! line. It reads only: nothing here injects input or changes the desktop,
-//! except `set_scale`, `set_scrolling`, `set_touchpad` and
+//! except `set_scale`, `set_scrolling`, `set_touchpad`, `set_grips` and
 //! `set_desktop_corners` (development tools: the display's scale, the
-//! finger's scrolling, the touchpads and the desktop's corners, until
-//! settings exist), and `test_click`, `test_drag`, `test_key`,
+//! finger's scrolling, the touchpads, where a window resizes and the
+//! desktop's corners, until settings exist), and `test_click`, `test_drag`, `test_key`,
 //! `test_scroll` and `close`,
 //! which answer only on the headless backend started with
 //! `ROUGE_COMPOSITOR_TEST_INPUT=1`, for the check.
@@ -35,6 +35,14 @@
 //!   {"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}
 //!                       any of them set now, the others kept;
 //!                       "gain":"default" alone for the defaults
+//!   {"cmd":"grips"}     where a window's frame resizes it (grips.rs): `out`,
+//!                       `inside`, `corner_inside`, `corner_reach`,
+//!                       `corner_min`, the defaults, `show`
+//!   {"cmd":"set_grips","out":4,"inside":3,"corner_inside":6,"corner_reach":"curve","corner_min":12}
+//!                       any of them set now for every window, the others
+//!                       kept; "default":true without them for the
+//!                       defaults; "show":true or false, with either or
+//!                       alone, tints the grips over every window
 //!   {"cmd":"set_scale","scale":2}   an output's scale changed now (a number
 //!                       from 0.25 to 8, kept in 120ths, or "default");
 //!                       `output` may name it (there is one); `way`:
@@ -131,6 +139,21 @@ enum Request {
     /// Its values set, either or both: `gain`, `v_half`, or "default" for
     /// `gain` alone (both back to the defaults).
     SetScrolling { gain: Option<Value>, v_half: Option<f64>, top: Option<f64>, v_grow: Option<f64> },
+    /// Where a window's frame resizes it (grips.rs, `Grips`).
+    Grips,
+    /// Any of its values set, the others kept; `corner_reach` a number or
+    /// "curve"; `default` true for the defaults, with none of the values;
+    /// `show` whether the grips are tinted over every window
+    /// (grips_show.rs), with either or alone.
+    SetGrips {
+        out: Option<f64>,
+        inside: Option<f64>,
+        corner_inside: Option<f64>,
+        corner_reach: Option<Value>,
+        corner_min: Option<f64>,
+        default: Option<bool>,
+        show: Option<bool>,
+    },
     /// The desktop's rounded corners (corners.rs): the setting, the area,
     /// whether they are drawn now, a square's side in pixels.
     DesktopCorners,
@@ -147,7 +170,8 @@ enum Request {
     TestClick { x: f64, y: f64, slow_frame_ms: Option<u64> },
     /// Press at (x, y), move to (to_x, to_y), release.
     TestDrag { x: f64, y: f64, to_x: f64, to_y: f64 },
-    /// The pointer moved to (x, y), no button changed.
+    /// The pointer moved to (x, y), no button changed; answers the cursor
+    /// shown there, whether a client has the pointer, and a frame's edges.
     TestMotion { x: f64, y: f64 },
     /// A button (default the left, 0x110) pressed or released at (x, y);
     /// `still`: where the pointer stands, with no motion first (x and y
@@ -665,6 +689,49 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true, "cursor_debug": on})
         }
         Request::Scrolling => json!({"ok": true, "scrolling": scrolling_report(state)}),
+        Request::Grips => json!({"ok": true, "grips": grips_report(state)}),
+        Request::SetGrips { out, inside, corner_inside, corner_reach, corner_min, default, show } => {
+            use crate::grips::Grips;
+            let given = out.is_some() || inside.is_some() || corner_inside.is_some() || corner_reach.is_some() || corner_min.is_some();
+            let cur = state.grips;
+            let grips = match (default, given) {
+                (Some(true), false) => Ok(Grips::DEFAULT),
+                (Some(_), _) => Err("\"default\":true without the values, or any of out, inside, corner_inside, corner_reach, corner_min".to_string()),
+                (None, false) if show.is_some() => Ok(cur),
+                (None, false) => Err("give out, inside, corner_inside, corner_reach, corner_min, or several, or show".to_string()),
+                (None, true) => {
+                    let reach = match corner_reach {
+                        None => Ok(cur.corner_reach),
+                        Some(Value::String(s)) if s == "curve" => Ok(None),
+                        Some(v) => v.as_f64().map(Some).ok_or_else(|| "corner_reach is a number of points, or \"curve\"".to_string()),
+                    };
+                    reach.and_then(|reach| {
+                        Grips::new(
+                            out.unwrap_or(cur.out),
+                            inside.unwrap_or(cur.inside),
+                            corner_inside.unwrap_or(cur.corner_inside),
+                            reach,
+                            corner_min.unwrap_or(cur.corner_min),
+                        )
+                    })
+                }
+            };
+            match grips {
+                Ok(g) => {
+                    state.grips = g;
+                    if let Some(on) = show {
+                        state.grips_show = on;
+                    }
+                    tracing::info!("grips: {g:?}, shown {}", state.grips_show);
+                    // The cursor over a still pointer follows at once, and
+                    // the tint (drawn or taken away) at the next frame.
+                    state.pointer_recheck = true;
+                    state.schedule_redraw();
+                    json!({"ok": true, "grips": grips_report(state)})
+                }
+                Err(e) => json!({"ok": false, "error": e}),
+            }
+        }
         Request::SetScrolling { gain, v_half, top, v_grow } => {
             let cur = state.scroll_feel;
             let others = v_half.is_some() || top.is_some() || v_grow.is_some();
@@ -790,7 +857,16 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             let out = state.output_rect();
             let pos = (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into();
             state.pointer_to(pos, smithay::backend::input::InputTime::now());
-            json!({"ok": true})
+            // What the pointer shows there (our cursor's name, null for a
+            // client's own), whether a client has it, and a frame's edges
+            // under it (T448: the shape and the press agree).
+            let cursor = state.cursor_shown().0.map(|l| l.name);
+            let client = state.seat.get_pointer().is_some_and(|p| p.current_focus().is_some());
+            let edges = match state.window_hit(pos) {
+                crate::decorations::WinHit::Frame(_, crate::decorations::Part::Edges(e)) => e,
+                _ => 0,
+            };
+            json!({"ok": true, "cursor": cursor, "client": client, "edges": edges})
         }
         Request::TestKey { code, state: which } => {
             use smithay::backend::input::{InputTime, KeyState};
@@ -940,6 +1016,20 @@ fn touchpad_report(state: &Comp) -> Value {
 }
 
 /// The feel of finger scrolling: its values and the defaults.
+fn grips_report(state: &Comp) -> Value {
+    let one = |g: crate::grips::Grips| {
+        json!({
+            "out": g.out, "inside": g.inside, "corner_inside": g.corner_inside,
+            "corner_reach": g.corner_reach.map_or(json!("curve"), |r| json!(r)), "corner_min": g.corner_min,
+        })
+    };
+    let mut v = one(state.grips);
+    v["default"] = one(crate::grips::Grips::DEFAULT);
+    v["show"] = json!(state.grips_show);
+    v["units"] = json!("points, from the outline a person sees (grips.rs)");
+    v
+}
+
 fn scrolling_report(state: &Comp) -> Value {
     let (f, d) = (state.scroll_feel, crate::scroll::Feel::DEFAULT);
     json!({

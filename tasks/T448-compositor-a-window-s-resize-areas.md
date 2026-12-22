@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T09:53Z
+updated: 2026-12-22T11:00Z
 ---
 
 ## Goal
@@ -109,3 +109,32 @@ The values (how far along an edge the diagonal reaches, how far inside the outli
 - 2026-12-22T09:41Z started
 - 2026-12-22T09:41Z Stage 2, on the coordinator's word: build the pick as the defaults (out 4, inside 3, corner_inside 6, corner_reach 1.25 r with corner_min 12), with set_grips and grips, checks that fail first against main's rule, then the show tint as a second commit.
 - 2026-12-22T09:53Z Owner's pause (relayed 09:51Z): nothing runs on the Mac from this task. The fail-first unit tests run on the remote build machine (allowed during the pause).
+- 2026-12-22T09:59Z Checks seen failing first on main's rule (heads c36f7bec, a4bb4bce, on the remote build machine):
+  - unit tests: 8 of 15 fail (the band, 5 points out, across the curve, the reach, the framed window, flush with the screen's edge, every size, the values); the 7 that pass are the guards main already keeps (the notch, past the band inside, maximized, small window, screen corner, our controls clear, values refused).
+  - headless grip_band and corner_grips, pixman, at 1x, 1.5x, 1.75x and 2x: 137 FAIL and 121 PASS lines; every band, corner, drag, leave, set_grips-moves-a-line and flush-edge check fails; the guards pass (our controls' presses, the front window, maximized, refusals).
+  - The toolbar's end control at its smallest size is 1.25 points clear of the diagonal (the study's 1.3 was for a circular corner); the check holds it above 1.
+- 2026-12-22T10:07Z The rule on kit/t448-grips (b9df7da7, with set_grips, grips and the docs); on the remote build machine at 551aa7d04a: 87 of 87 unit tests pass, clippy clean, headless grip_band, corner_grips and cursors on pixman 316 PASS and 0 FAIL (272 of them T448's). The desktop run on ea515df1 is started.
+- 2026-12-22T10:21Z Desktop run 51030100298 on ea515df1 failed on three faults of my checks, none of the rule:
+  - the probe's pointer line gained a leave count at its end, and two older checks read the place from its last two numbers; leaves now have their own probe command;
+  - the close-button and lights checks read the client's close count without reading its connection; they now wait for it.
+  - Fixed on 0aef9ea1 (remote: 354 PASS, 0 FAIL in grip_band, corner_grips, cursors, popup_grabs, scales); the run on the new head is started.
+- 2026-12-22T10:31Z Desktop run 51032730457 on d94790cf (kit/t448-grips): green, 83 of 83 steps, PASS: 0 failed in each of the four parts, 87 of 87 unit tests, no FAIL line.
+  - 544 T448 PASS lines: grip_band 55 a renderer and a scale (pixman and gles, at 1x, 1.5x, 1.75x and 2x), corner_grips, and the cursor checks.
+  - One UNJUDGED line, not this change: gles frame time on a loaded runner.
+  - grip_band took 47.9 s (pixman) and 48.6 s (gles); the step table says 34, which only weighs the shards.
+  - Ready for the coordinator to read and land. The show tint comes after it is on the laptop.
+- 2026-12-22T10:32Z The second design is on main as f3dd2aa5, from desktop run 51032730457 on d94790cf, read by the coordinator: 87 unit tests, four parts 'PASS: 0 failed', 544 lines of this change at four scales on both renderers, no FAIL.
+  - Read line by line: 5 points outside an edge is no grip; a drag from 2 points inside an edge and from 4 points inside a corner's curve resizes with 0 button events to the client; 7 points inside the curve is the client's press; the pointer entering the band from the content gives the client a leave; a window flush with the screen's edge resizes from 1 point inside; our window buttons at each control size keep their press.
+  - Seen to fail first against main's rule: 8 of 15 unit tests and 137 lines.
+  - The Mac coordinator has the commit and the live command (grips, set_grips) for the owner's trial on the laptop. The tint that shows the regions follows.
+- 2026-12-22T10:39Z Stage 2 landed on main as f3dd2aa5 (by the coordinator, on run 51032730457).
+  - Now the second commit: set_grips "show" tints every window's grips (new src/grips_show.rs), each pixel asked of the rule; off at every start.
+  - Commit 23a73940 on kit/t448-grips (main merged in first); on the remote build machine now.
+- 2026-12-22T10:58Z The tint (set_grips "show") is ready to land: head b272923b on kit/t448-grips, desktop run 51037926748 green on it.
+  - 83 of 83 steps, PASS: 0 failed in each part, 90 of 90 unit tests (3 new: every pixel of the tint is the rule's at 1, 1.5, 1.75 and 2; nothing for a maximized window; a button keeps its press untinted), no FAIL.
+  - 560 T448 PASS lines; new: show on and off at each scale on both renderers (7 places each: band in and out, past the band, the notch, a bottom edge, the front window's band).
+  - One UNJUDGED, not this change (gles frame time, loaded runner).
+  - grip_band 48.8 s pixman, 50.5 s gles; the table says 50.
+  - My headers folder on the remote slot is removed.
+- 2026-12-22T10:59Z The tint is on main as 6171a49f, from desktop run 51037926748 read by the coordinator: set_grips with show tints where every window resizes, off at every start. The Mac coordinator has the commit for the laptop. Open until the owner settles the values there.
+- 2026-12-22T11:00Z The tint landed on main as 6171a49f (by the coordinator). The README's note that the tint shows over a window's popups, which take their presses first, is on kit/t448-grips as 4117d44a (docs only, [skip ci]). T448 waits on the owner's values from the laptop.

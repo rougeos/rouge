@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T09:37Z
+updated: 2026-12-22T11:17Z
 ---
 
 ## Goal
@@ -50,3 +50,42 @@ Find which change did it (the renderer's move to upstream's head, T042, and the 
   - The check that fails first, on the macOS test VM (the scroll agent): a flick posted with the system's own phases, then the system's momentum 5 ms after the lift. Unpatched: the list stops at exactly the fingers' 240 points. Patched: 30 of the last 30 runs glide, 946 to 2,298 points past the fingers.
   - Not explained yet: three of the first seven patched runs did not glide. It does not land until those are understood.
   - Corrected by the agent: our earlier patch was dropped at the port as unused, not because upstream had the same idea. The real gap was that the macOS behavior was held only by a comparison made by hand, which was not made against upstream's new mode.
+- 2026-12-22T10:06Z The three patched runs that did not glide: another session's pointer checks on the shared macOS VM, not the fix.
+  - Another agent's grip probe posted hover and drag input on the VM from 01:13 to 01:30:55 (VM time). My failing runs fall between 01:26 and 01:30.
+  - Since it ended, 100 and more patched runs have glided, the first patched window included (12 of 12, with the first check's timing).
+  - The check now waits for its condition instead of passing or failing by luck. A probe stroke must arrive and be drawn first.
+  - An attempt is unjudged and made again, up to three times, when: another window is over ours; another program moves the pointer or presses a button during it; the fingers' movement does not all arrive; or the window stops drawing. One foreign pointer move was caught that way.
+  - The glide is judged against the physics for the speed the window measured, from the events it took with their own times: v0 T / 4 within 5%. The predictions matched within 4 pt.
+  - Unpatched at pin-2026-12-22f: FAIL 3 of 3, glide 0, with the window drawing throughout.
+- 2026-12-22T10:06Z Other places where the ported host makes a macOS scrolling choice over the app's (point 5):
+  - The stretch at an end: with the host momentum, the host's own curve (a 10 pt dead zone, then a twentieth of the pull) replaced our physics' stretch. Fixed by the same patch, since it goes through the same reader.
+  - The two-way free pan only runs on the renderer's own trackpad path, so with the host momentum two-way views did not pan freely on macOS either. Fixed by the same patch.
+  - The wheel path's use of the host trackpad: the same reader, fixed.
+  - Not a choice over ours: shift does not turn the wheel sideways on macOS, because the system does it. Frame pacing for precise scrolls is timing only.
+  - The scroll bar's fade: nothing macOS-specific in the renderer's scroll bar.
+- 2026-12-22T10:19Z The check after the fix of its waits: 50 PASS in a row in the macOS test VM, no attempt unjudged.
+  - The glide matched our physics for the launch each run measured within 0.4 pt; launches ranged 3,382 to 6,067 pt/s, because the system merges and re-times posted events.
+  - It now judges within 5% of that, and that every momentum event was dropped. Unpatched: FAIL 3 of 3, glide 0.
+- 2026-12-22T10:19Z The owner's strokes, three ways:
+  - The 16 lifts of the failing recording, replayed through a real window in the VM: 0 pt after every lift at the port's pin without the patch; 250 to 1,650 pt past the fingers with it (the system's momentum for those lifts summed 350 to 2,600).
+  - Against the older pin: in the owner's recording at that pin, 11 fast lifts went on, until the next touch, within 10% of what our physics gives for the movements the window took; the fixed window matches that physics within a point. Lifts where the list's end came first went on less.
+  - A replay re-times events, so some replayed lifts went further than the recording's (up to 5,900 pt for a 14,000 pt/s flick).
+- 2026-12-22T10:19Z Upstream's f7b14de30 (2026-12-15) brought in host trackpad momentum, with the per-wheel write. Written in the patch note and as a paragraph in the upstream reading's directions to watch.
+  - Main merged (T371), the pin at h. Run 51032323639 started by hand with every job, since a docs-only head starts none.
+- 2026-12-22T10:36Z The hosted macOS runner, first try (run 51032323639): the check said PASS vacuously. The list took the fingers' 240 pt and 28 momentum events, all dropped, and glided 0; but the launch the window measured was 0, so the want was 0 too.
+  - Fixed in d7591a70: a launch under 2,000 pt/s (the flick is about 5,000) is unjudged with the gaps between the movements as the window took them; a pass needs a want above 0.
+  - UNJUDGED is its own exit status. The macOS job stays green with a warning on the run and the line in its summary, and the fork's gate step 5 runs the check in the macOS test VM.
+  - The VM is lent to the T444 agent meanwhile.
+- 2026-12-22T10:58Z Why the check fails on GitHub's hosted macOS runner (run 51038174050, the window's own record kept in the run's logs): the runner's session has Reduce Motion on.
+  - Under Reduce Motion the renderer stops a trackpad scroll dead at the lift, by design, so no glide is right there; the system's momentum arrived and was dropped as it should.
+  - The runner also merges the posted movements (all 240 pt in one event in one attempt) and draws on the CPU, with no GPU.
+  - Now (e657fd5a): the job tries to turn Reduce Motion off first, and the check says UNJUDGED at once when it is still on. The fork's gate step 5 runs it in the macOS test VM, where it is off.
+- 2026-12-22T11:16Z The check runs on GitHub's hosted macOS runner, judged, both ways:
+  - Run 51040061776 (e657fd5a, the job turning Reduce Motion off first): PASS, glide 1,535.4 pt against a want of 1,535.4 for the launch the window measured (5,517 pt/s); 31 momentum events, all dropped.
+  - Run 51041944181 (c302eb45, a temporary commit with kit's own glide off): FAIL, glide 0, the list stopped at the fingers' 240 pt.
+  - The temporary commit is reverted in 564cb5ed.
+- 2026-12-22T11:17Z The agent's answers to the three conditions, 11:16Z (its report; the landing run is still to be read by the coordinator):
+  - The three early runs that did not glide fell inside another session's pointer checks on the shared test VM; since then 100 and more patched runs glided, and the check now waits for its condition and retries when another program moves the pointer. 50 passes in a row, worst error 0.4 pt.
+  - The hosted macOS runner can judge it: PASS with the fix (glide 1,535.4 against a want of 1,535.4), FAIL with kit's own glide turned off (glide 0). One vacuous pass was found on the way and closed.
+  - The owner's 13 lifts replayed through a real window: 250 to 1,650 pt past the fingers with the fix, 0 for every lift at the port's pin without it.
+  - Found on the way: with Reduce Motion on, a list stops dead at the lift (T469, the owner's question).

@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T09:51Z
+updated: 2026-12-22T11:10Z
 waiting: the owner
 preview: canvas kit/t291-round: Motion: the standard set (compare); Motion: the curves, plotted (compare)
 ---
@@ -145,3 +145,4 @@ Lean: 1
   - Added set A+ (8a… see commit below): A's springs and durations, every one with a bounce, 0.15 to start (Apple's 'snappy'); a Bounce slider, 0 to 0.4, tunes it live in both entries; the preview opens on A+.
   - Commit 2128bbe8; type check clean; both entries pictured off-screen.
 - 2026-12-22T09:51Z Paused at the coordinator's relay of the owner's request to free the Mac (09:51Z): nothing of this round was running; no snapshot or type check until resume. Iteration 2 (set A+, bounce slider) still waits for the owner.
+- 2026-12-22T11:10Z Resumed at 11:10Z (the coordinator relayed the owner's word). Iteration 2 (set A+, bounce slider) still waits for the owner; nothing to rerun.

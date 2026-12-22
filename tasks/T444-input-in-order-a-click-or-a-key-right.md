@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T09:56Z
+updated: 2026-12-22T11:13Z
 ---
 
 ## Goal
@@ -26,8 +26,8 @@ The first step is a design, not code: what waits for what (presses and keys held
 ## Done when
 
 - [x] A written proposal to the coordinator: the options, what each costs in input delay, what the bound is and what happens when it runs out, and whether it is a change on our renderer fork.
-- [ ] After the coordinator's word: discrete input is handled in order with the app's answers; T440's reproduction, kept as a check, passes with both inputs in one burst, for the pointer and for the keyboard.
-- [ ] Pointer motion and scrolling are no slower: measured.
+- [x] After the coordinator's word: discrete input is handled in order with the app's answers; T440's reproduction, kept as a check, passes with both inputs in one burst, for the pointer and for the keyboard.
+- [x] Pointer motion and scrolling are no slower: measured.
 - [ ] Checked by the coordinator and on main.
 
 ## Log
@@ -110,3 +110,70 @@ The first step is a design, not code: what waits for what (presses and keys held
   - Slow scroll: 2.01, 2.45, 2.26 with the hold; 2.48, 2.35, 2.21 without.
   - No blank frames in any launch. Frames over budget in the fling: 3, 5, 4 with the hold; 6, 4, 6 without.
   - Not explained: in two of the three fling launches with the hold, one frame's work was 17 and 21 ms. The worst without the hold was 6 ms. The p95 is the same (4.0-4.4 ms). A scroll starts no hold, so this is probably noise on the shared machine, but it is not shown to be.
+- 2026-12-22T10:04Z All of T444's checks pass against the patched renderer on the remote machine (20261222-095621-c356, branch at 6c68cee1). The three back-to-back cases are now plain checks.
+  - New, held-typing.double: two clicks held through a 900 ms stall.
+  - Made 600 ms apart, they count as two singles; made 120 ms apart, as a double.
+  - Seen to fail without the patch's click-counting change (20261222-100156-8e44): the clicks 600 ms apart counted as a double.
+  - The patch also applies cleanly on the fork's pin-2026-12-22h. It touches none of the files T457 changed.
+  - This branch needs the patched renderer to build, so its CI run waits for the fork to carry the patch.
+  - Not done: macOS on the test VM (proposal's check 8).
+- 2026-12-22T10:04Z checked: After the coordinator's word: discrete input is handled in order with the app's answers; T440's reproduction, kept as a check, passes with both inputs in one burst, for the pointer and for the keyboard.
+- 2026-12-22T10:05Z checked: Pointer motion and scrolling are no slower: measured.
+- 2026-12-22T10:05Z The patch and its Linux checks are reported done (kit/t444-held-input 6c68cee1; remote run, as reported by the agent): all nine back-to-back cases pass, the three formerly known ones included; typing at 15 keys a second holds 0 of 45 keys, idle and loaded; a double click held through a stall still counts right; key repeat gives one repeat per answer.
+  - Not accepted yet by the coordinator: one frame of 17 to 21 ms at the start of two of three flings with the hold, 6 ms without. To be explained, with a rule for scroll input and bare pointer motion (they may not need holding at all), before the patch goes on the fork.
+  - macOS on the test VM follows the macOS scrolling fix's work there, one build at a time; text composition must never be split by the hold.
+- 2026-12-22T10:17Z The long fling frame the coordinator asked about (20261222-100905-f314): ten fling launches each way, on the fork's head with the patch, with the hold's debug trace.
+  - With the hold, the hook was never asked about any input in any of the ten launches, and nothing was queued. A fling has no discrete input, and its scroll events pass at once.
+  - Frame work, the median of each launch's median: 2.18 ms with the hold and 2.13 ms without. The worst frame: 5.3 to 10.1 ms with the hold and 4.9 to 9.8 ms without.
+  - The longest frames on both sides are the ones that moved 480 points (a new stroke's first frames) or had a long encode, at the same places in the stroke.
+  - No frame of 17-21 ms in any of the twenty launches. The earlier two are not reproduced, and the hold was not in their path.
+  - The coordinator's guess (the lift held behind an answer) is refuted: no input was held.
+- 2026-12-22T10:24Z Changes after the coordinator's review (branch at 65b0b3b5; remote run 20261222-101725-c054, on the fork's head i with the patch; everything passes):
+  - A release (a button's, a key's, a touch's end) is never dropped. Once the window is drawn busy, a held release goes at once, so a drag's release waits at most the busy limit.
+  - Its guard, held-drag.release-in-stall, also passes without the rule, because the busy layer ends a drag itself. So the rule is argued, not proven.
+  - The pointer's movement (motion, scrolling, gestures) waits only behind a held pointer input, and passes held keys.
+  - A click fed after the view scrolled would land on what is there now, so behind a click the movement must wait.
+  - The patch applies unchanged on the fork's head, pin-2026-12-22i.
+- 2026-12-22T10:25Z The long frame at a fling's start is refuted (agent, twenty traced launches on the fork's head with the patch): the hold is never asked during a fling, scroll and lift events go straight through, and frame work is the same with and without (median 2.18 against 2.13 ms; no frame of 17 to 21 ms). The two earlier long frames did not go through the hold.
+  - Rule settled by the coordinator: scrolling and pointer motion never start a hold and pass held keys; they wait behind a held click only, so the click lands on what was under the pointer; bounded by the busy limit.
+  - Found and fixed by the agent: a held release was dropped when the window was judged busy, which for a key would have left it down. A release is never dropped now.
+  - macOS, two risks found by reading the code, fixes approved in principle: a held key must carry its command or composed text with it (dead keys, input methods), and a held press must not break first-click, a title-bar drag or a drag out. Each is to be proven on the test VM, after the scrolling fix's work there.
+- 2026-12-22T10:38Z Remote run 20261222-103152-8cde, patch on the fork's head:
+  - held-typing.key-past-limit PASS: a key held 11.8 s through a 13 s stall. The field holds the stall's text alone, then one press types once. Nothing stays down.
+  - held-scroll (new part): a click held behind a 150 ms answer, then a flick. row PASS, 6 of 6 trials on the row that was under the pointer.
+  - With the rule that scrolling waits behind a held click removed: row FAILS, no row pressed in 6 of 6 (the scroll moved the list under the held press). The check is seen to fail without the rule.
+  - held-scroll.travel FAILS: a held flick glides 2-26% further than one alone (median 1109 pt). Without the rule, it matched. Under investigation.
+  - The macOS side data (key-binding commands, direct commits, composition clauses, first-mouse) is in the patch, not compiled yet. The patch is now 397 lines added (301 of code). Reported to the coordinator, with the window-drag rule left for their decision.
+- 2026-12-22T10:39Z Scope cut by the coordinator at the size limit set for the patch (397 lines in 13 files, about 65 of them for macOS and never compiled): the hold lands for our desktop (Wayland) only; on macOS it is a no-op for now, and that half is its own task (T467).
+  - Weighed and rejected: moving the hold into kit's backend. The costly part is what each platform keeps beside an event, which lives in the renderer's platform layer either way; the policy is one new file and ports for free.
+  - New on Linux (agent): a key held down across the 10-second limit comes up cleanly. A click held behind a slow handler, then a click on a row and a flick: the row is right 6 of 6, and fails 6 of 6 without the rule.
+  - Blocking: after a held click the flick's glide is 2 to 26% longer than a flick alone. The agent is tracing it. If the fix is not small, the fallback is that a scroll never waits and cancels a held press.
+  - Not built unless a test fails: never holding a press that starts a window drag or a drag out.
+- 2026-12-22T10:52Z Changes after the coordinator's decision of 10:39 (branch at e2b87c3e and after):
+  - The hold is Linux only for now: set_input_hold does nothing elsewhere. The macOS side data is out of the patch; it stays in the branch's history (commit 10359900). Notes for the macOS task are in kit/docs/threads.md, under "macOS, not held yet".
+  - The patch is regenerated on the fork's head i: 309 lines added in 7 files.
+  - Remote run 20261222-104523-f3c8, patch on i:
+  - held-scroll.travel PASS. Every flick, held or alone, travels 1586.6 pt, within 0.1 pt. The earlier FAIL was the test tool's own timing: its scroll times were its own clock, which the renderer reads as no time, so the speed came from when the events arrived (8 to 12 ms apart on a loaded machine). The tool now stamps a flick on the compositor's clock.
+  - A trace of the replayed scroll events showed they keep the times they were made at, 8 to 12 ms apart, not bunched.
+  - held-typing.ime PASS: A, B, an input method's commit and C, against a 150 ms answer, read abéc. With input-method events taken out of the hold, it FAILS: aébc, the commit ahead of the held B.
+- 2026-12-22T10:53Z Held input, state at 10:52Z (the agent's report, not yet read in a run by the coordinator):
+  - The flick that travelled further after a held click was the test tool's clock, not the hold: its scroll events carried a clock the renderer rejects, so arrival times were used. With a flick command stamped on the right clock, 12 of 12 trials land within 0.2 pt, alone and held. The patch did not change.
+  - Input method on Wayland: a commit between held keys keeps its place (field 'abéc'); with input-method events taken out of the hold the check fails ('aébc').
+  - The patch is Wayland only now: 309 lines, 29 of them in files that exist upstream. The macOS half is T467.
+  - Left: one check of a window drag right after a click under our compositor, then the landing run.
+- 2026-12-22T10:59Z Remote run 20261222-105419-9076, patch on i:
+  - held-bar PASS: under our compositor, a drag of a shaped window's bar right after a click the app answers in 150 ms moves the window by exactly (40, 30), as the same drag alone, and not again a second later. 3 trials each way; every held trial's click reached its box.
+  - So a press on the bar needs no rule. Under sway a kit window has no client-side move region, and under ours the bar is the compositor's. Kit has no drag out yet.
+  - held-typing.ime-composition PASS: a composition, a key while it shows, then its commit read abéc sent at once against the slow answers, the same as spaced out.
+  - The compositor binary in that run was one already built in the slot, not built from this branch. The next run builds its own.
+  - The branch has main merged, as of ce926884. The held parts are part files 450-480, all in shard 2.
+- 2026-12-22T11:02Z After the coordinator read the patch (branch d4533023):
+  - A release is kept past the 256-input cap.
+  - The loop is now woken at the 100 ms rebuild wait's end: a deadline in the turn's end. Before, nothing guaranteed a wake.
+  - set_input_hold is set on Linux only (target_os = linux).
+  - The patch is regenerated on i: 317 lines added in 8 files, 29 of them in upstream's files.
+  - Next: the coordinator pushes it to the fork as tag j; then the pin moves on this branch for a CI run with x86_64.
+- 2026-12-22T11:13Z Second review fix (branch a0147d9b):
+  - The let-go moment now belongs to its head only. It is cleared when the head is told to wait again, and when a head is dropped or its window is gone. So the new wake deadline cannot be one already past: a spinning loop.
+  - New check held-typing.held-wait-sleeps: the window's thread may run at most 25 ms of CPU over 500 ms of a held click.
+  - Remote run of the final patch started, with a probe that makes the deadline spin.

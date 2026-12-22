@@ -79,6 +79,7 @@
 //!                                                the order they came ("-": none)
 //!   pointer                                      "enter E buttons B at X Y" seen so far (X Y: the last
 //!                                                enter or motion, surface-local)
+//!   leaves                                       "leaves L": pointer leaves seen so far
 //!   scrolled                                     "axis H V stops S discrete DH DV sources A,B": the
 //!                                                scroll received since the start or the last
 //!                                                scrolled-reset (axis values summed; "-": no source)
@@ -252,6 +253,8 @@ struct State {
     decorations: u32,
     kde_modes: u32,
     enters: u32,
+    /// Pointer leaves seen (`pointer`).
+    leaves: u32,
     buttons: u32,
     /// Do not acknowledge configures (`noack on`).
     noack: bool,
@@ -1185,6 +1188,10 @@ fn main() {
                 let (x, y) = cx.state.pointer_at;
                 format!("enter {} buttons {} at {} {}", cx.state.enters, cx.state.buttons, x.round(), y.round())
             }
+            ["leaves"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("leaves {}", cx.state.leaves)
+            }
             ["scrolled"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 let st = &cx.state;
@@ -2037,6 +2044,7 @@ impl Dispatch<WlPointer, ()> for State {
                     st.release_serial = serial;
                 }
             }
+            wl_pointer::Event::Leave { .. } => st.leaves += 1,
             wl_pointer::Event::Motion { surface_x, surface_y, .. } => st.pointer_at = (surface_x, surface_y),
             wl_pointer::Event::Axis { axis: WEnum::Value(a), value, .. } => {
                 st.axis[usize::from(a == wl_pointer::Axis::VerticalScroll)] += value;

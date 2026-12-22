@@ -69,6 +69,19 @@ fn bad_props_become_defaults_with_a_warning() {
 }
 
 #[test]
+fn an_element_that_asks_for_the_focus_at_start_says_so() {
+    // A focusable element with `autofocus` (a list, the panel a window starts in; T094) raises
+    // its own effect, which the backend treats as a field's; an input keeps InputCreated, and an
+    // element that does not ask raises nothing.
+    let mut t = Tree::default();
+    t.apply(Op::Create { id: 1, kind: Kind::View, props: props(json!({"focusable": true, "autofocus": true})) }).unwrap();
+    t.apply(Op::Create { id: 2, kind: Kind::View, props: props(json!({"focusable": true})) }).unwrap();
+    t.apply(Op::Create { id: 3, kind: Kind::Input, props: props(json!({"autofocus": true})) }).unwrap();
+    assert_eq!(t.take_effects(), vec![Effect::AutoFocusCreated(1), Effect::InputCreated(3)]);
+    assert!(t.nodes[&1].props.autofocus);
+}
+
+#[test]
 fn inputs_fence_stale_values() {
     let mut t = Tree::default();
     t.apply(Op::Create { id: 5, kind: Kind::Input, props: Map::new() }).unwrap();

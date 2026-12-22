@@ -524,8 +524,8 @@ shares no build with the renderer.
     leaves the maximized state (for a client drawing its own frame, the place only: it chooses its
     own size, as before).
   - *Input.* The compositor answers every press on a frame itself, and the client sees none: a
-    drag on the bar moves the window; a press in the band around its rounded outline, or on the
-    bar's top 4 points, resizes from that edge or corner (below, "Where a window resizes"); a
+    drag on the bar moves the window; a press in the band along its rounded outline (the bar's
+    top 3 points included) resizes from that edge or corner (below, "Where a window resizes"); a
     double press on the bar (within 0.5 s) zooms it, or back; a button acts on a release inside it, and a release elsewhere does
     nothing. Close asks the app to close; minimize waits for the dock (D202): it is drawn
     disabled (its inactive piece, on an active window too) and takes no press; zoom maximizes and
@@ -561,27 +561,41 @@ shares no build with the renderer.
   than 64 rectangles, a second shape object, a request after the toplevel is gone) are protocol
   errors, logged in one line.
 - **Where a window resizes** (T448; `src/grips.rs`, one pure function, `grip`, that decides both
-  the cursor shown and the resize a press starts). For a server-framed window (radius
-  `FRAME_RADIUS`) and a shaped one (its own radius); a window that draws its own frame gets none.
-  - A point is a grip when it is outside the window's rounded outline (the design's continuous
-    corner, the curve its corners are cut with) and less than the band outside its rectangle. So
-    the notch between a rounded corner and the rectangle's corner is a grip, never the app's or
-    the bar's, and a corner at the screen's edge can still be taken there. At a corner the band's
-    outer side stays the rectangle's, so nothing that was a grip before stopped being one.
-  - Within the reach of a corner along either edge, measured from the rectangle's corner, the band
-    gives the diagonal; past it, the edge alone. The reach is at most a third of the side and never
-    less than the curve's span, so a window too small for its corners still has diagonal notches.
-  - Nothing inside the outline is a grip but the bar's top 4 points (`TOP_GRIP`; the diagonal in a
-    corner's reach): a shaped window's content reaches its edge, and a press there is its own.
+  the cursor shown and the resize a press starts; the study, the measurements and the pictures in
+  [docs/proposals/resize-grips.md](docs/proposals/resize-grips.md)). For a server-framed window
+  (radius `FRAME_RADIUS`) and a shaped one (its own radius); a window that draws its own frame
+  gets none.
+  - The band is measured from the outline a person sees (the design's continuous corner, the curve
+    the window is cut with): along every edge, the bar's top included, from `inside` points inside
+    the outline to `out` points outside it.
+  - Each corner's square, `corner_reach` along each edge from the rectangle's corner (the curve's
+    span, 1.25 r, at least `corner_min`; at most a third of the side, never less than the span), is
+    the diagonal: from `corner_inside` points inside the curve to `out` past it, and the whole
+    notch between the curve and the rectangle's corner, so that a corner pushed into the screen's
+    corner can still be taken at its tip.
+  - A press in the band resizes, inside the window too: the client gets a leave as the pointer
+    enters it and no press or release (as macOS, Windows, KDE and GTK do). A frame's buttons and a
+    shaped window's are hit before it; the framework's toolbar controls are clear of it (a unit
+    test and the `grip_band` check read their places from the framework's sources).
   - A maximized window has no grips (its bar is its bar to its edges); a fullscreen one no frame.
-  - The three values a person might want changed after trying them, all in `src/grips.rs` and
-    `EDGE_BAND` in `src/state.rs`, are not settings:
+  - The values, all changeable on a running session with `set_grips` (below, "Control socket"),
+    the defaults in `Grips::DEFAULT`:
 
-    | Value | Now | Why |
+    | Value | Default | Where it comes from |
     | --- | --- | --- |
-    | The band outside the outline (`EDGE_BAND`) | 8 points | as before T448; macOS's is about 4 |
-    | The diagonal's reach along an edge | `max(1.25 r, 8) + 8` points: 20.5 at r 10, 16 square | 1.25 r is where the curve leaves the edge; macOS's corner target is a square of 19 points, about 15 of them inside |
-    | Inside the outline (`INSIDE`) | 0 | macOS takes about 3 points inside an edge and more at a corner; ours would take presses from an app's controls at its edge |
+    | `out` | 4 points | macOS 27.0.1, measured in the macOS test VM: about 3.5 outside an edge; a half point more for a trackpad |
+    | `inside` | 3 points | the same measurement: 3 inside an edge |
+    | `corner_inside` | 6 points | macOS's corner reaches about 7 inside its curve; 6 keeps the framework's toolbar end control (8 points from the top and the end) 1.25 points clear at its smallest size |
+    | `corner_reach` | `"curve"`: 1.25 r, 22.5 points at r 18 | macOS's diagonal stops at 16 points, before its curve ends; ours covers the whole curve |
+    | `corner_min` | 12 points | a square or small corner's diagonal (other systems: 16 to 36) |
+
+    The other systems' values, from their documentation and sources, are in the proposal: none
+    reaches as far out as the 8 points beyond the rectangle that the first round used.
+  - To see them while tuning, `{"cmd":"set_grips","show":true}` tints every window's grips (edges
+    blue, the diagonal orange; `src/grips_show.rs`), each pixel asked of the same function; off at
+    every start and in every picture check but its own. It is drawn over the window's own popups,
+    which take their presses first: over a popup, the tint shows a grip that a press there does not
+    reach.
 
 - **What is drawn and hit follows the decoration mode a client committed.** A server frame, the
   buttons, the drag region and the radius read the decoration mode the client acknowledged and
@@ -706,6 +720,8 @@ shares no build with the renderer.
   | `{"cmd":"set_touchpad","tap_to_click":true}` | any of the four set now (true or false), on every touchpad, or `"default":true` alone for the defaults. Answers as `touchpad`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"scrolling"}` | how a finger's travel becomes scroll distance: `gain`, `v_half`, `top`, `v_grow` (speeds in libinput's units a second), the `default` of each, and a note on the units |
   | `{"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}` | any of them set now, the others kept: `gain` above 0 and at most 10, `v_half` from 0 to 10000 (0: the gain at every speed), `top` from 1 to 5 (1: no growth), `v_grow` above 0 and at most 20000; or `"gain":"default"` alone for all the defaults. Answers as `scrolling`; anything else is refused with `ok: false` and changes nothing |
+  | `{"cmd":"grips"}` | where a window's frame resizes it (above, "Where a window resizes"): `out`, `inside`, `corner_inside`, `corner_reach` (points, or `"curve"`), `corner_min`, all in points, the `default` of each, and whether they are tinted (`show`) |
+  | `{"cmd":"set_grips","out":4,"inside":3,"corner_inside":6,"corner_reach":"curve","corner_min":12}` | any of them set now for every window, the others kept: `out` from 0 to 16, `inside` from 0 to 12, `corner_inside` from 0 to 24, `corner_reach` from 0 to 64 or `"curve"`, `corner_min` from 0 to 64; or `"default":true` without them for the defaults. `"show":true` (with either, or alone) tints every window's grips where a press resizes it, the edges blue and the corners' diagonal orange, each pixel asked of the rule; `"show":false` takes it away; off at every start. The cursor over a still pointer follows at once; held until the session ends, not saved. Answers as `grips`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"desktop_corners"}` | the desktop's rounded corners: `radius` in points (0: off), `corners` (`all` or `top`), the `area` they round (x, y, width, height in points), whether they are `drawn` now (false when off or under a full-screen window), `square_px` (each round corner's square, a side in the output's pixels at its scale, to crop a picture of exactly them), `scale` and `radius_max` |
   | `{"cmd":"feed"}` | the focused window's feed: `built`, the state lines built so far, and the `pieces` that have one (never a line's text) |
   | `{"cmd":"set_desktop_corners","radius":16,"corners":"top"}` | either or both set now: `radius` a whole number of points from 0 (off) to 64, or `"default"` (off); `corners` `"all"` or `"top"`. Answers as `desktop_corners`; anything else is refused with `ok: false` and changes nothing |
