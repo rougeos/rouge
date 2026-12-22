@@ -7,7 +7,7 @@
 // 22 pt text, the results 360 pt beside the preview, a 14 pt radius; B 440 pt hanging from the
 // menu bar at its end, the field 40 pt with 16 pt text, square at the top as a menu from the bar;
 // C 640 pt under the middle of the menu bar, the field 48 pt with 18 pt text. All on the popup
-// material (frosted-2 over the popup blur, a line-1 hairline) with the floating panel's shadow.
+// material (bg-material over backdrop-material, a line-1 hairline) with the floating panel's shadow.
 // It appears complete in its first frame and grows with its rows, without motion.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
@@ -41,8 +41,8 @@ interface LauncherPanelProps {
 
 const Surface = tiwi(Column)`
   overflow-hidden
-  bg-frosted-2
-  backdrop-blur-popup
+  bg-material
+  backdrop-material
   border-hairline
   border-line-1
   corner-continuous
