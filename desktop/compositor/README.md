@@ -531,9 +531,10 @@ shares no build with the renderer.
   - *When the app does not answer*, moving, resizing and zooming still work, since they are the
     compositor's alone (the client's surface keeps its old size until it answers). Close on a
     window marked not answering is only logged; Force Quit is stage 5.
-  - *Shadow and corners.* The frame's radius is ours, not the app's: `FRAME_RADIUS` (10 points,
-    the design's window radius) in `src/decorations.rs`, the one place to change it (a painter's set
-    may carry it later). The painter's shadow goes around the whole frame, bar and content, for the
+  - *Shadow and corners.* The frame's radius is ours, not the app's: `FRAME_RADIUS` (18 points,
+    the design's window radius, as a shaped kit window's) in `src/decorations.rs`, the one place
+    to change it (a painter's set may carry it later; the bar's start and end pieces are as wide).
+    The painter's shadow goes around the whole frame, bar and content, for the
     active or inactive state; the bar's top corners are cut through the painter's corner mask, and
     the content's bottom corners as for a rounded window (`src/frames.rs`). A maximized window's
     frame is square and has no shadow. Until the mask and the shadow come, square, with the shadow

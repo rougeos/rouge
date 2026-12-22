@@ -49,13 +49,17 @@ use crate::{
     state::{Comp, EDGE_BAND, WinData, win_id},
 };
 
-/// A server frame's corner radius, in points: the design's window radius.
+/// A server frame's corner radius, in points: the design's window radius
+/// (`rounded-window` in kit/design/tokens.md), the radius a shaped kit
+/// window declares, so that both look the same (T450: it was 10).
 /// The one place to change it; a painter's set may carry it later.
-pub const FRAME_RADIUS: u32 = 10;
+pub const FRAME_RADIUS: u32 = 18;
 /// The bar's height, in points.
 pub const BAR: i32 = 28;
-/// The width of the bar's start and end pieces.
-const CAP: i32 = 12;
+/// The width of the bar's start and end pieces: the corner mask's, which
+/// cuts their top corners (a narrower piece would leave the rest of the
+/// corner to the middle piece, uncut).
+const CAP: i32 = FRAME_RADIUS as i32;
 /// The width the middle piece is asked at (it is stretched).
 const MIDDLE: i32 = 32;
 /// The buttons: their side, the first one's left, the step between them,
