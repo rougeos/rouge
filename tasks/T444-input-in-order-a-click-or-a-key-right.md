@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:35Z
+updated: 2026-12-22T19:02Z
 blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
 ---
 
@@ -324,3 +324,5 @@ The first step is a design, not code: what waits for what (presses and keys held
 - 2026-12-22T18:32Z Its run was cancelled while it waited in the queue (about 20 jobs at once for the whole repository, eight runs waiting). It is checked with three other landings in one run on a combined branch (kit/train-1222a, run 51137026675), which the coordinator reads and lands from.
 - 2026-12-22T18:35Z The coordinator put T444 (at 96ed4283) on a merge train with three other landings, kit/train-1222a, and reads its one run (51137026675) for all four. Our own run was cancelled by the coordinator.
   - Nothing more to push. My files on the remote machine are removed once T444 is on main.
+- 2026-12-22T19:02Z Removed my files from one slot of the remote machine (248 KB: the probe scripts and logs; remote 20261222-184859-232c). The renderer clone and any files in the other slot are not reached yet: a job cannot choose its slot.
+  - My work on T444 is finished. It waits on the coordinator's train run to land.

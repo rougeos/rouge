@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:02Z
+updated: 2026-12-22T19:03Z
 blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
@@ -284,3 +284,4 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
 - 2026-12-22T18:34Z The image with the menu bar waits for main's base run (started 15:03Z): its x86_64 image job is building what the public cache cannot serve, and a run of ours started now would build the same from nothing and end later than one started once main has saved it (then about 35 minutes). The OS coordinator has no honest time for that job's end and gives its word the minute it ends; the kit coordinator then pushes the branch itself.
 - 2026-12-22T18:48Z Change of plan from the OS coordinator, to save runs: the menu bar's pin rides one integration branch with two landings of the base (versions, and the desktop entries' MIME cache), one full run for the three, started when main's image job has saved its entries; then three merges to main, the pin as its own. The kit coordinator agreed and pushes nothing.
 - 2026-12-22T19:02Z The OS coordinator stopped waiting for main's image job (it would have been cut by its five-hour limit before saving) and started the combined run now: 51143501673, the menu bar's pin in it unchanged. Its x86_64 image builds most of the system cold: about 22:15Z, the test jobs after. Asked: when the aarch64 image of the Mac variant, which is the one the laptop takes, is ready in that run, and whether the trial can install from it before the rest ends.
+- 2026-12-22T19:03Z The laptop's image is not made by the combined run at all: the Mac variant's image comes from its own job, started by hand, with its kernel cached on its own branch. The short way, agreed by the OS coordinator as a trial: that branch fast-forwards to the menu bar's pin commit and the Mac coordinator starts the variant job (about 40 to 50 minutes, not measured), then builds the trial disk in a few minutes. The kit coordinator asked for it now. The laptop is asleep and off the network until the owner is next at it, so the bar shows at its next restart. It is a trial of a pin whose full run has not ended, sealed with test keys.

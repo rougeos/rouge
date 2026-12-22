@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:49Z
+updated: 2026-12-22T19:03Z
 ---
 
 ## Goal
@@ -113,3 +113,7 @@ What is not known yet and comes first, as a short written design: where each val
 - 2026-12-22T18:49Z Compositor job on 2cbfb3ba: build, 103 unit tests and the headless steps passed on both renderers, readings 1, 2, 3, 4, 6 and 7 included.
   - Clippy refused one line of the probe (chunks_exact): fixed in 16d5ec13, with the system keys step's measured time (13.7 s, 13.8 s).
   - Main merged (2ccbfeac); one job on that head is running: build, unit tests, clippy and the headless steps the keys touch, popup grabs included.
+- 2026-12-22T19:03Z Remote job 20261222-184911-ca3e on kit/t555-caps-lock at 2ccbfeac passed.
+  - --locked build, 105 unit tests (release_decision's two new ones included), clippy -D warnings.
+  - Headless on pixman and gles: system_keys (readings 1, 2, 3, 4, 6, 7), focus_feed, popup_grabs, focus_after_menu, pieces, shell, protocol: 0 failed.
+  - Head and lines sent to the coordinator for the security reader's second look.
