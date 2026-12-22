@@ -5,7 +5,7 @@ status: done
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T18:20Z
+updated: 2026-12-22T18:25Z
 ---
 
 ## Goal
@@ -482,6 +482,11 @@ Lean: 1
   - It runs as the stage image-resolver in the unit suite, beside cargo-lock. The OS coordinator agreed to the shape.
   - Which job runs it: the unit-pictures test job, on both architectures, after the build. On a branch, the build runs when the plan finds a changed file under the workflow's paths: kit/ (not its prose), apps/ (not *.md), the root package.json and package-lock.json, tools/task, the workflow, and the two compositor protocols. So a change under apps/ alone starts it; a change to os/ alone does not.
   - The remote check (red on main, green on the branch) is waiting for a slot.
+- 2026-12-22T18:25Z The guard proven on the remote machine (run 20261222-182024-0ee0), head 3bb6b898; docs at 4a3a1149, all [skip ci].
+  - On the branch: PASS image-resolver: os/files/kit-launcher/node-modules.mjs accepts HEAD's tree (344 ms). That is 21 of the workspace's packages linked and 125 from the stand-in.
+  - On origin/main (ac2210f5): FAIL image-resolver: os/files/kit-launcher/node-modules.mjs refuses FETCH_HEAD's tree: workspace apps/settings: no package.json (171 ms).
+  - kit/docs/ci.md: the stage in the unit row of the checks' table, with its time and why it exists.
+  - No workflow run yet: the kit coordinator gives one for the fix and the guard together.
 
 ## Result
 
