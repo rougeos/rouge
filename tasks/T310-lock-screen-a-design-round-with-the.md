@@ -5,8 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T16:07Z
-waiting: the owner
+updated: 2026-12-22T16:08Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -224,6 +223,8 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-22T16:07Z agent, state: seen
 - 2026-12-22T16:07Z agent, iteration 23: Done: the time stays integrated into the scene (now the default, 'Lit by the gold'), and the design is recorded as you have it now. Nothing else changes; I'm handing it to the coordinator for the checks and the landing.
   - your turn: nothing, unless you want another change before it lands
+- 2026-12-22T16:08Z owner: During the lock out animation, the end is too brutal.
+- 2026-12-22T16:08Z agent, state: seen
 
 ## Done when
 
@@ -303,3 +304,15 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-22T08:11Z Owner, 2026-12-22 08:08Z, in the thread: 'The animated numbers still crop and don't blur. Can we have a version with the updated animated numbers?'
   - Cause: over the gold the time is drawn by the scene from a picture of the time's box (the shape's mask), which cut a digit rolling past the line and carries no per-digit blur.
   - Iteration 22 (commit bf54e95c): switch 'The time over the gold', default 'Text: rolls and blurs' (no shape given to the gold, the animated number draws itself); 'Lit by the gold' keeps the scene's drawing, its box now a line taller above and below (padding taken back by negative margins) so the roll is not cut. TSX only.
+- 2026-12-22T16:07Z Owner, 2026-12-22 16:07Z, in the thread: 'Animation is good. Let's keep the time integrated into the scene. Ship it like this.' The design is declared right.
+  - Entry: group Prototypes/Desktop, title 'Lock screen (compare)', branch kit/t310-lock, commit 8440c6e1 (local, signed, not pushed; main merged at 4c329684).
+  - Layout: design D (one person in the middle, one bar at the top right with the others' pictures, the status and the controls); three people; 'Signed in' under the field; laptop bar (battery, Wi-Fi), desktop bar (the network icon, tooltip 'Ethernet: Connected').
+  - Background: the gold in the chosen person's color; other choices kept: each person's own wallpaper, sharp or blurred (40 pt), which the desktop behind shows too.
+  - Screen: whole screen, corners 16 pt; the gold rounds itself (scene parameter cornerRadius).
+  - Time: lit by the gold (scene's time look tint 0.6, shade 0.1, light 0.7, glow 2, contrast 1.5); the animated number, unclipped; its box a line taller above and below so a rolling digit is not cut.
+  - Sign-in move: 1 s on the cubic Bézier 0.5, 0, 0.1, 1 ('soft landing'), shared by the interface, the desktop, the blur and the flight through the flakes; interface zoom 1.1 and blur 8 pt (the time's blur 2 times that, in the scene); desktop from 0.94 to 1; flight 1.6; flakes keep their shape (streak 0); locking plays it backward.
+  - Over the gold the whole desktop zooms, its black bar with it. Over a wallpaper the bar and the area's corners come down as a crop, the wallpaper still, the windows zooming in place.
+  - Desktop behind: bar-and-dock with the black bar, corners 16 pt.
+  - Switches kept beside the screen for comparison: time, sign-in length, curve, flight, flakes, machine, background, people, 'Signed in' place.
+- 2026-12-22T16:08Z The owner declared the design right, 2026-12-22T16:07Z, read by the coordinator in the thread: "Animation is good." "Let's keep the time integrated into the scene. Ship it like this." The coordinator gave the agent the go for the checks: behaviour checks at the settled design, unit tests for the curve and the corners, the scene's settings documented, pictures, then one workflow run on the coordinator's word.
+- 2026-12-22T16:08Z Phase 2 started on the coordinator's word (agentcom #2330, 16:08Z): entry defaults, checks, scene docs, Rust tests, pictures, merge main, remote proof, push with skip ci.
