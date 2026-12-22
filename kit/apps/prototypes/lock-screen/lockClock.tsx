@@ -39,6 +39,9 @@ const Layout = tiwi(Column)`
   gap-1
 `;
 
+// The time's box reaches a line above and below its text, taking no room for it: over the gold,
+// the scene draws the time from a picture of this box, and a digit rolling beyond the line must be
+// in it (T310, the owner, 2026-12-22: "The animated numbers still crop").
 const Time = tiwi(Row)`
   text-white
   font-semibold
@@ -50,11 +53,15 @@ const Time = tiwi(Row)`
         text-[128px]
         leading-[155px]
         tracking-[-0.02em]
+        py-[155px]
+        -my-[155px]
       `,
       medium: `
         text-[96px]
         leading-[116px]
         tracking-[-0.02em]
+        py-[116px]
+        -my-[116px]
       `,
     },
   }}

@@ -147,6 +147,14 @@ const SESSION_PLACES: { value: SessionPlace; label: string }[] = [
   { value: "name", label: "Under the name" },
 ];
 
+/** T310 (the owner, 2026-12-22: "The animated numbers still crop and don't blur. Can we have a
+ *  version with the updated animated numbers?"): the time as the interface's own text, rolling and
+ *  blurring as the animated number draws it, or drawn by the gold, lit by it. */
+const TIMES = [
+  { value: "text", label: "Text: rolls and blurs" },
+  { value: "lit", label: "Lit by the gold" },
+];
+
 /** Layout D's bar (T310): a laptop's (battery, Wi-Fi) or a desktop's (a wired network). */
 const MACHINES: { value: LockMachine; label: string }[] = [
   { value: "laptop", label: "Laptop" },
@@ -353,6 +361,7 @@ const Live: FC = () => {
   const [machine, setMachine] = useState<LockMachine>("laptop");
   const [curveName, setCurveName] = useState("soft landing");
   const [lengthName, setLengthName] = useState("1 s");
+  const [timeName, setTimeName] = useState("text");
   const [person, setPerson] = useState<LockUser>(USERS[0]!);
   const [travelName, setTravelName] = useState("1.6");
   const [streakName, setStreakName] = useState("keep their shape");
@@ -449,6 +458,7 @@ const Live: FC = () => {
       light={k.light}
       shine={SHINE[k.shine]}
       colorLength={k.colorChange}
+      isTimeLit={timeName === "lit"}
       timeLook={{ tint: k.timeTint, shade: k.timeShade, light: k.timeLight, glow: k.timeGlow, contrast: k.timeContrast }}
       cornerRadius={k.corners}
       isCapsLockOn={k.capsLock}
@@ -502,6 +512,10 @@ const Live: FC = () => {
             <SegmentedControl label="Machine" options={MACHINES} value={machine} size="small" testID="lock-machine" onChange={setMachine} />
           </Control>
         ) : null}
+        <Control>
+          <ControlLabel>The time over the gold</ControlLabel>
+          <SegmentedControl label="The time over the gold" options={TIMES} value={timeName} size="small" testID="lock-time" onChange={setTimeName} />
+        </Control>
         <Control>
           <ControlLabel>Sign-in length</ControlLabel>
           <SegmentedControl label="Sign-in length" options={Object.keys(SIGN_IN_LENGTH).map(l => ({ value: l, label: l }))} value={lengthName} size="small" testID="lock-length" onChange={setLengthName} />
