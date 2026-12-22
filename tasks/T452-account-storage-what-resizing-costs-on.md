@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T08:27Z
+updated: 2026-12-22T08:38Z
 ---
 
 ## Goal
@@ -40,3 +40,9 @@ The result is a recommendation to the owner; nothing in the account service chan
   - Aged folders (55 to 63 GiB written; ageing plateaus after 2 to 3 sessions) close at about 2 GiB above the target at 20 % use, 2 to 4.5 GiB above or not at all at 50 %, and never at 80 %: 0 of 20 shrinks there gave anything back, a second person's sign-in included.
   - A sign-out moved up to 12 GiB inside the folder for that, and hit the 10 s budget twice.
   - The cause is chunk packing (1 GiB data chunks left partly used), not the budget. E10 parts a and b ran; c, d and e next.
+- 2026-12-22T08:38Z E10 so far (build machine, kernel 7.2.12, btrfs-progs 7.1; simple quotas made by mkfs, since this machine refuses the quota ioctl).
+  - (a) every write mode gets 'No space left on device' (ENOSPC, not EDQUOT) at the write at the limit, mmap a SIGBUS; nothing accepted was lost.
+  - (b) the image can exceed the limit by 124 % (tiny files with xattrs: metadata counted once, stored twice); snapshots 7.6 %; large files 1 %.
+  - (c) E1's failure (critical space allocation error, read-only, a write accepted then gone) with margins of 0, 256 MiB and 1 GiB; one run with 3 GiB of margin (150 % of the limit) survived.
+  - (d) 30 cycles of write, delete, trim leaked 2 GiB on the partition, about 68 MiB a cycle, still growing.
+  - Remaining: d with async discard, e (cost), c with discard=sync and single metadata.
