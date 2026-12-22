@@ -48,12 +48,17 @@ class Lines:
 
 def wakeups(pid):
     """Each thread's count of switches (voluntary and not), by thread id."""
+    return {tid: v + n for tid, (_, v, n) in threads_of(pid).items()}
+
+
+def threads_of(pid):
+    """Each thread's name and its voluntary and other switches, by thread id."""
     out = {}
     for tid in os.listdir(f"/proc/{pid}/task"):
         try:
             with open(f"/proc/{pid}/task/{tid}/status") as f:
                 fields = dict(l.split(":", 1) for l in f if ":" in l)
-            out[tid] = int(fields["voluntary_ctxt_switches"]) + int(fields["nonvoluntary_ctxt_switches"])
+            out[tid] = (fields["Name"].strip(), int(fields["voluntary_ctxt_switches"]), int(fields["nonvoluntary_ctxt_switches"]))
         except FileNotFoundError:
             pass
     return out
@@ -160,11 +165,15 @@ try:
         return kids
 
     def at_rest(pids):
-        before = {p: wakeups(p) for p in pids}
+        before = {p: threads_of(p) for p in pids}
         time.sleep(10)
-        after = {p: wakeups(p) for p in pids}
-        return {p: sum(after[p][t] - before[p][t] for t in before[p] if t in after[p]) for p in pids}, \
-            {p: (len(before[p]), len(after[p])) for p in pids}
+        after = {p: threads_of(p) for p in pids}
+        woke = {p: {t: sum(after[p][t][1:]) - sum(before[p][t][1:]) for t in before[p] if t in after[p]} for p in pids}
+        # Each thread that woke: its name, and its voluntary switches before and after (the other
+        # switches after the slash).
+        detail = {p: [f"{before[p][t][0]} {before[p][t][1]}->{after[p][t][1]}/{before[p][t][2]}->{after[p][t][2]}"
+                      for t, n in woke[p].items() if n] for p in pids}
+        return {p: sum(w.values()) for p, w in woke.items()}, {p: (len(before[p]), len(after[p])) for p in pids}, detail
 
     def memory(pid):
         with open(f"/proc/{pid}/status") as f:
@@ -178,9 +187,11 @@ try:
 
     idle = subprocess.Popen(["node", app_js, "none"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=app_env)
     report(Lines(idle).next(10.0) == "app: ready", "app-none-ready")
+    ready_at = {"an app watching nothing": time.monotonic()}
     app = subprocess.Popen(["node", app_js, "watch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=app_env)
     app_out = Lines(app)
     ready, line = app_out.next(10.0), app_out.next(10.0)
+    ready_at["app"] = time.monotonic()
     shown = json.loads(line) if line else {}
     report(ready == "app: ready" and shown.get("kind") == "value" and shown["value"].get("percentage") == 57,
            "app-value", f"{ready!r}, {line}")
@@ -195,7 +206,12 @@ try:
     time.sleep(1.0)
     kids = children(app.pid)
     pids = {"app": app.pid, "its helper": kids[0] if kids else None, "a helper alone": helper.pid, "an app watching nothing": idle.pid}
-    woke, threads = at_rest([p for p in pids.values() if p])
+    window_at = time.monotonic()
+    woke, threads, detail = at_rest([p for p in pids.values() if p])
+    for k, p in pids.items():
+        if p and detail.get(p):
+            since = f", the window from {window_at - ready_at[k]:.1f} s after its ready line" if k in ready_at else ""
+            print(f"INFO power.rest-threads: {k}{since}: {', '.join(detail[p])}", flush=True)
     lines_at_rest = [l for l in (app_out.next(0.1), out.next(0.1)) if l]
     report(len(kids) == 1 and all(n == 0 for n in woke.values()) and not lines_at_rest,
            "rest-0-wakeups", (f"a line at rest: {lines_at_rest}; " if lines_at_rest else "") + ", ".join(f"{k} {woke.get(p)} wakeups ({threads.get(p, ('-', '-'))[1]} threads)" for k, p in pids.items()))
