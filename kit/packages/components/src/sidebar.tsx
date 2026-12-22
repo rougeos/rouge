@@ -221,6 +221,9 @@ export interface SidebarProps {
   /** With `scrollFade`, in the unified layout: where the bar's track ends against the content
    *  card's corners (`SidebarBarEnds`). `panel` by default. Under trial (T298). */
   readonly barEnds?: SidebarBarEnds;
+  /** With `scrollFade`: the content inset above the first row, in points (4 by default). Under
+   *  trial (T298: the owner found too much space above the first section's title). */
+  readonly topInset?: number;
   /** Where the list starts scrolled to when it first appears (`"start"`, `"end"`, a row's key);
    *  read once. */
   readonly initialScroll?: ScrollPlace;
@@ -450,7 +453,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   const {
     label, sections, selected: selectedProp, defaultSelected = null, expanded: expandedProp, defaultExpanded = [], actions = [],
     actionsShown = "selected", rowHeight = SIDEBAR_ROW_HEIGHT, look: ownLook = "fill", shouldBounce = true, chevron: chevronAt = "end",
-    scrollFade, barEnds = "panel", initialScroll, className, testID = "sidebar", forceState, shouldRevealChevrons = false,
+    scrollFade, barEnds = "panel", topInset = 4, initialScroll, className, testID = "sidebar", forceState, shouldRevealChevrons = false,
     onSelect, onExpandedChange, onAction,
   } = props;
   const forced = useForced(forceState);
@@ -564,8 +567,8 @@ export const Sidebar: FC<SidebarProps> = props => {
   const isUnified = useWindowLayout() === "unified";
   const corner = isUnified ? BAR_END_INSETS[barEnds] : 0;
   const fadeStyle = useMemo(
-    () => (scrollFade ? { ...scrollFadeStyle(scrollFade), pt: 4, bar_top: corner, ...(isUnified ? { pb: TOOLBAR_INSET, bar_bottom: TOOLBAR_INSET + corner } : {}) } : undefined),
-    [fadeKey, isUnified, corner],
+    () => (scrollFade ? { ...scrollFadeStyle(scrollFade), pt: topInset, bar_top: corner, ...(isUnified ? { pb: TOOLBAR_INSET, bar_bottom: TOOLBAR_INSET + corner } : {}) } : undefined),
+    [fadeKey, isUnified, corner, topInset],
   );
 
   const n = Math.min(actions.length, 4);
