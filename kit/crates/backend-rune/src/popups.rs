@@ -115,7 +115,9 @@ thread_local! {
     static ST: RefCell<State> = RefCell::new(State::default());
     /// The overlays being built, outermost first, each with whether it goes to a popup.
     static BUILDING: RefCell<Vec<(NodeId, bool)>> = const { RefCell::new(Vec::new()) };
-    /// The popup overlay each node of the view being built is inside (its own node included).
+    /// The popup overlay each node is inside (its own node included). Kept across views: a
+    /// subtree the view reuses (its memo) is not walked again, so only the nodes built are
+    /// updated, and those gone from the tree are dropped (`after_build`).
     static OWNERS_NEXT: RefCell<HashMap<NodeId, NodeId>> = RefCell::new(HashMap::new());
     /// Sizes the popups' own layouts reported, and anchors their watches found (with the
     /// overlay each is inside), not yet applied: a layout can run while the state is borrowed
@@ -127,6 +129,8 @@ thread_local! {
     /// The window the popups hang from, to wake its loop: a popup's new content is laid out, and
     /// what a layout reported is followed, only at the window's next poll.
     static WINDOW: RefCell<Option<WindowHandle>> = const { RefCell::new(None) };
+    /// Whether the window holds the keyboard itself (not one of its popups), as it last said.
+    static WINDOW_FOCUSED: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
 }
 
 /// The window's loop runs its poll again soon (`poll`, which then follows what was reported).
@@ -182,10 +186,12 @@ pub(crate) fn enter(id: NodeId, o: Option<&Overlay>) {
         let popup = wants(o);
         BUILDING.with(|b| b.borrow_mut().push((id, popup)));
     }
-    // Inside a popup's overlay: its points are that popup's.
-    if let Some(owner) = BUILDING.with(|b| b.borrow().last().filter(|(_, popup)| *popup).map(|(o, _)| *o)) {
-        OWNERS_NEXT.with(|n| n.borrow_mut().insert(id, owner));
-    }
+    // Inside a popup's overlay: its points are that popup's; outside, the window's.
+    let owner = BUILDING.with(|b| b.borrow().last().filter(|(_, popup)| *popup).map(|(o, _)| *o));
+    OWNERS_NEXT.with(|n| match owner {
+        Some(owner) => n.borrow_mut().insert(id, owner),
+        None => n.borrow_mut().remove(&id),
+    });
 }
 
 /// The view has built the node `enter` was given.
@@ -220,14 +226,21 @@ pub(crate) fn wants(o: &Overlay) -> bool {
     enabled() && (o.anchor.is_some() || o.at.is_some()) && !o.passive && ST.with(|s| s.borrow().host.is_some())
 }
 
-/// Before the view builds the tree: what it asks for is gathered again.
+/// Before the view builds the tree. What it asks for is not gathered from scratch: a subtree the
+/// view reuses (its memo, view.rs `build`) does not call `want` again for the overlays in it, which
+/// stay wanted while their nodes are in the tree with their overlay (`after_build`).
 pub(crate) fn before_build() {
     ST.with(|s| {
         let s = &mut *s.borrow_mut();
-        s.wanted.clear();
         s.window_last = std::mem::take(&mut s.window_now);
     });
-    OWNERS_NEXT.with(|n| n.borrow_mut().clear());
+}
+
+/// Whether node `id` is still an overlay that goes to a popup, in the window's tree.
+fn still_wanted(h: &Host, id: NodeId) -> bool {
+    h.tree.nodes.get(&id).and_then(|n| n.props.overlay.as_ref()).is_some_and(|o| {
+        enabled() && (o.anchor.is_some() || o.at.is_some()) && !o.passive
+    }) && crate::overlay::attached(h, id)
 }
 
 /// The overlay `id`, built as `content` (with its `modal` behavior), goes to a popup placed
@@ -516,7 +529,7 @@ fn sync(s: &mut State, opening_only: bool) {
 /// closed for those gone. Also lays a catcher over the window while a modal one is open, so that
 /// a press on the window closes it and reaches nothing under it, as an in-window modal overlay's
 /// outside press does.
-pub(crate) fn after_build(cx: &Cx<Host>, root_el: El) -> El {
+pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
     if !enabled() {
         return root_el;
     }
@@ -524,6 +537,8 @@ pub(crate) fn after_build(cx: &Cx<Host>, root_el: El) -> El {
     let modal = ST.with(|s| {
         let s = &mut *s.borrow_mut();
         s.window = window;
+        // Gone from the tree, or no longer an overlay for a popup: no longer wanted.
+        s.wanted.retain(|id, _| still_wanted(h, *id));
         let Some(host) = s.host.as_mut() else { return None };
         // Gone from the tree: closed.
         let gone: Vec<NodeId> = s.shown.keys().filter(|id| !s.wanted.contains_key(id)).copied().collect();
@@ -538,7 +553,11 @@ pub(crate) fn after_build(cx: &Cx<Host>, root_el: El) -> El {
             s.since.remove(&id);
         }
         // Which popup each node of this view is drawn in, for its points (`point_in_window`).
-        let owners = OWNERS_NEXT.with(|n| std::mem::take(&mut *n.borrow_mut()));
+        let owners = OWNERS_NEXT.with(|n| {
+            let mut n = n.borrow_mut();
+            n.retain(|id, owner| h.tree.nodes.contains_key(id) && s.wanted.contains_key(owner));
+            n.clone()
+        });
         {
             let mut f = frames();
             f.owners = owners;
@@ -599,7 +618,8 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
     let _ = host.schedule_retry_wake(tx);
     let mut changed = false;
     let mut reheld = Vec::new();
-    ST.with(|s| {
+    let keyboard_left = notes.iter().any(|n| matches!(n, PopupNotification::KeyboardFocusChanged { focused: false, .. }));
+    let left = ST.with(|s| {
         let s = &mut *s.borrow_mut();
         s.host = Some(host);
         for note in notes {
@@ -658,7 +678,21 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
                 }
             }
         }
+        // The keyboard left a popup of ours for neither another of ours nor the window: the
+        // window was left while its popup held the keyboard (another app's window given it, a
+        // change of workspace).
+        keyboard_left
+            && !WINDOW_FOCUSED.get()
+            && s.host.as_ref().is_some_and(|h| h.has_live_popups() && !h.owns_keyboard_focus())
     });
+    if left {
+        if tracing() {
+            eprintln!("kit: overlay-window-left wall={:.1}", crate::now_ms());
+        }
+        // What a press outside closes, in popups and in the window alike (T560).
+        crate::overlay::window_left(h);
+        changed = true;
+    }
     // What the popups' own layouts, and anchors laid out in them, reported meanwhile.
     follow();
     changed
@@ -685,9 +719,9 @@ mod tests {
 /// keyboard leaving the window may only have gone to it, so view.rs does not close the window's
 /// overlays for it (T560's close on focus loss). When the window truly loses the keyboard (another
 /// app's window clicked, a change of workspace), the popup host is told (`parent_focus`) and
-/// closes its popups, and the display server ends a popup's grab the same way: each popup's
-/// Dismissed then closes its overlay (`poll`). Checked by `os.surface.focus-away`
-/// (test/overlay_surfaces.py).
+/// closes its popups that do not hold the keyboard; one that holds it loses it to the other
+/// window, and `poll` then closes what a press outside would close (overlay.rs `window_left`).
+/// Checked by `os.surface.focus-away` (test/overlay_surfaces.py).
 pub(crate) fn has_popups() -> bool {
     enabled() && ST.with(|s| s.try_borrow().is_ok_and(|s| s.host.as_ref().is_some_and(|h| h.has_live_popups())))
 }
@@ -696,6 +730,7 @@ pub(crate) fn parent_focus(focused: bool) {
     if tracing() {
         eprintln!("kit: overlay-window-focus focused={focused} wall={:.1}", crate::now_ms());
     }
+    WINDOW_FOCUSED.set(focused);
     ST.with(|s| {
         if let Some(host) = s.borrow_mut().host.as_mut() {
             host.handle_parent_focus_changed(focused)

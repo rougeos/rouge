@@ -755,7 +755,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     crate::window::after_build(h, cx);
     #[cfg(feature = "overlay-surfaces")]
     {
-        root = crate::popups::after_build(cx, root);
+        root = crate::popups::after_build(h, cx, root);
     }
     crate::image::prune(h);
     let us = t0.elapsed().as_secs_f64() * 1e6;

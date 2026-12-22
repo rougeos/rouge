@@ -57,7 +57,7 @@ pub(crate) fn window_left(h: &crate::Host) {
 }
 
 /// Whether a node is in the window's tree: its parents lead to the root.
-fn attached(h: &crate::Host, mut id: NodeId) -> bool {
+pub(crate) fn attached(h: &crate::Host, mut id: NodeId) -> bool {
     for _ in 0..h.tree.nodes.len() + 1 {
         if h.tree.root.contains(&id) {
             return true;
