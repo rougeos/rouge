@@ -40,22 +40,41 @@ ESC, CTRL, LOGO = 1, 29, 125
 READOUTS = ("out-picked", "out-size", "out-presses", "out-dialog")
 
 
-def readout(a, id):
-    n = find(a.tree(), id) or {}
-    v = n.get("label") or n.get("name") or n.get("text") or ""
-    return v.split("=", 1)[1] if isinstance(v, str) and "=" in v else v
+def value(tree, id):
+    """A readout's value ("out-x=v" is its label), or None when the tree does not hold it."""
+    n = find(tree, id)
+    v = n and n.get("label")
+    return v.split("=", 1)[1] if isinstance(v, str) and v.startswith(id + "=") else None
 
 
 def readouts(a):
-    return {k: readout(a, k) for k in READOUTS}
+    """The readouts, from one tree that holds them all: a tree read while the app rebuilds can
+    lack nodes for a moment (the state arrives in a later frame than the input that changed it)."""
+    seen = {}
+
+    def read():
+        t = a.tree()
+        seen.update({k: value(t, k) for k in READOUTS})
+        return all(v is not None for v in seen.values())
+    wait_for(read, 2, 0.05)
+    return dict(seen)
+
+
+def readout(a, id):
+    return readouts(a)[id]
 
 
 def has(a, id):
     return find(a.tree(), id) is not None
 
 
+def node(a, id):
+    """The node once the tree holds it (2 s at most), else None."""
+    return wait_for(lambda: find(a.tree(), id), 2, 0.05)
+
+
 def width(a, id):
-    n = find(a.tree(), id)
+    n = node(a, id)
     return n["bounds"][2] if n else None
 
 
@@ -105,6 +124,11 @@ class Session:
         return next((w for w in self.windows() if w["id"] == i), {})
 
     def click(self, x, y, button=None):
+        # The pointer comes to the point first and rests there a moment, as a person's does: the
+        # app then knows where it is before the button goes down.
+        ask(self.ctl, {"cmd": "test_motion", "x": x, "y": y + 1})
+        ask(self.ctl, {"cmd": "test_motion", "x": x, "y": y})
+        time.sleep(0.1)
         if button is None:
             ask(self.ctl, {"cmd": "test_click", "x": x, "y": y})
         else:
@@ -138,7 +162,10 @@ def run(s):
 
     def at(id):
         """The middle of an element of the app, on the screen."""
-        w, b = s.window(ia), find(a.tree(), id)["bounds"]
+        w, n = s.window(ia), node(a, id)
+        if not n:
+            raise RuntimeError(f"the tree has no {id}")
+        b = n["bounds"]
         return w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2
 
     def bare():
@@ -167,7 +194,7 @@ def run(s):
             s.click(*at("ctx-target"), button=RIGHT)
         elif what == "inner":
             s.click(*at("inner"))
-        settle(a)
+        return bool(wait_for(lambda: has(a, shown[what]), 3, 0.05))
 
     shown = {"menu": "menu-menu", "popover": "pop", "select": "sel-list", "context": "ctx-menu", "inner": "inner-list"}
     activate()
@@ -176,8 +203,7 @@ def run(s):
 
     # A press on the desktop.
     for what in ("menu", "popover", "select", "context"):
-        open_(what)
-        opened = has(a, shown[what])
+        opened = open_(what)
         s.click(*DESK)
         gone = wait_for(lambda: not has(a, shown[what]), 3, 0.05)
         settle(a)
@@ -188,20 +214,19 @@ def run(s):
             inactive_w = width(a, "activation")
             check("focus.desktop.inactive", active_w is not None and inactive_w is not None and inactive_w > active_w, {"active": active_w, "after the press": inactive_w})
         if has(a, shown[what]):
+            activate()
             s.key(ESC)
-            settle(a)
+            wait_for(lambda: not has(a, shown[what]), 2, 0.05)
 
     # A dialog stays; a select inside it closes.
     activate()
     s.click(*at("dialog-open"))
-    settle(a)
-    opened = has(a, "dlg")
+    opened = bool(wait_for(lambda: has(a, "dlg"), 3, 0.05))
     s.click(*DESK)
     time.sleep(1)
     settle(a)
     check("focus.dialog.stays", opened and has(a, "dlg") and readout(a, "out-dialog") == "", {"opened": opened, "open after": has(a, "dlg"), "dialog's end": readout(a, "out-dialog")})
-    open_("inner")
-    opened = has(a, "inner-list")
+    opened = open_("inner")
     s.click(*DESK)
     gone = wait_for(lambda: not has(a, "inner-list"), 3, 0.05)
     settle(a)
@@ -213,8 +238,7 @@ def run(s):
     before = readouts(a)
 
     # Another window opens and takes the focus.
-    open_("menu")
-    opened = has(a, "menu-menu")
+    opened = open_("menu")
     b, ib = s.app("300x200", 1)
     gone = wait_for(lambda: not has(a, "menu-menu"), 3, 0.05)
     settle(a)
@@ -229,8 +253,7 @@ def run(s):
     ask(s.ctl, {"cmd": "test_key", "code": LOGO, "state": "release"})
     ask(s.ctl, {"cmd": "test_key", "code": CTRL, "state": "release"})
     settle(b)
-    open_("select")
-    opened = has(a, "sel-list")
+    opened = open_("select")
     wb = s.window(ib)
     s.click(wb["x"] + wb["width"] - 20, wb["y"] + wb["height"] - 20)
     gone = wait_for(lambda: not has(a, "sel-list"), 3, 0.05)
