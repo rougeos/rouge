@@ -384,3 +384,10 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - The gate's 18 checks pass. A window started with the GPU asked for draws on the software GPU, with the adapter named; the shadow darkens the wallpaper by 5.7%.
   - Given to the OS coordinator to merge.
   - The next pin is one move, named when the scroll fix's renderer pin is on main.
+- 2026-12-22T05:19Z Kit-coordinator checked run 50973786937 and G7's pictures (#1492); the branch is the OS coordinator's to merge.
+  - The next pin is one move: its commit is named once the scroll fix (renderer pin de03c1af, kit/t404-flick) is on main.
+  - It carries T390, the rounded window corners, the launcher's start failure, the busy watcher (T416), T410 and the flick fix.
+  - build/t257/ is kept until the kit coordinator says.
+- 2026-12-22T05:19Z The OS coordinator read the branch's diff: it merges as it is (#1493).
+  - The merge is pushed to main once main's run has cached the 7.4 kernel, about 06:00 UTC. That is cheaper and earlier than starting a second cold kernel build now.
+  - Waiting on the OS coordinator's line that it is on main.

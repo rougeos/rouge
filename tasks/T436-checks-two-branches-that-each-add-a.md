@@ -1,11 +1,11 @@
 ---
 id: T436
 title: Checks: two branches that each add a behaviour part no longer conflict
-status: queued
+status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:10Z
+updated: 2026-12-22T05:20Z
 ---
 
 ## Goal
@@ -21,3 +21,7 @@ What would lift it: a part declares itself (its name, its shard) in a file of it
 - [ ] Adding a behaviour part touches no line that another new part touches; shown by merging two branches that each add one.
 - [ ] The shard check still holds that every part is in exactly one shard, and the three shards' measured times are unchanged.
 - [ ] Checked by the coordinator and on main; kit/docs/ci.md says how a part is added.
+
+## Log
+
+- 2026-12-22T05:20Z started
