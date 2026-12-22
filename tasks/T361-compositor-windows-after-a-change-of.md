@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T23:59Z
+updated: 2026-12-22T00:13Z
 ---
 
 ## Goal
@@ -47,3 +47,7 @@ Not in this task: where a new window opens (the placement rule itself), and whet
 - 2026-12-21T23:59Z Coordinator (#1030), an addition from real hardware: on an Apple Silicon laptop the strip drew its first frame 5.5 s after the start, past T351's 2 s bound, so the first windows were placed against the whole screen and the Demo window's bottom sits behind the strip.
   - Asked: when the usable area shrinks because a reserving surface arrives (or grows its zone), a window that no longer fits and that the person has not moved or resized is fitted again, once, by the same home and rule; a touched window stays; T351's READY rule unchanged.
   - It fits the home mechanism as built (told the coordinator, #1037 or so). Checks first, in session_ready (case h).
+- 2026-12-22T00:13Z Desktop run 50928646638 on 6c2678d9 (part 1 and the part 2 write-up): green.
+  - The addition (#1030, #1044): when the usable area changes for another reason than the scale, a window nobody moved that is no longer inside it is placed again once from its home (refit_to_usable).
+  - Check first, session_ready case h, the exact case of #1040: the strip committed with no zone, READY at the bound, four windows opened, then the zone (the probe's new layer-zone). Before the change 4 of 10 fail on both renderers (the too-tall window not fitted, the overhanging one not moved in); after it 10 of 10, with session_ready, scale_after, shell, layer_first, cascade, first_place, modes, scale_review and scale_follow all passing on the remote machine.
+  - Merged main (T365's two-job workflow) and pushed 6e80f3bd.

@@ -44,6 +44,7 @@ on the renderer, and how the fork is rebased).
 
 | Document | For |
 | --- | --- |
+| [making-an-app.md](making-an-app.md) | Making an app: `kit-react create` from the template app, building, starting and checking it, running it on macOS and on our OS, where apps live, what is decided and what is missing (T244) |
 | [ci.md](ci.md) | Pushing a branch and reading the workflow's checks (D79); what each job runs; the behaviour shards |
 | [remote.md](remote.md) | Builds and targeted checks on the remote build machine |
 | [../apps/canvas/README.md](../apps/canvas/README.md) | Running the canvas: in the Linux VM, natively on the Mac, headless; writing entries |

@@ -1,11 +1,11 @@
 ---
 id: T271
 title: Trackpad and scrolling owned by the compositor: one feel for every app
-status: queued
+status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:02Z
+updated: 2026-12-22T00:22Z
 ---
 
 ## Goal
@@ -78,3 +78,14 @@ a design with options first (stock library plus our glide, the ChromeOS gesture 
   - ask it for the file.
 - 2026-12-21T23:58Z Its first stage is started as T369 (2026-12-21), on the first run on real hardware: scrolling was felt as far too sensitive there. The stage is the mapping from a finger's travel to scroll distance in the compositor, measured first.
 - 2026-12-22T00:02Z A second stage is written down as T370 (2026-12-22): the touchpad's settings (tap to click first, asked for by the owner on the hardware), applied by the compositor and changeable on a running session.
+- 2026-12-22T00:16Z Owner, 2026-12-22, asked: 'Are we still using libinput? I thought we might bypass it. Or is it that we interpret its events, and then fake the events we send to apps?'
+  - Answered by the coordinator: today the input library's events are passed on unchanged; T369 and T370 put the compositor between them and the apps (the second model); reading raw contacts ourselves is one of this task's three options, not chosen.
+  - The condition the owner set for the design (window frames and the first pieces on the image) is met. The three options go to the owner as a choice once T369's measurements on the hardware are in, with the coordinator's lean: keep the library for reading devices, own everything above it, and read raw contacts only for touchpads and only if a measurement shows the feel cannot be reached otherwise.
+- 2026-12-22T00:20Z Correction by the coordinator to the entry above: the lean written there ('keep the library') is not the owner's direction and is withdrawn.
+  - The owner's answer on this task stands: 'we'll probably go for our own lib for max control. But we can take some inspiration from Google's and from the macOS timings in a cleanroom fashion.'
+  - So T369 and T370 are the interim: the stock input library, with the compositor mapping what it reports before apps see it. This task is the pipeline of our own, from raw contacts.
+  - Clean room, as the coordinator applies it: values come from behavior observed from outside (what an app receives for a measured stroke), never from another system's own tables or code.
+- 2026-12-22T00:22Z started
+- 2026-12-22T00:22Z Started 2026-12-22: the owner's condition (window frames and the first pieces on the image) is met since the first run on hardware, and the owner asked tonight whether the input library is still in the path.
+  - The design is written by its own agent, on branch kit/t271-touchpad-design, as desktop/compositor/docs/proposals/touchpad.md. No code in this stage.
+  - T369 and T370 stay the interim on the stock library, with the trackpad agent.

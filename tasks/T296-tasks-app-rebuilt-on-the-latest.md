@@ -1,11 +1,11 @@
 ---
 id: T296
 title: Tasks app: rebuilt on the latest components
-status: in-progress
+status: done
 owner: typing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T06:26Z
+updated: 2026-12-22T00:16Z
 ---
 
 ## Goal
@@ -73,3 +73,11 @@ Given to the agent already working in this app on the typing lag (T293), after i
 - 2026-12-21T06:25Z Landed on main as e73febca, on run 50739428083 read by the coordinator (7 of 7). The owner's running Tasks app is restarted on it after the lock screen's landing, in one module build for both.
 - 2026-12-21T06:26Z Workflow run 50739428083 of kit/t296-tasks-components at 56e7f19b passed: build, unit and pictures, conformance, both behaviour shards (arm64). Pictures that change: one, the choice entry's parent link, now the library's Link (primary ink, underlined instead of accent). Done on my side.
 - 2026-12-21T06:26Z checked: The app's checks and pictures pass; pictures that change are listed with why
+- 2026-12-22T00:16Z done
+
+## Result
+
+Closed after the board review of 2026-12-22.
+The Tasks app is rebuilt on the library's components, on main (e73febca), and the owner's app has run it since 2026-12-21 12:42Z.
+What changed in the look: a focused list's selection stays neutral, the parent link is underlined, New Task's controls are large.
+Not asked: whether the owner meant more than this by 'rebuild the tasks app'.

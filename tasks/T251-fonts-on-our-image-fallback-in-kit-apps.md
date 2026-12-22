@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T23:57Z
+updated: 2026-12-22T00:09Z
 ---
 
 ## Goal
@@ -41,3 +41,19 @@ Two parts:
   - What a kit app draws does not change: Arabic and Hebrew DejaVu Sans (the renderer's symbol families, DejaVu Sans first, are consulted before the script's own fallback), Thai FreeSerif, Devanagari FreeSans. CJK and emoji were already the intended families.
   - So the file is right for the system and for fc-match, but for kit apps at main's pin the renderer's lookup has to change too. The port samples letters for Arabic and Hebrew and calls FcDefaultSubstitute; whether it then follows the file can only be seen with the port on the image's fonts.
   - Findings and the proposal sent to the coordinator.
+- 2026-12-22T00:03Z Part 1 read by the coordinator (the agent's report and the image agent's four runs on the dev image). Ruled:
+  - The defaults file is agreed in substance; system-ui becomes Inter first (the owner's to confirm), then it goes to the OS coordinator as a proposal for the base's element.
+  - That our apps do not follow the system's font preferences at all is its own task, T371, after the renderer update.
+  - The missing weights in the image's Noto go to the OS coordinator as a question.
+  - Chinese forms with no language known: the app's locale is the language (D217), Simplified as the floor; not asked of the owner.
+- 2026-12-22T00:09Z Rulings from the coordinator applied to the draft (build/t251/50-rouge-fonts.conf, untracked).
+  - system-ui: Inter, then Noto Sans, marked open (the coordinator has put it to the owner). Inter is not in a folder fontconfig reads on the dev image, so it gives Noto Sans until it is.
+  - Chinese tags: fontconfig's lang matching did not cover them. Before, zh-hans, zh-hant and zh-hant-tw got no variant; with compare=contains, zh and zh-hant went to HK; zh-Hant as an app passes it (BCP 47 case) stayed Simplified.
+  - Now one rule per tag, compared whole, in both cases, with binding=same. The first draft let the Simplified floor beat Japanese when a pattern named sans-serif strongly; fixed.
+  - Checked in the kit box: every tag gives its variant, by fc-match and by the renderer's own query.
+  - Sent to the OS coordinator as a proposal for the base's element, with the image agent's tables and the question of the missing weights (no SemiBold in the image's Noto, CJK only Regular and Bold). The kit coordinator is copied.
+  - Merged main into kit/t251-fonts and pushed with a real run, for landing the probe: head f1657ba0, run 50932074116.
+- 2026-12-22T00:09Z The OS coordinator took the proposal.
+  - The file goes into the image as T373 on its board, with a VM test of every generic family and language tag.
+  - system-ui ships as proposed, and changes when the owner answers.
+  - The missing weights are queued as T374.

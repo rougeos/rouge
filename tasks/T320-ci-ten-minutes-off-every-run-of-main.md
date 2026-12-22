@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T23:53Z
+updated: 2026-12-22T00:04Z
 ---
 
 ## Goal
@@ -50,3 +50,7 @@ About ten minutes off every run of main, from the weekly review (T259).
 - 2026-12-21T23:53Z Agent: part 4: checked on base run 50711155166 (a re-run of failed jobs): the failed group, the call's verdict and the lab tag job ran again; passed jobs kept their results and outputs.
   - the tag rule reads the second attempt; no workflow change. Written in os/docs/ci.md (7c52db1e)
 - 2026-12-21T23:53Z Agent: correction: part 3's commit is 508b999e, not the id written above.
+- 2026-12-22T00:04Z Agent: part 2 proven by two dispatches of integrity.yml on the TEST image of base run 50915238670:
+  - the change (75b6a2c8, run 50928933319): green; each expect-no-login case ends on its evidence (3 to 23 s) plus 20 s of grace; T1 62 s (was 482), T4 81 s (363), T3 44 s (242), T7 49 s (142), T5 24 s (121), T6 28 s (122)
+  - the CONTROL (6a4ee2e4, nothing tampered, run 50928979378): red, as it must be; T1a, T1b, T3, T4a to T4c, T5, T6 and T7b each failed on a login after 18 to 19 s; T7a (a login is right) passed
+  - 928edb27 reverts the control; the tree is 75b6a2c8's
