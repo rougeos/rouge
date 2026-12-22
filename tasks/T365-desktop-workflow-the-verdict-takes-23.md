@@ -1,11 +1,11 @@
 ---
 id: T365
 title: Desktop workflow: the verdict takes 23 minutes (the two renderers one after the other)
-status: in-progress
+status: done
 owner: desktop checks agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:44Z
+updated: 2026-12-22T01:09Z
 ---
 
 ## Goal
@@ -23,8 +23,8 @@ The cut: the two renderers run as two jobs side by side, and the check's own ste
 - [x] The time of each step of the headless check on a workflow runner, for each renderer, as a table: the ten slowest, and for each whether its time is work or waiting
 - [x] The two renderers run as two jobs; no step is lost (the list of steps run on each renderer printed and compared with today's); a failure in one renderer still names its step
 - [x] The waits found are removed where a condition can be waited for instead; none by weakening a check
-- [ ] The arm64 verdict of the desktop workflow in minutes, before and after, on three runs; AGENTS.md's and the compositor README's lines on the workflow corrected
-- [ ] Run read by the coordinator; landed on main
+- [x] The arm64 verdict of the desktop workflow in minutes, before and after, on three runs; AGENTS.md's and the compositor README's lines on the workflow corrected
+- [x] Run read by the coordinator; landed on main
 
 ## Log
 
@@ -60,3 +60,26 @@ The cut: the two renderers run as two jobs side by side, and the check's own ste
   - README updated (34f38e6b, Markdown only, no run). Two more runs of the same head started by hand for the verdict's three.
 - 2026-12-22T00:44Z checked: The two renderers run as two jobs; no step is lost (the list of steps run on each renderer printed and compared with today's); a failure in one renderer still names its step
 - 2026-12-22T00:44Z checked: The waits found are removed where a condition can be waited for instead; none by weakening a check
+- 2026-12-22T01:00Z Verdict, the arm64 desktop workflow, green runs from created to done:
+  - Before (main, one job, both renderers in turn): 23.0 min (50921910956), 23.3 (50916346695), 23.2 (50856519403).
+  - Two jobs, one a renderer (stage 1, on main): 12.5 min (50928386798).
+  - After (four parts, head 34f38e6b; code as 5110a4f7): 6m56s (50936401357), 6m48s (50937880340), 6m43s (50939175649); every part green, 61 of 61 steps each time, no queue.
+  - The first part ends last each time: it also runs the unit tests, clippy and the theme check (about 25 s).
+  - Head to land: 34f38e6b on kit/t365-desktop-time. The proposed AGENTS.md sentence is in my report to the coordinator.
+- 2026-12-22T01:08Z Main merged again (0e98a0ec, merges cleanly, the steps list unchanged); its run 50940480147 is green in 6m41s, 61 of 61 steps. Head to land: 0e98a0ec.
+- 2026-12-22T01:08Z A correction to the last entry: main had added a step, scale_after (T361), so the run had 63 steps, not 61. It had no measured time and counted as 15 s by default (the check said so in a NOTE line); it ran once on each renderer, 63 of 63 across the parts.
+- 2026-12-22T01:09Z checked: The arm64 verdict of the desktop workflow in minutes, before and after, on three runs; AGENTS.md's and the compositor README's lines on the workflow corrected
+- 2026-12-22T01:09Z checked: Run read by the coordinator; landed on main
+- 2026-12-22T01:09Z done
+
+## Result
+
+The desktop workflow's verdict comes in about 7 minutes instead of 23, with no check removed or loosened. On main as 9d332110.
+
+- before, one job with both renderers in turn: 23.0, 23.3 and 23.2 minutes on three runs
+- after, four parts side by side: 6m56s, 6m48s and 6m43s
+- every (renderer, step) pair runs in exactly one part, by construction; 63 of 63 on the landed run
+- the check's picture decoder is faster and gives the same bytes (485 pictures decoded both ways in one run, none differed)
+- each part warms the renderer up once before its first step, so a first step no longer pays the renderer's first start in its own timing
+
+Left open, said by the agent: one pool check in the painter step now reaches its 40 s limit and still passes, cause not found; the 7,300-line check script would be better as modules, when no branch in flight touches it.

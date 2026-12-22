@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:37Z
+updated: 2026-12-22T00:55Z
 ---
 
 ## Goal
@@ -314,3 +314,12 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - e3a6b74d: our cursor theme installed by rouge/compositor.bst (T106, D218), and G7 checks it.
   - They go out with the pin move, pushed with no job named.
 - 2026-12-22T00:37Z T106's --cursor-theme line (os/files/test-session/leader, the compositor's ExecStart) waits until the recognition is on main: a compositor without it refuses the flag and the session would not start (compositor agent, #1118).
+- 2026-12-22T00:54Z Queued after the play image's pin (kit coordinator, #1142): the renderer update's image step for kit/node-host.bst, on the kit coordinator's go.
+  - Run-time depends named: wayland, libxkbcommon and xkeyboard-config, the Vulkan loader, fontconfig, ICU.
+  - fontconfig and libxkbcommon out of build-depends; the vendored crates regenerated; libglvnd untouched.
+  - The licence step truthful with no MPL crate, its comment and the image's licence notes in the same commit.
+  - In the graphics run: the painter says gpu under lavapipe, a key typed into a field is read back, and a Japanese double-click selection.
+- 2026-12-22T00:55Z The renderer update's run-time list from its agent (#1145), for kit/node-host.bst's depends:
+  - components/wayland.bst, libxkbcommon.bst, xorg-data-xkeyboard-config.bst, vulkan-icd-loader.bst, fontconfig.bst and icu.bst (already a depend of rouge/nodejs.bst).
+  - Linked libraries unchanged: libc, libm, libgcc_s. libEGL and libwayland-egl are no longer loaded; libglvnd stays for the compositor.
+  - fontconfig and libxkbcommon move from build-depends to depends; wayland and pkg-config stay; no MPL crate.

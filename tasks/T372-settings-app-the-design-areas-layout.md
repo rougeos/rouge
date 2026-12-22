@@ -5,9 +5,9 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T00:35Z
+updated: 2026-12-22T01:19Z
 waiting: the owner
-preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage
+preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
 ---
 
 ## Goal
@@ -41,6 +41,13 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - your turn: which organization (my lean: ten rooms), and what in any screen is wrong?
 - 2026-12-22T00:35Z agent, iteration 2: A small change while you look: in the sidebar, the line under each area that says what it holds now wraps to two lines instead of being cut, so it reads whole (it is what the test credits for 'no obvious place: 0').
   - your turn: the questions of iteration 1 stand: which organization (my lean: ten rooms), and what in any screen is wrong?
+- 2026-12-22T01:19Z agent, iteration 3: The battery, as you asked: its level over time, what used it, and its health. See 'Settings: battery in each organization' and 'Settings: battery: an afternoon, ten days, a desktop'.
+  - Two ranges, the last 24 hours and the last 10 days: the level with charging in a lighter green, and the screen-on time under it. Press an hour (try 3 PM) and the list of what used the battery shows that hour.
+  - What used it: each app with its share and what it did, then 'The Screen and the System' for what no app can be given, with a note that these are estimates.
+  - Health, where the battery reports it: a plain 'Normal', the capacity against when new, the charge cycles. Also 'Limit Charging to 80%', where the hardware supports it.
+  - On a desktop with no battery, my lean: the room becomes 'Power & Storage' with the power mode and sleep only.
+  - Search finds it from 'battery health', 'cycle count', 'battery usage', 'drain'. The test has two more items (what drained it this afternoon, is it worn out): one step in every organization.
+  - your turn: do the charts read right, and is the desktop's room right?
 
 ## Done when
 
@@ -68,3 +75,13 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - Not checked: typing with no click first (no synthetic input allowed here).
 - 2026-12-22T00:34Z The coordinator rendered the round's 17 entries off-screen from 13f8a3b4 and looked at three (ten rooms, home first, search): they draw as described. Asked of the agent for its next push: plain names for two made-up devices, and the sidebar's second lines readable whole (they are cut in almost every row). Typing with no click could not be verified by anyone but the owner.
 - 2026-12-22T00:35Z Coordinator's three changes done (b8f19190 [skip ci]): plainer made-up names; the sidebar's second line wraps to two lines and is never cut (iteration 2); where settings are stored is now an open point for the coordinators in AREAS.md, not an owner's choice.
+- 2026-12-22T01:13Z Owner, 2026-12-21, to the coordinator: 'For the settings (but that might be an OS thing too), on laptops, it would be cool to have a battery graph with usage over time, and maybe battery health for supported hardware.'
+  - Passed to the Settings design agent (a Battery screen in the prototype, over invented data: the level over the last day and the last ten days, what used it, and health where the hardware reports it) and to the base system's and the Mac hardware coordinators (who records the level over time, and what health the hardware gives).
+- 2026-12-22T01:13Z For the Battery screen: the Mac hardware coordinator reports that the laptop gives capacity now against design capacity and a cycle count through the kernel's standard power-supply interface, and also charge limits there (a start and an end threshold), which would allow a 'limit charging to 80%' setting later. The base system's coordinator holds the data side as a task of its own, queued; the standard power service is in the image.
+- 2026-12-22T01:14Z Owner, 2026-12-22 (passed on by the coordinator): "For the settings (but that might be an OS thing too), on laptops, it would be cool to have a battery graph with usage over time, and maybe battery health for supported hardware."
+  - Adding it as the round's next iteration: level over two ranges with charging marked, screen-on time, what used the battery, health, a charge limit where the hardware supports it, and the desktop with no battery.
+- 2026-12-22T01:19Z preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
+- 2026-12-22T01:19Z Iteration 3, the battery (09c7d1d8 [skip ci]): level over 24 hours and 10 days with charging marked, screen-on time, what used it per hour or day, health where reported, a charge limit where supported, and the desktop without a battery.
+  - Two new canvas entries; the map's battery entry lists the data each part needs from the base system.
+  - Charts drawn from views (no chart component in the framework); noted for T279.
+  - Checked: type-check clean; both entries rendered off-screen in light and dark and read.
