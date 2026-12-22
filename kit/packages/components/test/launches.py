@@ -3,18 +3,27 @@
 sway session and its session bus.
 
 The app (test/app/launches.tsx, built by behaviour.sh) writes each launch it is given to a file.
-It is started in a folder whose package.json declares its id and two actions (`quit`, and `echo`
-with a text), with or without `kit.runsWithoutWindow`. The session sets KIT_NEW_INSTANCE=test for
+It is started in a folder whose package.json declares its id, two actions (`quit`, and `echo`
+with a text) and that it opens folders (`kit.opens`, T558), with or without
+`kit.runsWithoutWindow`. The session sets KIT_NEW_INSTANCE=test for
 every other check; these starts unset it. The calls on the bus are made with `gdbus`, as any
 process of the session may make them. Checked:
 
 - **owns**: a started app owns its id on the session bus, and is given its own start's launch.
 - **second**: a second `kit-react start --open PATH` ends with 0 and starts nothing; the running
-  app is given the open, its path made absolute and normalised.
+  app is given the open, its path made absolute against the start's folder and nothing folded (the
+  path the bus would carry).
 - **calls**: Activate, Open and ActivateAction from the bus reach the app as launches.
 - **refused**: more than 64 URIs, a URI longer than 4096 bytes, a URI that is not a local file,
-  an action the app does not export, an action's input that is not its own, and more than 10
-  calls in a second are each answered with the error of its name, and none reaches the app.
+  an action the app does not export, an action's input that is not its own, a file to an app that
+  opens folders, a path that cannot be read, and more than 10 calls in a second are each answered
+  with the error of its name, and none reaches the app.
+- **opens** (T558): an app that declares no kind refuses an open on the bus, and a start of it
+  with `--open` ends with 1 and starts nothing; one that opens folders refuses a file from the
+  command line; a folder reached through a link and `..` (`link/../x`) names the same path, as
+  written, by the command line and by the bus, and the file system's folder, not the text's; an
+  empty `--open`, one with no path, and a name that is not UTF-8 are each refused with their
+  line; a refused open leaves the focused window as it was (with an accepted open's, beside it).
 - **together**: two starts at once give one process, which is given both launches.
 - **quitting**: a start while the app quits (its `quit` action; no unit, so nothing restarts it)
   gives a new process that owns the name.
@@ -49,8 +58,11 @@ BUNDLE = os.path.join(HERE, "app", "dist", "launches.mjs")
 ID = "io.rouge.test.Launches"
 PATH = "/io/rouge/test/Launches"
 ACTIONS = [{"name": "quit"}, {"name": "echo", "input": "text"}]
-PLAIN = {"id": ID, "actions": ACTIONS}
-KEPT = {"id": ID, "actions": ACTIONS, "runsWithoutWindow": True}
+OPENS = ["inode/directory"]
+PLAIN = {"id": ID, "actions": ACTIONS, "opens": OPENS}
+KEPT = {"id": ID, "actions": ACTIONS, "opens": OPENS, "runsWithoutWindow": True}
+# An app that declares no kind it opens.
+NOTHING = {"id": ID, "actions": ACTIONS}
 # The first size the bus-started app declares (kit.size, T561), not kit's default nor 400 by 300.
 DECLARED_SIZE = [520, 340]
 # The rate a caller is held to (kit_core::launch::MAX_PER_SECOND), per app process; every gdbus call
@@ -220,23 +232,28 @@ def plain(work):
         if not owned:
             return
 
-        # A second start, with a relative path and a dot-dot in it.
-        os.makedirs(os.path.join(s.dir, "folder"), exist_ok=True)
+        # A second start, with a relative path and a dot-dot in it: passed on as written.
+        os.makedirs(os.path.join(s.dir, "folder", "x"), exist_ok=True)
         t = time.monotonic()
         code, said = s.again("--open", "folder/../folder/./x")
         ms = round((time.monotonic() - t) * 1000)
         s.wait_launches(2)
-        want = {"kind": "open", "paths": [os.path.join(s.dir, "folder", "x")]}
+        want = {"kind": "open", "paths": [s.dir + "/folder/../folder/./x"]}
         check("launches.second", code == 0 and s.alive() and owner_pid() == s.p.pid and s.launches()[1:2] == [want],
               {"status": code, "said": said, "start_ms": ms, "launches": s.launches()[1:], "want": want})
 
-        # From the bus.
+        # From the bus: folders that are there (an open is checked against them).
+        base = os.path.join(work, "calls")
+        for d in ("a b", "c", "d"):
+            os.makedirs(os.path.join(base, d), exist_ok=True)
+        with open(os.path.join(base, "note.txt"), "w") as f:
+            f.write("x")
         before = len(s.launches())
-        r = [gdbus("Activate", "{}"), gdbus("Open", "['file:///a%20b/../c', 'file://localhost/d']", "{}"),
+        r = [gdbus("Activate", "{}"), gdbus("Open", f"['file://{base}/a%20b/../c', 'file://localhost{base}/d']", "{}"),
              gdbus("ActivateAction", "echo", "[<'hello'>]", "{}")]
         s.wait_launches(before + 3)
         check("launches.calls", all(c == 0 for c, _ in r) and s.launches()[before:] == [
-            {"kind": "activate"}, {"kind": "open", "paths": ["/a b/../c", "/d"]}, {"kind": "action", "name": "echo", "input": "hello"}],
+            {"kind": "activate"}, {"kind": "open", "paths": [f"{base}/a b/../c", f"{base}/d"]}, {"kind": "action", "name": "echo", "input": "hello"}],
             {"calls": r, "launches": s.launches()[before:]})
 
         # Refused, each with its name, and none reaches the app.
@@ -252,6 +269,11 @@ def plain(work):
             ("bad-escape", "BadPath", ("Open", "['file:///a%+f']", "{}")),
             ("encoded-slash", "BadPath", ("Open", "['file:///a%2Fb']", "{}")),
             ("raw-space", "BadPath", ("Open", "['file:///my report']", "{}")),
+            # What the app opens (T558): folders, not a file; a path that is not there; a folder
+            # beside a file, refused whole.
+            ("a-file", "KindNotOpened", ("Open", f"['file://{base}/note.txt']", "{}")),
+            ("unreadable", "Unreadable", ("Open", f"['file://{base}/not-there']", "{}")),
+            ("one-of-two", "KindNotOpened", ("Open", f"['file://{base}/d', 'file://{base}/note.txt']", "{}")),
         ]
         for label, name, call in cases:
             code, said = gdbus(*call)
@@ -358,6 +380,112 @@ def kept(work):
         s.stop()
 
 
+def focused_pid():
+    """The process of the window sway has focused."""
+    tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree", "-r"], capture_output=True, text=True, timeout=5).stdout)
+    stack = [tree]
+    while stack:
+        n = stack.pop()
+        if n.get("focused"):
+            return n.get("pid")
+        stack += n.get("nodes", []) + n.get("floating_nodes", [])
+    return None
+
+
+def start_once(folder, *args):
+    """A start of the app in `folder` with `args` (text or bytes), to its end: status, what it said."""
+    cmd = [NODE, CLI, "start", "--bundle", BUNDLE, "--size", "400x300", *args]
+    cmd = [a if isinstance(a, bytes) else a.encode() for a in cmd]
+    p = subprocess.run(cmd, cwd=folder, env=env(LAUNCHES_OUT=os.path.join(folder, "launches.jsonl")), capture_output=True, timeout=20)
+    return p.returncode, p.stderr.decode(errors="replace").strip()
+
+
+def opens(work):
+    """T558: what an app opens (kit.opens), checked before any of its code sees an open."""
+    base = os.path.join(work, "opens")
+    os.makedirs(os.path.join(base, "real", "sub"))
+    os.makedirs(os.path.join(base, "real", "x"))
+    os.symlink(os.path.join(base, "real", "sub"), os.path.join(base, "link"))
+    note = os.path.join(base, "note.txt")
+    with open(note, "w") as f:
+        f.write("x")
+    wait_for(lambda: owner_pid() is None, 10, 0.05)
+
+    # An app that declares nothing: a start with an open starts nothing.
+    d = os.path.join(work, "opens-nothing")
+    os.makedirs(d)
+    with open(os.path.join(d, "package.json"), "w") as f:
+        json.dump({"name": "launches-opens-nothing", "private": True, "kit": NOTHING}, f)
+    code, said = start_once(d, "--open", base)
+    check("launches.opens.nothing-start", code == 1 and "opens no file or folder" in said and len(said.splitlines()) == 1
+          and owner_pid() is None and not os.path.exists(os.path.join(d, "launches.jsonl")),
+          {"status": code, "said": said[-300:], "owner_pid": owner_pid()})
+    # Running, it refuses an open on the bus.
+    s = Started(work, "opens-nothing-running", NOTHING)
+    try:
+        wait_for(lambda: owner_pid() == s.p.pid, 30, 0.05)
+        s.wait_launches(1)
+        code, said = gdbus("Open", f"['file://{base}/real']", "{}")
+        time.sleep(0.3)
+        check("launches.opens.nothing-bus", code != 0 and "com.rougeos.Launch.OpensNothing" in said and s.launches() == [{"kind": "activate"}],
+              {"status": code, "said": said[-200:], "launches": s.launches()})
+    finally:
+        s.stop()
+    wait_for(lambda: owner_pid() is None, 10, 0.05)
+    pause()
+
+    s = Started(work, "opens-folders", PLAIN)
+    other = None
+    try:
+        wait_for(lambda: owner_pid() == s.p.pid, 30, 0.05)
+        s.wait_launches(1)
+        # A file from the command line, to an app that opens folders: refused, nothing sent.
+        code, said = s.again("--open", note)
+        time.sleep(0.3)
+        check("launches.opens.file-refused", code == 1 and "is a file, which this app does not open; it opens inode/directory" in said
+              and len(said.splitlines()) == 1 and s.launches() == [{"kind": "activate"}],
+              {"status": code, "said": said[-300:], "launches": s.launches()})
+        # Through a link and `..`, by the command line (relative to the start's folder) and by the
+        # bus: the same path, as written; the link's parent's folder, which the text's is not.
+        rel = os.path.relpath(base, s.dir) + "/link/../x"
+        code1, said1 = s.again("--open", rel)
+        code2, said2 = gdbus("Open", f"['file://{base}/link/../x']", "{}")
+        s.wait_launches(3)
+        by_line, by_bus = s.dir + "/" + rel, base + "/link/../x"
+        got = s.launches()[1:]
+        check("launches.opens.link-dotdot", code1 == 0 and code2 == 0 and got == [{"kind": "open", "paths": [by_line]}, {"kind": "open", "paths": [by_bus]}]
+              and os.path.samefile(by_line, by_bus) and os.path.samefile(by_bus, os.path.join(base, "real", "x"))
+              and not os.path.exists(os.path.normpath(by_bus)),
+              {"line": [code1, said1[-200:]], "bus": [code2, said2[-200:]], "launches": got, "want": [by_line, by_bus]})
+        # What names no path.
+        for label, args, words in [("empty", ["--open", ""], "an empty path names nothing"), ("no-path", ["--open"], "--open needs a path after it"),
+                                   ("not-utf8", [b"--open", base.encode() + b"/caf\xff"], "U+FFFD"), ("a-flag", ["--open", "--windowless"], "a flag, not a path")]:
+            code, said = start_once(s.dir, *args)
+            check(f"launches.opens.refused.{label}", code == 1 and words in said and len(said.splitlines()) == 1, {"status": code, "said": said[-300:]})
+        check("launches.opens.refused.none-reached", len(s.launches()) == 3, {"launches": s.launches()[3:]})
+        pause()
+
+        # A refused open leaves the focused window as it was: another window is focused, the
+        # app is sent a file; then, beside it, an accepted open (whether sway gives focus to a
+        # window brought forward with no activation token is its own).
+        other = Started(work, "opens-other", PLAIN, extra={"KIT_NEW_INSTANCE": "test"})
+        wait_for(lambda: window_rect(other.p.pid), 20, 0.05)
+        time.sleep(0.3)
+        before = focused_pid()
+        code, said = gdbus("Open", f"['file://{note}']", "{}")
+        time.sleep(0.3)
+        after = focused_pid()
+        accepted, _ = gdbus("Open", f"['file://{base}/real']", "{}")
+        time.sleep(0.3)
+        check("launches.opens.raises-nothing", code != 0 and "KindNotOpened" in said and before == other.p.pid and after == before,
+              {"refused": [code, said[-160:]], "focused_before": before, "focused_after": after, "other": other.p.pid, "app": s.p.pid,
+               "after_an_accepted_open": {"status": accepted, "focused": focused_pid()}})
+    finally:
+        if other:
+            other.stop()
+        s.stop()
+
+
 def activated(work):
     """Started by the bus for a call to its name (the image's way, without systemd here): the
     bus holds the call until the app owns its name, and the app is given it."""
@@ -409,7 +537,7 @@ def main():
         print(f"FAIL launches.bundle {BUNDLE} is missing: behaviour.sh builds it")
         return 1
     with tempfile.TemporaryDirectory(prefix="launches-") as work:
-        for part in (plain, together, kept, activated):
+        for part in (plain, together, kept, opens, activated):
             try:
                 part(work)
             except Exception as e:  # a part that cannot run is a failure, and the others still run
