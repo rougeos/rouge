@@ -5,7 +5,7 @@ status: in-progress
 owner: app-launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:25Z
+updated: 2026-12-22T19:31Z
 ---
 
 ## Goal
@@ -44,3 +44,10 @@ Their guess, not confirmed: the window's close reaches the reconciler before the
 - 2026-12-22T19:25Z The cause, from a trace on main with the new check failing in all 8 lines: the backend sends a window's close to the app only once the app's thread has connected, which happens at its first render; a close made before that is dropped. Files renders only after its first folder is ready, so a close in that time is lost: the app's first window then counts as open, a later activate changes nothing, and the window's key is never retired.
   - The fix, accepted in design: the backend holds the close with the launches waiting for the connection, in order; the first window the app mounts is told of it; a show request still waiting from before the close is dropped.
   - Asked in the check: a second start both before and after the app's first render, a close with no second start, an app that is not kept, and the same by the bus.
+- 2026-12-22T19:31Z Fix pushed on the kit coordinator's word (#2887), with the cases it asked for in the check (e66a0918):
+  - by the launcher and by the bus; a second launch held (before the first render) and after; a close with no second launch (the window key gone); an app that is not kept (it ends, 0, no key).
+  - The fix, in three parts:
+  - backend: windowclosed and closing are held, in order with the launches, until the app's thread connects; a closing waits for that at most 2 s (CONNECT_BOUND), then its own 200 ms;
+  - reconciler: a close with no <Window> claimed goes to the first one mounted (its onClose, once);
+  - a waiting show launch from before a close is dropped at that close.
+  - Remote run 20261222-193131-3d7f: the lifetime part twice, launches and closing, and the lifetime part on main's sources for the lines beside.

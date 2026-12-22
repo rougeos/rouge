@@ -5,7 +5,8 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:19Z
+updated: 2026-12-22T19:33Z
+blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
 ## Goal
@@ -37,3 +38,7 @@ What the study did not measure is measured here: a real app with a window, x86_6
 - 2026-12-22T19:19Z Started on kit/t570-system-values, from main at 23f81c3a.
   - First step, before any crate is added: the helper's would-be closure (zbus 5 on Tokio, Tokio itself, serde and serde_json for the lines) resolved in a scratch crate on the remote machine, outside the repository, listed one by one per architecture with licences, for the coordinator (job 20261222-191928-7c75).
   - The workspace's place: kit/system/, with its own Cargo.lock, as the coordinator leans; it is found before kit's own workspace by Cargo, as tools/agentcom's is.
+- 2026-12-22T19:33Z The helper's would-be closure, resolved outside the repository: 58 crates, the same on x86_64 and aarch64, every licence MIT, Apache-2.0, ISC-free, Unlicense-or-MIT or Unicode-3.0 with MIT-or-Apache; zbus 5.19.0, tokio 1.55.0, serde 1.0.230, serde_json 1.0.157 among them. Sent to the coordinator one by one; nothing added until its word. Remote scratch: one slot's build/t556 (433 MB) removed; the other slot's is removed with the next job.
+- 2026-12-22T19:33Z blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
+- 2026-12-22T19:33Z Correction to the line above: the licences are MIT; MIT or Apache-2.0; Apache-2.0 with the LLVM exception or Apache-2.0 or MIT; Unlicense or MIT; and (MIT or Apache-2.0) and Unicode-3.0. There is no ISC crate in this closure.
+- 2026-12-22T19:33Z The helper's crates, listed one by one before any is added and approved by the coordinator: 58 crates (the D-Bus library on Tokio, serde and what they bring), the same on both architectures, each under MIT or a choice that includes MIT or Apache-2.0. The helper lives in kit/system/ with a workspace and lock of its own, so none of them enters the framework's or the compositor's build. A check will read the helper's lock and fail on a licence outside the permissive set, so that an update cannot bring one in silently.

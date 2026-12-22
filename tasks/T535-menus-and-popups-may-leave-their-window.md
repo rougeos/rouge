@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:19Z
+updated: 2026-12-22T19:35Z
 ---
 
 ## Goal
@@ -113,3 +113,10 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Remote run 20261222-185210-da86 compiles it with P1 and P0 and measures both painters.
 - 2026-12-22T19:09Z Remote run 20261222-185210-da86: P3 compiles with P1 and P0. The spike's popup path stopped at once: a trace line I added borrowed the backend's state twice (fixed). The window path's numbers hold on both painters.
 - 2026-12-22T19:19Z Remote run 20261222-190922-494d stopped at the part's timing step, before printing: my job script ended on the part's non-zero status. Fixed; run 20261222-191914-2950 does it again.
+- 2026-12-22T19:35Z Remote run 20261222-191914-2950, P3 in use (the popup opened in the view that asks for it, at the size its own runtime laid out):
+  - lavapipe: press to first frame, window 25.2 ms, popup 26.8 ms: +1.6 ms, 0.1 frame (it was +29.6 ms).
+  - CPU painter: window 5.8 ms, popup 9.7 ms: +3.9 ms, 0.24 frame.
+  - From the view: opened at 1.4 to 1.8 ms, first frame at 7.6 to 8.1 ms.
+  - Memory with the popup open: +1.2 MB on lavapipe, +0.36 MB on the CPU painter.
+  - Every check passes on both painters except T560's and the rows step on the CPU painter, which opened the menu late after the desktop press took the window's focus (fixed in the check).
+  - The part (470-overlay-surfaces.sh, shard 2) took 35 s.

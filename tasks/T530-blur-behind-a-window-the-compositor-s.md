@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:28Z
+updated: 2026-12-22T19:35Z
 ---
 
 ## Goal
@@ -122,3 +122,9 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - The renderer patch for the window's surface is final and applies before the two popup patches, proved in one build.
   - Both outside readers started on the compositor half: what a client can make the compositor spend, hold and learn.
 - 2026-12-22T19:28Z Written while the line waits: the compositor's README now has the material (what it does, a security note, the materials step; a release and press within 0.5 s is a zoom by design), and the framework's behaviour check material.py, part material in shard 2: the frame's rectangle told, translucent: following the compositor on and off, after a resize, and nothing asked elsewhere. Next job: that part with shape and windows on the patched renderer.
+- 2026-12-22T19:33Z Job 20261222-192518-f0e6 (23091b24) passed: clippy clean, 4 unit tests, the materials step 90 passes and 0 fails (pixman 12.5 s, gles 11.7 s), the move case among them. The framework's check is job 20261222-193348-2cb1.
+- 2026-12-22T19:35Z Both outside readers answered on the compositor half, read whole by the coordinator. One declined the attack reading (recorded, not worked around) and gave a correctness one; the other gave the security reading.
+  - What holds: the limits on what a client sends (16 rectangles, radius, coordinates), the protocol's states, and that no pixel returns to a client.
+  - What does not: the frame's budget and the no-idle-frames claim. A static arrangement of about 20 surfaces keeps the compositor drawing for ever; 32 tiny surfaces behind a window deny its blur for good; on the cpu painter a client that shifts its rectangle a pixel a frame starves every other client; the area budget can reach three outputs; many identical rectangles multiply the cpu cost; binding the manager many times costs quadratic time.
+  - Drawing faults both found: a part near a window's corner bleeds outside the rounded outline; overlapping rounded parts depend on their order; opaque regions can disagree with what is drawn.
+  - Ruled: it does not land as it is. Each finding gets a fix and a check that fails without it; the scheduling becomes one pure function with a test of its invariants and the readers' arrangements as named cases; clients are served in turn; then one second look by the reader that gave the security reading. A trial image from the branch may show the blur to the owner meanwhile.
