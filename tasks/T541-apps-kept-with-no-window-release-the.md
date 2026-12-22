@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:22Z
+updated: 2026-12-22T19:29Z
 ---
 
 ## Goal
@@ -108,3 +108,10 @@ An app that is kept for hours with no window (Files, by design) should hold what
 - 2026-12-22T19:22Z The Files case measured with the first native cut and the trim in (1,000 entries, 60 closes): private memory 45.2 MB after the first close, 80.4 at 10, 146.1 at 30, 233.5 at 60. It still climbs 3.2 MB a close, of which 1.9 MB is memory in use; the allocator holds only 10 to 20 MB free throughout and the core's tree is empty after every close. So it is a leak of live native memory, not fragmentation.
   - The lifetime app with 1,000 plain buttons levels at 55 MB from close 15, so the difference is the template list Files shows its entries in. A first reading of the code: the template list's scratch, keyed by the list's node, is never removed when a list goes.
   - Ruled: name the holder by counts at two closes (and all of the 3.2 MB, by kind of mapping), show the leak in a kept app with a template list and nothing of Files as a check that fails today, then fix it where the holder is. The second cut waits.
+- 2026-12-22T19:24Z Job 9 (run 20261222-191510-1600): the Files case, 1,000 entries, 60 closes, with cut 1 and the release.
+  - Private memory at closes 1, 10, 30 and 60: 45.2, 80.4, 146.1 and 233.5 MB. glibc's in-use bytes: 14.9, 32.5, 70.4 and 127.0 MB.
+  - So 3.2 MB of private memory a close, 1.9 MB of it in use. glibc holds only 10 to 20 MB free, and the core's tree is at 0: live native memory left by each window.
+  - The lifetime app with 1,000 buttons levels off at 55 MB; Files shows its entries in a template list.
+  - Committed 8e607e27 (the memory op counts the template lists' scratch trees and actions, rows' tables and the shared maps) and cbff16b3 (lifetime app: a 1,000-row template list; check lifetime.sway.list-cycles, private memory at close 30 within a room of close 10, room provisional).
+  - Job 10 (run 20261222-192418-ecd4): both cases, the tables at closes 1, 10 and 30, private memory by mapping at closes 10 and 30, and what grew between them.
+- 2026-12-22T19:29Z Main's run 51144959754 read: the reconciler's fix is in with every job green.

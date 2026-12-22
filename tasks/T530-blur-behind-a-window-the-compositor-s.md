@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:14Z
+updated: 2026-12-22T19:28Z
 ---
 
 ## Goal
@@ -112,3 +112,13 @@ This task is the compositor's part and the framework's request for it (Q96): how
 - 2026-12-22T19:02Z Correction to the last entry: the fix for the carried-over choice is commit aed071aa on kit/t530-blur-behind.
 - 2026-12-22T19:03Z A fault found by the frozen-drag question and fixed: the choice between a live and a frozen blur for a move was kept from the previous move when a release and the next press fell within one frame, so a second drag could stay live where it should freeze. A choice now belongs to its grab. The materials step passes (89 lines, 11.5 s on the cpu painter and 11.9 s on the gpu one); ten behaviour parts pass on the renderer with the accessor patch (189 lines). The accessor patch is written and applies before the two popup patches.
 - 2026-12-22T19:14Z Job 20261222-190239-a75b failed to compile: a stray brace was left when I took the temporary log out (my edit). Fixed. Also added, at the coordinator's word: a headless case of two moves within one frame, through a test request that releases and presses in one go. Resubmitted as 20261222-191426-5f91.
+- 2026-12-22T19:25Z Job 20261222-191426-5f91 (12caecd2) passed.
+  - The three renderer patches apply and build in the pin's order: wayland-surface, popup-parent-state, popup-cpu-frames. The window and shell parts all pass on it.
+  - The frozen drag at pixman scale 2 now blurs 0 times in 24 frames (forced live: 24; the rule's own choice: 0).
+  - The match with the framework's material, over the window inset by 30 pt, mean (worst) channel difference: llvmpipe light 1.4 (4), dark 2.1 (6); pixman light 1.6 (4), dark 2.2 (6). The blocks outside the window: 0. Proposed bound: mean 3, worst 8.
+  - The new move case failed: the second press came within the double press's 500 ms and zoomed the window. The case now holds the first grab 0.6 s. Job 20261222-192518-f0e6 checks it.
+- 2026-12-22T19:26Z The compositor's material against the framework's own, the same scene, 160,000 pixels: mean difference a channel 1.4 to 2.2 of 255, worst 4 to 6, on both painters, light and dark; the coordinator looked at two of the pairs and they read as one. Bound accepted: mean at most 3, worst at most 8.
+  - The frozen drag at scale 2 on the cpu painter now blurs 0 times in 24 frames (7.5 ms a frame against 17.4 live).
+  - The renderer patch for the window's surface is final and applies before the two popup patches, proved in one build.
+  - Both outside readers started on the compositor half: what a client can make the compositor spend, hold and learn.
+- 2026-12-22T19:28Z Written while the line waits: the compositor's README now has the material (what it does, a security note, the materials step; a release and press within 0.5 s is a zoom by design), and the framework's behaviour check material.py, part material in shard 2: the frame's rectangle told, translucent: following the compositor on and off, after a resize, and nothing asked elsewhere. Next job: that part with shape and windows on the patched renderer.
