@@ -128,7 +128,7 @@ interface Rec {
 //
 
 const MAX_COLUMNS = 8;
-const ROW_HEIGHTS: Record<ControlSize, number> = { small: 22, regular: 26, large: 30 };
+const ROW_HEIGHTS: Record<ControlSize, number> = { small: 20, regular: 24, large: 28 };
 // The table's edge inset beside the first and last header cells (the rows' Outer padding).
 const EDGE = 10;
 // Around a title, what a column cannot do without: its start padding, the sort mark with its
@@ -370,7 +370,6 @@ const Separator = tiwi.view`
 `;
 
 const Body = tiwi.view`
-  py-1
   flex
   flex-col
   grow
@@ -392,6 +391,7 @@ const Empty = tiwi.text`
 // bottom (`isRounded`, below).
 const Scroller = tiwi(TemplateList<Rec>)`
   grow
+  py-2
   min-h-0
   w-full
 
