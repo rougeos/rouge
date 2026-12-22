@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:33Z
+updated: 2026-12-22T16:38Z
 blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
 ---
 
@@ -268,3 +268,13 @@ The first step is a design, not code: what waits for what (presses and keys held
   - The bad pictures' figures match CI's exactly (70,348 and 192,802 pixels from the settled picture).
   - So the hold makes these two lines fail. These are the same two lines that failed in 51045342957, and the starvation was not their cause. What the in-between picture shows is being captured next.
 - 2026-12-22T16:33Z Measured by the agent on the remote machine (run 20261222-155629-7345): the settled part of the prototypes fails in 5 of 6 runs at 2 CPUs and 3 of 6 at 4 with the held input, and in 0 of 12 without it, with the same figures as the workflow's failures to the pixel. The in-between picture of files.open-folder, decoded and looked at, is the folder listing with the clicked row selected and '1 of 28 selected': the first click's own state, which a person sees between the two clicks of a double click. The coordinator's reading: the hold shows a true frame that the instant synthetic double click used to skip; the check's rule was the fault. The check is rewritten to click as a person and to accept in between only a picture the app answered with at a step, with a seeded flash that must fail. Still owed: the second in-between picture, the open-time figures with and without the hold, and ten runs at each CPU count.
+- 2026-12-22T16:36Z What the in-between pictures show (remote runs 20261222-161241-437c and 20261222-161614-4968):
+  - files.open-folder: the Documents listing as before the click, with the row Letters selected and "1 of 28 selected" in the title and status bar. That is the first click's own selection.
+  - messages.change-conversation: the same conversation as before, its row now drawn as a focused selection, and the message field no longer focused. The press moved the focus to the list; the release then changes the conversation.
+  - Neither shows anything but the press's own state.
+  - The time from a double click's last release until the folder opens, on 2 CPUs, two runs of 10 each (medians):
+  - person-paced double click: 34 and 46 ms with the hold, 49 and 47 ms without;
+  - fast double click: 49 and 48 ms with the hold, 44 and 49 ms without.
+  - So the hold adds no measurable time.
+  - The coordinator agreed that the check's rule was at fault, not the hold. The settled checks now click as a person does (the button held 100 ms) and are sampled through the click. A sample equal to a picture the window rested on at a step of the click passes; anything else still fails. Seeded lines: settled.seeded.flash-fails and settled.seeded.pressed-look-passes (commit 1c3cf867).
+- 2026-12-22T16:38Z The second in-between picture (messages.change-conversation), looked at by the agent: the open conversation unchanged, its row drawn as a focused selection and the message field without its focus ring: the press's own state (the press moves the focus to the list, the release then selects the other conversation). Open time of a folder after a double click's last release, at 2 CPUs, two sets of ten, median then max: paced like a person 34.3/39.0 and 46.4/55.4 ms with the hold against 48.8/61.8 and 46.7/54.1 without; fast double click 48.8/54.5 and 47.6/53.3 with against 43.6/57.6 and 49.2/55.4 without: within the noise both ways, so the hold makes a result no later. Only the two settled scripts sample pictures through a pointer click. Still owed: the settled parts ten times at 2 CPUs and ten at 4 with the new check.

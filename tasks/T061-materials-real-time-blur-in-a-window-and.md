@@ -5,7 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T16:35Z
+updated: 2026-12-22T16:43Z
 preview: canvas kit/t061-frost: Materials
 ---
 
@@ -269,3 +269,11 @@ Lean: 1
   - files.layout.toolbar-spaces-equal, table-at-top, header-edge-to-edge: the card was found against the frame's colour, both white in light; it is now read in dark.
   - Workflow 51106474530 (a6064d72) will show these 4; left to finish so it shows anything else. The next run is the coordinator's word.
 - 2026-12-22T16:35Z Run 51106474530 (a6064d72) read by the coordinator: red. Behaviour-3: the four checks the agent predicted from its remote run (three of the Files layout that find the card by its color, one of the Messages header that held the old dark card color), 580 PASS beside them. Unit-pictures: one line nobody predicted, window-edge.s3.light.card: the card's hairline measures 1.23 px at 45° round the corner (bound 0.2 from 1.00). Everything else green; x86_64 waits for arm64 by design and did not run. The coordinator asked whether the hairline is the drawing or the measurement (white card on white chrome) before any fix; a second run follows.
+- 2026-12-22T16:39Z Run 51106474530 (a6064d72): red, as expected on the 4 behaviour checks fixed in db6cc815, plus window-edge.s3.light.card (1.23 px at 45° against 1.00, tolerance 0.2).
+  - Finding: the measurement, not the drawing. The card's drawing is unchanged; its corner carries 0.98-0.99 of the straight edges' ink. The check's 1-D crossing swings 0.97-1.23 within 4° of 45° (sub-pixel phase); dark reads 1.18 there.
+  - Proposed to the coordinator: average each point over ±2°. Waiting for their word before changing the check.
+- 2026-12-22T16:39Z The hairline line (window-edge.s3.light.card, 1.23 px at 45°) is the measurement, not the drawing: the card's drawing is unchanged from main and only the chrome behind it changed; the ink in the corner divided by the arc's length is 0.98; the check's single crossing swings by 0.15 within one degree (41° 0.97, 42° 1.13, 45° 1.23, 49° 0.97), and dark reads 1.18 at the same point, passing by 0.02. The coordinator looked at the enlarged corner at scale 3, light and dark: the line is even. Fix accepted: each point is the mean of the crossing over ±2°, the bound unchanged, on condition that it is seen to fail on the fault it was written for (T168's line on another curve).
+- 2026-12-22T16:43Z The window-edge check was fragile before this change: on run 51106474530 dark read 1.18 at 45° at scale 3 against a bound of 0.2, one runner's sub-pixel phase from failing on main.
+  - Fix (3df7b9e6): each corner point is the mean of nine crossings over ±2°; the bound stays 0.2. On that run's pictures: light 0.94-1.11, dark 0.91-1.07.
+  - Main merged again (9cf5bcb7; it brought a renderer pin move).
+  - One batched remote job, 20261222-164316-b95b: build, type check, pictures suite, behaviour shard 3, and window-edge before/after the fix with the light chrome at #e5e5e5 and #ececec and on T168's fault (circular corners).

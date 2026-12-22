@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T16:34Z
+updated: 2026-12-22T16:45Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -240,6 +240,30 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-22T16:34Z owner: The problem is not the fade, the problem is the animation curve of the zoom. I want it to be way softer ending.
 - 2026-12-22T16:34Z agent, state: seen
 - 2026-12-22T16:34Z agent, state: working on it: a softer end for the zoom when locking
+- 2026-12-22T16:35Z agent, iteration 25: Locking: a much softer end for the zoom
+  - Locking now has its own curve and length (signing in is unchanged). The default is a long glide over 1.8 s: the screen comes most of the way early, then settles very slowly. The screen, the desktop, the blur and the flakes all follow it.
+  - Also: the move can no longer be cut short at its end (the locked state now waits a second past it)
+  - New switches: Locking curve (long glide, softer landing, even, as signing in) and Locking length (1 s, 1.4 s, 1.8 s, 2.4 s)
+  - no rebuild: live now; sign in, then Lock again
+  - waiting for: whether the end is soft enough, and which curve and length to keep
+- 2026-12-22T16:41Z owner: Long glide is fine, but again, the curve needs to be steeper at the end. I want a BUTTER smooth ending (for the flakes, the UI can already be interactive and in final position by that point).
+- 2026-12-22T16:41Z agent, state: seen
+- 2026-12-22T16:41Z agent, state: working on it: the screen in place sooner, the flakes gliding on longer
+- 2026-12-22T16:42Z agent, iteration 26: Locking: the screen settles first, the flakes glide on
+  - The screen (zoom, fade, blur, the desktop behind) is in place after 1.2 s; the flakes keep gliding back on the long glide curve for 3 s, so their end is much slower and smoother.
+  - New switch: The flakes' glide when locking (as the screen, 2.4 s, 3 s, 4 s); Locking length is now the screen's alone (1 s, 1.2 s, 1.4 s, 1.8 s)
+  - One thing to watch: the time is drawn by the scene, so its slight blur clears with the flakes, not with the screen (about half a second later). Tell me if it should be sharp with the screen.
+  - live now; sign in, then Lock again
+  - waiting for: whether the flakes' ending is smooth enough
+- 2026-12-22T16:43Z owner: Ok that's good. But don't wait so long to focus the password again. It should be as soon as the UI animation is done, not the full animation.
+- 2026-12-22T16:43Z agent, state: seen
+- 2026-12-22T16:43Z agent, state: working on it: the field focused as soon as the screen is in place
+- 2026-12-22T16:44Z agent, iteration 27: Locking: the password field has the focus as soon as the screen is in place
+  - The field waits until it is fully drawn before it takes the focus, and it was only checked again at the next change of the interface, which came after the flakes' glide. Now the screen's move ending is itself such a change, about 1.3 s after Lock again.
+  - live now; sign in, Lock again, then type as soon as the screen settles
+  - waiting for: whether the field is ready soon enough
+- 2026-12-22T16:45Z owner: Doesn't work, still waits for the full end of the animation.
+- 2026-12-22T16:45Z agent, state: seen
 
 ## Done when
 
@@ -341,3 +365,5 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - prototypes part 246 s (was it measured before: see the part's history); lock 16 PASS, lock-bar 16 PASS
   - lock-roll: rolled and after PASS; digits-inside FAIL only by the blur margin the check added (the last digit's box meets the time's right edge exactly; the scene's mask has no blur): the check now judges boxes only (next commit)
   - the lens fade for the end of locking (iteration 24, 33422411) is after this run
+- 2026-12-22T16:42Z Owner, 2026-12-22 16:41Z, in the thread: 'Long glide is fine, but again, the curve needs to be steeper at the end. I want a BUTTER smooth ending (for the flakes, the UI can already be interactive and in final position by that point).' Long glide kept (iteration 25, 9e0dc646).
+- 2026-12-22T16:44Z Owner, 2026-12-22 16:43Z, in the thread: 'Ok that's good. But don't wait so long to focus the password again. It should be as soon as the UI animation is done, not the full animation.' The screen settling in 1.2 s and the flakes gliding for 3 s are settled (iteration 26, 75de38fc). The focus: iteration 27 (f7b9020b).

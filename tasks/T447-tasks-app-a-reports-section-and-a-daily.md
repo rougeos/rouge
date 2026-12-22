@@ -5,7 +5,7 @@ status: in-progress
 owner: reports agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:35Z
+updated: 2026-12-22T16:44Z
 preview: canvas kit/t447-reports: Tasks: reports; Tasks: reports, an area missing; Tasks: reports, a long report; Tasks: reports, fields that are wrong; Tasks: reports, none yet
 ---
 
@@ -82,3 +82,8 @@ The section is a visual change, so it is designed with the owner first in the fo
   - Unit run with each check's failure first (the app before the watch, and five mutations) started on the remote machine.
 - 2026-12-22T16:06Z Pushed 92eb82e7 ([x86_64]); its workflow run 51104472352 was started by hand (an empty commit's push starts none). The unit run with the failures first is queued on the remote machine behind other branches' jobs.
 - 2026-12-22T16:35Z Run 51104472352 (92eb82e7) read by the coordinator: red on behaviour-3 with seven lines, all of the Reports section: six reports.* checks whose results are empty (the app under the check found no reports) and the pseudo-locale check on the section's empty-state text. Every other job green. The agent is asked for the cause before a fix, then a remote proof; the second run is on the coordinator's word.
+- 2026-12-22T16:36Z Run 51104472352 (92eb82e7): behaviour-3 red with 7 reports and pseudo lines of mine; every other arm64 job green; x86_64 not run.
+  - Cause: the app found its reports (the days, areas, summary, a report written and removed all passed). My helpers looked up ids of elements with role none, which are not in the inspected tree. pseudo: the empty state's status label, made of its two texts, is cut at 400 bytes, so its last message loses its closing bracket.
+  - Fixed in be723d17 ([skip ci]); one batched job on the remote machine (build, type check, unit with failures first, the tasks part whole) is 20261222-163601-cf8f. The next workflow run is the coordinator's to start.
+- 2026-12-22T16:44Z Empty states: the status is labeled with its title alone (No Reports Yet, and the same for No Tasks), and its sentence stays a text of its own. The coordinator agreed (the 400-byte cut of a label made of an element's texts is the renderer's; the missing description is T544). The cut allowance has been taken out of the pseudo check.
+  - Head a6d11347 ([skip ci]); the batched remote job is now 20261222-164444-1dc6.
