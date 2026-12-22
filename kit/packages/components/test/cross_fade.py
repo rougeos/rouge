@@ -20,10 +20,14 @@ frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lists`). A la
 - `cross-fade.resize.animated`: the box takes the new length on a spring, so the word after it
   slides (drawn at two places or more between its two rests); `.instant`: with resize instant it
   jumps (never drawn between them).
-- `cross-fade.follow.cc-before`, `.cc-after`, `.cw-after` (T532): the boxes around a cross-fade
-  follow its size. A word on each side of it, in a row centered in a 320 point box, and the word
-  after it when a plain box stands between it and its row, each slide between their two rests
-  (drawn at two places or more between them, no frame covering more than 60% of the way).
+- `cross-fade.follow.*` (T532): what surrounds a cross-fade whose size changes follows it when its
+  author gives the surrounding box the same spring (the core's rule: an element with no curve takes
+  its parent's or a direct child's, nothing further). In a row centered in a 320 point box and
+  given `spring-settle`, the row and the word on each side of the text, and the word after a box
+  given the spring between the text and its row, each move on the text's curve, frame by frame:
+  in every frame, the share of its way it has gone is within 0.1 of the share of its way the
+  text's box has grown, and at least two frames are between its rests. Without the spring
+  (`.today.*`) the same numbers are printed and not judged: the row and what is in it jump.
 - `cross-fade.align`: in a 320 point box, the arriving layer starts at the box's start, is
   centered in it, or ends at its end, in every frame of a change.
 - `cross-fade.element`: an element keyed by contentKey (a square, then a card twice as wide):
@@ -230,8 +234,8 @@ def quick(a, pre, frames):
 def main():
     os.makedirs(OUT, exist_ok=True)
     bundle = os.path.join(HERE, "app", "dist", "crossFade.mjs")
-    watch = ",".join(f"{b},{b}-*" for b in ("cf", "ci", "cl", "cc", "cw", "ce", "cm", "ca-start", "ca-center", "ca-end"))
-    a = App(bundle=bundle, size="720x860", env={"KIT_WATCH_DRAWN": watch})
+    watch = ",".join(f"{b},{b}-*" for b in ("cf", "ci", "cl", "cc", "ccs", "cw", "cws", "ce", "cm", "ca-start", "ca-center", "ca-end"))
+    a = App(bundle=bundle, size="720x960", env={"KIT_WATCH_DRAWN": watch})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -280,21 +284,32 @@ def main():
         # The box's size: on a spring (the word after slides) or at once (it jumps).
         xs = xs_of(frames, "cf-after")
         check("cross-fade.resize.animated", len(xs) > 1 and abs(xs[-1] - xs[0]) > 20 and len(between(xs)) >= 2, {"from": xs[:1], "to": xs[-1:], "between": len(between(xs))})
-        # The boxes around it follow its size (T532): a word on each side of it in a row centered in
-        # a wider box (the row is sized by its content, so it moves as the text's box grows), and
-        # the word after it when a plain box stands between it and its row. Each slides: drawn at
-        # two places or more between its two rests, and no single frame covers more than 60% of
-        # the way (a jump to its final place followed by a drift is not a slide).
-        def follows(id):
-            xs = xs_of(frames, id)
-            steps = [abs(b - a) for a, b in zip(xs, xs[1:])]
-            way = abs(xs[-1] - xs[0]) if xs else 0
-            return {"from": xs[:1], "to": xs[-1:], "between": len(between(xs)), "largest step": round(max(steps, default=0), 1), "way": round(way, 1)}, \
-                len(xs) > 1 and way > 10 and len(between(xs)) >= 2 and max(steps) <= 0.6 * way
-        for id in ("cc-before", "cc-after", "cw-after"):
-            seen, ok = follows(id)
-            print(f"MEASURE cross-fade.follow.{id}: {json.dumps(seen)}", flush=True)
-            check(f"cross-fade.follow.{id}", ok, seen)
+        # What surrounds it follows its size when given the same spring (T532), frame by frame on
+        # the text's curve; without it, today's jump, printed and not judged.
+        def follow(box, id, i):
+            """How `id`'s rect[i] (0: x, 2: width) goes its way against the growth of `box`'s width."""
+            rows = [(f[box]["rect"][2], f[id]["rect"][i]) for _, f in frames if box in f and id in f]
+            if len(rows) < 2:
+                return {"frames": len(rows)}, False
+            (w0, v0), (w1, v1) = rows[0], rows[-1]
+            gaps = [abs((v - v0) / (v1 - v0) - (w - w0) / (w1 - w0)) for w, v in rows] if abs(v1 - v0) > 5 and abs(w1 - w0) > 5 else []
+            first = next((round((v - v0) / (v1 - v0), 2) for w, v in rows if abs(v - v0) > 0.5), None) if abs(v1 - v0) > 5 else None
+            seen = {"way": round(v1 - v0, 1), "between": len(between([v for _, v in rows])), "largest gap to the text": round(max(gaps), 2) if gaps else None, "share of the way in its first move": first}
+            return seen, bool(gaps) and max(gaps) <= 0.1 and seen["between"] >= 2
+        for half, (row, box, wrap) in (("", ("ccs", "ccs", "cws")), (".today", ("cc", "cc", "cw"))):
+            for name, (b, id, i) in {
+                "row": (box, f"{row}-row", 2),
+                "before": (box, f"{row}-before", 0),
+                "after": (box, f"{row}-after", 0),
+                "box-between": (wrap, f"{wrap}-after", 0),
+            }.items():
+                seen, ok = follow(b, id, i)
+                print(f"MEASURE cross-fade.follow{half}.{name}: {json.dumps(seen)}", flush=True)
+                if not half:
+                    check(f"cross-fade.follow.{name}", ok, seen)
+        # The word after the text in its own row (T318's case), by the same measure: printed.
+        seen, _ = follow("cf", "cf-after", 0)
+        print(f"MEASURE cross-fade.follow.sibling: {json.dumps(seen)}", flush=True)
         xs = xs_of(frames, "ci-after")
         check("cross-fade.resize.instant", len(xs) > 1 and abs(xs[-1] - xs[0]) > 20 and not between(xs), {"from": xs[:1], "to": xs[-1:], "between": between(xs)[:6]})
         # Alignment in a wider box, in every frame of the change.

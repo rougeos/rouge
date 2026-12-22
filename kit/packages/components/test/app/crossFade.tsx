@@ -7,10 +7,12 @@
 //   ca-start, ca-center, ca-end   the same text in 320 point boxes (ca-start-box, …)
 //   ce   an element, keyed: a 24 point square or a 48 by 32 card
 //   cm   mounted by cm-show, after the app's first frame (in an animated batch)
-//   cc   the same text between cc-before and cc-after, in a row centered in a 320 point box
-//        (T532: the row, sized by its content, moves as the text's box grows)
-//   cw   the same text inside a plain box, between cw-before and cw-after (T532: a box between the
-//        cross-fade and its row, as the scroll fade around the now-playing title)
+//   cc   the same text between cc-before and cc-after, in a row (cc-row) centered in a 320 point
+//        box: the row is sized by its content and has no curve of its own (T532, today's jump)
+//   ccs  the same, the row given the cross-fade's spring (`spring-settle`): the documented way
+//   cw   the same text inside a plain box, between cw-before and cw-after: a box between the
+//        cross-fade and its row, as the scroll fade around the now-playing title (T532)
+//   cws  the same, the box between given the cross-fade's spring
 // The texts are "Short" and "A much longer title" in turn. Buttons:
 //   c-next the other text; c-flood 200 changes in one second (one every 5 ms); c-frames a change
 //   every 16 ms for one second; c-many 500 changes, one every 2 ms; each stream ends on
@@ -82,9 +84,18 @@ const Centered = tiwi(Column)`
   h-7
 `;
 
+// The row and the box of `ccs` and `cws`: given the cross-fade's spring, as an author is told to.
+const SpringLine = tiwi(Line)`
+  spring-settle
+`;
+
 const Wrap = tiwi.view`
   flex
   flex-row
+`;
+
+const SpringWrap = tiwi(Wrap)`
+  spring-settle
 `;
 
 const Square = tiwi.view`
@@ -140,11 +151,18 @@ const App: FC = () => {
         </Box>
       ))}
       <Centered>
-        <Line>
+        <Line testID="cc-row">
           <Words testID="cc-before">by</Words>
           <CrossFade testID="cc">{text}</CrossFade>
           <Words testID="cc-after">now</Words>
         </Line>
+      </Centered>
+      <Centered>
+        <SpringLine testID="ccs-row">
+          <Words testID="ccs-before">by</Words>
+          <CrossFade testID="ccs">{text}</CrossFade>
+          <Words testID="ccs-after">now</Words>
+        </SpringLine>
       </Centered>
       <Line>
         <Words testID="cw-before">Title</Words>
@@ -152,6 +170,13 @@ const App: FC = () => {
           <CrossFade testID="cw">{text}</CrossFade>
         </Wrap>
         <Words testID="cw-after">end</Words>
+      </Line>
+      <Line>
+        <Words testID="cws-before">Title</Words>
+        <SpringWrap>
+          <CrossFade testID="cws">{text}</CrossFade>
+        </SpringWrap>
+        <Words testID="cws-after">end</Words>
       </Line>
       <Line>
         <Words testID="ce-before">Item</Words>
