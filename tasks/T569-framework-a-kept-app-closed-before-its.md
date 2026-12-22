@@ -5,7 +5,7 @@ status: in-progress
 owner: app-launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:31Z
+updated: 2026-12-22T19:41Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ Their guess, not confirmed: the window's close reaches the reconciler before the
 
 - [x] The cause is named from a trace, not from the guess
 - [x] A check in the lifetime part closes the first surface before the first content and starts the app again: a window appears; it fails on main as it is today
-- [ ] The fix, with the kept window state consistent after such a close
+- [x] The fix, with the kept window state consistent after such a close
 
 ## Log
 
@@ -51,3 +51,10 @@ Their guess, not confirmed: the window's close reaches the reconciler before the
   - reconciler: a close with no <Window> claimed goes to the first one mounted (its onClose, once);
   - a waiting show launch from before a close is dropped at that close.
   - Remote run 20261222-193131-3d7f: the lifetime part twice, launches and closing, and the lifetime part on main's sources for the lines beside.
+- 2026-12-22T19:40Z Remote run 20261222-193131-3d7f passed at e66a0918.
+  - At the fix, two rounds: lifetime 37 PASS, 0 FAIL each; launches and closing 39 PASS, 0 FAIL; type check OK; react unit tests 12 of 12.
+  - On main's sources with the same checks: all 16 new lines fail (8 on each compositor), the other 21 pass.
+  - Follow-up 7b3bd823, not yet run: the close waits for the app's window key first, so that a key left on main shows; one trace field renamed.
+  - Head and lines sent to the kit coordinator.
+- 2026-12-22T19:40Z checked: The fix, with the kept window state consistent after such a close
+- 2026-12-22T19:41Z The fix passed its remote job with every case the coordinator asked for: eight new lines on each compositor that fail on main and pass at the fix, among them a close and a second start both before the first render (one window, shown at the render) and an app that is not kept, which is now told of its close. The word for the workflow run is given.

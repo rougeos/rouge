@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:16Z
+updated: 2026-12-22T19:40Z
 ---
 
 ## Goal
@@ -128,3 +128,8 @@ What is not known yet and comes first, as a short written design: where each val
   - Unit tests (a) to (d), and a headless case of (a): a kept press never released, the feed closed, the key pressed again reaches the window with its release.
   - Remote job 20261222-191629-9022 on b11b92d2 is running.
   - Framework side, f229e3cf on kit/t555-bar-regions: the Caps Lock pill in the running bar (surface 126 pt, 28 reserved, pointer by regions), with a canvas entry; type check clean, rendered off-screen.
+- 2026-12-22T19:39Z The press record passed remote job 20261222-193400-cb84 at 1d37c235: build, 109 unit tests, clippy and the headless steps on both renderers.
+  - At our Smithay pin the seat absorbs a second press of a held key before our filter runs, so the reader's case (a) cannot arise there. The unit tests are what show the fix; the headless case checks what the seat does.
+  - Head 74dd2c5d sent to the coordinator.
+- 2026-12-22T19:39Z Correction: the compositor branch's head is 983b3aff.
+- 2026-12-22T19:40Z The second security reading's new fault (a stale record of a kept key swallowing a later release) is fixed by construction: one record of where each press went, written at every press and read at its release. The coordinator read the change in the key handling whole; four unit tests fail without it. At today's Smithay pin the seat itself absorbs the second press, so the fault could not occur through it; the record keeps that true if Smithay changes. Job passed: 109 unit tests, headless on both painters. The desktop workflow is started on 983b3aff for the landing.

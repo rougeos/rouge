@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:37Z
+updated: 2026-12-22T19:40Z
 ---
 
 ## Goal
@@ -125,3 +125,13 @@ An app that is kept for hours with no window (Files, by design) should hold what
 - 2026-12-22T19:37Z The holder of Files' growth is named by counts: the backend kept a scratch tree for every template list ever opened and never dropped it. After 60 closes: 120 scratch trees, 24,349 nodes, while the app's own tree was empty. That is 1.9 MB of the 3.2 MB a close; 0.24 MB is Files' worker; about 0.75 MB a close is not named yet.
   - A kept app with a 1,000-row template list and no Files shows it too, and its new check fails on today's code: 18.7 MB of growth over 20 closes against a room of 8 MB.
   - The fix is written (the backend drops its entries for nodes the tree no longer holds) and its proof job is running. The coordinator asked for the sweep's cost and for the unnamed part to be measured again after it.
+- 2026-12-22T19:40Z Per the coordinator (#2903), the sweep is replaced before measuring it: committed 4f394825 ([skip ci]).
+  - An Op::Remove now reports the nodes it deleted as Effect::Deleted, the subtree's root and every descendant. The backend removes exactly those ids from its tables, so the work grows with the deleted nodes and not with the tables.
+  - A deleted list's scratch tree takes its row actions with it. BindTarget::ALL lists every target, guarded by an exhaustive match, for the bindings keyed by (node, target).
+  - The removal is counted and timed in the backend's stats and in the inspect memory op.
+  - Job 11, which measured the replaced sweep, was stopped before it started.
+  - Job 12 (run 20261222-194039-0751) measures:
+  - the cost with 10,000 live entries (a crate test kept out of the repository);
+  - the list case 5 + 2 runs and the buttons case 3;
+  - Files' 60 closes with tables and mappings;
+  - the demo's React list scrolled, async and sync, with the removal's cost per op.
