@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:13Z
+updated: 2026-12-22T21:18Z
 ---
 
 ## Goal
@@ -258,3 +258,7 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - A <Window isShown={false}> at a start hides the window, marks one collection due and arms it; its content is not mounted, so it runs once. Harmless.
   - A close of the unclaimed start window marks it due at once. The next commit arms it, and the claim later told of the close does not hold it; it runs once the tree is released.
   - Job 20 (remote run 20261222-211258-9479) is on the merged tree.
+- 2026-12-22T21:18Z Job 20 (run 20261222-211258-9479, on 88325d81, the merged tree) passed.
+  - React unit cases 37/37; types clean; lifetime and launches whole: 62 PASS, 0 FAIL, 1 UNJUDGED (lifetime.ours: no compositor in the container).
+  - At 2 CPUs, kept-release and rest PASS.
+  - Workflow run 51172273542 started on 88325d81, on the coordinator's word: x86_64 after arm64, and macOS.

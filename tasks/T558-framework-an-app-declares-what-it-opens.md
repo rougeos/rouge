@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:08Z
+updated: 2026-12-22T21:16Z
 ---
 
 ## Goal
@@ -137,3 +137,6 @@ Two parts, the first small:
   - The Files check allows only the namespace advisory beside its one refusal.
   - --open, --files and --app are made absolute once, before chdir; a kept app's start again gets those paths. New launches.first.relative lines.
   - Remote job 20261222-210842-fa86 is queued.
+- 2026-12-22T21:16Z Apps review of part 1 closed: no remaining objections (#3129), verified on 6d39b1b0.
+  - Taken in this revision: the Files hunk's advisory, relative paths through the start again, U+FFFD in the starting folder's name, and --app not folded.
+  - The one remote job for the revision: 20261222-211557-b706 at 6d39b1b0.

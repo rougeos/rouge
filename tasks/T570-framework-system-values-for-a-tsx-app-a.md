@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:06Z
+updated: 2026-12-22T21:20Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -86,3 +86,4 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - The four failures are the checks' own: a write's answer and the value read back arrive in either order (the server's change can reach the monitor before wpctl exits), and the checks read them in one. Fixed to take either order; wpctl showed the volume set.
   - Also seen there once: power's rest window with 2 wakeups in both Node processes (the app watching and the one watching nothing), helpers 0; it passed in the run before and in the same job's first round.
   - The coordinator asked for leftovers to be removed: a job now removes my scratch on the slot it lands on (20261222-210340-c1db), and each later job removes what it wrote.
+- 2026-12-22T21:20Z Run 51168920128 at 5326f84c failed, read by the coordinator: one line, power.rest-0-wakeups: the watching app 2 wakeups, its helper 0, a helper alone 0, an app watching nothing 2. The package adds none; the control app itself woke twice in the window on that runner. The bound is not loosened on that: asked for the per-thread counts and 20 rounds at 2 CPUs, then the line split into what the package adds and what a resting app does.
