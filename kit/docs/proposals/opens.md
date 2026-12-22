@@ -134,9 +134,11 @@ same path as given. So, in this build:
 - A relative one is the start's folder, a `/`, and the path as written, with nothing folded.
 - An empty `--open ""`, and an `--open` with no value, are refused with a line saying so.
 - A name that is not valid UTF-8 cannot reach Node's arguments intact: Node decodes them and puts
-  U+FFFD where a byte does not decode. A path holding U+FFFD is refused, with a line saying the
-  name may not have been decodable. That refuses the rare real U+FFFD in a name, which is the
-  cost of never opening a mangled path. The bus, whose URIs escape every byte, takes such names.
+  U+FFFD where a byte does not decode. A path holding U+FFFD is refused by name, and the line
+  tells the person to open it from Files or by a `file:` URI. That refuses the rare real U+FFFD
+  in a name, which is the cost of never opening a mangled path. It is a known limit of the
+  command line only: the bus, whose URIs escape every byte, carries any name. The bytes are not
+  read back from `/proc/self/cmdline` (the coordinator, 2026-12-22).
 - A check opens the same folder through a link by both routes, and the kind is read from the same
   path text on both. The rules are written once, in Rust (`kit_core::launch`). The launcher reaches them
 through the native module, which it loads before it claims the name anyway; loading it starts
