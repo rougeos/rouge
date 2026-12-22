@@ -520,6 +520,12 @@ Both need a `gh` token with the `read:packages` and `delete:packages` scopes
   stale in it, which is always our own crates. A run started by hand with `fresh` ignores it.
   The macOS job carries its own the same way, as `kit-renderer-macos-arm64-<renderer
   commit>-rust<toolchain>` (737 MB).
+- Between runs: the image's own fonts and fontconfig files, for the behaviour part `image-fonts`
+  (T371), as the artifact `kit-image-fonts-<arch>-<image digest>` (about 120 MB, kept 30 days).
+  Only the shard that runs the part fetches it. When none exists, that shard reads the dev
+  image pinned in `tests/ci/image_fonts.py` from the registry (2.1 GB streamed, about 80 s on
+  the remote machine) and keeps only the fonts. A failed read makes the part UNJUDGED with the
+  reason.
 - Nothing goes in the repository's Actions cache: the OS builds need all of it.
 
 ## What stays local
