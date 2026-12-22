@@ -10277,20 +10277,34 @@ def materials(renderer, target, work):
                 ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "release-press"})
                 moves(4, 10)
                 s1 = stats()
-                # Reader two's C4: held still, the frozen drag asks for no frame.
+                moved = byid(wid)["x"] - w["x"]
+                # Reader one's F3 and reader two's C2: the client changes its
+                # parts, its box the same size, while frozen: the old picture's
+                # mask is not the new one, so it is blurred again, not reused.
+                s2 = stats()
+                f = frames(ctl)
+                p("material win rects 0 0 120 160 0 120 0 120 160 32")
+                p("material win commit")
+                wait_for(lambda: frames(ctl) > f, 2)
+                reshaped = wait_for(lambda: stats()["blurs"] > s2["blurs"], 2)
+                # Frozen again by the next moves; then reader two's C4: held
+                # still, the frozen drag asks for no frame.
+                moves(2, 10)
                 time.sleep(0.2)
                 fa = frames(ctl)
                 time.sleep(1.0)
                 still = frames(ctl) - fa
+                s3 = stats()
                 ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "release"})
                 # Let go: the picture made again in the frame the release asks for.
-                remade = wait_for(lambda: stats()["blurs"] > s1["blurs"], 2)
+                remade = wait_for(lambda: stats()["blurs"] > s3["blurs"], 2)
                 ask(ctl, {"cmd": "set_material", "on": True, "freeze": "auto"})
-                moved = byid(wid)["x"] - w["x"]
                 check(s1["moves_frozen"] - s0["moves_frozen"] == 1 and s1["blurs"] - s0["blurs"] == 0 and moved == 10,
                       f"{name}: a move let go and taken again within a frame: the second chose frozen "
                       f"({s1['moves_frozen'] - s0['moves_frozen']} frozen moves, {s1['blurs'] - s0['blurs']} blurs, moved {moved}) (move)")
-                check(still == 0 and remade, f"{name}: a frozen drag held still: {still} frames in a second; let go, made again: {bool(remade)} (held)")
+                check(bool(reshaped), f"{name}: frozen, the parts changed within the same box: blurred again: {bool(reshaped)} (mask)")
+                check(still == 0 and remade,
+                      f"{name}: a frozen drag held still: {still} frames in a second; let go, made again: {bool(remade)} (held)")
                 p.close()
                 probes.remove(p)
             # A popup's material, over an opaque window of the background's colour.
