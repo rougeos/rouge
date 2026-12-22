@@ -372,7 +372,8 @@ function windowClosedByPerson() {
   const open = [...thread.windows].filter((c) => c.isOpen);
   traceWindow("windowclosed", { claims: open.length, windowShown: thread.windowShown });
   // The window shown, and no `<Window>` has it yet: the one the process started with, closed
-  // before the app drew into it. The next `<Window>` mounted is told (claimWindow).
+  // before the app drew into it. The next `<Window>` mounted is told (claimWindow; the rule is
+  // above endCloseHold).
   // The launches after it wait until that `<Window>` has been told (a handler registered before
   // the first commit, as Files registers its own, would otherwise take them first); none is
   // waited for once the app has committed without one.
