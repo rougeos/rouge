@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:58Z
+updated: 2026-12-22T21:05Z
 ---
 
 ## Goal
@@ -121,3 +121,12 @@ Two parts, the first small:
   - New: <Window isShown={false}> hides the start window for a start that wants none, and shows it when isShown turns true.
   - Checks: 5 unit cases, and 3 lifetime lines on each compositor (no-flash, a close in the delay, hidden-start).
   - The remote job 20261222-205837-e218 runs them on the fix and again on main's reconciler.
+- 2026-12-22T21:05Z Part 1 revised, ea0bda3a on kit/t558-opens [skip ci], after main merged (8bcf6688).
+  - Names: a name that is not UTF-8 is refused on the bus as NotText, with nothing of the call opened; a real U+FFFD is delivered. The command line still refuses U+FFFD; the doc and open-paths.mjs say so.
+  - Exec: the desktop entry's Exec ends with --files %F when kit.opens is not empty. The new launcher flag --files takes every argument after it as a path, none included.
+  - FIRST_CALL_WITHIN is 250 ms, with the four figures in its comment; the lifetime part's time in ci.md is 71 s.
+  - First launches, route by route, read from the code: none lacks one. New lines launches.first.open, first.new-instance and first.dev.
+  - New: launches.opens.name.*, launches.exec.* (none, one and two paths, refused cold and running, two paths cold).
+  - Docs: kit.opens in app-structure.md, the guarantee sentence, and an Act entry in changes.md.
+  - Files' reopen.py: its unsupported-open check now expects Kit's refusal.
+  - Its remote job waits for my slot (the null-first job is running).

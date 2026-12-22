@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:44Z
+updated: 2026-12-22T21:06Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -80,3 +80,9 @@ What the study did not measure is measured here: a real app with a window, x86_6
 - 2026-12-22T20:40Z Waited about 8 minutes for a remote slot (place 5 in the line) for job 20261222-203221-4568; it runs now on slot 1.
 - 2026-12-22T20:44Z Remote job 20261222-203221-4568: the package's tests 50 times on 2 CPUs, 50 of 50 passed (11 tests each).
   - Merged main and pushed 9c97ebd3: run 51164936707. A run started by hand a minute earlier on a9a90e53, before the merge, is replaced by it.
+- 2026-12-22T21:06Z Run 51164936707 on 9c97ebd3 was to fail its typecheck: readHelper's state is narrowed by TypeScript after its early return, so 'state !== "refused"' is TS2367 twice. The node tests run with type stripping and checked no type.
+  - Fixed (the state read through a function) and pushed 5326f84c with the package's test command running its typecheck first: run 51168920128, the landing's.
+  - Sound, on a local branch over the overlay (remote 20261222-205101-dbdc): 17 unit tests pass; stand-ins 19 of 23; the real server (PipeWire 1.6.12, aarch64) 11 of 13, rest 0 wakeups in the helper (3 threads) and its monitor.
+  - The four failures are the checks' own: a write's answer and the value read back arrive in either order (the server's change can reach the monitor before wpctl exits), and the checks read them in one. Fixed to take either order; wpctl showed the volume set.
+  - Also seen there once: power's rest window with 2 wakeups in both Node processes (the app watching and the one watching nothing), helpers 0; it passed in the run before and in the same job's first round.
+  - The coordinator asked for leftovers to be removed: a job now removes my scratch on the slot it lands on (20261222-210340-c1db), and each later job removes what it wrote.

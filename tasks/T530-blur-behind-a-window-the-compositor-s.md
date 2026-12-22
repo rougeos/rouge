@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:02Z
+updated: 2026-12-22T21:06Z
 ---
 
 ## Goal
@@ -201,3 +201,9 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - The app job's first try failed at once: the container has no patch command; it uses git apply now (job 20261222-205618-4285 runs).
 - 2026-12-22T21:02Z App job 20261222-205618-4285 failed to compile: the patch was not in the copy. git apply run inside the repository's build/ folder skipped every path, without a word; it now runs from the repository's top with --directory, and the job checks the function is in the copy.
   - The remote machine refused the next start: 14 GB free, a run needs 15. A loop retries every 2.5 minutes; I am waiting on the machine's disk.
+- 2026-12-22T21:06Z The second outside look is in and read whole by the coordinator: it does not merge as it is.
+  - Gone: the cpu painter's starvation, the area budget, the cost of many binds, overlapping rectangles' cost, the parts' order.
+  - Not gone: past 64 materials a static scene keeps the compositor drawing for ever (a material not chosen in a frame loses its picture, which is damage for those in front), and an honest window's blur can be denied for good (its claim is wiped each time the rotation leaves it out); many connections defeat the turns between clients.
+  - New: the change test is quadratic in the surfaces behind a material; a blur that fails is retried and logged every frame and can keep frames coming; what is kept of the elements behind is unbounded; the rounded outline is applied once for each overlapping part.
+  - Unchanged and already told to the owner: a client can tell from its frame timing when something behind it changes; the reader adds roughly where, and how much of it windows in front cover. No pixel reaches a client.
+  - The coordinator's ruling, since a second failed look questions the design: the scheduling gets smaller, not more fixes. No rotation (the shell's pieces, the focused window, then front to back, at most 64; the rest drawn without and costing nothing); no turns per client (oldest owed first); the whole per-frame transition a pure function, tested by simulating frames on random arrangements with the reader's as named cases. One limit is accepted and written down: an app with 64 material surfaces in front of a window denies that window its blur while they stay there, the shell and the focused window excepted.
