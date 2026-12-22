@@ -144,7 +144,8 @@ Placed on 2026-12-21, in this order after what is already in work:
 - **The base table: primary text, a small vertical inset, an icon tone by row (T523, with T521's filled icons), being built 2026-12-22:** asked by the owner in the Files design round. It is placed ahead of other polish because the first real Files window is being built on this table now, and a control's case is fixed in the library, not around it in the app. One branch and one run for both tasks.
 
 - The material (D226, T061), being built 2026-12-22: one translucent material for menus, bars, sidebars, chrome, the menu bar and the dock, and a darker content color in dark. A brick for every app's look; lands after its pictures are read.
-- Blur behind a window, the compositor's part (T530, Q96): queued behind the session bricks. Until it exists a real window's chrome draws the material's opaque form.
+- **Blur behind a window, the compositor's part (T530, Q96): moved to the front by the owner, 2026-12-22** ("The material, opaque. But we need the blur asap, so let's prioritize that."). Design, then a first build the owner can see in a real window, then the checks. Until it exists a real window's chrome draws the material's opaque form (white, #181818).
+- App ids move from the placeholder io.rouge to com.rougeos (D227, T533): one mechanical change in the framework, after the launch work (T486) is on main.
 - Wide-gamut (P3) color (T531; the base's part is T529): a study first, of how the tokens are written; no token changes before the owner has seen the proposal.
 
 ## Waiting
