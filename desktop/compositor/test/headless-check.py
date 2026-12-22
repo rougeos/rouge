@@ -149,7 +149,55 @@ def png_rgba(data):
     rows = list(rows)
     DECODED["n"] += 1
     DECODED["s"] += time.monotonic() - t0
+    # TEMPORARY (T365): every picture decoded by the old decoder too.
+    XCHECK[0] += 1
+    if png_rgba_reference(data) != (w, h, rows):
+        XCHECK[1] += 1
+        check(False, f"T365 cross-check: the new decoder differs from the old on a {w}x{h} picture")
     return w, h, rows
+
+
+XCHECK = [0, 0]
+
+
+def png_rgba_reference(data):
+    """Decode the compositor's own PNGs: 8-bit RGBA, not interlaced."""
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    pos, idat, w, h = 8, b"", 0, 0
+    while pos < len(data):
+        n, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        body = data[pos + 8:pos + 8 + n]
+        if kind == b"IHDR":
+            w, h, depth, color = struct.unpack(">IIBB", body[:10])
+            assert (depth, color) == (8, 6), "RGBA8 expected"
+        elif kind == b"IDAT":
+            idat += body
+        pos += 12 + n
+    raw = zlib.decompress(idat)
+    stride, bpp = w * 4, 4
+    rows, prev, i = [], bytearray(stride), 0
+    for _ in range(h):
+        f, line = raw[i], bytearray(raw[i + 1:i + 1 + stride])
+        i += 1 + stride
+        for x in range(stride):
+            a = line[x - bpp] if x >= bpp else 0
+            b = prev[x]
+            c = prev[x - bpp] if x >= bpp else 0
+            if f == 1:
+                line[x] = (line[x] + a) & 255
+            elif f == 2:
+                line[x] = (line[x] + b) & 255
+            elif f == 3:
+                line[x] = (line[x] + (a + b) // 2) & 255
+            elif f == 4:
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        rows.append(bytes(line))
+        prev = line
+    return w, h, rows
+
+
 
 
 def pixel(rows, x, y):
@@ -7272,6 +7320,7 @@ def main():
         print(f"    {t[0]:6.1f} {t[3]:6.1f} {t[4]:6.1f} {t[5]:5d} {t[6]:6.1f}  {t[1]} {t[2]}", flush=True)
     if failed_in:
         print("--- failed in: " + ", ".join(failed_in), flush=True)
+    print(f"--- T365 cross-check: {XCHECK[0]} pictures decoded by both decoders, {XCHECK[1]} differ", flush=True)
     print(f"{'FAIL' if failures else 'PASS'}: {len(failures)} failed", flush=True)
     sys.exit(1 if failures else 0)
 
