@@ -5,7 +5,7 @@ status: in-progress
 owner: t185-material-buttons
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T18:00Z
+updated: 2026-12-22T18:16Z
 preview: canvas kit/t185-dark-buttons: Buttons on a material
 ---
 
@@ -226,3 +226,8 @@ Lean: 1
   - The light chrome token is #e5e5e5 (theme.css, tokens.md), the owner's words cited.
   - The entry is renamed 'Buttons on a material'; the preview set to it; the check follows.
   - Remote job 20261222-180050-d94a: the checks, and every picture before (main) and after, to count what changes.
+- 2026-12-22T18:16Z Remote job 20261222-180050-d94a at ee868a96 (290 s): every picture of the pictures job's folders, plus apps/files, before (main) and after.
+  - 181 of 758 differ: components 8+8, code examples 2+2, apps/files 2, prototypes 79 (2 of them the renamed entry, new), Tasks 40+40.
+  - Light: every unified window's chrome (255 to 229, max 26 where only the chrome changed); light and dark: the buttons on it (max 43 to 67).
+  - Two checks failed, both fixed in b40d8806: the light segment's blind test (shadow-xs darkens the track 9 levels, the new shadow 38: threshold 8 raised to 20), and window-layout's light inset (the card's line-1 hairline over white is #e5e5e5, the chrome's tone, so the card shows a device pixel further in; the check now allows that one pixel when the hairline is the chrome's tone). The inset fix was tried on a local render of both window layout entries.
+  - Everything else passed: unit tests 61, material-buttons 119 PASS, checks.mjs on the prototypes and the components, toolbar-size.
