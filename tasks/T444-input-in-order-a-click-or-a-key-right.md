@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:38Z
+updated: 2026-12-22T16:55Z
 blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
 ---
 
@@ -278,3 +278,14 @@ The first step is a design, not code: what waits for what (presses and keys held
   - So the hold adds no measurable time.
   - The coordinator agreed that the check's rule was at fault, not the hold. The settled checks now click as a person does (the button held 100 ms) and are sampled through the click. A sample equal to a picture the window rested on at a step of the click passes; anything else still fails. Seeded lines: settled.seeded.flash-fails and settled.seeded.pressed-look-passes (commit 1c3cf867).
 - 2026-12-22T16:38Z The second in-between picture (messages.change-conversation), looked at by the agent: the open conversation unchanged, its row drawn as a focused selection and the message field without its focus ring: the press's own state (the press moves the focus to the list, the release then selects the other conversation). Open time of a folder after a double click's last release, at 2 CPUs, two sets of ten, median then max: paced like a person 34.3/39.0 and 46.4/55.4 ms with the hold against 48.8/61.8 and 46.7/54.1 without; fast double click 48.8/54.5 and 47.6/53.3 with against 43.6/57.6 and 49.2/55.4 without: within the noise both ways, so the hold makes a result no later. Only the two settled scripts sample pictures through a pointer click. Still owed: the settled parts ten times at 2 CPUs and ten at 4 with the new check.
+- 2026-12-22T16:47Z The settled checks' new code fails on new things (remote job 20261222-163635-7e05, 2 CPUs, runs 1 to 5):
+  - seeded.flash-fails fails every time: the block is never sampled.
+  - menubar.right-switches fails every time.
+  - menu.opens failed once, and messages.change-conversation once.
+  - My reading: the idle the click waits on at each step cannot complete while the sampler takes snapshots, so the button stays down until the 5 s timeout. The sampling's end was measured from its start, so the block after the release is never seen.
+  - Stopped and reported to the coordinator, as agreed for a round that fails on anything new.
+- 2026-12-22T16:47Z The rewritten check fails on new things at 2 CPUs (runs 1 to 5 of job 163635-7e05): its seeded flash is never seen (the sampling stops when the click ends), a key check that is not a click fails in every run (settled.menubar.right-switches), and two lines failed once each. The agent stopped, by the rule set for this piece. Its own reading: a sampler that makes the renderer draw at each picture keeps it from going idle, so the idle awaited at each step of the click runs to its 5 s timeout. The coordinator: an A/B on the key check and main's own settled part at 2 CPUs with no change (whether part of this predates the hold); then two designs of the check side by side (a new 'answered' wait while sampling; or two passes, the true intermediate pictures taken first without sampling, then a sampled pass with no wait on idle) to one outside reader before anything more is built.
+- 2026-12-22T16:55Z An outside reader (the first of agents/outside-reviews.md, started by the coordinator from an empty folder with the agent's page, which named nothing of the project) read the two designs of the check: neither is sound.
+  - Both learn their allowed pictures from the run under test, so a half-built state that rests until the release is learned as allowed, and old, new, old, new passes.
+  - Neither sees the frames presented; an answer is not a resting state; two runs are not interchangeable; the stopping rule credits calm from before the action's end.
+  - The coordinator's ruling: a smaller check. Each clicking script first puts the app where a person's click has no state of its own (the row already selected; the focus already on the list), so every sample must equal before or settled, with no learned pictures, no new inspect call and no wait on idle inside a click. Order is judged, calm counts from the action's end, a watch that never calms is unjudged, and three seeded cases must each give their verdict. Judging presented frames is T546.

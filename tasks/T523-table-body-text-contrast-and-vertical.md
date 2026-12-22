@@ -5,7 +5,7 @@ status: in-progress
 owner: table agent (t521-table)
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:22Z
+updated: 2026-12-22T16:56Z
 parent: T484
 ---
 
@@ -118,3 +118,11 @@ Lean: 1
   - Searched the checks, pictures and docs for the old rule (the tone, secondary columns, T191's lighter ink): nothing else holds it.
   - Cause of the assistive split, proven (remote 20261222-161231-bcaa): on its own at scale 1 both trees pass; at scale 2 the check now refuses with its reason.
   - Main merged (995462e4). Full proof, behaviour-3 and -4 whole, three assistive passes, pictures, type check: remote 20261222-162227-cd1c.
+- 2026-12-22T16:55Z Proof at 995462e4 (main merged), remote 20261222-162227-cd1c, passed. No FAIL or UNJUDGED line anywhere:
+  - type check;
+  - behaviour-3 whole: 584 PASS, 3 KNOWN. files.primary-columns: every column equal to the name, and within 1 of the token;
+  - behaviour-4 whole: 457 PASS;
+  - assistive through behaviour.sh three times: 5 PASS each;
+  - pictures: every check passes, table-icon-ink 36 PASS; 182+182 components, 234 prototypes, 32+32 Tasks, 40 examples.
+  - Sent to the coordinator for landing on run 51096458417 plus this proof.
+- 2026-12-22T16:56Z Landed on main as 8197b0d9 with T521: every cell in the primary ink, TableColumn.tone removed, iconTone, the 8 pt inset. The apps coordinator and the Files agent are told.
