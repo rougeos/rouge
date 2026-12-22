@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. An open menu, popover, select or context menu closes when its window stops being the
+  focused one** (T560), as on the Mac: a press on the desktop, on another window or on a shell
+  piece that takes the keyboard, or a window that opens and takes it. Each is asked to close as a
+  press outside asks it (`onClose`), so nothing in an app changes. A dialog stays open (only
+  Escape or its buttons close it), and a select inside it closes. A window that never had the
+  focus (a picture, an off-screen snapshot) closes nothing. Under our compositor a press on the
+  desktop, where no window or shell piece is, or on the background piece, now makes the window
+  inactive (`inactive:` styles), where it changed nothing before; a press on the menu bar still
+  leaves the focus where it is.
 - **Act. One material: `bg-material` with `backdrop-material`; `frosted-1`, `frosted-2` and
   `blur-popup` are removed** (T061, the owner's choice in its design round). A menu, a popup, a
   bar or a panel with something of its own behind it is painted `bg-material` over
