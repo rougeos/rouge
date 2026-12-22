@@ -69,6 +69,10 @@ keys (OS). Proposed:
   `{"key":"volumeUp","repeat":false}`. A held key repeats at the seat's rate, written by the
   compositor, since no client repeats a key it never got. Caps Lock's state goes the same way,
   `{"capsLock":true}`, at each change.
+- Caps Lock is a state and fits the feed as it is: the latest wins, and a state the piece already
+  has is not sent again (R: `feed.rs`). A key is an event: two presses are two steps of volume. So
+  key lines are queued in order, not replaced, and bounded (past a few dozen not yet read, the
+  oldest go, with one log line), sent at once rather than at the feed's 16 ms spacing.
 - This is a new thing a client learns from the compositor: both outside readers read the change
   before it merges (the coordinator starts them, from the diff and a prompt that names nothing of
   ours).
