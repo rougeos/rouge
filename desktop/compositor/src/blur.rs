@@ -1315,6 +1315,13 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
             // either is a new picture.
             let same = entry.tex.is_some() && entry.scale == scale && entry.at.size == p.at.size;
             let moving = same && entry.at.loc != p.at.loc;
+            // TEMPORARY (T530, the frozen drag at scale 2): why a move is not `same`.
+            {
+                static SAID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                if !same && entry.tex.is_some() && SAID.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 6 {
+                    tracing::info!("material: debug: not same: scale {} vs {}, at {:?} vs {:?}, seen {:?}", entry.scale, scale, entry.at, p.at, p.seen);
+                }
+            }
             // The choice is made once, as a move starts, and holds until it
             // ends: the box stops moving and no grab holds it.
             if moving && entry.choice.is_none() {
