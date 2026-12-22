@@ -2855,8 +2855,14 @@ def grip_band(renderer, target, work):
                 return ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
 
             def counts(pr):
-                p = pr("pointer").split()
-                return int(p[3]), int(p[-1])
+                """The client's button events and pointer leaves so far."""
+                return int(pr("pointer").split()[3]), int(pr("leaves").split()[1])
+
+            def closes(pr):
+                """The close requests the client has read (`serial` reads the
+                connection for 100 ms; `pings` reads nothing)."""
+                pr("serial")
+                return int(pr("pings").split()[-1])
 
             def sample(rect, r, points, what, framed=False):
                 """Each point's cursor and edges against the rule (a frame's
@@ -2963,11 +2969,11 @@ def grip_band(renderer, target, work):
                     x0, y0, w, h = outline(i)
                     bx, by = x0 + 8.5, y0 + 7.5
                     under = grip_edges(g, (x0, y0, w, h), r, bx, by)
-                    c0 = pr("pings")
+                    c0 = closes(pr)
                     ask(ctl, {"cmd": "test_click", "x": bx, "y": by})
-                    c1 = pr("pings")
-                    check(under != 0 and c1.split()[-1] == str(int(c0.split()[-1]) + 1),
-                          f"{at}: the frame's close button at {bx - x0},{by - y0}, in the corner's diagonal ({under}): its press closes ({c0}; {c1}) (T448)")
+                    ok = wait_for(lambda: closes(pr) == c0 + 1, 3)
+                    check(under != 0 and ok,
+                          f"{at}: the frame's close button at {bx - x0},{by - y0}, in the corner's diagonal ({under}): its press closes ({c0} close requests, then {closes(pr)}) (T448)")
                 pr.close()
                 probes.remove(pr)
 
@@ -3002,10 +3008,10 @@ def grip_band(renderer, target, work):
                       f"{-d:.2f} inside the outline, {clear:.2f} clear of the diagonal: the client's press ({b1 - b0} events) (T448)")
                 # The first light, at its point nearest the corner: a close.
                 lx, ly = x0 + bar / 2 - 6 + 0.5, y0 + bar / 2 - 7 + 0.5
-                c0 = pr("pings")
+                c0 = closes(pr)
                 ask(ctl, {"cmd": "test_click", "x": lx, "y": ly})
-                c1 = pr("pings")
-                check(c1.split()[-1] == str(int(c0.split()[-1]) + 1), f"{at}: a shaped window's first light ({height} tall controls) at {lx - x0},{ly - y0}: its press closes ({c0}; {c1}) (T448)")
+                ok = wait_for(lambda: closes(pr) == c0 + 1, 3)
+                check(ok, f"{at}: a shaped window's first light ({height} tall controls) at {lx - x0},{ly - y0}: its press closes ({c0} close requests, then {closes(pr)}) (T448)")
                 pr.close()
                 probes.remove(pr)
 

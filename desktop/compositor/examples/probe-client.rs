@@ -77,8 +77,9 @@
 //!   order                                        "order E1 E2 ...": the press, release, keyboard enter and
 //!                                                leave, and activated changes since the last `order`, in
 //!                                                the order they came ("-": none)
-//!   pointer                                      "enter E buttons B at X Y leave L" seen so far (X Y: the
-//!                                                last enter or motion, surface-local; L: pointer leaves)
+//!   pointer                                      "enter E buttons B at X Y" seen so far (X Y: the last
+//!                                                enter or motion, surface-local)
+//!   leaves                                       "leaves L": pointer leaves seen so far
 //!   scrolled                                     "axis H V stops S discrete DH DV sources A,B": the
 //!                                                scroll received since the start or the last
 //!                                                scrolled-reset (axis values summed; "-": no source)
@@ -1185,7 +1186,11 @@ fn main() {
             ["pointer"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 let (x, y) = cx.state.pointer_at;
-                format!("enter {} buttons {} at {} {} leave {}", cx.state.enters, cx.state.buttons, x.round(), y.round(), cx.state.leaves)
+                format!("enter {} buttons {} at {} {}", cx.state.enters, cx.state.buttons, x.round(), y.round())
+            }
+            ["leaves"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("leaves {}", cx.state.leaves)
             }
             ["scrolled"] => {
                 cx.dispatch_for(Duration::from_millis(100));
