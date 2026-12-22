@@ -38,7 +38,7 @@ id=$(kit/tests/tools/remote start kit/t061-menu-keys -- 'npm ci && npm test')
 kit/tests/tools/remote status "$id"    # queued, running, passed, failed, lost, unknown
 kit/tests/tools/remote wait "$id"      # prints the output as it comes, exits with the run's status
 kit/tests/tools/remote log "$id"       # the whole output so far
-kit/tests/tools/remote list            # the newest runs, and the machine's free disk
+kit/tests/tools/remote list            # the newest runs, the machine's free disk and kit's own use
 kit/tests/tools/remote stop "$id"
 ```
 
@@ -107,9 +107,30 @@ On the machine, under the checkout's gitignored `build/` and nowhere else:
   machine overrides them.
 - The suites are bound by waiting, not by the processors: the components behaviour suite took
   the same 11 minutes alone and with two other runs beside it.
-- Disk: kit keeps within 30 GB there (image about 3.4 GB, cargo's home about 1 GB, each slot's
-  target folder emptied before a run when it passes 8 GB, worktrees about 1 GB each with their
-  `node_modules`). No run starts with less than 15 GB free on the machine.
+- Disk: kit keeps within about 35 GB there, by the tool itself (T456), and no run starts with
+  less than 15 GB free on the machine. `list` prints kit's use beside the free disk: its folder
+  (cargo's home), each slot and its target folder, and the image. The bounds, each applied by a
+  run before its command:
+  - A slot's target folder: emptied when it has grown past 8 GB (`KR_TARGET_MAX_GB`).
+  - A slot's leftovers: what agents' commands wrote under its `build/` (cargo output folders,
+    renderer checkouts, pictures), `kit/build`, `kit/tests/results` and the compositor's target.
+    An entry where nothing was written for 3 days goes (`KR_SCRATCH_DAYS`); then, the least
+    recently written first, entries go while the rest holds more than 5 GB
+    (`KR_SCRATCH_MAX_GB`). The run's log names each entry of 100 MB or more that went. Keep what
+    you need between runs under 5 GB, or write it again: the slot a run takes is not chosen.
+  - cargo's home: past 3 GB (`KR_CARGO_MAX_GB`) its git checkouts and unpacked crates go, which
+    cargo makes again offline from its own database and archives (about 0.7 GB is left). Only a
+    run that is alone on the machine does it, holding the other slots' locks meanwhile, since a
+    build reads them.
+  - The image, about 3.4 GB, one at a time; each slot's worktree a few hundred MB with
+    its `node_modules` (178 MB).
+
+  Measured on 2026-12-22, before these bounds: kit used 62 GB. Each slot held 14 to 25 GB, most
+  of it leftovers (12.5 GB in one slot, 60 and more entries under its `build/`, of which only
+  about 0.5 GB was unwritten for three days, so an age rule alone bounds little), and cargo's home
+  13.1 GB, 12.1 GB of it git checkouts: 34 of the renderer, one a pin or a patched branch, about
+  310 MB each, never removed. The first run with the bounds left 4.7 GB in its slot and 0.7 GB in
+  cargo's home; free disk went from 27 to 38 GB. The checks before a run cost about a second.
 - A slot is a worktree that keeps its ignored files between runs. A run of a commit with the npm
   workspace at the repository's root (T244) first removes a `kit/node_modules` left by a run of an
   older commit, which npm would take for the workspace; `npm ci` (from `kit/` or the root) then
