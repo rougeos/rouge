@@ -31,6 +31,7 @@ import importlib.util
 import json
 import os
 import shutil
+import socket
 import struct
 import tempfile
 import time
@@ -94,12 +95,19 @@ def scene(renderer, scale, target, work, out, also_print):
     name = f"{renderer}-s{scale}"
     rt = os.path.join(work, name)
     os.mkdir(rt, 0o700)
-    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    # The background is a layer surface: a probe started as a shell
+    # process (only those may make one). No painter: the windows' shadows
+    # are the ones made in code (frames.rs).
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(2)
+    pc = os.path.abspath(os.path.join(target, "examples", "probe-client"))
     # The mode in pixels: the same scene in points at every scale.
     hc.SIZE = (SIZE[0] * scale, SIZE[1] * scale)
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
     comp, ctl, cenv, log = hc.start(renderer, target, rt, name, env,
-                                    ("--no-shell-folders", "--scale", str(scale), "--shell", f"{tp} --set s --styled"))
+                                    ("--no-shell-folders", "--scale", str(scale), "--shell", f"{pc} --connect {sock}"))
     probes = []
     report = {"renderer": renderer, "scale": scale}
 
@@ -125,8 +133,8 @@ def scene(renderer, scale, target, work, out, also_print):
         return new
 
     try:
-        bg = probe()
-        print("  layer: " + bg(f"layer wall background {SIZE[0]} {SIZE[1]} 01336699 anchor=tblr"), flush=True)
+        bg = hc.ShellProbe(listener)
+        print("  layer: " + bg("layer wall background 0 0 01336699 anchor=tblr"), flush=True)
         other = probe()
         place(other, f"toplevel {OTHER[2]} {OTHER[3]} 01aa5533", OTHER)
         view = (40, 80, 960, 600)
@@ -134,6 +142,8 @@ def scene(renderer, scale, target, work, out, also_print):
             mat = probe()
             wid = place(mat, f"toplevel {MAT[2]} {MAT[3]} {tint}", MAT)
             print("  state: " + mat("material state") + "; set: " + mat(f"material win rects 0 0 {MAT[2]} {MAT[3]} 0") + " " + mat("material win commit"), flush=True)
+            # The pointer out of the pictures.
+            hc.ask(ctl, {"cmd": "test_motion", "x": 5, "y": 5})
             time.sleep(0.3)
             save(out, f"{name}-{look}.png", ctl, scale, view, also_print)
             if look == "light":
@@ -197,6 +207,7 @@ def scene(renderer, scale, target, work, out, also_print):
     finally:
         for p in probes:
             p.close()
+        listener.close()
         hc.stop(comp, log)
         for line in open(os.path.join(rt, name + ".log"), errors="replace"):
             if "material" in line or "panick" in line or "ERROR" in line:

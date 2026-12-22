@@ -202,14 +202,6 @@ impl<T> MaterialElement<T> {
             opaque: Vec::new(),
         })
     }
-
-    pub fn parts(&self) -> &[PxPart] {
-        &self.parts
-    }
-
-    pub fn picture(&self) -> Option<&(T, Rectangle<i32, Physical>)> {
-        self.tex.as_ref()
-    }
 }
 
 impl<T: Texture> Element for MaterialElement<T> {
