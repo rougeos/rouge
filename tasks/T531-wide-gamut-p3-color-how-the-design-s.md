@@ -1,0 +1,29 @@
+---
+id: T531
+title: Wide-gamut (P3) color: how the design's colors are defined
+status: queued
+owner: coordinator
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T15:23Z
+---
+
+## Goal
+
+The owner, 2026-12-22, to the OS coordinator, who relayed it word for word:
+
+"One detail to take into account: we might want P3 color space when possible, which means defining the colors accordingly."
+
+It is a goal in the vision since that day ("Wide-gamut color"); the base's part is the OS coordinator's T529.
+
+The desktop's part, as a study first:
+- how the design's colors are written so that a color can be a P3 one, with what an sRGB screen shows derived from it (today every token is an sRGB hex or rgb value);
+- what the renderer does with such a color today, on macOS and on Linux, and what it would need;
+- what our compositor needs (it has no color management today), and what it must ask of the base;
+- what goes to other toolkits' apps, whose formats are sRGB (T481, T482);
+- which of our colors would gain anything: the accent and the status colors, or all.
+
+## Done when
+
+- [ ] A written study with those five answers, and pictures or measurements where a claim can be shown
+- [ ] A proposal for the tokens' form, put to the owner before any token changes

@@ -5,7 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T15:18Z
+updated: 2026-12-22T15:23Z
 preview: canvas kit/t061-frost: Materials: frost, choose
 ---
 
@@ -94,6 +94,13 @@ Lean: 1
   - your turn: the content's value, and whether the Messages header should follow it
 - 2026-12-22T15:18Z owner: Ok. For dark let's go with: G, #1e1e1e for dark tone, and #040404 for content.
 - 2026-12-22T15:18Z agent, state: seen
+- 2026-12-22T15:18Z owner: And yes, message header should follow.
+- 2026-12-22T15:19Z agent, iteration 6: New: the preview now opens on your dark values, G with #1e1e1e and the content at #040404, Windows view (Reset still shows material.ts's G).
+  - Three things left to settle: light stays G as it is (white at 80%, 30 pt, saturation 2.4, white content)? Do menus, the toolbar, the sidebar and the menu bar and dock all take G too (flip to Surfaces to see them)? And the Messages header, drawn to match the old content gray, now shows as a faint band in dark: should it follow the new #040404?
+  - your turn: yes to all three, or what to change
+- 2026-12-22T15:19Z owner: Yes to everything.
+- 2026-12-22T15:19Z agent, state: seen
+- 2026-12-22T15:20Z agent: Thank you. Noted in the task as the design: G everywhere, #1e1e1e dark tone, #040404 content in dark. Next I make it the default and write the checks; I'll post here when it is on main.
 
 ## Done when
 
@@ -197,3 +204,18 @@ Lean: 1
   - Looked at off screen: G, Windows, dark; type check clean.
 - 2026-12-22T15:16Z The coordinator, on the round's turn at 15:15Z (the owner leaning to look G and asking to darken the content panel in dark rather than lighten G's tint): the preview darkens only the window's content area, with no token changed. The base color it would replace, surface-1, is used in 84 places in 54 files, so a darker content panel is either a fill of its own for the window's content area, or a darker surface-1 for every app. The round shows the first; the second is a change of its own, with its own pictures, and is the owner's to ask for outside the thread.
 - 2026-12-22T15:18Z Scope of the darker content, said in the thread: the preview shows only the windows' content area with a fill of its own (the coordinator's option 1); surface-1 elsewhere unchanged. Pointed out the Messages header (frosted-1, made to match surface-1) as a faint band over #0a0a0a.
+- 2026-12-22T15:18Z The owner in the thread, 2026-12-22T15:18Z, settled for dark: "Ok. For dark let's go with: G, #1e1e1e for dark tone, and #040404 for content."
+- 2026-12-22T15:19Z Iteration 6 (pushed with [skip ci]): the round opens on G, Windows view, dark tone #1e1e1e (material.ts's #161616 + 8), content in dark #040404. Looked at off screen: G windows and surfaces, dark.
+- 2026-12-22T15:19Z The owner in the thread, 2026-12-22T15:19Z, answering iteration 6 (light stays G; menus, toolbar, sidebar, menu bar and dock take G too; the Messages header follows the new content gray): "Yes to everything."
+  - The design is right. What hands over to the verification:
+  - Owner's settled words: 15:09Z "G is probably best"; 15:14Z "keep the previous G tint but darken the content panel"; 15:18Z "For dark let's go with: G, #1e1e1e for dark tone, and #040404 for content."; 15:19Z "Yes to everything."
+  - Entry: Lab/Materials "Materials: frost, choose", branch kit/t061-frost, commit 9921d0ef.
+  - Material for menus, popups, toolbars, sidebars, window chrome, menu bar and dock: light white #ffffff at 80%; dark #1e1e1e at 76%; backdrop blur 30 pt; backdrop saturation 2.4.
+  - The windows' content area: white in light (as today), #040404 in dark, as a fill of its own (surface-1 elsewhere stays #121212); the Messages header (frosted-1 over the content) follows #040404 in dark.
+  - Frame cost on the windows (CPU painter): any translucent window about 20 to 24 ms a frame against 10 to 12 opaque; Mac GPU not measured.
+  - Waiting on the coordinator to record the decision before making it the default.
+- 2026-12-22T15:22Z The owner settled the design in the thread, 2026-12-22, read by the coordinator in this file: "Ok. For dark let's go with: G, #1e1e1e for dark tone, and #040404 for content.", "And yes, message header should follow.", and, to light staying as it is and menus, the toolbar, the sidebar, the menu bar and the dock all taking it: "Yes to everything."
+  - The coordinator's rulings for the build: one material token and one utility for its tint, blur and saturation; today's two frost colors removed and their 57 uses moved; the window's content area gets a color token of its own (dark #040404), the base surface color untouched; the round's switch and sliders go.
+  - Not in this change: a real window's frame showing the wallpaper through, which needs blur behind the window from the compositor; nothing of that exists yet. It gets a task and a place in the plan.
+  - Owed to the owner: the frame cost with the gpu painter.
+- 2026-12-22T15:23Z Coordinator's go for the verification (2026-12-22T15:22Z): one material token (bg-material with one blur-and-saturation utility), frosted-1/-2 removed and their uses moved, a window-content token for WindowContent only, the round's switch and sliders removed (one Materials entry stays), the GPU painter's frame cost on the windows bench, and what a real window's chrome draws over reported before that part is built.

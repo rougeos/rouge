@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T14:02Z
+updated: 2026-12-22T15:23Z
 waiting: the owner
 preview: canvas kit/t194-unified-overlays: Desktop: overlays and now playing as one (try); Desktop: overlays and now playing as one, in stills (try); Desktop: overlays and now playing as one, every overlay (try)
 ---
@@ -50,6 +50,14 @@ Lean: 2
   - To try: Playing, then Volume Up, Hold Volume Up, Volume then Brightness, Caps Lock, Output; Panel: Held out, then Volume Up; Next or Nothing while the pill shows. Both screens, the notch included.
   - Not verified: the live motion itself (I can only render held moments off-screen), and the reduced-motion switch live.
   - your turn: is 'the item becomes the pill' the right hand-over, and do the four new overlays read as one family with volume and brightness?
+- 2026-12-22T15:22Z owner: I'm not sure why, but the now playing previous/next tracks (without notch) looks glitchy. Could we maybe have the title and artist as two different crossblurfade so that they don't animate when one doens't change?
+- 2026-12-22T15:22Z agent, state: seen
+- 2026-12-22T15:22Z agent, state: working on it: the title and the artist each in their own cross-blur-fade, in this entry
+- 2026-12-22T15:23Z agent, iteration 2: Iteration 2: the title and the artist now each have their own cross-blur-fade (the standard CrossFade, held), in the bar and in the panel.
+  - Next goes Salt and Cedar, then Tidewater (same artist: only the title changes, the artist stays still), then another artist (both change).
+  - One thing I can't remove this way: the item stays centered in the bar, so when the title's width changes the artist beside it moves sideways at once. If that is part of the glitch, I can pin the item's width while it changes, or put the artist first.
+  - Not verified: the live cross-fade itself (I only render still frames).
+  - your turn: is Previous / Next calm now, and is the sideways move of the artist acceptable?
 
 ## Done when
 
@@ -115,3 +123,9 @@ Lean: 2
   - New: bar-center.ts (types and every value), useBarCenter.ts (the rules, a controller), barCenter.tsx, barOverlay.tsx, overlayContent.tsx, nowPlayingPosition.tsx (moved out of the panel).
   - The indicator, the notch, the panel and the hover hook take an optional part for the system; their own entries and the T344 entries draw as before (pictures byte for byte, trees equal but for node ids).
   - Type check clean; the three entries rendered off-screen at scale 1 and 2, light and dark, none failed.
+- 2026-12-22T15:22Z Owner, 2026-12-22T15:22Z, in the thread:
+  - "I'm not sure why, but the now playing previous/next tracks (without notch) looks glitchy. Could we maybe have the title and artist as two different crossblurfade so that they don't animate when one doens't change?"
+- 2026-12-22T15:23Z Iteration 2 (d42e8cd9, pushed with [skip ci]), after the owner's 15:22Z note:
+  - In this entry the title and the artist each have their own CrossFade (the library's, held), keyed by their own text: a new track of the same artist cross-fades the title only.
+  - A new mode of NowPlayingTitle's switch ('separate'), set by this entry only; the now-playing entries keep theirs and draw as before (pictures byte for byte).
+  - Type check clean; the entries rendered off-screen at scale 1 and 2, none failed.

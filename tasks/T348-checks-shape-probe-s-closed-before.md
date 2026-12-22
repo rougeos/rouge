@@ -5,7 +5,7 @@ status: queued
 owner: unassigned
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:07Z
+updated: 2026-12-22T15:23Z
 ---
 
 ## Goal
@@ -19,3 +19,7 @@ A check that fails by the order of two lines written in one millisecond costs a 
 ## Done when
 
 - [ ] The check judges the order by something that cannot tie (a sequence number from the proxy, or the events themselves), seen to pass 20 times in a row
+
+## Log
+
+- 2026-12-22T15:23Z Seen again, reported by the apps coordinator, 2026-12-22: run 51071191695 on a branch that changes only tests under apps/, behaviour-2, shape.probe.answered.closed-before-window: 0.037 s 1 open, 0.038 s 2 open, 0.038 s 1 closed. No other failure in that job. A second sighting of the same shape; counted here.

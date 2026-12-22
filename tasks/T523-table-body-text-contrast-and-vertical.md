@@ -5,7 +5,7 @@ status: in-progress
 owner: table agent (t521-table)
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:18Z
+updated: 2026-12-22T15:23Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T484
@@ -76,3 +76,8 @@ Lean: 1
   - checks.mjs at scale 2 failed on the new entry only: a filled icon (and an outline one on the accent) counted in the row's text band. Fixed in the check (1b9aa137): a table row's leading icon is left out as a list row's is.
   - Next run 20261222-151633-38e1: the workflow's whole pictures stage, the tables tree re-recorded, and the nested scrolling measurement the coordinator asked for.
 - 2026-12-22T15:18Z asked: The table's text: which white (and black)? You approved the Files preview, where the table's text is pure white in dark and pure black in light (100%). The component library has one primary text color, at 90%: the sidebar's rows, titles and labels all use it. It was set when you asked for white and black sidebar rows instead of grays. So in a Files window the table would be the one place a little brighter than the sidebar next to it. The base table is being built with the library's primary for now; your answer flips one value. (1: The table uses the library's primary text color, like the sidebar (90%); 2: Make the library's primary text pure black and white everywhere (100%), tables included; 3: Only the table's text is pure black and white)
+- 2026-12-22T15:23Z Run 20261222-151633-38e1 (1b9aa137):
+  - the tables tree re-recorded: one row fewer in view in each table under the 8 pt inset, and the last rows' visibility states; assistive passes with it (committed 24483282);
+  - the workflow's pictures stage still failed on the new entry: an outline folder on a selected row's rounded corner was not found as an icon (the corner's ground read as ink). The check now looks for a table row's icon 6 pt in;
+  - a first nested scrolling probe: over a short table with bounce on, two fingers stretch the table (52 pt) and the page does not move. Rerunning with a control (bounce off) and a check that the page scrolls at all.
+  - Final proof run 20261222-152337-5eb6 started.

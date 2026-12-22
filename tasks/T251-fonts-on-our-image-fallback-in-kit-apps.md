@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T13:33Z
+updated: 2026-12-22T15:23Z
 waiting: the owner
 preview: canvas kit/t251-font-compare: Interface font: Inter and Noto Sans (compare)
 ---
@@ -61,6 +61,12 @@ Lean: 1
   - look at: the window, dialog, menu, form, table, and the type sizes and weights at the bottom (scroll); the switch at the top draws the whole stage in one font, so you can flip in place
   - Noto here has every weight; the image's Noto has no SemiBold yet, so 600 text (titles, headers) would draw Bold there until it does
   - not verified: how either looks on the image's own renderer (these are the Mac's pictures)
+  - your turn: Noto as the primary interface font, or as the fallback behind Inter
+- 2026-12-22T15:20Z owner: There's an error: Noto not found.
+- 2026-12-22T15:20Z agent, state: seen
+- 2026-12-22T15:23Z agent, iteration 2: Iteration 2: fixed "Noto not found" (the preview took the Tasks app's font list, which has no Noto)
+  - close the preview and open it again: an open window keeps what it started with
+  - look at: the same page as iteration 1, now with the Noto Sans column
   - your turn: Noto as the primary interface font, or as the fallback behind Inter
 
 ## Done when
@@ -127,3 +133,7 @@ Lean: 1
   - How two fonts reach one window: Noto Sans is registered after Inter (so Inter stays the window's font), and the Noto column sets an inline-only text property, family, carried to the renderer's named family; no class can set it. Scaffolding, not for landing.
   - Checked in off-screen pictures (scale 1 and 2, light and dark, build/t251/shots-1x and shots-2x in the worktree): Noto is really Noto (R, y, 2 and the serifed capital I differ), in menus and the dialog too; Noto's Medium, Semibold and Bold each differ; nothing clipped. With and without Noto registered, the Toolbar entries' pictures are identical (8 of 8). Without the file, the entry says where it looks and draws Inter only.
   - x-heights are 2% apart, so no matched-size switch is offered; the entry says so.
+- 2026-12-22T15:23Z The owner, 2026-12-22T15:20Z, in the thread: "There's an error: Noto not found."
+  - Cause: the preview opened from the Tasks app inherits that app's interface font list, and the launcher keeps a list it inherits, so Noto Sans was never registered. My own pictures set no list, so they did not see it.
+  - Fixed on the branch (32f80f13, [skip ci]): the preview's file is added to an inherited list too.
+  - Checked with an inherited list set as the Tasks app's: Noto Sans is registered and drawn, no error line. No native rebuild needed.

@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T15:08Z
+updated: 2026-12-22T15:23Z
 ---
 
 ## Goal
@@ -118,3 +118,11 @@ Lean: 1
   - Merged origin/main as 3779bdb3, pushed with [skip ci]: changes.md kept both sides, no source file met. The merged head's checks run on the remote machine (20261222-150737-b6bc).
 - 2026-12-22T15:08Z Run 51063542755 on 7739e451 read by the coordinator: every job green on arm64, x86_64 (second attempt) and macOS. The unit pictures' job on each architecture: 674 PASS, no FAIL, none unjudged; the window shadow lines read on both, the same values: light selected falls under 2% at 50 and 51 pt at the two scales (macOS 52), light unselected at 17 pt (macOS 17), dark selected at 55 (55), dark unselected at 20 (20).
   - Landing waits on the remote proof of the merge with main (3779bdb3), as T492 says for today.
+- 2026-12-22T15:20Z Merged head 3779bdb3 checked on the remote machine (run 20261222-150737-b6bc): build, typecheck, unit pictures (snapshots 562 PASS 0 FAIL, as the workflow run), autocorrect suite, painter and autocorrect behaviour (58 PASS) all passed.
+  - Against main's theme and shadows entry: 11 of 178 compared pictures differ, all light windows and the shadows entry; no autocorrect picture. That run stopped at 178 of 786, so the comparison is partial; the autocorrect entry draws no window or shadow token.
+  - Sent to the coordinator.
+- 2026-12-22T15:22Z Landed on main as d33469c7, from the merged head 3779bdb3 (the list of changes resolved by hand, both entries kept; the tree equals the branch on every file the change touches).
+  - Read before landing: the branch's run 51063542755, green on both architectures and macOS, and the remote proof of the merged head (run 20261222-150737-b6bc: build, type check, 562 pictures, the painter's and the autocorrect's parts, 0 FAIL).
+  - The coordinator looked at the before and after of the windows on a desktop: the light shadow is tighter and closer to the window, the windows unchanged.
+  - Main's runs 51094405084 (kit) and 51094405002 (desktop) are the check of T471, T331 and T155 together.
+- 2026-12-22T15:23Z Landed on main as d33469c7 (coordinator). Removed my leftovers from the remote slot (about 185 MB) and the local picture downloads.
