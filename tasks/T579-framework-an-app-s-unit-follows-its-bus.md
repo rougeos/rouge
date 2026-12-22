@@ -5,7 +5,7 @@ status: in-progress
 owner: app launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:01Z
+updated: 2026-12-22T22:05Z
 ---
 
 ## Goal
@@ -35,3 +35,4 @@ The generator writes those two lines for every app that takes its name, and the 
   - A start through the unit sends StartUnit again, at most every 200 ms, while nobody holds the name.
   - Checks in launches, part handoff: the stop signal sent by the check the moment the name goes; eight launcher starts across an app's end, each delivered once.
   - Remote job 20261222-220124-6333 started. My queued T558 core-test job was stopped for it, since T579 goes first.
+- 2026-12-22T22:05Z The OS coordinator's fourth trial: when a development copy holds the app's name and the unit's own start cannot take it, an exit status of 1 leaves the unit in its start limit, and launches through the bus fail for about two minutes after the copy has gone; an exit status of 0 leaves nothing behind. Decided: that one case ends with status 0 and a log line.

@@ -5,7 +5,7 @@ status: done
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:03Z
+updated: 2026-12-22T22:06Z
 ---
 
 ## Goal
@@ -276,6 +276,7 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - Proposed: close with cut 2 as a follow-up. The coordinator decides.
 - 2026-12-22T22:03Z Correction: the id in the entry before this one is wrong. That push was refused (main had moved) and the coordinator logged before reading its result. The landing is on main as f4c3e3f5, the same tree.
 - 2026-12-22T22:03Z done
+- 2026-12-22T22:06Z The apps side repeated its Files workload on the landing (f4c3e3f5): 1,000 entries, 60 window closes, 30 command-line opens, all 21 checks passed. Files kept with no window grew 4.4 MB over 60 closes, against 78.9 MB before this part: 94 percent less. The worker's heap stayed at 9.4 to 10.0 MB throughout. A window opens in 30 ms (median); the command-line open's median was 5 to 7 ms higher in this one run than before, which is the collection held off, as designed, and is watched.
 
 ## Result
 
