@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:52Z
+updated: 2026-12-22T09:00Z
 ---
 
 ## Goal
@@ -74,3 +74,9 @@ What would lift it: a part declares itself (its name, its shard) in a file of it
 - 2026-12-22T06:51Z checked: Adding a behaviour part touches no line that another new part touches; shown by merging two branches that each add one.
 - 2026-12-22T06:52Z Ready on its branch (head 96a89310, run 50988846119 green on both architectures): with four shards the last arm64 result comes 14.5 minutes after a push, the shards between 8m36s and 9m36s.
   - Held by the coordinator to land last of the branches in flight: three of them add a behaviour part and have their runs in progress, so landing this first would cost each of them a merge and a run; landing it last costs one merge here.
+- 2026-12-22T09:00Z Merged main (T440 at 74b72dee) into kit/t436-parts as 95477a76, not pushed yet: it waits for T438's landing run to end.
+  - New part files: 175-shell-feed.sh (T431, shard 1), 292-closing.sh (T432, shard 2, under our compositor), 430-back-to-back.sh (T440, shard 3, 36 s). Each builds its own test app.
+  - T440's guard (a script that stops says so) is now `stopped` in behaviour.sh, around every part's run(); it finds the script's name in run() itself. Tried on four fake runs: a traceback, FAIL lines, a timeout, a pass.
+  - tests/ci/behaviour-shards had come back in the T418 merge (9e65e540) though nothing read it; deleted again.
+  - closing.py: its UNJUDGED and FAIL texts, and its docstring, now say what flick.py says (T437: arm64 in the workflow).
+  - Docs: a branch run is now 10 jobs (T437's compositor plus a fourth shard), 17 on main.

@@ -5,7 +5,7 @@ status: in-progress
 owner: pill shape agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T08:50Z
+updated: 2026-12-22T09:02Z
 preview: canvas kit/t347-pill-ends: Pill ends (compare)
 ---
 
@@ -100,3 +100,8 @@ It needs a change to the renderer, as a commit on our fork. The liquid pill's ow
   - The occluder cull skips an element with the end; the residual-clip shortcut treats it as covering only the same end on the same box.
   - Kit side: corner-smoothing-* takes theme values only, one value bar-pill (0.25); the now-playing shape takes it; the entry shows today's end beside the bar's.
   - The Mac build's local-renderer switch read a fixed crate list from before the port; it now reads the list from kit/Cargo.toml.
+- 2026-12-22T09:02Z Phase 2 renderer patch exported: kit/patches/rune/proposed/pill-ends.patch, against the fork's pin-2026-12-22f (28df50bc), 26 files, applies clean (git apply --check on a clean checkout of the pin).
+  - Built on the Mac against a local clone with the patch (build-mac's local-renderer switch, kept out of commits).
+  - pill-ends.mjs (new picture check) passes at scale 1 and 2, light and dark: the bar's pills within 0.08 to 0.20 pt of the exact end, where today's end is 1.2 to 3.7 pt away; the liquid scene's pill at rest matches the element's to 0.00 device px.
+  - The liquid scene draws the same end from the same theme value (coordinator's answer, #1730).
+  - Commit 34c43c32 on the branch, local, not pushed (the pin moves after the fork has the patch).

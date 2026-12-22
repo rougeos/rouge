@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:28Z
+updated: 2026-12-22T09:01Z
 ---
 
 ## Goal
@@ -55,3 +55,7 @@ The first step is a design, not code: what waits for what (presses and keys held
 - 2026-12-22T08:28Z The coordinator took the proposal's picks as the design (2026-12-22): the busy limit as the bound, with keys kept through a stall; strict order; the launch case as its own compositor task (T455); macOS checked on the test machine before landing.
   - Wrote it as kit/docs/proposals/held-input.md on branch kit/t444-held-input, with the coordinator's conditions: the typing, drag and key-repeat checks, and the code paths that keep the compositor's close, move and shortcuts out of the queue.
   - Building starts once T440 is on main.
+- 2026-12-22T09:01Z Building, on the coordinator's word (T440 is on main as 74b72dee).
+  - First the typing check, as asked: a hold trace in the backend (KIT_HOLD_TRACE) logs, for each key, how long strict order would hold it. Each event sent to the app is followed by a ping, so the app's answer is known as soon as it comes.
+  - New behaviour part held-typing: 45 keys at 15 a second into the Tasks app's answer field and into a field whose change handler takes 30 ms, idle and with every core busy.
+  - Running on the remote build machine (20261222-090109-e768).

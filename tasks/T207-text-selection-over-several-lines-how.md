@@ -5,9 +5,7 @@ status: in-progress
 owner: selection agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T00:23Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T09:02Z
 ---
 
 ## Goal
@@ -33,6 +31,10 @@ Two cases to confirm:
 2. Change something (say what)
 
 Lean: 1
+
+## Answer
+
+- 2026-12-22T09:02Z option 2: Change something (say what); Let's not round text selection. (Said to the coordinator in chat, 2026-12-22.)
 
 ## Done when
 
@@ -166,3 +168,7 @@ Lean: 1
   - Main's renderer pin is 64c5dbfc. 866 shared pictures unchanged; four new.
   - Not yet in the owner's canvas: the Mac module is rebuilt once, together with the scrolling change (T220), then the three points go to the owner.
 - 2026-12-22T00:23Z asked: A selection over several lines is now one shape, as you asked: rounded only at its first and last lines, and every line but the last runs to the edge. To try: Components / Text area / "Text area: selection over several lines". Two cases to confirm: - one whole line selected with its line break runs to the edge - two selections that do not touch are two shapes, each with four rounded corners (1: Right as it is; 2: Change something (say what))
+- 2026-12-22T09:02Z answered: option 2 (Change something (say what)); Let's not round text selection. (Said to the coordinator in chat, 2026-12-22.)
+- 2026-12-22T09:02Z The owner, 2026-12-22, to the coordinator: 'Let's not round text selection.'
+  - So: a selection's highlight has square corners everywhere, within one line and over several. The rest stays as built: one shape over several lines, each line run to the edge.
+  - Given to an agent: the renderer's highlight radius goes to zero for fields and for selectable text, the pictures and caret.md follow, and the compare entry's note says it.

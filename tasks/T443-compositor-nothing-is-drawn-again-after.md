@@ -5,7 +5,7 @@ status: in-progress
 owner: resume agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:57Z
+updated: 2026-12-22T08:58Z
 ---
 
 ## Goal
@@ -99,3 +99,4 @@ Why it matters: after closing and opening a lid, or any sleep, a person would se
 - 2026-12-22T08:57Z Proof on a real display, from the Mac coordinator (2026-12-22T08:55Z; relayed, not read by the kit coordinator): on the laptop, with the trial compositor built from main at 152a5462, a console switch away and back two seconds later passes. The journal's own lines: 'session paused: the screen and input are given back', 'session active again', 'session taken back: input resumed, the screen activated, every buffer drawn again; … the first frame is a page flip', 'the first frame after the session's return is on the screen, 13 ms after it'. Frames went on, none overdue, and a picture read back whole.
   - Not tried there yet: sleep and wake (a lid close). The Mac coordinator has been asked for it.
   - Still to come on the lab machine under the vendor's driver: the OS coordinator's console switch and sleep, on the published image with pin aa58988a.
+- 2026-12-22T08:58Z Sleep on the laptop will not be tried for now (Mac coordinator, 2026-12-22T08:58Z): the laptop runs our system from outside its own disk, and a suspend would take that disk away from under the running system. Recorded: console switch proven on the laptop's real display, sleep not tried there. Real sleep and wake is the lab machine's to show first (OS coordinator), on the published image with pin aa58988a.

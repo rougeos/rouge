@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:54Z
+updated: 2026-12-22T08:59Z
 blocked: Waiting for T371 to land on main; then merge main into kit/t449-hold and push for the landing run.
 ---
 
@@ -111,3 +111,4 @@ Wanted: fingers resting on the trackpad stop a glide at once on our desktop, thr
   - The grab checks now read the cancel before the touchpad's end; with the popup's cancel removed the check failed, as it should.
   - A menu opened from the keyboard while the pointer rests over another client's window: a hold begun then reaches neither client; that window gets its holds again once the menu is gone.
   - The compositor side is settled; no third outside round. It lands with the renderer's side after T371.
+- 2026-12-22T08:59Z Merged main into kit/t449-hold early (T448, T450, T432 and others), commit pushed with [skip ci]. Conflicts in the check's step list, behaviour.sh and the shard list; both sides were kept. On the arm64 build machine after the merge: clippy clean, unit tests 87 of 87, and the holds, scrolling, touchpad and corner_grips steps pass on both renderers. Still waiting for T371 on main.
