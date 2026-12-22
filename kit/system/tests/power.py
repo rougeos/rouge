@@ -48,12 +48,17 @@ class Lines:
 
 def wakeups(pid):
     """Each thread's count of switches (voluntary and not), by thread id."""
+    return {tid: v + n for tid, (_, v, n) in threads_of(pid).items()}
+
+
+def threads_of(pid):
+    """Each thread's name and its voluntary and other switches, by thread id."""
     out = {}
     for tid in os.listdir(f"/proc/{pid}/task"):
         try:
             with open(f"/proc/{pid}/task/{tid}/status") as f:
                 fields = dict(l.split(":", 1) for l in f if ":" in l)
-            out[tid] = int(fields["voluntary_ctxt_switches"]) + int(fields["nonvoluntary_ctxt_switches"])
+            out[tid] = (fields["Name"].strip(), int(fields["voluntary_ctxt_switches"]), int(fields["nonvoluntary_ctxt_switches"]))
         except FileNotFoundError:
             pass
     return out
@@ -160,11 +165,38 @@ try:
         return kids
 
     def at_rest(pids):
-        before = {p: wakeups(p) for p in pids}
+        before = {p: threads_of(p) for p in pids}
         time.sleep(10)
-        after = {p: wakeups(p) for p in pids}
-        return {p: sum(after[p][t] - before[p][t] for t in before[p] if t in after[p]) for p in pids}, \
-            {p: (len(before[p]), len(after[p])) for p in pids}
+        after = {p: threads_of(p) for p in pids}
+        woke = {p: {t: sum(after[p][t][1:]) - sum(before[p][t][1:]) for t in before[p] if t in after[p]} for p in pids}
+        # Each thread that woke: its name, and its voluntary switches before and after (the other
+        # switches after the slash).
+        detail = {p: [f"{before[p][t][0]} {before[p][t][1]}->{after[p][t][1]}/{before[p][t][2]}->{after[p][t][2]}"
+                      for t, n in woke[p].items() if n] for p in pids}
+        return {p: sum(w.values()) for p, w in woke.items()}, {p: (len(before[p]), len(after[p])) for p in pids}, detail
+
+    def settle(pids, deadline):
+        """Waits until every thread of each process has been still for 3 s in a row, polled every
+        100 ms. Gives None, or the process that would not rest by `deadline` with its threads' last
+        moves (name, voluntary switches before and after, the others after the slash)."""
+        last = {p: threads_of(p) for p in pids}
+        still_since = {p: time.monotonic() for p in pids}
+        moved = {p: [] for p in pids}
+        while True:
+            now = time.monotonic()
+            if all(now - still_since[p] >= 3.0 for p in pids):
+                return None
+            if now >= deadline:
+                p = min(pids, key=lambda q: still_since[q])
+                return p, moved[p]
+            time.sleep(0.1)
+            for p in pids:
+                cur = threads_of(p)
+                changed = [t for t in last[p] if t in cur and cur[t][1:] != last[p][t][1:]]
+                if changed:
+                    still_since[p] = time.monotonic()
+                    moved[p] = [f"{cur[t][0]} {last[p][t][1]}->{cur[t][1]}/{last[p][t][2]}->{cur[t][2]}" for t in changed]
+                last[p] = cur
 
     def memory(pid):
         with open(f"/proc/{pid}/status") as f:
@@ -178,9 +210,11 @@ try:
 
     idle = subprocess.Popen(["node", app_js, "none"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=app_env)
     report(Lines(idle).next(10.0) == "app: ready", "app-none-ready")
+    ready_at = {"an app watching nothing": time.monotonic()}
     app = subprocess.Popen(["node", app_js, "watch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=app_env)
     app_out = Lines(app)
     ready, line = app_out.next(10.0), app_out.next(10.0)
+    ready_at["app"] = time.monotonic()
     shown = json.loads(line) if line else {}
     report(ready == "app: ready" and shown.get("kind") == "value" and shown["value"].get("percentage") == 57,
            "app-value", f"{ready!r}, {line}")
@@ -192,13 +226,28 @@ try:
 
     # At rest, all at once for 10 seconds: the app, its helper, the first helper (no app reads
     # it but this script), and the app that watches nothing. Not one wakeup of any thread.
-    time.sleep(1.0)
+    # Node's runtime posts one worker job about 2 s after start (13 of 13 rounds, T570; not a GC,
+    # not ours), and a resting app has no wakeup after it. So the window opens once every process
+    # has been still for 3 s, which a fixed sleep could not promise on a loaded runner.
     kids = children(app.pid)
     pids = {"app": app.pid, "its helper": kids[0] if kids else None, "a helper alone": helper.pid, "an app watching nothing": idle.pid}
-    woke, threads = at_rest([p for p in pids.values() if p])
+    names = {p: k for k, p in pids.items() if p}
+    restless = settle(list(names), ready_at["app"] + 15.0)
+    window_at = time.monotonic()
+    report(restless is None, "rest-reached",
+           f"{window_at - ready_at['app']:.1f} s after the watching app's first value" if restless is None else
+           f"{names[restless[0]]} not still for 3 s within 15 s: {', '.join(restless[1])}")
+    woke, threads, detail = at_rest(list(names))
+    for p, k in names.items():
+        if detail.get(p):
+            print(f"INFO power.rest-threads: {k}, the window from {window_at - ready_at.get(k, window_at):.1f} s after its ready line: "
+                  f"{', '.join(detail[p])}", flush=True)
     lines_at_rest = [l for l in (app_out.next(0.1), out.next(0.1)) if l]
-    report(len(kids) == 1 and all(n == 0 for n in woke.values()) and not lines_at_rest,
-           "rest-0-wakeups", (f"a line at rest: {lines_at_rest}; " if lines_at_rest else "") + ", ".join(f"{k} {woke.get(p)} wakeups ({threads.get(p, ('-', '-'))[1]} threads)" for k, p in pids.items()))
+    def counts(*keys):
+        return ", ".join(f"{k} {woke.get(pids[k])} wakeups ({threads.get(pids[k], ('-', '-'))[1]} threads)" for k in keys)
+    report(len(kids) == 1 and all(woke.get(pids[k]) == 0 for k in ("app", "its helper", "a helper alone")) and not lines_at_rest,
+           "watching-adds-no-wakeups", (f"a line at rest: {lines_at_rest}; " if lines_at_rest else "") + counts("app", "its helper", "a helper alone"))
+    report(woke.get(pids["an app watching nothing"]) == 0, "a-resting-app-has-0-wakeups", counts("an app watching nothing"))
     if kids:
         print(f"INFO power.helper-memory: {memory(kids[0])}", flush=True)
     idle_kids = children(idle.pid)
