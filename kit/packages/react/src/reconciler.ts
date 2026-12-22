@@ -329,12 +329,11 @@ function windowClosedByPerson() {
   traceWindow("windowclosed", { claims: open.length, windowShown: thread.windowShown });
   // The window shown, and no `<Window>` has it yet: the one the process started with, closed
   // before the app drew into it. The next `<Window>` mounted is told (claimWindow).
-  // A launch still waiting for the app's first handler, that asked to show it, is answered by
-  // the window just closed: the close stands over it.
-  if (open.length === 0 && thread.windowShown) {
-    thread.closedUnclaimed = true;
-    traceWindow("dropped", { launches: dropWaitingShows() });
-  }
+  if (open.length === 0 && thread.windowShown) thread.closedUnclaimed = true;
+  // A launch still waiting for the app's first handler (it is starting), that asked to show it,
+  // came before this close and was answered by the window just closed: the close stands over it.
+  const dropped = dropWaitingShows();
+  if (dropped) traceWindow("dropped", { launches: dropped });
   thread.windowShown = false;
   for (const c of open) {
     c.isOpen = false;

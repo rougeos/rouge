@@ -26,12 +26,16 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   the process with `closing` `closed` and status 0, as before.
 - **ours**: under our compositor, its polite close leaves the process and no mapped window, and
   the app's reopen maps one again.
-- **early-close** (T569): the person closes the window before the app has drawn into it (the app
-  holds its first render LIFETIME_HOLD_MS, so the close lands before its JavaScript has
-  connected): the app is told (its `onClose`, once), the process stays with no window and its
-  `<Window>` is not rendered; a second start of the app, as its desktop entry starts it, then
-  shows the window with its content. On sway and on ours; the window's trace (KIT_TRACE_WINDOW)
-  is in the line.
+- **early-close** (T569): the person closes the window a start opened before the app has rendered
+  (it holds its first render HOLD_MS, and keeps a window key as Files does; the window's trace,
+  KIT_TRACE_WINDOW, is in the line). Started by the launcher, and by the bus (`.by-bus`):
+  - a kept app is told once (its `onClose`), stays with no window, its `<Window>` not rendered and
+    its key gone; then a second launch (a start as its desktop entry makes it; an Activate on the
+    bus) shows one window (`.again`);
+  - closed and launched again, both before it renders (`.held-start`, `.held-bus`): one window,
+    shown once it renders;
+  - an app that is not kept (`.plain`) is told as it renders (`closing`, `closed`), retires its
+    key and ends, with 0.
 - **declared** (T561): started with no `--size` and no `--title-bar`, the window takes the
   package.json's `kit.size` and `kit.titleBar`: at a plain start, after a start with no window,
   and at a reopen after the person's close; a flag goes over them. The size on sway and on ours,
@@ -51,7 +55,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from behaviour import check, failures  # noqa: E402
-from kitapp import App, CLI, NODE, find, line_call, window_rect  # noqa: E402
+from kitapp import App, CLI, NODE, PAINTER_ENV, find, line_call, window_rect  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "lifetime.mjs")
@@ -62,8 +66,10 @@ PLAIN = {"id": "io.rouge.test.Lifetime"}
 DECLARED_SIZE = [520, 340]
 DECLARED = {"size": DECLARED_SIZE, "titleBar": "hidden"}
 REOPENS = 5
-# T569: an app of its own id, for a second start that reaches it (the others own no name).
+# T569: apps of their own ids, for a second launch that reaches them (the others own no name); one
+# kept, one not.
 EARLY = {"id": "io.rouge.test.LifetimeEarly", "runsWithoutWindow": True}
+EARLY_PLAIN = {"id": "io.rouge.test.LifetimeEarlyPlain"}
 # How long the app holds its first render, so that the close lands before it has drawn: its window
 # is mapped well within this of the start, and closed at once.
 HOLD_MS = 1500
@@ -170,11 +176,15 @@ class Started:
         return last
 
 
-def traced(s):
-    """The window's trace (KIT_TRACE_WINDOW) on the app's log, one short text a step: its side
+def traced(err_path):
+    """The window's trace (KIT_TRACE_WINDOW) on an app's log, one short text a step: its side
     (b, the backend; a, the app), what, and its fields; a check's line holds 300 characters."""
     out = []
-    for line in open(s.a.err_path, errors="replace"):
+    try:
+        lines = open(err_path, errors="replace").readlines()
+    except OSError:
+        return out
+    for line in lines:
         if '"trace-window"' in line:
             try:
                 t = json.loads(line[line.index("{"):])
@@ -185,37 +195,197 @@ def traced(s):
     return out
 
 
-def early_close(work, side, env, window, close):
-    """T569, on one compositor: `window(s)` the app's window or None, `close(s, w)` the person's close."""
-    s = Started(work, f"{side}-early", EARLY, env={"LIFETIME_HOLD_MS": str(HOLD_MS), "KIT_TRACE_WINDOW": "1", "KIT_NEW_INSTANCE": None, **env},
-                wait_ready=False)
-    try:
-        w = wait_for(lambda: window(s), 10, 0.002)
+def bus_owner(name):
+    """The process that owns `name` on the session bus, or None."""
+    p = subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
+                        "--method", "org.freedesktop.DBus.GetConnectionUnixProcessID", name], capture_output=True, text=True, timeout=10)
+    return int(p.stdout.strip().strip("(),").split()[-1].rstrip(",")) if p.returncode == 0 else None
+
+
+def activate(name):
+    """An Activate on the bus, as a launcher of the session sends it: its status."""
+    p = subprocess.run(["gdbus", "call", "--session", "--dest", name, "--object-path", "/" + name.replace(".", "/"), "--method",
+                        "org.freedesktop.Application.Activate", "{}"], capture_output=True, text=True, timeout=15)
+    return p.returncode
+
+
+class Early:
+    """One start of the app for T569's checks, by the launcher or by the bus (a bus service file
+    whose command is the launcher's plain start, as an app's own unit runs it): its files, and its
+    process once it owns its name."""
+
+    def __init__(self, work, label, kit, env, by_bus):
+        self.id = kit["id"]
+        self.dir = folder(work, label, kit)
+        self.out, self.sock, self.key = (os.path.join(self.dir, n) for n in ("events.jsonl", "app.sock", "window.key"))
+        self.err_path = os.path.join(self.dir, "app.err")
+        app_env = {"LIFETIME_OUT": self.out, "LIFETIME_SOCK": self.sock, "LIFETIME_KEY": self.key, "LIFETIME_HOLD_MS": str(HOLD_MS),
+                   "KIT_TRACE_WINDOW": "1", **PAINTER_ENV["cpu"], **env}
+        self.proc, self.service = None, None
+        if by_bus:
+            script = os.path.join(self.dir, "start.sh")
+            with open(script, "w") as f:
+                f.write("#!/bin/sh\n")
+                for k, v in {**{k: os.environ.get(k, "") for k in ("WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "PATH", "HOME")}, **app_env}.items():
+                    f.write(f"export {k}='{v}'\n")
+                f.write(f"unset KIT_NEW_INSTANCE\ncd '{self.dir}'\nexec '{NODE}' '{CLI}' start --bundle '{BUNDLE}' --size 400x300 2>'{self.err_path}'\n")
+            os.chmod(script, 0o755)
+            services = os.path.join(os.environ["XDG_RUNTIME_DIR"], "dbus-1", "services")
+            os.makedirs(services, exist_ok=True)
+            self.service = os.path.join(services, self.id + ".service")
+            with open(self.service, "w") as f:
+                f.write(f"[D-BUS Service]\nName={self.id}\nExec={script}\n")
+            subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
+                            "--method", "org.freedesktop.DBus.ReloadConfig"], capture_output=True, timeout=10)
+            self.started = activate(self.id)
+            self.pid = wait_for(lambda: bus_owner(self.id), 10, 0.01)
+        else:
+            e = {k: v for k, v in dict(os.environ, **app_env).items() if k != "KIT_NEW_INSTANCE"}
+            self.proc = subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE, "--size", "400x300"], cwd=self.dir, env=e,
+                                         stdout=subprocess.DEVNULL, stderr=open(self.err_path, "w"))
+            self.started = 0
+            self.pid = self.proc.pid
+
+    def events(self, kind=None):
+        try:
+            evs = [json.loads(l) for l in open(self.out) if l.strip()]
+        except OSError:
+            return []
+        return [e for e in evs if kind is None or e.get("event") == kind]
+
+    def rendered_at(self):
+        return next((e["at"] for e in self.events("render")), None)
+
+    def alive(self):
+        if self.proc:
+            return self.proc.poll() is None
+        return bool(self.pid) and os.path.exists(f"/proc/{self.pid}") and open(f"/proc/{self.pid}/stat").read().rsplit(")", 1)[1].split()[0] != "Z"
+
+    def cmd(self, c):
+        return line_call(self.sock, {"cmd": c}, 10)
+
+    def stop(self):
+        if self.service and os.path.exists(self.service):
+            os.remove(self.service)
+        if self.alive():
+            try:
+                os.kill(self.pid, signal.SIGTERM)
+            except OSError:
+                pass
+        if self.proc:
+            try:
+                self.proc.wait(5)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+        wait_for(lambda: bus_owner(self.id) is None, 5, 0.05)
+
+
+def early_close(work, side, env, windows, close):
+    """T569 on one compositor: the person closes the window a start opened before the app has
+    rendered (it holds its first render HOLD_MS). `windows(e)` the app's mapped windows,
+    `close(e, w)` the person's close of one."""
+
+    def closed_early(e):
+        """Waits for the window, closes it at once, waits for it to go: (it went, ms from the close
+        to the first render, which must be after it)."""
+        w = wait_for(lambda: next(iter(windows(e)), None), 10, 0.002)
+        if not w:
+            return False, None
         closed_at = time.time() * 1000
-        if w:
-            close(s, w)
-        gone = bool(w) and wait_for(lambda: window(s) is None, 5, 0.01)
-        rendered = wait_for(lambda: next((e["at"] for e in s.events() if e.get("event") == "render"), None), HOLD_MS / 1000 + 10, 0.02)
-        if not wait_for(lambda: os.path.exists(s.sock), 10, 0.01):
-            check(f"lifetime.{side}.early-close", False, {"socket": "the app's socket never came", "trace": traced(s)})
-            return
-        time.sleep(KEPT_WAIT_S)
-        is_early = rendered is not None and closed_at < rendered
-        told = len([e for e in s.events() if e.get("event") == "window-closed"])
-        state = s.cmd("state")
-        check(f"lifetime.{side}.early-close",
-              is_early and gone and s.alive() and told == 1 and not state["isRendered"] and window(s) is None and not s.closings(),
-              {"trace": traced(s), "closed_before_render_ms": round(rendered - closed_at) if rendered and w else None, "closed": gone, "alive": s.alive(),
-               "onClose": told, "rendered": state["isRendered"], "window": window(s), "closing": s.closings()})
-        # A second start, as the app's desktop entry starts it: it hands the running app an activate.
-        p = subprocess.run([NODE, CLI, "start", "--bundle", BUNDLE, "--size", "400x300"], cwd=s.dir, capture_output=True, text=True, timeout=20,
+        close(e, w)
+        gone = wait_for(lambda: not windows(e), 5, 0.005)
+        return bool(gone), closed_at
+
+    def after_render(e, closed_at):
+        rendered = wait_for(e.rendered_at, HOLD_MS / 1000 + 10, 0.02)
+        wait_for(lambda: os.path.exists(e.sock) or not e.alive(), 10, 0.01)
+        return round(rendered - closed_at) if rendered and closed_at else None
+
+    def again(e, how):
+        """A second launch: a start, as the app's desktop entry starts it, or an Activate on the bus."""
+        if how == "bus":
+            return activate(e.id)
+        p = subprocess.run([NODE, CLI, "start", "--bundle", BUNDLE, "--size", "400x300"], cwd=e.dir, capture_output=True, text=True, timeout=20,
                            env={k: v for k, v in dict(os.environ, **env).items() if k != "KIT_NEW_INSTANCE"})
-        back = wait_for(lambda: window(s), 5, 0.02)
-        check(f"lifetime.{side}.early-close.again", p.returncode == 0 and bool(back) and has_page(s),
-              {"status": p.returncode, "window": back, "launches": [e["launch"]["kind"] for e in s.events() if e.get("event") == "launch"],
-               "trace": traced(s)[-3:], "said": p.stderr.strip()[-200:]})
-    finally:
-        s.stop()
+        return p.returncode
+
+    def kept_and_told(e, label, closed_ms):
+        time.sleep(KEPT_WAIT_S)
+        state = e.cmd("state") if e.alive() else {}
+        told = len(e.events("window-closed"))
+        check(label, closed_ms is not None and closed_ms > 0 and e.alive() and told == 1 and state.get("isRendered") is False
+              and not windows(e) and not os.path.exists(e.key) and not e.events("closing"),
+              {"trace": traced(e.err_path), "render_after_close_ms": closed_ms, "alive": e.alive(), "onClose": told,
+               "rendered": state.get("isRendered"), "windows": len(windows(e)), "key": os.path.exists(e.key)})
+
+    def reopened(e, label, how, extra=None):
+        code = again(e, how)
+        back = wait_for(lambda: windows(e), 5, 0.02)
+        time.sleep(0.3)
+        state = e.cmd("state") if e.alive() else {}
+        check(label, code == 0 and back is not None and len(windows(e)) == 1 and state.get("isRendered") is True and os.path.exists(e.key),
+              {"status": code, "windows": len(windows(e)), "rendered": state.get("isRendered"), "key": os.path.exists(e.key),
+               "launches": [x["launch"]["kind"] for x in e.events("launch")], **(extra or {}), "trace": traced(e.err_path)[-3:]})
+
+    # Closed, then the app renders and is told; then a second launch (a start, or the bus's).
+    for by_bus, how in ((False, "start"), (True, "bus")):
+        name = f"lifetime.{side}.early-close" + (".by-bus" if by_bus else "")
+        e = Early(work, f"{side}-early-{how}", EARLY, env, by_bus)
+        try:
+            gone, closed_at = closed_early(e)
+            kept_and_told(e, name, after_render(e, closed_at) if gone else None)
+            reopened(e, f"{name}.again", how)
+        finally:
+            e.stop()
+
+    # Closed, and a second launch, both before the app renders: one window, shown once it renders.
+    for how in ("start", "bus"):
+        e = Early(work, f"{side}-held-{how}", EARLY, env, False)
+        try:
+            gone, closed_at = closed_early(e)
+            code = again(e, how)
+            again_at = time.time() * 1000
+            closed_ms = after_render(e, closed_at) if gone else None
+            shown = wait_for(lambda: windows(e), 5, 0.02)
+            time.sleep(KEPT_WAIT_S)
+            state = e.cmd("state") if e.alive() else {}
+            rendered = e.rendered_at()
+            check(f"lifetime.{side}.early-close.held-{how}",
+                  closed_ms is not None and closed_ms > 0 and rendered is not None and again_at < rendered and code == 0 and shown is not None
+                  and len(windows(e)) == 1 and state.get("isRendered") is True and len(e.events("window-closed")) <= 1,
+                  {"trace": traced(e.err_path), "status": code, "windows": len(windows(e)), "rendered": state.get("isRendered"),
+                   "launches": [x["launch"]["kind"] for x in e.events("launch")], "onClose": len(e.events("window-closed"))})
+        finally:
+            e.stop()
+
+    # An app that is not kept: closed before its first render, it is told as it renders
+    # (`closing`, `closed`), retires its window and ends with 0.
+    for by_bus in (False, True):
+        e = Early(work, f"{side}-plain-{'bus' if by_bus else 'start'}", EARLY_PLAIN, env, by_bus)
+        try:
+            gone, closed_at = closed_early(e)
+            ended = wait_for(lambda: not e.alive(), HOLD_MS / 1000 + 5, 0.02)
+            code = e.proc.wait(5) if e.proc and ended else None
+            check(f"lifetime.{side}.early-close.plain" + (".by-bus" if by_bus else ""),
+                  gone and bool(ended) and (by_bus or code == 0) and [x["reason"] for x in e.events("closing")] == ["closed"] and not os.path.exists(e.key),
+                  {"trace": traced(e.err_path), "ended": bool(ended), "status": code, "closing": [x["reason"] for x in e.events("closing")],
+                   "key": os.path.exists(e.key), "rendered": e.rendered_at() is not None})
+        finally:
+            e.stop()
+
+
+def sway_windows(pid):
+    """The windows sway shows of the process `pid`."""
+    if not pid:
+        return []
+    tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree", "-r"], capture_output=True, text=True, timeout=5).stdout)
+    out, stack = [], [tree]
+    while stack:
+        n = stack.pop()
+        if n.get("pid") == pid and n.get("type") in ("con", "floating_con"):
+            out.append(n["rect"])
+        stack += n.get("nodes", []) + n.get("floating_nodes", [])
+    return out
 
 
 def sway_close(pid):
@@ -399,7 +569,7 @@ def on_ours(work):
 
         ours = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name}
         declared_on_ours(ours, mapped, ctl, work)
-        early_close(work, "ours", ours, lambda s: next(iter(mapped()), None), lambda s, w: ask(ctl, {"cmd": "close", "id": w["id"]}))
+        early_close(work, "ours", ours, lambda e: [w for w in mapped() if w.get("app_id") == e.id], lambda e, w: ask(ctl, {"cmd": "close", "id": w["id"]}))
         s = Started(work, "ours-kept", KEPT, env=ours)
         try:
             w = wait_for(lambda: next(iter(mapped()), None), 10)
@@ -470,7 +640,7 @@ def main():
         ends_on_sway(work)
         windowless_on_sway(work)
         declared_on_sway(work)
-        early_close(work, "sway", {}, lambda s: window_rect(s.pid), lambda s, w: sway_close(s.pid))
+        early_close(work, "sway", {}, lambda e: sway_windows(e.pid), lambda e, w: sway_close(e.pid))
         refused(work)
         unchanged_on_sway(work, kept_cold)
         if os.access(COMPOSITOR, os.X_OK):

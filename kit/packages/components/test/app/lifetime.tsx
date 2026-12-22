@@ -12,8 +12,10 @@
 // Each closing reason and each close by the person is written to LIFETIME_OUT, a JSON line each,
 // and the moment it renders. A launch shows the window (an activate or an open). LIFETIME_HOLD_MS
 // holds its first render that long, so that the person can close the window before the app has
-// drawn into it (T569).
-import { appendFileSync, rmSync } from "node:fs";
+// drawn into it (T569). LIFETIME_KEY is a file that stands for a window kept in the app's
+// database (D501), as Files keeps one: written as a window opens, before the first render too,
+// and removed when the person's close retires it (`onClose`, or `closing` with `closed`).
+import { appendFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { useEffect, useState, type FC } from "react";
@@ -27,9 +29,18 @@ import { tiwi } from "@rouge-kit/style";
 const OUT = process.env.LIFETIME_OUT ?? "";
 const SOCK = process.env.LIFETIME_SOCK ?? "";
 const ROWS = Array.from({ length: 40 }, (_, i) => `Row ${i + 1}`);
+const KEY = process.env.LIFETIME_KEY ?? "";
 
 const note = (line: object) => {
   if (OUT) appendFileSync(OUT, JSON.stringify({ ...line, at: Date.now() }) + "\n");
+};
+
+const keepWindow = () => {
+  if (KEY) writeFileSync(KEY, "open");
+};
+
+const retireWindow = () => {
+  if (KEY) rmSync(KEY, { force: true });
 };
 
 //
@@ -70,7 +81,9 @@ const App: FC = () => {
     () =>
       onLaunch((launch) => {
         note({ event: "launch", launch });
-        if (launch.kind !== "action") setOpen(true);
+        if (launch.kind === "action") return;
+        keepWindow();
+        setOpen(true);
       }),
     [],
   );
@@ -83,6 +96,7 @@ const App: FC = () => {
       onClose={() => {
         closes++;
         note({ event: "window-closed" });
+        retireWindow();
         setOpen(false);
       }}
     >
@@ -95,7 +109,12 @@ const App: FC = () => {
   );
 };
 
-onClosing((reason) => note({ event: "closing", reason }));
+onClosing((reason) => {
+  note({ event: "closing", reason });
+  if (reason === "closed") retireWindow();
+});
+
+if (!isWindowlessStart()) keepWindow();
 
 
 if (SOCK) {
@@ -111,6 +130,7 @@ if (SOCK) {
       if (cmd === "open") {
         const asked = Date.now();
         notifyOnNextCommit().then(({ ms }) => answer({ ms: Math.round((ms - asked) * 10) / 10 }));
+        keepWindow();
         setOpenFromSocket(true);
       } else if (cmd === "close") {
         setOpenFromSocket(false);

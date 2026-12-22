@@ -21,6 +21,13 @@ use rune::{CloseResponse, QuitCleanup, Tx};
 
 use crate::host::Host;
 
+/// How long a `closing` waits for an app's thread that has not connected yet (its window closed
+/// before its first render; T569), before its own bound starts: past it, the process ends
+/// without telling the app, said in one line. The window is hidden meanwhile.
+const CONNECT_BOUND: std::time::Duration = std::time::Duration::from_secs(2);
+/// The renderer's own wait for the quit-cleanup hook's token, a backstop behind ours: the
+/// longest ours may take, and a margin.
+pub(crate) const CLEANUP_WITHIN: std::time::Duration = CONNECT_BOUND.saturating_add(CLOSING_BOUND).saturating_add(std::time::Duration::from_millis(100));
 /// How long past the bound the process may still take to end before it is ended from the bound's
 /// thread: the renderer's own last steps, about 190 ms on macOS (measured on the test machine,
 /// T432) and a few milliseconds on Linux.
@@ -58,7 +65,7 @@ pub(crate) fn close_requested(_: &mut Host, tx: &mut Tx) -> CloseResponse {
         WINDOW_OPEN.store(false, Ordering::Relaxed);
         crate::trace_window("closed-by-person", &format!(r#""connected":{}"#, crate::connected()));
         // Held until the app's thread connects, when it has not yet (launches.rs).
-        crate::launches::window_closed();
+        crate::launches::send_or_hold(Event::WindowClosed);
         return CloseResponse::Close;
     }
     CLOSE_ASKED.store(true, Ordering::Relaxed);
@@ -79,8 +86,8 @@ pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
     } else {
         ClosingReason::Quit
     };
-    if !crate::connected() {
-        // No app thread to answer (it has not connected, or it has ended): nothing to wait for.
+    if crate::busy::gone() {
+        // The app's thread has ended: nothing to wait for.
         drop(token);
         return;
     }
@@ -90,9 +97,25 @@ pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
     // the bound, which ends the wait, and the app's lateness is said once. With the app on the
     // interface thread, a handler that never returns holds the very thread that would end the
     // process: so a moment later, if the process is still here, it is ended from this one (with
-    // `_exit`, as the renderer's own fast exit does).
+    // `_exit`, as the renderer's own fast exit does). An app whose thread has not connected yet
+    // (its window closed before its first render) is told as it connects, waited for at most
+    // CONNECT_BOUND; its own bound starts then.
     let _ = std::thread::Builder::new().name("kit-closing".into()).spawn(|| {
-        std::thread::sleep(CLOSING_BOUND);
+        let asked = Instant::now();
+        while !crate::connected() && !crate::busy::gone() && asked.elapsed() < CONNECT_BOUND {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        if !crate::connected() {
+            if let Some((token, _)) = PENDING.lock().unwrap().take() {
+                eprintln!(
+                    "kit: the app had not rendered {} ms after its window was closed, so the process ends without its onClosing",
+                    asked.elapsed().as_millis()
+                );
+                drop(token);
+            }
+        } else {
+            std::thread::sleep(CLOSING_BOUND);
+        }
         if let Some((token, sent)) = PENDING.lock().unwrap().take() {
             eprintln!(
                 "kit: the app did not finish closing within {} ms (its onClosing handlers had not settled {} ms after `closing`), so the process ends now",
@@ -107,8 +130,8 @@ pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
         unsafe { libc::_exit(0) }
     });
     // After the bound's thread is started: on the interface thread the app's handlers run inside
-    // this call.
-    crate::emit(Event::Closing { reason });
+    // this call. Held until the app's thread connects, when it has not yet (launches.rs).
+    crate::launches::send_or_hold(Event::Closing { reason });
 }
 
 /// The app has finished closing: the wait ends, and with it the process.

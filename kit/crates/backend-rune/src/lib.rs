@@ -306,7 +306,7 @@ fn run_loop(w: WindowSpec) {
     // `closing` before its fast exit. Its own timeout is a margin past ours, which closing.rs keeps.
     let app = app
         .on_close_request(closing::close_requested)
-        .on_quit_cleanup(kit_core::backend::CLOSING_BOUND + Duration::from_millis(100), closing::cleanup);
+        .on_quit_cleanup(closing::CLEANUP_WITHIN, closing::cleanup);
     // An app of shell surfaces opens no window: its tree waits in the app's state until the
     // first surface is mounted (shell.rs).
     let app = if w.shell { app.windowless() } else { app };
@@ -404,7 +404,6 @@ impl Backend for RuneBackend {
     }
 
     fn set_sink(&self, sink: EventSink) {
-        trace_window("connected", &format!(r#""window_open":{}"#, closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed)));
         launches::connected(|| *SINK.lock().unwrap() = Some(sink));
         busy::connected();
     }

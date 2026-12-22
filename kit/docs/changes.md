@@ -29,13 +29,16 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
-- **Note. Fix: a kept app's window closed before its first content reopens** (T569). For an app
-  that runs without a window: when the person closed the window a start opened before the app had
-  rendered its `<Window>`, the app was not told, its first `<Window>` counted as open with no window
-  there, and a later launch showed nothing. Now the first `<Window>` mounted is told (its `onClose`,
-  just after it mounts), and a launch that was still waiting for the app's first `onLaunch` handler
-  to show it (the start's own) is dropped, so that the window stays closed. An app that retires a
-  window in `onClose` (D501) needs no change. `KIT_TRACE_WINDOW` traces the window's state
+- **Note. Fix: a window closed before the app's first render** (T569). An app that renders late,
+  after preparing its data (Files reads its first folder first), needs no change. Before, a close
+  the person made before the app's first `render()` was lost: a kept app's first `<Window>` counted
+  as open with no window there and a later launch showed nothing, and any other app ended without
+  its `onClosing`. What `onClose` now guarantees, for an app that runs without a window: every
+  close of the person's reaches it, once, including one made before its first render, which comes
+  just after its first `<Window>` mounts. A launch to show the app that came before the close and
+  still waited for the first `onLaunch` handler is dropped, so that the window stays closed; one
+  after the close opens it. Any other app gets its `closing` (`closed`) as it renders, at most 2 s
+  after the close, its window hidden meanwhile. `KIT_TRACE_WINDOW` traces the window's state
   ([environment.md](environment.md)).
 
 - **Note. Fix: a text in a `CrossFade` longer than its room ends in an ellipsis** (T547). Before, it
