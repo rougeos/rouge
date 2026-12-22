@@ -71,11 +71,11 @@ For the trial, keep the renderer inside the provider. Send one bounded, versione
 
 T489 used Kit's test host to observe one React root inside a signed test Flatpak. On Fedora arm64 with Flatpak 1.18.6 and Node 24, a synthetic Mail switch and status traveled over ordinary pipes. T491 exercised install, a signed update, rollback and removal. The host held a pipe open across the update and discarded a reply from the old deployment.
 
-The probe controlled updates itself. It did not authenticate the running process. Calendar appeared in the installed description only. Native focus, accessibility, search and presentation in Settings still need a trial. OS T494 covers the image's patched Flatpak.
+The probe controlled updates itself. It did not authenticate the running process. Calendar appeared in the installed description only. Native focus, accessibility, search and presentation in Settings still need a trial. On the x86_64 development image (T494), a shell peer completed 1,000 exchanges with the patched Flatpak. Pipe closure reported termination immediately. The instance list could lag for seconds. This test did not run React on the image.
 
 ## Smallest experiment
 
-Use one signed test Flatpak with fake data and no optional permissions. The [guest tests](../os/tests/flatpak-guest.py) cover launching a command and updating a package. The two-way page protocol and version checks still need a trial.
+Use one signed test Flatpak with fake data and no optional permissions. The [guest tests](../os/tests/flatpak-guest.py) cover launching a command and updating a package. Test the page inside Settings with a version change while it is open.
 
 1. Find Mail with the provider stopped. Open the account page, change one switch and verify pending, confirmation and refusal with a keyboard and a screen reader.
 2. Install a second version that adds Calendar with Settings open. Confirm the old process loses its session. Search for the new row and reopen it without restarting Settings or changing the OS.
