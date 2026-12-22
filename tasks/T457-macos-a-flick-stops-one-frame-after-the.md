@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T09:03Z
+updated: 2026-12-22T09:10Z
 ---
 
 ## Goal
@@ -30,3 +30,15 @@ Find which change did it (the renderer's move to upstream's head, T042, and the 
 ## Log
 
 - 2026-12-22T09:03Z started
+- 2026-12-22T09:09Z Cause found, and the coordinator's reading refuted: the system's momentum does not end our glide on macOS, the glide never starts.
+  - In the owner's recording, after each in-bounds lift the list moves exactly the finger deltas not yet drawn (31 to 185 pt), then nothing.
+  - Commit 083ccff0, the port to upstream's head. Upstream added a host trackpad momentum, forced on for macOS by the host, at start and on every wheel event. It turns off the renderer's own glide and expects the system's momentum events to move the view, while our backend drops those events by design.
+  - The T369 renderer change is ruled out: it is Wayland only.
+  - Next: a renderer patch so the host momentum is on only when the app has not chosen its own glide, and a macOS check that fails first.
+- 2026-12-22T09:10Z The cause, from the scroll agent (2026-12-22T09:09Z), which refutes the coordinator's first reading: the glide never starts.
+  - The one frame of movement after a lift is the finger's last deltas that had not been drawn yet, to the point (31, 30, 41, 73, 100, 185, 177, 148, 53, 62).
+  - The commit is 083ccff0, the renderer's move to upstream's head (T042). Upstream added a mode in which, on macOS, the view is moved by the system's own momentum events and the renderer makes no glide; the host forces that mode on for macOS. Our backend drops the system's momentum by design. With both, nothing moves after the lift.
+  - Our earlier patch for the same question (off in our presets) was not carried at the port, because upstream had its own.
+  - The scroll distance change (T369) is ruled out: it touches Wayland files only. A recording from the day before, at the older pin, shows the same system events and our glide going 900 to 4,200 points.
+  - Why the port's gate did not see it: no macOS check lifted the fingers.
+  - The fix: a renderer patch; the host's mode applies only when the app has not chosen its own glide. It goes on the fork after the fonts and hold patches, and lands on main after T371.
