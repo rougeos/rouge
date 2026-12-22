@@ -20,14 +20,16 @@ pub struct Settings {
 
 impl Settings {
     /// The session's start values until a person can change them in the
-    /// Settings app; a proposal, the owner's to settle (T370).
-    /// - Tap to click on: the owner asked for it on the hardware ("we'll
-    ///   need an option to support tap-to-click"); the input library has it
-    ///   off by default.
-    /// - Tap and drag, natural scrolling and disable while typing on: what
-    ///   the library already gave the laptop's own touchpad the night the
-    ///   owner first used our desktop on it, set here so that every pad
-    ///   behaves the same.
+    /// Settings app (T372); a proposal, the owner's to settle (T370). Our
+    /// choice for every touchpad, whatever the input library's own default
+    /// for it:
+    /// - Tap to click on: the owner asked for it ("we'll need an option to
+    ///   support tap-to-click"); the input library has it off by default.
+    /// - Tap and drag on: with taps on, a tap then a touch that moves drags.
+    /// - Natural scrolling on: the content follows the fingers, as our apps'
+    ///   scrolling was designed for (kit/docs/scrolling.md).
+    /// - Disable while typing on: a palm on the pad while typing does not
+    ///   move the pointer or click.
     pub const DEFAULT: Settings = Settings { tap_to_click: true, tap_and_drag: true, natural_scrolling: true, disable_while_typing: true };
 
     pub const NAMES: [&'static str; 4] = ["tap_to_click", "tap_and_drag", "natural_scrolling", "disable_while_typing"];
@@ -76,6 +78,52 @@ pub trait Pad {
     fn set_natural_scroll(&mut self, on: bool) -> bool;
     fn has_dwt(&self) -> bool;
     fn set_dwt(&mut self, on: bool) -> bool;
+}
+
+/// The touchpads there are, and the values in force: a touchpad added
+/// (at start or plugged in later) gets the values in force then, and a
+/// change of values goes to every touchpad there is. Nothing is kept past
+/// the compositor's end.
+pub struct Pads<P> {
+    settings: Settings,
+    list: Vec<(P, Applied)>,
+}
+
+impl<P: Pad + PartialEq> Pads<P> {
+    pub fn new(settings: Settings) -> Self {
+        Pads { settings, list: Vec::new() }
+    }
+
+    pub fn settings(&self) -> Settings {
+        self.settings
+    }
+
+    /// A device added: kept and given the values in force if it is a
+    /// touchpad; what that did, or None for another device.
+    pub fn add(&mut self, mut pad: P) -> Option<Applied> {
+        if !is_touchpad(&pad) {
+            return None;
+        }
+        let applied = apply(&mut pad, &self.settings);
+        self.list.push((pad, applied));
+        Some(applied)
+    }
+
+    pub fn remove(&mut self, pad: &P) {
+        self.list.retain(|(p, _)| p != pad);
+    }
+
+    /// New values, applied now to every touchpad there is.
+    pub fn set(&mut self, settings: Settings) {
+        self.settings = settings;
+        for (pad, applied) in &mut self.list {
+            *applied = apply(pad, &settings);
+        }
+    }
+
+    pub fn each(&self) -> impl Iterator<Item = &(P, Applied)> {
+        self.list.iter()
+    }
 }
 
 /// Whether a device is a touchpad: the library can tap on it.
@@ -127,6 +175,7 @@ mod tests {
     /// A pad that records what it was told.
     #[derive(Default)]
     struct FakePad {
+        id: u32,
         fingers: u32,
         natural: bool,
         dwt: bool,
@@ -135,6 +184,13 @@ mod tests {
         drag: Option<bool>,
         natural_on: Option<bool>,
         dwt_on: Option<bool>,
+    }
+
+    /// The same device, as libinput's devices compare.
+    impl PartialEq for FakePad {
+        fn eq(&self, other: &Self) -> bool {
+            self.id == other.id
+        }
     }
 
     impl Pad for FakePad {
@@ -224,6 +280,28 @@ mod tests {
         let mut p = FakePad { refuse: true, ..touchpad() };
         let a = apply(&mut p, &Settings::DEFAULT);
         assert_eq!(a, Applied { tap_to_click: Some(false), tap_and_drag: Some(false), natural_scrolling: Some(false), disable_while_typing: Some(false) });
+    }
+
+    #[test]
+    fn a_touchpad_plugged_in_later_gets_the_values_in_force() {
+        let mut pads = Pads::new(Settings::DEFAULT);
+        assert_eq!(pads.add(FakePad { id: 1, ..touchpad() }).map(|a| a.tap_to_click), Some(Some(true)));
+        // Changed on the running session: the pad there gets it.
+        pads.set(Settings { tap_to_click: false, natural_scrolling: false, ..Settings::DEFAULT });
+        let first = &pads.each().next().unwrap().0;
+        assert_eq!((first.tap, first.drag, first.natural_on), (Some(false), Some(false), Some(false)));
+        // Plugged in after the change: the values in force, not the start values.
+        pads.add(FakePad { id: 2, ..touchpad() });
+        let second = &pads.each().nth(1).unwrap().0;
+        assert_eq!((second.tap, second.drag, second.natural_on, second.dwt_on), (Some(false), Some(false), Some(false), Some(true)));
+        // A device that is not a touchpad is not kept.
+        assert_eq!(pads.add(FakePad { id: 3, natural: true, ..Default::default() }), None);
+        assert_eq!(pads.each().count(), 2);
+        // Unplugged: gone, and a later change reaches the other only.
+        pads.remove(&FakePad { id: 1, ..Default::default() });
+        assert_eq!(pads.each().map(|(p, _)| p.id).collect::<Vec<_>>(), vec![2]);
+        pads.set(Settings::DEFAULT);
+        assert_eq!(pads.each().next().unwrap().0.tap, Some(true));
     }
 
     #[test]

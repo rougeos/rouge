@@ -5,7 +5,8 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:03Z
+updated: 2026-12-22T02:06Z
+blocked: the coordinator: no agent is at work on it. Only its last item is open (a stand-in for the now-playing pill), which waits for that pill's design round
 ---
 
 ## Goal
@@ -91,3 +92,4 @@ It is an alpha fade of the content, as the scroll fade is, so it is right over a
 - 2026-12-21T12:25Z checked: Checks: pictures over an opaque and a translucent ground, right-to-left, a text that fits (no fade) and one that does not; cost stated
 - 2026-12-21T12:25Z On main as 921f6af2. What remains is Done-when 4, the two rounds' stand-ins. - The notifications agent (T203) and the now-playing agent (T313) were told that the edge fade and the clamped fade are on main. Each drops its stand-in when it next merges main; the now-playing branch only if it uses one, without restarting its run. - Renderer nits for a later fork commit: the unused r_exact in clamp_fade_line, and close_clip_bands walking the ancestors once per open band (both in the patch note's Later).
 - 2026-12-21T13:03Z The framework agent's part is complete (items 1 to 3). Left: the two design rounds drop their stand-ins (the notifications round did in its iteration 3, local; the now-playing branch if it has one), closed when those land.
+- 2026-12-22T02:06Z blocked: the coordinator: no agent is at work on it. Only its last item is open (a stand-in for the now-playing pill), which waits for that pill's design round

@@ -101,9 +101,6 @@ pub struct Udev {
     pub screen: Screen,
     pub renderer: ScreenRenderer,
     pub libinput: Libinput,
-    /// The touchpads the input library has, each with what the settings
-    /// last applied to it did (touchpad.rs).
-    pub touchpads: Vec<(smithay::reexports::input::Device, crate::touchpad::Applied)>,
     /// The DRM render node of a hardware GPU; none on a software path.
     pub render_node: Option<DrmNode>,
     pub renderer_desc: String,
@@ -394,7 +391,6 @@ impl UdevOpen {
             screen,
             renderer,
             libinput,
-            touchpads: Vec::new(),
             render_node,
             renderer_desc,
             device_path,
@@ -704,19 +700,14 @@ impl Comp {
                     time: event.time(),
                 });
             }
-            InputEvent::DeviceAdded { mut device } => {
-                if crate::touchpad::is_touchpad(&device) {
-                    let applied = crate::touchpad::apply(&mut device, &self.touchpad);
+            // A touchpad gets the values in force now (touchpad.rs, Pads).
+            InputEvent::DeviceAdded { device } => {
+                if let Some(applied) = self.touchpads.add(device) {
                     tracing::info!("touchpad added: {:?}", applied);
-                    if let Backend::Udev(u) = &mut self.backend {
-                        u.touchpads.push((device, applied));
-                    }
                 }
             }
             InputEvent::DeviceRemoved { device } => {
-                if let Backend::Udev(u) = &mut self.backend {
-                    u.touchpads.retain(|(d, _)| *d != device);
-                }
+                self.touchpads.remove(&device);
             }
             _ => {}
         }
@@ -728,21 +719,13 @@ impl Comp {
     /// The touchpads' settings changed now (the control socket's
     /// `set_touchpad`), applied to every touchpad there is.
     pub fn set_touchpad(&mut self, settings: crate::touchpad::Settings) {
-        self.touchpad = settings;
-        if let Backend::Udev(u) = &mut self.backend {
-            for (device, applied) in &mut u.touchpads {
-                *applied = crate::touchpad::apply(device, &settings);
-            }
-        }
+        self.touchpads.set(settings);
         tracing::info!("touchpad settings: {:?}", settings);
     }
 
     /// What the touchpads' settings did on each touchpad: its name, and for
     /// each setting true (taken), false (refused) or null (not offered).
     pub fn touchpad_devices(&self) -> Vec<(String, crate::touchpad::Applied)> {
-        match &self.backend {
-            Backend::Udev(u) => u.touchpads.iter().map(|(d, a)| (d.name().to_string(), *a)).collect(),
-            _ => Vec::new(),
-        }
+        self.touchpads.each().map(|(d, a)| (d.name().to_string(), *a)).collect()
     }
 }

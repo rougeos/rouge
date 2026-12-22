@@ -611,7 +611,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 Some(_) => Err("default is true, and alone"),
                 None if !any => Err("give tap_to_click, tap_and_drag, natural_scrolling or disable_while_typing (true or false), or default: true"),
                 None => {
-                    let mut s = state.touchpad;
+                    let mut s = state.touchpads.settings();
                     for (name, v) in crate::touchpad::Settings::NAMES.iter().zip(given) {
                         if let Some(on) = v {
                             s.set(name, on);
@@ -851,7 +851,7 @@ fn touchpad_report(state: &Comp) -> Value {
             }})
         })
         .collect();
-    json!({"settings": named(state.touchpad), "default": named(crate::touchpad::Settings::DEFAULT), "devices": devices})
+    json!({"settings": named(state.touchpads.settings()), "default": named(crate::touchpad::Settings::DEFAULT), "devices": devices})
 }
 
 /// The feel of finger scrolling: its values and the defaults.
