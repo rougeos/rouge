@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:43Z
+updated: 2026-12-22T17:44Z
 ---
 
 ## Goal
@@ -27,3 +27,13 @@ What is not known yet and comes first, as a short written design: where each val
 - 2026-12-22T17:43Z assigned: overlays agent
 - 2026-12-22T17:43Z started
 - 2026-12-22T17:43Z started
+- 2026-12-22T17:43Z Started the design (first part only). Branch kit/t555-bar-center-design from origin/main. Asked the OS coordinator what the base offers for each value and the keys, and t535-overlay-surfaces what T535 decides for surfaces below a piece.
+- 2026-12-22T17:44Z The OS coordinator's answers on what the base system offers today (read on a running session of main's image; nothing checked on aarch64 or a laptop):
+  - Volume, mute, the default output and the microphone: PipeWire with WirePlumber; an unsandboxed session process reads, sets and hears every change, with no extra permission. No D-Bus interface for volume.
+  - Screen brightness: logind sets it for the active session without root; the value is read from the backlight device and its changes come as udev events. Not tried on hardware with a backlight.
+  - Keyboard light: UPower's interface where the kernel names such a light, or logind. Not tried.
+  - Caps Lock: the compositor's own keyboard state.
+  - Players: MPRIS on the session bus; a sandboxed app may own its player name with no grant, and the shell sees and calls them.
+  - A spectrum: an unsandboxed session process can capture the default output's monitor; shell only, never a sandboxed app. Not tried.
+  - The volume and brightness keys: nothing in the base takes them; they are the compositor's.
+  - Asked in return: if the shell links the PipeWire libraries, the image's agent is told, since the shell's element then needs them at build time (both are in the base's source set already).
