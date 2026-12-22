@@ -747,12 +747,19 @@ jobs:
   # off), the image job composes them as before and this job does nothing.
   image-products-x86_64:
     name: image products (x86_64, kernel ${{ inputs.kernel || 'rouge' }})
-    needs: [image-x86_64, plan]
+    # It starts with the run, not after the image job: it restores and
+    # imports freedesktop-sdk's entries (about five minutes) while the image
+    # job builds, then waits for that job's saves (the step "Wait for the
+    # image job's saves") and restores our entries, which hold what that job
+    # has just built. A failed image job fails it.
+    needs: [plan]
     if: needs.plan.outputs.products-x86_64 == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    # The image job's limit (300, a kernel built cold) and this job's own.
+    timeout-minutes: 360
     permissions:
       contents: read
+      actions: read
     # Every step below runs when this run saves cache entries
     # (OWN_CACHE_SAVE, the image job's own test for composing them apart).
     steps:
@@ -777,6 +784,67 @@ jobs:
         CLEANUP=skip MIN_FREE_GB=40 os/tools/ci-prepare
         sudo os/tools/disk-sampler start /tmp/disk
         mkdir -p out
+    # freedesktop-sdk's entries first, while the image job builds: the image
+    # job saves one of them again only when it built or pulled freedesktop-
+    # sdk elements that they lacked, and then the step after the wait
+    # restores that entry too.
+    - name: Restore freedesktop-sdk's missing artifacts from GitHub's cache
+      if: env.OWN_CACHE_SAVE == 'true'
+      id: fdsdk-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-cache
+        key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          ${{ env.FDSDK_KEY }}-run-
+          fdsdk-x86_64-
+    - name: Restore freedesktop-sdk's artifacts from GitHub's cache
+      if: env.OWN_CACHE_SAVE == 'true'
+      id: fdsdk-all-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-all-cache
+        key: ${{ env.FDSDK_ALL_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          ${{ env.FDSDK_ALL_KEY }}-run-
+          fdsdk-all-x86_64-
+    - name: Import freedesktop-sdk's entries
+      if: env.OWN_CACHE_SAVE == 'true'
+      run: |
+        t0=$(date +%s)
+        for d in fdsdk-cache fdsdk-all-cache; do sudo -E os/tools/own-cache import $d; done
+        echo "fdsdk_import_seconds=$(( $(date +%s) - t0 ))" | tee out/cache-products-x86_64.txt
+        # The TEST image's elements and their keys, read now (no cache is
+        # needed for a key): the check after the build compares them with
+        # what this job built.
+        sudo -E $BST show --deps all --format '%{full-key} %{name}' oci/test/image.bst rouge/seal-tools.bst | sort -u > /tmp/test-keys
+        echo "test_elements=$(wc -l < /tmp/test-keys)" | tee -a out/cache-products-x86_64.txt
+    # One call to the API every 20 seconds with the job's token, until the
+    # image job has passed its step that checks its saves (or has ended).
+    # The image job's name and that step's name are read here: a change to
+    # either changes this step.
+    - name: Wait for the image job's saves
+      if: env.OWN_CACHE_SAVE == 'true'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        IMAGE_JOB: image (x86_64, kernel ${{ inputs.kernel || 'rouge' }})
+        SAVES_STEP: Check the saves and prune older entries of GitHub's cache
+      run: |
+        t0=$(date +%s); calls=0
+        while :; do
+          calls=$((calls + 1))
+          # A failed call is "not known": asked again at the next pass.
+          if r=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" 2>/dev/null); then
+            read -r status conclusion step <<<"$(jq -r --arg j "$IMAGE_JOB" --arg s "$SAVES_STEP" \
+              'first(.jobs[] | select(.name == $j)) | "\(.status) \(.conclusion // "-") \(first((.steps // [])[] | select(.name == $s) | .status) // "-")"' <<<"$r")"
+            case "$status $conclusion $step" in
+              "completed success "*|"in_progress - completed") break ;;
+              completed*) echo "::error::the image job ended with $conclusion: the product images are not composed"; exit 1 ;;
+            esac
+          fi
+          sleep 20
+        done
+        echo "waited_seconds=$(( $(date +%s) - t0 )) api_calls=$calls" | tee -a out/cache-products-x86_64.txt
     # The image job's restores, with its keys: each now matches the entry
     # that job saved in this run, or the one it restored itself.
     - name: Restore our kernel from GitHub's cache
@@ -811,64 +879,71 @@ jobs:
         path: own-cache
         key: ${{ env.OWN_KEY }}
         restore-keys: own-x86_64-${{ env.KERNEL }}-
-    - name: Restore freedesktop-sdk's missing artifacts from GitHub's cache
+    # freedesktop-sdk's entries that the image job saved in this run, if any
+    # (exact keys only; restored above under the older ones).
+    - name: Look for freedesktop-sdk's entry of this run
       if: env.OWN_CACHE_SAVE == 'true'
-      id: fdsdk-cache
+      id: fdsdk-new
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: fdsdk-cache
+        path: fdsdk-cache-new
         key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
-        restore-keys: |
-          ${{ env.FDSDK_KEY }}-run-
-          fdsdk-x86_64-
-    - name: Restore freedesktop-sdk's artifacts from GitHub's cache
-      if: env.OWN_CACHE_SAVE == 'true'
-      id: fdsdk-all-cache
+        lookup-only: true
+    - name: Restore freedesktop-sdk's entry of this run
+      if: env.OWN_CACHE_SAVE == 'true' && steps.fdsdk-new.outputs.cache-hit == 'true' && steps.fdsdk-cache.outputs.cache-matched-key != steps.fdsdk-new.outputs.cache-matched-key
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: fdsdk-all-cache
+        path: fdsdk-cache-new
+        key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+    - name: Look for freedesktop-sdk's full entry of this run
+      if: env.OWN_CACHE_SAVE == 'true'
+      id: fdsdk-all-new
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-all-cache-new
         key: ${{ env.FDSDK_ALL_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
-        restore-keys: |
-          ${{ env.FDSDK_ALL_KEY }}-run-
-          fdsdk-all-x86_64-
+        lookup-only: true
+    - name: Restore freedesktop-sdk's full entry of this run
+      if: env.OWN_CACHE_SAVE == 'true' && steps.fdsdk-all-new.outputs.cache-hit == 'true' && steps.fdsdk-all-cache.outputs.cache-matched-key != steps.fdsdk-all-new.outputs.cache-matched-key
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-all-cache-new
+        key: ${{ env.FDSDK_ALL_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
     - name: Import the cache
       if: env.OWN_CACHE_SAVE == 'true'
       run: |
         t0=$(date +%s)
-        for d in own-cache-kernel own-cache-node own-cache-kit own-cache fdsdk-cache fdsdk-all-cache; do sudo -E os/tools/own-cache import $d; done
+        for d in own-cache-kernel own-cache-node own-cache-kit own-cache fdsdk-cache-new fdsdk-all-cache-new; do sudo -E os/tools/own-cache import $d; done
         {
           echo "cache_import_seconds=$(( $(date +%s) - t0 ))"
           echo "own_cache_hit=${{ steps.own-cache.outputs.cache-matched-key || 'none' }} exact=${{ steps.own-cache.outputs.cache-hit || 'false' }}"
           echo "kernel_cache_hit=${{ steps.kernel-cache.outputs.cache-matched-key || 'none' }}"
           echo "node_cache_hit=${{ steps.node-cache.outputs.cache-matched-key || 'none' }}"
           echo "kit_cache_hit=${{ steps.kit-cache.outputs.cache-matched-key || 'none' }}"
-          echo "fdsdk_cache_hit=${{ steps.fdsdk-cache.outputs.cache-matched-key || 'none' }}"
-          echo "fdsdk_all_cache_hit=${{ steps.fdsdk-all-cache.outputs.cache-matched-key || 'none' }}"
-        } | tee out/cache-products-x86_64.txt
-    # What this job must build, before it builds: only the product images'
-    # own elements, none that the TEST image also uses (those were built by
-    # the image job and are in its entries). Anything else is named in a
-    # warning: it is being built a second time in this run.
-    - name: What must be built here
-      if: env.OWN_CACHE_SAVE == 'true'
-      run: |
-        set -o pipefail
-        sudo -E $BST show --deps all --format '%{name}' oci/test/image.bst rouge/seal-tools.bst | sort -u > /tmp/test-deps
-        # As os/tools/coverage reads it: against the remote caches too, so
-        # that what will be pulled is not counted as built.
-        sudo -E $BST artifact show --deps all ${PRODUCT_IMAGES} | { grep -E '^\s*not cached\s' || true; } | awk '{ print $NF }' | sort -u > /tmp/to-build
-        comm -12 /tmp/to-build /tmp/test-deps > /tmp/twice
-        { echo "products_must_build=$(wc -l < /tmp/to-build)"; sed 's/^/  /' /tmp/to-build
-          echo "products_shared_must_build=$(wc -l < /tmp/twice)"; sed 's/^/  shared /' /tmp/twice; } | tee -a out/cache-products-x86_64.txt
-        if [ -s /tmp/twice ]; then
-          echo "::warning title=Built twice::the product images need $(wc -l < /tmp/twice) element(s) that the TEST image also uses and that the image job's entries did not bring: $(tr '\n' ' ' < /tmp/twice)"
-        fi
+          echo "fdsdk_cache_hit=${{ steps.fdsdk-cache.outputs.cache-matched-key || 'none' }} this_run=${{ steps.fdsdk-new.outputs.cache-hit || 'false' }}"
+          echo "fdsdk_all_cache_hit=${{ steps.fdsdk-all-cache.outputs.cache-matched-key || 'none' }} this_run=${{ steps.fdsdk-all-new.outputs.cache-hit || 'false' }}"
+        } | tee -a out/cache-products-x86_64.txt
     - name: Build
       if: env.OWN_CACHE_SAVE == 'true'
       run: |
         t0=$(date +%s)
         sudo -E os/tools/bst-fetch-retry $BST build ${PRODUCT_IMAGES}
         echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
+    # What this job built: only the product images' own elements, none that
+    # the TEST image also uses (those were built by the image job and are in
+    # its entries). Any other is named in a warning: it was built a second
+    # time in this run. Read from the build logs (each named after the
+    # element's key), against the keys read before the wait.
+    - name: What was built here
+      if: env.OWN_CACHE_SAVE == 'true'
+      run: |
+        sudo find "$BST_CACHE/buildstream/logs" -name '*-build.*.log' -printf '%f\n' | cut -d- -f1 | sort -u > /tmp/built-short
+        awk 'NR == FNR { b[$1] = 1; next } (substr($1, 1, 8) in b) { print $2 }' /tmp/built-short /tmp/test-keys | sort -u > /tmp/twice
+        { echo "products_built=$(wc -l < /tmp/built-short)"
+          echo "products_shared_built=$(wc -l < /tmp/twice)"; sed 's/^/  shared /' /tmp/twice; } | tee -a out/cache-products-x86_64.txt
+        if [ -s /tmp/twice ]; then
+          echo "::warning title=Built twice::the product images needed $(wc -l < /tmp/twice) element(s) that the TEST image also uses and that the image job's entries did not bring: $(tr '\n' ' ' < /tmp/twice)"
+        fi
     # As in the image job: each image checked out, then packed and
     # compressed in the background while the next is checked out.
     - name: Export the product images
