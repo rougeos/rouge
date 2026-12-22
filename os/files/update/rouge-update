@@ -942,7 +942,16 @@ def staged(cmd, limit=STAGE_LIMIT, quiet=False):
     first (SIGTERM, then SIGKILL after 30 s, then 10 s more at most) and the
     command stops (exit 1). It never outlives this command. `quiet`: what
     the program prints on its standard output is not shown (its errors
-    are)."""
+    are).
+
+    What a stop leaves (tried on bootc 1.17.6, T265): bootc sets no handler
+    for SIGTERM and ends at once, its image proxy with it (parent-death
+    signal); the repository's objects are written whole (a hidden file,
+    then a link) and its locks are flock, so the next run stages normally.
+    One thing is lost: bootc removes the entry of a version staged earlier
+    before it writes the new one, so a stop after that point leaves nothing
+    staged (bootc's status says so, and its finalize at shutdown does
+    nothing)."""
     stop = []
     old = {s: signal.signal(s, lambda sig, _: stop.append(sig)) for s in (signal.SIGTERM, signal.SIGINT)}
     p = None
