@@ -61,11 +61,12 @@ const GROUP = "Prototypes/Desktop";
 const FIXTURE = `${FILES}\n${MESSAGES}`;
 const TITLE = "Desktop: overlays and now playing as one (try)";
 
-/** The two screens, the notch's width, how much of each is shown. */
+/** The two screens, the notch's width, how much of each is shown: down to below the second
+ *  window's title bar, so that no control is cut by the screen's edge. */
 const BAR_W = 1440;
 const NOTCH_SCREEN_W = 1512;
 const NOTCH_W = 200;
-const SHOWN_H = 260;
+const SHOWN_H = 300;
 
 const CELL_W = 300;
 const PANEL_CELL_W = 360;
@@ -286,7 +287,7 @@ const Still: FC<StillProps> = props => {
   ];
 
   return (
-    <StillBox role="none">
+    <StillBox role="group" aria-label={still.caption}>
       <Cell role="none" style={{ w: width, h: height }}>
         <Wallpaper role="none" style={{ abs: [-(BAR_W - width) / 2, DESKTOP_BAR.h], w: BAR_W, h: 872 }} />
         <Fakes fakes={fakes}>
@@ -584,7 +585,7 @@ const Every: FC = () => {
 
 // It plays by itself (the level moves and the time counts), so the first-frame check leaves it out.
 export const BarCenterLive = entry(TITLE, () => <Live />,
-  { group: GROUP, size: [1904, 1000], padding: 24, background: "sunken", db: FIXTURE, now: NOW, moving: true });
+  { group: GROUP, size: [1904, 1080], padding: 24, background: "sunken", db: FIXTURE, now: NOW, moving: true });
 
 export const BarCenterStills = entry("Desktop: overlays and now playing as one, in stills (try)", () => <Stills />,
   { group: GROUP, size: [1904, 1060], padding: 24, background: "sunken" });
