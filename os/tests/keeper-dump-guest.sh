@@ -40,6 +40,8 @@ echo "== kernel.core_pipe_limit: $(cat /proc/sys/kernel/core_pipe_limit); fs.sui
 echo "== systemd-coredump.socket: $(systemctl is-enabled systemd-coredump.socket 2>&1) $(systemctl is-active systemd-coredump.socket 2>&1)"
 echo "== coredumpctl: $(command -v coredumpctl || echo missing)"
 echo "== coredump.conf, as read:"; systemd-analyze cat-config systemd/coredump.conf 2>&1 | grep -v '^#' | grep .
+echo "== debug.exception-trace (the kernel logs a crash's registers on arm64 when 1): $(cat /proc/sys/debug/exception-trace 2>&1); kernel.print-fatal-signals: $(cat /proc/sys/kernel/print-fatal-signals 2>&1)"
+echo "== python ctypes: $(python3 -I -c 'import ctypes; print("yes")' 2>&1 | tail -1)"
 echo "== this shell's core limit: $(ulimit -Sc)/$(ulimit -Hc)"
 echo "== rouge-machine-area.service's: $(systemctl show -P LimitCORESoft rouge-machine-area.service)/$(systemctl show -P LimitCORE rouge-machine-area.service)"
 
@@ -56,7 +58,8 @@ cat > "$K/libexec/variants/dumptest/machine-secret" <<'EOF'
 #!/usr/bin/python3 -I
 # A TEST keeper for integrity test MS3 only: not a real keeper. Its derive
 # holds the marker in memory (many copies, as a secret's bytes would sit in
-# a keeper's buffers) and crashes with SIGSEGV before it answers.
+# a keeper's buffers) and crashes with SIGSEGV before it answers: a read
+# at address 0, or a SIGSEGV sent to itself if ctypes is missing.
 import os, resource, signal, sys
 a = sys.argv[1:]
 if a[:1] == ["probe"]:
@@ -65,7 +68,11 @@ elif a[:1] == ["derive"]:
     held = [open("/run/keeper-dump/marker", "rb").read() * 64 for _ in range(16)]
     with open("/run/keeper-dump/seen", "a") as f:
         f.write("%d %d %d\n" % ((os.getpid(),) + resource.getrlimit(resource.RLIMIT_CORE)))
-    os.kill(os.getpid(), signal.SIGSEGV)
+    try:
+        import ctypes
+        ctypes.string_at(0)          # a real fault: a read at address 0
+    except ImportError:
+        os.kill(os.getpid(), signal.SIGSEGV)
     print(len(held))
 else:
     sys.exit(2)

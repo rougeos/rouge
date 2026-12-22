@@ -3685,7 +3685,7 @@ def t_keeper_dump():
     one that holds the marker (os/tests/keeper-dump-guest.sh)."""
     crit = ("On the TEST image, a test keeper put at run time where a variant's keeper goes, holding a random marker "
             "read from a root-only file in memory (never an argument or the environment), crashes with SIGSEGV in "
-            "derive. Started by hand with its soft core limit raised to its hard one (the control): systemd-coredump "
+            "derive (a read at address 0). Started by hand with its soft core limit raised to its hard one (the control): systemd-coredump "
             "keeps its dump and the dump holds the marker. Started by `machine-secret key machine-area`, from a shell "
             "whose soft core limit is raised the same way: the key is refused (derive: exit -11, no byte of key out), "
             "the keeper read its own core limit as 0/0, systemd-coredump logged the crash 'without generating a "

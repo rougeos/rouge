@@ -205,6 +205,27 @@ Later needs, not built and not part of the minimum: a monotonic counter (rollbac
 
 D110 records, as recommended and not separately confirmed: on a machine with no TPM the area's key is kept in a plain file, unprotected, and setup says so. That mode is not built ("no TPM-less mode yet" in the script). A `none` backend behind the same seam would be one way to build it. Whether a Mac uses that until an enclave backend exists is not decided.
 
+### 5.5 Core dumps
+
+**Built (T362).** `machine-secret` sets its own core limit to zero, soft and hard, as the first thing `main` does, before any keeper is asked or any secret is held, and sets it again in each keeper's process before the exec. A keeper inherits it, and so does everything the keeper starts; raising it again takes `CAP_SYS_RESOURCE` (below). What this guarantees: a keeper (or `machine-secret` itself) that crashes while it holds an answer leaves no core of it on the disk and none in the journal, whatever the keeper is. The keepers do nothing for it; the guarantee is given once, here, for every keeper present and future. Before it, a keeper ran with the core limit of whoever called `machine-secret`, and `rouge-machine-area.service` has none (`LimitCORE` infinity, read on the TEST image): MS3 run against the code before T362 found a kept dump that held its marker, on x86_64 in CI and on aarch64 in a VM.
+
+Why a zero limit is enough on our image, read at our versions:
+
+- The image's `kernel.core_pattern` is systemd's: `|/usr/lib/systemd/systemd-coredump %P %u %g %s %t %c %h %d %F %I` (systemd 261.5, `sysctl.d/50-coredump.conf.in`; freedesktop-sdk builds systemd with coredump on, and nothing of ours changes it), with `systemd-coredump.socket` active and `coredump.conf` at its defaults (`Storage=external`). Read on the running TEST image by MS3.
+- For a pipe, the kernel ignores the limit: `coredump_pipe()` sets it to infinity and streams the whole memory to the handler; only a limit of 1 stops it (Linux 7.3.8, `fs/coredump.c`). The limit goes to the handler as `%c`.
+- systemd-coredump then decides: `save_external_coredump()` stores nothing when `%c` is below a page, and with nothing stored it makes no stack trace and puts no core in the journal (`src/coredump/coredump-submit.c`). Its journal entry says the process "terminated abnormally without generating a coredump", with its command line, environment, `/proc` status, maps, limits and control group, and nothing of its memory.
+- With a file pattern instead, the kernel itself writes nothing below `min_coredump` (`coredump_file()`). So the guarantee rests on systemd-coredump honouring `%c` only while the pattern is a pipe to it: another handler must be read again before it replaces it.
+
+What it does not cover:
+
+- A keeper run as root can raise its own hard limit (it has `CAP_SYS_RESOURCE`). Ours do not; a keeper that wanted its answer elsewhere could write it anywhere, so this guards against a crash, not against a keeper.
+- A process outside the keeper's own tree that holds the secret (a daemon the keeper talks to) has its own limit: its unit needs `LimitCORE=0`.
+- The dumpable flag does not survive an exec, so `machine-secret` cannot set it for a keeper. A keeper may clear it itself (`prctl(PR_SET_DUMPABLE, 0)`); for dumps it adds nothing to the zero limit.
+- What the kernel logs about a crash: on x86_64 a fault's line has addresses and code bytes, not data. The registers, which may hold part of an answer at that moment, are logged only with `kernel.print-fatal-signals=1`, or on aarch64 with `debug.exception-trace=1`; both are 0 on our image (the kernels' defaults, which nothing of ours changes; read by MS3). Turning either on would need this read again.
+- Swap is in memory only (zram, `rouge/memory.bst`), so no page of a keeper reaches the disk that way.
+
+Integrity test MS3 (`os/tests/keeper-dump-guest.sh`) proves it on the TEST image: a test keeper holding a random marker crashes in `derive`; started by hand with its limit raised, systemd-coredump keeps a dump that holds the marker (the control); started by `machine-secret`, the key is refused, no dump is kept anywhere, and the marker is not in the journal.
+
 ## 6. Not determined from the repository
 
 - Whether systemd-pcrphase and the PCR 15 measurement units actually run on our image, and which NvPCRs systemd 261.5 extends on it. Only PCR 7, 11 and 12 values are recorded by our tests.
