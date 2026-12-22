@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:05Z
+updated: 2026-12-22T18:07Z
 ---
 
 ## Goal
@@ -71,3 +71,7 @@ What is not known yet and comes first, as a short written design: where each val
   - Told t530-blur: no layer-surface hunk from T555 for their patch.
 - 2026-12-22T18:05Z A correction, the coordinator's own: the renderer at our pin does limit where a shell piece's surface takes the pointer (its layer surface's input region, set from the elements marked as taking the pointer). The agent read it at the pin; the coordinator's first search had been cut short and read as nothing. So pointer regions are framework work only and step 1 does not wait for the next pin.
   - The compositor's side of step 1 is written (kit/t555-caps-lock): a piece file may ask for the system keys, eleven level and media keys that then reach no client and go to that piece in order; held level keys repeat from the compositor; Caps Lock travels on the piece's state line. Its remote job is running. Both outside readers read it before it merges.
+- 2026-12-22T18:06Z Coordinator's rulings (#2699): regions are framework work, no pin; opaque region held until the measure; Caps Lock on the state line; keys = system accepted from the command line's folders too; one piece has the keys.
+  - e577a1f0: the first piece by order that asks has the keys, a later one is refused in one log line.
+  - Proposal corrected, head 1dc4fe7e, for the coordinator to land. Renderer copy deleted.
+- 2026-12-22T18:07Z The proposal on main is corrected (d73253f0): pointer regions are in the renderer at our pin, Caps Lock travels on the piece's state line, and one piece has the system keys: the first that asks, in the order the pieces start.
