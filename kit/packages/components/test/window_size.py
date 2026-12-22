@@ -17,7 +17,7 @@ of 2026-12-22 (T042):
 
 The app is the plain lists app (test/app/lists.tsx, built by behaviour.sh). Our compositor's
 binary as for the painter's check (painter.py): KIT_COMPOSITOR, or target/compositor/
-rouge-compositor; without one its half prints UNJUDGED, except on main, where a missing one is a
+rouge-compositor; without one its half prints UNJUDGED, except on arm64 in the workflow, where a missing one is a
 FAIL. Linux, in the shard's sway session:
 
     python3 packages/components/test/window_size.py
@@ -157,9 +157,9 @@ def main():
         finally:
             shutil.rmtree(work, ignore_errors=True)
     elif os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
-        check("window-size.ours.compositor", False, f"no compositor at {os.path.relpath(COMPOSITOR, KIT)}, and this run must have one (main)")
+        check("window-size.ours.compositor", False, f"no compositor at {os.path.relpath(COMPOSITOR, KIT)}, and this run must have one (arm64 in the workflow)")
     else:
-        print(f"UNJUDGED window-size.ours: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR; `ci painter` builds it)", flush=True)
+        print(f"UNJUDGED window-size.ours: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR; the kit workflow builds it with every run of kit's jobs, T437)", flush=True)
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))
 
