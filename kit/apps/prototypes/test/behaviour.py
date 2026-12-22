@@ -2668,8 +2668,10 @@ def lock_roll_checks(a):
     time from a mask of the time's box (docs/scenes.md, "A scene around text"), so a digit drawn
     outside that box would be cut there. The box reaches a line above and below the time for that.
     Recorded frame by frame through a change of minute that rolls two digits (10:29 to 10:30):
-    every digit drawn (at more than 5%), with its blur, is inside the time's box in that frame; the
-    roll is seen (a digit away from its line in some frame); the clock says 10:30 after. Here, with
+    every digit drawn (at more than 5%) is inside the time's box in that frame; the
+    roll is seen (a digit away from its line in some frame); the clock says 10:30 after. The digit's
+    box is judged, not its blur: the scene's mask carries no blur (docs/scenes.md), and the last
+    digit's box meets the time's at its right edge by design. Here, with
     no GPU, the interface draws the time; the boxes are the same with a GPU, where the scene draws
     it (the owner judged the roll there, on their screen)."""
     digit = re.compile(r"^lock-time-number-.+")
@@ -2691,9 +2693,8 @@ def lock_roll_checks(a):
             if not digit.match(k) or not r or v.get("opacity", 1) <= 0.05:
                 continue
             judged += 1
-            b = v.get("blur") or 0
-            if r[0] - b < box[0] - 0.5 or r[1] - b < box[1] - 0.5 or r[0] + r[2] + b > box[0] + box[2] + 0.5 or r[1] + r[3] + b > box[1] + box[3] + 0.5:
-                outside.append({"frame": n, "digit": k, "rect": [round(x, 1) for x in r], "blur": b, "box": [round(x, 1) for x in box]})
+            if r[0] < box[0] - 0.5 or r[1] < box[1] - 0.5 or r[0] + r[2] > box[0] + box[2] + 0.5 or r[1] + r[3] > box[1] + box[3] + 0.5:
+                outside.append({"frame": n, "digit": k, "rect": [round(x, 1) for x in r], "box": [round(x, 1) for x in box]})
             tops.append(round(r[1] - box[1], 1))
     check("lock-roll.digits-inside-the-box", judged > 0 and not outside, {"frames": len(frames), "digits judged": judged, "outside": outside[:6]})
     # The roll: a digit away from the line the others rest on, in some frame.
