@@ -319,7 +319,20 @@ start)
   mounts=()
   for s in $(seq 1 "$KR_SLOTS"); do
     w=$(slot "$s")
-    if [ ! -d "$w" ]; then git worktree add -q --detach "$w" "$sha" || { echo "KR-ERROR cannot make a worktree"; exit 1; }; fi
+    if [ ! -d "$w" ]; then
+      git worktree add -q --detach "$w" "$sha" || { echo "KR-ERROR cannot make a worktree"; exit 1; }
+    elif ! git -C "$w" rev-parse --git-dir >/dev/null 2>&1; then
+      # The slot's git record is gone, its files are not (2026-12-22: a job ran `git worktree prune`
+      # in its container, where no slot's real path exists, and every slot's record went). It is
+      # made again over the files, so the slot keeps its target folder and its files' times.
+      t=$root/build/worktrees/.kr-repair-$$/kit-remote-$s; mkdir -p "${t%/*}"
+      git worktree add -q --detach --no-checkout "$t" "$sha" && git worktree repair "$w" >/dev/null 2>&1
+      rm -rf "${t%/*}"
+      git -C "$w" reset -q "$sha" || { echo "KR-ERROR slot $s has lost its git record and could not be given it back"; exit 1; }
+      echo "kit-remote: slot $s had lost its git record; made again over its files"
+    fi
+    # Locked: neither `git worktree prune` nor git's own housekeeping removes a locked worktree.
+    git worktree lock --reason "a job slot of the framework's remote tool" "$w" 2>/dev/null
     mounts+=(-v "$w:/slots/$s")
   done
   # A slot with no compiled renderer gets a copy-on-write clone of another slot's target folder

@@ -5,7 +5,7 @@ status: done
 owner: Files lifetime agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T19:48Z
+updated: 2026-12-22T19:49Z
 parent: T117
 ---
 
@@ -60,6 +60,7 @@ Check with the image team before the first Files pin. Update the app’s runtime
   - Notified Kit T299 and OS T519 of the exact revision, T569 for the early-close case and T557 for folder requests.
 - 2026-12-22T19:48Z checked: Verify the change on main and notify Kit T299 and OS T519 of the revision and any remaining prerequisites.
 - 2026-12-22T19:48Z done
+- 2026-12-22T19:49Z OS started Files image integration in T519. Sent the locations of the old prototype installation and transient unit checks. The retained session service uses app-com.rougeos.Files.service in app.slice. The OS test must follow that owner across repeated launches.
 
 ## Result
 
