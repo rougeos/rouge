@@ -55,8 +55,9 @@ which the VM reaches at 10.0.2.2 through QEMU's user network.
                every restart: B1 updates to WORKS then LEFT, `rouge-update
                back`, restart; B2 by hand the tag gives LEFT: nothing staged,
                said plainly; B3 --auto: one line; B4 --again: instant, LEFT
-               runs; B5 back again, then LATER under the tag: taken, the record
-               closed, WORKS kept and LEFT dropped; B6 the updater's own
+               runs; B5 back again, then LATER under the tag as an index of two
+               architectures: taken, LEFT set aside until LATER runs, then the
+               record closed, WORKS kept and LEFT dropped; B6 the updater's own
                rollback, noticed by the next --auto, which skips LATER.
 
 Run as root on an x86_64 Linux host with KVM, QEMU, OVMF, swtpm, ssh and
@@ -850,6 +851,31 @@ def retag(src, dst):
     return d["digest"]
 
 
+def publish_index(src, dst):
+    """Publish tag `src`'s manifest under `dst` as the published images are:
+    an OCI index naming it for two architectures (both entries name the one
+    manifest; nothing fetches the other). Returns the index's digest."""
+    import hashlib
+    path = os.path.join(A.layout, "index.json")
+    name = "org.opencontainers.image.ref.name"
+    d = [m for m in json.load(open(path))["manifests"] if m.get("annotations", {}).get(name) == src][0]
+    entry = {k: d[k] for k in ("mediaType", "digest", "size")}
+    body = json.dumps({"schemaVersion": 2, "mediaType": "application/vnd.oci.image.index.v1+json",
+                       "manifests": [dict(entry, platform={"architecture": a, "os": "linux"}) for a in ("amd64", "arm64")]}).encode()
+    digest = "sha256:" + hashlib.sha256(body).hexdigest()
+    with open(os.path.join(A.layout, "blobs", "sha256", digest[7:]), "wb") as f:
+        f.write(body)
+    tagged = retag(src, dst)
+    index = json.load(open(path))
+    for m in index["manifests"]:
+        if m.get("annotations", {}).get(name) == dst and m["digest"] == tagged:
+            m.update(mediaType="application/vnd.oci.image.index.v1+json", digest=digest, size=len(body))
+    with open(path + ".new", "w") as f:
+        json.dump(index, f)
+    os.replace(path + ".new", path)
+    return digest
+
+
 def update_status(v):
     """`rouge-update status --json`, as an object ({} when it cannot be read)."""
     _, out = v.run("rouge-update status --json 2>/dev/null")
@@ -898,7 +924,7 @@ def t_back(works, left, later):
                   "B2": ["nothing staged", "said", "no room"],
                   "B3": ["nothing staged", "one line"],
                   "B4": ["instant", "runs", "record"],
-                  "B5": ["back", "later taken", "record closed", "kept", "dropped"],
+                  "B5": ["back", "later taken", "still set aside", "record closed", "kept", "dropped"],
                   "B6": ["restart", "noticed", "skipped", "kept"]})
     tid = "B"
     m = Machine(tid, overlay(tid))
@@ -970,15 +996,19 @@ def t_back(works, left, later):
         ok = rc == 0 and restart(v, V.ev["B5"], "back")
         V.note("B5", "back", ok and image_digest(v) == w and aside_of(update_status(v)) == x,
                f"rouge-update back: status {rc}\n{out}\nafter the restart: runs {image_digest(v)}")
-        retag(later, "follow")
+        idx = publish_index(later, "follow")
         rc, out = v.run("(rouge-update --auto 2>&1 | tail -4; exit ${PIPESTATUS[0]})", timeout=3600)
         st = update_status(v)
-        V.note("B5", "later taken", rc == 0 and staged_image(v) == y, f"follow -> {later}; rouge-update --auto: status {rc}, "
-               f"staged {staged_image(v) or 'nothing'}\n{out}")
-        V.note("B5", "record closed", st.get("set_aside") is None and history_of(st)[-1:] == [(x[:19], "later")],
-               f"status: set aside {aside_of(st)}, history {history_of(st)}")
+        V.note("B5", "later taken", rc == 0 and staged_image(v) == y, f"follow -> {later}, published as an index of two "
+               f"architectures ({idx}); rouge-update --auto: status {rc}, staged {staged_image(v) or 'nothing'} (the updater "
+               f"reports the platform's manifest {y}, not the index)\n{out}")
+        V.note("B5", "still set aside", aside_of(st) == x and kept_of(st) == x and st.get("can_go_back") is False,
+               f"until {later} runs, {left} is still the version kept: set aside {aside_of(st)}, kept {kept_of(st)}, "
+               f"can go back {st.get('can_go_back')}")
         ok = restart(v, V.ev["B5"], later)
         st = update_status(v)
+        V.note("B5", "record closed", st.get("set_aside") is None and history_of(st)[-1:] == [(x[:19], "later")],
+               f"after the restart: set aside {aside_of(st)}, history {history_of(st)}")
         _, deps = v.run("bootc status --json | python3 -c 'import json,sys; s=json.load(sys.stdin)[\"status\"]; "
                         "print(\"DEPS\", *[(s.get(k) or {}).get(\"image\", {}).get(\"imageDigest\") for k in (\"booted\", \"staged\", \"rollback\")], "
                         "*[d[\"image\"][\"imageDigest\"] for d in s.get(\"otherDeployments\") or []])'; " + STATE_CMD)
@@ -1020,8 +1050,10 @@ def t_back(works, left, later):
                f"(installed again) and {works} kept"),
         "B5": ("Back again, then a later version published",
                f"`back` and a restart: {works} runs, {left} set aside; follow -> {later} (A's image, no longer on the disk): "
-               f"`rouge-update --auto` stages it and closes the record (a later version); after the restart {later} runs, {works} "
-               f"(the version that worked) is kept, and {left} is not among the updater's deployments"),
+               f"published as an index of two architectures, `rouge-update --auto` stages it (the updater reports the platform's "
+               f"manifest), {left} stays set aside and kept until the restart (`back` not offered); after the restart {later} runs, "
+               f"the record is closed (a later version), {works} (the version that worked) is kept, and {left} is not among the "
+               f"updater's deployments"),
         "B6": ("The updater's own rollback, noticed",
                f"`bootc rollback` and a restart: {works} runs; the next `rouge-update --auto` sets {later} aside (how: noticed, gone "
                f"back to {works}), skips it and stages nothing; the record holds after one more restart"),

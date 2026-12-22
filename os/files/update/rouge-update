@@ -23,9 +23,9 @@ command; nobody is asked to type the updater's (bootc's) own commands.
 After going back (D185, the owner's rules): the version left is set aside. It
 is never installed again by itself; it is still offered, with what happened
 and when, and nobody is prompted to take it (`--again` takes it). When the
-name the machine follows gives a later version, it is staged as usual, the
-record is closed, and after the restart the version kept to go back to is the
-one that worked (bootc's staging keeps the version that runs beside the new
+name the machine follows gives a later version, it is staged as usual; once
+it runs (after the restart) the record is closed, and the version kept to go
+back to is the one that worked (bootc's staging keeps the version that runs beside the new
 one: bootc_composefs/boot.rs, the staged entries). What is kept, and why, is
 in RECORD (see "The record" below).
 
@@ -70,8 +70,10 @@ The record. RECORD, on the @machine subvolume: the one place written by the
 system that persists across restarts and is the same for both versions on the
 disk (/etc and /var are in memory on our images; bootc's deployment folders
 are per version). A factory reset empties @machine, and the record with it.
-It holds, as JSON (schema 1; a later schema adds fields, which this one
-ignores, and changes no field's meaning):
+It holds, as JSON (schema 1). The rule for whoever writes a later schema:
+fields are added, never changed, and the command works when they are
+missing (an older version, gone back to, reads the record of a newer one: it
+reads the fields it knows and writes the record back with its own schema).
   set_aside    null, or the version set aside: digest (its manifest's, for
                this machine's architecture), image (the name it came from),
                version (its label), since (UTC), went_back_to (the digest
@@ -81,26 +83,37 @@ ignores, and changes no field's meaning):
                login_uid (who ran `back`, when known)
   last_update  null, or the last change of version this command made: digest,
                over (the digest that ran then), image, at, by ("update",
-               "again"). Written before bootc is called; it is what lets a
-               later run notice a going back made without this command.
+               "again"), and before (the change it replaced, the same fields,
+               one level: an attempt that fails does not erase the last
+               change that happened). Written before bootc is called; it is
+               what lets a later run notice a going back made without this
+               command. A change of name only (to the version that runs or is
+               staged, under another name) is not recorded.
   history      the versions set aside before, closed: the fields above, and
-               closed (UTC) and closed_by ("later": a later version was
-               staged; "again": installed again; "runs": it ran again with no
-               going back queued; "back": gone back to by `back`); the newest
-               HISTORY_MAX.
+               closed (UTC) and closed_by ("later": a later version runs;
+               "again": installed again; "runs": it ran again with no going
+               back queued; "back": only in records written before `back`
+               refused to lead onto it); the newest HISTORY_MAX, the oldest
+               dropped first if the record would be larger than RECORD_MAX.
 It is written whole (a new file, synced, renamed over the old one, the folder
 synced), so a power cut leaves the old record or the new one. It is read with
 the same care as what comes from bootc or a registry (bounded, regular, owned
 by root, written by nobody else, every field shape-checked). A record that
-cannot be read is never taken for "nothing set aside" by --auto: it stops
-(exit 1). By hand, an update and `back` say so, keep the file aside as
-RECORD.unreadable and start a new record; --again cannot know what to install
-and stops; status reports it.
+cannot be read is kept aside as RECORD.unreadable and a new record started,
+with one line, by an update (by hand or --auto) and by `back`; --again cannot
+know what to install and stops; status reports it ("not known"). This keeps
+rule 1 because of an invariant: while a version is set aside, it is the one
+kept to go back to, or it runs with a going back queued (a later version
+staged does not close it, only one that runs), and no update takes the
+version kept, or stages anything while a change is queued, record or not.
+The invariant holds for this command's own changes; the updater's own
+commands, typed on a dev image, can break it.
 
 Exit status: 0 done (or nothing to do), 1 failed or refused, 2 usage, 3 not
 enough space (the account service's refusal). Must run as root. One at a time
-(a lock in /run/rouge); status waits for nobody: while another run holds the
-lock it reads without writing.
+(a lock in /run/rouge); --auto that finds another run exits 0 with one line.
+status reads and does nothing else: it takes no lock (it only looks whether
+another run holds it), writes nothing, and says no line of notice().
 """
 import fcntl
 import hashlib
@@ -207,12 +220,26 @@ def bounded(cmd, timeout=TIMEOUT, limit=OUTPUT_MAX):
     except subprocess.TimeoutExpired:
         raise Stop(1, f"{os.path.basename(cmd[0])} did not end within {timeout} s.")
     finally:
-        if p.poll() is None:
-            p.kill()
-            p.wait()
         sel.close()
         p.stdout.close()
         p.stderr.close()
+        if p.poll() is None:
+            p.kill()
+            try:
+                p.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                raise Stop(1, f"{os.path.basename(cmd[0])} could not be ended; it may still be running.") from None
+
+
+def tail(err, limit=400):
+    """The end of another program's error, fit to be shown: on one line,
+    without control or format characters, cut at a word, at most `limit`
+    characters."""
+    one = " ".join(str(err).split())
+    if len(one) > limit:
+        one = one[-limit:]
+        one = one.split(" ", 1)[1] if " " in one else one
+    return text(one, limit) or ""
 
 
 def json_object(text, what):
@@ -285,26 +312,36 @@ def _aside(v, what, closed=False):
     return out
 
 
+def _change(v, what):
+    """A change of version (last_update, or the one it replaced), shape-checked."""
+    if not isinstance(v, dict):
+        raise ValueError(f"{what} is not an object")
+    return {"digest": _digest(v.get("digest"), f"{what}: digest"),
+            "over": _digest(v.get("over"), f"{what}: over", optional=True),
+            "image": _text(v.get("image"), f"{what}: image", 512),
+            "at": _time(v.get("at"), f"{what}: at"),
+            "by": _choice(v.get("by"), f"{what}: by", ("update", "again"))}
+
+
 def check_record(v):
     """The record, every field shape-checked (U2); ValueError otherwise.
-    Fields this schema does not know are left out (a later schema adds
-    fields and changes no field's meaning)."""
+    A record of a later schema is read (the fields this one knows) and is
+    written back with this one's: a version that writes schema 2 may be gone
+    back from for one that knows only schema 1, which must still know what
+    was set aside. Fields this schema does not know are left out."""
     if not isinstance(v, dict):
         raise ValueError("the record is not an object")
-    if v.get("schema") != SCHEMA:
-        raise ValueError(f"the record's schema is {str(v.get('schema'))[:20]}, not {SCHEMA}")
+    schema = v.get("schema")
+    if not isinstance(schema, int) or isinstance(schema, bool) or schema < SCHEMA:
+        raise ValueError(f"the record's schema is not a whole number of at least {SCHEMA}")
     out = empty_record()
     if v.get("set_aside") is not None:
         out["set_aside"] = _aside(v["set_aside"], "set_aside")
     lu = v.get("last_update")
     if lu is not None:
-        if not isinstance(lu, dict):
-            raise ValueError("last_update is not an object")
-        out["last_update"] = {"digest": _digest(lu.get("digest"), "last_update: digest"),
-                              "over": _digest(lu.get("over"), "last_update: over", optional=True),
-                              "image": _text(lu.get("image"), "last_update: image", 512),
-                              "at": _time(lu.get("at"), "last_update: at"),
-                              "by": _choice(lu.get("by"), "last_update: by", ("update", "again"))}
+        out["last_update"] = _change(lu, "last_update")
+        if lu.get("before") is not None:
+            out["last_update"]["before"] = _change(lu["before"], "last_update: before")
     h = v.get("history", [])
     if not isinstance(h, list) or len(h) > HISTORY_MAX:
         raise ValueError(f"the history is not a list of at most {HISTORY_MAX}")
@@ -342,6 +379,11 @@ class Records:
         if create:
             try:
                 os.mkdir(self.folder, 0o700)
+                parent = os.open(os.path.dirname(self.folder) or ".", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+                try:
+                    os.fsync(parent)
+                finally:
+                    os.close(parent)
             except FileExistsError:
                 pass
         fd = os.open(self.folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
@@ -385,9 +427,14 @@ class Records:
     def write(self, rec):
         """Write `rec` whole: a new file, synced, renamed over the old one, and
         the folder synced. A cut leaves the old record or the new one."""
-        data = (json.dumps(check_record(rec), indent=1, sort_keys=True) + "\n").encode()
-        if len(data) > RECORD_MAX:
-            raise OSError("the record would be too large")
+        rec = check_record(rec)
+        while True:
+            data = (json.dumps(rec, separators=(",", ":"), ensure_ascii=False, sort_keys=True) + "\n").encode()
+            if len(data) <= RECORD_MAX:
+                break
+            if not rec["history"]:
+                raise OSError("the record would be too large")
+            rec["history"] = rec["history"][1:]
         dfd = self._folder_fd(create=True)
         tmp = RECORD_NAME + ".new"
         try:
@@ -436,28 +483,32 @@ def notice(rec, dep, queued, when):
 
     - A going back made without `rouge-update back` (the updater's own
       rollback; one day a fallback at start-up): the version this command
-      last staged, D over P, is now the one kept while P runs again (or, not
-      yet restarted, D runs with a going back to P queued). D is set aside,
-      how it happened unknown. With a rollback queued while P runs, bootc
-      cannot tell a person's choice in the boot menu from a queued --again
-      (bootc_composefs/rollback.rs, case 2), so nothing is noticed then.
+      last staged, D over P (D != P), is now the one kept while P runs again
+      (or, not yet restarted, D runs with a going back to P queued). D is set
+      aside, how it happened unknown. With a rollback queued while P runs,
+      bootc cannot tell a person's choice in the boot menu from a queued
+      --again (bootc_composefs/rollback.rs, case 2), so nothing is noticed.
+    - The version last staged is no longer on the disk (its staging failed,
+      or was dropped): forgotten, and the change it replaced ("before") is
+      looked at again in its place.
     - The version set aside runs, with no going back queued: it was
       installed again some other way (or chosen in the boot menu): closed.
     - It is staged: closed (installed again).
-    - The version last staged is staged or runs and is not the one set
-      aside: a later version was staged; closed.
-    - The version last staged is no longer on the disk (its staging failed,
-      or was dropped): forgotten."""
+    - The version last staged runs, and is not the one set aside: a later
+      version runs; closed. Staged is not enough: until the restart the
+      version set aside is still the one kept (`back` would start it)."""
     rec = json.loads(json.dumps(rec))
     said = []
     r, s, k = ((dep.get(n) or {}).get("digest") for n in ("running", "staged", "kept"))
-    lu = rec["last_update"]
-    if lu is not None and r is not None:
+    for _ in range(2):
+        lu = rec["last_update"]
+        if lu is None or r is None:
+            break
         d, p = lu["digest"], lu["over"]
         back_to = None
-        if not queued and p is not None and r == p and k == d and s != d:
+        if d != p and not queued and p is not None and r == p and k == d and s != d:
             back_to, left = p, dep["kept"]
-        elif queued and r == d and p is not None and k == p:
+        elif d != p and queued and r == d and p is not None and k == p:
             back_to, left = p, dep["running"]
         if back_to is not None:
             if rec["set_aside"] is None or rec["set_aside"]["digest"] != d:
@@ -468,8 +519,10 @@ def notice(rec, dep, queued, when):
                 said.append(f"this computer went back from {d} to {back_to} without rouge-update back; "
                             f"{d} is set aside")
             rec["last_update"] = None
-        elif d not in (r, s, k):
-            rec["last_update"] = None
+            break
+        if d in (r, s, k):
+            break
+        rec["last_update"] = lu.get("before")
     x = rec["set_aside"]
     if x is not None and r is not None:
         lu = rec["last_update"]
@@ -479,9 +532,9 @@ def notice(rec, dep, queued, when):
         elif s == x["digest"]:
             close_aside(rec, "again", when)
             said.append(f"{x['digest']}, set aside, is staged; it is no longer set aside")
-        elif lu is not None and lu["digest"] != x["digest"] and lu["digest"] in (r, s):
+        elif lu is not None and lu["digest"] != lu["over"] and lu["digest"] == r and r != x["digest"] and not queued:
             close_aside(rec, "later", when)
-            said.append(f"a later version ({lu['digest']}) was staged; {x['digest']} is no longer set aside")
+            said.append(f"a later version ({r}) runs; {x['digest']} is no longer set aside")
     return rec, said
 
 
@@ -509,20 +562,38 @@ def aside_message(x, form):
             f"It is not installed again by itself. To install it anyway: rouge-update --again")
 
 
+def change(rec, digest, over, image, when, by):
+    """last_update for a change from `over` to `digest`, carrying the one it
+    replaces as "before" (one level), so that an attempt that fails does not
+    erase the last change that happened (notice puts it back)."""
+    before = rec["last_update"]
+    out = {"digest": digest, "over": over, "image": text(image, 512), "at": when, "by": by}
+    if before is not None:
+        out["before"] = {k: before[k] for k in ("digest", "over", "image", "at", "by")}
+    return out
+
+
 def record_staging(rec, dep, digest, follow, form, when):
-    """Before bootc stages `digest`: the change, as last_update."""
+    """Before bootc stages `digest`: the change, as last_update. A change of
+    name only (the version that runs, or the one staged) is no change of
+    version: nothing is recorded."""
     rec = json.loads(json.dumps(rec))
     running = dep["running"]
-    rec["last_update"] = {"digest": digest, "over": running["digest"] if running else None,
-                          "image": text(follow, 512), "at": when, "by": "again" if form == "again" else "update"}
+    if digest in ((dep.get(k) or {}).get("digest") for k in ("running", "staged")):
+        return rec
+    rec["last_update"] = change(rec, digest, running["digest"] if running else None, follow, when,
+                                "again" if form == "again" else "update")
     return rec
 
 
 def record_staged(rec, form, when):
-    """After bootc staged it: the version set aside is closed, by a later
-    version (an update) or installed again (--again)."""
+    """After bootc staged it: with --again, the version set aside is closed
+    (installed again). After an update, nothing: the version set aside is
+    still the one kept until the restart, and is closed as "later" only when
+    the later version runs (notice)."""
     rec = json.loads(json.dumps(rec))
-    close_aside(rec, "again" if form == "again" else "later", when)
+    if form == "again":
+        close_aside(rec, "again", when)
     return rec
 
 
@@ -531,9 +602,9 @@ def record_back(rec, dep, when, uid):
     an earlier one goes to the history (gone back to, when it is the one kept)."""
     rec = json.loads(json.dumps(rec))
     r, k = dep["running"], dep["kept"]
-    x = rec["set_aside"]
-    if x is not None:
-        close_aside(rec, "back" if x["digest"] == k["digest"] else "later", when)
+    if rec["set_aside"] is not None:
+        # Never the version kept (decide_back refuses): a later one ran since.
+        close_aside(rec, "later", when)
     rec["set_aside"] = {"digest": r["digest"], "image": r["image"], "version": r["version"], "since": when,
                         "went_back_to": k["digest"], "how": "back", "reason": None, "login_uid": uid}
     rec["last_update"] = None
@@ -547,8 +618,7 @@ def record_again(rec, dep, queued, when):
     rec = json.loads(json.dumps(rec))
     x = rec["set_aside"]
     over = dep["kept"] if queued else dep["running"]
-    rec["last_update"] = {"digest": x["digest"], "over": over["digest"] if over else None, "image": x["image"],
-                          "at": when, "by": "again"}
+    rec["last_update"] = change(rec, x["digest"], over["digest"] if over else None, x["image"], when, "again")
     close_aside(rec, "again", when)
     return rec
 
@@ -571,7 +641,7 @@ def bootc_status():
     """bootc's status as an object."""
     r, out, err = bounded([BOOTC, "status", "--format", "json"])
     if r:
-        raise Stop(1, f"Cannot read the system's state: {err.strip()[-400:] or out.decode(errors='replace')[-400:]}")
+        raise Stop(1, f"Cannot read the system's state: {tail(err) or tail(out.decode(errors='replace'))}")
     try:
         return json_object(out, "the system's state")
     except SHAPE_ERRORS as e:
@@ -676,7 +746,7 @@ def layers_total(manifest):
     for layer in layers:
         size = layer.get("size") if isinstance(layer, dict) else None
         if not isinstance(size, int) or isinstance(size, bool) or size < 0:
-            raise ValueError(f"a layer without a valid size: {str(layer)[:200]}")
+            raise ValueError("a layer without a valid size")
         total += size
     if total > LAYERS_TOTAL_MAX:
         raise ValueError("the layers' sizes add up to more than 1 TiB")
@@ -703,7 +773,7 @@ def inspect_raw(ref):
         cmd += ["--authfile", auth]
     r, out, err = bounded(cmd + ["--", ref])
     if r:
-        raise Stop(1, f"Cannot reach the update ({ref}): {err.strip()[-400:]}")
+        raise Stop(1, f"Cannot reach the update ({text(ref, 512)}): {tail(err)}")
     return out
 
 
@@ -938,7 +1008,7 @@ def end_child(p, grace=30, after_kill=10):
 
 def staged(cmd, limit=STAGE_LIMIT, quiet=False):
     """Run the staging command, at most `limit` seconds (U1): past it, or when
-    this command is asked to stop (SIGTERM, SIGINT), the program is ended
+    this command is asked to stop (SIGTERM, SIGINT, SIGHUP), the program is ended
     first (SIGTERM, then SIGKILL after 30 s, then 10 s more at most) and the
     command stops (exit 1). It never outlives this command. `quiet`: what
     the program prints on its standard output is not shown (its errors
@@ -953,7 +1023,7 @@ def staged(cmd, limit=STAGE_LIMIT, quiet=False):
     staged (bootc's status says so, and its finalize at shutdown does
     nothing)."""
     stop = []
-    old = {s: signal.signal(s, lambda sig, _: stop.append(sig)) for s in (signal.SIGTERM, signal.SIGINT)}
+    old = {s: signal.signal(s, lambda sig, _: stop.append(sig)) for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)}
     p = None
     try:
         pre = die_with_parent(os.getpid())
@@ -962,7 +1032,7 @@ def staged(cmd, limit=STAGE_LIMIT, quiet=False):
         # pass below (0.2 s), and the updater is ended then.
         if stop:
             raise Stop(1, f"The update was stopped ({signal.Signals(stop[0]).name}) before the updater started.")
-        p = subprocess.Popen(cmd, preexec_fn=pre, stdout=subprocess.DEVNULL if quiet else None)
+        p = subprocess.Popen(cmd, preexec_fn=pre, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL if quiet else None)
         end = time.monotonic() + limit
         while True:
             try:
@@ -1008,28 +1078,26 @@ ROLLBACK_LIMIT = 10 * 60
 
 def load(records, form):
     """The record for `form`; a record that cannot be read is handled as the
-    docstring says (never "nothing set aside" for --auto)."""
+    docstring says: kept aside, and a new one started (by hand, `back` and
+    --auto alike); --again cannot know what to install, and stops."""
     rec, err = records.read()
     if err is None:
         return rec
-    if form == "auto":
-        raise Stop(1, f"rouge-update: the record of the versions set aside cannot be read ({err}); no automatic "
-                      f"update until it can (a person running rouge-update starts a new one)")
     if form == "again":
         raise Stop(1, f"The record of the versions set aside cannot be read ({err}), so which version to install "
                       f"again is not known; nothing was changed.")
+    records.set_unreadable_aside()
     print(f"rouge-update: the record of the versions set aside cannot be read ({err}); it is kept as "
           f"{RECORD_DIR}/{RECORD_NAME}.unreadable and a new one is started", flush=True)
-    records.set_unreadable_aside()
     return empty_record()
 
 
-def up_to_date(records, rec, dep, queued, write=True):
+def up_to_date(records, rec, dep, queued):
     """notice(), said and written (by the run that holds the lock)."""
     new, said = notice(rec, dep, queued, now_utc())
     for line in said:
         print(f"rouge-update: {line}", flush=True)
-    if write and new != rec:
+    if new != rec:
         records.write(new)
     return new
 
@@ -1064,25 +1132,25 @@ def run(form, to=None, records=None):
     finally:
         if c["room"] is not None:
             c["room"].close()
-    rec = record_staged(c["record"], form, now_utc())
-    if rec != c["record"]:
-        try:
-            records.write(rec)
-        except OSError as e:
-            # The next run closes it (notice): the version staged is not the
-            # one set aside.
-            print(f"rouge-update: the record could not be closed now ({e}); the next run closes it", flush=True)
+    # The version set aside, if any, stays so until the later one runs (notice).
     print(f"Staged {c['digest']}; it runs after the next restart.", flush=True)
 
 
-def decide_back(dep, queued):
-    """(exit status, message) when `back` has nothing to do, else None."""
+def decide_back(dep, queued, aside=None):
+    """(exit status, message) when `back` has nothing to do or is refused,
+    else None. It never leads onto the version set aside: that one is the
+    version kept until a later one runs (a later one staged does not change
+    it), and only --again, on purpose, installs it."""
     if dep["running"] is None:
         return 1, "Cannot read which version this computer runs; nothing was changed."
     if dep["kept"] is None:
         return 1, "There is no previous version on this computer to go back to."
     if queued:
         return 0, queued_message(dep)
+    if aside is not None and dep["kept"]["digest"] == aside["digest"]:
+        return 1, (f"The previous version on this computer, {label(aside)}, is the one this computer went back from, "
+                   f"on {day(aside['since'])}; going back would start it again.\n"
+                   f"To install it anyway: rouge-update --again")
     return None
 
 
@@ -1105,10 +1173,13 @@ def rollback():
 
 
 def run_back(records=None):
-    """`back`: bootc's rollback, then the version left set aside. Going back
-    does not wait on the record: a record that cannot be written is said,
-    and the version left is still never taken by itself while it is the
-    one kept to go back to (decide)."""
+    """`back`: the version left set aside in the record, then bootc's
+    rollback (so that a cut between the two leaves the record of a going
+    back, which the next run finds true or forgets; R6). If the rollback
+    fails, the earlier record is written back. Going back does not wait on
+    the record: when it cannot be written, it goes back all the same and
+    says so, and the version left is still never taken by itself while it is
+    the one kept (decide)."""
     records = records or Records()
     status = bootc_status()
     dep, queued = deployments(status)
@@ -1117,26 +1188,33 @@ def run_back(records=None):
         unwritten = None
     except OSError as e:
         rec, unwritten = None, str(e)[:TEXT_MAX]
-    said = decide_back(dep, queued)
+    said = decide_back(dep, queued, rec["set_aside"] if rec else None)
     if said:
         raise Stop(*said)
     r, s, k = dep["running"], dep["staged"], dep["kept"]
-    rollback()
-    lines = [f"This computer goes back to {label(k)} at the next restart.",
-             f"The version it leaves, {label(r)}, is set aside: it is not installed again by itself."]
-    if s is not None:
-        lines.append(f"The update that was staged, {label(s)}, is dropped.")
     if rec is not None:
-        rec = record_back(rec, dep, now_utc(), login_uid())
         try:
-            records.write(rec)
+            records.write(record_back(rec, dep, now_utc(), login_uid()))
         except OSError as e:
             unwritten = str(e)[:TEXT_MAX]
+    try:
+        rollback()
+    except Stop:
+        if rec is not None and unwritten is None:
+            try:
+                records.write(rec)
+            except OSError:
+                pass
+        raise
+    lines = [f"This computer goes back to {label(k)} at the next restart."]
+    if s is not None:
+        lines.append(f"The update that was staged, {label(s)}, is dropped.")
     if unwritten is not None:
-        lines.append(f"It could not be recorded ({unwritten}); it is still never installed by itself while it is "
-                     f"the version kept to go back to.")
+        lines.append(f"The version it leaves, {label(r)}, could not be recorded as set aside ({unwritten}); "
+                     f"while it is the version kept to go back to, it is still never installed by itself.")
         print("\n".join(lines), flush=True)
         raise Stop(1, "Restart to go back.")
+    lines.append(f"The version it leaves, {label(r)}, is set aside: it is not installed again by itself.")
     lines.append("Restart to go back.")
     print("\n".join(lines), flush=True)
 
@@ -1173,14 +1251,32 @@ def run_again(records=None):
         raise Stop(*what)
     r, s, k = dep["running"], dep["staged"], dep["kept"]
     if what == "rollback":
-        rollback()
-        rec = record_again(rec, dep, queued, now_utc())
+        # Recorded first, as `back` does (R6); the earlier record written
+        # back if the rollback fails. A record that cannot be written does
+        # not stop it: once the version runs, the next run closes it.
+        try:
+            records.write(record_again(rec, dep, queued, now_utc()))
+            unwritten = None
+        except OSError as e:
+            unwritten = str(e)[:TEXT_MAX]
+        try:
+            rollback()
+        except Stop:
+            if unwritten is None:
+                try:
+                    records.write(rec)
+                except OSError:
+                    pass
+            raise
+        rec = None
         if queued:
             lines = [f"This computer stays on {label(aside)}: the change that waited for the restart is cancelled."]
         else:
             lines = [f"{label(aside)} starts at the next restart. It was still on this computer: nothing was downloaded."]
             if s is not None:
                 lines.append(f"The update that was staged, {label(s)}, is dropped.")
+        if unwritten is not None:
+            lines.append(f"The record could not be updated ({unwritten}); the next run updates it.")
     else:
         transport, follow = followed(status)
         if transport != "registry":
@@ -1193,28 +1289,39 @@ def run_again(records=None):
         try:
             for step in AGAIN_STEPS:
                 step(c)
-                if step is step_target and c["digest"] != aside["digest"]:
+                if step is step_target and not again_digest_ok(aside["digest"], c["names"]):
                     raise Stop(1, f"The registry gave {c['digest']} for {aside['digest']}; nothing was staged.")
         finally:
             if c["room"] is not None:
                 c["room"].close()
         lines = [f"{label(aside)} is staged; it runs after the next restart."]
         rec = record_staged(c["record"], "again", now_utc())
-    try:
-        records.write(rec)
-    except OSError as e:
-        lines.append(f"The record could not be closed ({str(e)[:TEXT_MAX]}); the next run closes it.")
+    if rec is not None:
+        try:
+            records.write(rec)
+        except OSError as e:
+            lines.append(f"The record could not be closed ({str(e)[:TEXT_MAX]}); the next run closes it.")
     print("\n".join(lines), flush=True)
+
+
+def again_digest_ok(digest, names):
+    """--again by fetching: the version set aside is one of the digests the
+    registry gave for it (its manifest's, or its index's when bootc recorded
+    that one), not only the platform's manifest (R9)."""
+    return digest in names
 
 
 STATUS_FIELDS = ("schema", "follows", "running", "staged", "kept", "next_start", "set_aside", "can_go_back",
                  "can_install_again", "record", "record_error", "update_running", "history")
 
 
-def status_view(dep, queued, rec, err, follows, busy):
+def status_view(dep, queued, rec, err, follows, busy, registry=True):
     """What `status --json` prints: an interface (Settings reads it). Every
-    field is always present; see os/docs/install.md, "Updates: what status
-    says"."""
+    field is always present; see os/docs/install.md, "What `status --json`
+    says". `busy`: another run holds the lock, so bootc's state and the
+    record may not belong together, and nothing is offered. `registry`: the
+    name followed is in a registry (a version no longer on the disk can be
+    fetched by its digest)."""
     def version(v):
         return None if v is None else {k: v[k] for k in ("digest", "image", "version", "timestamp")}
     aside = rec["set_aside"] if rec is not None else None
@@ -1229,9 +1336,9 @@ def status_view(dep, queued, rec, err, follows, busy):
         "next_start": "kept" if queued else "staged" if dep["staged"] else "running",
         "set_aside": None if aside is None else dict({k: aside[k] for k in (
             "digest", "image", "version", "since", "went_back_to", "how", "reason")}, on_disk=aside["digest"] in ondisk),
-        "can_go_back": decide_back(dep, queued) is None,
-        "can_install_again": again in ("rollback", "fetch"),
-        "record": "ok" if rec is not None else "unreadable",
+        "can_go_back": not busy and rec is not None and decide_back(dep, queued, aside) is None,
+        "can_install_again": not busy and (again == "rollback" or (again == "fetch" and registry)),
+        "record": "ok" if rec is not None and err is None else "unreadable",
         "record_error": err,
         "update_running": busy,
         "history": [] if rec is None else [{k: h[k] for k in (
@@ -1243,52 +1350,70 @@ def status_view(dep, queued, rec, err, follows, busy):
 def status_text(v):
     def one(x):
         return label(x) + (f", from {x['image']}" if x and x.get("image") else "") if x else "nothing"
+    nxt = {"kept": "the version kept to go back to", "staged": "the staged version"}.get(v["next_start"], "the same version")
     lines = [f"Runs:                 {one(v['running'])}",
              f"Staged:               {one(v['staged'])}",
              f"Kept to go back to:   {one(v['kept'])}",
-             f"At the next restart:  {'the version kept to go back to' if v['next_start'] == 'kept' else 'the staged version' if v['next_start'] == 'staged' else 'the same version'}",
+             f"At the next restart:  {nxt}",
              f"Follows:              {v['follows'] or 'nothing'}"]
     x = v["set_aside"]
     if x is not None:
         how = "with rouge-update back" if x["how"] == "back" else "how is not known"
         lines.append(f"Set aside:            {label(x)}, since {day(x['since'])} ({how}); it is not installed again "
                      f"by itself{' (rouge-update --again installs it)' if v['can_install_again'] else ''}")
+    elif v["record"] != "ok":
+        lines.append("Set aside:            not known")
     else:
         lines.append("Set aside:            nothing")
-    if v["record"] != "ok":
+    if v["record_error"]:
         lines.append(f"The record of the versions set aside cannot be read: {v['record_error']}")
     if v["update_running"]:
-        lines.append("An update is running.")
+        lines.append("An update is running; what is shown may change when it ends.")
     return "\n".join(lines)
 
 
-def run_status(as_json, holds_lock, records=None):
-    """`status`: reads bootc and the record; brings the record up to date
-    only when it holds the lock (it waits for nobody)."""
+def run_status(as_json, busy, records=None):
+    """`status`: reads bootc and the record, and does nothing else (R7): it
+    writes nothing, says none of notice()'s lines and takes no lock; what it
+    shows is the record as notice() would bring it up to date, in memory."""
     records = records or Records()
     status = bootc_status()
     dep, queued = deployments(status)
     rec, err = records.read()
     if rec is not None:
-        try:
-            rec = up_to_date(records, rec, dep, queued, write=holds_lock) if not as_json else \
-                notice_quiet(records, rec, dep, queued, holds_lock)
-        except OSError as e:
-            err = f"it cannot be written: {str(e)[:TEXT_MAX]}"
+        rec = notice(rec, dep, queued, now_utc())[0]
     try:
-        follows = followed(status)[1]
+        transport, follows = followed(status)
     except Stop:
-        follows = None
-    v = status_view(dep, queued, rec, err, text(follows, 512), not holds_lock)
+        transport, follows = None, None
+    v = status_view(dep, queued, rec, err, text(follows, 512), busy, registry=transport == "registry")
     print(json.dumps(v, indent=1, sort_keys=True) if as_json else status_text(v), flush=True)
 
 
-def notice_quiet(records, rec, dep, queued, write):
-    """notice() for --json, whose output is only the JSON."""
-    new, _ = notice(rec, dep, queued, now_utc())
-    if write and new != rec:
-        records.write(new)
-    return new
+def lock_busy(path):
+    """Whether another run holds the lock: probed with a shared lock, taken
+    and released at once; a lock file that does not exist is not made (no
+    run has started since the machine started)."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return False
+    try:
+        fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    finally:
+        os.close(fd)
+    return False
+
+
+def when_busy(what):
+    """(exit status, message) when another run holds the lock (R8): --auto
+    has nothing to do then (one line, exit 0: no failed unit for nothing);
+    a person is told."""
+    if what == "auto":
+        return 0, "rouge-update: another update is running; this automatic one has nothing to do"
+    return 1, "An update is already running."
 
 
 def parse_args(args):
@@ -1308,7 +1433,7 @@ def parse_args(args):
     if args in (["status"], ["status", "--json"]):
         return "status", args == ["status", "--json"]
     if (len(args) == 2 and args[0] == "--to" and args[1].strip() and args[1] == args[1].strip()
-            and not any(unicodedata.category(ch) == "Cc" for ch in args[1])):
+            and not any(unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp") for ch in args[1])):
         return "update", args[1]
     return None
 
@@ -1637,7 +1762,10 @@ def self_test():
         check("H5: the request carries bytes and want",
               lambda: room3([]) and seen[-1].get("bytes") == 5 and seen[-1].get("want") == 9)
         srv.close()
-    failed += self_test_t265(check, stops)
+    # Their failures are counted by check() itself (an augmented assignment
+    # here would read `failed` before they run, and lose them).
+    self_test_t265(check, stops)
+    self_test_review(check, stops)
     print(f"self-test: {failed} failed")
     return 1 if failed else 0
 
@@ -1747,8 +1875,8 @@ def self_test_t265(check, stops):
           lambda: n(rec(aside(B)), dep(B, k=A), True)["set_aside"] is not None)
     check("T265 notice: the version set aside is staged: closed (installed again)",
           lambda: n(rec(aside(B)), dep(A, s=B), False)["history"][0]["closed_by"] == "again")
-    check("T265 notice: a later version staged by this command: closed",
-          lambda: n(rec(aside(B), lu(C, A)), dep(A, s=C, k=B), False)["history"][0]["closed_by"] == "later")
+    check("T265 notice: a later version staged by this command: still set aside until it runs (R2c)",
+          lambda: n(rec(aside(B), lu(C, A)), dep(A, s=C, k=B), False)["set_aside"]["digest"] == B)
     check("T265 notice: ... and after its restart", lambda: n(rec(aside(B), lu(C, A)), dep(C, k=A), False)["set_aside"] is None)
     check("T265 notice: what it noticed is said", lambda: notice(rec(lu=lu(B, A)), dep(A, k=B), False, T0)[1] != [])
 
@@ -1757,7 +1885,7 @@ def self_test_t265(check, stops):
     full = rec(aside(B), lu(C, A), [dict(aside(D), closed=T0, closed_by="later")])
     check("T265 record: a full record is kept as it is", lambda: check_record(json.loads(json.dumps(full))) == full)
     check("T265 record: fields of a later schema are left out", lambda: check_record(dict(full, more=1)) == full)
-    for what, bad in (("another schema", dict(full, schema=2)), ("a digest that is not one", rec(aside("sha256:x"))),
+    for what, bad in (("an older schema", dict(full, schema=0)), ("a digest that is not one", rec(aside("sha256:x"))),
                       ("a digest of another kind", rec(aside("sha512:" + "a" * 128))),
                       ("a time that is not one", rec(dict(aside(B), since="yesterday"))),
                       ("an unknown way of going back", rec(dict(aside(B), how="magic"))),
@@ -1872,7 +2000,7 @@ def self_test_t265(check, stops):
 
         def back(self):
             d, q = self._state()
-            if decide_back(d, q):
+            if decide_back(d, q, self.rec["set_aside"]):
                 return "nothing"
             self.m.rollback()
             self.rec = record_back(self.rec, d, T0, None)
@@ -1894,11 +2022,20 @@ def self_test_t265(check, stops):
         m = Bootc(A)
         p = Person(m)
         steps = []
+        only_ours = [True]
+
+        def invariant(st):
+            """R4: while a version is set aside, it is the one kept, or it runs
+            with a going back queued (with this command's changes only), in
+            the record as the next run brings it up to date."""
+            d, q = st
+            x = (notice(p.rec, d, q, T0)[0]["set_aside"] or {}).get("digest")
+            return x is None or d["kept"]["digest"] == x or (d["running"]["digest"] == x and q)
 
         def step(what, got, want, check_state=None):
             st = m.status()
-            ok = got == want and (check_state is None or check_state(st))
-            steps.append(f"{what}: {got}{'' if ok else f' (want {want}; state {st})'}")
+            ok = got == want and (check_state is None or check_state(st)) and (not only_ours[0] or invariant(st))
+            steps.append(f"{what}: {got}{'' if ok else f' (want {want}; state {st}; invariant {invariant(st)})'}")
             return ok
         ok = step("update to B", p.update("hand", B), "staged")
         m.restart()
@@ -1918,10 +2055,13 @@ def self_test_t265(check, stops):
         m.restart()
         ok &= step("restart: A runs, B set aside", (m.running, (p.rec["set_aside"] or {}).get("digest")), (A, B))
         ok &= step("C published: --auto takes it", p.update("auto", C), "staged")
-        ok &= step("... the record is closed", (p.rec["set_aside"], p.rec["history"][-1]["closed_by"]), (None, "later"))
+        ok &= step("... B stays set aside until C runs (it is still the one kept)", (p.rec["set_aside"] or {}).get("digest"), B)
+        ok &= step("... and `back` refuses to start it", p.back(), "nothing", lambda st: st[0]["staged"]["digest"] == C)
         m.restart()
         ok &= step("restart: C runs, A (the one that worked) is kept, B is gone",
                    (m.running, m.status()[0]["kept"]["digest"], B in m.entries), (C, A, False))
+        ok &= step("--auto: the record is closed, as later", (p.update("auto", C), p.rec["set_aside"], p.rec["history"][-1]["closed_by"]),
+                   ("nothing", None, "later"))
         # The updater's own rollback, typed on a dev image.
         m.rollback()
         m.restart()
@@ -1929,7 +2069,8 @@ def self_test_t265(check, stops):
         ok &= step("... C is set aside, how unknown", ((p.rec["set_aside"] or {}).get("digest"), (p.rec["set_aside"] or {}).get("how")),
                    (C, "noticed"))
         # A developer stages D with the updater's own command: C, set aside,
-        # leaves the disk and stays set aside.
+        # leaves the disk and stays set aside (the invariant no longer holds).
+        only_ours[0] = False
         m.stage(D)
         m.restart()
         ok &= step("the updater's own update to D: D runs, A kept, C gone",
@@ -1946,7 +2087,7 @@ def self_test_t265(check, stops):
             print("\n".join(steps))
         return ok
     check("T265 paths: update, back, plain, --auto, --again, back, a later version, the updater's own rollback, "
-          "and --again by digest", path)
+          "and --again by digest; the invariant of R4 at every step until a developer's own update", path)
 
     def no_bounce():
         """--again cancels a queued going back; the next run does not set it aside again."""
@@ -2006,8 +2147,10 @@ def self_test_t265(check, stops):
     # The status for Settings: every field always there.
     sv = status_view(dep(A, k=B), False, rec(aside(B)), None, "r.example/os:latest", False)
     check("T265 status: its fields", lambda: sorted(sv) == sorted(STATUS_FIELDS))
-    check("T265 status: set aside, on the disk, can be installed again, can go back",
-          lambda: sv["set_aside"]["digest"] == B and sv["set_aside"]["on_disk"] and sv["can_install_again"] and sv["can_go_back"])
+    check("T265 status: set aside, on the disk, can be installed again; `back` would start it, so not offered (R3)",
+          lambda: sv["set_aside"]["digest"] == B and sv["set_aside"]["on_disk"] and sv["can_install_again"] and not sv["can_go_back"])
+    check("T265 status: another version set aside: can go back",
+          lambda: status_view(dep(A, k=C), False, rec(aside(B)), None, "r", False)["can_go_back"])
     check("T265 status: JSON", lambda: json.loads(json.dumps(sv)) == sv)
     u = status_view(dep(A, k=B), False, None, "half a file", None, True)
     check("T265 status: a record that cannot be read is said, and nothing can be installed again",
@@ -2015,6 +2158,231 @@ def self_test_t265(check, stops):
     check("T265 status: next start", lambda: status_view(dep(B, k=A), True, rec(), None, None, False)["next_start"] == "kept")
     check("T265 status: the text names no updater command", lambda: "bootc" not in status_text(sv))
     return 0
+
+def self_test_review(check, stops):
+    """The review of T265's stage A (rulings R1 to R10): each check written
+    first and seen failing on the stage as it was (f64dc8b8)."""
+    import contextlib
+    import io
+    import tempfile
+    A, B, C, D, L = ("sha256:" + ch * 64 for ch in "abcde")
+    T0, T1 = "2026-12-21T03:46:00Z", "2026-12-22T00:00:00Z"
+
+    def v(d):
+        return None if d is None else {"digest": d, "image": "r.example/os:latest", "version": None, "timestamp": None}
+
+    def dep(r, s=None, k=None):
+        return {"running": v(r), "staged": v(s), "kept": v(k)}
+
+    def aside(d, to=A):
+        return {"digest": d, "image": "r.example/os:latest", "version": None, "since": T0, "went_back_to": to,
+                "how": "back", "reason": None, "login_uid": 1000}
+
+    def rec(x=None, lu=None, history=()):
+        return {"schema": SCHEMA, "set_aside": x, "last_update": lu, "history": list(history)}
+
+    def lu(d, over, before=None):
+        out = {"digest": d, "over": over, "image": "r.example/os:latest", "at": T0, "by": "update"}
+        if before is not None:
+            out["before"] = before
+        return out
+
+    def n(r, d, q=False):
+        return notice(r, d, q, T1)[0]
+
+    def x_of(r):
+        return (r["set_aside"] or {}).get("digest")
+
+    # R1: a record of a newer schema is read, and written back with ours.
+    newer = dict(rec(aside(B)), schema=SCHEMA + 1, more={"a": 1})
+    check("R1: a record of a newer schema is read: the version set aside is kept",
+          lambda: x_of(check_record(newer)) == B and check_record(newer)["schema"] == SCHEMA)
+    for what, bad in (("a schema that is text", "1"), ("a schema that is true", True), ("a schema that is a float", 1.0),
+                      ("an older schema", SCHEMA - 1), ("no schema", None)):
+        check(f"R1: refused: {what}", lambda bad=bad: not _ok(lambda: check_record(dict(rec(), schema=bad))))
+    check("R1: the docstring states the rule for a later schema",
+          lambda: "added, never changed" in __doc__ and "missing" in __doc__)
+
+    # R2: only a real change of version is recorded or closes anything.
+    window = dep(A, s=L, k=B)
+    staged_later = rec(aside(B), lu(L, A))
+    check("R2a: a change of name only (the version that runs) writes no last_update",
+          lambda: record_staging(rec(aside(B), lu(B, D)), dep(A, k=B), A, "r.example/other", "hand", T1)
+          == rec(aside(B), lu(B, D)))
+    check("R2a: ... nor for the version staged", lambda: record_staging(rec(), dep(A, s=L, k=B), L, "x", "hand", T1) == rec())
+    check("R2a: ... and record_staged closes nothing after an update", lambda: record_staged(rec(aside(B)), "hand", T1) == rec(aside(B))
+          and record_staged(rec(aside(B)), "auto", T1) == rec(aside(B)))
+    check("R2b: a last_update of a version over itself (a change of name only) closes nothing",
+          lambda: x_of(n(rec(aside(B), lu(A, A)), dep(A, k=B))) == B and x_of(n(rec(aside(B), lu(A, A)), dep(A, s=C, k=B))) == B)
+    check("R2c: a later version staged: the version set aside stays set aside until the later one runs",
+          lambda: x_of(n(staged_later, window)) == B)
+    check("R2c: ... --auto with the name giving it still does not take it",
+          lambda: decide("auto", {B}, window, n(staged_later, window)["set_aside"], True) is not None)
+    check("R2c: ... status still shows it set aside, and not that `back` can go back",
+          lambda: x_of({"set_aside": status_view(window, False, n(staged_later, window), None, "r", False)["set_aside"]}) == B
+          and status_view(window, False, n(staged_later, window), None, "r", False)["can_go_back"] is False)
+    check("R2c: after the restart (L runs, A kept) it is closed, as later",
+          lambda: n(staged_later, dep(L, k=A))["set_aside"] is None
+          and n(staged_later, dep(L, k=A))["history"][-1]["closed_by"] == "later")
+
+    # R3: `back` never leads onto the version set aside.
+    check("R3: back when the kept version is the one set aside: refused", lambda: decide_back(window, False, aside(B))[0] == 1)
+    check("R3: ... saying when this computer went back from it and that --again installs it",
+          lambda: "went back from" in decide_back(window, False, aside(B))[1] and "--again" in decide_back(window, False, aside(B))[1])
+    check("R3: back with another version set aside (not the kept one): goes back", lambda: decide_back(dep(A, k=C), False, aside(B)) is None)
+
+    # R4: an unreadable record does not stop the automatic updates.
+    with tempfile.TemporaryDirectory() as d:
+        r = Records(os.path.join(d, "update"), owner=os.getuid(), mounted=lambda: True)
+        r.write(rec())
+        with open(os.path.join(d, "update", RECORD_NAME), "w") as f:
+            f.write('{"schema": 1, "set')
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            got = _ok(lambda: load(r, "auto"))
+        check("R4: --auto with a record that cannot be read: a new record, one line, and it goes on",
+              lambda: got and os.path.exists(os.path.join(d, "update", RECORD_NAME + ".unreadable"))
+              and out.getvalue().count("\n") == 1)
+    # The invariant that makes it safe: while a version is set aside, it is the
+    # one kept, or it runs with a change queued; --auto takes neither, record or not.
+    for name, state, q in (("kept", dep(A, k=B), False), ("kept, a later one staged", window, False),
+                           ("runs, a going back queued", dep(B, k=A), True)):
+        check(f"R4: invariant: the version set aside ({name}) is not taken by --auto without its record",
+              lambda state=state, q=q: q or decide("auto", {B}, state, None, True) is not None)
+    check("R4: the docstring states the invariant", lambda: "record or not" in __doc__)
+
+    # R5: an attempt does not erase the last change that happened.
+    done = rec(lu=lu(B, A))
+    tried = record_staging(done, dep(B, k=A), C, "r.example/os:latest", "hand", T1)
+    check("R5: an attempt keeps the change it replaces", lambda: (tried["last_update"] or {}).get("before", {}).get("digest") == B)
+    check("R5: ... one level only", lambda: "before" not in tried["last_update"]["before"])
+    check("R5: A to B done, an attempt at C that failed, a going back to A without the command: B is set aside",
+          lambda: x_of(n(check_record(tried), dep(A, k=B))) == B)
+
+    # R6: the record is written before the updater's rollback.
+    class Cut(BaseException):
+        pass
+    saved = {k: globals()[k] for k in ("bootc_status", "rollback", "login_uid")}
+    status_ab = {"status": {"booted": {"image": {"imageDigest": B, "image": {"image": "r.example/os:latest"}}},
+                            "rollback": {"image": {"imageDigest": A, "image": {"image": "r.example/os:latest"}}},
+                            "rollbackQueued": False}}
+
+    def cut_after_rollback():
+        with tempfile.TemporaryDirectory() as d:
+            r = Records(os.path.join(d, "update"), owner=os.getuid(), mounted=lambda: True)
+            globals().update(bootc_status=lambda: status_ab, login_uid=lambda: 1000)
+
+            def rb():
+                raise Cut()
+            globals()["rollback"] = rb
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    run_back(r)
+            except Cut:
+                pass
+            finally:
+                globals().update(saved)
+            x = r.read()[0]["set_aside"] or {}
+            return x.get("digest") == B and x.get("how") == "back" and x.get("login_uid") == 1000
+    check("R6: a cut after the rollback leaves the version set aside, how back and who", cut_after_rollback)
+
+    def rollback_fails():
+        with tempfile.TemporaryDirectory() as d:
+            r = Records(os.path.join(d, "update"), owner=os.getuid(), mounted=lambda: True)
+            r.write(rec(lu=lu(B, A)))
+            globals().update(bootc_status=lambda: status_ab, login_uid=lambda: 1000)
+
+            def rb():
+                raise Stop(1, "Going back did not complete.")
+            globals()["rollback"] = rb
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    code = stops(lambda: run_back(r), 1)
+            finally:
+                globals().update(saved)
+            return code and r.read()[0] == rec(lu=lu(B, A))
+    check("R6: the rollback fails: the earlier record is written back", rollback_fails)
+
+    # R7: status reads and does nothing else.
+    def status_writes_nothing():
+        with tempfile.TemporaryDirectory() as d:
+            r = Records(os.path.join(d, "update"), owner=os.getuid(), mounted=lambda: True)
+            r.write(rec(lu=lu(B, A)))
+            path = os.path.join(d, "update", RECORD_NAME)
+            before = open(path, "rb").read()
+            globals()["bootc_status"] = lambda: {"status": {"booted": {"image": {"imageDigest": A}},
+                                                            "rollback": {"image": {"imageDigest": B}}}}
+            out = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(out):
+                    run_status(as_json=False, busy=False, records=r)
+            finally:
+                globals().update(saved)
+            return (open(path, "rb").read() == before and "without rouge-update back" not in out.getvalue()
+                    and "Set aside:" in out.getvalue() and B[:19] in out.getvalue())
+    check("R7: status writes no record and prints no notice, and shows what notice would see", status_writes_nothing)
+    with tempfile.TemporaryDirectory() as d:
+        lockp = os.path.join(d, "update.lock")
+        check("R7: the lock is probed, and not made when it is absent", lambda: lock_busy(lockp) is False and not os.path.exists(lockp))
+        fd = os.open(lockp, os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        check("R7: ... and seen held while another run holds it", lambda: lock_busy(lockp) is True)
+        os.close(fd)
+        check("R7: ... and free once released", lambda: lock_busy(lockp) is False)
+    busy = status_view(dep(A, k=B), False, rec(aside(C)), None, "r", True)
+    check("R7: while another run holds the lock, nothing is offered", lambda: busy["can_go_back"] is False
+          and busy["can_install_again"] is False and busy["update_running"] is True)
+    un = status_view(dep(A, k=B), False, None, "half a file", "r", False)
+    check("R7: a record that cannot be read: the text says set aside is not known, and why",
+          lambda: "Set aside:            not known" in status_text(un) and "half a file" in status_text(un))
+
+    # R8: --auto while another run holds the lock: exit 0, one line.
+    check("R8: --auto while another run holds the lock: exit 0, one line",
+          lambda: when_busy("auto")[0] == 0 and "\n" not in when_busy("auto")[1] and when_busy("update")[0] == 1)
+
+    # R9: digests.
+    check("R9a: --again by fetching: the digest set aside is one of the names the registry gave",
+          lambda: again_digest_ok(B, {D, B}) and not again_digest_ok(B, {D, C}))
+    check("R9c: not on the disk and the name followed not in a registry: cannot be installed again",
+          lambda: status_view(dep(C, k=A), False, rec(aside(B)), None, "localhost/os", False, registry=False)["can_install_again"] is False
+          and status_view(dep(C, k=A), False, rec(aside(B)), None, "r", False, registry=True)["can_install_again"] is True)
+
+    # R10 (a few lines each).
+    with tempfile.TemporaryDirectory() as d:
+        r = Records(os.path.join(d, "update"), owner=os.getuid(), mounted=lambda: True)
+        r.write(rec(aside(B)))
+        raw = open(os.path.join(d, "update", RECORD_NAME), "rb").read()
+        check("R10: the record is written compact", lambda: b"\n " not in raw and b'", "' not in raw)
+        wide = "\U0001F600"
+        big = rec(history=[dict(aside(D), image=wide * 512, version=wide * 128, reason=wide * TEXT_MAX, closed=T0,
+                                closed_by="later")] * HISTORY_MAX)
+        check("R10: a record that would be too large drops its oldest history",
+              lambda: _ok(lambda: r.write(big)) and 0 < len(r.read()[0]["history"]) < HISTORY_MAX)
+    check("R10: --to refuses format characters and line separators",
+          lambda: all(parse_args(["--to", f"r.example/os{ch}:latest"]) is None for ch in ("\u202e", "\u2028", "\u2029")))
+    check("R10: a layer's error does not carry its raw value",
+          lambda: not _ok(lambda: layers_total({"layers": [{"size": "\x1b[2Jsecret"}]}))
+          and "secret" not in _err(lambda: layers_total({"layers": [{"size": "\x1b[2Jsecret"}]})))
+    check("R10: an error's tail is cut at a word and shown plainly",
+          lambda: tail("word" * 50 + " the end\x1b[2J\nof it", 14) == "end[2J of it")
+    return 0
+
+
+def _ok(f):
+    """True when f() returns, False when it raises (the self-test's checks)."""
+    try:
+        f()
+    except Exception:  # noqa: BLE001
+        return False
+    return True
+
+
+def _err(f):
+    try:
+        f()
+    except Exception as e:  # noqa: BLE001
+        return str(e)
+    return ""
 
 
 def main():
@@ -2029,18 +2397,17 @@ def main():
         print("rouge-update must be run as root.", file=sys.stderr)
         return 1
     try:
+        if what == "status":
+            run_status(arg, lock_busy(LOCK))
+            return 0
         lock = open_lock(LOCK)
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            holds = True
         except BlockingIOError:
-            if what != "status":
-                print("An update is already running.", file=sys.stderr)
-                return 1
-            holds = False
-        if what == "status":
-            run_status(arg, holds)
-        elif what == "back":
+            code, message = when_busy(what)
+            print(message, file=sys.stderr if code else sys.stdout)
+            return code
+        if what == "back":
             run_back()
         elif what == "again":
             run_again()
@@ -2052,6 +2419,9 @@ def main():
     except OSError as e:
         print(f"rouge-update: {e}", file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        print("rouge-update: stopped.", file=sys.stderr)
+        return 130
     return 0
 
 
