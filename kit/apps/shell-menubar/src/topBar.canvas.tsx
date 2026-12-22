@@ -10,7 +10,8 @@
 // screen has no network or sound item yet. Then (owner, 2026-12-22: "Let's try a filled icon for
 // sound, and a thicker icon for Wifi (with only 3 bands).") sound is the set's filled twin, and
 // Wi-Fi has three bands, either the set's dot and two arcs or its three arcs without the dot, at a
-// heavier stroke than the set's 1.75.
+// heavier stroke than the set's 1.75; the battery's outline can follow it (the icon context's
+// stroke, which the outline marks follow too).
 import type { FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { aperture, asterisk, circleDot, flower, hexagon, volume2, wifi, wifiHigh, type Icon as IconData } from "@rouge-kit/icons";
@@ -125,6 +126,8 @@ interface ScreenProps {
   readonly wifiForm?: WifiForm;
   /** The Wi-Fi's stroke, in units of the icon's 24 unit grid. */
   readonly wifiStroke?: number;
+  /** The icon context's stroke: the battery's outline, and an outline mark's. */
+  readonly outlineStroke?: number;
 }
 
 //
@@ -229,7 +232,7 @@ const Note = tiwi.text`
 //
 
 const Screen: FC<ScreenProps> = props => {
-  const { state, wallpaper, height, mark, iconSize, hasExtras, wifiForm = "arcs", wifiStroke = 2.25 } = props;
+  const { state, wallpaper, height, mark, iconSize, hasExtras, wifiForm = "arcs", wifiStroke = 2.25, outlineStroke = 1.75 } = props;
   const extras = hasExtras ? (
     <>
       <Icon icon={WIFI[wifiForm]} stroke={wifiStroke} label="Wi-Fi" />
@@ -240,7 +243,7 @@ const Screen: FC<ScreenProps> = props => {
   return (
     <ScreenBox role="none" style={{ h: height }}>
       <Fakes fakes={fakesOf(state)}>
-        <IconContext.Provider value={{ size: iconSize, stroke: 1.75 }}>
+        <IconContext.Provider value={{ size: iconSize, stroke: outlineStroke }}>
           <TopBar mark={MARKS[mark].mark} status={extras} />
         </IconContext.Provider>
       </Fakes>
@@ -262,6 +265,7 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
     extras: knob<Extras>("shown", ["shown", "hidden"]),
     wifiForm: knob<WifiForm>("arcs", ["arcs", "dot"]),
     wifiStroke: knob<WifiStroke>("2.25", ["1.75", "2.25", "2.5"]),
+    batteryStroke: knob<WifiStroke>("1.75", ["1.75", "2.25", "2.5"]),
   });
   return (
     <Page>
@@ -274,6 +278,7 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
         hasExtras={k.extras === "shown"}
         wifiForm={k.wifiForm}
         wifiStroke={Number(k.wifiStroke)}
+        outlineStroke={Number(k.batteryStroke)}
       />
       <Controls>
         <Control>
@@ -355,6 +360,17 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
             size="small"
             testID="menu-bar-wifi-stroke"
             onChange={(v) => setKnobs({ wifiStroke: v })}
+          />
+        </Control>
+        <Control>
+          <Label>Battery outline</Label>
+          <SegmentedControl
+            label="Battery outline"
+            options={[{ value: "1.75", label: "1.75 (the set's)" }, { value: "2.25", label: "2.25" }, { value: "2.5", label: "2.5" }]}
+            value={k.batteryStroke}
+            size="small"
+            testID="menu-bar-battery-stroke"
+            onChange={(v) => setKnobs({ batteryStroke: v })}
           />
         </Control>
       </Controls>
