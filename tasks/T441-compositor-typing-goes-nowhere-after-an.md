@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:24Z
+updated: 2026-12-22T06:33Z
 ---
 
 ## Goal
@@ -22,8 +22,8 @@ Cause, from the code: when a window goes, the keyboard is moved only if it was o
 
 ## Done when
 
-- [ ] Both cases above end with the keyboard on B; each has a check that was seen to fail first, on both renderers.
-- [ ] A window that goes while unmapped, and the end of a menu whose window is gone or unmapped, give the keyboard to the top window.
+- [x] Both cases above end with the keyboard on B; each has a check that was seen to fail first, on both renderers.
+- [x] A window that goes while unmapped, and the end of a menu whose window is gone or unmapped, give the keyboard to the top window.
 - [ ] The desktop workflow is green on the exact head, its lines read.
 - [ ] Checked by the coordinator and on main.
 
@@ -38,3 +38,11 @@ Cause, from the code: when a window goes, the keyboard is moved only if it was o
   - an exclusive layer surface opened over A's open menu, then A went or unmapped: the layer never had the keyboard (the menu's grab kept it), and afterwards it was on no window.
   - The submenu cases (a popup of the popup) already passed on main; they are kept as guards.
   - The probe gains submenu.
+- 2026-12-22T06:33Z Pushed 3e8bc14c (the checks) and d934e23a (the fix); desktop run 50991216767.
+  - The fix:
+  - a window that goes, mapped or not, moves the keyboard on when it was on any surface of it or on a dead one, after its menu's grab ends;
+  - the end of a menu's grab gives the keyboard to the menu's window only if it is on screen, else to an exclusive layer surface, the top window, or nothing;
+  - an exclusive layer surface ends a menu's grab before taking the keyboard (the grab kept it from the layer).
+  - Locally on both renderers: focus_after_menu green (8.4 s); run, protocol, popup_grabs, shell, modes, stuck, first_click, lesser, focus_feed, scale_follow and scale_follow_review green; 66 unit checks; clippy clean.
+- 2026-12-22T06:33Z checked: Both cases above end with the keyboard on B; each has a check that was seen to fail first, on both renderers.
+- 2026-12-22T06:33Z checked: A window that goes while unmapped, and the end of a menu whose window is gone or unmapped, give the keyboard to the top window.

@@ -1,11 +1,11 @@
 ---
 id: T443
 title: Compositor: nothing is drawn again after the session was paused and resumed (console switch, sleep) on Nvidia
-status: queued
-owner: coordinator
+status: in-progress
+owner: resume agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:38Z
+updated: 2026-12-22T06:39Z
 ---
 
 ## Goal
@@ -26,3 +26,9 @@ Why it matters: after closing and opening a lid, or any sleep, a person would se
 
 - [ ] After a console switch and back, and after a sleep, the desktop is on the screen again on the lab PC under the Nvidia driver, read by a picture through the KVM
 - [ ] A check of the session test (G group) switches console and back and judges the screen after, on the drivers the VM has
+
+## Log
+
+- 2026-12-22T06:39Z OS coordinator: the log around a pause and a resume on the lab PC (kernel 7.4.0, Nvidia 620.85.02, the older pin): 'session paused: the screen and input are given back', two seconds later 'session active again', then nothing for ten seconds: no warning, no error, no failed page flip, nothing from the kernel or the driver. No debug logging was on. Sent to the desktop coordinator and its agent
+- 2026-12-22T06:39Z assigned: resume agent
+- 2026-12-22T06:39Z started
