@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:13Z
+updated: 2026-12-22T17:39Z
 blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
@@ -269,3 +269,8 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - Build 4m15s, conformance 10m41s, unit-pictures 9m52s, the four behaviour shards 9m21s to 10m15s, the shards check passed.
   - The part menubar in behaviour-1: all five checks PASS, 14 s.
   - x86_64 still running after arm64, as planned.
+- 2026-12-22T17:38Z Workflow run 51116298447 on be308a72 passed whole, x86_64 included (its seven jobs 4m50s to 10m40s); no macOS job (no Rust changed).
+  - The part's arm64 time, 14 s, is in kit/docs/ci.md (a Markdown-only push, no run).
+- 2026-12-22T17:39Z Landed on main as 3f948386, on run 51116298447 (head be308a72, every job green on both architectures). The coordinator read six test logs: 0 FAIL, 0 UNJUDGED; the bar's lines on arm64 and x86_64: shown at 1920 by 28, the window placed at y 28, the field keeps the keyboard, the name follows the focus (36 px, 117 px, none), the clock follows the zone.
+  - The packaging list is with the image's agent for the next desktop pin; the Mac and OS coordinators are told.
+  - Not checked: our own compositor (the checks ran under sway), a compositor restart, the laptop. Open: the image, the laptop trial, the glyphs into the shared icon set (a task of its own), the checks moved to text (T543).
