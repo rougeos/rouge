@@ -868,9 +868,12 @@ What a client can and cannot do today:
     (forwarded, kept as a VT switch, kept as a system key), over whatever an earlier press of
     the code left; the release takes that record, and a release with no record is forwarded. So
     a press and its release go the same way whatever changed between them: the piece giving the
-    keys back or taking them, a keyboard unplugged, a release that never came. (At our Smithay
+    keys back or taking them, a keyboard unplugged, a release that never came. At our Smithay
     pin the seat itself absorbs a second press of a key it holds and a release of a key it does
-    not, before our decision runs, so the record and the seat's held keys move together.) The same record
+    not, before our decision runs, so the record and the seat's held keys move together: after a
+    keyboard is unplugged with a kept key held, the seat still holds that code, and the next tap
+    of it is absorbed whole (a lost tap, never a stuck key). The record makes this hold whatever
+    a later Smithay does. The same record
     decides the releases the compositor sends when the session pauses, for a kept VT key as for a
     system key; Caps Lock is read again after them.
   - A key held while the focus moves is in no client's keyboard enter: at our Smithay pin an
