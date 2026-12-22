@@ -5,7 +5,9 @@ status: in-progress
 owner: reports agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:40Z
+updated: 2026-12-22T07:48Z
+waiting: the owner
+preview: canvas kit/t447-reports: Tasks: reports; Tasks: reports, an area missing; Tasks: reports, a long report; Tasks: reports, fields that are wrong; Tasks: reports, none yet
 ---
 
 ## Goal
@@ -22,6 +24,13 @@ The Tasks app gets a Reports section: in the sidebar beside Inbox and All Tasks;
 
 The section is a visual change, so it is designed with the owner first in the focused canvas, over made-up reports, and verified only after the owner says it is right.
 
+## Thread
+
+- 2026-12-22T07:48Z agent, iteration 1: Reports is in the sidebar under All Tasks: the days newest first, and the selected day's reports in the board's order of areas, task ids as links.
+  - Look at the switch above the window: one after the other, or one area at a time (I lean to one after the other); the five entries show the states.
+  - Unsure: in Reports the task filter and the search are drawn disabled, not hidden; and each report's own first heading is left out, since the area's name is drawn above it.
+  - your turn: which layout, and what to change
+
 ## Done when
 
 - [ ] The rule is in AGENTS.md and agents/coordinators.md with the owner's words, the form in reports/README.md, and the other coordinators are told.
@@ -33,3 +42,7 @@ The section is a visual change, so it is designed with the owner first in the fo
 ## Log
 
 - 2026-12-22T07:40Z started: reports agent: reading the Tasks app; design round to follow on branch kit/t447-reports
+- 2026-12-22T07:48Z preview: canvas kit/t447-reports: Tasks: reports; Tasks: reports, an area missing; Tasks: reports, a long report; Tasks: reports, fields that are wrong; Tasks: reports, none yet
+- 2026-12-22T07:48Z Iteration 1 of the Reports section is on branch kit/t447-reports (e63709f9), over made-up reports.
+  - Five entries: the newest day, a day with an area missing, a long report, wrong fields, no report yet.
+  - A switch in each entry shows a day's reports one after the other, or one area at a time.
