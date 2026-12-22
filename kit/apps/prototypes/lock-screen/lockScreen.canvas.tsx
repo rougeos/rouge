@@ -120,7 +120,11 @@ const LOCK_CURVES: Record<string, readonly [number, number, number, number]> = {
   "even": [0.3, 0, 0.3, 1],
   "as signing in (before)": [0.5, 0, 0.1, 1],
 };
-const LOCK_LENGTH: Record<string, number> = { "1 s (before)": 1, "1.4 s": 1.4, "1.8 s": 1.8, "2.4 s": 2.4 };
+const LOCK_LENGTH: Record<string, number> = { "1 s": 1, "1.2 s": 1.2, "1.4 s": 1.4, "1.8 s (before)": 1.8 };
+/** T310, 16:41Z: "Long glide is fine, but again, the curve needs to be steeper at the end. I want a
+ *  BUTTER smooth ending (for the flakes, the UI can already be interactive and in final position by
+ *  that point)." The flakes glide on, on the same curve, for longer than the screen's move. */
+const LOCK_FLAKES_LENGTH: Record<string, number> = { "as the screen (before)": 0, "2.4 s": 2.4, "3 s": 3, "4 s": 4 };
 /** T310, 16:19Z, of locking: "the end is too brutal". As the camera goes back, the flakes it had
  *  passed came back all at once, large, near the lens, at the end of the move: they fade in now,
  *  over this band of depth (the scene's units). */
@@ -381,7 +385,8 @@ const Live: FC = () => {
   const [streakName, setStreakName] = useState("keep their shape");
   const [lensFadeName, setLensFadeName] = useState("fade in slowly");
   const [lockCurveName, setLockCurveName] = useState("long glide");
-  const [lockLengthName, setLockLengthName] = useState("1.8 s");
+  const [lockLengthName, setLockLengthName] = useState("1.2 s");
+  const [lockFlakesName, setLockFlakesName] = useState("3 s");
   const k = useKnobs({
     color: knob<string>("person", Object.keys(COLORS)),
     speed: knob<string>("normal", Object.keys(SPEEDS)),
@@ -423,7 +428,8 @@ const Live: FC = () => {
   // Locking has its own curve and length (T310, 16:34Z).
   const isLocking = phase === "locking";
   const signInLength = SIGN_IN_LENGTH[lengthName] ?? 1;
-  const lockLength = LOCK_LENGTH[lockLengthName] ?? 1.8;
+  const lockLength = LOCK_LENGTH[lockLengthName] ?? 1.2;
+  const lockFlakes = Math.max(lockLength, LOCK_FLAKES_LENGTH[lockFlakesName] ?? 0);
   const length = isLocking ? lockLength : signInLength;
   const curve = isLocking ? LOCK_CURVES[lockCurveName] : CURVES[curveName];
   const holdAt = HOLD_AT[k.holdAt];
@@ -442,10 +448,11 @@ const Live: FC = () => {
   };
   useEffect(() => {
     if (phase !== "locking") return;
-    // A second after the move, so that a move whose first frames came late is never cut short.
-    const t = setTimeout(() => setPhase("locked"), lockLength * 1000 + 1000);
+    // A second after the flakes' move, so that a move whose first frames came late is never cut
+    // short.
+    const t = setTimeout(() => setPhase("locked"), lockFlakes * 1000 + 1000);
     return () => clearTimeout(t);
-  }, [phase, lockLength]);
+  }, [phase, lockFlakes]);
   // Over the person's own wallpaper the background is the desktop's: it stays where it is, and only
   // what is over it moves (T310: "The enter animation will also be different when it's the same
   // background"). Blurred, it comes into focus as the desktop.
@@ -491,7 +498,7 @@ const Live: FC = () => {
       sessionPlace={sessionPlace}
       minutes={minutes}
       machine={machine}
-      leaving={phase === "leaving" ? { length, travel: TRAVEL[travelName] ?? 1.6, streak: STREAKS[streakName] ?? 0, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, curve, at: holdAt, isReduced: k.reduceMotion } : phase === "locking" ? { length, travel: TRAVEL[travelName] ?? 1.6, streak: STREAKS[streakName] ?? 0, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, curve, isReduced: k.reduceMotion, isArriving: true, lensFade: LENS_FADES[lensFadeName] ?? 0 } : undefined}
+      leaving={phase === "leaving" ? { length, travel: TRAVEL[travelName] ?? 1.6, streak: STREAKS[streakName] ?? 0, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, curve, at: holdAt, isReduced: k.reduceMotion } : phase === "locking" ? { length, travel: TRAVEL[travelName] ?? 1.6, streak: STREAKS[streakName] ?? 0, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, curve, isReduced: k.reduceMotion, isArriving: true, lensFade: LENS_FADES[lensFadeName] ?? 0, sceneLength: lockFlakes } : undefined}
     />
   );
   const corner = k.corners === 16 ? "r16" : k.corners === 22 ? "r22" : "square";
@@ -559,8 +566,12 @@ const Live: FC = () => {
           <SegmentedControl label="Locking curve" options={Object.keys(LOCK_CURVES).map(c => ({ value: c, label: c }))} value={lockCurveName} size="small" testID="lock-lock-curve" onChange={setLockCurveName} />
         </Control>
         <Control>
-          <ControlLabel>Locking length</ControlLabel>
+          <ControlLabel>Locking length (the screen)</ControlLabel>
           <SegmentedControl label="Locking length" options={Object.keys(LOCK_LENGTH).map(l => ({ value: l, label: l }))} value={lockLengthName} size="small" testID="lock-lock-length" onChange={setLockLengthName} />
+        </Control>
+        <Control>
+          <ControlLabel>The flakes' glide when locking</ControlLabel>
+          <SegmentedControl label="The flakes' glide when locking" options={Object.keys(LOCK_FLAKES_LENGTH).map(l => ({ value: l, label: l }))} value={lockFlakesName} size="small" testID="lock-lock-flakes" onChange={setLockFlakesName} />
         </Control>
         <Control>
           <ControlLabel>Flakes at the end of locking</ControlLabel>

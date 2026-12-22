@@ -73,6 +73,10 @@ export interface LockLeaving {
   /** Over how deep a band, in the scene's units, a flake near the lens fades as the camera passes
    *  it, instead of going or coming back at once (T310, locking: "the end is too brutal"). */
   readonly lensFade?: number;
+  /** How long the flakes' move takes, in seconds, when it is not the screen's `length` (T310,
+   *  16:41Z, locking: "I want a BUTTER smooth ending (for the flakes, the UI can already be
+   *  interactive and in final position by that point)"). */
+  readonly sceneLength?: number;
 }
 
 /** Where a CSS cubic Bézier stands at `x` (0 to 1) of its time: its x solved by Newton's
@@ -405,7 +409,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
       spring={spring}
       style={{ w, h, ...leaveStyle }}
     >
-      <LockBackground kind={background} person={user} w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={isGold && isTimeLit ? timeID : undefined} isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} isReversed={isReversed} curve={leaving?.curve} streak={leaving?.streak} lensFade={leaving?.lensFade} cornerRadius={cornerRadius} colorLength={colorLength} />
+      <LockBackground kind={background} person={user} w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={isGold && isTimeLit ? timeID : undefined} isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.sceneLength ?? leaving?.length} travel={leaving?.travel} isReversed={isReversed} curve={leaving?.curve} streak={leaving?.streak} lensFade={leaving?.lensFade} cornerRadius={cornerRadius} colorLength={colorLength} />
       {showsClock ? (
         <Zoom role="none" spring={spring} style={zoomStyle} bind={leaveBind}>
           <Across role="none" style={{ abs: [0, Math.round(h * (design === "b" ? 0.3 : CLOCK_TOP)), 0, null] }}>
@@ -414,7 +418,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
         </Zoom>
       ) : null}
       {isGold && isTimeLit && showsClock ? (
-        <GoldBackground w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} colorLength={colorLength} timeLook={timeLook} shapeOf={timeID} layer="front" isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} isReversed={isReversed} curve={leaving?.curve} streak={leaving?.streak} lensFade={leaving?.lensFade} cornerRadius={cornerRadius} timeBlur={blur * TIME_BLUR} />
+        <GoldBackground w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} colorLength={colorLength} timeLook={timeLook} shapeOf={timeID} layer="front" isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.sceneLength ?? leaving?.length} travel={leaving?.travel} isReversed={isReversed} curve={leaving?.curve} streak={leaving?.streak} lensFade={leaving?.lensFade} cornerRadius={cornerRadius} timeBlur={blur * TIME_BLUR} />
       ) : null}
       <Zoom role="none" spring={spring} style={zoomStyle} bind={leaveBind}>
         {design === "b" && isAtRest ? (
