@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:08Z
+updated: 2026-12-22T20:12Z
 ---
 
 ## Goal
@@ -173,3 +173,12 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - A close takes 28 to 30 ms, median, in every run.
   - The main thread's isolate is 7.4 MB physical (5.5 MB used), the same in every run.
   - Job 15 (run 20261222-200847-a379) started.
+- 2026-12-22T20:12Z Job 15 (run 20261222-200847-a379, passed, 0 failures in each of 7 trials), Files over 60 closes. Private memory at closes 1/10/30/60, start 35-36 MB:
+  - nothing: 46.2/63.6/85.1/115.5 and 45.8/64.4/89.7/123.5 MB;
+  - major collection 50 ms after each close: 44.3/49.2/52.3/52.4 MB, 4.2 ms median;
+  - last-resort collection: 40.9/42.0/42.0/44.1 MB, 8.2 ms median (11.3 max);
+  - young generation capped at 6 MB: 45.4/51.9/53.7/57.2 MB; at 16 MB: 46.2/64.5/69.0/71.8 MB;
+  - 6 MB cap and last-resort: 40.0/40.6/41.5/41.4 MB.
+  - Proof: the growth is dead objects in the worker's young generation, which grows from 4 to 54-56 MB physical; a collection keeps the worker's heap at 13 MB. The main thread's isolate is 7.4 MB and flat.
+  - Close 28-30 ms and next open 26-31 ms medians in every variant.
+  - Proposal, sent to both coordinators: one last-resort collection in the worker after a kept app's tree is released, and no cap. It lands as a second commit, after the run.

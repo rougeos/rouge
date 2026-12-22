@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:04Z
+updated: 2026-12-22T20:11Z
 ---
 
 ## Goal
@@ -150,3 +150,4 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - os.surface.desktop failed again on the CPU painter only (2 of 2 runs today), so the job now keeps that run's popup trace.
   - The coordinator agreed to the macOS check as a step of the workflow's macOS job, in the commit that turns the feature on. UNJUDGED there is a warning with its reason.
   - Run 20261222-200422-11e9.
+- 2026-12-22T20:11Z The safe triangle across surfaces needs the window's invisible copy of the menu to go: the copy and the popup report the same items in two frames of reference. Ruled by the coordinator: go ahead on the switched-on path only, with what the copy gave shown by checks (keyboard use, the accessibility tree with each item once in window points, a menu that changes size, the anchor followed, a menu the compositor moved at the screen's edge), and open time and memory measured again. With the switch off nothing changes.

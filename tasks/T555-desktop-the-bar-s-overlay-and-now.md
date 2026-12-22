@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:08Z
+updated: 2026-12-22T20:10Z
 ---
 
 ## Goal
@@ -157,3 +157,5 @@ What is not known yet and comes first, as a short written design: where each val
   - Main merged, pushed at 92b9cbf1; kit run 51157398396 started with the coordinator's word.
 - 2026-12-22T20:08Z Kit run 51157398396 on 92b9cbf1 started with the coordinator's word.
   - T573's design (a private shell-piece protocol for the drawn part, cropping in the compositor) sent to the coordinator for review before any code.
+- 2026-12-22T20:10Z Coordinator on T573's design: yes, but the piece declares its drawn part itself (a ShellSurface prop, proposed as drawnAreas), with no renderer patch.
+  - Nothing of T573 starts before the bar's half has landed.
