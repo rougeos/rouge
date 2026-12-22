@@ -5,7 +5,7 @@ status: in-progress
 owner: resize corners agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:51Z
+updated: 2026-12-22T19:15Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ It is fixed in the library, for every overlay that closes on an outside press, a
 
 ## Done when
 
-- [ ] The cause is named: whether the window is told it lost the focus and the overlay ignores it, or the compositor does not say so on a press on the desktop
-- [ ] A check that fails on main today: a menu open, a press on the desktop, the menu is closed and nothing else was pressed; the same for a popover and a select, and for focus taken by another window
+- [x] The cause is named: whether the window is told it lost the focus and the overlay ignores it, or the compositor does not say so on a press on the desktop
+- [x] A check that fails on main today: a menu open, a press on the desktop, the menu is closed and nothing else was pressed; the same for a popover and a select, and for focus taken by another window
 - [ ] Proven at 2 and 4 CPUs; kit/docs/changes.md if an author can see it; landed on a run the coordinator read
 
 ## Log
@@ -55,3 +55,12 @@ It is fixed in the library, for every overlay that closes on an outside press, a
   - The kit check focus-dismiss was not steady: it read the tree before the app had answered. Made to wait for each node in 3591ad2d; a short job checks it (20261222-184118-1012).
 - 2026-12-22T18:51Z Waiting on the remote machine's line: the short job (20261222-184118-1012) has been queued about 12 minutes, first in line behind two running kit jobs.
   - Meanwhile: docs/overlays.md states the focus-loss rule (9496672e).
+- 2026-12-22T19:15Z checked: The cause is named: whether the window is told it lost the focus and the overlay ignores it, or the compositor does not say so on a press on the desktop
+- 2026-12-22T19:15Z checked: A check that fails on main today: a menu open, a press on the desktop, the menu is closed and nothing else was pressed; the same for a popover and a select, and for focus taken by another window
+- 2026-12-22T19:15Z Evidence job (20261222-185947-6949) on head 90f26f5b, read.
+  - On main's code (the fix's sources taken back to 9dd1a56c): headless desktop_press 5 FAIL; kit focus-dismiss 8 failures (menu, popover, select and context menu stay open after a press on the desktop, the window stays active).
+  - On the fix: headless desktop_press, first_click, focus_feed, focus_after_menu, popup_grabs, shell: 113 PASS, 0 FAIL, 0 UNJUDGED.
+  - On the fix: focus-dismiss 10 of 10 in each of six rounds, three at 2 CPUs and three at 4 (taskset), 4 to 5 s a round.
+  - Compositor unit tests 97 of 97; clippy clean; --locked on every cargo command.
+  - The overlay parts (main, menus, dialogs, menubar) at 2 CPUs on 5529c9b7: 198 PASS, 0 FAIL; the library's code is unchanged since.
+  - Waiting on the coordinator's word for the workflow run.

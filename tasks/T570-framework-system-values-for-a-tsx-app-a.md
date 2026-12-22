@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:14Z
+updated: 2026-12-22T19:15Z
 ---
 
 ## Goal
@@ -24,3 +24,11 @@ What the study did not measure is measured here: a real app with a window, x86_6
 - [ ] The bar reads its battery through it, with no battery told apart from no service
 - [ ] The sound family: the default output's volume and mute read, followed when set elsewhere, and set, with a refusal shown in the service's words
 - [ ] changes.md has it as New, and the apps coordinator is told
+
+## Log
+
+- 2026-12-22T19:15Z From the base system's coordinator, reading the study: brightness through the login service is untried on our image (its test machine has no backlight); the first machine with a panel to read it is the laptop. The helper, a child of the app on a pipe, is not a service in the sense of the outside-review rule; that changes if it ever gains a socket or a bus name.
+- 2026-12-22T19:15Z What the apps side asks of the sources, accepted as requirements:
+  - power keeps unknown, no service and no battery distinct, across a reconnect too; a time or a cycle count that is not known is not zero; health may be missing where the hardware does not say.
+  - sound tells no output from no service from unknown, and a refusal from the last value read back.
+  - The apps coordinator is told the final import path when it lands.
