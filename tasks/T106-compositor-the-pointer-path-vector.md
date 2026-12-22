@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T01:01Z
+updated: 2026-12-22T01:40Z
 parent: T101
 ---
 
@@ -126,3 +126,12 @@ Lean: 1
   - Seen failing first, against the old code: shared pictures, a FIFO in the theme, 1024 entries over one image, frame callbacks of a recognized cursor (0 in 0.5 s), a miss logged every frame (11 lines over ten frames), and the mark.
   - Pass either way, as expected: the cut pool (the guard already held in this build), the offsets far off (cannot wrap on 64-bit), the buffer transform (the code already refused it; only the docs lacked it), and buffer release (the same in both cases at the pin).
   - Clippy is clean, 32 unit tests pass, and the cursor steps pass on pixman and gles (247 checks).
+- 2026-12-22T01:40Z Pushed kit/t106-recognize 972612cb: both outside readings answered and the debug mark added. Desktop run 50943942230 is green (pixman, gles).
+  - The full local suite passes: 0 failed of 1,419. A line per finding went to the coordinator for the merge.
+  - Open, proposed as a follow-up: fold a cursor surface's buffer offset into its hot spot on commit, as anvil does. That gap also affects cursors drawn as sent.
+- 2026-12-22T01:40Z The compositor agent's answer to both outside readings is on kit/t106-recognize (972612cb), with the debug mark; its run (50943942230) is green on both renderers, on the workflow as it was before the four-part split.
+  - First reading's four: fixed or documented, each with a test (a picture owned by two kinds is refused at load; the theme test now counts owners).
+  - Second reading's seven: the read barrier added (the built code was already in the right order, shown from the assembly); the theme files opened once, regular files only, bounded read (a FIFO hung the old loader for 5 s in the test); shared images bounded by the file's length; frame callbacks now sent to a recognized cursor surface as to one drawn as sent (0 in half a second before, 20 after); log lines no longer every frame; a poisoned lock recognizes nothing. Two were not reachable at our pin and are fixed anyway.
+  - The three things the reader could not see: a focus change resets the cursor (yes); the painter's hot spot is within half a pixel of the theme's; wl_surface.offset is not folded into the hot spot, for drawing as sent either: a follow-up.
+  - The debug mark: off by default; ROUGE_CURSOR_DEBUG=on or the control socket's cursor_debug; an 8-point square by the hot spot, green when recognized, magenta when drawn as sent, blue for a named cursor or our own; misses logged once each.
+  - Not merged yet: the branch is 27 commits behind main, so it merges main after the check's warm-up fix lands and takes one four-part run.

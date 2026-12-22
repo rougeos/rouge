@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:56Z
+updated: 2026-12-22T01:39Z
 ---
 
 ## Goal
@@ -77,3 +77,15 @@ This stage: measure what a finger's travel gives on each system, then give the c
 - 2026-12-22T00:56Z The coordinator's ruling: the checks that drive two fingers through the session's virtual pointer send 12 times what they sent, written as real distances at each caller, no threshold moved.
   - Changed from the list of callers (commit e15381ce, not pushed yet): scroll_bar.py, mac_list.py, list_checks.py, canvas_checks.py, the components' lists.py and blur.py, the canvas's pan.py, the lists and threads benches; vinput's help says points.
   - Running them on the remote machine at pin 8a60ba7f before the push (run 20261222-005609-99d9, from a scratch copy that starts no workflow).
+- 2026-12-22T01:10Z Commit e15381ce pushed: the finger-driven checks send 12 times what they sent.
+  - At pin 8a60ba7f before the change (run 50936933338), four conformance checks failed: scroll-bar.shrinks-past-an-end.bar-long.top and .bottom (no shrink), bounce.always and bounce.always.lists (deepest 5.9 points); all behaviour shards passed.
+  - After the change, on the remote machine (run 20261222-005637-a46e): 227 checks pass, none fail; the four again shrink (8 frames) and stretch 60.2 points.
+  - The desktop run for the mapping (50935670381) is green.
+- 2026-12-22T01:15Z Merged main into the branch (debf9f44), as the coordinator asked before landing: the scroll step kept beside main's split of the compositor check (with a time for it), the scroll-points part beside main's template part.
+  - Checked on a build machine: compositor build, unit tests, clippy, and the headless check's cursors, scrolling and pieces steps on both renderers.
+  - Runs: kit 50942717880, desktop 50942717909.
+- 2026-12-22T01:23Z Desktop run 50942717909: one timing check failed in a part that does not run the scroll step (gles layer_first, a first frame in 70 ms where it asks 50); the failed job is rerun.
+- 2026-12-22T01:23Z The merged head's compositor run (50942717909): parts 1, 3 and 4 green; part 2 failed one timing check that the branch does not touch (the first frame of a background on the GPU renderer, 70 ms against a 50 ms bound). The same check had failed once before the split into parts. The failed job is run again; the check itself goes to the desktop checks agent, to be given an honest form, not a larger bound.
+- 2026-12-22T01:33Z Kit run 50942717880 green on arm64. The desktop run's part 2 failed the same timing check again on the rerun: with the scroll step added, the check's split into four parts puts the OpenGL layer_first step first after its warm-up, and its first frame takes about 70 ms where it asks 50. Not in this change's step; put to the coordinator.
+- 2026-12-22T01:34Z The compositor run's one failure is not chance: it failed again on a second run of the same job, the same check (68 ms against 50). The new scroll step changed how the check's steps are shared between the four parts, and the first-frame check of a layer surface now comes first on the GPU renderer in its part, where the warm-up added with the four parts does not cover it. Any new step could have brought it out. The coordinator's ruling: fixed where it belongs (the check's warm-up, by the desktop checks agent, on its own branch, landed first), not hidden by nudging the split from this branch, and not landed on as a known failure. This branch then merges main once more. Its kit run (50942717880) is green on every arm64 job; x86_64 is finishing.
+- 2026-12-22T01:39Z Kit run 50942717880 (debf9f44) is green on both architectures. Waiting on the fix of the compositor check's warm-up (another agent's) before merging main again for the landing run; the coordinator said to change nothing meanwhile.
