@@ -138,7 +138,8 @@ def exercise(app, home):
 def main():
     args = shlex.split(json.loads((APP / "package.json").read_text())["scripts"]["start"])
     size = args[args.index("--size") + 1]
-    output = KIT.parent / "build"
+    # A Mac-backed Linux mount can transcode undecodable filenames.
+    output = Path(os.environ.get("FILES_TEST_ROOT", KIT.parent / "build"))
     output.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output, prefix="files-home-") as root:
         home = Path(root) / "user"

@@ -330,8 +330,9 @@ test("only a reader that already displayed this folder can retain rows during re
 test("Linux byte names retain selection and open their own directory after restore", {
   skip: process.platform !== "linux",
 }, async t => {
-  const home = join(dir, "byte-home");
-  await mkdir(home);
+  // A Mac-backed Linux mount can transcode undecodable filenames.
+  const home = await mkdtemp(join(process.env.FILES_TEST_ROOT ?? dir, "byte-home-"));
+  t.after(() => rm(home, { recursive: true, force: true }));
   const bytes = tail => Buffer.concat([Buffer.from("Note-"), Buffer.from(tail)]);
   const filename = name => Buffer.concat([Buffer.from(home + "/"), name]);
   const createFolder = async (name, marker) => {
