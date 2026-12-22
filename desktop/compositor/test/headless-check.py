@@ -384,8 +384,9 @@ def protocol(renderer, target, work):
     comp, ctl, cenv, log = start(renderer, target, rt, "wayland-proto")
     probes = []
     try:
-        # 2. The first frame comes without any event to wake the loop.
-        time.sleep(1.0)
+        # 2. The first frame comes without any event to wake the loop (within
+        # the second it had as a fixed sleep).
+        wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["first_frame_ms"] is not None, 1.0)
         f = ask(ctl, {"cmd": "frames"})["frames"]
         late = (f["first_frame_ms"] or 1e9) - (f["ready_ms"] or 0)
         check(f["first_frame_ms"] is not None and late < 200,
@@ -588,7 +589,7 @@ def faults(renderer, target, work):
     os.mkdir(rt, 0o700)
     comp, ctl, cenv, log = start(renderer, target, rt, "wayland-faults", {"ROUGE_COMPOSITOR_TEST_FAIL_RENDERS": "3"})
     try:
-        time.sleep(1.0)
+        wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"] >= 1, 1.0)  # the second it had as a fixed sleep
         f = ask(ctl, {"cmd": "frames"})["frames"]
         check(f["drawn"] >= 1, f"{renderer}: after 3 failed renders the first frame is drawn: {f['drawn']} (finding 1)")
         a = Probe(target, cenv)
@@ -7243,17 +7244,67 @@ def first_place(renderer, target, work):
         listener.close()
 
 
+# Each step's time on a hosted arm64 runner, pixman and gles, in seconds
+# (T365: measured on run 50928386798, less the decoding time saved since).
+# Only for sharing the steps out evenly: a step missing here counts as
+# DEFAULT_SECONDS, and the check prints each step's time to refresh these.
+STEP_SECONDS = {
+    "modes": (137, 139), "stuck": (51, 53), "painter": (38, 39), "scale_follow": (34, 41),
+    "scale_follow_review": (27, 31), "scale_ways": (21, 25), "scale_review": (21, 24), "cursors": (19, 22),
+    "shape_review": (17, 17), "scale_cost": (15, 13), "server_frames": (11, 13), "pieces_review": (11, 12),
+    "shell": (11, 11), "lesser": (11, 11), "stage1": (10, 10), "run": (8, 9), "scales": (7, 8), "shapes": (7, 8),
+    "session_ready": (5, 6), "first_place": (5, 5), "shadow_reach": (4, 5), "first_click": (4, 4), "pieces": (4, 4),
+    "protocol": (3, 4), "window_frames": (2, 3), "layer_first": (2, 2), "popup_grabs": (2, 2), "faults": (1, 1),
+    "control_file": (1, 2), "cascade": (1, 1), "bad_options": (2, 2),
+}
+DEFAULT_SECONDS = 15
+SHARD_TOTAL = [0]
+
+
+def shard_of(units, spec):
+    """The K-th of N parts of the (renderer, step) pairs, by spec "K/N". Every
+    pair is put in exactly one part: the longest first, each into the part
+    with the least time so far; the parts are then numbered from the shortest
+    (the workflow's first job also runs the unit tests and clippy). A part
+    runs its pairs in the usual order."""
+    k, n = (int(v) for v in spec.split("/"))
+    assert 1 <= k <= n, f"--shard {spec}: K from 1 to N"
+
+    def secs(i):
+        r, step = units[i]
+        known = STEP_SECONDS.get(step.__name__)
+        return known[r == "gles"] if known else DEFAULT_SECONDS
+    parts = [[0, []] for _ in range(n)]
+    for i in sorted(range(len(units)), key=lambda i: -secs(i)):
+        part = min(parts, key=lambda p: p[0])
+        part[0] += secs(i)
+        part[1].append(i)
+    parts.sort(key=lambda p: (p[0], min(p[1], default=0)))
+    mine = sorted(parts[k - 1][1])
+    SHARD_TOTAL[0] = len(units)
+    unknown = sorted({s.__name__ for _, s in units if s.__name__ not in STEP_SECONDS})
+    print(f"--- shard {spec}: {len(mine)} of {len(units)} steps, about {parts[k - 1][0]} s by the measured times "
+          f"(the parts: {', '.join(str(p[0]) for p in parts)} s): "
+          + ", ".join(f"{units[i][0] or 'any'} {units[i][1].__name__}" for i in mine), flush=True)
+    if unknown:
+        print(f"    NOTE no measured time for {', '.join(unknown)}: counted as {DEFAULT_SECONDS} s each (STEP_SECONDS)", flush=True)
+    return [units[i] for i in mine]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--renderer", default="all", choices=["pixman", "gles", "all"])
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
+    ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     a = ap.parse_args()
     steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, cursors, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_cost]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
-    else:
-        bad_options(a.target)
+    renderers = ["pixman", "gles"] if a.renderer == "all" else [a.renderer]
+    units = ([] if a.only else [(None, bad_options)]) + [(r, s) for r in renderers for s in steps]
+    if a.shard:
+        units = shard_of(units, a.shard)
     # Where each step's time goes (T365): its sleeps (fixed ones, and the
     # pauses of wait_for's polling) and the decoding of pictures, counted
     # here and printed with the step; a sorted summary at the end.
@@ -7264,25 +7315,26 @@ def main():
         real_sleep(s)
     time.sleep = counted_sleep
     with tempfile.TemporaryDirectory(prefix="rouge-compositor-check-") as work:
-        for r in (["pixman", "gles"] if a.renderer == "all" else [a.renderer]):
-            for step in steps:
-                print(f"--- step {r} {step.__name__}", flush=True)
-                SLEPT.update(fixed=0.0, poll=0.0)
-                DECODED.update(n=0, s=0.0)
-                n0, t0 = len(failures), time.monotonic()
-                step(r, a.target, work)
-                t = (time.monotonic() - t0, r, step.__name__, SLEPT["fixed"], SLEPT["poll"], DECODED["n"], DECODED["s"])
-                times.append(t)
-                if len(failures) > n0:
-                    failed_in.append(f"{r} {step.__name__} ({len(failures) - n0})")
-                print(f"--- step {r} {step.__name__}: {t[0]:.1f} s (fixed sleeps {t[3]:.1f} s, polling pauses {t[4]:.1f} s, "
-                      f"{t[5]} pictures decoded in {t[6]:.1f} s), {len(failures) - n0} failed", flush=True)
+        for r, step in units:
+            print(f"--- step {r or 'any'} {step.__name__}", flush=True)
+            SLEPT.update(fixed=0.0, poll=0.0)
+            DECODED.update(n=0, s=0.0)
+            n0, t0 = len(failures), time.monotonic()
+            step(r, a.target, work) if r else step(a.target)
+            t = (time.monotonic() - t0, r or "any", step.__name__, SLEPT["fixed"], SLEPT["poll"], DECODED["n"], DECODED["s"])
+            times.append(t)
+            if len(failures) > n0:
+                failed_in.append(f"{t[1]} {step.__name__} ({len(failures) - n0})")
+            print(f"--- step {t[1]} {step.__name__}: {t[0]:.1f} s (fixed sleeps {t[3]:.1f} s, polling pauses {t[4]:.1f} s, "
+                  f"{t[5]} pictures decoded in {t[6]:.1f} s), {len(failures) - n0} failed", flush=True)
     time.sleep = real_sleep
     print("--- step times, slowest first (seconds: total, fixed sleeps, polling pauses, pictures decoded, decoding)", flush=True)
     for t in sorted(times, reverse=True):
         print(f"    {t[0]:6.1f} {t[3]:6.1f} {t[4]:6.1f} {t[5]:5d} {t[6]:6.1f}  {t[1]} {t[2]}", flush=True)
     if failed_in:
         print("--- failed in: " + ", ".join(failed_in), flush=True)
+    if a.shard:
+        print(f"--- shard {a.shard}: ran {len(times)} of {SHARD_TOTAL[0]} steps", flush=True)
     print(f"{'FAIL' if failures else 'PASS'}: {len(failures)} failed", flush=True)
     sys.exit(1 if failures else 0)
 
