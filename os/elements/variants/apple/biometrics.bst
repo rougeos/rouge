@@ -16,7 +16,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 224ff9f296168ef719ca2144c58ff340dab57935
+  ref: 16e136c2615783ba491c5c37182b9e57d2a9e2c1
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
