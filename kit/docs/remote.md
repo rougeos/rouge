@@ -165,6 +165,14 @@ On the machine, under the checkout's gitignored `build/` and nowhere else:
   passes within the 6.5 GB limit). Were the macOS test VM stopped, three slots of 7 GB would fit.
   The values are at the top of the script's machine side; `build/kit-remote/limits.env` on the
   machine overrides them.
+- What a third slot would cost (measured 2026-12-22, T540; not built):
+  - Disk: about 11 GB, what each slot holds today (11.0 and 11.7 GB, its target 7.2 and 7.8),
+    at most 13.4 by the tool's bounds. With 24 GB free and no run starting under 15, it does not
+    fit until about 2 GB more is freed (3.1 GB of the machine's images are unused).
+  - Memory: up to 6.5 GB more at once. Of 1,840 runs, the median peaked at 1.0 GB, one in four
+    over 3.8, one in ten at the 6.5 GB limit. Three at the limit (19.5 GB) fit in the Linux VM's
+    31.4 GB, but the host's 36 GB already held 21.7 GB compressed with the macOS test VM up.
+  - Processors: three runs of 6 cargo jobs fill the VM's 18.
 - The suites are bound by waiting, not by the processors: the components behaviour suite took
   the same 11 minutes alone and with two other runs beside it.
 - Disk: kit keeps within about 35 GB there, by the tool itself (T456), and no run starts with

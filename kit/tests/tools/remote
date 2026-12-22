@@ -364,9 +364,13 @@ status)
   ;;
 list)
   q=$(line)
-  for d in $(ls -1t "$R/runs" 2>/dev/null | head -n 20); do
+  # Every run whose container is up (waiting or running, in the order started), then the 20 newest
+  # of the others: a run that waits long is not pushed off the list by newer ones (T540).
+  up=$(docker ps --filter label=kit-remote=1 --format '{{.Names}}' 2>/dev/null | sed -n 's/^kr-//p' | sort)
+  for d in $up $(ls -1t "$R/runs" 2>/dev/null | grep -vxF "${up:-^}" | head -n 20); do
+    [ -d "$R/runs/$d" ] || continue
     st=$(state "$d" | cut -d' ' -f1)
-    printf '%-26s %-8s %-30s %s\n' "$d" "$st" "$(cat "$R/runs/$d/branch")" "$(cut -c1-60 "$R/runs/$d/command")"
+    printf '%-26s %-8s %-30s %s\n' "$d" "$st" "$(cat "$R/runs/$d/branch")" "$(head -n 1 "$R/runs/$d/command" | cut -c1-60)"
     if [ "$st" = queued ]; then w=$(waiting "$d" "$q"); [ -z "$w" ] || echo "                           waiting for a slot: $w"; fi
   done
   # kit's own use (T456): its folder (cargo's home, npm's cache, the runs) and each slot, then
