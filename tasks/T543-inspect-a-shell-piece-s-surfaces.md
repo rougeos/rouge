@@ -81,6 +81,7 @@ Wanted: a shell app's inspect tree describes each surface's content as a window'
 - 2026-12-22T18:07Z checked: A shell piece's tree holds its content; the smallest example finds the clock
 - 2026-12-22T18:07Z checked: The menu bar's checks read the mark, the app's name, the clock's text and the battery as text; the pixel checks that stood in for them are removed
 - 2026-12-22T18:07Z done
+- 2026-12-22T18:07Z After landing: the scratch of this stage is removed; no entry of the task's own is left on the remote slots.
 
 ## Result
 

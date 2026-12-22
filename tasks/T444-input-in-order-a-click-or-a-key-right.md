@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:05Z
+updated: 2026-12-22T18:35Z
 blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
 ---
 
@@ -316,3 +316,11 @@ The first step is a design, not code: what waits for what (presses and keys held
 - 2026-12-22T18:05Z This round on 4 CPUs, on the merged head 0898df56: ten of ten clean, 43 PASS each (remote 20261222-175005-5746). The seeded verdicts are the same as on 2 CPUs.
   - Twenty runs with no fault. Reported to the coordinator; the landing run is the coordinator's call.
 - 2026-12-22T18:05Z The round with the pressed-look rule is clean: ten runs of ten at 2 CPUs and ten of ten at 4 (remote 173151-8910 and 175005-5746), 43 PASS each, nothing failing and nothing unjudged, with the six seeded cases giving their verdicts in every run (a flash, a return, a half-drawn state and a mark outside the control fail; a plain click and a pressed look pass). The coordinator gave the go for the landing run on the head merged with main, both architectures side by side.
+- 2026-12-22T18:09Z started
+- 2026-12-22T18:09Z On the coordinator's word: main merged again with no conflict and no source file changed on both sides, and pushed for the landing run on both architectures at once (a31ad698).
+- 2026-12-22T18:12Z The landing run 51132063199 went red in the debug check: the lock file had lost vinput's two dependencies when the first merge today took main's lock whole.
+  - Put back exactly those entries (96ed4283) and pushed again for the landing run.
+- 2026-12-22T18:13Z The first landing run went red in a minute, in the debug check that landed today: a merge had taken main's Cargo.lock whole and dropped two entries of the branch's own, and the remote proofs build without --locked, so they repaired it quietly. The agent put the two entries back and pushed again; no settled line was involved. The remote machine's doc now says a cargo command there carries --locked.
+- 2026-12-22T18:32Z Its run was cancelled while it waited in the queue (about 20 jobs at once for the whole repository, eight runs waiting). It is checked with three other landings in one run on a combined branch (kit/train-1222a, run 51137026675), which the coordinator reads and lands from.
+- 2026-12-22T18:35Z The coordinator put T444 (at 96ed4283) on a merge train with three other landings, kit/train-1222a, and reads its one run (51137026675) for all four. Our own run was cancelled by the coordinator.
+  - Nothing more to push. My files on the remote machine are removed once T444 is on main.

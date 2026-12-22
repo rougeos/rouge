@@ -29,6 +29,21 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. Buttons on a window's material changed look** (T185; `material-context.ts`, the
+  `material-control` tokens in `design/theme.css`). Nothing to change in an app.
+  - The owner, 2026-12-22: "Ok. Ship it."
+  - On the unified window's chrome (its bar, its sidebar, what is beside the content card), the
+    light text button, the icon button (filled or bare), joined buttons and the segmented
+    control are drawn in light as an opaque white with a short shadow, in dark as a translucent
+    white that brightens when pressed, with a faint light top edge and no dark ring.
+  - The window frame sets it; there is no prop for it. On the content card, in a popover or a
+    dialog, and in a divided window, nothing changes.
+  - Unchanged on the material for now: the search field and text fields, a select's trigger, the
+    base and bare text buttons, and the light and accent icon buttons.
+  - An app that draws its own button on the chrome with `tiwi(Pressable)` does not get the look:
+    start from `bg-material-control`, `active:bg-material-control-pressed`,
+    `open:bg-material-control-pressed` and `shadow-material-control`, or use a `Button` or an
+    `IconButton`.
 - **Act. One material: `bg-material` with `backdrop-material`; `frosted-1`, `frosted-2` and
   `blur-popup` are removed** (T061, the owner's choice in its design round). A menu, a popup, a
   bar or a panel with something of its own behind it is painted `bg-material` over
@@ -113,6 +128,22 @@ Each entry says what changed, and one of:
   - On a surface, `act` sends a press only, as a pointer press at the node; `focus` answers an
     error. `snapshot` answers an error: a surface's picture is what the display shows there,
     `kitapp.surface_picture(app, surface, rect, path)`, at the place the check gave the surface.
+
+- **New. Launches that reach the running app** (T486, D225; docs/app-structure.md, "Launches").
+  - On Linux an app with an id and a window is one process: it owns its id on the session bus. A
+    second `kit-react start` of it hands the running process its launch and ends with 0, instead
+    of starting a second process. Who starts an app twice on purpose (a check, a script) passes
+    `--new-instance`; the test harness's session sets `KIT_NEW_INSTANCE=test` for every check.
+  - `onLaunch(launch => …)` from `@rouge-kit/react` gives each launch: `activate`, `open` with
+    absolute paths (`kit-react start --open PATH`, or `Open` on the bus), or `action` with one of
+    the actions the app declares in `kit.actions`. The start's own launch comes first.
+  - An app whose window is open has it brought forward; an app that runs without a window opens it
+    in its handler.
+  - What a caller may send is checked before the app sees it; a refusal is an error with its name
+    for the caller. Not on macOS yet.
+  - An `open`'s paths come as given, decoded but not resolved (`/a/b/../c` stays so): compare
+    paths the app has opened, never their text.
+  - An id whose unit name (`app-<id>.service`, escaped) is over 255 bytes is refused.
 
 - **Note. Fix: a live query first read inside a transaction that fails no longer shows the undone
   write** (T509; `packages/live-query`). Nothing to change in an app's code, and a query may

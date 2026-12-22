@@ -5,7 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T18:00Z
+updated: 2026-12-22T18:16Z
 preview: canvas kit/t061-frost: Materials
 ---
 
@@ -124,7 +124,7 @@ Lean: 1
 
 - [ ] Frame cost of in-window blur measured in the four setups, with a canvas entry (a bar over scrolling content, a popup).
 - [ ] A design note for blur behind the window: the protocol, the compositor's part, the fallback; Q96 updated.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -306,3 +306,5 @@ Lean: 1
   - The frame cost of the material on a GPU is not measured. On the cpu painter a frame of the windows' bench costs 20 to 24 ms with the material against 10 to 12 ms opaque (the agent's figures, passed to the blur's agent, T530).
   - In light, the chrome is white and so is the content card, and the toolbar's white buttons sit on white, until the buttons' step 2 (T185) puts the owner's #e5e5e5 in the light chrome token. That step started when this landed.
   - Leftovers for the weekly sweep: two picture folders in the agent's worktree (353 MB) and the proof job's logs on the remote machine.
+- 2026-12-22T18:16Z checked: Checked by the coordinator and on main.
+- 2026-12-22T18:16Z Read on main's run 51129720537: green on both architectures. The coordinator looked at the desktop's material entry from the Mac's renderer, light and dark. Kept open for the owner's look in their rebuilt canvas, and for the frame cost on a GPU, which the laptop will give.

@@ -1,0 +1,55 @@
+---
+id: T560
+title: An open menu closes when its window loses the focus
+status: in-progress
+owner: resize corners agent
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T18:41Z
+---
+
+## Goal
+
+An open menu stays open when the user presses on the desktop beside its window, under our compositor. Found on 2026-12-22 while measuring menus that leave their window (T535): the check of that press fails for today's in-window menu in both runs, and passes for the popup path.
+
+A menu, a popover or a select that is open closes when its window stops being the focused one, whatever took the focus: a press on the desktop, on another window, on a shell piece, or a key that switches window. D63: this is what the classic guidelines do.
+
+It is fixed in the library, for every overlay that closes on an outside press, and does not wait for the popup path.
+
+## Done when
+
+- [ ] The cause is named: whether the window is told it lost the focus and the overlay ignores it, or the compositor does not say so on a press on the desktop
+- [ ] A check that fails on main today: a menu open, a press on the desktop, the menu is closed and nothing else was pressed; the same for a popover and a select, and for focus taken by another window
+- [ ] Proven at 2 and 4 CPUs; kit/docs/changes.md if an author can see it; landed on a run the coordinator read
+
+## Log
+
+- 2026-12-22T18:11Z The failing step, from the agent that found it: our compositor headless at 1200 by 800, an app with a small window and a menu at its bottom right, on the in-window menu of today. A click on the menu's trigger opens it; a click at 10, 10, on the desktop where no window is; three seconds later the menu is still in the tree.
+  - The check is in the overlay surfaces' test script on the branch kit/t535-overlay-surfaces (the step named os.window.desktop).
+  - Not known: whether the window lost the keyboard focus on that press. The in-window menu closes on a press outside its own box and on its window losing the focus; on our compositor a press on the desktop may change no focus at all.
+- 2026-12-22T18:11Z assigned: resize corners agent
+- 2026-12-22T18:11Z started
+- 2026-12-22T18:14Z The cause, from reading main (desktop/compositor at 87fd23a1, Rune at its pin 0642cfaf). It is two gaps, one on each side.
+  - Compositor: a press where no window and no layer that takes the keyboard is (state.rs, button_input) changes no focus. surface_under is None, window_hit is Nothing, so nothing calls focus_window or clears the keyboard. The window keeps the keyboard and stays activated, so its app is never told.
+  - Library: when the window does lose the focus (another window, a shell piece, a key that switches window), nothing dismisses an open overlay. The library's on_window_focus (backend-rune view.rs) only sets window_inactive, for the inactive: styles. Rune's modal (rune-el focus/modal.rs, which overlay.rs uses through modal_tx) is dismissed by an outside press, a wheel, a secondary press and Escape, never by focus loss. Rune's window_focus(false) closes only its own popup-menu fallback.
+  - So the press on the desktop fails at the compositor, and focus taken by another window would fail in the library.
+  - Proposed fix, both where the cause is:
+  - the compositor: a press on nothing takes the keyboard from the windows (none focused) and deactivates them, as a press on the desktop does on the Mac;
+  - the library: on window focus loss, every open overlay that a press outside dismisses (modal and outside: menus, popovers, selects) gets dismiss. A dialog (no outside dismissal) stays.
+  - Told the coordinator; waiting on their word before fixing.
+- 2026-12-22T18:15Z The cause, named by the agent from the code, two gaps:
+  - the compositor: a press where there is no window and no piece that takes the keyboard changes no focus, so the window keeps the keyboard and stays active;
+  - the library: when a window does lose the focus (another window, a key), nothing closes: the window's focus change only sets the inactive look, and the shared layer of Menu, Popover and Select closes on an outside press, a wheel, a secondary press and Escape, never on the focus leaving.
+  - Ruled by the coordinator: both are fixed where they are. A press on the desktop takes the keyboard from the windows and makes them inactive, the window order unchanged; a press on a piece that never takes the keyboard (the bar) is not the desktop. An overlay with an outside dismissal closes when its window goes from focused to not focused; a dialog stays; a window that never had the focus is untouched.
+- 2026-12-22T18:26Z Coordinator's word to go ahead, with conditions (focus order unchanged, bar leaves focus, dismiss only on a change from focused, dialog stays).
+  - Branch kit/t560-menu-focus: 9dd1a56c the checks alone, 5529c9b7 the fix (both [skip ci]).
+  - Compositor: desktop_press in state.rs; a new headless step desktop_press.
+  - Library: overlay::window_left from the root's on_window_focus, only after the window had the focus.
+  - Kit part focus-dismiss (shard 2): test/focus_dismiss.py and test/app/focusDismiss.tsx.
+  - One remote job started (20261222-182622-013c): the checks on main's code, then on the fix, three rounds at 2 CPUs and three at 4, and main, menus, dialogs, menubar once at 2.
+- 2026-12-22T18:41Z First remote job (20261222-182622-013c), read.
+  - The overlay parts on the fix at 2 CPUs (main, menus, dialogs, menubar): 198 PASS, 0 FAIL, 0 UNJUDGED, 278 s.
+  - Compositor unit tests 97 of 97; clippy clean.
+  - Headless desktop_press on main's code: 5 FAIL (no keyboard leave, no deactivation, feed unchanged). On the fix: all pass but the feed line.
+  - Found: Smithay at our pin calls focus_changed only when a focus is set, never when it is unset, so the feed kept the last window. Fixed in 78173e0d.
+  - The kit check focus-dismiss was not steady: it read the tree before the app had answered. Made to wait for each node in 3591ad2d; a short job checks it (20261222-184118-1012).

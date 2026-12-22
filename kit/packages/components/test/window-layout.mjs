@@ -85,8 +85,14 @@ for (const file of files) {
       if (toTop) check(`${name}.content-to-the-top`, Math.abs(top - INSET) <= step, `the card's first pixel ${top} down from the window's top edge; wanted ${INSET}`);
       const cw = wx + ww - right - cx, ch = wy + wh - bottom - cy;
       const want = layout === "unified" ? INSET : first;
-      check(`${name}.inset`, Math.abs(right - want) <= step && Math.abs(bottom - want) <= step,
-        `the content's first pixel ${right} in from the right edge and ${bottom} from the bottom; wanted ${want} (${first}: the first pixel looked at)`);
+      // The card's hairline (line-1, drawn on the card inside its edge) can be the window's own
+      // tone: black 10% over the white card is #e5e5e5, the light chrome since T185. The card's
+      // first pixel that shows is then one device pixel further in.
+      const card = px(wx + ww - right - 2 * step, midY);
+      const ring = mode === "light" ? card.map((v) => v * 0.9) : card.map((v) => v + (255 - v) * 0.1);
+      const hidden = layout === "unified" && dist(ring, bg) <= NEAR ? step : 0;
+      check(`${name}.inset`, Math.abs(right - hidden - want) <= step && Math.abs(bottom - hidden - want) <= step,
+        `the content's first pixel ${right} in from the right edge and ${bottom} from the bottom; wanted ${want}${hidden ? ` and a device pixel more, the card's hairline being the window's tone (${ring.map(Math.round)} on ${bg})` : ""} (${first}: the first pixel looked at)`);
 
       // Under the toolbar, over the sidebar: one colour across the bar's bottom edge, or a line.
       // Where Messages' search field starts right at the bar's bottom (under New Message, T163),

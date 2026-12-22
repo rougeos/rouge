@@ -14,7 +14,10 @@ with its next piece of work, and reads the result when it is ready. The workflow
    Markdown under `kit/` (docs, READMEs, `AGENTS.md`) or the canvas README's pictures starts none,
    so it needs no `[skip ci]`; the Tasks app's fixtures (`apps/tasks/fixture/*.md`) are test data
    and do start one. A new push cancels the run in progress on the same branch (never on
-   `main`).
+   `main`). A merge of `main` into your branch does change files under `kit/`, so pushed
+   as the head with git's own message it starts a run nobody asked for: give the merge commit
+   `[skip ci]` in its message unless a run is wanted (three such runs were cancelled on
+   2026-12-22, while eight runs waited for a runner).
 2. Read the result whenever it suits you, from the worktree:
 
    ```sh
@@ -436,6 +439,11 @@ the kept process with no window, is set from that container's figures: 32.9 to 3
 runs (the test app, a window of 40 rows). The room, about 40 %, is for the x86_64 runner, whose
 figure the first workflow run gives, and for the framework's own growth; what the bound is there
 to catch is the allocator's pools coming back, which put the same process at about 88 MB.
+`launches` (T486: launches that reach a running app, on the session bus of the shard's session)
+took 8 s on the remote build machine's container, with its 22 checks (13 s before its waits were
+cut; three pauses of 1.1 s remain, past the rate a caller is held to). It is in shard 2 beside `lifetime`, and needs no compositor: the bus is
+the same under ours. The session sets `KIT_NEW_INSTANCE=test` (tests/lib/session.sh), so that
+every other check's starts of one app are processes of their own; `launches` unsets it.
 
 `menubar` (T430: the menu bar as it ships, under sway, read from the display's pixels) took 14 s
 in behaviour-1 (arm64) of run 51116298447, and 4 s on the remote machine; it is in shard 1
