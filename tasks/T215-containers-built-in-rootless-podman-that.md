@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-22T05:55Z
+updated: 2026-12-22T07:46Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -183,3 +183,4 @@ What starts without waiting for you: every account gets its own subordinate ID r
 - 2026-12-22T05:55Z Coordinator: the full run is read (50978105121 on de7cf7bc: every job green, 43.8 min; CT1 to CT9 pass in their own job of 12.3 min) and the fix round's diff too (the rule with its gap, failing closed on the list and the two files, the second lock on names, /proc that cannot be read as an error, zombies not waited for, the ending loop that goes round again for what the stop started). Nothing to correct.
   - The merge is prepared with its record (D198), the edits to specs 04 and 26, and the plan's row; it is pushed with the desktop image's merge, one run on main for both.
   - One thing kept for later: the unit test a_record_cannot_name_a_system_account is now ignored everywhere, since the build's sandbox has no root line in its user list; it should read a list given to it instead of the system's, so that it runs again (T428)
+- 2026-12-22T07:46Z Coordinator: main's run on the merge is read (50990693017, every job green, CT in its own job). Seen on the lab PC on main's published image: as the dev account, podman 6.2.1 pulls and runs a public image rootless (crun, netavark, overlay), and the account's ID map is 0 to 1000 and 1 to 1879048192 for 65536, as D198 says. The branch and its cache entries are deleted
