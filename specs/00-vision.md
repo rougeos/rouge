@@ -13,7 +13,7 @@ Status: draft. The pillars and refinements below are the owner's brief of 2026-1
    - App files: one folder per app under `~/apps/`, close to the iOS model. No small files scattered around.
    - System config: `~/config`.
    - Removing config and apps returns the system to a clean, as-new state.
-6. **All dev environments run in containers.** There is no terminal with access to the main system.
+6. **All dev environments run in containers.** The product has no terminal with access to the main system. Only development images may offer a system terminal ([D502](../decisions/D502-terminal-and-development-images.md)).
 7. **A first-class app to manage agents.** Agents have full access to the user folder, and each has its own environment with its own desktop, software rendered, not a VM.
 
 ## Refinements from the owner
@@ -54,7 +54,7 @@ Status: draft. The pillars and refinements below are the owner's brief of 2026-1
 - **Guarantees to the user, as principles of the whole OS (D84 to D88).** Stated by the owner on 2026-12-17 and meant for the OS as a whole ("all of these are meant more for the OS coordinator"): the way back to the desktop always works, and a user can never get stuck in an app; no app runs in the background unseen, what starts at sign-in included (our own system apps, the Files app first among them, are exempt); the desktop always takes priority, and no single app can crash it or take it over; the camera and the microphone never run unseen; and a message that a file, a port, a device or a lock is in use always names the app responsible, whichever part of the system says it. They are kept, with the owner's words, in [15-desktop-guarantees.md](15-desktop-guarantees.md), which the OS coordinator owns; what each asks of the base system is being designed (tasks T113 and T114; questions Q99 and Q200 to Q203).
 - **Autofill and passwords.** One-time sign-in codes from the messaging app are offered for autofill; an autofill API for third-party password managers; our own password manager (D148).
 - **Cloud services.** Services for apps to sync their data, in the manner of iCloud sync (D149), and a self-hosted server for people who want those services without going through us (D150).
-- **Terminal.** A built-in multiplexing terminal, in the manner of Rex, to be done with the developer experience and its sandboxes (D152). A story for Tailscale and similar networks is probably needed too, perhaps tied to a sandbox; not decided (Q151).
+- **Terminal.** A first-party app for development sandboxes, to be designed with the developer experience. Built-in multiplexing like Rex is a possibility (D152, D502, Q150). A story for Tailscale and similar networks is probably needed too, perhaps tied to a sandbox; not decided (Q151).
 - **Payments.** Payment services for apps, so that an app can charge without asking the user for payment details, as the App Store does, and without a 30% cut (D153).
 - **Languages.** Localization across many languages (D154).
 - **Continuous testing by agents.** In the longer-term plan: agents that stress-test the desktop environment all the time and open a bug report when something does not behave as expected (D163).

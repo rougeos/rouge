@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T08:22Z
+updated: 2026-12-22T08:33Z
 ---
 
 ## Goal
@@ -412,3 +412,5 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - G7's Japanese Demo opens at 1000x680, so its lower edge shows above the strip.
   - Its lower corners' radius is read from the pixels and judged against the frame's radius: 18 once T450 lands, held in one named constant in the check.
   - Why: a frame radius of 10 instead of 18 reached the lab machine unseen (T450).
+- 2026-12-22T08:31Z Run 51002066856 on base/kit-resume (pins aa58988a): green. G7 passes every check, the console switch and the Japanese double-click included. Ready for the OS coordinator's merge.
+- 2026-12-22T08:33Z base/kit-resume merged to main as bc56c706: the desktop's elements at aa58988a, with the session's return fixed. Next: the root workspace pin (T244 stage 2), with its element changes and G7's lower-corner check.

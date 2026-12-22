@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:20Z
+updated: 2026-12-22T09:08Z
 ---
 
 ## Goal
@@ -26,7 +26,7 @@ The values (how far along an edge the diagonal reaches, how far inside the outli
 - [x] The cursor shown and the resize started agree everywhere (one function decides both); the checks under the headless compositor show a diagonal resize started from the notch and from beside the corner.
 - [x] The desktop workflow green on the exact head; README and the window rules' doc say the rule and its values.
 - [ ] The owner has tried it on the laptop and said it is right; their words recorded here.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -63,3 +63,23 @@ The values (how far along an edge the diagonal reaches, how far inside the outli
   - One UNJUDGED line, not this change's: gles frame time with six windows, one fullscreen, on a loaded runner (part 3).
   - corner_grips took 16.5 s (pixman) and 16.7 s (gles) on the runner; its table entry says 26.
   - Ready for the coordinator; the owner's trial on the laptop is what remains.
+- 2026-12-22T08:25Z Merged origin/main (T370, T446 and others) and set corner_grips' step time to the measured 17 (a09d53ac).
+  - At the coordinator's asking (T450 will change FRAME_RADIUS), the checks now take the frame's and the shaped windows' radius as one value each (FRAME_RADIUS, SHAPE_RADIUS at the top of the step) and compute the notch, the point 1 inside the curve, the points beside the corners and the reach from it; grips.rs's unit tests give the radius explicitly and use no FRAME_RADIUS.
+  - The build machine refused the run (14 GB free, 15 needed), so the desktop workflow was started by hand on the head.
+- 2026-12-22T08:38Z The desktop workflow is green on the exact head 1fb25729 (main merged, checks taking the radius as one value), run 51010331049: four parts, 81 of 81 steps, PASS: 0 failed in each.
+  - Unit tests 82 passed; 104 PASS lines of T448, no FAIL; the one UNJUDGED line is gles frame time with six windows on a loaded runner, not this change's.
+  - corner_grips: 16.5 s pixman, 16.7 s gles.
+  - Removed what this task put on the build machine: build/t448-libs on both slots (114 MB on slot 2).
+- 2026-12-22T08:39Z On main as b77a9d70 (2026-12-22), landed by the coordinator from kit/t448-resize-corners 1fb25729 on desktop run 51010331049, read: 82 unit tests passed; each of the four parts 'PASS: 0 failed'; 104 PASS lines of this task and no FAIL.
+  - The three conditions' lines read on both renderers: a press one point inside each corner's curve reaches the client and resizes nothing; a window in front wins over the notch of the one behind; a drag from a maximized window's bar, 2 points from its top, takes it out of the zoom.
+  - One UNJUDGED line in the run, not this change's: the gles frame time on a loaded runner.
+  - The Mac coordinator has the commit for its compositor swap on the laptop. Not verified: how it feels on a real trackpad, which is the owner's to say.
+- 2026-12-22T08:39Z checked: The owner has tried it on the laptop and said it is right; their words recorded here.
+- 2026-12-22T08:39Z blocked: On main (b77a9d70). Waiting on the owner's trial on the laptop, through the Mac coordinator's compositor swap.
+- 2026-12-22T08:39Z checked: Checked by the coordinator and on main.
+- 2026-12-22T08:39Z Correction: the coordinator ticked 'The owner has tried it on the laptop' by mistake (it meant the item below it) and has unticked it. The owner has not tried it yet.
+- 2026-12-22T09:08Z The owner, 2026-12-22, after trying it on the laptop (relayed by the Mac coordinator):
+  - 'Rounded corner resizing is still not good. The cursor changes way outside the window, and it's hard to find the right place. Look at best practices for this, and what macOS had to change for this when they release 26.'
+  - So the rule landed in b77a9d70 (the grip is everything outside the outline, up to 8 points beyond the rectangle; nothing inside is a grip) is not right. That rule was the coordinator's design.
+  - Next: research first, as asked (what other systems do, what macOS changed with its larger corners), then a proposal, with the band's values changeable on a running session so that the owner can settle them on the laptop without a build for each try.
+- 2026-12-22T09:08Z unblocked: The owner tried it: not good yet. Research and a second design.

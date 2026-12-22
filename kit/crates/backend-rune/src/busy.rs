@@ -132,6 +132,50 @@ pub fn connected() {
     WAITING_SINCE.store(0, Ordering::Release);
 }
 
+// ------------------------------------------------------------------ an answer outstanding
+//
+// The inspect interface's `act` names a node as it is once the app has answered every event sent
+// before it (T440): until then the renderer's tree is the one from before the app's answer, and
+// a press on a control that answer enables is refused (inspect.rs, `act`).
+
+/// Batches the app has submitted, and those the interface thread has applied.
+static SUBMITTED: AtomicU64 = AtomicU64::new(0);
+static APPLIED: AtomicU64 = AtomicU64::new(0);
+
+/// A batch from the app was handed to the interface thread.
+pub fn batch_submitted() {
+    SUBMITTED.fetch_add(1, Ordering::AcqRel);
+}
+
+/// The interface thread applied a batch.
+pub fn batch_applied() {
+    APPLIED.fetch_add(1, Ordering::AcqRel);
+}
+
+/// Asks the app at once whether it has reached every event sent so far, with a ping as the
+/// watchdog's: an act waiting for the answer then waits for the app, not for the watchdog's next
+/// ping, which comes at most every 50 ms.
+pub fn ask() {
+    if GONE.load(Ordering::Acquire) || crate::rows::js_here() {
+        return;
+    }
+    let sent = SENT.load(Ordering::Acquire);
+    if sent > ANSWERED.load(Ordering::Acquire) {
+        crate::emit(kit_core::protocol::Event::Ping { seq: sent });
+    }
+}
+
+/// The events the app has not answered (none while it is gone, or runs on the interface thread,
+/// where nothing pings it), and the batches it sent that are not applied yet.
+pub fn outstanding() -> (u64, u64) {
+    let events = if GONE.load(Ordering::Acquire) || crate::rows::js_here() {
+        0
+    } else {
+        SENT.load(Ordering::Acquire).saturating_sub(ANSWERED.load(Ordering::Acquire))
+    };
+    (events, SUBMITTED.load(Ordering::Acquire).saturating_sub(APPLIED.load(Ordering::Acquire)))
+}
+
 /// The app's JavaScript thread has ended (and no new one has connected).
 pub fn gone() -> bool {
     GONE.load(Ordering::Acquire)

@@ -1,0 +1,44 @@
+---
+id: T457
+title: macOS: a flick stops one frame after the fingers lift
+status: in-progress
+owner: scroll agent
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T09:10Z
+---
+
+## Goal
+
+The owner, 2026-12-22:
+
+"The scrolling was improved on Linux, and is now terrible on mac."
+
+What the owner's own recording shows (the canvas on the Mac, eleven seconds of scrolling just before the remark): while the fingers are down the list follows them one for one. After each lift, the list glides for one frame, 15 to 19 ms, and stops. In 13 flicks of 1,700 to 10,700 points a second, the list went 30 to 185 points after the lift where macOS's own momentum went 350 to 2,200 in the same 300 ms.
+
+The stop comes when macOS's first momentum event arrives. We run our own glide after the lift and ignore the system's momentum, by design; something now lets that event end our glide.
+
+Find which change did it (the renderer's move to upstream's head, T042, and the scroll distance change, T369, are both in the build the owner runs), fix it where the fault is, and find why the macOS checks did not see it.
+
+## Done when
+
+- [ ] The cause is named: the commit, and what in it ends the glide.
+- [ ] A check on macOS that fails before the fix: a lift followed by the system's momentum events, as a trackpad sends them, glides as far as the model says.
+- [ ] Fixed; the owner's recording replayed through the fixed build glides after every lift.
+- [ ] Checked by the coordinator, on main, and the owner's canvas and Tasks app rebuilt from it.
+
+## Log
+
+- 2026-12-22T09:03Z started
+- 2026-12-22T09:09Z Cause found, and the coordinator's reading refuted: the system's momentum does not end our glide on macOS, the glide never starts.
+  - In the owner's recording, after each in-bounds lift the list moves exactly the finger deltas not yet drawn (31 to 185 pt), then nothing.
+  - Commit 083ccff0, the port to upstream's head. Upstream added a host trackpad momentum, forced on for macOS by the host, at start and on every wheel event. It turns off the renderer's own glide and expects the system's momentum events to move the view, while our backend drops those events by design.
+  - The T369 renderer change is ruled out: it is Wayland only.
+  - Next: a renderer patch so the host momentum is on only when the app has not chosen its own glide, and a macOS check that fails first.
+- 2026-12-22T09:10Z The cause, from the scroll agent (2026-12-22T09:09Z), which refutes the coordinator's first reading: the glide never starts.
+  - The one frame of movement after a lift is the finger's last deltas that had not been drawn yet, to the point (31, 30, 41, 73, 100, 185, 177, 148, 53, 62).
+  - The commit is 083ccff0, the renderer's move to upstream's head (T042). Upstream added a mode in which, on macOS, the view is moved by the system's own momentum events and the renderer makes no glide; the host forces that mode on for macOS. Our backend drops the system's momentum by design. With both, nothing moves after the lift.
+  - Our earlier patch for the same question (off in our presets) was not carried at the port, because upstream had its own.
+  - The scroll distance change (T369) is ruled out: it touches Wayland files only. A recording from the day before, at the older pin, shows the same system events and our glide going 900 to 4,200 points.
+  - Why the port's gate did not see it: no macOS check lifted the fingers.
+  - The fix: a renderer patch; the host's mode applies only when the app has not chosen its own glide. It goes on the fork after the fonts and hold patches, and lands on main after T371.

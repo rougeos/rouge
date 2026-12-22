@@ -324,8 +324,15 @@ process (behaviour.py), `prototypes`, `prototypes-settled` and `tasks` (1m29s). 
 in shard 3, or in 2 if it needs the compositor. The parts that came to `main` meanwhile were
 placed by their times in `main`'s run 50980107498: `flick` (12 s) and `window-size` (4 s), which
 need the compositor, in shard 2; `start-failures` (6 s) and `live-query` (3 s) in shard 3.
+`back-to-back` (T440: two presses back to back, by the inspect interface and by real input) took
+36 s in behaviour-3 (arm64) of run 51002286077, from the last line of `live-query` to its own
+last line, and is in shard 3.
 `closing` (T432: what runs as an app's process ends, 14 short app starts) needs the compositor
 too and is in shard 2: about 2 s in run 50991951164.
+`image-fonts` (T371: the fallback for each script drawn against the image's own fonts) is in
+shard 3: 16 s on the remote machine. Its job also fetches the fonts before the container starts
+(see "What is carried, and where"). Reading them from the registry, the first time a digest is
+seen, took 90 s on arm64 (run 51010311369), when behaviour-3 took 12m44s.
 
 T359 also cut the caret checks' time without changing what they check. They had sent their
 keys one call a key, each followed by a fixed 0.25 s: 408 keys in the selection's shape alone.

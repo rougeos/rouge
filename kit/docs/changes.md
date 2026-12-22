@@ -29,12 +29,26 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
-<<<<<<< HEAD
 - **Note. The app's language reaches the text engine** (T371, D217). The renderer sends it before
   the first commit and on each change (`onLanguageChange` and `languageTag` in `@rouge-kit/intl`;
   the protocol's `language` request). Nothing to change: the interface is in English today, so
   nothing drawn moves. With a language of its own, Han text takes that language's forms.
-=======
+- **Note. A script that Inter lacks is drawn in the system's sans-serif face for it** (T371; the
+  renderer's pin `pin-2026-12-22e`). On the image, Arabic, Hebrew, Thai and Devanagari came out in
+  DejaVu Sans, FreeSerif or FreeSans, at the wrong weights; they now come out in their Noto Sans
+  face at the weight asked. Nothing to change. The behaviour part `image-fonts` checks it against
+  the image's own fonts.
+- **Note. The inspect interface's `act` acts on what the app has answered** (T440;
+  `crates/backend-rune/src/inspect.rs`, docs/backend.md). Nothing to change.
+  - An `act` now waits, up to 2 s, until the app has answered every event sent before it, then
+    acts. Two acts back to back, the first enabling the second's control, used to be refused at
+    times ("target declined action"); a check no longer needs a wait between them.
+  - A refusal that remains says why, after 200 ms with nothing outstanding or after the 2 s.
+  - Real pointer and keyboard input that comes before the app's answer is still judged against
+    the tree from before it, and lost on a control that answer enables (T444, being designed).
+- **Note. A part of the behaviour suite whose script stops says so** (T440;
+  `packages/components/test/behaviour.sh`). A script that ends on an error or its timeout gets a
+  FAIL line naming it, the error, its line and the last check it printed.
 - **Act. A write an app holds is finished in `onClosing`, and nothing else runs as the process
   ends** (T432; [app-structure.md](app-structure.md#when-the-process-ends)).
   - What runs: `onClosing(handler)` from `@rouge-kit/react` is called once when the last window
@@ -57,7 +71,6 @@ Each entry says what changed, and one of:
   Nothing to change. `AnimatedNumber` now waits for this notice, so its queue counts from when a
   roll is on screen and not from the commit. A place's rolls are drawn at least 120 ms apart
   even on a loaded machine. A frame that the screen never shows (T442) is still not covered.
->>>>>>> origin/main
 
 - **Act. One npm workspace, at the repository's root; our apps in `apps/`** (T244). The
   repository's `package.json` and its one `package-lock.json` hold the framework's packages and

@@ -91,6 +91,15 @@ After a base run's build, `accounts.yml` runs five jobs side by side, each booti
 
 With `mode=full`, `O` also runs F4, SV and CT. `parts=["CT"]` runs the containers alone. The verdict requires a result for each of CT1 to CT9 whenever CT ran, since CT writes no stress line.
 
+## The integrity graphics job
+
+The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for G1, G3 and G6, and G7 (the play set of the dev/TEST image, the desktop's gate). A new step in G7 says what it adds here.
+
+| Job, or step | Measured |
+| --- | --- |
+| `integrity graphics (x86_64)` | 16.3 min (base run 51002066856) |
+| G7's console switch (T443): a switch to the text console and back, read by ours' control socket, its picture, the scanout and its journal | 13 s, of which 5 s are the switch's own waits (base run 51002066856); 41 s when ours does not come back, its reads timing out (base run 50995311478) |
+
 ## By hand, with a lab image
 
 The lab job (sealing with the lab keys, the lab disk and the `rouge-lab` package) runs on `main`, or when `base.yml` is started by hand with `lab-disk`:

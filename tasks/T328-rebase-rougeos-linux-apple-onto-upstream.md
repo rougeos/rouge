@@ -1,11 +1,11 @@
 ---
 id: T328
 title: Rebase rougeos/linux-apple onto upstream aurora-silicon/linux
-status: in-progress
+status: done
 owner: mac-coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-22T06:31Z
+updated: 2026-12-22T08:53Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ Tracks the recurring rebase cadence agreed with the owner (same model as rougeos
 
 - [x] Rebase rougeos/linux-apple onto latest pinned aurora-silicon/linux and current Linux 7.3.x/7.x stable release
 - [x] Verify zero D193 Apple interface notes in commits and commit messages (pre-push check)
-- [ ] Pass os/tools/kernel-check, CI variant apple (aarch64) build, and bare-metal M1 HIL suite before landing the kernel.bst ref bump
+- [x] Pass os/tools/kernel-check, CI variant apple (aarch64) build, and bare-metal M1 HIL suite before landing the kernel.bst ref bump
 
 ## Log
 
@@ -49,3 +49,25 @@ Tracks the recurring rebase cadence agreed with the owner (same model as rougeos
 - 2026-12-22T06:30Z checked: Verify zero D193 Apple interface notes in commits and commit messages (pre-push check)
 - 2026-12-22T06:30Z OS coordinator: the amended kernel branch (a1d5115b: upstream's numbers untouched, ours moved, compile-time check) read and cleared; pushed by the Mac coordinator with its signed tag. The two commits for base/variant-apple (the keeper's numbers, the pin, three options) read and cleared for push after a merge of main at 4afb77d8
 - 2026-12-22T06:31Z OS coordinator cleared cbaddcb1 and 71100ebe (#1568). Merged origin/main (4afb77d8: desktop 8af969d2 + containers + generic Linux 7.4) into base/variant-apple (signed merge 40c17018), pushed to origin, and started variant=apple variant-only=true CI run 50990960880.
+- 2026-12-22T08:26Z First variant=apple + variant-only=true CI run 50990960880 on base/variant-apple (40c17018, Linux 7.4.0 rouge-apple-7.4.0-rev1 + SEP keeper cbaddcb1 + merged origin/main 4afb77d8) passed 100% GREEN in 113.0 min:
+  - variant apple (aarch64): 112.9 min (job_seconds=6763, cold build_seconds=5912 = 98.5 min, vkernel_cache_hit=none -> saved 0.15 GB own-cache-vkernel on base/variant-apple, min_mem_available_kb=4950900); plan 0.1 min, cache housekeeping 0.1 min, all generic jobs skipped cleanly.
+  - variant-check apple: pass (196,699 generic -> 196,762 variant: same 191,212, replaced 5,486, generated 1, derived 1, variant 5,548).
+  - kernel-check: 16 KiB pages, 7,010 options set, 0 required missing, 7.4.0-rouge-apple, VARIANT_ID=test-apple (APPLE_PMP_T8103=y, APPLE_DART_J713_DCP=y, BT_CENTAURI=m confirmed).
+  - bootc container lint: 17 passed, 1 skipped.
+  - seal-variant: 3,077 signed modules, 860/860 initramfs module deps, 11/11 required storage modules, UKI 7.4.0-rouge-apple.efi (112.1 MB) digest verified (011e7b3a...).
+  - Waiting on bare-metal M1 reboot into m1n1 to boot local 7.4.0 + 4afb77d8 + cbaddcb1 NBD image and confirm kernel start + SEP derive/clear at 0x70/0x71 before merge.
+- 2026-12-22T08:26Z OS coordinator: the variant's run on kernel 7.4 is read: 50990960880 on 40c17018, variant apple alone, green in 113 min (the kernel built from nothing). The merge waits on one thing, as agreed: the Mac coordinator's reading on the M1 (7.4 starts; the keeper's derive and clear answer at the new numbers). That reading waits on the owner restarting the M1 into its boot loader
+- 2026-12-22T08:52Z Verified Linux 7.4.0 (a1d5115b) + Stage B SEP keeper (cbaddcb1) + desktop 4afb77d8 (8af969d2) live on bare-metal M1 MacBook Air (J313, T8103):
+  - Booted 7.4.0-rouge-apple (16 KiB pages, lockdown=integrity, module.sig_enforce=1) cleanly in 48.3 s with 0 failed systemd units (tainted=4 is upstream Linux 7.4 KVM non-architectural vgic on Apple AIC; 0 unsigned/staging modules).
+  - Apple SEP (/dev/sep-key, xart_guard=1, 12 endpoints ready): GET_INFO returned ver=4 features=0xc00000e7 (FEATURE_ATTEST=0x40, FEATURE_SYSKEY_INFO=0x80, FEATURE_DERIVE=0x4000_0000, FEATURE_CLEAR=0x8000_0000 all active); old 0xC86C_B12B returned ENOTTY (25).
+  - Automatic first-boot unlock of /dev/mapper/rouge-machine-area succeeded via cbaddcb1 keeper; probe -> apple (rc=0), describe -> boot-state=none/xart-guard=1/clear-supported=yes (rc=0), derive at 0xC86C_B170 deterministic 32 B.
+  - Executed machine-secret clear at 0xC010_B171 (rc=0, kernel logged 'machine-secret cleared (generation=1, rotate_keybag=1, rotate_refkey=1)' under xart_guard=1): post-clear derive rotated cleanly to a distinct deterministic 32 B key.
+  - Desktop session started on Apple M1 G13G B1 OpenGL ES + Honeykrisp Vulkan (dmabuf=true, 701 flips, 0 overdue wakes, usable 1463x881 with dev-strip reserved); /etc/subuid and /etc/subgid confirmed 1879048192:65536.
+  - Handed base/variant-apple (40c17018, CI run 50990960880 green) to os-coordinator for merge onto main.
+- 2026-12-22T08:52Z checked: Pass os/tools/kernel-check, CI variant apple (aarch64) build, and bare-metal M1 HIL suite before landing the kernel.bst ref bump
+- 2026-12-22T08:52Z OS coordinator: merged to main. Read before it: the two commits (cleared earlier), the variant's green build (50990960880), and the Mac coordinator's report from the M1: kernel 7.4.0 starts with no failed unit, the machine's area unlocks, the keeper's probe, derive and clear answer at the new numbers and the old number is refused. The merge changes four files of the variant only, which main's own run does not build, so it is pushed with no run
+- 2026-12-22T08:53Z done
+
+## Result
+
+Merged onto main as 4e940980 after green variant-only CI run 50990960880 (113.0 min) and bare-metal M1 Linux 7.4.0 boot + SEP derive/clear verification.

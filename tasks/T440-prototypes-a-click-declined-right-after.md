@@ -1,11 +1,11 @@
 ---
 id: T440
 title: Prototypes: a click declined right after another (x86_64, once on main)
-status: in-progress
+status: done
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:19Z
+updated: 2026-12-22T08:55Z
 ---
 
 ## Goal
@@ -70,3 +70,17 @@ Two things to find out: why a click is declined at that moment (the control bein
 - 2026-12-22T08:19Z Merged main again (T432's closing part and T433), keeping both sides in busy.rs, behaviour.sh, the shards file and changes.md.
   - back-to-back's time (36 s in behaviour-3 arm64 of run 51002286077) is now in the shard notes of kit/docs/ci.md.
   - Pushed as 52642ca8 with [x86_64]; run 51009078631 is going.
+- 2026-12-22T08:54Z Run 51009078631 on 52642ca8 (main merged, with T432 and T433) passed on arm64, x86_64 and macOS.
+  - behaviour-3, both architectures: back-to-back act-fast 0 of 30 refused, act-slow 0 of 15, the control passes; pointer-burst, pointer-slow-app and keys-slow-app KNOWN (T444); images.resize-timers-bounded 5 of 5.
+  - behaviour-1, both: the corners loop passes, corners.r10-clear included.
+  - behaviour-2: main's closing part passes (14 PASS on arm64, 12 on x86_64); the 9 UNJUDGED on x86_64 are the parts that need our compositor, by design.
+  - No FAIL line in any behaviour job.
+  - Nothing of this task is left on the remote build machine: its runs used the tool's own slots.
+- 2026-12-22T08:55Z On main as 74b72dee (2026-12-22), landed by the coordinator from kit/t440-declined-click 52642ca8 on run 51009078631, green on arm64, x86_64 and macOS, read: on both architectures back-to-back's act-fast, act-slow and its control pass; the three cases of real input before the app's answer are KNOWN under T444; no FAIL line and no declined action in the three logs read; the corners loop's two checks that failed on main pass.
+  - This was the fault behind main's failed framework run on a23c79a5 this morning.
+  - Not seen in a real run: the new line that names a part whose script died, since none died.
+- 2026-12-22T08:55Z done
+
+## Result
+
+An action a check asks of an app now waits for the app's answer to the one before it, so a click right after another is no longer declined (it failed main about one run in six). A part of the checks whose script dies now says so. The same fault for a person's own fast input is T444.

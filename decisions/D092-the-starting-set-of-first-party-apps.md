@@ -6,7 +6,7 @@ date: 2026-12-17
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D500]
+refined_by: [D500, D502]
 specs:
   - specs/17-first-party-apps.md
 ---
@@ -62,6 +62,10 @@ The owner added one app to the list: "Other app to add to the list: app store." 
 ## Refinement on 2026-12-21
 
 [D500](D500-account-providers-and-protocol-adapters.md) places reusable mail protocols behind an interface selected by account. Apple and Google have separate account packages.
+
+## Addition on 2026-12-22
+
+[D502](D502-terminal-and-development-images.md) adds Terminal to the list. Only development images may provide a system terminal. The product's Terminal is planned with development sandboxes.
 
 ## Open
 
