@@ -12,6 +12,10 @@ the hold on, or off (`KIT_INPUT_HOLD=0`), launches alternating.
 - `held-drag.no-jump`: with the hold, the largest step the slider took between two changes of
   a drag (the app's own readout, in thousandths of its range) is no larger than without it, but
   for one motion step. Motion the hold coalesced would make the knob jump.
+- `held-drag.release-in-stall`: with the slider stalling the app for 1.6 s as it passes the
+  middle (past the busy limit), the pointer goes up during the stall. The release is never
+  dropped: once the app is back, the pointer moving with no button down leaves the slider where
+  it was let go.
 - `held-drag.release`: the release's delay, from its arrival to the first frame that shows the
   app's answer to it (the backend's drag trace, `drags`), and the frames drawn meanwhile,
   with the hold and without: the numbers, not judged.
@@ -109,6 +113,49 @@ def launch(hold):
     return out
 
 
+def release_in_stall():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "backToBack.mjs"), size="600x360")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        a.action("b2b-answer-slow")
+        a.inspect.idle(5)
+        k = find(a.tree(), "b2b-slider-knob")["bounds"]
+        o = window_rect(a.p.pid)
+        x0, y = o["x"] + k[0] + k[2] / 2, o["y"] + k[1] + k[3] / 2
+        x1 = o["x"] + o["width"] - 20
+        send(f"move {int(x0)} {int(y)}\n")
+        time.sleep(0.2)
+        a.inspect.idle(5)
+        send("down\n")
+        x = x0
+        while x < x1:
+            time.sleep(GAP_S)
+            x = min(x1, x + 6)
+            send(f"move {int(x)} {int(y)}\n")
+        # The stall began as the knob passed the middle; the window is drawn busy a second later.
+        time.sleep(1.1)
+        send("up\n")
+        a.inspect.idle(8)
+        time.sleep(0.3)
+        after_up = readout(a)
+        # The pointer back to the start, no button down: a drag still held would follow it.
+        x = x1
+        while x > x0:
+            time.sleep(GAP_S)
+            x = max(x0, x - 12)
+            send(f"move {int(x)} {int(y)}\n")
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        after_move = readout(a)
+        seen = {"after_release": after_up, "after_moving_back": after_move}
+        check("held-drag.release-in-stall", bool(after_up and after_move) and after_move["value"] == after_up["value"] and after_up["value"] >= 500, seen)
+    finally:
+        a.stop()
+
+
 def main():
     runs = {True: [], False: []}
     for i in range(LAUNCHES):
@@ -134,6 +181,7 @@ def main():
     ok = on["largest_step"] is not None and off["largest_step"] is not None and on["largest_step"] <= off["largest_step"] + step
     check("held-drag.no-jump", ok and on["short_of_the_end"] == 0, seen)
     print(f"PASS held-drag.release: the numbers: {json.dumps(seen)}", flush=True)
+    release_in_stall()
 
 
 if __name__ == "__main__":

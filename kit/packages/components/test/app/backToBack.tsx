@@ -7,11 +7,12 @@
 // slow app (test/held_typing.py; T444); a text that ends with "!" stalls the app for 1.6 s,
 // past the busy limit. The slow
 // slider's works for 12 ms a change, longer than a mouse's motion takes to come, for a drag
-// whose every motion sends the app an event (test/held_drag.py; T444); its readout gives the
+// whose every motion sends the app an event (test/held_drag.py; T444), and in the slow answer
+// mode it stalls the app for 1.6 s, once, as it passes the middle; its readout gives the
 // changes of the last drag, the largest step between two, in thousandths of its range, and its
 // value. The stall box makes the app work for 900 ms, under the busy limit; the tap box counts
 // single presses and the second presses of double presses (test/held_typing.py, `double`).
-import { useState, type FC } from "react";
+import { useRef, useState, type FC } from "react";
 import { render, type PressEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { SegmentedControl, Slider, TextInput } from "../../src/index.ts";
@@ -97,8 +98,15 @@ const App: FC = () => {
     }
     setText(v);
   };
+  const stalledOnce = useRef(false);
   const onSlide = (v: number) => {
-    const until = performance.now() + SLOW_SLIDER_MS;
+    // With the answer control on "After 150 ms", the first change past the middle stalls the
+    // app past the busy limit, once (test/held_drag.py, `release-in-stall`).
+    const stall = answer === "slow" && v >= 0.5 && !stalledOnce.current;
+    if (stall) {
+      stalledOnce.current = true;
+    }
+    const until = performance.now() + (stall ? STALL_MS : SLOW_SLIDER_MS);
     while (performance.now() < until) {
       // The app's work before it answers a change.
     }
