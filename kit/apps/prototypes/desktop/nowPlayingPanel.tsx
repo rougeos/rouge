@@ -3,14 +3,16 @@
 // previous, play or pause, next; under it the position, with the time played and the time left
 // on either side. White on the black of the shape that holds it (NowPlayingExpanded), with no
 // background of its own; its size is fixed, since the shape that comes out of the bar is drawn
-// at that size.
-import type { FC } from "react";
+// at that size. In the bar's middle as one system (T194), what is under the head is its caller's:
+// the position, or a system change shown in its place.
+import type { FC, ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Icon, Pressable, Row } from "@rouge-kit/components";
 import { pause, play, skipBack, skipForward } from "@rouge-kit/icons";
 import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
 import { NowPlayingTitle } from "./nowPlayingTitle.tsx";
-import { nowPlayingTime, type NowPlayingTrack } from "./nowPlaying.ts";
+import { NowPlayingPosition } from "./nowPlayingPosition.tsx";
+import type { NowPlayingTrack } from "./nowPlaying.ts";
 import { strings } from "./strings.ts";
 
 //
@@ -37,6 +39,9 @@ const TIME_W = 32;
 /** The three buttons' width, with their gaps. */
 const BUTTONS_W = 28 + 32 + 28 + 2 * 2;
 
+/** The position's line: the panel's width less the times, their insets and the gaps. */
+export const NOW_PLAYING_POSITION_W = NOW_PLAYING_PANEL.w - 2 * TIME_IN - 2 * TIME_W - 2 * 8;
+
 //
 // Props.
 //
@@ -46,6 +51,8 @@ interface NowPlayingPanelProps {
   readonly isPlaying: boolean;
   /** How far into the track, in seconds. */
   readonly elapsed: number;
+  /** What shows under the head in place of the position (T194); the position when absent. */
+  readonly footer?: ReactNode;
   readonly testID: string;
   readonly onPrevious: () => void;
   readonly onPlayPause: () => void;
@@ -101,50 +108,12 @@ const Control = tiwi(Pressable)`
   }}
 `;
 
-const Position = tiwi(Row)`
-  items-center
-  gap-2
-  px-4
-`;
-
-const Track = tiwi.view`
-  relative
-  flex-1
-  h-1
-  rounded-full
-  bg-white/20
-`;
-
-const Played = tiwi.view`
-  absolute
-  h-1
-  rounded-full
-  bg-white/85
-`;
-
-const Time = tiwi.text`
-  w-8
-  text-[11px]
-  leading-[12px]
-  text-white/50
-  tabular-nums
-
-  ${{
-    side: {
-      start: `text-start`,
-      end: `text-end`,
-    },
-  }}
-`;
-
 //
 // Component.
 //
 
 export const NowPlayingPanel: FC<NowPlayingPanelProps> = props => {
-  const { track, isPlaying, elapsed, testID, onPrevious, onPlayPause, onNext } = props;
-  const trackW = NOW_PLAYING_PANEL.w - 2 * TIME_IN - 2 * TIME_W - 2 * 8;
-  const share = Math.min(1, elapsed / track.length);
+  const { track, isPlaying, elapsed, footer, testID, onPrevious, onPlayPause, onNext } = props;
 
   return (
     <Layout role="group" aria-label={S.nowPlaying} testID={testID} style={{ w: NOW_PLAYING_PANEL.w, h: NOW_PLAYING_PANEL.h }}>
@@ -165,13 +134,7 @@ export const NowPlayingPanel: FC<NowPlayingPanelProps> = props => {
           </Control>
         </Buttons>
       </Head>
-      <Position role="group" aria-label={S.position}>
-        <Time $side="start">{nowPlayingTime(elapsed)}</Time>
-        <Track role="none">
-          <Played role="none" style={{ abs: [0, 0], w: Math.max(4, trackW * share) }} />
-        </Track>
-        <Time $side="end">{nowPlayingTime(track.length - elapsed, true)}</Time>
-      </Position>
+      {footer ?? <NowPlayingPosition track={track} elapsed={elapsed} trackWidth={NOW_PLAYING_POSITION_W} />}
     </Layout>
   );
 };

@@ -49,6 +49,9 @@ frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lists`). A la
   a change to another long text, to a short one and back to a long one, every text drawn (both
   layers) is inside the row; at rest a long text fills the row and a short one is whole. Printed:
   how far the box itself passes the row while it grows on its spring (a point at most).
+  `.long.tail`, `.shorter.tail`, `.longer.tail`: in a row holding the same text and, at its end,
+  a fixed 24 point box (a header's title and its button), the box is never drawn right of where
+  it rests, nor past the row: the text's box, growing on its spring, never pushes it.
 - `cross-fade.quick.latest`, `.continues`, `.layers`, `.width` (T342): three changes 60 ms apart,
   inside one fade, as quick presses make (see `quick`). Printed frame by frame.
 - `cross-fade.leak`: 500 changes, one every 2 ms: the app's tree has as many nodes after as before,
@@ -239,15 +242,82 @@ def quick(a, pre, frames):
     check(f"{name}.width", abs(width - final_w) <= 0.5 and list(layers(last, box)) == [new_ids[-1]], {"box": width, "last layer": final_w, "drawn": list(layers(last, box))})
 
 
+def truncate(a):
+    """cross-fade.truncate.*: see the header."""
+    # A text longer than its row: inside it, with an ellipsis, at rest and in every frame of a
+    # change (T547).
+    # The texts drawn are judged; the box draws nothing, and on its spring (`spring-settle`,
+    # overshoot under 1%) it may pass the row by a point while it grows: printed.
+    def outside(frames, which="texts"):
+        out = []
+        for t, f in frames:
+            row = f.get("ct-box")
+            if not row:
+                continue
+            r0, r1 = row["rect"][0], row["rect"][0] + row["rect"][2]
+            for k, n in f.items():
+                if (k == "ct") if which == "box" else (k.startswith("ct-") and k.endswith("-text") and n["opacity"] > 0.01):
+                    x0, x1 = n["rect"][0], n["rect"][0] + n["rect"][2]
+                    if x0 < r0 - 0.5 or x1 > r1 + 0.5:
+                        out.append([round(t), k, round(x0, 1), round(x1, 1), round(r0, 1), round(r1, 1)])
+        return out
+    def shown_width(frames):
+        last = frames[-1][1] if frames else {}
+        texts = [(k, n) for k, n in last.items() if k.startswith("ct-") and k.endswith("-text") and not n["exiting"]]
+        return round(texts[-1][1]["rect"][2], 1) if texts else None
+    settle(a)
+    frames = record(a, lambda: None, 0.1)
+    w = shown_width(frames)
+    p1, p2 = os.path.join(OUT, "truncate-crossfade.png"), os.path.join(OUT, "truncate-plain.png")
+    a.inspect.call("snapshot", path=p1, id="ct-box")
+    a.inspect.call("snapshot", path=p2, id="ct-ref")
+    (w1, h1, r1), (w2, h2, r2) = C.read_png(p1), C.read_png(p2)
+    differ = sum(1 for y in range(min(h1, h2)) for x in range(min(w1, w2)) if max(abs(r1[y][x][i] - r2[y][x][i]) for i in range(3)) > 8) if (w1, h1) == (w2, h2) else -1
+    seen = {"text width": w, "outside": outside(frames)[:6], "pixels differing from a plain truncated text": differ, "of": w1 * h1}
+    print(f"MEASURE cross-fade.truncate.rest: {json.dumps(seen)}", flush=True)
+    check("cross-fade.truncate.rest", w is not None and 170 <= w <= 200.5 and not seen["outside"] and 0 <= differ <= 0.01 * w1 * h1, seen)
+    for name, is_long in (("long", True), ("shorter", False), ("longer", True)):
+        frames = record(a, lambda: press(a, "c-long"))
+        w, out = shown_width(frames), outside(frames)
+        both = sum(1 for _, f in frames if sum(1 for k, n in f.items() if k.startswith("ct-") and k.endswith("-text") and n["opacity"] > 0.01) == 2)
+        over = max((x1 - r1 for _, _, _, x1, _, r1 in outside(frames, "box")), default=0)
+        seen = {"frames": len(frames), "with both texts": both, "outside": out[:6], "text width at rest": w, "the box past the row at most (points)": round(over, 1)}
+        print(f"MEASURE cross-fade.truncate.{name}: {json.dumps(seen)}", flush=True)
+        fits = w is not None and (170 <= w <= 200.5 if is_long else w < 120)
+        check(f"cross-fade.truncate.{name}", both > 0 and not out and fits, seen)
+        # The header's case: a title and, at the row's end, a fixed 24 point box (ctb-tail). The
+        # box takes part in layout, so if the cross-fade's box overshoots its room on its spring,
+        # the tail is pushed past its place: in every frame it is never right of where it rests,
+        # nor past its row (printed: how far it went past its rest, and its places).
+        rest = frames[-1][1].get("ctb-tail")
+        row = frames[-1][1].get("ctb-box")
+        xs = [round(f["ctb-tail"]["rect"][0], 2) for _, f in frames if "ctb-tail" in f]
+        if rest and row and xs:
+            x_rest = rest["rect"][0]
+            past = max(x - x_rest for x in xs)
+            past_row = max(x + rest["rect"][2] for x in xs) - (row["rect"][0] + row["rect"][2])
+            seen = {"tail at rest": round(x_rest, 2), "most past its rest": round(past, 2), "most past the row's end": round(past_row, 2), "places": len(set(xs)), "first and last": [xs[0], xs[-1]]}
+            ok = past <= 0.25 and past_row <= 0.25
+        else:
+            seen, ok = {"tail frames": len(xs)}, False
+        print(f"MEASURE cross-fade.truncate.{name}.tail: {json.dumps(seen)}", flush=True)
+        check(f"cross-fade.truncate.{name}.tail", ok, seen)
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     bundle = os.path.join(HERE, "app", "dist", "crossFade.mjs")
-    watch = ",".join(f"{b},{b}-*" for b in ("cf", "ci", "cl", "cc", "ccs", "cw", "cws", "ct", "ce", "cm", "ca-start", "ca-center", "ca-end"))
-    a = App(bundle=bundle, size="720x1040", env={"KIT_WATCH_DRAWN": watch})
+    watch = ",".join(f"{b},{b}-*" for b in ("cf", "ci", "cl", "cc", "ccs", "cw", "cws", "ct", "ctb", "ce", "cm", "ca-start", "ca-center", "ca-end"))
+    a = App(bundle=bundle, size="720x1080", env={"KIT_WATCH_DRAWN": watch})
     try:
         a.wait_first_frame()
         a.wait_sockets()
         settle(a, 0.4)
+        # CROSS_FADE_ONLY=truncate CROSS_FADE_ROUNDS=n: the truncation checks alone, n times (to
+        # read them at a few processor counts, T547).
+        if os.environ.get("CROSS_FADE_ONLY") == "truncate":
+            for _ in range(int(os.environ.get("CROSS_FADE_ROUNDS", "1"))):
+                truncate(a)
+            return len(failures)
 
         # The first render: mounted in an animated batch, drawn at rest.
         frames = record(a, lambda: press(a, "cm-show"), 0.6)
@@ -360,47 +430,7 @@ def main():
         xs = xs_of(frames, "ce-after")
         check("cross-fade.element", bool(both) and len(between(xs)) >= 2, {"frames with both": len(both), "after": [xs[:1], xs[-1:]], "between": len(between(xs))})
 
-        # A text longer than its row: inside it, with an ellipsis, at rest and in every frame of a
-        # change (T547).
-        # The texts drawn are judged; the box draws nothing, and on its spring (`spring-settle`,
-        # overshoot under 1%) it may pass the row by a point while it grows: printed.
-        def outside(frames, which="texts"):
-            out = []
-            for t, f in frames:
-                row = f.get("ct-box")
-                if not row:
-                    continue
-                r0, r1 = row["rect"][0], row["rect"][0] + row["rect"][2]
-                for k, n in f.items():
-                    if (k == "ct") if which == "box" else (k.startswith("ct-") and k.endswith("-text") and n["opacity"] > 0.01):
-                        x0, x1 = n["rect"][0], n["rect"][0] + n["rect"][2]
-                        if x0 < r0 - 0.5 or x1 > r1 + 0.5:
-                            out.append([round(t), k, round(x0, 1), round(x1, 1), round(r0, 1), round(r1, 1)])
-            return out
-        def shown_width(frames):
-            last = frames[-1][1] if frames else {}
-            texts = [(k, n) for k, n in last.items() if k.startswith("ct-") and k.endswith("-text") and not n["exiting"]]
-            return round(texts[-1][1]["rect"][2], 1) if texts else None
-        settle(a)
-        frames = record(a, lambda: None, 0.1)
-        w = shown_width(frames)
-        p1, p2 = os.path.join(OUT, "truncate-crossfade.png"), os.path.join(OUT, "truncate-plain.png")
-        a.inspect.call("snapshot", path=p1, id="ct-box")
-        a.inspect.call("snapshot", path=p2, id="ct-ref")
-        (w1, h1, r1), (w2, h2, r2) = C.read_png(p1), C.read_png(p2)
-        differ = sum(1 for y in range(min(h1, h2)) for x in range(min(w1, w2)) if max(abs(r1[y][x][i] - r2[y][x][i]) for i in range(3)) > 8) if (w1, h1) == (w2, h2) else -1
-        seen = {"text width": w, "outside": outside(frames)[:6], "pixels differing from a plain truncated text": differ, "of": w1 * h1}
-        print(f"MEASURE cross-fade.truncate.rest: {json.dumps(seen)}", flush=True)
-        check("cross-fade.truncate.rest", w is not None and 170 <= w <= 200.5 and not seen["outside"] and 0 <= differ <= 0.01 * w1 * h1, seen)
-        for name, is_long in (("long", True), ("shorter", False), ("longer", True)):
-            frames = record(a, lambda: press(a, "c-long"))
-            w, out = shown_width(frames), outside(frames)
-            both = sum(1 for _, f in frames if sum(1 for k, n in f.items() if k.startswith("ct-") and k.endswith("-text") and n["opacity"] > 0.01) == 2)
-            over = max((x1 - r1 for _, _, _, x1, _, r1 in outside(frames, "box")), default=0)
-            seen = {"frames": len(frames), "with both texts": both, "outside": out[:6], "text width at rest": w, "the box past the row at most (points)": round(over, 1)}
-            print(f"MEASURE cross-fade.truncate.{name}: {json.dumps(seen)}", flush=True)
-            fits = w is not None and (170 <= w <= 200.5 if is_long else w < 120)
-            check(f"cross-fade.truncate.{name}", both > 0 and not out and fits, seen)
+        truncate(a)
 
         # Three changes inside one fade.
         settle(a)

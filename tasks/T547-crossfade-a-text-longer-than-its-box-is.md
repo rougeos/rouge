@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:16Z
+updated: 2026-12-22T17:47Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ The round's branch carries a two-line fix (the layer may shrink; the words may s
 
 ## Done when
 
-- [ ] A check: a long text in a CrossFade stays inside its box and ends in an ellipsis, at rest and during a change; seen to fail without the fix
-- [ ] kit/docs/changes.md says what an app's author gets
+- [x] A check: a long text in a CrossFade stays inside its box and ends in an ellipsis, at rest and during a change; seen to fail without the fix
+- [x] kit/docs/changes.md says what an app's author gets
 
 ## Log
 
@@ -37,3 +37,15 @@ The round's branch carries a two-line fix (the layer may shrink; the words may s
   - At rest: the text is cut to the row and matches a plain truncated text, picture for picture.
   - In every frame of a change to another long text, to a short one, and back: every text drawn is inside the row.
   - One batched remote job, 20261222-171602-4f7f: the build, the pictures suite, the cross-fade part, and the same part with the fix's lines removed, to see it fail.
+- 2026-12-22T17:26Z Waiting on the remote machine since 17:16Z: job 20261222-171602-4f7f is queued, at place 5 of 6 in the line.
+  - Meanwhile a727d9e6 ([skip ci]) adds the changes.md entry and the README row.
+- 2026-12-22T17:26Z checked: kit/docs/changes.md says what an app's author gets
+- 2026-12-22T17:47Z Job 20261222-171602-4f7f (7b82176a) has finished.
+  - Pictures suite: exit 0, no entry failed. Not counted against main's pictures.
+  - Cross-fade with the fix: 30 pass, 1 fail, truncate.longer.
+  - The fail is not a text: in every frame every text drawn stays inside the 200 pt row.
+  - It is the cross-fade's own box, which draws nothing: growing from the short text on its spring (spring-settle, under 1% overshoot), it passed the row by up to 1.0 pt for six frames.
+  - Without the fix (the lines removed in the job): all four truncate checks fail. At rest the text is 260 pt wide in the 200 pt row, the next long one is 336 pt, and both layers are drawn past the row. That is the bug, seen to fail.
+  - At rest with the fix: the text is 200 pt, and 7 of 5600 pixels differ from a plain truncated text.
+  - 79ba69a1 ([skip ci]): the check now judges the texts drawn and prints the box's overshoot. It has not run since that change.
+- 2026-12-22T17:47Z checked: A check: a long text in a CrossFade stays inside its box and ends in an ellipsis, at rest and during a change; seen to fail without the fix

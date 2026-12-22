@@ -5,7 +5,7 @@ status: done
 owner: display scale agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:22Z
+updated: 2026-12-22T17:45Z
 ---
 
 ## Goal
@@ -50,6 +50,13 @@ It reads and changes nothing. It is for the control socket only, which is a deve
   - The three checks: the empty answer with its reason, exactly the fields ok, connectors and why, and the output unchanged after asking.
   - This run is also the rerun of the step without the unknown-field line.
 - 2026-12-22T17:22Z done
+- 2026-12-22T17:24Z Result: landed by the coordinator as b5a4aa8a, on desktop run 51118572849.
+  - It adds the control request display_properties, read-only, which names no screen.
+  - Its headless check step passes on pixman and gles.
+  - Its unit tests decode an EDID built in the test and refuse broken EDIDs without a panic.
+  - Clean-up: one remote job removes the patch files I left on the remote machine.
+- 2026-12-22T17:37Z Clean-up done: remote job 20261222-172425-f2c9 removed the patch folder and the applied diffs, and checked both are gone.
+- 2026-12-22T17:45Z Clean-up, second part: remote job 20261222-174323-80f4 removed build/t292-sys and build/t292-target from every slot (948 MB); a listing found none left. My own scratch files are removed. The branch stays, as the coordinator ruled.
 
 ## Result
 

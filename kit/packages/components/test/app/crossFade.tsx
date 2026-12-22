@@ -14,7 +14,9 @@
 //        cross-fade and its row, as the scroll fade around the now-playing title (T532)
 //   cws  the same, the box between given the cross-fade's spring
 //   ct   texts longer than its row, 200 points wide (ct-box), and then a short one, in turn (c-long;
-//        T547); ct-ref the first of them in a plain text that shrinks and truncates, the same row
+//        T547); ct-ref the first of them in a plain text that shrinks and truncates, the same row;
+//        ctb the same texts in the same row (ctb-box) with a fixed 24 point box after them
+//        (ctb-tail), as a header's title and its button
 // The texts are "Short" and "A much longer title" in turn. Buttons:
 //   c-next the other text; c-flood 200 changes in one second (one every 5 ms); c-frames a change
 //   every 16 ms for one second; c-many 500 changes, one every 2 ms; each stream ends on
@@ -111,6 +113,12 @@ const Narrow = tiwi(Row)`
   bg-white
 `;
 
+const Tail = tiwi.view`
+  size-6
+  shrink-0
+  bg-black
+`;
+
 const Plain = tiwi.text`
   truncate
   min-w-0
@@ -200,6 +208,10 @@ const App: FC = () => {
       </Line>
       <Narrow testID="ct-box">
         <CrossFade testID="ct">{LONGS[long]}</CrossFade>
+      </Narrow>
+      <Narrow testID="ctb-box">
+        <CrossFade testID="ctb">{LONGS[long]}</CrossFade>
+        <Tail testID="ctb-tail" />
       </Narrow>
       <Narrow testID="ct-ref">
         <Plain>{LONGS[0]}</Plain>

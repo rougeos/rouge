@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:22Z
+updated: 2026-12-22T17:47Z
 ---
 
 ## Goal
@@ -277,3 +277,22 @@ Lean: 1
   - Step 2's job is in: remote run 20261222-172035-5c45 at cf45733a (the new pin, and the CPU reading for #2510).
 - 2026-12-22T17:22Z Step 1 merged main (0eccaddc, pushed [skip ci]; the changes list keeps both sides), at the coordinator's word, because main moved the renderer pin since the proof's base.
   - The landing proof is in with --proof: remote run 20261222-172202-984d at 0eccaddc. It runs the build, the type check, lifetime three times at 4 CPUs, and closing once.
+- 2026-12-22T17:32Z Step 1's landing proof passed: remote run 20261222-172202-984d at 0eccaddc, 141 s.
+  - cargo check of the backend and the node host: finished. Its two warnings are in code main already has; step 1's diff adds neither.
+  - Addon built, type check passed.
+  - lifetime three times at 4 CPUs: 14 PASS a round, no FAIL, no UNJUDGED. Kept memory 33.7 to 34.1 MB against 34.1 to 34.5 MB with the window open.
+  - closing once: 14 PASS.
+- 2026-12-22T17:34Z Step 1 landed on main as fc8d124a: an app declares that it runs without a window, and a kept app holds no window's memory. On: the workflow run 51085737390 (red only on the lifetime check, whose fault was the check's own), the reproduction (3 of 5 failures at 4 CPUs with the old check), the proof of the fixed check (5 rounds at 2 CPUs and 5 at 4, all pass), and the landing proof on the head merged with main after the renderer pin moved (172202-984d: cargo check, addon, type check, the lifetime part three times at 4 CPUs with 14 PASS each, the closing part 14 PASS). Kept memory 33.7 to 34.1 MB against 34.1 to 34.5 MB with the window open. Step 2 (a launch that reaches the running app) follows with one workflow run.
+- 2026-12-22T17:43Z Step 2's job at the new renderer pin passed: remote run 20261222-172035-5c45 at cf45733a, 327 s, a cold build.
+  - kit-core launch tests 24/24; cargo check of the backend and the node host finished (main's two warnings); addon built; type check passed.
+  - launches, lifetime and closing: 48 PASS, no FAIL. Two UNJUDGED, lifetime.ours and closing.ours: the cold build had no compositor on that machine.
+  - The launcher's tests did not print: my filter missed the reporter's summary. Not verified by this job.
+  - The kept app at rest after the close, the old check at 4 CPUs, six rounds; one round's idle timed out:
+  - CPU time under one tick (10 ms) in each 3 s, after the close and after the idle wait, in all six rounds, the timed-out one included.
+  - The frame counter stayed at 4 across the 6 s in every round; the closed window still answers it.
+  - Step 2 merged main (7cb77b93, pushed [skip ci]), with step 1's last head as the base, so that step 1's files are main's.
+  - Its difference from main is step 2's work alone: the same 33 files and lines as before the merge.
+- 2026-12-22T17:44Z Step 2's job at the new renderer pin passed (remote 172035-5c45, 327 s): the launch tests 24 of 24, the launches, lifetime and closing parts 48 PASS and 0 FAIL (two lines unjudged there for want of our compositor in that build; the workflow judges them). The kept app's CPU reading: at rest whether idle answers or not. Step 2 is merged with main and step 1 as landed (7cb77b93); the coordinator gave the go for its one workflow run.
+- 2026-12-22T17:44Z Step 2's workflow run started at the coordinator's word: an empty commit, 1cd33724, on kit/t486-launch (7cb77b93 plus nothing).
+  - To read in it: the launcher's own test count in the unit job, lifetime.ours and closing.ours judged, launches' lines, and the launch tests.
+- 2026-12-22T17:47Z The empty commit started no run: the workflow's paths filter saw no file changed in that push. Step 2's run is started by hand instead, with the defaults: run 51127389607 at 1cd33724.
