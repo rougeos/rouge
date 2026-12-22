@@ -167,7 +167,12 @@ class App:
             for k in vs:
                 e.pop(k, None)
         e.update(PAINTER_ENV[painter])
-        e.update(env or {})
+        # A variable given as None is removed from the app's environment.
+        for k, v in (env or {}).items():
+            if v is None:
+                e.pop(k, None)
+            else:
+                e[k] = v
         self.err_path = os.path.join(RUN, f"app-{n}.err")
         self.err = open(self.err_path, "w")
         # size None: no --size, the app's own (kit.size in its package.json) or kit's default.

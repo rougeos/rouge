@@ -276,6 +276,12 @@ export interface WindowClaim {
 const keepsProcess = process.env.KIT_RUNS_WITHOUT_WINDOW === "1";
 let saidSecond = false;
 
+/** With KIT_TRACE_WINDOW, a line on the app's log for each step of the window's state here
+ *  (docs/environment.md); the backend writes its own. */
+const traceWindow = process.env.KIT_TRACE_WINDOW
+  ? (what: string, fields: object = {}) => log(JSON.stringify({ event: "trace-window", side: "app", what, at: wall(), ...fields }))
+  : () => {};
+
 /** A `<Window>` is mounted: its claim, or undefined when another is (one window, for now). */
 export function claimWindow(closed: () => void): WindowClaim | undefined {
   if (thread.windows.size > 0) {
@@ -285,6 +291,7 @@ export function claimWindow(closed: () => void): WindowClaim | undefined {
   }
   const claim = { isOpen: true, closed };
   thread.windows.add(claim);
+  traceWindow("claim", { windowShown: thread.windowShown });
   scheduleFlush();
   return claim;
 }
@@ -300,11 +307,13 @@ function syncWindow() {
   const isWanted = [...thread.windows].some((c) => c.isOpen);
   if (isWanted === thread.windowShown) return;
   thread.windowShown = isWanted;
+  traceWindow("request", { open: isWanted });
   host.request(JSON.stringify({ op: "window", open: isWanted }));
 }
 
 /** The person closed the window (`windowclosed`): the window is gone, the process stays. */
 function windowClosedByPerson() {
+  traceWindow("windowclosed", { claims: [...thread.windows].filter((c) => c.isOpen).length, windowShown: thread.windowShown });
   thread.windowShown = false;
   for (const c of [...thread.windows]) {
     if (!c.isOpen) continue;

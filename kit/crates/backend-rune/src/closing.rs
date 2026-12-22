@@ -56,6 +56,7 @@ pub(crate) static WINDOW_OPEN: AtomicBool = AtomicBool::new(false);
 pub(crate) fn close_requested(_: &mut Host, tx: &mut Tx) -> CloseResponse {
     if RUNS_WITHOUT_WINDOW.load(Ordering::Relaxed) {
         WINDOW_OPEN.store(false, Ordering::Relaxed);
+        crate::trace_window("closed-by-person", &format!(r#""connected":{}"#, crate::connected()));
         crate::emit(Event::WindowClosed);
         return CloseResponse::Close;
     }

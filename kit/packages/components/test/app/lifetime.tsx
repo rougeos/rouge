@@ -9,12 +9,15 @@
 //   {"cmd":"quit"}   asks the app to quit, as its Quit command would
 //   {"cmd":"state"}  whether the window is rendered, and how many times the person closed it
 //
-// Each closing reason and each close by the person is written to LIFETIME_OUT, a JSON line each.
+// Each closing reason and each close by the person is written to LIFETIME_OUT, a JSON line each,
+// and the moment it renders. A launch shows the window (an activate or an open). LIFETIME_HOLD_MS
+// holds its first render that long, so that the person can close the window before the app has
+// drawn into it (T569).
 import { appendFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { useEffect, useState, type FC } from "react";
-import { isWindowlessStart, notifyOnNextCommit, onClosing, render, Window } from "@rouge-kit/react";
+import { isWindowlessStart, notifyOnNextCommit, onClosing, onLaunch, render, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -83,6 +86,11 @@ const App: FC = () => {
 
 onClosing((reason) => note({ event: "closing", reason }));
 
+onLaunch((launch) => {
+  note({ event: "launch", launch });
+  if (launch.kind !== "action") setOpenFromSocket(true);
+});
+
 if (SOCK) {
   rmSync(SOCK, { force: true });
   createServer((c) => {
@@ -112,4 +120,10 @@ if (SOCK) {
   }).listen(SOCK);
 }
 
-render(<App />);
+const start = () => {
+  note({ event: "render" });
+  render(<App />);
+};
+const hold = Number(process.env.LIFETIME_HOLD_MS ?? 0);
+if (hold > 0) setTimeout(start, hold);
+else start();

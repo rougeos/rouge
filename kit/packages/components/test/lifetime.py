@@ -26,6 +26,12 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   the process with `closing` `closed` and status 0, as before.
 - **ours**: under our compositor, its polite close leaves the process and no mapped window, and
   the app's reopen maps one again.
+- **early-close** (T569): the person closes the window before the app has drawn into it (the app
+  holds its first render LIFETIME_HOLD_MS, so the close lands before its JavaScript has
+  connected): the app is told (its `onClose`, once), the process stays with no window and its
+  `<Window>` is not rendered; a second start of the app, as its desktop entry starts it, then
+  shows the window with its content. On sway and on ours; the window's trace (KIT_TRACE_WINDOW)
+  is in the line.
 - **declared** (T561): started with no `--size` and no `--title-bar`, the window takes the
   package.json's `kit.size` and `kit.titleBar`: at a plain start, after a start with no window,
   and at a reopen after the person's close; a flag goes over them. The size on sway and on ours,
@@ -56,6 +62,11 @@ PLAIN = {"id": "io.rouge.test.Lifetime"}
 DECLARED_SIZE = [520, 340]
 DECLARED = {"size": DECLARED_SIZE, "titleBar": "hidden"}
 REOPENS = 5
+# T569: an app of its own id, for a second start that reaches it (the others own no name).
+EARLY = {"id": "io.rouge.test.LifetimeEarly", "runsWithoutWindow": True}
+# How long the app holds its first render, so that the close lands before it has drawn: its window
+# is mapped well within this of the start, and closed at once.
+HOLD_MS = 1500
 # A reopen's first frame, its content mounted again: 5.1 to 10.7 ms in the workflow's container
 # on the remote machine (arm64), against 48 to 57 ms for a cold start there (tests/bench/
 # lifetime.py). The bound is for a loaded runner, still under any cold start.
@@ -91,11 +102,14 @@ def folder(work, name, kit):
 
 
 class Started:
-    def __init__(self, work, label, kit, args=(), env=None, wait_frame=True, size="400x300"):
+    def __init__(self, work, label, kit, args=(), env=None, wait_frame=True, size="400x300", wait_ready=True):
         self.out = os.path.join(work, f"{label}.jsonl")
         self.sock = os.path.join(work, f"{label}.sock")
-        self.a = App(bundle=BUNDLE, size=size, n=0, painter="cpu", cwd=folder(work, label, kit), args=args,
+        self.dir = folder(work, label, kit)
+        self.a = App(bundle=BUNDLE, size=size, n=0, painter="cpu", cwd=self.dir, args=args,
                      env={"LIFETIME_OUT": self.out, "LIFETIME_SOCK": self.sock, **(env or {})})
+        if not wait_ready:
+            return
         if wait_frame:
             self.a.wait_first_frame(30)
         if not wait_for(lambda: os.path.exists(self.sock) or self.a.p.poll() is not None, 30, 0.01) or self.a.p.poll() is not None:
@@ -154,6 +168,52 @@ class Started:
                 return now
             last = now
         return last
+
+
+def traced(s):
+    """The window's trace lines (KIT_TRACE_WINDOW) on the app's log, short."""
+    out = []
+    for line in open(s.a.err_path, errors="replace"):
+        if '"trace-window"' in line:
+            try:
+                t = json.loads(line[line.index("{"):])
+            except ValueError:
+                continue
+            out.append({k: v for k, v in t.items() if k != "event"})
+    return out
+
+
+def early_close(work, side, env, window, close):
+    """T569, on one compositor: `window(s)` the app's window or None, `close(s, w)` the person's close."""
+    s = Started(work, f"{side}-early", EARLY, env={"LIFETIME_HOLD_MS": str(HOLD_MS), "KIT_TRACE_WINDOW": "1", "KIT_NEW_INSTANCE": None, **env},
+                wait_ready=False)
+    try:
+        w = wait_for(lambda: window(s), 10, 0.002)
+        closed_at = time.time() * 1000
+        if w:
+            close(s, w)
+        gone = bool(w) and wait_for(lambda: window(s) is None, 5, 0.01)
+        rendered = wait_for(lambda: next((e["at"] for e in s.events() if e.get("event") == "render"), None), HOLD_MS / 1000 + 10, 0.02)
+        if not wait_for(lambda: os.path.exists(s.sock), 10, 0.01):
+            check(f"lifetime.{side}.early-close", False, {"socket": "the app's socket never came", "trace": traced(s)})
+            return
+        time.sleep(KEPT_WAIT_S)
+        is_early = rendered is not None and closed_at < rendered
+        told = len([e for e in s.events() if e.get("event") == "window-closed"])
+        state = s.cmd("state")
+        check(f"lifetime.{side}.early-close",
+              is_early and gone and s.alive() and told == 1 and not state["isRendered"] and window(s) is None and not s.closings(),
+              {"closed_before_render_ms": round(rendered - closed_at) if rendered and w else None, "closed": gone, "alive": s.alive(),
+               "onClose": told, "rendered": state["isRendered"], "window": window(s), "closing": s.closings(), "trace": traced(s)})
+        # A second start, as the app's desktop entry starts it: it hands the running app an activate.
+        p = subprocess.run([NODE, CLI, "start", "--bundle", BUNDLE, "--size", "400x300"], cwd=s.dir, capture_output=True, text=True, timeout=20,
+                           env={k: v for k, v in dict(os.environ, **env).items() if k != "KIT_NEW_INSTANCE"})
+        back = wait_for(lambda: window(s), 5, 0.02)
+        check(f"lifetime.{side}.early-close.again", p.returncode == 0 and bool(back) and has_page(s),
+              {"status": p.returncode, "said": p.stderr.strip()[-300:], "window": back, "launches": [e["launch"] for e in s.events() if e.get("event") == "launch"],
+               "trace": traced(s)[-4:]})
+    finally:
+        s.stop()
 
 
 def sway_close(pid):
@@ -337,6 +397,7 @@ def on_ours(work):
 
         ours = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name}
         declared_on_ours(ours, mapped, ctl, work)
+        early_close(work, "ours", ours, lambda s: next(iter(mapped()), None), lambda s, w: ask(ctl, {"cmd": "close", "id": w["id"]}))
         s = Started(work, "ours-kept", KEPT, env=ours)
         try:
             w = wait_for(lambda: next(iter(mapped()), None), 10)
@@ -407,6 +468,7 @@ def main():
         ends_on_sway(work)
         windowless_on_sway(work)
         declared_on_sway(work)
+        early_close(work, "sway", {}, lambda s: window_rect(s.pid), lambda s, w: sway_close(s.pid))
         refused(work)
         unchanged_on_sway(work, kept_cold)
         if os.access(COMPOSITOR, os.X_OK):
