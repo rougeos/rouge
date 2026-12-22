@@ -29,6 +29,72 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. What surrounds an animated size follows only when given the same spring** (T532;
+  docs/protocol.md, "Motion"). A `CrossFade` (with `resize` animated) or an `AnimatedNumber` moves
+  its own size on `spring-settle`, and what is beside it in the same row follows. A box around it
+  (a row centered in a wider box, a wrapper between it and its row) takes its new size and place
+  at once unless the box is given `spring-settle` too: give it that spring where it should follow.
+
+- **New. A table's icon column can draw its icons filled** (T521; `table.tsx`, `TableColumn`).
+  - Set `isIconFilled: true` on the column that has `icon` (the first): its icons are drawn as
+    their filled twins, in the outline's place, size and ink, on a selection too. A glyph with no
+    filled twin keeps its outline. Without it nothing changes. Canvas: "Table: filled icons".
+
+- **Act. Removed: `TableColumn.tone`** (T523; `table.tsx`). Every cell of a table is now in the
+  primary ink (the owner, 2026-12-22, in the Files round: "Let's have the table content text be
+  white, not grey (change base component)."), which reverses the lighter columns of 2026-12-18.
+  - What to do: delete `tone: "secondary"` from your columns; the type checker names each one.
+  - A selected row keeps its ink and a disabled row its dimmed text, as before.
+
+- **New. A table's icons can take a tone by row: `TableColumn.iconTone`** (T523).
+  - `iconTone: (row) => "primary" | "secondary" | "accent"` on the column that has `icon`: the
+    icon's ink at rest, `secondary` by default (today's look). A fixed set, never a free color.
+  - On a selected row: on the accent (with the focus) the icon takes the selection's ink and on
+    the tint the primary ink, as the text does; on a gray fill (the fill look, the accent without
+    the focus, an inactive window) it keeps its own tone, so a selected folder stays in the accent.
+  - Both are opt-in: an app's table keeps outline icons in the secondary ink until its column
+    sets `isIconFilled` and `iconTone` (kit's Files prototype has not, and stays as it was).
+    Canvas: "Table: filled icons".
+
+- **Note. A table's rows have an 8 pt inset above the first and below the last** (T523; the owner,
+  2026-12-22: "The table should have a little bit of y padding (change base component).", then
+  "More y padding.").
+  - It is inside the scrolling content: the rows scroll under the header through it, Home and End
+    and the keyboard's move to the first or the last row show it, and the scroll bar's track keeps
+    its ends. It is not a prop: an app that added its own padding around a table's rows drops it.
+  - Row heights do not change (20, 24 and 28 pt by size). Pictures of tables move down 8 pt.
+
+- **Note. Fix: a live query first read inside a transaction that fails no longer shows the undone
+  write** (T509; `packages/live-query`). Nothing to change in an app's code, and a query may
+  still be created (`useLiveQuery`, `LiveDb.entry`) while a write is open.
+  - What was seen: a query first read inside `transaction`, after a write in it, kept what it
+    read when the transaction threw. Its next read gave rows that were never saved, and a reader
+    that subscribed to it kept them until the next write to its tables. Readers made before the
+    transaction were not affected.
+  - Now such a query is run again as the rollback happens: its next read is what SQLite holds, and
+    a reader subscribed meanwhile is told. A nested transaction that throws does the same for
+    what was read inside it, which then reads the outer one's state.
+  - A query that cannot run after the rollback (it read a table the transaction made) gives its
+    error to its readers. The caller of `transaction` always gets the transaction's own error.
+  - A transaction that commits is unchanged: no extra run, and a query first read inside it shows
+    what was committed. A workaround in an app (reading outside the write first) can stay.
+- **Fix. A flick glides under Reduce Motion** (T469; docs/scrolling.md, "Under Reduce Motion").
+  Nothing to change in an app.
+  - With the system's Reduce Motion on, a list stopped dead where the fingers lifted, and did not
+    stretch past its end. Now it glides, stretches and returns as it does with the setting off.
+    That is on a touchpad, a mouse that scrolls with phases and a touch screen, on Linux and macOS.
+  - The owner, 2026-12-22: "Glide as usual: the glide is the person's own gesture, not an
+    animation we start".
+  - What an app starts still jumps under the setting: a scroll asked by code, a scroll into view,
+    a wheel click's smooth step, a fling asked by code.
+- **Act. CrossFade's `whileChanging` is removed** (T342; D214, refined).
+  - An app that passes it deletes the prop. Nothing else changes.
+  - A change during a cross-fade now always waits for it to end and then goes to the latest:
+    the behaviour the owner chose, and what the default did before.
+  - The owner, 2026-12-22: "Ok yeah the held strategy is good. Ship it."
+  - In this repository, the now-playing prototype's title was the one user; it now uses the
+    control with no prop. There is no `apps/` folder on `main` yet, so no app uses it.
+
 - **New. An app that runs without a window** (T486, D225; docs/app-structure.md, "An app that runs
   without a window").
   - Declare `"runsWithoutWindow": true` in the `kit` section of the app's `package.json`. The
@@ -57,6 +123,7 @@ Each entry says what changed, and one of:
     first row is never past its last: a list whose rows are taller than their estimate told
     `[627, 600]` before. The range is empty only for an empty list (`0, 0`).
   - Checked by the behaviour part `range` (`packages/components/test/range.py`).
+
 - **New. A text area corrects a typing slip on Linux** (T343; D216, D221;
   `crates/autocorrect/README.md`).
   - By default a `TextArea` corrects (`spelling="correct"`), a `TextInput` only marks misspelled

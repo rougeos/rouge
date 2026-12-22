@@ -5,7 +5,8 @@ status: in-progress
 owner: Files state agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T15:47Z
+updated: 2026-12-22T17:00Z
+blocked: The remaining check needs the Files app on main after T484.
 parent: T117
 ---
 
@@ -55,3 +56,6 @@ Build the storage and test it against fixtures separately from the preview desig
 - 2026-12-22T15:45Z Read T528’s answer and D227 naming. Updating Files on kit/files-window with the com.rougeos.Files manifest and private storage path, with normal and explicit-key fixture checks. No migration.
 - 2026-12-22T15:47Z Signed 66963f2d on kit/files-window changes the id and private path to com.rougeos.Files. In a generated Home both fresh launch and explicit restore matched SQLite’s actual open file against the manifest id, with only the new private location created.
   - A separate fixture with old development data preserved the old bytes and directory contents after both opens. Workspace type checking and 25 local tests passed, one Linux-only test skipped. Kit still emits an advisory about the old namespace until T533. The bundle builds.
+- 2026-12-22T16:26Z Kit reports the live-query rollback repair T509 on main at 1f3eed42. The Files app uses the same API. Recheck the failed-transaction case with that version during the shared Table integration.
+- 2026-12-22T17:00Z Confirmed the T509 repair is an ancestor of 60b35564. The 25 applicable Files unit checks passed after the merge, including the failed first transaction and rollback cases. A check from main is still outstanding.
+- 2026-12-22T17:00Z blocked: The remaining check needs the Files app on main after T484.

@@ -5,7 +5,8 @@ status: in-progress
 owner: Settings packaging agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T15:42Z
+updated: 2026-12-22T17:00Z
+blocked: Waiting for Kit run 51116698218 and the combined landing.
 parent: T489
 ---
 
@@ -37,3 +38,7 @@ Try a synthetic provider under Flatpak with standard input and output only. Use 
 - 2026-12-22T15:32Z 15:32 UTC check of Kit run 51071191695 on 17ead84e. Eight jobs passed. Only behaviour-2 failed, at the T348 check with both events at 38 ms.
   - The final arm64 behaviour verdict was still queued. Skipped the conditional rerun because the run had not finished.
 - 2026-12-22T15:42Z At 15:42 UTC Kit run 51071191695 completed with only the T348 failure and the aggregate verdict. The trial branch remained at 17ead84e. GitHub accepted one failed-jobs-only rerun under T492.
+- 2026-12-22T16:03Z The failed-job retry was still queued at 16:03 UTC. No delivery verdict or new push.
+- 2026-12-22T16:43Z The signed deployment stages were also verified in a running native test host. The earlier workflow retry remains queued one hour after GitHub accepted it.
+- 2026-12-22T17:00Z At 16:58 UTC the older retry 51071191695 was still queued after 76 minutes. All its trial changes are included in the new combined head 60b35564 with the T348 fix. Use the combined workflow for landing.
+- 2026-12-22T17:00Z blocked: Waiting for Kit run 51116698218 and the combined landing.

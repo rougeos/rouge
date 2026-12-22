@@ -3,15 +3,21 @@
 // every frame. Layers are <id>-<n>, n counting the changes shown.
 //   cf   the text, its box on a spring (the default), between cf-before and cf-after
 //   ci   the same text, its box at once (resize instant), between ci-before and ci-after
-//   cx   the same text, every change at once (interrupt)
 //   cl   the same text, live (a status)
 //   ca-start, ca-center, ca-end   the same text in 320 point boxes (ca-start-box, …)
 //   ce   an element, keyed: a 24 point square or a 48 by 32 card
 //   cm   mounted by cm-show, after the app's first frame (in an animated batch)
+//   cc   the same text between cc-before and cc-after, in a row (cc-row) centered in a 320 point
+//        box: the row is sized by its content and has no curve of its own (T532, today's jump)
+//   ccs  the same, the row given the cross-fade's spring (`spring-settle`): the documented way
+//   cw   the same text inside a plain box, between cw-before and cw-after: a box between the
+//        cross-fade and its row, as the scroll fade around the now-playing title (T532)
+//   cws  the same, the box between given the cross-fade's spring
 // The texts are "Short" and "A much longer title" in turn. Buttons:
 //   c-next the other text; c-flood 200 changes in one second (one every 5 ms); c-frames a change
 //   every 16 ms for one second; c-many 500 changes, one every 2 ms; each stream ends on
-//   "Last of the stream"; c-element the other element; c-fresh draws everything again from
+//   "Last of the stream"; c-quick three changes 60 ms apart, inside one fade ("Quick one", "Quick
+//   two, a longer one", "Quick three"), as presses on Next would make; c-element the other element; c-fresh draws everything again from
 //   nothing (a fresh render, at once); cm-show mounts cm.
 import { useState, type FC } from "react";
 import { instantly, render } from "@rouge-kit/react";
@@ -26,6 +32,8 @@ const TEXTS = ["Short", "A much longer title"] as const;
 
 const LAST = "Last of the stream";
 
+const QUICK = ["Quick one", "Quick two, a longer one", "Quick three"] as const;
+
 //
 // Props.
 //
@@ -33,7 +41,6 @@ const LAST = "Last of the stream";
 interface LineProps {
   readonly text: string;
   readonly resize?: "animated" | "instant";
-  readonly whileChanging?: "wait" | "interrupt";
   readonly isLive?: boolean;
   readonly testID: string;
 }
@@ -71,6 +78,26 @@ const Box = tiwi(Row)`
   text-primary
 `;
 
+const Centered = tiwi(Column)`
+  items-center
+  w-[320px]
+  h-7
+`;
+
+// The row and the box of `ccs` and `cws`: given the cross-fade's spring, as an author is told to.
+const SpringLine = tiwi(Line)`
+  spring-settle
+`;
+
+const Wrap = tiwi.view`
+  flex
+  flex-row
+`;
+
+const SpringWrap = tiwi(Wrap)`
+  spring-settle
+`;
+
 const Square = tiwi.view`
   size-6
   bg-black
@@ -92,12 +119,12 @@ const Buttons = tiwi(Row)`
 //
 
 const TextLine: FC<LineProps> = props => {
-  const { text, resize, whileChanging, isLive, testID } = props;
+  const { text, resize, isLive, testID } = props;
 
   return (
     <Line>
       <Words testID={`${testID}-before`}>Title</Words>
-      <CrossFade resize={resize} whileChanging={whileChanging} isLive={isLive} testID={testID}>{text}</CrossFade>
+      <CrossFade resize={resize} isLive={isLive} testID={testID}>{text}</CrossFade>
       <Words testID={`${testID}-after`}>end</Words>
     </Line>
   );
@@ -117,13 +144,40 @@ const App: FC = () => {
     <Page key={generation}>
       <TextLine text={text} testID="cf" />
       <TextLine text={text} resize="instant" testID="ci" />
-      <TextLine text={text} whileChanging="interrupt" testID="cx" />
       <TextLine text={text} isLive testID="cl" />
       {(["start", "center", "end"] as const).map((align) => (
         <Box key={align} testID={`ca-${align}-box`}>
           <CrossFade align={align} className="grow" testID={`ca-${align}`}>{text}</CrossFade>
         </Box>
       ))}
+      <Centered>
+        <Line testID="cc-row">
+          <Words testID="cc-before">by</Words>
+          <CrossFade testID="cc">{text}</CrossFade>
+          <Words testID="cc-after">now</Words>
+        </Line>
+      </Centered>
+      <Centered>
+        <SpringLine testID="ccs-row">
+          <Words testID="ccs-before">by</Words>
+          <CrossFade testID="ccs">{text}</CrossFade>
+          <Words testID="ccs-after">now</Words>
+        </SpringLine>
+      </Centered>
+      <Line>
+        <Words testID="cw-before">Title</Words>
+        <Wrap>
+          <CrossFade testID="cw">{text}</CrossFade>
+        </Wrap>
+        <Words testID="cw-after">end</Words>
+      </Line>
+      <Line>
+        <Words testID="cws-before">Title</Words>
+        <SpringWrap>
+          <CrossFade testID="cws">{text}</CrossFade>
+        </SpringWrap>
+        <Words testID="cws-after">end</Words>
+      </Line>
       <Line>
         <Words testID="ce-before">Item</Words>
         <CrossFade contentKey={isCard ? "card" : "square"} label={isCard ? "Card" : "Square"} testID="ce">
@@ -137,6 +191,7 @@ const App: FC = () => {
         <Button testID="c-flood" onPress={() => run(200, 5)}>Flood</Button>
         <Button testID="c-frames" onPress={() => run(60, 16)}>Every frame</Button>
         <Button testID="c-many" onPress={() => run(500, 2)}>Many</Button>
+        <Button testID="c-quick" onPress={() => QUICK.forEach((t, i) => setTimeout(() => setText(t), 60 * i))}>Quick</Button>
         <Button testID="c-element" onPress={() => setIsCard((c) => !c)}>Element</Button>
         <Button testID="c-fresh" onPress={() => instantly(() => setGeneration((g) => g + 1))}>Fresh</Button>
         <Button testID="cm-show" onPress={() => setIsLateShown(true)}>Show</Button>

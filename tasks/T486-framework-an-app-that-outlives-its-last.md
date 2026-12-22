@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:11Z
+updated: 2026-12-22T17:03Z
 ---
 
 ## Goal
@@ -229,3 +229,43 @@ Lean: 1
   - To reproduce at 2 and 4 CPUs (taskset) once the remote machine answers again: unreachable since about 16:10.
   - Step 2, second reading's re-read: the checks are pushed (14f752ff), and the fixes are written locally, waiting for the checks' run.
 - 2026-12-22T16:11Z Step 1's run 51085737390 (b3b1039e) read by the coordinator: every job green but arm64 behaviour-2, one line: the lifetime check waited for idle on the window the app had just closed and timed out after 5 s; the checks after it did not run. The agent's reading from the code: on the CPU painter that wait succeeds only if the app's unmount reaches the window before its surface is torn down, a race a slower runner loses; the product is not at fault. The coordinator's ruling: reproduce and force it first; the fix is the check's (no idle wait on a closed window; memory steady instead, bound argued); no second run, step 1 lands on this run plus remote proof of the whole lifetime part five times at 2 and at 4 CPUs on the merged head.
+- 2026-12-22T16:26Z Waiting on the remote build machine: it has not answered since about 16:20, after a short outage at 16:06-16:11.
+  - Queued and kept, not resubmitted: step 2's proof of the re-read's fixes (161241-7d58 at 633c5617).
+  - Next, one job at a time: step 1's reproduction at the old check, then the proof at 7ac2df6b. That head has the check's fix (d6a4875a) and main merged in; pushed [skip ci].
+  - Meanwhile: the re-read's docs are written (section 4's limits 7 to 12, and the comments softened).
+- 2026-12-22T16:33Z Second reading's re-read, worked at 633c5617. The checks were first seen to fail at 14f752ff (run 160241-8310); run 161241-7d58 passed:
+  - kit-core launch tests 24 of 24; the launcher's tests 23 of 23; addon and tsc fine.
+  - launches all pass, refused.zombie and none-reached included; lifetime and closing pass.
+  - Fates, taken:
+  - S2, the zombie: root opened first, any failure there Unreadable; root skipped when the group says Flatpak. launches.refused.zombie.
+  - S7: one-line group files only (a_group_is_its_one_line_exactly).
+  - Security 3: Questions, 100 a second for all callers (the_questions_about_callers_have_a_bound_for_all_of_them).
+  - Security 4: only Known is remembered (a_refusal_is_remembered_only_from_an_answer_about_the_caller).
+  - Security 5 and correctness 7: bounds per method, padding slack (each_method_has_its_body_bound_before_anything_is_decoded); the action found by its name first (an_action_is_found_by_its_name_before_its_input_is_read).
+  - 3: route refuses an unreadable own group (a_start_on_the_image...); a launcher test that every unit sets Slice=app.slice. Passes since it was already true.
+  - Small: printable's separators and direction controls (text_from_outside_is_written_on_one_line); the invalid id printed safely; MAX_CALLERS removed.
+  - Taken, not testable from outside: 1 (one lock for the gate and deliver), 2's cheap half (Ending before reconnect and question), 5 (an unreadable owner gets a second GetNameOwner), 8c (the owner looked at before StartUnit), 9 (another user before the root).
+  - 10: no change. rune-dbus's poll_until retries EINTR itself (src/poll.rs, line 241); said in a comment.
+  - Documented (section 4 limits 7 to 12, and the comments softened): Security 2, the in-flight question in 2, 4, 6, 8a, 8b, and section 3's items. Item 2 says only Flatpak is detected. Where Flatpak's proxy runs goes to T519 to observe, not taken on the reader's word.
+- 2026-12-22T16:36Z Step 2, after the second reader's re-read: the fixes (633c5617) passed their remote proof (run 161241-7d58: 24 of 24 launch tests, 23 of 23 of the launcher's, the launches part with the new zombie check, lifetime and closing), and the new checks were seen to fail before the fixes (14f752ff). The coordinator read the diff of both source files whole: the gate shared by release and delivery, with its lock order; a caller's root opened as a directory first; another user's caller answered before its root is read; one-line groups; the bound on questions; an unreadable caller not remembered; a start whose own group cannot be read refused at once. It is what was ruled. One limit to add to the proposal: a flood of refused calls from the same person uses up the questions' bound. Step 1 lands first.
+- 2026-12-22T16:37Z The kit coordinator read 9b3e1c01..633c5617 whole: as ruled. Its two small points, in words at b16ff863 [skip ci]:
+  - A flood of calls known to be refused uses up the 100 questions a second, as a limit in section 4 (item 7).
+  - A question is counted even once closing has begun: said in caller()'s comment.
+  - No code change in behaviour.
+- 2026-12-22T16:46Z Merged main into kit/t486-launch (41b2b51a [skip ci]) for the remote tool's new line (T540).
+  - Conflicts: kit/Cargo.toml, where main moved the renderer's pin to 0642cfaf (T469). rune-dbus now sits at the same revision, the one the bus code was read against; the lock already had it.
+  - kit/docs/changes.md: both sides' entries kept.
+  - The build at the new pin is not proven yet: it goes in step 2's next job, after step 1's.
+  - Step 1's reproduction (163256-585e) was started by the older tool and waits outside the line. It is left as it is, not resubmitted.
+- 2026-12-22T16:59Z Step 1's reproduction, run 163256-585e (the old check, remote container pinned with taskset):
+  - 2 CPUs: 5 of 5 pass.
+  - 4 CPUs: 3 of 5 fail with the run's exact line.
+  - The unmount delayed 300 ms after the close: passes. This contradicts the race as first named (an unmount after the teardown); what fits is a narrow window during the teardown. Not proven: that would mean instrumenting the renderer.
+  - The check's fix does not depend on it. The comment is corrected to what was seen (0f502306, not pushed until the proof ends).
+  - Proof job 165933-677b submitted at 7ac2df6b.
+  - Answer to the kit coordinator's question: kept private memory is 31.7 to 33.7 MB against 32.9 to 34.3 MB open in these rounds, so the close frees about 0.3 to 1.2 MB. The renderer keeps the closed window's host and its last tree, and the 48 MB bound measures them. Releasing them would be a task.
+- 2026-12-22T16:59Z Step 1's red line is reproduced on the remote machine with the old check: 0 of 5 at 2 CPUs, 3 of 5 at 4 CPUs, and not with the unmount delayed 300 ms. So it depends on timing against the window's teardown; the check no longer asks idle of a window the app closed. The proof job of the fixed check is submitted. The coordinator asked for one measurement more, in step 2's job: whether a kept app in that state is at rest.
+- 2026-12-22T17:03Z Step 2 merged main again (cf45733a, pushed [skip ci]); the changes list keeps both sides.
+  - Step 2's next job is written: the build at the renderer's new pin (launch tests, the check of the backend, the addon, the type check, the launcher's tests, launches, lifetime and closing).
+  - It also reads the kept app's CPU time 3 s after the close and 3 s after idle, with the frame counter, in six rounds of the old check at 4 CPUs (the coordinator's question, #2510).
+  - It waits for step 1's proof job to end: one job at a time.

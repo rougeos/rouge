@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:12Z
+updated: 2026-12-22T17:08Z
 blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
 ---
 
@@ -267,3 +267,35 @@ The first step is a design, not code: what waits for what (presses and keys held
   - 4 CPUs, hold off: 0 of 6.
   - The bad pictures' figures match CI's exactly (70,348 and 192,802 pixels from the settled picture).
   - So the hold makes these two lines fail. These are the same two lines that failed in 51045342957, and the starvation was not their cause. What the in-between picture shows is being captured next.
+- 2026-12-22T16:33Z Measured by the agent on the remote machine (run 20261222-155629-7345): the settled part of the prototypes fails in 5 of 6 runs at 2 CPUs and 3 of 6 at 4 with the held input, and in 0 of 12 without it, with the same figures as the workflow's failures to the pixel. The in-between picture of files.open-folder, decoded and looked at, is the folder listing with the clicked row selected and '1 of 28 selected': the first click's own state, which a person sees between the two clicks of a double click. The coordinator's reading: the hold shows a true frame that the instant synthetic double click used to skip; the check's rule was the fault. The check is rewritten to click as a person and to accept in between only a picture the app answered with at a step, with a seeded flash that must fail. Still owed: the second in-between picture, the open-time figures with and without the hold, and ten runs at each CPU count.
+- 2026-12-22T16:36Z What the in-between pictures show (remote runs 20261222-161241-437c and 20261222-161614-4968):
+  - files.open-folder: the Documents listing as before the click, with the row Letters selected and "1 of 28 selected" in the title and status bar. That is the first click's own selection.
+  - messages.change-conversation: the same conversation as before, its row now drawn as a focused selection, and the message field no longer focused. The press moved the focus to the list; the release then changes the conversation.
+  - Neither shows anything but the press's own state.
+  - The time from a double click's last release until the folder opens, on 2 CPUs, two runs of 10 each (medians):
+  - person-paced double click: 34 and 46 ms with the hold, 49 and 47 ms without;
+  - fast double click: 49 and 48 ms with the hold, 44 and 49 ms without.
+  - So the hold adds no measurable time.
+  - The coordinator agreed that the check's rule was at fault, not the hold. The settled checks now click as a person does (the button held 100 ms) and are sampled through the click. A sample equal to a picture the window rested on at a step of the click passes; anything else still fails. Seeded lines: settled.seeded.flash-fails and settled.seeded.pressed-look-passes (commit 1c3cf867).
+- 2026-12-22T16:38Z The second in-between picture (messages.change-conversation), looked at by the agent: the open conversation unchanged, its row drawn as a focused selection and the message field without its focus ring: the press's own state (the press moves the focus to the list, the release then selects the other conversation). Open time of a folder after a double click's last release, at 2 CPUs, two sets of ten, median then max: paced like a person 34.3/39.0 and 46.4/55.4 ms with the hold against 48.8/61.8 and 46.7/54.1 without; fast double click 48.8/54.5 and 47.6/53.3 with against 43.6/57.6 and 49.2/55.4 without: within the noise both ways, so the hold makes a result no later. Only the two settled scripts sample pictures through a pointer click. Still owed: the settled parts ten times at 2 CPUs and ten at 4 with the new check.
+- 2026-12-22T16:47Z The settled checks' new code fails on new things (remote job 20261222-163635-7e05, 2 CPUs, runs 1 to 5):
+  - seeded.flash-fails fails every time: the block is never sampled.
+  - menubar.right-switches fails every time.
+  - menu.opens failed once, and messages.change-conversation once.
+  - My reading: the idle the click waits on at each step cannot complete while the sampler takes snapshots, so the button stays down until the 5 s timeout. The sampling's end was measured from its start, so the block after the release is never seen.
+  - Stopped and reported to the coordinator, as agreed for a round that fails on anything new.
+- 2026-12-22T16:47Z The rewritten check fails on new things at 2 CPUs (runs 1 to 5 of job 163635-7e05): its seeded flash is never seen (the sampling stops when the click ends), a key check that is not a click fails in every run (settled.menubar.right-switches), and two lines failed once each. The agent stopped, by the rule set for this piece. Its own reading: a sampler that makes the renderer draw at each picture keeps it from going idle, so the idle awaited at each step of the click runs to its 5 s timeout. The coordinator: an A/B on the key check and main's own settled part at 2 CPUs with no change (whether part of this predates the hold); then two designs of the check side by side (a new 'answered' wait while sampling; or two passes, the true intermediate pictures taken first without sampling, then a sampled pass with no wait on idle) to one outside reader before anything more is built.
+- 2026-12-22T16:55Z An outside reader (the first of agents/outside-reviews.md, started by the coordinator from an empty folder with the agent's page, which named nothing of the project) read the two designs of the check: neither is sound.
+  - Both learn their allowed pictures from the run under test, so a half-built state that rests until the release is learned as allowed, and old, new, old, new passes.
+  - Neither sees the frames presented; an answer is not a resting state; two runs are not interchangeable; the stopping rule credits calm from before the action's end.
+  - The coordinator's ruling: a smaller check. Each clicking script first puts the app where a person's click has no state of its own (the row already selected; the focus already on the list), so every sample must equal before or settled, with no learned pictures, no new inspect call and no wait on idle inside a click. Order is judged, calm counts from the action's end, a watch that never calms is unjudged, and three seeded cases must each give their verdict. Judging presented frames is T546.
+- 2026-12-22T16:59Z The coordinator's ruling after the outside reading (neither design sound): no learned pictures and no wait inside a click.
+  - A click is made at a person's pace with plain sleeps and sampled through; the two clicks whose press has a state of its own get their scene set first (the folder row selected, the focus on the conversation list).
+  - Every sample must be the picture before or the settled one, in that order; calm counts from the action's end and is reset by a change of picture; no calm is UNJUDGED.
+  - Seeded: a 150 ms flash, a return to the old picture and a block from press to release must each fail; a plain click must pass.
+  - Keys stay as on main.
+  - Written and pushed [skip ci] (a266e19f). Queued on the remote machine: the A/B on the menu bar's Right key, then main's own settled parts ten times on 2 CPUs, then this round ten times on 2 CPUs and ten on 4.
+- 2026-12-22T17:05Z Waiting on the remote machine's line: the A/B job has been queued since 16:51, behind other agents' jobs (the line was 6 deep).
+- 2026-12-22T17:08Z A/B on the menu bar's Right key, 2 CPUs, ten tries each: sampled through, 9 of 10 between with the hold and 10 of 10 without it; not sampled through, 0 of 10 both ways.
+  - So that failure comes from sending the key while the sampler runs, not from the hold; keys stay unsampled, as on main.
+- 2026-12-22T17:08Z The A/B on the key check at 2 CPUs, ten each: with the key sent while the sampler runs, 9 of 10 (hold on) and 10 of 10 (hold off) show a picture between; unsampled, 0 of 10 either way. So that failure is the sampling, not the hold, and keys stay unsampled as on main. The coordinator added the rule for a control with a pressed look: while held, a sample may differ from before only inside the pressed control's bounds.

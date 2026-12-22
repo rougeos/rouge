@@ -1,11 +1,11 @@
 ---
 id: T469
 title: Scrolling: with Reduce Motion on, should a list still glide after a flick?
-status: in-progress
+status: done
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:22Z
+updated: 2026-12-22T16:58Z
 ---
 
 ## Goal
@@ -71,3 +71,15 @@ Lean: 1
 - 2026-12-22T15:22Z Main merged into the branch, as the coordinator asked (changes.md, both entries kept), as f789b74a on a scratch branch. Not pushed to the branch while run 51083577605 is queued.
   - Remote run 20261222-151426-de5d on f789b74a: build and type check pass.
   - Conformance scroll groups 109 PASS. Behaviour flick, hold, scroll-points, canvas-pan, range and autocorrect 67 PASS. Nothing failed.
+- 2026-12-22T16:25Z Run 51083577605 on 9913a638 read by the coordinator: every job green on arm64, x86_64 and macOS; no FAIL and nothing unjudged in the arm64 and macOS jobs. The lines of the change: scroll.mac-flick.glides and scroll.mac-flick.glides-reduced-motion on macOS (glide 1136.6 against 1136.9 wanted), flick.*.reduced-motion on Linux (travel equal to the travel with the setting off, within 0.03), scroll.reduced.snap-flick-glides, and scroll.reduced.code-snap-jumps (a scroll asked by code still jumps). Landed on main as 61ff9802: the list of changes resolved keeping both entries; the pin files equal the branch's. Main's renderer pin is now the fork's pin-2026-12-22l, which also holds the held-input hook: that hook is unset by default, so it does nothing until T444's own change lands.
+- 2026-12-22T16:27Z Run 51083577605, compared with main's last green kit run (51068646038): no check changed verdict or was removed. The only new lines are this task's 8.
+  - The hold checks moved only within timing.
+  - No check in kit's runs covers a debug build.
+  - The coordinator landed it as 61ff9802.
+- 2026-12-22T16:28Z The scroll agent compared every arm64 and macOS verdict of run 51083577605 with main's last green kit run (51068646038), since the new pin also brings the held-input hook and a debug-build fix: nothing changed verdict and nothing disappeared; the only new lines are this task's eight; the lines about two fingers stopping a glide are the same within timing (stops-at-once 184.1 against 183.1).
+- 2026-12-22T16:58Z done
+
+## Result
+
+On main as 61ff9802: a flick glides, stretches and returns with Reduce Motion on; the renderer pin is pin-2026-12-22l. Main's run 51111452443 (61d1c92b) is green on arm64, x86_64 and macOS, read by the coordinator: behaviour 332, 359, 584 and 457 PASS, pictures 672, conformance 252, nothing failed, nothing unjudged.
+scroll.reduced.snap-flick-glides and scroll.reduced.code-snap-jumps pass there.

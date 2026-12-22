@@ -5,7 +5,7 @@ status: in-progress
 owner: table agent (t521-table)
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:12Z
+updated: 2026-12-22T16:57Z
 parent: T484
 ---
 
@@ -111,3 +111,21 @@ Lean: 1
   - three passes of the tables, lists, table-columns and assistive parts, 189 PASS 0 FAIL each (remote 20261222-155051-977a);
   - assistive.py now refuses a session not at scale 1, and its doc and the rune README say the trees are recorded through behaviour.sh.
   - Workflow run 51096458417: behaviour-4 failed on assistive.tree.tables as predicted (the earlier recording). Final proof of c58dcd06: remote 20261222-161231-bcaa.
+- 2026-12-22T16:22Z Run 51096458417 (24483282), read by the coordinator: two red jobs.
+  - behaviour-4: assistive.tree.tables, as predicted (recorded at the wrong scale).
+  - behaviour-3: files.secondary-columns, NOT predicted. My fault: I did not run the prototypes' behaviour part before the push. The check held the old T191 rule (other columns lighter than the name), which the owner's T523 word ends.
+  - Fixed (642537f5): the check is now files.primary-columns: every column equal to the name within 4%, the name within 10% of the primary token over the row's ground, at rest and selected, light and dark. The old rule is seen failing on the new tree in that run (every column 214, dark, at rest).
+  - Searched the checks, pictures and docs for the old rule (the tone, secondary columns, T191's lighter ink): nothing else holds it.
+  - Cause of the assistive split, proven (remote 20261222-161231-bcaa): on its own at scale 1 both trees pass; at scale 2 the check now refuses with its reason.
+  - Main merged (995462e4). Full proof, behaviour-3 and -4 whole, three assistive passes, pictures, type check: remote 20261222-162227-cd1c.
+- 2026-12-22T16:55Z Proof at 995462e4 (main merged), remote 20261222-162227-cd1c, passed. No FAIL or UNJUDGED line anywhere:
+  - type check;
+  - behaviour-3 whole: 584 PASS, 3 KNOWN. files.primary-columns: every column equal to the name, and within 1 of the token;
+  - behaviour-4 whole: 457 PASS;
+  - assistive through behaviour.sh three times: 5 PASS each;
+  - pictures: every check passes, table-icon-ink 36 PASS; 182+182 components, 234 prototypes, 32+32 Tasks, 40 examples.
+  - Sent to the coordinator for landing on run 51096458417 plus this proof.
+- 2026-12-22T16:56Z Landed on main as 8197b0d9 with T521: every cell in the primary ink, TableColumn.tone removed, iconTone, the 8 pt inset. The apps coordinator and the Files agent are told.
+- 2026-12-22T16:57Z Landed by the coordinator as 8197b0d9 (with T521). My work on it is finished. Two lessons, mine:
+  - run every behaviour part that a change of a shared component can reach (here the prototypes') before the one push;
+  - record a stored tree the way the workflow reads it.

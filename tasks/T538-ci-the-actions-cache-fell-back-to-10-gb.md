@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T16:12Z
+updated: 2026-12-22T16:23Z
 ---
 
 ## Goal
@@ -18,11 +18,33 @@ Done at once by the coordinator: the 4 to 5 GB entries that save only downloads 
 
 To settle: whether the rest fits for both architectures with branches at work, and the limit itself, which only the owner can raise.
 
+## Choice
+
+The build cache on GitHub is back at 10 GB, and x86_64 builds went cold. Do you want it raised again?
+
+What happened: the cache held 32.7 GB at 12:38 UTC today and 10.8 GB at 16:08. Its limit reads 10 GB again. GitHub deleted the entries read longest ago, and every x86_64 entry of main went. The first x86_64 build after that compiles Node from source: 82 minutes, where a warm image job takes 34 in all.
+
+Why, as far as I can tell: you had raised the limit before. The organization moved under the enterprise account at about 13:25 UTC, and GitHub's documentation says an enterprise's cache setting is the most its organizations may set. It does not say that joining resets the limit; the timing says it did. I cannot read the organization's or the enterprise's setting with my token.
+
+What I did already, so that we are not stuck either way: the two largest entries (4 to 5 GB each) only saved downloads, about 10 minutes a build. They are no longer saved. What is left is about 8.5 GB for both architectures, so it fits in 10 GB, but with almost no room: a work branch's own entries can push main's out again.
+
+Where the setting is: the enterprise's Policies, Actions, Cache settings; then the same under the organization's Actions settings; then the repository's. The lower ones cannot go above the higher.
+
+Not known: what GitHub bills for a GB above 10 on this plan; your earlier budget for it was 40 dollars.
+
+1. Raise it to 40 GB at the enterprise and the organization; you then set the repository's to 40 (Recommended)
+2. Leave it at 10 GB; live with a cold build now and then
+3. Raise it to 20 GB: room for branches, not for the large entries
+
+## Answer
+
+- 2026-12-22T16:22Z wrote: I raised it to 100GB at the enterprise level.
+
 ## Done when
 
 - [ ] The cache holds main's entries for both architectures after a run, measured, with the switch off
 - [ ] A second run of main is warm on x86_64 (an image job near 34 minutes)
-- [ ] The owner knows what the limit is, where it is set and what each choice costs
+- [x] The owner knows what the limit is, where it is set and what each choice costs
 - [x] os/docs/ci.md says what holds while the limit is 10 GB
 
 ## Log
@@ -34,3 +56,12 @@ To settle: whether the rest fits for both architectures with branches at work, a
   - Main's x86_64 image job (run 51089909796, from 15:02Z) is in 'Build Node alone'; the versions run's image-products job (from 14:09Z) is in 'Build'.
   - GitHub's documentation, read in general terms: default 10 GB a repository; more needs a payment method and a limit set in the cache settings; an enterprise's setting caps its organizations', an organization's caps its repositories'; eviction by last read, oldest first. Whether joining an enterprise resets the limit: not stated; the timing says so.
   - Done: deleted the 5.0 GB fdsdk-all-aarch64 entry of main; FDSDK_ALL_SAVE='false' in base.yml on main (59841707, no run started); a watch deletes any fdsdk-all entry the run in flight saves (it started before the switch)
+- 2026-12-22T16:13Z asked: The build cache on GitHub is back at 10 GB, and x86_64 builds went cold. Do you want it raised again? What happened: the cache held 32.7 GB at 12:38 UTC today and 10.8 GB at 16:08. Its limit reads 10 GB again. GitHub deleted the entries read longest ago, and every x86_64 entry of main went. The first x86_64 build after that compiles Node from source: 82 minutes, where a warm image job takes 34 in all. Why, as far as I can tell: you had raised the limit before. The organization moved under the enterprise account at about 13:25 UTC, and GitHub's documentation says an enterprise's cache setting is the most its organizations may set. It does not say that joining resets the limit; the timing says it did. I cannot read the organization's or the enterprise's setting with my token. What I did already, so that we are not stuck either way: the two largest entries (4 to 5 GB each) only saved downloads, about 10 minutes a build. They are no longer saved. What is left is about 8.5 GB for both architectures, so it fits in 10 GB, but with almost no room: a work branch's own entries can push main's out again. Where the setting is: the enterprise's Policies, Actions, Cache settings; then the same under the organization's Actions settings; then the repository's. The lower ones cannot go above the higher. Not known: what GitHub bills for a GB above 10 on this plan; your earlier budget for it was 40 dollars. (1: Raise it to 40 GB at the enterprise and the organization; you then set the repository's to 40 (Recommended); 2: Leave it at 10 GB; live with a cold build now and then; 3: Raise it to 20 GB: room for branches, not for the large entries)
+- 2026-12-22T16:14Z Coordinator: the other workflows hold nothing in the cache. The desktop coordinator checked kit.yml and desktop.yml (no cache step; the framework's renderer build is carried between runs as a run artifact, the compositor builds cold each run), and the apps use the framework's workflow. So the 10 GB is the image build's alone, and its about 8.5 GB is all that must fit
+- 2026-12-22T16:22Z answered: I raised it to 100GB at the enterprise level.
+- 2026-12-22T16:23Z Coordinator: the owner answered (read in this file): 'I raised it to 100GB at the enterprise level.' The repository's limit reads 50 GB now (repos/.../actions/cache/storage-limit), so nothing is left for me to set. Done on it:
+  - FDSDK_ALL_SAVE is 'true' again on main; the notes in os/docs/ci.md now tell what happened and what holds whenever the limit reads 10 GB;
+  - my watch that deleted fdsdk-all entries is stopped; it had deleted nothing beyond the first one;
+  - main's run in flight (51089909796) started before the switch existed, so it saves every entry as before.
+  - Left: read the cache after that run (both architectures' entries held), and see a second run warm on x86_64
+- 2026-12-22T16:23Z checked: The owner knows what the limit is, where it is set and what each choice costs

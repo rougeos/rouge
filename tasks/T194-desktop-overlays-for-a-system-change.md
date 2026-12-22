@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T16:09Z
+updated: 2026-12-22T17:08Z
 preview: canvas kit/t194-unified-overlays: Desktop: overlays and now playing as one (try); Desktop: overlays and now playing as one, in stills (try); Desktop: overlays and now playing as one, every overlay (try)
 ---
 
@@ -221,3 +221,18 @@ Lean: 2
 - 2026-12-22T15:58Z Step 1 done (03d7e30e): the system change overlay and the overlay with the now-playing motion removed with their test apps and checks; the liquid overlay's compare entry removed, its stills entry kept hidden from the canvas's list (the canvas's hidden setting) as the fixture of pill-ends' hand-over check until T536; BAR_PILL owns 232/44/8.
 - 2026-12-22T16:09Z Verification: the bar-middle check committed and pushed (fa7f41a2, part bar-center in shard 1), its first run started on the remote machine (20261222-160148-e54a).
   - Waiting since 16:05Z: the remote machine cannot be reached from the Mac (the remote tool: 'the machine cannot be reached'). The run goes on there; I read it when the machine answers.
+- 2026-12-22T16:20Z Merged origin/main (e46b1440, clean); the bar-center part renumbered 460 after main's new 450-range (shards check passes: 58 parts in 4 shards). Type check of the merged head clean on the Mac.
+  - Step 6: nothing under packages/ changes for an app's author (only the new part's file), so no changes.md entry.
+  - The remote run of the check (20261222-160148-e54a) is queued behind others; the coordinator says to wait for it, not use a workflow run.
+- 2026-12-22T16:28Z Waiting on the remote machine since 16:05Z: every call of the remote tool fails because the remote session holds its maximum of 64 windows (rex: 'limit reached ... status=409'). Told the coordinator at 16:40Z with the cause; I close no windows of others. The proof job for the merged head is written and waits for the first run to end (one job at a time).
+- 2026-12-22T16:42Z First remote run of the bar-center check (20261222-160148-e54a, at fa7f41a2): the title checks pass (no first-frame jump, 3 changes judged; no clipping), and so do the overlay's announced, focus, starts-at-half, comes-to-rest, content-with-pill, press-takes-nothing, leaves and the panel's lower row.
+  - Two failures were the check's own: the pointer left on the pill after pressing it held the panel out (as designed: the panel stays under the pointer), and statuses were looked for under an id that is not a node. Fixed in 7b937f0c.
+  - The proof job of the merged head (build, type check, bar-center, prototypes, the three entries' pictures at scale 1 and 2 with their checks, pill-ends with the hidden stills, and the title checks on the pre-fix title) started: 20261222-164207-26d1.
+- 2026-12-22T16:49Z Merged origin/main again (611c56a6) for the remote tool's new queue (T540). One conflict in nowPlayingTitle.tsx with T342 (one CrossFade, the compare context removed): resolved as main's, with the bar's middle's own mode kept (NowPlayingTextChangeContext: together, the default, or separate). tsc clean on the Mac; shards check passes. Asked the coordinator whether the proof job queued at 7b937f0c is replaced by one at 611c56a6.
+- 2026-12-22T16:50Z Proof job of the merged head 611c56a6 submitted on the coordinator's word (20261222-165000-93c1); the one at 7b937f0c stopped.
+- 2026-12-22T17:08Z Proof job of 611c56a6 (20261222-165000-93c1) passed its steps:
+  - bar-center: 16 of 16 PASS, 12 s (bar-center.exclusive over 354 frames, none with both out).
+  - Fail first: on the title as it was before the fix (2ca7b394), title.no-jump and title.unclipped FAIL (the artist's first frame 2.0, 0.41 and 1.95 of its way; the title cut by up to 14.6 pt).
+  - prototypes' checks pass; pill-ends at scale 1 and 2 pass with the hidden liquid stills; pictures 0 failed.
+  - The pictures' checks found 36 failures in the every-overlay entry (its flat captions read against every panel) and, at scale 2, 4 in the live entry (the second window's close button cut by the screen's edge). Fixed in d987ca22, checks pass locally.
+  - bar-center's time added to kit/docs/ci.md. Proof job of d987ca22: 20261222-170801-d1be (every prototype at scale 2 with the suite's checks, the three entries at scale 1, pill-ends, bar-center).
