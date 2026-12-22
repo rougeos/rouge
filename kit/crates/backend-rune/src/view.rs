@@ -704,6 +704,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
     crate::window::before_build(cx);
+    #[cfg(feature = "overlay-surfaces")]
+    crate::popups::before_build();
     let inh = Inherited::default();
     // The window's background lands at once when the appearance changes (motion.rs).
     let mut root = if crate::shell::active() {
@@ -715,7 +717,11 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     }
     .motion(Spring::NONE)
         // The window's activation: `inactive:` styles follow it, with no JavaScript render.
-        .on_window_focus(|h: &mut Host, focused: bool, _tx: &mut Tx| h.window_inactive = !focused);
+        .on_window_focus(|h: &mut Host, focused: bool, _tx: &mut Tx| {
+            h.window_inactive = !focused;
+            #[cfg(feature = "overlay-surfaces")]
+            crate::popups::parent_focus(focused);
+        });
     let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
     for &c in &h.tree.root {
         root = child(h, root, c, &inh, env, flow)
@@ -726,6 +732,10 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         root = root.child(crate::busy::layer(env.dark));
     }
     crate::window::after_build(h, cx);
+    #[cfg(feature = "overlay-surfaces")]
+    {
+        root = crate::popups::after_build(cx, root);
+    }
     crate::image::prune(h);
     let us = t0.elapsed().as_secs_f64() * 1e6;
     let mut s = STATS.lock().unwrap();
@@ -754,5 +764,8 @@ pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
 }
 
 pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {
+    #[cfg(feature = "overlay-surfaces")]
+    return crate::popups::poll(_h, _tx);
+    #[cfg(not(feature = "overlay-surfaces"))]
     false
 }

@@ -1,0 +1,337 @@
+#!/usr/bin/env python3
+"""Menus in a surface of their own: T535's spike (docs/proposals/overlay-surfaces.md).
+
+Under our compositor, headless at scale 1 with its test input, the app of
+test/app/overlaySurfaces.tsx in a 360x240 window, with a menu at the window's bottom right. Run
+twice, on the same painter: once with the menu in the window as today, once with it in a popup of
+its own (KIT_OVERLAY_SURFACES=1; the backend built with its `overlay-surfaces` feature and the
+renderer's proposed patch popup-parent-state). Both with KIT_OVERLAY_TRACE=1, which prints when
+each overlay's first frame is out.
+
+What it reports, for each path:
+
+- `os.<path>.leaves`: where the menu is, against the window (the popup only: it leaves the
+  window at its bottom edge);
+- `os.<path>.keys`: Down then Return picks the first row;
+- `os.<path>.hover`: the pointer over the fourth row, then Return, picks it;
+- `os.<path>.press`: a press on the second row picks it;
+- `os.<path>.escape`: Escape closes it;
+- `os.<path>.outside`: a press on a button of the window closes it, and the button is not pressed;
+- `os.<path>.desktop`: a press on the desktop outside the window closes it;
+- `os.<path>.longer`: rows added while it is open: it grows to show them;
+- `os.<path>.closing`: the window closed with the menu open: the app ends cleanly;
+- MEASURE lines: from the press to the menu's first frame (TRIES tries), and the app's resident
+  memory before and with the menu open.
+
+The compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
+target/compositor/rouge-compositor. Each check prints PASS or FAIL with what it saw; the exit
+status is the number of failures.
+
+    python3 packages/components/test/overlay_surfaces.py   # after building test/app/overlaySurfaces.tsx"""
+import json, os, re, shutil, signal, statistics, subprocess, sys, tempfile, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from behaviour import check, failures  # noqa: E402
+from kitapp import App, find  # noqa: E402
+from painter import COMPOSITOR, ask, rss_of, wait_for  # noqa: E402
+
+BUNDLE = os.path.join(HERE, "app", "dist", "overlay_surfaces.mjs")
+OUT = os.path.join(KIT, "tests", "results", "overlay-surfaces")
+SCREEN = (1200, 800)
+WINDOW = "360x240"
+TRIES = int(os.environ.get("OS_TRIES", "20"))
+PAINTER = os.environ.get("OS_PAINTER", "gpu")
+ESC, ENTER, DOWN = 1, 28, 108
+MENU = "edge-menu"
+
+
+def lines(a, needle):
+    return [l.strip() for l in open(a.err_path, errors="replace") if needle in l]
+
+
+def fields(line):
+    return {k: v for k, v in re.findall(r"(\w+)=(\S+)", line)}
+
+
+def is_open(a):
+    return find(a.tree(), MENU) is not None
+
+
+def readout(a, id):
+    n = find(a.tree(), id) or {}
+    for k in ("label", "name", "text"):
+        v = n.get(k)
+        if isinstance(v, str) and "=" in v:
+            return v.split("=", 1)[1]
+    return json.dumps(n)[:120]
+
+
+def session(work, surfaces):
+    """Our compositor, and the app in it with the menu's path chosen."""
+    path = "surface" if surfaces else "window"
+    rt = os.path.join(work, path)
+    os.mkdir(rt, 0o700)
+    env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1")
+    env.pop("WAYLAND_DISPLAY", None)
+    env.pop("NOTIFY_SOCKET", None)
+    log_path = os.path.join(rt, "compositor.log")
+    log = open(log_path, "w")
+    comp = subprocess.Popen([COMPOSITOR, "--headless", "--size", f"{SCREEN[0]}x{SCREEN[1]}", "--scale", "1", "--renderer", "pixman",
+                             "--socket", path, "--control", "--no-shell-folders"], cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
+    ctl = os.path.join(rt, path + ".control")
+    if not wait_for(lambda: os.path.exists(ctl), 15):
+        raise RuntimeError("compositor did not start: " + open(log_path, errors="replace").read()[-1500:])
+    app_env = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": path, "KIT_OVERLAY_TRACE": "1", "KIT_OVERLAY_SURFACES": "1" if surfaces else "0"}
+    a = App(bundle=BUNDLE, size=WINDOW, n=0, painter=PAINTER, cwd=KIT, env=app_env)
+    a.wait_first_frame(30)
+    a.wait_sockets()
+    a.inspect.idle(5)
+    return comp, log, log_path, ctl, a
+
+
+def end(comp, log, log_path, a, path):
+    try:
+        a.stop()
+    except Exception:
+        pass
+    comp.send_signal(signal.SIGTERM)
+    try:
+        comp.wait(10)
+    except subprocess.TimeoutExpired:
+        comp.kill()
+    log.close()
+    os.makedirs(OUT, exist_ok=True)
+    shutil.copy(log_path, os.path.join(OUT, f"compositor-{path}.log"))
+    shutil.copy(a.err_path, os.path.join(OUT, f"app-{path}.err"))
+
+
+def window(ctl):
+    return wait_for(lambda: next((w for w in ask(ctl, {"cmd": "windows"}).get("windows", []) if w.get("mapped")), None), 10)
+
+
+def click(ctl, x, y):
+    r = ask(ctl, {"cmd": "test_click", "x": x, "y": y})
+    if not r.get("ok", True):
+        raise RuntimeError(f"test_click: {r}")
+
+
+def key(ctl, code):
+    ask(ctl, {"cmd": "test_key", "code": code})
+
+
+def settle(a):
+    try:
+        a.inspect.idle(3)
+    except Exception:
+        pass
+
+
+def open_menu(a, ctl, w):
+    """Presses the trigger; returns (ms from the press to the first frame, the trace's line)."""
+    b = find(a.tree(), "edge")["bounds"]
+    n = len(lines(a, "overlay-first-frame"))
+    t0 = time.time() * 1000
+    click(ctl, w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2)
+    got = wait_for(lambda: len(lines(a, "overlay-first-frame")) > n, 5, 0.005)
+    if not got:
+        return None, None
+    line = lines(a, "overlay-first-frame")[n]
+    f = fields(line)
+    settle(a)
+    return float(f["wall"]) - t0, f
+
+
+def close_menu(a, ctl):
+    if is_open(a):
+        key(ctl, ESC)
+        wait_for(lambda: not is_open(a), 3)
+    settle(a)
+
+
+def placed(a):
+    ls = lines(a, "overlay-placed")
+    return {k: float(v) for k, v in fields(ls[-1]).items() if k != "id"} if ls else None
+
+
+def menu_rect(a, w, surfaces):
+    """The menu's content on the screen: the popup's place (its shadow's margin left out), or the
+    in-window menu's bounds."""
+    if surfaces:
+        p = placed(a)
+        if not p:
+            return None
+        return [w["x"] + p["x"], w["y"] + p["y"], p["w"], p["h"]]
+    b = find(a.tree(), MENU)["bounds"]
+    return [w["x"] + b[0], w["y"] + b[1], b[2], b[3]]
+
+
+def row_offsets(a):
+    """Each row's centre, against the menu's top left, from the in-window menu's layout."""
+    t = a.tree()
+    m = find(t, MENU)["bounds"]
+    out = {}
+    for v in ("alpha", "bravo", "charlie", "delta", "echo"):
+        for prefix in ("edge-menu-", "edge-"):
+            n = find(t, prefix + v)
+            if n:
+                b = n["bounds"]
+                out[v] = (b[0] + b[2] / 2 - m[0], b[1] + b[3] / 2 - m[1])
+                break
+    return out
+
+
+def run(work, surfaces, offsets):
+    path = "surface" if surfaces else "window"
+    comp, log, log_path, ctl, a = session(work, surfaces)
+    result = {"path": path}
+    try:
+        w = window(ctl)
+        result["window"] = w
+        if surfaces:
+            check(f"os.{path}.bound", bool(lines(a, "overlays in surfaces of their own: on")), lines(a, "surfaces of their own")[:1])
+        rss_before = rss_of(a.p.pid)
+        # The press to the first frame, TRIES times; Escape closes it each time.
+        times, builds, escapes = [], [], 0
+        for _ in range(TRIES):
+            ms, f = open_menu(a, ctl, w)
+            if ms is None:
+                break
+            times.append(ms)
+            builds.append(float(f["ms"]))
+            key(ctl, ESC)
+            if wait_for(lambda: not is_open(a), 3):
+                escapes += 1
+            settle(a)
+        result["press_to_frame_ms"] = times
+        result["build_to_frame_ms"] = builds
+        if times:
+            print(f"MEASURE os.{path}.press-to-first-frame: median {statistics.median(times):.1f} ms, min {min(times):.1f}, max {max(times):.1f}, n {len(times)}", flush=True)
+            print(f"MEASURE os.{path}.view-to-first-frame: median {statistics.median(builds):.1f} ms, min {min(builds):.1f}, max {max(builds):.1f}", flush=True)
+        check(f"os.{path}.opens", len(times) == TRIES, {"opened": len(times), "tries": TRIES, "log": lines(a, "kit: overlay")[-3:]})
+        check(f"os.{path}.escape", escapes == len(times) and escapes > 0, {"closed": escapes, "of": len(times)})
+
+        # Where it is, and the memory with it open.
+        open_menu(a, ctl, w)
+        time.sleep(0.3)
+        rss_open = rss_of(a.p.pid)
+        r = menu_rect(a, w, surfaces)
+        result["menu"] = r
+        result["placed"] = placed(a)
+        result["rss_kb"] = {"before": rss_before, "open": rss_open}
+        print(f"MEASURE os.{path}.rss: {rss_before} kB before, {rss_open} kB with the menu open ({(rss_open or 0) - (rss_before or 0):+d} kB)", flush=True)
+        bottom = w["y"] + w["height"]
+        right = w["x"] + w["width"]
+        if surfaces:
+            check(f"os.{path}.leaves", bool(r) and r[1] + r[3] > bottom + 1, {"menu": r, "window": [w["x"], w["y"], w["width"], w["height"]]})
+        else:
+            if not offsets:
+                offsets.update(row_offsets(a))
+            result["rows"] = dict(offsets)
+            check(f"os.{path}.inside", bool(r) and r[1] + r[3] <= bottom + 1 and r[0] + r[2] <= right + 1, {"menu": r})
+
+        # Keys: Down, Return picks the first row.
+        key(ctl, DOWN)
+        settle(a)
+        key(ctl, ENTER)
+        wait_for(lambda: not is_open(a), 3)
+        settle(a)
+        check(f"os.{path}.keys", readout(a, "out-picked") == "alpha" and not is_open(a), {"picked": readout(a, "out-picked"), "open": is_open(a)})
+
+        # The pointer over the fourth row, then Return: the row the pointer highlighted.
+        open_menu(a, ctl, w)
+        r = menu_rect(a, w, surfaces)
+        if r and "delta" in offsets:
+            dx, dy = offsets["delta"]
+            ask(ctl, {"cmd": "test_motion", "x": r[0] + dx, "y": r[1] + dy})
+            settle(a)
+            key(ctl, ENTER)
+            wait_for(lambda: not is_open(a), 3)
+            settle(a)
+        check(f"os.{path}.hover", readout(a, "out-picked") == "delta", {"picked": readout(a, "out-picked"), "menu": r, "row": offsets.get("delta")})
+        close_menu(a, ctl)
+
+        # A press on the second row.
+        open_menu(a, ctl, w)
+        r = menu_rect(a, w, surfaces)
+        if r and "bravo" in offsets:
+            dx, dy = offsets["bravo"]
+            click(ctl, r[0] + dx, r[1] + dy)
+            wait_for(lambda: not is_open(a), 3)
+            settle(a)
+        check(f"os.{path}.press", readout(a, "out-picked") == "bravo", {"picked": readout(a, "out-picked")})
+        close_menu(a, ctl)
+
+        # A press on a button of the window: it closes the menu and does not press the button.
+        before = readout(a, "out-presses")
+        open_menu(a, ctl, w)
+        b = find(a.tree(), "behind")["bounds"]
+        click(ctl, w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2)
+        wait_for(lambda: not is_open(a), 3)
+        settle(a)
+        check(f"os.{path}.outside", not is_open(a) and readout(a, "out-presses") == before,
+              {"open": is_open(a), "presses": [before, readout(a, "out-presses")]})
+        close_menu(a, ctl)
+
+        # A press on the desktop, outside the window.
+        open_menu(a, ctl, w)
+        click(ctl, 10, 10)
+        wait_for(lambda: not is_open(a), 3)
+        settle(a)
+        check(f"os.{path}.desktop", not is_open(a), {"open": is_open(a), "window": [w["x"], w["y"]]})
+        # The window's focus came back to it, if the press took it away.
+        close_menu(a, ctl)
+
+        # Rows added while it is open: it grows to show them.
+        open_menu(a, ctl, w)
+        h0 = (menu_rect(a, w, surfaces) or [0, 0, 0, 0])[3]
+        a.action("longer")
+        wait_for(lambda: find(a.tree(), "edge-menu-india") or find(a.tree(), "edge-india"), 3)
+        time.sleep(0.3)
+        settle(a)
+        r1 = menu_rect(a, w, surfaces)
+        h1 = (r1 or [0, 0, 0, 0])[3]
+        check(f"os.{path}.longer", h1 > h0 + 40 and is_open(a), {"height": [h0, h1], "menu": r1, "open": is_open(a)})
+        result["longer"] = [h0, h1]
+
+        # The window closed with the menu open: the app ends, cleanly.
+        t = time.monotonic()
+        ask(ctl, {"cmd": "close", "id": w["id"]})
+        try:
+            code = a.p.wait(5)
+        except subprocess.TimeoutExpired:
+            code = None
+        bad = [l for l in open(a.err_path, errors="replace") if "panicked" in l or "protocol error" in l.lower()]
+        check(f"os.{path}.closing", code == 0 and not bad, {"status": code, "ms": round((time.monotonic() - t) * 1000), "log": bad[:2]})
+    finally:
+        end(comp, log, log_path, a, path)
+    return result
+
+
+def main():
+    if not os.access(COMPOSITOR, os.X_OK):
+        print(f"UNJUDGED os: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR)", flush=True)
+        return 0
+    offsets = {}
+    results = []
+    with tempfile.TemporaryDirectory(prefix="kit-os-") as work:
+        for surfaces in (False, True):
+            try:
+                results.append(run(work, surfaces, offsets))
+            except Exception as e:  # one path failing still reports the other
+                check(f"os.{'surface' if surfaces else 'window'}.run", False, {"error": str(e)[:600]})
+    os.makedirs(OUT, exist_ok=True)
+    with open(os.path.join(OUT, "spike.json"), "w") as f:
+        json.dump(results, f, indent=1)
+    w = next((r for r in results if r["path"] == "window"), {})
+    s = next((r for r in results if r["path"] == "surface"), {})
+    if w.get("press_to_frame_ms") and s.get("press_to_frame_ms"):
+        d = statistics.median(s["press_to_frame_ms"]) - statistics.median(w["press_to_frame_ms"])
+        print(f"MEASURE os.difference: the popup's first frame {d:+.1f} ms after the in-window menu's (medians; {d / 16.7:+.2f} frames at 60 Hz)", flush=True)
+    return len(failures)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

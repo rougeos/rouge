@@ -34,6 +34,8 @@ mod paint;
 mod painter;
 mod paragraph;
 mod picture;
+#[cfg(feature = "overlay-surfaces")]
+mod popups;
 mod platform;
 mod present;
 mod pointer;
@@ -303,8 +305,27 @@ fn run_loop(w: WindowSpec) {
         drags::frame_encoded(f);
         if f.outcome() == rune::FrameOutcome::Drawn {
             present::frame_drawn(f.seq());
+            #[cfg(feature = "overlay-surfaces")]
+            popups::frame_drawn();
         }
     });
+    // Overlays in a surface of their own (popups.rs): their host hangs from the window, made on
+    // the thread that holds the tree, and is told when the window closes.
+    #[cfg(feature = "overlay-surfaces")]
+    let app = app
+        .on_window(|window: &rune::WindowHandle| {
+            if !popups::enabled() {
+                return;
+            }
+            let win = window.clone();
+            if let Some(h) = HANDLE.get() {
+                h.update_if(move |_h, _tx| {
+                    popups::bind(&win);
+                    false
+                });
+            }
+        })
+        .on_close(|_h: &mut Host, _tx| popups::parent_closed());
     let _ = HANDLE.set(Handle { app: app.handle() });
     if let Some(path) = &w.inspect
         && let Err(e) = kit_core::inspect::serve(path, Arc::new(inspect::RuneInspector::new(path)))

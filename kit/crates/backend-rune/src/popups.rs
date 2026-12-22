@@ -1,0 +1,354 @@
+//! Overlays in a surface of their own (`docs/proposals/overlay-surfaces.md`, T535): the spike.
+//!
+//! Behind the build feature `overlay-surfaces` (it needs the renderer's proposed patch
+//! `popup-parent-state`) and, at run time, `KIT_OVERLAY_SURFACES=1`, on Linux. Everything else
+//! keeps the in-window overlay of overlay.rs.
+//!
+//! An anchored overlay's node stays in the window's tree. The window lays it out where it would
+//! draw it, but draws nothing of it (transparent, inert): that layout gives its size. The same
+//! element, built for the window's state, is then shown in a popup of the window (the renderer's
+//! popup host), placed against its anchor by the display server, free to leave the window. The
+//! popup's handlers reach the window's state because the window lends it while it steps its
+//! popups (`rune::popup::lend_parent_state`).
+//!
+//! With KIT_OVERLAY_TRACE=1 it prints, for the spike's measurement, when each overlay's first
+//! frame is out on either path (`kit: overlay-first-frame path=surface|window`) and where each
+//! popup was placed (`kit: overlay-placed`).
+//!
+//! Not in the spike: nested overlays (a submenu stays inside its menu's popup), points in window
+//! coordinates for nodes in a popup (the held press across surfaces and the safe triangle), the
+//! material request, accessibility.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::time::Instant;
+
+use kit_core::NodeId;
+use kit_core::overlay::{Align, Overlay, Side};
+use kit_core::protocol::Event;
+use rune::popup::{
+    PopupAnchorEdge, PopupAnchorRect, PopupConstraintAdjustment, PopupDismissReason, PopupGrabPolicy, PopupGravity, PopupHost, PopupId,
+    PopupNotification, PopupOutcome, PopupPlacement, PopupSpec,
+};
+use rune::{Cx, El, Tx, WindowHandle, el};
+
+use crate::emit;
+use crate::view::Host;
+
+/// The transparent margin round a popup, in points, for the shadow it draws (`shadow-menu`
+/// reaches about 16 points below a menu).
+const MARGIN: f32 = 24.0;
+
+/// Whether anchored overlays open in a surface of their own: the switch, read once.
+pub(crate) fn enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| cfg!(target_os = "linux") && std::env::var("KIT_OVERLAY_SURFACES").is_ok_and(|v| v == "1"))
+}
+
+/// Whether to print when each overlay's first frame is out (the spike's measurement).
+fn tracing() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("KIT_OVERLAY_TRACE").is_ok_and(|v| v == "1"))
+}
+
+/// What the view asked for in its last run: an anchored overlay, its element and its anchor.
+struct Wanted {
+    anchor: String,
+    overlay: Overlay,
+    content: El,
+}
+
+/// An overlay shown in a popup.
+struct Shown {
+    popup: PopupId,
+    /// The placement last asked for, to move the popup only when it changes.
+    asked: PopupPlacement,
+}
+
+#[derive(Default)]
+struct State {
+    host: Option<PopupHost>,
+    wanted: HashMap<NodeId, Wanted>,
+    shown: HashMap<NodeId, Shown>,
+    /// Each wanted overlay's laid-out size, in points, from the window's layout.
+    sizes: HashMap<NodeId, [f32; 2]>,
+    /// When each overlay was first wanted, until its first frame is out (KIT_OVERLAY_TRACE).
+    since: HashMap<NodeId, Instant>,
+    /// Overlays drawn in the window waiting for their first frame (KIT_OVERLAY_TRACE).
+    in_window: Vec<(NodeId, Instant)>,
+    /// The in-window overlays of the last build and of this one (KIT_OVERLAY_TRACE).
+    window_last: std::collections::HashSet<NodeId>,
+    window_now: std::collections::HashSet<NodeId>,
+}
+
+thread_local! {
+    static ST: RefCell<State> = RefCell::new(State::default());
+}
+
+/// The window is made: its popups hang from it.
+pub(crate) fn bind(window: &WindowHandle) {
+    if !enabled() {
+        return;
+    }
+    let mut host = PopupHost::new();
+    host.bind_window(window.clone());
+    host.set_waker(|| {
+        if let Some(h) = crate::HANDLE.get() {
+            h.app.wake()
+        }
+    });
+    eprintln!("kit: overlays in surfaces of their own: on (native popups here: {})", host.is_native_supported());
+    ST.with(|s| s.borrow_mut().host = Some(host));
+}
+
+/// Whether `o` opens in a popup: an anchored overlay that lets the pointer in, while the switch
+/// is on and the window has a popup host.
+pub(crate) fn wants(o: &Overlay) -> bool {
+    enabled() && o.anchor.is_some() && !o.passive && ST.with(|s| s.borrow().host.is_some())
+}
+
+/// Before the view builds the tree: what it asks for is gathered again.
+pub(crate) fn before_build() {
+    ST.with(|s| {
+        let s = &mut *s.borrow_mut();
+        s.wanted.clear();
+        s.window_last = std::mem::take(&mut s.window_now);
+    });
+}
+
+/// The overlay `id`, built as `content` (with its `modal` behavior), goes to a popup. Returns
+/// what the window keeps in its overlay layer: the same element, drawn transparent and taking no
+/// input, laid out against its anchor so that its size is known.
+pub(crate) fn want(id: NodeId, o: &Overlay, content: El, measured: El) -> El {
+    let Some(anchor) = o.anchor.clone() else { return measured };
+    ST.with(|s| {
+        let mut s = s.borrow_mut();
+        if tracing() && !s.shown.contains_key(&id) {
+            s.since.entry(id).or_insert_with(Instant::now);
+        }
+        s.wanted.insert(id, Wanted { anchor, overlay: o.clone(), content });
+    });
+    measured.opacity(0.0).inert().on_layout_any(move |r, tx: &mut Tx| {
+        let size = [r[2], r[3]];
+        let changed = ST.with(|s| s.borrow_mut().sizes.insert(id, size) != Some(size));
+        if !changed {
+            tx.live_only();
+        }
+    })
+}
+
+/// An overlay is drawn in the window in this build (KIT_OVERLAY_TRACE): a new one's first frame
+/// is timed.
+pub(crate) fn note_in_window(id: NodeId) {
+    if !tracing() {
+        return;
+    }
+    ST.with(|s| {
+        let s = &mut *s.borrow_mut();
+        s.window_now.insert(id);
+        if !s.window_last.contains(&id) {
+            s.in_window.push((id, Instant::now()));
+        }
+    });
+}
+
+/// A frame was drawn in the window (lib.rs's frame hook).
+pub(crate) fn frame_drawn() {
+    if !tracing() {
+        return;
+    }
+    ST.with(|s| {
+        for (id, t) in s.borrow_mut().in_window.drain(..) {
+            eprintln!("kit: overlay-first-frame path=window id={id} ms={:.2} wall={:.1}", t.elapsed().as_secs_f64() * 1e3, crate::now_ms());
+        }
+    });
+}
+
+fn edges(side: Side, align: Align) -> (PopupAnchorEdge, PopupGravity) {
+    use PopupAnchorEdge as A;
+    use PopupGravity as G;
+    // Start and end are left and right while text runs left to right (D75; right to left, Q86).
+    match (side, align) {
+        (Side::Bottom, Align::Start) => (A::BottomLeft, G::BottomRight),
+        (Side::Bottom, Align::Center) => (A::Bottom, G::Bottom),
+        (Side::Bottom, Align::End) => (A::BottomRight, G::BottomLeft),
+        (Side::Top, Align::Start) => (A::TopLeft, G::TopRight),
+        (Side::Top, Align::Center) => (A::Top, G::Top),
+        (Side::Top, Align::End) => (A::TopRight, G::TopLeft),
+        (Side::End, Align::Start) => (A::TopRight, G::BottomRight),
+        (Side::End, Align::Center) => (A::Right, G::Right),
+        (Side::End, Align::End) => (A::BottomRight, G::TopRight),
+        (Side::Start, Align::Start) => (A::TopLeft, G::BottomLeft),
+        (Side::Start, Align::Center) => (A::Left, G::Left),
+        (Side::Start, Align::End) => (A::BottomLeft, G::TopLeft),
+    }
+}
+
+/// Where the overlay is asked to go: against its anchor's rect in the window, flipping on its
+/// side's axis and sliding along the other, shortened on its side's axis with `fit`.
+fn placement(o: &Overlay, anchor: [f32; 4], size: [f32; 2], window: (f32, f32)) -> PopupPlacement {
+    let (edge, gravity) = edges(o.side, o.align);
+    let vertical = matches!(o.side, Side::Top | Side::Bottom);
+    let mut c = PopupConstraintAdjustment::NONE;
+    c = c.set(if vertical { PopupConstraintAdjustment::FLIP_Y } else { PopupConstraintAdjustment::FLIP_X }, true);
+    c = c.set(if vertical { PopupConstraintAdjustment::SLIDE_X } else { PopupConstraintAdjustment::SLIDE_Y }, true);
+    if o.fit {
+        c = c.set(if vertical { PopupConstraintAdjustment::RESIZE_Y } else { PopupConstraintAdjustment::RESIZE_X }, true);
+    }
+    let (gx, gy) = if vertical { (0.0, o.gap) } else { (o.gap, 0.0) };
+    PopupPlacement::new(PopupAnchorRect::from_array(anchor), (size[0].max(1.0), size[1].max(1.0)))
+        .anchor(edge)
+        .gravity(gravity)
+        .gap_xy(gx, gy)
+        .constraints(c)
+        .reactive(true)
+        .parent_size(window.0, window.1)
+}
+
+/// What a popup draws: the overlay's element inside the margin its shadow needs, with an overlay
+/// layer of its own for what the element puts in one.
+fn root(content: El, inset: f32) -> El {
+    el().key("kit-popup-root").w_full().h_full().padding(inset).child(content).child(crate::overlay::layer())
+}
+
+/// After the view built the tree: popups opened for new overlays, changed for changed ones,
+/// closed for those gone. Also lays a catcher over the window while a modal one is open, so that
+/// a press on the window closes it and reaches nothing under it, as an in-window modal overlay's
+/// outside press does.
+pub(crate) fn after_build(cx: &Cx<Host>, root_el: El) -> El {
+    if !enabled() {
+        return root_el;
+    }
+    let window = cx.window_size();
+    let mut modal: Option<NodeId> = None;
+    ST.with(|s| {
+        let s = &mut *s.borrow_mut();
+        let Some(host) = s.host.as_mut() else { return };
+        // Gone from the tree: closed.
+        let gone: Vec<NodeId> = s.shown.keys().filter(|id| !s.wanted.contains_key(id)).copied().collect();
+        for id in gone {
+            if let Some(sh) = s.shown.remove(&id) {
+                host.dismiss(sh.popup, PopupDismissReason::Programmatic);
+            }
+            s.sizes.remove(&id);
+            s.since.remove(&id);
+        }
+        for (&id, w) in &s.wanted {
+            if w.overlay.modal {
+                modal = Some(id);
+            }
+            let (Some(size), Some(anchor)) = (s.sizes.get(&id).copied(), cx.window_layout(&w.anchor)) else { continue };
+            let asked = placement(&w.overlay, anchor, size, window);
+            match s.shown.get_mut(&id) {
+                Some(sh) => {
+                    if sh.asked != asked {
+                        let _ = host.reposition(sh.popup, asked);
+                        sh.asked = asked;
+                    }
+                    let inset = host.effective_shadow_insets(sh.popup);
+                    host.set_content(sh.popup, root(w.content.clone(), inset));
+                }
+                None => {
+                    let spec = PopupSpec::new(asked)
+                        .grab(PopupGrabPolicy::PreferGrab)
+                        .dismiss_on_escape(false)
+                        .native_shadow(false)
+                        .shadow_insets(MARGIN)
+                        .return_focus_on_dismiss(w.overlay.restore);
+                    match host.open(&spec) {
+                        PopupOutcome::Native(handle) => {
+                            let inset = host.effective_shadow_insets(handle.id());
+                            host.set_content(handle.id(), root(w.content.clone(), inset));
+                            s.shown.insert(id, Shown { popup: handle.id(), asked });
+                        }
+                        PopupOutcome::FallbackInWindow(reason) => {
+                            // The spike does not draw it in the window instead: it says so.
+                            eprintln!("kit: overlay {id}: no popup ({reason:?})");
+                        }
+                    }
+                }
+            }
+        }
+    });
+    match modal {
+        Some(id) => root_el.child(
+            el().key("kit-popup-catcher")
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .on_press(move |_h: &mut Host, tx: &mut Tx| {
+                    emit(Event::Dismiss { id });
+                    tx.live_only();
+                }),
+        ),
+        None => root_el,
+    }
+}
+
+/// Each poll of the window: its popups stepped, with the window's state lent to their
+/// handlers. A popup closed by the display server (a press outside, the window losing focus)
+/// asks its overlay to close, as a modal overlay's outside press does: the overlay never closes
+/// itself.
+pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
+    if !enabled() {
+        return false;
+    }
+    let Some(mut host) = ST.with(|s| s.borrow_mut().host.take()) else { return false };
+    let notes = rune::popup::lend_parent_state(h, || {
+        let notes = host.poll_events();
+        let _ = host.drain_actions();
+        notes
+    });
+    let _ = host.schedule_retry_wake(tx);
+    let mut changed = false;
+    ST.with(|s| {
+        let s = &mut *s.borrow_mut();
+        s.host = Some(host);
+        for note in notes {
+            match note {
+                PopupNotification::Placed { id: popup, rect, .. } | PopupNotification::Repositioned { id: popup, rect, .. } => {
+                    let Some(node) = s.shown.iter().find(|(_, sh)| sh.popup == popup).map(|(n, _)| *n) else { continue };
+                    if !tracing() {
+                        continue;
+                    }
+                    let inset = s.host.as_ref().map_or(0.0, |h| h.effective_shadow_insets(popup));
+                    let [x, y, w, h] = rect.to_array();
+                    eprintln!("kit: overlay-placed id={node} x={x} y={y} w={w} h={h} inset={inset} wall={:.1}", crate::now_ms());
+                    if let Some(t) = s.since.remove(&node) {
+                        eprintln!(
+                            "kit: overlay-first-frame path=surface id={node} ms={:.2} wall={:.1}",
+                            t.elapsed().as_secs_f64() * 1e3,
+                            crate::now_ms()
+                        );
+                    }
+                }
+                PopupNotification::Dismissed { id: popup, reason } => {
+                    let Some(node) = s.shown.iter().find(|(_, sh)| sh.popup == popup).map(|(n, _)| *n) else { continue };
+                    s.shown.remove(&node);
+                    if reason != PopupDismissReason::Programmatic {
+                        emit(Event::Dismiss { id: node });
+                        changed = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+    });
+    changed
+}
+
+/// The window gained or lost the keyboard.
+pub(crate) fn parent_focus(focused: bool) {
+    ST.with(|s| {
+        if let Some(host) = s.borrow_mut().host.as_mut() {
+            host.handle_parent_focus_changed(focused)
+        }
+    })
+}
+
+/// The window closed: every popup goes with it.
+pub(crate) fn parent_closed() {
+    ST.with(|s| {
+        if let Some(host) = s.borrow_mut().host.as_mut() {
+            host.handle_parent_closed()
+        }
+    })
+}
