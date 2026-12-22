@@ -54,12 +54,15 @@ shares no build with the renderer.
     trial on the hardware (T369, T404).
   - Touchpads (T370; `src/touchpad.rs`): tap to click, tap and drag, natural scrolling and
     disable while typing are applied through libinput to every touchpad (a device libinput can
-    tap on): at start, and to one plugged in later with the values in force then. All four are
-    on by default, our choice for every touchpad whatever libinput's own default for it (the
-    reasons are beside `Settings::DEFAULT`; a proposal, the owner's to settle): tap to click
-    because the owner asked for it, tap and drag with it, natural scrolling because our apps'
-    scrolling is designed for it, and disable while typing against a palm on the pad. Tap and
-    drag is off whenever tap to click is. Change them on a running session through the control
+    tap on): at start, and to one plugged in later with the values in force then. By default
+    tap to click, natural scrolling and disable while typing are on and tap and drag is off, our
+    choice for every touchpad whatever libinput's own default for it (the reasons are beside
+    `Settings::DEFAULT`; a proposal, the owner's to settle). Tap to click is on because the owner
+    asked for it. Tap and drag is off because with it on every single tap waits for a possible
+    second touch before its click: the owner found taps late on the laptop and better with it off
+    (2026-12-21). Natural scrolling is on because our apps' scrolling is designed for it, and
+    disable while typing against a palm on the pad. Tap and drag is off whenever tap to click
+    is. Change them on a running session through the control
     socket (`set_touchpad`, below), the same way as `set_scrolling`, for example
     `{"cmd":"set_touchpad","tap_to_click":false}`. Today they are forgotten when the session
     ends and every session starts from the defaults; keeping a person's choice comes with the
