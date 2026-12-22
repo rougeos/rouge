@@ -766,6 +766,12 @@ cargo build --profile checked --bins --examples
 python3 -I test/headless-check.py --target target/checked   # both renderers; --renderer pixman|gles for one
 ```
 
+`--only STEP,...` runs some steps; `--shard K/N` runs the K-th of N parts of the (renderer, step)
+pairs, shared out by each step's measured time (`STEP_SECONDS` in the script; every pair is in
+exactly one part). Each step prints its time, with its fixed sleeps, its polling pauses and the
+pictures it decoded, and the check ends with the steps sorted by time and the steps a failure came
+from.
+
 `checked` is the release profile with overflow checks on, so that arithmetic that would wrap in
 the product panics in the check instead.
 
@@ -1086,4 +1092,11 @@ the time of a whole frame at 2560x1600 and 3840x2160, 1.5 nudged, each way (MEAS
 checked --bins`: today the rule on owners and modes of the pieces' folders), `cargo clippy -D
 warnings` and this check on
 arm64 on pushes to `main` and `kit/` branches that touch this folder. The toolchain is
-`rust-toolchain.toml`'s, the same as `kit/`'s.
+`rust-toolchain.toml`'s, the same as `kit/`'s. It is four jobs side by side, each building for
+itself and running one part of the check (`--shard K/N`, the job's place in the matrix); the unit
+tests, clippy and the cursor theme's check run in the first. A green run gives its verdict in about
+7 minutes when runners are free (T365; it was 23 with both renderers one after the other in one
+job). A new step's time is printed by the check: add it to `STEP_SECONDS` so that the parts stay
+even. Before a part's first step on a renderer, the check starts the compositor once on it, draws
+a window and takes a picture (it checks nothing): llvmpipe's first start takes seconds, and a step
+that came first would otherwise pay it in its own timings.
