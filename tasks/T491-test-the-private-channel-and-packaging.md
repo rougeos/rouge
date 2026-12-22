@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings packaging agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T13:31Z
+updated: 2026-12-22T13:40Z
 parent: T489
 ---
 
@@ -30,3 +30,4 @@ Try a synthetic provider under Flatpak with standard input and output only. Use 
   - The isolated script passed install, update, rollback and removal on arm64 Fedora with Flatpak 1.18.6. It uses a throwaway signing key on a private memory filesystem.
   - A shell peer tests the channel. Running the React provider and verifying launch policy on the OS image remain separate.
 - 2026-12-22T13:31Z checked: Make the local trial repeatable and report what is needed to test signed version changes.
+- 2026-12-22T13:40Z The package trial is part of branch kit/settings-provider-trial at 17ead84e. Waiting for Kit run 51071191695 before landing. The coordinator will check the results.

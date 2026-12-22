@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings prototype agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T13:37Z
+updated: 2026-12-22T13:40Z
 parent: T398
 ---
 
@@ -43,3 +43,5 @@ The owner chose the trial in T398. Start with a synthetic provider using native 
   - Ten Node tests passed again. The optional --bundle flag accepts a file without binding the working directory.
 - 2026-12-22T13:36Z Pushed the signed trial branch at 17ead84e. git diff --check passed for the whole branch. The first status check had no Kit run yet. Checking again at the two-minute interval.
 - 2026-12-22T13:37Z OS confirmed the two-way pipe on the x86_64 development image in T494. The shell fixture completed 1,000 exchanges. Use pipe closure to detect exit because the instance list can lag.
+- 2026-12-22T13:38Z The bounded asynchronous check found Kit push run 51071191695 queued for 17ead84e. Verified all five commit signatures. Reported the run to the coordinator for follow-up.
+- 2026-12-22T13:40Z The coordinator took over the bounded workflow wait. T494 checked the image’s private channel. Native focus and search still depend on the page design in Kit T372.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-22T13:37Z
+updated: 2026-12-22T13:43Z
 ---
 
 ## Goal
@@ -47,3 +47,5 @@ When the app is built: a design for each (Q205, Q206), with the OS coordinator w
 - 2026-12-22T13:35Z checked: A design for showing everything (Q205) and for the folder cache (Q206) put to the owner.
 - 2026-12-22T13:35Z T495 starts the SQLite state model with two windows and separate identities. This part can move independently of the T484 visual review and compositor placement.
 - 2026-12-22T13:37Z Kit measured a demo reopen at 1.3 to 5.9 ms, compared with cold medians of 53 and 70 ms (T486). The demo kept 87 to 91 MB of private dirty memory after closing. Measure actual Files and the first correct listing separately.
+- 2026-12-22T13:41Z T486’s second demo run separated the first frame at 32 ms from content at 63 ms. A retained process with two allocator arenas used 35.5 MB of private dirty memory and reopened in 1.7 to 3.6 ms. These figures are for the demo only.
+- 2026-12-22T13:43Z Kit T509 reproduced the rollback bug. Files starts its reader outside the transaction. The controller in 2c9dc334 uses live snapshots without repeating SQL for renders. The off-screen design fixture is unchanged.
