@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:10Z
+updated: 2026-12-22T05:22Z
 ---
 
 ## Goal
@@ -84,3 +84,8 @@ Who pays: every agent canvas request that changes the stage, a design round's pr
 - 2026-12-22T05:10Z The rest of the task is landed on main (caa8b7e2), read by the coordinator on run 50975304072 (every job green, head 4a3566b8): a window that was not given the size it asked for says which size it got and why, the canvas states its real minimum, and a fit that does not take is an error instead of a silent wait. The canvas-control group takes 35 s in the workflow, from 81.7 s.
   - The renderer patch for the growth race is on the fork (tag pin-2026-12-22d) and rides the pin move on the flick task's branch; its check, grow-after-shrink, comes back on when that pin is on main.
   - Landing it needed two conflicts resolved by hand in the list of behaviour parts and their shards, the fourth time tonight: every branch that adds a part edits the same two lines. Made a task.
+- 2026-12-22T05:22Z Follow-up after the pin moved to de03c1af on main (8af969d2): 676e96ac on kit/t410-window-size.
+  - main merged in.
+  - The proposed copy of the patch is dropped; it was identical to the carried one.
+  - The README's line on proposed patches no longer names it.
+  - grow-after-shrink is back in the part. Pushed with [painter], so the run builds the compositor.

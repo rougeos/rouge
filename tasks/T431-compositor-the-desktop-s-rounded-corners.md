@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:21Z
+updated: 2026-12-22T05:25Z
 ---
 
 ## Goal
@@ -65,3 +65,17 @@ And one thing a bar needs: which window has the focus (its app and its title), g
   - What is real: both variables that name the descriptors reach a child started with the default environment. A child that is a Wayland client would then take its own descriptor of that number for its display connection and fail or talk to the wrong thing. The strip's opener passes a short environment of its own and is not affected.
   - The fix stays as ruled, not relying on the runtime: the launcher marks both descriptors close-on-exec itself, removes both variables before the worker starts, and hands the feed's number through the framework. The probe becomes a behaviour check.
   - The scroll fix landed meanwhile (main 8af969d2), and the image's next pin is that commit.
+- 2026-12-22T05:25Z Step 2 (the feed), after both outside readings: pushed 7700d226 (the checks) and df9d2d61 (the fix); desktop run 50980687977.
+  - The previous head df182928 was green on run 50977325298.
+  - Changes:
+  - the feed only for a piece that asks (feed = yes), never for a --shell command;
+  - one line a turn of the loop, and only for the focused window;
+  - control and bidirectional characters taken out;
+  - the piece's queue never resends what it last gave;
+  - MSG_NOSIGNAL;
+  - one writable watch, kept while the socket is full;
+  - popup and subsurface focus resolved to their window; unmap and surface death clear the focus;
+  - stop_all closes the feeds; the pidfd leak on the fault path fixed.
+  - Seen failing: 5 unit checks with the old behaviour put back; the headless check on df182928 (6 failures).
+  - Locally green on both renderers: focus_feed, shell, pieces, pieces_review; 61 unit checks.
+  - The kit side (close-on-exec, the variables) is t430-menubar's on kit/t431-feed-kit.

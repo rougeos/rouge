@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T05:19Z
+updated: 2026-12-22T05:23Z
 ---
 
 ## Goal
@@ -391,3 +391,5 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-22T05:19Z The OS coordinator read the branch's diff: it merges as it is (#1493).
   - The merge is pushed to main once main's run has cached the 7.4 kernel, about 06:00 UTC. That is cheaper and earlier than starting a second cold kernel build now.
   - Waiting on the OS coordinator's line that it is on main.
+- 2026-12-22T05:23Z Pushed the second pin to base/kit-pins: cbbe373d, the five refs to 8af969d2 (T390, T384, T416, T410, T404 with the renderer at de03c1af), and node-host's vendor digest. Full run 50980325407, no job named.
+  - Its merge waits for the kit coordinator's line that main's kit run judged the flick check; otherwise 39a88921 merges alone.

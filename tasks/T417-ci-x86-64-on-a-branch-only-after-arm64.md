@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:55Z
+updated: 2026-12-22T05:25Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ The workflow file is announced to the OS coordinator before the push.
 
 ## Done when
 
-- [ ] On a branch, x86_64 starts when the arm64 tests are green, or at once when the commit asks; a red arm64 run starts no x86_64 job. Shown on two runs, one green and one made to fail.
+- [x] On a branch, x86_64 starts when the arm64 tests are green, or at once when the commit asks; a red arm64 run starts no x86_64 job. Shown on two runs, one green and one made to fail.
 - [ ] main's runs are unchanged, read from a run; agents/ci.md and kit/docs/ci.md say the new rule.
 - [ ] Checked by the coordinator and on main.
 
@@ -41,3 +41,10 @@ The workflow file is announced to the OS coordinator before the push.
   - Every arm64 test job failed on purpose: conformance, unit-pictures, behaviour-1/2/3, and the shard guard.
   - build (x86_64, after arm64) was skipped, and so was every x86_64 test and image job of both paths. Not one x86_64 runner was used.
   - The branch stays until the coordinator says.
+- 2026-12-22T05:25Z Green run 50974713974 on kit/t417-x86-after-arm64, eb70980a: all green. Push at 04:44:54.
+  - arm64: the build ended at 04:48:58, the five test jobs ran from 04:49:03, and the shard guard ended at 05:01:48. The arm64 verdict came 16.9 min after the push.
+  - The plan said x86_64 yes, at once no. build (x86_64, after arm64) started at 05:01:42, right after the last arm64 test (behaviour-1, 05:01:38), and ended at 05:07:07.
+  - The x86_64 tests ran 05:07:10 to 05:20:03. The x86_64 result came 35.2 min after the push, against about 17 when it ran beside arm64. That is the accepted cost: x86_64 decides no branch run.
+  - The original x86_64 jobs and their box image were skipped, as meant on a branch.
+  - Not shown on a run: the word x86_64-now (the plan's step, read in the workflow file) and main (its jobs' conditions are unchanged: main takes the original jobs, and the -after twins have a not-main condition). A run of main after landing shows it.
+- 2026-12-22T05:25Z checked: On a branch, x86_64 starts when the arm64 tests are green, or at once when the commit asks; a red arm64 run starts no x86_64 job. Shown on two runs, one green and one made to fail.
