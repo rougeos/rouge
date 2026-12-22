@@ -89,21 +89,24 @@ STEADY_FOR_S = 5.0
 # The cycles case (T541): a page of CYCLES_ROWS buttons, each with its handler, opened and closed
 # CYCLES times. After the last close the private memory is within CYCLES_ROOM_KB of the first
 # close's, and the first close keeps within FIRST_ROOM_KB of the windowless start's: what the first
-# window leaves loaded (code compiled, fonts), not room for the window itself. Both rooms are set
-# from five runs (docs/ci.md, `lifetime`). Each is read after two forced collections and the
-# release the backend asks of the allocator once the tree is empty (closing.rs), RELEASE_WAIT_S
-# being past its 200 ms.
+# window leaves loaded (code compiled, fonts), not room for the window itself. Each is read after
+# two forced collections and the release the backend asks of the allocator once the tree is empty
+# (closing.rs), RELEASE_WAIT_S being past its 200 ms. The rooms, from ten runs on the remote
+# machine's container (docs/ci.md, `lifetime`): growth 12.9 to 16.1 MB (freed memory on pages a
+# live allocation keeps, levelling off by the 15th close), the first close's 7.7 to 14.0 MB; with
+# the core's node map kept (the fault the case is for), 26.5 to 27.6 and 23.7 to 24.5 MB.
 CYCLES = 30
 CYCLES_ROWS = 1000
-CYCLES_ROOM_KB = 8 * 1024
-FIRST_ROOM_KB = 64 * 1024
+CYCLES_ROOM_KB = 20 * 1024
+FIRST_ROOM_KB = 18 * 1024
 RELEASE_WAIT_S = 0.5
 # The list cycles case (T541): a list of LIST_ROWS rows that the core builds from a template,
 # opened and closed CYCLES times; the private memory after the last close is within LIST_ROOM_KB
-# of the LIST_FROM-th close's, past what the first windows leave loaded. Set from five runs.
+# of the LIST_FROM-th close's, past what the first windows leave loaded. Seven runs on the remote
+# machine's container: 0.4 to 1.4 MB; with each list's scratch tree kept (the fault), 18.7 MB.
 LIST_ROWS = 1000
 LIST_FROM = 10
-LIST_ROOM_KB = 8 * 1024
+LIST_ROOM_KB = 4 * 1024
 
 
 def folder(work, name, kit):
