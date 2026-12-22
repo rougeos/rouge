@@ -24,6 +24,7 @@ Usage (from desktop/compositor, after `cargo build --profile checked --bins --ex
 Exits 0 when every step passes; prints PASS or FAIL lines as it goes.
 """
 import argparse
+import gc
 import select
 import json
 import math
@@ -61,6 +62,27 @@ def check(ok, what):
     if not ok:
         failures.append(what)
     return ok
+
+
+def watch_unseen():
+    """A traceback that Python prints without raising, from a finalizer
+    (`sys.unraisablehook`) or from a thread (`threading.excepthook`), is
+    printed whole and counted as a failure of the step that is running
+    (T578): it would otherwise go by with every check passing. A step that
+    raises stops the check already."""
+    import threading
+    import traceback
+
+    def seen(kind, exc_type, exc_value, exc_tb, where):
+        text = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))
+        print(f"{kind}{where}:\n{text}", end="", flush=True)
+        last = (text.strip().splitlines() or ["?"])[-1]
+        check(False, f"a traceback the check did not raise ({kind}{where}): {last[:200]} (T578)")
+
+    sys.unraisablehook = lambda u: seen("in a finalizer", u.exc_type, u.exc_value, u.exc_traceback,
+                                        f", {u.err_msg or ''} {u.object!r}"[:200] if u.object is not None else "")
+    threading.excepthook = lambda e: seen("in a thread", e.exc_type, e.exc_value, e.exc_traceback,
+                                          f" {e.thread.name}" if e.thread else "")
 
 
 def recv_exact(s, n):
@@ -340,11 +362,24 @@ class Probe:
         return self.p.stdout.readline().strip() if r else "(no answer)"
 
     def close(self):
+        """Asks the client to quit, then closes both pipes before it ends,
+        whatever state they are in (T578): a line left in the input pipe's
+        buffer by a write to a client that had already gone was flushed
+        again when Python finalized the file, and printed a broken pipe's
+        traceback that no check counted."""
         try:
             self.p.stdin.write("quit\n")
             self.p.stdin.flush()
+        except OSError:
+            pass
+        for f in (self.p.stdin, self.p.stdout):
+            try:
+                f.close()
+            except OSError:
+                pass  # closed all the same: its buffer is dropped
+        try:
             self.p.wait(5)
-        except Exception:
+        except subprocess.TimeoutExpired:
             self.p.kill()
             self.p.wait()
 
@@ -10529,6 +10564,7 @@ def shard_of(units, spec):
 
 
 def main():
+    watch_unseen()
     ap = argparse.ArgumentParser()
     ap.add_argument("--renderer", default="all", choices=["pixman", "gles", "all"])
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
@@ -10575,6 +10611,9 @@ def main():
             DECODED.update(n=0, s=0.0)
             n0, t0 = len(failures), time.monotonic()
             step(r, a.target, work) if r else step(a.target)
+            # What the step left is finalized now, so that a traceback from
+            # it is counted in this step (watch_unseen).
+            gc.collect()
             shutil.rmtree(cache, ignore_errors=True)
             t = (time.monotonic() - t0, r or "any", step.__name__, SLEPT["fixed"], SLEPT["poll"], DECODED["n"], DECODED["s"])
             times.append(t)
