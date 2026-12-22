@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:39Z
+updated: 2026-12-22T04:46Z
 ---
 
 ## Goal
@@ -92,3 +92,8 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
   - The check now also holds each stroke to that travel (within 3%). At the pin it fails, with travels that change from run to run.
   - The patch, its note and its row in the table of what proves each patch are on the branch (3d22852d, 0614164a). The patch is with the coordinator to read.
   - Kit run 50973738100 is going; flick should fail in shard 2 at the pin, and nothing else.
+- 2026-12-22T04:46Z The fork carries the patch: commit d86d455f on its patched branch, tag pin-2026-12-22c, read and accepted by the coordinator.
+  - The pin moved to it on kit/t404-flick (47a715c5): the thirteen renderer lines of kit/Cargo.toml and kit/Cargo.lock, checked consistent with cargo metadata --locked in the build machine.
+  - The patch's note moved from proposed to carried, with what the release speed is computed over and why whole milliseconds are small next to the fault; the file left proposed/.
+  - The full kit run is 50974799820. The desktop run on the curve, 50970282736 (59e6bbf5), is green, and nothing under desktop/ changed since.
+  - The laptop's strokes through the patched app under each curve match the model to 0.3 points or better (remote run 20261222-044010-08aa).

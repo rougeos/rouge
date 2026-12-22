@@ -5,7 +5,9 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:36Z
+updated: 2026-12-22T04:46Z
+waiting: the owner
+preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
 
 ## Goal
@@ -26,6 +28,14 @@ Early means: what is true and cheap, nothing faked.
 
 A visual change: it is shown to the owner first, in the focused canvas and on the laptop, and its checks are written after the owner says the design is right.
 
+## Thread
+
+- 2026-12-22T04:46Z agent, iteration 1: The early menu bar, iteration 1: the Desktop prototype's black bar (28 pt, white at 90%), on a screen of the laptop's size (1463 by 915 points).
+  - At its start the focused app's name in semibold; at its end the battery and the clock ('Thu Jan 15 4:40 PM'), each 16 pt from the screen's edge. Nothing else is drawn: menus and status items come later, in the room left for them.
+  - Look at: the Case switch under the screen (no focused app, a long name, charging, low battery, no battery) and the Wallpaper switch; 'Menu bar: every case' shows them all on both wallpapers. The rounded area under the bar stands in for the compositor's corners (16 pt here).
+  - Two things not decided: the battery is the icon set's four steps (empty, low, medium, full) plus charging, not filled to its level, and has no percentage beside it; on power but not charging (full, or held at a charge limit) it shows its level's step.
+  - your turn: is the bar right as it is, or what to change (a percentage beside the battery, the clock's form, anything else)?
+
 ## Done when
 
 - [ ] A canvas entry shows the bar over fake data, and the task's preview opens it; the owner's remarks are answered in the task's thread.
@@ -43,3 +53,12 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - The laptop's framework is at 16fe7d76, before the localization package: the coordinator's ruling is to write the bar on main and try it on the laptop once the image takes the new pin.
   - The focus feed agreed with the compositor's agent (T431): a descriptor handed to shell pieces only (ROUGE_SHELL_FEED), JSON lines, the current focus first then one line a change.
   - Battery on the laptop: the generic power-supply files (type Battery, capacity, status), as the Mac coordinator read them.
+- 2026-12-22T04:46Z preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
+- 2026-12-22T04:46Z Canvas entries ready on kit/t430-menubar (203938f1): 'Menu bar: on the laptop's screen' (switches for the case and the wallpaper) and 'Menu bar: every case'.
+  - The piece: kit/apps/shell-menubar (id io.rouge.MenuBar), a ShellSurface 'menu-bar' at the top edge, thickness 28 (T390, merged from main), keyboard never.
+  - Controllers: useFocusedApp (the compositor's feed, T431), useClock and useBattery, both woken by one shared tick at each minute's start (minute.ts): the bar wakes once a minute.
+  - Checked: the type check of kit/ (tsc), and an off-screen render of both entries at scale 1 and 2, looked at (inks 16 pt from the edges, as the prototype).
+  - Preview set; iteration 1 posted. Waiting on the owner's answer in the thread.
+- 2026-12-22T04:46Z Iteration 1 is in the task's preview: the bar on a screen of the laptop's size, and every case side by side. The coordinator looked at its pictures before telling the owner: the prototype's black bar, the focused app's name at its start, the battery and the clock at its end.
+  - Accepted for the early version: our own apps' names come from a small table in the piece; any other app shows the id its window gives.
+  - Known limits: a plug-in or unplug shows within a minute; after a sleep the clock may show the old minute for up to a minute.
