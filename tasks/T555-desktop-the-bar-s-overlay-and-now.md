@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:06Z
+updated: 2026-12-22T20:08Z
 ---
 
 ## Goal
@@ -152,3 +152,8 @@ What is not known yet and comes first, as a short written design: where each val
 - 2026-12-22T20:06Z The bar's taller surface, measured (2560x1600 at scale 1.75, a window moving under its clear part): on the CPU painter 4.05 ms a frame with the 28 pt bar and 7.42 ms with the 126 pt one; on the GPU painter 0.23 against 0.27 ms, within noise.
   - Decided by the coordinator: the bar lands with its 126 pt surface and the cost said in its README; the compositor is to draw only the part of a piece's surface that it has drawn into (T573). The grow-on-show alternative is not taken: it would put a wait in every overlay's first frame.
   - The pill now sits on a whole point.
+- 2026-12-22T20:08Z The coordinator's decision: the bar keeps its 126 pt surface and lands with the cost said; T573 removes the cost in the compositor.
+  - README updated with the four figures.
+  - Main merged, pushed at 92b9cbf1; kit run 51157398396 started with the coordinator's word.
+- 2026-12-22T20:08Z Kit run 51157398396 on 92b9cbf1 started with the coordinator's word.
+  - T573's design (a private shell-piece protocol for the drawn part, cropping in the compositor) sent to the coordinator for review before any code.

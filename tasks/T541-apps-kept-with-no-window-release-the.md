@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:02Z
+updated: 2026-12-22T20:08Z
 ---
 
 ## Goal
@@ -165,3 +165,11 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - Each run gives private memory at closes 10, 30 and 60, the close's time, the collection's time, and the heap's spaces.
   - The size of the main thread's isolate is measured too: in the worker model it is held in the native loop, and JavaScript cannot reach it.
   - The hooks are patched in the job only and committed nowhere.
+- 2026-12-22T20:08Z Job 14 (run 20261222-200156-6c45, passed, 0 failures in each trial):
+  - The hook on the window's release never ran: the person's close marks the window hidden before the release is synced, so the major and last-resort runs measured nothing. Job 15 asks the collection from the person's close.
+  - Private memory at closes 1, 10, 30 and 60, with no change: 54.8, 65.5, 84.9 and 119.6 MB; again: 42.7, 62.6, 84.0 and 117.9 MB.
+  - Worker's young generation capped at 6 MB: 46.0, 52.5, 55.9 and 56.3 MB, level from close 30.
+  - Old generation capped at 48 MB: 44.3, 64.4, 83.5 and 76.4 MB.
+  - A close takes 28 to 30 ms, median, in every run.
+  - The main thread's isolate is 7.4 MB physical (5.5 MB used), the same in every run.
+  - Job 15 (run 20261222-200847-a379) started.
