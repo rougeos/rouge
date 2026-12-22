@@ -9,6 +9,7 @@ import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./plat
 import type { ScrollPlace } from "./elements.ts";
 import { dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, waitingShows, type Launch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
+import { cancelRelease, releaseSoon } from "./release.ts";
 
 type Props = Record<string, any>;
 type Op = unknown[];
@@ -83,7 +84,7 @@ interface ThreadWindow {
   dispatch?: (json: string) => void;
   mounted?: Mounted;
 }
-const statsInit = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0, merged: 0, hostFaults: 0, nodes: 0 };
+const statsInit = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0, merged: 0, hostFaults: 0, nodes: 0, releases: 0, releasesCancelled: 0, lastReleaseMs: 0, maxReleaseMs: 0, releaseArmedAt: 0, lastReleaseAt: 0 };
 const thread: ThreadWindow = ((globalThis as any).__kitWindow ??= {});
 // Filled field by field: a later version of this module may find the object an earlier one made.
 for (const [k, v] of Object.entries({
@@ -219,6 +220,7 @@ function flush(force = false) {
     // jump, T291).
     pendingAnimate = undefined;
     syncWindow();
+    armRelease();
     return;
   }
   const seq = ++thread.seq;
@@ -272,6 +274,7 @@ function flush(force = false) {
   if (process.env.KIT_DEBUG) log(`[commit ${seq}] ${ops.length} ops, ${batch.length} bytes`);
   ops = [];
   syncWindow();
+  armRelease();
   for (const cb of [...commitListeners]) cb(seq);
 }
 
@@ -292,6 +295,9 @@ export interface WindowClaim {
 }
 const keepsProcess = process.env.KIT_RUNS_WITHOUT_WINDOW === "1";
 let saidSecond = false;
+/** The window closed since the last collection at rest (release.ts): one is asked once its tree
+ *  is released. */
+let releaseDue = false;
 
 /** With KIT_TRACE_WINDOW, a line on the app's log for each step of the window's state here
  *  (docs/environment.md); the backend writes its own. */
@@ -335,6 +341,8 @@ export function claimWindow(closed: () => void, isShown = true): WindowClaim | u
   thread.hasClaimed = true;
   const claim: WindowClaim = { isOpen: isShown && !isClosed, isShown, isClosed, closed };
   thread.windows.add(claim);
+  // A claim that opens nothing (told of an early close, or not shown) holds no collection due.
+  if (claim.isOpen) holdRelease();
   traceWindow("claim", { windowShown: thread.windowShown, closedBefore: isClosed, isShown });
   if (isClosed) {
     holdLaunches();
@@ -383,6 +391,8 @@ function syncWindow() {
   thread.windowShown = isWanted;
   traceWindow("request", { open: isWanted });
   host.request(JSON.stringify({ op: "window", open: isWanted }));
+  if (isWanted) holdRelease();
+  else releaseDue = true;
 }
 
 /** The person closed the window (`windowclosed`): the window is gone, the process stays. */
@@ -409,11 +419,53 @@ function windowClosedByPerson() {
   const dropped = dropWaitingShows();
   if (dropped) traceWindow("dropped", { launches: dropped });
   thread.windowShown = false;
+  // Before the content is taken down: the commit that releases its tree may come at once.
+  releaseDue = true;
   for (const c of open) {
     c.isOpen = false;
     c.isClosed = true;
     c.closed();
   }
+}
+
+/** No window open nor wanted. */
+function hasNoWindow() {
+  return !thread.windowShown && ![...thread.windows].some((c) => c.isOpen);
+}
+
+/** No window, and no host node left: the window's tree is released. React forgets a removed
+ *  subtree's nodes in the passive effects after the commit that removed it, so this holds by the
+ *  collection's time, not at that commit's end. With no window but nodes still there (a closed
+ *  `<Window>` not yet removed), the collection is due again at the commit that removes them. */
+function isAtRest() {
+  if (!hasNoWindow()) return false;
+  if (nodes.size === 0) return true;
+  releaseDue = true;
+  return false;
+}
+
+/** After the commit that took a closed window's content down: the collection at rest is due
+ *  (release.ts), asked if the tree is released by then. */
+function armRelease() {
+  if (!keepsProcess || !releaseDue || !hasNoWindow()) return;
+  releaseDue = false;
+  stats.releaseArmedAt = Date.now();
+  releaseSoon(isAtRest, (ms) => {
+    stats.releases++;
+    stats.lastReleaseMs = ms;
+    stats.maxReleaseMs = Math.max(stats.maxReleaseMs, ms);
+    stats.lastReleaseAt = Date.now();
+  });
+}
+
+/** A launch, a window or the process's end comes first: no collection at rest until the next
+ *  close. Says whether one was due. */
+function holdRelease(): boolean {
+  const wasDue = releaseDue;
+  releaseDue = false;
+  if (!cancelRelease()) return wasDue;
+  stats.releasesCancelled++;
+  return true;
 }
 
 // ------------------------------------------------------------------ props -> wire
@@ -687,11 +739,21 @@ function handle(m: any, traced = false) {
     // the app has committed with no `<Window>`, one that shows the app asks for a window again:
     // the next one is not given the close.
     if (thread.closedUnclaimed && thread.closeHold === "none" && m.kind !== "action") thread.closedUnclaimed = false;
+    // A launch may show the app after work of its own (Files prepares its cache first): the
+    // collection at rest is not asked from its arrival on. An action asks no window: once it is
+    // handled, the collection held is due again, unless the action claimed a window.
+    const wasDue = holdRelease();
     const { t: _, ...launch } = m;
-    return runLaunch(launch as Launch);
+    runLaunch(launch as Launch);
+    if (wasDue && launch.kind === "action") {
+      releaseDue = true;
+      armRelease();
+    }
+    return;
   }
   // The process is about to end (closing.ts): the app's handlers, then the answer that ends it.
   if (m.t === "closing") {
+    holdRelease();
     thread.windowClosed = true;
     return runClosing(m.reason, () => host.closingDone?.());
   }

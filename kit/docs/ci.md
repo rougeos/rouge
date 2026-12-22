@@ -453,7 +453,11 @@ start; the core's node map kept (a fault that is bounded, so growth -1.4 to 0.3 
 50.8 MB over it. `list-cycles`, a list of 1,000 template rows opened and closed 30 times: the
 30th close within 4 MB of the tenth. Seven runs gave 0.4 to 1.4 MB; with each list's scratch tree
 kept, 18.7 MB. Their cycles take about 8 s and 3 s on the remote machine's container (4.0 s for 30
-of the buttons' in T541's runs), and each settled read about 1 s more.
+of the buttons' in T541's runs), and each settled read about 1 s more. `rest`, the buttons' page opened and closed 60
+times read with no collection of the check's own, needs a collection at rest before each read and
+the 60th close within 16 MB of the tenth: fourteen runs gave +2.4 to +9.2 MB; with the collection
+off, +30.9 to +62.3 MB (ten runs), and with a full collection in its place, +25.5 to +61.2 MB
+(seven).
 `launches` (T486: launches that reach a running app, on the session bus of the shard's session)
 took 8 s on the remote build machine's container, with its 22 checks (13 s before its waits were
 cut; three pauses of 1.1 s remain, past the rate a caller is held to). It is in shard 2 beside `lifetime`, and needs no compositor: the bus is
