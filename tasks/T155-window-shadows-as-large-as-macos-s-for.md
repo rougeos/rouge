@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T12:59Z
+updated: 2026-12-22T13:04Z
 ---
 
 ## Goal
@@ -99,3 +99,4 @@ Lean: 1
   - The GPU painter was not measured: one layer over a smaller area instead of two.
   - The compositor's shadow piece at scale 2 and radius 18: 309 pixels a side instead of 489 (0.38 MB instead of 0.96).
   - Pushed 7739e451 with [x86_64] [painter] for the full run.
+- 2026-12-22T13:04Z The compositor's change (frames.rs and its check) came in the [skip ci] commit, so its workflow did not start on the push. I started it by hand on the branch: desktop run 51064590349. The kit run is 51063542755 at 7739e451.

@@ -5,8 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T03:05Z
-blocked: waiting for the owner's answer
+updated: 2026-12-22T13:05Z
 waiting: the owner
 ---
 
@@ -37,6 +36,20 @@ Two things come with it either way:
 2. Noto Sans throughout: other apps look like other Linux desktops
 
 Lean: 1
+
+## Answer
+
+- 2026-12-22T13:05Z wrote: Why is Noto Sans in the picture at all here? I never mentioned it. Is it because Inter lacks characters? Also, we have a separate task to pick an emoji font.
+
+## Thread
+
+- 2026-12-22T13:05Z agent: Yes: it is only there because Inter lacks characters. Nobody chose Noto as a look.
+  - Inter has Latin, Greek and Cyrillic. It has no Arabic, Hebrew, Thai, Devanagari, Chinese, Japanese or Korean, and no emoji. Something has to draw those when a file name, a message or a web page holds them.
+  - Noto is what the image already carries for that: it is the one set with every script that the base we build on provides, so it came in with no new element of ours (the base system's T231). In our own apps it is never seen unless a character is outside Inter.
+  - The question here is narrower than it reads: what apps of other toolkits get when they ask the system for its interface font. Option 1 gives them Inter, with Noto only behind it for the missing scripts, as in our apps. Option 2 gives them Noto for Latin too.
+  - Emoji: agreed, that is T131's choice and this decides nothing about it. The preferences name the emoji font the image has today, and that one line changes when you pick.
+  - If you would rather a different fallback than Noto for some script, say which: it is an element for the base system to add, and a line here.
+  - your turn: option 1 or 2 for other toolkits' apps, or say what you want changed about the fallback.
 
 ## Done when
 
@@ -87,3 +100,4 @@ Lean: 1
   - The font caches are valid at first use.
   - system-ui ships as proposed; the owner's choice on Inter changes one block.
 - 2026-12-22T03:05Z From the OS coordinator, 2026-12-22: the image now has its font preferences (its T373): system-ui, sans-serif, serif, monospace, emoji and the Han variants by language resolve as its fonts file says, and the font caches are valid at first use. system-ui is as proposed there; the owner's choice of the interface font, when made here, changes one block of that file.
+- 2026-12-22T13:05Z answered: Why is Noto Sans in the picture at all here? I never mentioned it. Is it because Inter lacks characters? Also, we have a separate task to pick an emoji font.

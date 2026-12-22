@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll bar pictures agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T13:03Z
+updated: 2026-12-22T13:05Z
 preview: page Scroll bar pictures
 ---
 
@@ -76,3 +76,7 @@ All 38 pictures (translucent, scale 1, other fade lengths) are in the checkout's
 - 2026-12-22T13:03Z The owner answered, 2026-12-22T13:02Z: "Could we align it to the bottom of the panel corner radius? (At to the top for the bottom edge)."
   - The coordinator's reading, to be confirmed by the owner in the thread: the scroll bar's top end stops where the content panel's top corner curve ends, and its bottom end where the bottom corner's curve begins, so that the bar travels along the panel's straight side.
   - Given to the task's agent as a design round: a switch in the entry (today's ends, and inside the corners), pictures at both ends with the distances, then the owner's word.
+- 2026-12-22T13:05Z Design round started on branch kit/t298-bar-ends (079a675c, [skip ci]).
+  - The scroll fade entry has a new switch, Scroll bar ends: On the panel's lines (today, the default), Inside: radius (10), Inside: curve's end (12.5).
+  - The inset comes from the card's radius token (rounded-window-card, 10 = the window's 18 less the 8 toolbar inset) and, for the curve, the continuous corner's 1.25 radii; 0 without the card (no corners there).
+  - Pictures at both ends being made on the remote build machine, as before.
