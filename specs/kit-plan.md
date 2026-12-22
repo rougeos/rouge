@@ -139,6 +139,7 @@ Placed on 2026-12-21, in this order after what is already in work:
 - **The framework-level touchpad probe (T510), queued 2026-12-22:** split from stage 1 (T478); after T478's first parts and the held input (T444) are on main.
 
 - **A flick glides with Reduce Motion on (T469), started 2026-12-22 on the owner's answer:** "Glide as usual: the glide is the person's own gesture, not an animation we start". A small fix by the scroll agent beside the toolkit experiment; a person with the setting on has lists that stop dead today.
+- **Two allocator pools for every app of ours (T522), queued 2026-12-22:** found in T486: an app's process holds about 50 MB less private memory with the C library's pools limited to two, with frames as quick. It only improves a brick, but it is 50 MB an app on every machine for one setting: measured first among such work, then set where it costs no start time (with the base system's coordinator).
 
 ## Waiting
 
