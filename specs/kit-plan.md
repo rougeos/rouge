@@ -133,6 +133,11 @@ Placed on 2026-12-21, in this order after what is already in work:
 
 - **System overlays and now playing as one system (T194's round), started 2026-12-22 on the owner's answer:** "Yes for volume and brightness; show me the other four in that form first; Also: we will need to build this as a unified system with the now playing, as they are mutually exclusive." A design round in the focused canvas by its own agent, beside the bricks; the real piece on the compositor follows the design.
 
+- **An app that outlives its last window (T486): designed, waiting on the owner, 2026-12-22.** The design is `kit/docs/proposals/app-lifetime.md`; its six points are with the owner. In order once answered: the kept process with one window reopened (kit, step 1), the launch that reaches the running app (kit, step 2, with the image's files from the base system), then several windows in one process, a brick of its own and the largest. Beside it, needing no answer: the image checks of what the design assumes of the session bus (T512, area os).
+- **Activation tokens in the compositor (T511), queued 2026-12-22:** today any program takes the keyboard by opening a window. Needed by T486's launches and a security fault by itself, so it goes ahead of compositor polish; what a window without a token does stays behind a switch until the owner has answered. Both outside readers before it merges.
+- **The redraw of a blurred card on every caret blink (T476), started 2026-12-22:** a fix in the renderer fork, proven by a count of blur passes and a byte-identical picture suite; every window with a blurred header and a focused field pays for it today, so it goes ahead of work that only improves a brick.
+- **The framework-level touchpad probe (T510), queued 2026-12-22:** split from stage 1 (T478); after T478's first parts and the held input (T444) are on main.
+
 ## Waiting
 
 - **Type-ahead across a window opening (T455):** keys typed after the key that opens a window go to that window. The compositor's half of T444; design first, both outside readers. After T444 is on main.
