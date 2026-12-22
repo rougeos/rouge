@@ -69,7 +69,9 @@ def main():
     for kind in ("template", "virtual"):
         a = start(kind, 50)
         try:
-            for where, y in (("end", 1e7), ("middle", 6000)):
+            # The middle first: the template list follows its end, so it opens there, and the range
+            # it tells on reaching its end is then a change.
+            for where, y in (("middle", 6000), ("end", 1e7)):
                 got, _ = ranges_over(a, 1.5, lambda: a.inspect.call("scroll", id="range-list", y=y))
                 if where == "end":
                     last = got[-1] if got else None
