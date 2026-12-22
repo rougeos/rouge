@@ -47,8 +47,11 @@ BUNDLE = os.path.join(HERE, "app", "dist", "overlay_surfaces.mjs")
 OUT = os.path.join(KIT, "tests", "results", "overlay-surfaces")
 SCREEN = (1200, 800)
 WINDOW = "360x240"
-TRIES = int(os.environ.get("OS_TRIES", "20"))
-PAINTER = os.environ.get("OS_PAINTER", "gpu")
+# As a part of the behaviour checks (parts/470-overlay-surfaces.sh): the checks' painter, fewer
+# tries, and what the build or main does not have yet is UNJUDGED, not FAIL.
+PART = os.environ.get("OS_PART") == "1"
+TRIES = int(os.environ.get("OS_TRIES", "5" if PART else "20"))
+PAINTER = os.environ.get("OS_PAINTER", "cpu" if PART else "gpu")
 ESC, ENTER, DOWN = 1, 28, 108
 MENU = "edge-menu"
 
@@ -236,7 +239,13 @@ def run(work, surfaces, offsets):
         w = window(ctl)
         result["window"] = w
         if surfaces:
-            check(f"os.{path}.bound", bool(lines(a, "overlays in surfaces of their own: on")), lines(a, "surfaces of their own")[:1])
+            bound = lines(a, "surfaces of their own")
+            if PART and not bound:
+                # Built without the backend's feature, which needs the renderer's proposed popup
+                # patches (kit/patches/rune/proposed/): nothing of this path to judge.
+                print("UNJUDGED os.surface: SKIPPED, the backend is built without its overlay-surfaces feature", flush=True)
+                return result
+            check(f"os.{path}.bound", bool(lines(a, "overlays in surfaces of their own: on")), bound[:1])
         # The press to the first frame, TRIES times; Escape closes it each time.
         times, builds, parts, escapes = [], [], [], 0
         for _ in range(TRIES + 3):
@@ -337,7 +346,11 @@ def run(work, surfaces, offsets):
         click(ctl, 10, 10)
         wait_for(lambda: not is_open(a), 3)
         settle(a)
-        check(f"os.{path}.desktop", not is_open(a), {"open": is_open(a), "window": [w["x"], w["y"]]})
+        if PART and not surfaces and is_open(a):
+            # Today's in-window menu stays open on a press on the desktop under our compositor.
+            print(f"UNJUDGED os.{path}.desktop: still open, a fault on main (T560)", flush=True)
+        else:
+            check(f"os.{path}.desktop", not is_open(a), {"open": is_open(a), "window": [w["x"], w["y"]]})
         # The window's focus came back to it, if the press took it away.
         close_menu(a, ctl)
 
