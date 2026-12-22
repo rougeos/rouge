@@ -43,9 +43,12 @@ Each entry says what changed, and one of:
 - **New. A table's icons can take a tone by row: `TableColumn.iconTone`** (T523).
   - `iconTone: (row) => "primary" | "secondary" | "accent"` on the column that has `icon`: the
     icon's ink at rest, `secondary` by default (today's look). A fixed set, never a free color.
-  - On a selected row the icon takes the row's ink, whatever its tone. With `isIconFilled`, Files
-    draws its folders filled in the accent beside secondary documents. Canvas: "Table: filled
-    icons".
+  - On a selected row: on the accent (with the focus) the icon takes the selection's ink and on
+    the tint the primary ink, as the text does; on a gray fill (the fill look, the accent without
+    the focus, an inactive window) it keeps its own tone, so a selected folder stays in the accent.
+  - Both are opt-in: an app's table keeps outline icons in the secondary ink until its column
+    sets `isIconFilled` and `iconTone` (kit's Files prototype has not, and stays as it was).
+    Canvas: "Table: filled icons".
 
 - **Note. A table's rows have an 8 pt inset above the first and below the last** (T523; the owner,
   2026-12-22: "The table should have a little bit of y padding (change base component).", then
