@@ -61,7 +61,7 @@ def clear():
 def holds(a, since):
     out = []
     for line in open(a.err_path, errors="replace"):
-        for m in re.finditer(r'\{"event":"hold"[^{}]*\}', line):
+        for m in re.finditer(r'\{[^{}]*"event":"hold"[^{}]*\}', line):
             e = json.loads(m.group(0))
             if e["at"] >= since:
                 out.append(e)
