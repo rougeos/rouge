@@ -171,7 +171,8 @@ class Started:
 
 
 def traced(s):
-    """The window's trace lines (KIT_TRACE_WINDOW) on the app's log, short."""
+    """The window's trace (KIT_TRACE_WINDOW) on the app's log, one short text a step: its side
+    (b, the backend; a, the app), what, and its fields; a check's line holds 300 characters."""
     out = []
     for line in open(s.a.err_path, errors="replace"):
         if '"trace-window"' in line:
@@ -179,7 +180,8 @@ def traced(s):
                 t = json.loads(line[line.index("{"):])
             except ValueError:
                 continue
-            out.append({k: v for k, v in t.items() if k != "event"})
+            fields = " ".join(f"{k}={json.dumps(v)}" for k, v in t.items() if k not in ("event", "side", "what", "at"))
+            out.append(f"{t.get('side', '?')[0]}:{t.get('what')} {fields}".strip())
     return out
 
 
@@ -203,15 +205,15 @@ def early_close(work, side, env, window, close):
         state = s.cmd("state")
         check(f"lifetime.{side}.early-close",
               is_early and gone and s.alive() and told == 1 and not state["isRendered"] and window(s) is None and not s.closings(),
-              {"closed_before_render_ms": round(rendered - closed_at) if rendered and w else None, "closed": gone, "alive": s.alive(),
-               "onClose": told, "rendered": state["isRendered"], "window": window(s), "closing": s.closings(), "trace": traced(s)})
+              {"trace": traced(s), "closed_before_render_ms": round(rendered - closed_at) if rendered and w else None, "closed": gone, "alive": s.alive(),
+               "onClose": told, "rendered": state["isRendered"], "window": window(s), "closing": s.closings()})
         # A second start, as the app's desktop entry starts it: it hands the running app an activate.
         p = subprocess.run([NODE, CLI, "start", "--bundle", BUNDLE, "--size", "400x300"], cwd=s.dir, capture_output=True, text=True, timeout=20,
                            env={k: v for k, v in dict(os.environ, **env).items() if k != "KIT_NEW_INSTANCE"})
         back = wait_for(lambda: window(s), 5, 0.02)
         check(f"lifetime.{side}.early-close.again", p.returncode == 0 and bool(back) and has_page(s),
-              {"status": p.returncode, "said": p.stderr.strip()[-300:], "window": back, "launches": [e["launch"] for e in s.events() if e.get("event") == "launch"],
-               "trace": traced(s)[-4:]})
+              {"status": p.returncode, "window": back, "launches": [e["launch"]["kind"] for e in s.events() if e.get("event") == "launch"],
+               "trace": traced(s)[-3:], "said": p.stderr.strip()[-200:]})
     finally:
         s.stop()
 

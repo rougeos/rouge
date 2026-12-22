@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. Fix: a kept app's window closed before its first content reopens** (T569). For an app
+  that runs without a window: when the person closed the window a start opened before the app had
+  rendered its `<Window>`, the app was not told, its first `<Window>` counted as open with no window
+  there, and a later launch showed nothing. Now the first `<Window>` mounted is told (its `onClose`,
+  just after it mounts), and a launch that was still waiting for the app's first `onLaunch` handler
+  to show it (the start's own) is dropped, so that the window stays closed. An app that retires a
+  window in `onClose` (D501) needs no change. `KIT_TRACE_WINDOW` traces the window's state
+  ([environment.md](environment.md)).
+
 - **Note. Fix: a text in a `CrossFade` longer than its room ends in an ellipsis** (T547). Before, it
   was drawn past its box, and an author had to pass `className="shrink"` (and still saw it drawn
   past, since its text did not shrink). Now the box, its layer and its text shrink by default, at

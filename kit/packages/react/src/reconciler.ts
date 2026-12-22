@@ -7,7 +7,7 @@ import { createContext, type ReactNode } from "react";
 import { currentLanguage, languageTag, onLanguageChange } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { ScrollPlace } from "./elements.ts";
-import { runLaunch, type Launch } from "./launch.ts";
+import { dropWaitingShows, runLaunch, type Launch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
 
 type Props = Record<string, any>;
@@ -66,6 +66,9 @@ interface ThreadWindow {
    *  whether the backend has the window open. */
   windows: Set<WindowClaim>;
   windowShown: boolean;
+  /** The person closed the window the process started with before any `<Window>` had it: the
+   *  next one mounted is that window, closed (T569). */
+  closedUnclaimed: boolean;
   connected: boolean;
   dispatch?: (json: string) => void;
   mounted?: Mounted;
@@ -76,6 +79,7 @@ const thread: ThreadWindow = ((globalThis as any).__kitWindow ??= {});
 for (const [k, v] of Object.entries({
   nextId: 1, seq: 0, shared: {}, nextBytes: 1, notifyNext: false, presentedWaiters: new Map(), commitListeners: new Set(),
   stats: {}, windowClosed: false, connected: false, windows: new Set(), windowShown: process.env.KIT_WINDOWLESS !== "1",
+  closedUnclaimed: false,
 } satisfies Omit<ThreadWindow, "stats"> & { stats: object })) if (!(k in thread)) (thread as any)[k] = v;
 for (const [k, v] of Object.entries(statsInit)) if (!(k in thread.stats)) (thread.stats as any)[k] = v;
 
@@ -282,16 +286,24 @@ const traceWindow = process.env.KIT_TRACE_WINDOW
   ? (what: string, fields: object = {}) => log(JSON.stringify({ event: "trace-window", side: "app", what, at: wall(), ...fields }))
   : () => {};
 
-/** A `<Window>` is mounted: its claim, or undefined when another is (one window, for now). */
+/**
+ * A `<Window>` is mounted: its claim, or undefined when another is (one window, for now). The
+ * window the process started with, closed by the person before any `<Window>` had it (before the
+ * app drew into it): this one is that window, and is told it was closed, after its mount, as at
+ * any close (T569).
+ */
 export function claimWindow(closed: () => void): WindowClaim | undefined {
   if (thread.windows.size > 0) {
     if (!saidSecond) log("[react] a second <Window> is not drawn: an app has one window for now (docs/app-structure.md)");
     saidSecond = true;
     return undefined;
   }
-  const claim = { isOpen: true, closed };
+  const isClosed = thread.closedUnclaimed;
+  thread.closedUnclaimed = false;
+  const claim = { isOpen: !isClosed, closed };
   thread.windows.add(claim);
-  traceWindow("claim", { windowShown: thread.windowShown });
+  traceWindow("claim", { windowShown: thread.windowShown, closedBefore: isClosed });
+  if (isClosed) queueMicrotask(closed);
   scheduleFlush();
   return claim;
 }
@@ -313,10 +325,18 @@ function syncWindow() {
 
 /** The person closed the window (`windowclosed`): the window is gone, the process stays. */
 function windowClosedByPerson() {
-  traceWindow("windowclosed", { claims: [...thread.windows].filter((c) => c.isOpen).length, windowShown: thread.windowShown });
+  const open = [...thread.windows].filter((c) => c.isOpen);
+  traceWindow("windowclosed", { claims: open.length, windowShown: thread.windowShown });
+  // The window shown, and no `<Window>` has it yet: the one the process started with, closed
+  // before the app drew into it. The next `<Window>` mounted is told (claimWindow).
+  // A launch still waiting for the app's first handler, that asked to show it, is answered by
+  // the window just closed: the close stands over it.
+  if (open.length === 0 && thread.windowShown) {
+    thread.closedUnclaimed = true;
+    traceWindow("dropped", { launches: dropWaitingShows() });
+  }
   thread.windowShown = false;
-  for (const c of [...thread.windows]) {
-    if (!c.isOpen) continue;
+  for (const c of open) {
     c.isOpen = false;
     c.closed();
   }
@@ -589,6 +609,8 @@ function handle(m: any, traced = false) {
   if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
   if (m.t === "windowclosed") return windowClosedByPerson();
   if (m.t === "launch") {
+    // A launch after such a close asks for a window again: the next `<Window>` opens it.
+    thread.closedUnclaimed = false;
     const { t: _, ...launch } = m;
     return runLaunch(launch as Launch);
   }

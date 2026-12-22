@@ -64,6 +64,17 @@ const App: FC = () => {
     setOpenFromSocket = setOpen;
   }, []);
 
+  // Registered once the app is mounted, as an app's controller registers it: the start's own
+  // launch waits for it.
+  useEffect(
+    () =>
+      onLaunch((launch) => {
+        note({ event: "launch", launch });
+        if (launch.kind !== "action") setOpen(true);
+      }),
+    [],
+  );
+
   isRendered = isOpen;
   if (!isOpen) return null;
 
@@ -86,10 +97,6 @@ const App: FC = () => {
 
 onClosing((reason) => note({ event: "closing", reason }));
 
-onLaunch((launch) => {
-  note({ event: "launch", launch });
-  if (launch.kind !== "action") setOpenFromSocket(true);
-});
 
 if (SOCK) {
   rmSync(SOCK, { force: true });

@@ -57,7 +57,8 @@ pub(crate) fn close_requested(_: &mut Host, tx: &mut Tx) -> CloseResponse {
     if RUNS_WITHOUT_WINDOW.load(Ordering::Relaxed) {
         WINDOW_OPEN.store(false, Ordering::Relaxed);
         crate::trace_window("closed-by-person", &format!(r#""connected":{}"#, crate::connected()));
-        crate::emit(Event::WindowClosed);
+        // Held until the app's thread connects, when it has not yet (launches.rs).
+        crate::launches::window_closed();
         return CloseResponse::Close;
     }
     CLOSE_ASKED.store(true, Ordering::Relaxed);

@@ -57,6 +57,19 @@ export function runLaunch(launch: Launch): void {
   for (const h of l.handlers) call(h, launch);
 }
 
+/**
+ * The person closed the window before the app had drawn into it (reconciler.ts,
+ * windowClosedByPerson; T569): a launch still waiting for a first handler that asked to show the
+ * app (the start's own, or a call the bus held while it started the app) was answered by that
+ * window, and the close stands over it. Actions still wait. Returns how many were dropped.
+ */
+export function dropWaitingShows(): number {
+  const l = launches();
+  const before = l.waiting.length;
+  l.waiting = l.waiting.filter((launch) => launch.kind === "action");
+  return before - l.waiting.length;
+}
+
 function call(handler: LaunchHandler, launch: Launch): void {
   try {
     handler(launch);

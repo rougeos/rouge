@@ -419,6 +419,11 @@ What changes for an app that declares it:
   `<Window>`'s `onClose` is called. The app removes the `<Window>` there, and forgets the window if
   it keeps windows: a close the person asks for retires it (D501). Until the `<Window>` is removed
   and rendered again, it draws nothing.
+- **A close before the app has drawn.** The window a start opens may be closed before the app has
+  rendered its `<Window>` (a slow first render, a database read first). The first `<Window>` the
+  app then mounts is that window: its `onClose` is called just after it mounts, as at any close.
+  A launch still waiting for the app's first `onLaunch` handler that asked to show it (the start's
+  own) is dropped: the close stands over it. A later launch opens the window as usual (T569).
 - **What the app keeps is its own.** A cache, a live query, a watch held above the `<Window>`
   stays. What is inside it is mounted again from the app's state when the window opens again.
 - **`onClosing`** gets `"quit"` (its Quit command, its own call, with or without a window) and

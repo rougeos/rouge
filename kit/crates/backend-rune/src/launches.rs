@@ -3,7 +3,10 @@
 //!
 //! A launch is an event (`launch`). One that comes before the app's thread has connected (the
 //! start's own, or a call the bus held while it started the app) waits here, in order, and goes
-//! out as the thread connects. Each launch brings the app's window forward when it has one open;
+//! out as the thread connects. So does the person's close of the window of an app that runs
+//! without one (`windowclosed`), in its place among them: a close before the app has connected
+//! (its window closed before it drew into it) is the app's to know, or its first `<Window>`
+//! would count as open with no window there (T569). Each launch brings the app's window forward when it has one open;
 //! with none, the app decides (it renders its `<Window>`).
 //!
 //! The activation token a launch carries is kept for the window it brings forward or the next one
@@ -16,8 +19,8 @@ use std::sync::atomic::Ordering;
 use kit_core::launch::Launch;
 use kit_core::protocol::Event;
 
-/// The launches that came before the app's thread connected.
-static PENDING: Mutex<Vec<Launch>> = Mutex::new(Vec::new());
+/// The launches, and the person's close, that came before the app's thread connected.
+static PENDING: Mutex<Vec<Event>> = Mutex::new(Vec::new());
 /// The latest launch's activation token, for the next window shown.
 static TOKEN: Mutex<Option<String>> = Mutex::new(None);
 
@@ -26,20 +29,31 @@ pub(crate) fn deliver(launch: Launch) {
     // Held while it is sent, so that one cannot pass those still waiting.
     let mut pending = PENDING.lock().unwrap();
     if !crate::connected() {
-        pending.push(launch);
+        pending.push(Event::Launch(launch));
         return;
     }
     bring_forward();
     crate::emit(Event::Launch(launch));
 }
 
+/// The person closed the window of an app that runs without one: the app is told now, or as its
+/// thread connects.
+pub(crate) fn window_closed() {
+    let mut pending = PENDING.lock().unwrap();
+    if !crate::connected() {
+        pending.push(Event::WindowClosed);
+        return;
+    }
+    crate::emit(Event::WindowClosed);
+}
+
 /// The app's thread connects (`connect` sets where events go): what waited goes out, in order,
-/// before any launch that comes after.
+/// before any launch or close that comes after.
 pub(crate) fn connected(connect: impl FnOnce()) {
     let mut pending = PENDING.lock().unwrap();
     connect();
-    for launch in pending.drain(..) {
-        crate::emit(Event::Launch(launch));
+    for event in pending.drain(..) {
+        crate::emit(event);
     }
 }
 
