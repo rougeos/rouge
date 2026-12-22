@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T10:09Z
+updated: 2026-12-22T12:42Z
 blocked: On main (152a5462). Waiting on the OS coordinator's look on the lab machine, which needs the next desktop pin in a published image.
 ---
 
@@ -76,3 +76,5 @@ First the facts, from the lab machine's journal (asked of the OS coordinator): w
 - 2026-12-22T08:51Z blocked: On main (152a5462). Waiting on the OS coordinator's look on the lab machine, which needs the next desktop pin in a published image.
 - 2026-12-22T10:09Z The image run for the pin that carries this (51017273529, pin 152a5462) ended red on one check, the new one that reads a framed window's lower corners: a fault in the check, not in the corners (image agent). It opened its window without a title bar, which our compositor does not frame, and another window lay over both corners.
   - Everything else in that run passed, and both architectures' images built from the root workspace. The check is fixed and a second full run is going (51029963631), about 50 minutes; the lab machine's look at the corners follows it.
+- 2026-12-22T12:41Z OS coordinator: seen on the lab PC (Nvidia) with main's image of 2d1085a0: the framed Demo window's lower corners are rounded like the Tasks window's behind it, in the KVM's picture at full size
+- 2026-12-22T12:42Z OS coordinator: in the same picture the framed window has its shadow (the background under its lower edge is darker at the edge and lightens over about 20 pixels) and its painted title bar (traffic lights, centred title)

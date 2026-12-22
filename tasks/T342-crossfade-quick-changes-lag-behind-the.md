@@ -5,8 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T10:33Z
-waiting: the owner
+updated: 2026-12-22T12:42Z
 preview: canvas kit/t342-cross-fade-quick: Blur cross-fade
 ---
 
@@ -35,6 +34,9 @@ The round's preview now lets the owner compare the three. This task takes the an
   - Three quick changes: the latest at about 150 ms, one arriving layer, at most 2 seen (as at 50%).
   - A stream: as readable as Held (no frame under half opacity; median 0.91), at most 2 layers seen, and fewer texts shown (5 in a second against 9 at 50%).
   - So at 100% it is Held's calm under a stream with At once's speed on quick presses.
+- 2026-12-22T12:41Z owner: Ok yeah the held strategy is good. Ship it.
+- 2026-12-22T12:41Z agent, state: seen
+- 2026-12-22T12:41Z agent: Thank you: Held stays as CrossFade's one behaviour. The coordinator takes it from here.
 
 ## Done when
 
@@ -92,3 +94,11 @@ The round's preview now lets the owner compare the three. This task takes the an
   - Posted to the thread as a note (no new question).
 - 2026-12-21T16:18Z No answer in the thread for two hours after iteration 1; still waiting (the wait is started again).
 - 2026-12-22T10:33Z Still no answer to iteration 1 (posted 2026-12-21 14:18Z); the round waits on the owner. Thread wait started again.
+- 2026-12-22T12:41Z The owner settled the round, answering iteration 1 (2026-12-22 12:41Z):
+  - "Ok yeah the held strategy is good. Ship it."
+  - So Held (whileChanging wait, main's default since T318) is CrossFade's one behaviour.
+  - Entry Blur cross-fade, branch kit/t342-cross-fade-quick, head 1e37cf1f; values: 250 ms fade, blur by size trailing the fade (blur-trail-3), resize on spring-settle.
+  - Waiting for the coordinator's word on the next phase.
+- 2026-12-22T12:42Z The owner settled the round, 2026-12-22T12:41Z, in the thread: "Ok yeah the held strategy is good. Ship it."
+  - Decided by the coordinator on that: CrossFade keeps one behaviour, held (a change during a fade waits for it to end, then goes to the latest content), which is what main already does; the option to start at once is removed, from the control, its canvas entry and the now-playing prototype that passed it.
+  - Verification starts now: D214's refinement, the change note, and a run on both architectures.
