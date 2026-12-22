@@ -3,7 +3,7 @@
 test/app/backToBack.tsx, the slow slider: 12 ms of work a change). Run in the session of
 packages/components/test/behaviour.sh, part `held-drag`.
 
-The pointer goes down on the slider's track, moves across it in steps of 3 pt every 8 ms (a
+The pointer goes down on the slider's knob, moves across it in steps of 3 pt every 8 ms (a
 mouse's pace), and goes up. The app falls behind: each change takes it longer than the next
 motion takes to come, so an answer is outstanding when the release comes, and the hold keeps
 the release (and what follows it) until the app has answered. Each launch makes the drags with
@@ -62,12 +62,13 @@ def launch(hold):
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.3)
-        t = find(a.tree(), "b2b-slider-track") or find(a.tree(), "b2b-slider")
+        # The knob, at the slider's start (value 0): the drag grabs it there and goes past the
+        # slider's end, which it stops at. The knob's travel is read after the first drag.
+        k = find(a.tree(), "b2b-slider-knob")["bounds"]
         o = window_rect(a.p.pid)
-        x0, y = o["x"] + t["bounds"][0] + 4, o["y"] + t["bounds"][1] + t["bounds"][3] / 2
-        x1 = x0 + t["bounds"][2] - 8
-        out["width"] = t["bounds"][2]
-        for _ in range(DRAGS):
+        x0, y = o["x"] + k[0] + k[2] / 2, o["y"] + k[1] + k[3] / 2
+        x1 = o["x"] + o["width"] - 20
+        for i in range(DRAGS):
             send(f"move {int(x0)} {int(y)}\n")
             time.sleep(0.2)
             a.inspect.idle(5)
@@ -88,6 +89,9 @@ def launch(hold):
                 if n == r:
                     break
                 r = n
+            if i == 0:
+                k1 = find(a.tree(), "b2b-slider-knob")["bounds"]
+                out["travel"] = k1[0] - k[0]
             out["steps"].append(r and r["step"])
             out["changes"].append(r and r["changes"])
             if not r or r["value"] < 990:
@@ -120,12 +124,12 @@ def main():
             "delay_ms": [r.get("delay") for r in rs],
             "frame_interval_ms": [r.get("intervals") for r in rs],
             "short_of_the_end": sum(r["lost"] for r in rs),
-            "width": rs[0].get("width") if rs else None,
+            "travel": rs[0].get("travel") if rs else None,
         }
 
     on, off = total(runs[True]), total(runs[False])
     # One motion step, in thousandths of the slider's range.
-    step = round(1000 * STEP / max(1, (on["width"] or 300) - 24))
+    step = round(1000 * STEP / max(1, on["travel"] or 200))
     seen = {"hold": on, "without": off, "one_step": step}
     ok = on["largest_step"] is not None and off["largest_step"] is not None and on["largest_step"] <= off["largest_step"] + step
     check("held-drag.no-jump", ok and on["short_of_the_end"] == 0, seen)

@@ -208,6 +208,9 @@ def repeat_case(hold):
         time.sleep(0.4)
         clear()
         b.inspect.idle(5)
+        # The session's keyboard repeats as a desktop's does (sway's own defaults, set again).
+        subprocess.run(["swaymsg", "input type:keyboard repeat_delay 600"], timeout=10, capture_output=True)
+        subprocess.run(["swaymsg", "input type:keyboard repeat_rate 25"], timeout=10, capture_output=True)
         typed = lambda: len((find(b.tree(), "b2b-slow-field") or {}).get("value") or "")
         since = now()
         subprocess.run(["wtype", "-P", "k"], timeout=10)
@@ -222,8 +225,13 @@ def repeat_case(hold):
             if n != last:
                 last, grew = n, now()
         repeats = sum(1 for e in trace(b, since, "hold") if e.get("kind") == "repeat")
+        try:
+            inputs = json.loads(subprocess.run(["swaymsg", "-t", "get_inputs", "-r"], timeout=10, capture_output=True, text=True).stdout)
+            kbs = [(i.get("name"), i.get("repeat_delay"), i.get("repeat_rate")) for i in inputs if i.get("type") == "keyboard"]
+        except (ValueError, OSError, subprocess.SubprocessError):
+            kbs = None
         seen = {"typed": last, "at_release": at_release, "typing_after_release_ms": round(grew - released),
-                "repeats_reached": repeats, "held_down_s": REPEAT_DOWN_S}
+                "repeats_reached": repeats, "held_down_s": REPEAT_DOWN_S, "keyboards": kbs}
         if hold:
             ok = last >= 2 and grew - released <= REPEAT_STOP_MS
             print("{} held-typing.{}: {}".format("PASS" if ok else "FAIL", name, json.dumps(seen)), flush=True)
