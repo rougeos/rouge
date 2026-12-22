@@ -460,7 +460,9 @@ off, +30.9 to +62.3 MB (ten runs), and with a full collection in its place, +25.
 (seven).
 `launches` (T486: launches that reach a running app, on the session bus of the shard's session)
 took 8 s on the remote build machine's container, with its 22 checks (13 s before its waits were
-cut; three pauses of 1.1 s remain, past the rate a caller is held to). It is in shard 2 beside `lifetime`, and needs no compositor: the bus is
+cut; three pauses of 1.1 s remain, past the rate a caller is held to), and 13 s with T579's
+`handoff` (20261222-220124-6333, 27 checks), 20 s with its signal and drain checks and main's
+memory release at rest (20261222-222241-e04c, 31 checks). It is in shard 2 beside `lifetime`, and needs no compositor: the bus is
 the same under ours. The session sets `KIT_NEW_INSTANCE=test` (tests/lib/session.sh), so that
 every other check's starts of one app are processes of their own; `launches` unsets it.
 
