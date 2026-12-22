@@ -104,7 +104,7 @@ def breakdown(rec):
 
 def s_slow(a, x, y):
     pointer("move", int(x), int(y))
-    pointer("swipe", 3, 150, 16)   # about 190 px/s with the fingers down, then a slow coast
+    pointer("swipe", 36, 150, 16)  # 36 points every 16 ms with the fingers down, then a slow coast
     time.sleep(1.5)
 
 
@@ -145,7 +145,10 @@ def s_pagedown(a, x, y):
     time.sleep(0.8)
 
 
-SCRIPTS = {"slow": s_slow, "wheel": s_wheel, "fling-1200": fling(10), "fling-2500": fling(20), "fling-5000": fling(40),
+# The flings' names are kept for the history of results: they were named for 10, 20 and 40 points
+# every 8 ms, when a finger's amount was taken for points but the renderer moved 12 times that
+# (T369); the amounts are what the lists really moved then.
+SCRIPTS = {"slow": s_slow, "wheel": s_wheel, "fling-1200": fling(120), "fling-2500": fling(240), "fling-5000": fling(480),
            "jump": s_jump, "glide": s_glide, "pagedown": s_pagedown}
 
 

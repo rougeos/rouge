@@ -152,7 +152,7 @@ def t_no_async_load():
                 x, y = centre(a, lid)
                 pointer("move", int(x), int(y))
                 box["t0"] = time.time() * 1000
-                pointer("swipe", 40, 6, 8)
+                pointer("swipe", 480, 6, 8)
                 time.sleep(2.5)
             rec = recorded(busy_fling)
             r = blanks(rec)[lid]
