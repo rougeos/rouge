@@ -7328,7 +7328,7 @@ def corners_review(renderer, target, work):
         # A client's lever (the coordinator's reading): many opaque
         # subsurfaces stacked over one corner cost no more than the same
         # stacked in the middle of the window.
-        N = 2000
+        N = 6000
         times = {}
         for where, (x, y) in (("in the middle", (146, 96)), ("over a corner", (0, 0))):
             comp, ctl, cenv, log = comp_at(1)
