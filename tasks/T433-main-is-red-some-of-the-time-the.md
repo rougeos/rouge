@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:12Z
+updated: 2026-12-22T07:38Z
 ---
 
 ## Goal
@@ -66,3 +66,4 @@ A check that fails main some of the time is a fault either way: it hides the nex
 - 2026-12-22T07:12Z Ready on its branch (head 488ad477, run 50991570709 green on both architectures after one retry for the click fault of T440): never-blank passes on both streams, all three repetitions judged, on arm64 and x86_64.
   - Not landed yet: the branch's run judged the new control on the renderer's old pin. Main has moved the pin since, and a timing check is what a pin can move. It lands on a run of the merged tree, after the apps-as-packages move.
   - T349 closes with it: nothing of its queue work is left.
+- 2026-12-22T07:38Z Merged origin/main (a23c79a5, T244 stage 2) into kit/t433-burst-check and added the Note to kit/docs/changes.md. Pushed head 82e6710c, marked [x86_64], for the full run on both architectures. Told t042-rebase the merged head.
