@@ -273,12 +273,23 @@ pub enum SessionEvent {
     StopRequested,
 }
 
+/// Error returned when opening or configuring the sense capture PCM.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CaptureOpenError {
+    /// Recoverable open or hardware-parameter negotiation error; the outer loop
+    /// stays clamped and retries with backoff without exiting.
+    Transient(String),
+    /// Non-recoverable capture setup error; terminates the service loop.
+    Fatal(String),
+}
+
 /// Reason an active protection session returned to the outer service loop.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionExit {
     ReturnToIdle,
     ChangeRate(u32),
     TransientBackoff,
+    TransientCaptureError(String),
     Stop,
 }
 
@@ -292,7 +303,11 @@ pub trait SessionOps {
     /// Apply safe gain while the kernel volume ceiling is still engaged.
     fn apply_locked_safe_ceiling(&mut self) -> Result<(), String>;
     /// Open, configure, and start non-blocking sense capture (while still locked).
-    fn start_capture(&mut self, active_rate: u32, safety: &mut SafetyEngine) -> Result<(), String>;
+    fn start_capture(
+        &mut self,
+        active_rate: u32,
+        safety: &mut SafetyEngine,
+    ) -> Result<(), CaptureOpenError>;
     /// Wait up to `timeout_ms` on capture + control descriptors and return one event.
     fn poll_once(
         &mut self,
@@ -355,7 +370,10 @@ pub fn run_active_session_loop<O: SessionOps>(
     // Step 2: Open, configure, and start non-blocking sense capture (still locked).
     if let Err(err) = ops.start_capture(active_rate, safety) {
         let _ = ops.apply_locked_safe_ceiling();
-        return Err(err);
+        return match err {
+            CaptureOpenError::Transient(msg) => Ok(SessionExit::TransientCaptureError(msg)),
+            CaptureOpenError::Fatal(msg) => Err(msg),
+        };
     }
 
     let ping_interval_ms = profile.kernel_guard.ping_interval_ms;
@@ -927,6 +945,7 @@ mod tests {
         unlock_count: u32,
         fail_refresh_ranges: bool,
         fail_gain_write: bool,
+        start_capture_err: Option<CaptureOpenError>,
     }
 
     impl FakeSessionOps {
@@ -942,6 +961,7 @@ mod tests {
                 unlock_count: 0,
                 fail_refresh_ranges: false,
                 fail_gain_write: false,
+                start_capture_err: None,
             }
         }
 
@@ -973,8 +993,11 @@ mod tests {
             &mut self,
             _active_rate: u32,
             _safety: &mut SafetyEngine,
-        ) -> Result<(), String> {
+        ) -> Result<(), CaptureOpenError> {
             self.ops.push("start_capture");
+            if let Some(err) = self.start_capture_err.clone() {
+                return Err(err);
+            }
             Ok(())
         }
 
@@ -1180,6 +1203,46 @@ mod tests {
         assert_eq!(
             ops.unlock_count, 0,
             "stop signal must block unlock renewal even after frames arrive"
+        );
+    }
+
+    #[test]
+    fn test_transient_capture_open_error_returns_typed_backoff() {
+        let profile = sample_profile();
+        let mut safety = SafetyEngine::new(&profile);
+        let mut ops = FakeSessionOps::new(&profile);
+        ops.start_capture_err = Some(CaptureOpenError::Transient(
+            "device busy during rate transition".to_string(),
+        ));
+
+        let exit = run_active_session_loop(48_000, &profile, &mut ops, &mut safety)
+            .expect("transient open error must not exit fatally");
+        assert_eq!(
+            exit,
+            SessionExit::TransientCaptureError("device busy during rate transition".to_string())
+        );
+        assert_eq!(ops.unlock_count, 0);
+        assert_eq!(
+            ops.ops,
+            vec!["apply_locked_safe", "start_capture", "apply_locked_safe"]
+        );
+    }
+
+    #[test]
+    fn test_fatal_capture_open_error_returns_err() {
+        let profile = sample_profile();
+        let mut safety = SafetyEngine::new(&profile);
+        let mut ops = FakeSessionOps::new(&profile);
+        ops.start_capture_err = Some(CaptureOpenError::Fatal(
+            "SNDRV_PCM_IOCTL_START failed".to_string(),
+        ));
+
+        let res = run_active_session_loop(48_000, &profile, &mut ops, &mut safety);
+        assert!(res.is_err(), "fatal open error must return Err");
+        assert_eq!(ops.unlock_count, 0);
+        assert_eq!(
+            ops.ops,
+            vec!["apply_locked_safe", "start_capture", "apply_locked_safe"]
         );
     }
 }

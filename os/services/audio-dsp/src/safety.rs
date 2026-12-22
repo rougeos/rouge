@@ -5,9 +5,10 @@
 //! interleaved IV-sense samples:
 //! - Dual-time-constant voice-coil + magnet thermal ODE per driver integrated via
 //!   unconditionally stable single-step Backward (Implicit) Euler.
-//! - Conservative hot-start initialization: a newly created engine starts clamped
-//!   at `safe_gain_db` with an upper-bound thermal estimate and requires modeled
-//!   cooling below `warn_coil_temp_c - 5.0` before lifting toward `max_gain_db`.
+//! - Conservative startup state: a newly created engine starts clamped at
+//!   `safe_gain_db` with the voice coil initialized at the warning temperature
+//!   (`warn_coil_temp_c`) and requires modeled cooling below
+//!   `warn_coil_temp_c - 5.0` before lifting toward `max_gain_db`.
 //! - Fail-closed handling of any non-finite input sample or arithmetic state:
 //!   latches a safety fault that holds `safe_gain_db` and blocks lease renewal.
 //! - 2nd-order electromechanical suspension model H_x(s) predicting peak

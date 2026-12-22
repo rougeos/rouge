@@ -818,7 +818,9 @@ pub mod linux {
 
     use crate::profiles::SpeakerProfile;
     use crate::safety::SafetyEngine;
-    use crate::{run_active_session_loop, SessionEvent, SessionExit, SessionOps};
+    use crate::{
+        run_active_session_loop, CaptureOpenError, SessionEvent, SessionExit, SessionOps,
+    };
 
     use super::{
         apply_gain_to_controls, decode_activity_rate, discover_hwmon_temp_paths, find_alsa_card_in,
@@ -1401,14 +1403,16 @@ pub mod linux {
             fallback_rate: u32,
             channels: usize,
             safety: &mut SafetyEngine,
-        ) -> Result<Self, String> {
+        ) -> Result<Self, CaptureOpenError> {
             let dev_path = format!("/dev/snd/pcmC{card_index}D{pcm_device}c");
             let file = OpenOptions::new()
                 .read(true)
                 .write(true)
                 .custom_flags(O_NOFOLLOW_LINUX | O_NONBLOCK_LINUX | O_CLOEXEC_LINUX)
                 .open(&dev_path)
-                .map_err(|e| format!("failed to open sense PCM {dev_path}: {e}"))?;
+                .map_err(|e| {
+                    CaptureOpenError::Transient(format!("failed to open sense PCM {dev_path}: {e}"))
+                })?;
             let fd = file.as_raw_fd();
 
             let (chosen_rate, is_s32, hw) = match Self::negotiate_format(fd, active_rate, channels)
@@ -1417,14 +1421,14 @@ pub mod linux {
                 Err(first_err) if active_rate != fallback_rate => {
                     let (is_s32, hw) = Self::negotiate_format(fd, fallback_rate, channels)
                         .map_err(|fb_err| {
-                            format!(
+                            CaptureOpenError::Transient(format!(
                                 "sense PCM rate {active_rate} failed ({first_err}); \
                                  fallback rate {fallback_rate} failed ({fb_err})"
-                            )
+                            ))
                         })?;
                     (fallback_rate, is_s32, hw)
                 }
-                Err(err) => return Err(err),
+                Err(err) => return Err(CaptureOpenError::Transient(err)),
             };
             safety.set_sample_rate(chosen_rate);
 
@@ -1435,11 +1439,11 @@ pub mod linux {
 
             let mut sw = SndPcmSwParams::for_capture(period_frames, buffer_frames);
             ioctl_ptr(fd, SNDRV_PCM_IOCTL_SW_PARAMS, &mut sw)
-                .map_err(|e| format!("SNDRV_PCM_IOCTL_SW_PARAMS failed: {e}"))?;
+                .map_err(|e| CaptureOpenError::Fatal(format!("SNDRV_PCM_IOCTL_SW_PARAMS failed: {e}")))?;
             ioctl_none(fd, SNDRV_PCM_IOCTL_PREPARE)
-                .map_err(|e| format!("SNDRV_PCM_IOCTL_PREPARE failed: {e}"))?;
+                .map_err(|e| CaptureOpenError::Fatal(format!("SNDRV_PCM_IOCTL_PREPARE failed: {e}")))?;
             ioctl_none(fd, SNDRV_PCM_IOCTL_START)
-                .map_err(|e| format!("SNDRV_PCM_IOCTL_START failed: {e}"))?;
+                .map_err(|e| CaptureOpenError::Fatal(format!("SNDRV_PCM_IOCTL_START failed: {e}")))?;
 
             let samples = period_frames * channels;
             let buffer = if is_s32 {
@@ -1658,6 +1662,7 @@ pub mod linux {
         capture: Option<AlsaSenseCapture>,
         hwmon_paths: &'a [PathBuf],
         last_hwmon: &'a mut Instant,
+        capture_err_active: &'a mut bool,
         epoch: Instant,
     }
 
@@ -1678,7 +1683,7 @@ pub mod linux {
             &mut self,
             active_rate: u32,
             safety: &mut SafetyEngine,
-        ) -> Result<(), String> {
+        ) -> Result<(), CaptureOpenError> {
             let cap = AlsaSenseCapture::open(
                 self.card_index,
                 self.profile.sense_pcm_device,
@@ -1687,6 +1692,10 @@ pub mod linux {
                 self.profile.sense_channels,
                 safety,
             )?;
+            if *self.capture_err_active {
+                eprintln!("rouge-audio-dsp: sense capture recovered");
+                *self.capture_err_active = false;
+            }
             self.capture = Some(cap);
             Ok(())
         }
@@ -1839,6 +1848,7 @@ pub mod linux {
         let hwmon_interval = Duration::from_millis(500);
         let mut last_hwmon = Instant::now();
         let mut pending_rate: Option<u32> = None;
+        let mut capture_err_active = false;
 
         eprintln!(
             "rouge-audio-dsp: active profile={} guard={} card={} sense_pcm={}",
@@ -1939,6 +1949,7 @@ pub mod linux {
                 capture: None,
                 hwmon_paths: &hwmon_paths,
                 last_hwmon: &mut last_hwmon,
+                capture_err_active: &mut capture_err_active,
                 epoch: Instant::now(),
             };
 
@@ -1957,22 +1968,27 @@ pub mod linux {
                     }
                     continue;
                 }
-                Err(err) => {
+                Ok(SessionExit::TransientCaptureError(err)) => {
                     drop(adapter);
                     let _ = ctl.apply_locked_safe_ceiling();
                     if STOP_REQUESTED.load(Ordering::SeqCst) {
                         break Ok(());
                     }
-                    // Recover transient capture open errors in-service while clamped
-                    // (preserving thermal state) instead of exhausting StartLimitBurst.
-                    if err.contains("failed to open sense PCM")
-                        || err.contains("SNDRV_PCM_IOCTL_HW_")
-                    {
+                    // Log only on transition into failing state (not per 250 ms retry).
+                    if !capture_err_active {
                         eprintln!("rouge-audio-dsp: transient capture error (clamped): {err}");
-                        if sleep_interruptible(Duration::from_millis(250)) {
-                            break Ok(());
-                        }
-                        continue;
+                        capture_err_active = true;
+                    }
+                    if sleep_interruptible(Duration::from_millis(250)) {
+                        break Ok(());
+                    }
+                    continue;
+                }
+                Err(err) => {
+                    drop(adapter);
+                    let _ = ctl.apply_locked_safe_ceiling();
+                    if STOP_REQUESTED.load(Ordering::SeqCst) {
+                        break Ok(());
                     }
                     break Err(err);
                 }
