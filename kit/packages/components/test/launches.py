@@ -201,7 +201,19 @@ def plain(work):
                "stderr": None if second.alive() else second.stderr()})
         second.stop()
 
+        # A start while the app quits: a new process, the name's new owner.
+        pause()
+        code, said = gdbus("ActivateAction", "quit", "[]", "{}")
+        third = Started(work, "plain-third", PLAIN)
+        quit_code = s.p.wait(5) if wait_for(lambda: not s.alive(), 5, 0.01) else None
+        owned = wait_for(lambda: owner_pid() == third.p.pid, 15, 0.05)
+        check("launches.quitting", code == 0 and quit_code == 0 and third.alive() and bool(owned),
+              {"quit_call": [code, said], "first_status": quit_code, "new_alive": third.alive(), "owner_pid": owner_pid(),
+               "new_pid": third.p.pid, "stderr": None if owned else third.stderr()})
+        third.stop()
+
         # A call while the app ends (its closing held 150 ms): known not to have reached it.
+        wait_for(lambda: owner_pid() is None, 10, 0.05)
         pause()
         ending = Started(work, "plain-ending", PLAIN, extra={"LAUNCHES_SLOW_CLOSING": "1"})
         wait_for(lambda: owner_pid() == ending.p.pid, 30, 0.05)
@@ -213,17 +225,6 @@ def plain(work):
         known = any(n in said for n in ("org.freedesktop.DBus.Error.ServiceUnknown", "org.freedesktop.DBus.Error.NameHasNoOwner", "io.rouge.Launch.Ending"))
         check("launches.ending", code != 0 and known and [l["kind"] for l in ending.launches()] == ["activate", "action"],
               {"status": code, "said": said[-200:], "launches": ending.launches()})
-
-        # A start while the app quits: a new process, the name's new owner.
-        pause()
-        code, said = gdbus("ActivateAction", "quit", "[]", "{}")
-        third = Started(work, "plain-third", PLAIN)
-        quit_code = s.p.wait(5) if wait_for(lambda: not s.alive(), 5, 0.01) else None
-        owned = wait_for(lambda: owner_pid() == third.p.pid, 15, 0.05)
-        check("launches.quitting", code == 0 and quit_code == 0 and third.alive() and bool(owned),
-              {"quit_call": [code, said], "first_status": quit_code, "new_alive": third.alive(), "owner_pid": owner_pid(),
-               "new_pid": third.p.pid, "stderr": None if owned else third.stderr()})
-        third.stop()
     finally:
         s.stop()
 

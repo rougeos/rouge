@@ -4,55 +4,83 @@
 //! Every use of the bus library is in this file. What is decided about a call (who may make it,
 //! what it may carry) is not: it is `kit_core::launch`, plain functions this file asks. Here:
 //!
-//! - [`claim`]: before any of the app's code runs, the process asks for its app's id as a name on
-//!   the session bus, without queueing and without letting it be replaced. Owning it, it serves
+//! - [`claim`]: before any of the app's code runs. On a system whose image ships the app's unit,
+//!   a start from outside that unit (a terminal) has the user manager start the unit and hands
+//!   its launch to it. Otherwise the process asks for its app's id as a name on the session bus,
+//!   without queueing and without letting it be replaced. Owning it, it serves
 //!   `org.freedesktop.Application` at the id's object path, on a thread of its own. Finding it
 //!   owned, it hands its own launch to the owner, after [`kit_core::launch::check_owner`], and
-//!   the launcher exits.
-//! - Each call: the caller's unique name, from the message, is asked for its credentials on a
-//!   second connection (`GetConnectionCredentials`); its process is read through the process
-//!   descriptor given there (`ProcessFD`), never through a bare process number; the rules are
-//!   applied; a refusal is answered as an error named by the refusal, and nothing reaches the app.
-//!   An accepted call becomes a launch event ([`crate::launches::deliver`]).
-//! - [`release`]: at the start of `closing`, the name is let go, so that the next launch starts
-//!   the app again rather than reaching a process that is ending.
+//!   the launcher exits. A process that cannot serve (no second connection for reading callers,
+//!   a bus that gives no process descriptors, no thread) owns no name, and says so.
+//! - Each call, before any of the app's code sees it: a caller refused before is refused again
+//!   from memory; otherwise its credentials are asked on the second connection
+//!   (`GetConnectionCredentials`), its process is read through the process descriptor given
+//!   there (`ProcessFD`), never through a bare process number, and the rules are applied: the
+//!   caller's, the rate, the body's size, then the arguments, the platform data last. A refusal
+//!   is answered as an error named by the refusal. An accepted call becomes a launch event
+//!   ([`crate::launches::deliver`]).
+//! - [`release`]: at the start of `closing`, the name is let go (waited for, briefly), and every
+//!   call from then on is answered `io.rouge.Launch.Ending`, so that a start that sent it asks
+//!   for the name again and becomes the app.
+//!
+//! What is read before a call can be refused: the bus library reads a whole message into memory
+//! before it is dispatched, up to its own bound (128 MiB, the protocol's), and has no setting to
+//! lower it; the bus itself bounds what a connection may send (dbus-daemon's session default is
+//! the same 128 MiB, dbus-broker's 16 MiB). Nothing of a body is decoded before its size is
+//! checked here ([`kit_core::launch::MAX_BODY_BYTES`]).
 
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use kit_core::backend::Claim;
-use kit_core::launch::{self, Action, Caller, Launch, OwnerRefusal, Param, Rate, Refusal};
-use rune_dbus::{CallContext, Connection, DbusDecode, Decoder, EncodedBody, Interface, MethodError, PollSource, Value, VarDict, Wakeup, fdo, poll_until};
+use kit_core::launch::{self, Action, AfterCall, Caller, Launch, OwnerRefusal, Param, Rate, Refusal, Route, Said, Verdicts};
+use rune_dbus::{CallContext, Connection, DbusDecode, Decoder, EncodedBody, Interface, MethodError, ObjectPath, PollSource, Value, VarDict, Wakeup, fdo, poll_until};
 
 /// How long connecting and asking for the name may take before the app starts without them.
 const SETUP_WITHIN: Duration = Duration::from_secs(2);
 /// How long a forwarded launch may wait for the owner's answer: past it, the owner is taken to
 /// hang, and the start says so with the app's id (section 7 of the proposal).
 const FORWARD_WITHIN: Duration = Duration::from_secs(2);
-/// How long a credentials question may take.
-const CREDENTIALS_WITHIN: Duration = Duration::from_millis(500);
-/// Where the image ships its user units: a read-only part of the system, so its files say what
-/// the image is, and no caller can make one appear.
+/// How long a credentials question may take: the bus answers it from what it holds.
+const CREDENTIALS_WITHIN: Duration = Duration::from_millis(200);
+/// How long a start keeps asking for the name while its owner ends (closing's bound is 200 ms).
+const HANDOVER_WITHIN: Duration = Duration::from_secs(1);
+/// How long a start through the unit waits for the app to own its name.
+const UNIT_WITHIN: Duration = Duration::from_secs(10);
+/// How long `closing` waits for the name to be let go.
+const RELEASE_WITHIN: Duration = Duration::from_millis(50);
+/// How often the second connection may be made again after it failed.
+const RECONNECT_EVERY: Duration = Duration::from_secs(1);
+/// Where the image ships its user units: a read-only part of the system, so that whether the
+/// owner check asks for the unit is not a thing any program can change (what it does not stop is
+/// in the proposal, section 4).
 const IMAGE_UNITS: &str = "/usr/lib/systemd/user";
 
 const BUS: &str = "org.freedesktop.DBus";
 const BUS_PATH: &str = "/org/freedesktop/DBus";
 const APPLICATION: &str = "org.freedesktop.Application";
+const NAME_HAS_NO_OWNER: &str = "org.freedesktop.DBus.Error.NameHasNoOwner";
 
-/// The serving thread's stop, while it runs.
-static SERVING: Mutex<Option<Arc<Stop>>> = Mutex::new(None);
-
-struct Stop {
-    stopped: AtomicBool,
+/// What the serving thread and the rest of the process share, while the process owns its name.
+struct Shared {
+    /// The name is owned, and the serving thread runs: calls are taken.
+    serving: AtomicBool,
+    /// `closing` has begun: calls are answered `Ending`, and the name is let go.
+    ending: AtomicBool,
     wakeup: Wakeup,
+    /// Set by the serving thread once the name is let go (or its connection gone).
+    released: (Mutex<bool>, Condvar),
 }
 
+static SERVING: Mutex<Option<Arc<Shared>>> = Mutex::new(None);
+
 /// Owns `id` on the session bus and serves the application interface, or hands `own` (this
-/// start's launch) to the process that already owns it. No session bus, or an id that makes no
-/// object path: this process is the first, and owns nothing (said in one line).
+/// start's launch; None for a start with none) to the process that already owns it. No session
+/// bus, or an id that makes no object path: this process is the first, and owns nothing (said in
+/// one line).
 pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>) -> Claim {
     let Some(path) = object_path(id) else {
         eprintln!("kit: {id} is not a bus name: this process owns nothing on the session bus");
@@ -61,111 +89,183 @@ pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>) -> Cla
     let conn = match Connection::session_timeout(SETUP_WITHIN) {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("kit: no session bus ({e}): {id} owns no name there, and a second start of it starts a second process");
+            eprintln!("kit: no session bus ({}): {id} owns no name there, and a second start of it starts a second process", launch::printable(&e.to_string()));
             return Claim::First;
         }
     };
-    // Calls may come as soon as the name is owned: the interface is served first.
-    let credentials = Connection::session_timeout(SETUP_WITHIN).ok();
-    conn.serve_at(&path, Application { actions, credentials: Mutex::new(credentials), rate: Mutex::new(Rate::default()), uid: own_uid(), said_too_fast: Mutex::new(None) });
-    // The owner may be ending (inside its closing, it has let the name go or is about to): then
-    // this start asks again, and becomes the app.
-    for _ in 0..ATTEMPTS {
+    let unit = launch::unit_name(id);
+    let shipped = (unit.len() <= launch::MAX_UNIT_NAME_BYTES && Path::new(IMAGE_UNITS).join(&unit).exists()).then_some(unit.as_str());
+    let own_cgroup = std::fs::read_to_string("/proc/self/cgroup").ok().and_then(|t| launch::cgroup_of(&t));
+    if launch::route(own_cgroup.as_deref(), own_uid(), shipped) == Route::ThroughUnit {
+        return through_unit(&conn, id, &unit, own);
+    }
+
+    // What serving needs, before the name is asked for: a process that cannot serve owns nothing.
+    let Ok(credentials) = Connection::session_timeout(SETUP_WITHIN) else {
+        eprintln!("kit: {id} could not open a second connection to the session bus, to read its callers: it owns no name there");
+        return Claim::First;
+    };
+    if let Some(missing) = no_process_fd(&credentials) {
+        eprintln!("kit: {id} owns no name on the session bus: {missing}; every launch from another process would be refused");
+        return Claim::First;
+    }
+    let Ok(wakeup) = Wakeup::new() else {
+        eprintln!("kit: {id} cannot serve its name (no wakeup descriptor): it owns no name on the session bus");
+        return Claim::First;
+    };
+    let shared = Arc::new(Shared { serving: AtomicBool::new(false), ending: AtomicBool::new(false), wakeup, released: (Mutex::new(false), Condvar::new()) });
+    // Served before the name is asked for, so that a call that comes with the name finds it (the
+    // bus may hand it over while the name is being asked for). Until the name is owned, only a
+    // call sent to the name is taken: one sent to this start's unique name gets `Ending`.
+    conn.serve_at(&path, Application::new(id, Arc::clone(&shared), actions, credentials));
+
+    let deadline = Instant::now() + HANDOVER_WITHIN;
+    let mut is_last = false;
+    loop {
         match conn.request_name(id, fdo::REQUEST_NAME_DO_NOT_QUEUE, SETUP_WITHIN) {
-            Ok(fdo::REQUEST_NAME_REPLY_PRIMARY_OWNER) => {
-                serve(conn, id.to_string());
-                return Claim::First;
-            }
-            Ok(fdo::REQUEST_NAME_REPLY_EXISTS) => match forward(&conn, id, own) {
+            Ok(fdo::REQUEST_NAME_REPLY_PRIMARY_OWNER) => return serve(conn, id.to_string(), shared),
+            Ok(fdo::REQUEST_NAME_REPLY_EXISTS) => match forward(&conn, id, own, shipped) {
                 Forward::Done(claim) => return claim,
-                Forward::OwnerGone => std::thread::sleep(Duration::from_millis(50)),
+                Forward::OwnerGone if is_last => break,
+                Forward::OwnerGone => {
+                    std::thread::sleep(Duration::from_millis(50));
+                    // One last ask after the last wait.
+                    is_last = Instant::now() >= deadline;
+                }
             },
             Ok(other) => {
                 eprintln!("kit: the session bus answered {other} when {id} asked for its name: it owns nothing there");
                 return Claim::First;
             }
             Err(e) => {
-                eprintln!("kit: {id} could not ask for its name on the session bus ({e}): it owns nothing there");
+                eprintln!("kit: {id} could not ask for its name on the session bus ({}): it owns nothing there", launch::printable(&e.to_string()));
                 return Claim::First;
             }
         }
     }
-    Claim::Refused(format!("{id} is ending and its name is still held: start it again"))
+    Claim::Refused(format!("{id} is ending and its name is still held after {} s: start it again", HANDOVER_WITHIN.as_secs()))
 }
 
-/// How many times a start asks for the name while its owner is ending (closing's bound is 200 ms).
-const ATTEMPTS: usize = 8;
+/// What is missing for reading callers through process descriptors, if anything: the bus is
+/// asked for this connection's own credentials.
+fn no_process_fd(conn: &Connection) -> Option<String> {
+    let Some(me) = conn.unique_name() else { return Some("the session bus gave this process no name".into()) };
+    let creds: Result<VarDict, _> = conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetConnectionCredentials", &(me,), CREDENTIALS_WITHIN);
+    match creds {
+        Ok(c) if matches!(c.get("ProcessFD").cloned().map(Value::into_unwrapped), Some(Value::Fd(_))) => None,
+        Ok(_) => Some("the session bus gives no process descriptors (ProcessFD: it needs Linux 6.5, with dbus-broker 34 or dbus-daemon 1.16)".into()),
+        Err(e) => Some(format!("the session bus would not give credentials ({})", launch::printable(&e.to_string()))),
+    }
+}
+
+/// Pumps the connection on a thread of its own: what came with the name first, then as it comes.
+fn serve(conn: Connection, id: String, shared: Arc<Shared>) -> Claim {
+    let ours = Arc::clone(&shared);
+    let name = id.clone();
+    shared.serving.store(true, Ordering::Release);
+    let spawned = std::thread::Builder::new().name("kit-launches".into()).spawn(move || {
+        let conn = conn;
+        let mut is_released = false;
+        // A call the bus held until the name was owned may have been read with its answer.
+        let mut gone = conn.pump_incoming().is_err();
+        while !gone {
+            if ours.ending.load(Ordering::Acquire) && !is_released {
+                // Calls read meanwhile are answered `Ending` (Application::call).
+                conn.release_name(&name, RELEASE_WITHIN).ok();
+                is_released = true;
+                set_released(&ours);
+            }
+            let mut sources = [PollSource::read(conn.as_fd()), PollSource::read(ours.wakeup.as_fd())];
+            if poll_until(&mut sources, None).is_err() {
+                break;
+            }
+            if sources[1].is_readable() {
+                ours.wakeup.clear();
+            }
+            if sources[0].is_readable() && conn.pump_incoming().is_err() {
+                gone = true;
+            }
+        }
+        if !is_released {
+            eprintln!("kit: {name}'s session bus connection ended: launches no longer reach it");
+        }
+        conn.close();
+        set_released(&ours);
+    });
+    match spawned {
+        Ok(_) => {
+            *SERVING.lock().unwrap() = Some(shared);
+            Claim::First
+        }
+        Err(e) => {
+            // The connection went with the closure: the bus has let the name go with it.
+            eprintln!("kit: {id} could not start its thread for launches ({e}): it owns no name on the session bus");
+            Claim::First
+        }
+    }
+}
+
+fn set_released(shared: &Shared) {
+    let (done, cv) = &shared.released;
+    *done.lock().unwrap() = true;
+    cv.notify_all();
+}
+
+/// From the start of `closing`: calls are answered `Ending`, and the name is let go, waited for
+/// at most [`RELEASE_WITHIN`].
+pub(crate) fn release() {
+    let Some(shared) = SERVING.lock().unwrap().clone() else { return };
+    shared.ending.store(true, Ordering::Release);
+    shared.wakeup.wake();
+    let (done, cv) = &shared.released;
+    let held = done.lock().unwrap();
+    let _ = cv.wait_timeout_while(held, RELEASE_WITHIN, |is_done| !*is_done);
+}
 
 enum Forward {
     Done(Claim),
-    /// The owner ended, or is ending, before it took the launch: ask for the name again.
+    /// The owner ended, or is ending, and the call is known not to have reached it: ask for the
+    /// name again.
     OwnerGone,
 }
 
-/// Whether an error says that the name's owner went away while it was asked.
-fn is_gone(e: &rune_dbus::Error) -> bool {
-    matches!(e.error_name(), Some("org.freedesktop.DBus.Error.NoReply" | "org.freedesktop.DBus.Error.ServiceUnknown" | "org.freedesktop.DBus.Error.NameHasNoOwner" | "org.freedesktop.DBus.Error.UnknownObject" | "org.freedesktop.DBus.Error.UnknownMethod"))
-}
-
-/// Pumps the connection on a thread of its own until [`release`].
-fn serve(conn: Connection, id: String) {
-    let Ok(wakeup) = Wakeup::new() else {
-        eprintln!("kit: {id} cannot serve its name (no wakeup): it lets it go");
-        conn.release_name(&id, SETUP_WITHIN).ok();
-        return;
-    };
-    let stop = Arc::new(Stop { stopped: AtomicBool::new(false), wakeup });
-    let ours = Arc::clone(&stop);
-    let spawned = std::thread::Builder::new().name("kit-launches".into()).spawn(move || {
-        while !ours.stopped.load(Ordering::Acquire) {
-            let mut sources = [PollSource::read(conn.as_fd()), PollSource::read(ours.wakeup.as_fd())];
-            if poll_until(&mut sources, None).is_err() || ours.stopped.load(Ordering::Acquire) {
-                break;
-            }
-            if sources[0].is_readable() && conn.pump_incoming().is_err() {
-                eprintln!("kit: {id}'s session bus connection ended: launches no longer reach it");
-                break;
-            }
-        }
-        conn.release_name(&id, Duration::from_millis(200)).ok();
-        conn.close();
-    });
-    if spawned.is_ok() {
-        *SERVING.lock().unwrap() = Some(stop);
-    }
-}
-
-/// Lets go of the name, from the serving thread; returns at once.
-pub(crate) fn release() {
-    if let Some(stop) = SERVING.lock().unwrap().take() {
-        stop.stopped.store(true, Ordering::Release);
-        stop.wakeup.wake();
-    }
-}
-
-/// Hands this start's launch to the owner of `id`, once the owner is checked.
-fn forward(conn: &Connection, id: &str, own: Option<&Launch>) -> Forward {
+/// Hands this start's launch to the owner of `id`, once the owner is checked. `shipped`: the
+/// app's unit, when the image ships it.
+fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&str>) -> Forward {
     let owner: Result<String, _> = conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(id,), CREDENTIALS_WITHIN);
-    let Ok(owner) = owner else { return Forward::OwnerGone };
-    let unit = launch::unit_name(id);
-    let shipped = Path::new(IMAGE_UNITS).join(&unit).exists().then_some(unit.as_str());
-    if let Err(why) = launch::check_owner(caller_of(conn, &owner).as_ref(), own_uid(), shipped) {
+    let owner = match owner {
+        Ok(o) => o,
+        Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => return Forward::OwnerGone,
+        Err(e) => return Forward::Done(Claim::Refused(format!("the session bus did not say which process holds {id} ({}): nothing was sent", launch::printable(&e.to_string())))),
+    };
+    let read = match caller_of(conn, &owner) {
+        Err(Read::Gone) => return Forward::OwnerGone,
+        r => r.ok(),
+    };
+    if let Err(why) = launch::check_owner(read.as_ref(), own_uid(), shipped) {
         return Forward::Done(Claim::Refused(match why {
             OwnerRefusal::Unknown => format!("{id} is held on the session bus by a process that could not be read: nothing was sent to it"),
             OwnerRefusal::OtherUser => format!("{id} is held on the session bus by another user's process: nothing was sent to it"),
-            OwnerRefusal::Sandboxed(cgroup) => format!("{id} is held on the session bus by a sandboxed app ({cgroup}): nothing was sent to it"),
-            OwnerRefusal::NotTheUnit(cgroup) => format!("{id} is held on the session bus by another program ({cgroup}), not by the app's own {unit}: nothing was sent to it; end that program and start the app again"),
+            OwnerRefusal::Sandboxed(cgroup) => format!("{id} is held on the session bus by a sandboxed app ({}): nothing was sent to it", launch::printable(&cgroup)),
+            OwnerRefusal::NotTheUnit(cgroup) => format!(
+                "{id} is held on the session bus by another program ({}), not by the app's own {}: nothing was sent to it; end that program and start the app again",
+                launch::printable(&cgroup),
+                shipped.unwrap_or_default()
+            ),
         }));
     }
+    // A start with no launch of its own (--windowless: the session's, at sign-in) asks nothing of
+    // the app that already runs.
+    let Some(own) = own else { return Forward::Done(Claim::Forwarded) };
     let mut platform_data = VarDict::new();
-    if let Some(token) = std::env::var("XDG_ACTIVATION_TOKEN").ok().filter(|t| !t.is_empty()) {
-        platform_data.insert("activation-token".into(), Value::Str(token));
+    if let Some(token) = std::env::var("XDG_ACTIVATION_TOKEN").ok().as_deref().and_then(launch::token) {
+        platform_data.insert("activation-token".into(), Value::Str(token.to_string()));
     }
     let Some(path) = object_path(id) else { return Forward::Done(Claim::First) };
-    let answer: Result<(), _> = match own.unwrap_or(&Launch::Activate) {
+    let answer: Result<(), _> = match own {
         Launch::Activate => conn.call(Some(&owner), &path, Some(APPLICATION), "Activate", &(platform_data,), FORWARD_WITHIN),
         Launch::Open { paths } => {
-            let uris: Vec<String> = paths.iter().map(|p| file_uri(p)).collect();
+            let uris: Vec<String> = paths.iter().map(|p| launch::file_uri(p)).collect();
             conn.call(Some(&owner), &path, Some(APPLICATION), "Open", &(uris, platform_data), FORWARD_WITHIN)
         }
         Launch::Action { name, input } => {
@@ -173,49 +273,129 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>) -> Forward {
             conn.call(Some(&owner), &path, Some(APPLICATION), "ActivateAction", &(name.clone(), parameter, platform_data), FORWARD_WITHIN)
         }
     };
-    Forward::Done(match answer {
-        Ok(()) => Claim::Forwarded,
-        Err(e) if is_gone(&e) => return Forward::OwnerGone,
-        Err(rune_dbus::Error::TimedOut) => Claim::Refused(format!("{id} is running but does not answer (nothing within {} s)", FORWARD_WITHIN.as_secs())),
-        Err(e) => Claim::Refused(format!("{id} refused the launch: {e}")),
-    })
+    let Err(e) = answer else { return Forward::Done(Claim::Forwarded) };
+    let name = match &e {
+        rune_dbus::Error::TimedOut => None,
+        rune_dbus::Error::MethodError { name, .. } => Some(name.as_str()),
+        _ => Some("org.freedesktop.DBus.Error.Disconnected"),
+    };
+    Forward::Done(Claim::Refused(match launch::after_call(name) {
+        AfterCall::Retry => return Forward::OwnerGone,
+        AfterCall::Unknown => format!("{id} was sent the launch and did not answer within {} s: it may have it; nothing is sent again", FORWARD_WITHIN.as_secs()),
+        AfterCall::Refused => format!("{id} refused the launch: {}", launch::printable(&e.to_string())),
+    }))
+}
+
+/// On the image, a start from outside the app's unit: the user manager starts the unit (or finds
+/// it running), and the launch goes to the process that then owns the name, checked as any owner.
+fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -> Claim {
+    eprintln!("kit: {id} is installed: this start goes to it through its unit {unit} (a build of your own of the app runs with kit-react dev, under its .Devel id)");
+    let started: Result<ObjectPath, _> = conn.call(
+        Some("org.freedesktop.systemd1"),
+        "/org/freedesktop/systemd1",
+        Some("org.freedesktop.systemd1.Manager"),
+        "StartUnit",
+        &(unit, "replace"),
+        SETUP_WITHIN,
+    );
+    if let Err(e) = started {
+        return Claim::Refused(format!("the user manager would not start {unit} for {id} ({}): nothing was sent", launch::printable(&e.to_string())));
+    }
+    let deadline = Instant::now() + UNIT_WITHIN;
+    loop {
+        match forward(conn, id, own, Some(unit)) {
+            Forward::Done(claim) => return claim,
+            Forward::OwnerGone if Instant::now() >= deadline => {
+                return Claim::Refused(format!("{unit} was started and {id} did not take its name within {} s: nothing was sent", UNIT_WITHIN.as_secs()));
+            }
+            Forward::OwnerGone => std::thread::sleep(Duration::from_millis(20)),
+        }
+    }
 }
 
 /// The application interface, served while the process owns its name.
 struct Application {
+    /// The app's id: the name a call is sent to.
+    id: String,
+    shared: Arc<Shared>,
     actions: Vec<Action>,
-    /// A connection of its own for credentials questions, asked while a call is handled.
-    credentials: Mutex<Option<Connection>>,
-    rate: Mutex<Rate>,
     uid: u32,
-    /// When a too fast caller was last named in the log: once a second at most.
-    said_too_fast: Mutex<Option<Instant>>,
+    /// A connection of its own for credentials questions, asked while a call is handled; made
+    /// again, at most once a second, when it fails.
+    credentials: Mutex<(Option<Connection>, Instant)>,
+    rate: Mutex<Rate>,
+    verdicts: Mutex<Verdicts>,
+    said: Mutex<Said>,
 }
 
 impl Application {
-    /// The caller checked by the rules; its control group, for the rate.
-    fn caller(&self, ctx: &CallContext<'_>) -> Result<String, Refusal> {
-        let caller = ctx.sender().and_then(|s| self.credentials.lock().unwrap().as_ref().and_then(|c| caller_of(c, s)));
-        launch::check_caller(caller.as_ref(), self.uid)?;
+    fn new(id: &str, shared: Arc<Shared>, actions: Vec<Action>, credentials: Connection) -> Self {
+        Self {
+            id: id.to_string(),
+            shared,
+            actions,
+            uid: own_uid(),
+            credentials: Mutex::new((Some(credentials), Instant::now())),
+            rate: Mutex::new(Rate::default()),
+            verdicts: Mutex::new(Verdicts::default()),
+            said: Mutex::new(Said::default()),
+        }
+    }
+
+    /// The caller read through the second connection; None when it could not be.
+    fn read(&self, unique: &str) -> Option<Caller> {
+        let mut held = self.credentials.lock().unwrap();
+        if held.0.is_none() && held.1.elapsed() >= RECONNECT_EVERY {
+            *held = (Connection::session_timeout(CREDENTIALS_WITHIN).ok(), Instant::now());
+        }
+        let conn = held.0.as_ref()?;
+        match caller_of(conn, unique) {
+            Ok(c) => Some(c),
+            Err(Read::Transport) => {
+                *held = (None, Instant::now());
+                None
+            }
+            Err(_) => None,
+        }
+    }
+
+    /// The caller checked by the rules, refused callers remembered; its control group, for the
+    /// rate.
+    fn caller(&self, unique: &str) -> Result<String, (Refusal, String)> {
+        if let Some(why) = self.verdicts.lock().unwrap().refused(unique) {
+            return Err((why, String::new()));
+        }
+        let caller = self.read(unique);
+        if let Err(why) = launch::check_caller(caller.as_ref(), self.uid) {
+            self.verdicts.lock().unwrap().remember(unique, why.clone());
+            return Err((why, caller.map(|c| c.cgroup).unwrap_or_default()));
+        }
         let cgroup = caller.map(|c| c.cgroup).unwrap_or_default();
-        self.rate.lock().unwrap().allow(&cgroup, Instant::now())?;
+        self.rate.lock().unwrap().allow(&cgroup, Instant::now()).map_err(|why| (why, cgroup.clone()))?;
         Ok(cgroup)
     }
 
-    fn refuse(&self, member: &str, why: Refusal, from: &str) -> MethodError {
-        let quiet = why == Refusal::TooFast && {
-            let mut said = self.said_too_fast.lock().unwrap();
-            let recent = said.is_some_and(|t| t.elapsed() < Duration::from_secs(1));
-            if !recent {
-                *said = Some(Instant::now());
-            }
-            recent
-        };
-        if !quiet {
-            eprintln!("kit: a launch ({member}) from {} was refused: {}", if from.is_empty() { "an unknown caller" } else { from }, why.message());
+    /// The refusal, written to the log once a second for each reason (with the count of those not
+    /// written), and answered to the caller.
+    fn refuse(&self, member: &str, why: Refusal, unique: &str, cgroup: &str) -> MethodError {
+        if let Some(skipped) = self.said.lock().unwrap().allow(&why, Instant::now()) {
+            let from = if cgroup.is_empty() { launch::printable(unique) } else { format!("{} ({})", launch::printable(unique), launch::printable(cgroup)) };
+            let more = if skipped > 0 { format!("; {skipped} more refused for this since the last line") } else { String::new() };
+            eprintln!("kit: a launch ({member}) from {from} was refused: {}{more}", why.message());
         }
         MethodError::custom(why.name(), why.message())
     }
+
+    /// Whether a call is answered `Ending`: `closing` has begun; or the name is not known to be
+    /// owned yet and the call was not sent to it (the bus routes a call sent to the name only to
+    /// its owner).
+    fn is_ending(&self, ctx: &CallContext<'_>) -> bool {
+        self.shared.ending.load(Ordering::Acquire) || (!self.shared.serving.load(Ordering::Acquire) && ctx.header.destination.as_deref() != Some(self.id.as_str()))
+    }
+}
+
+fn ending() -> MethodError {
+    MethodError::custom(launch::ENDING, "the app is ending: the launch did not reach it; start it again")
 }
 
 impl Interface for Application {
@@ -244,14 +424,17 @@ impl Interface for Application {
         if !matches!(member, "Activate" | "Open" | "ActivateAction") {
             return Err(MethodError::unknown_method(member));
         }
-        // Who calls, before anything of the call is read.
-        let from = self.caller(ctx).map_err(|why| self.refuse(member, why, ctx.sender().unwrap_or("")))?;
-        let accepted = match member {
-            "Activate" => (Ok(Launch::Activate), VarDict::decode(args)?),
-            "Open" => {
-                let uris = Vec::<String>::decode(args)?;
-                (launch::check_open(&uris), VarDict::decode(args)?)
-            }
+        if self.is_ending(ctx) {
+            return Err(ending());
+        }
+        let unique = ctx.sender().unwrap_or("");
+        // Who calls, before anything of the call is read; then its size, before it is decoded.
+        let cgroup = self.caller(unique).map_err(|(why, cgroup)| self.refuse(member, why, unique, &cgroup))?;
+        let refuse = |why: Refusal| self.refuse(member, why, unique, &cgroup);
+        launch::check_body(args.remaining()).map_err(refuse)?;
+        let launch = match member {
+            "Activate" => Launch::Activate,
+            "Open" => launch::check_open(&Vec::<String>::decode(args)?).map_err(refuse)?,
             _ => {
                 let name = String::decode(args)?;
                 let parameter: Vec<Param> = Vec::<Value>::decode(args)?
@@ -261,41 +444,75 @@ impl Interface for Application {
                         _ => Param::Other,
                     })
                     .collect();
-                (launch::check_action(&name, &parameter, &self.actions), VarDict::decode(args)?)
+                launch::check_action(&name, &parameter, &self.actions).map_err(refuse)?
             }
         };
-        let (launch, platform_data) = accepted;
-        let launch = launch.map_err(|why| self.refuse(member, why, &from))?;
-        crate::launches::keep_token(token(&platform_data));
+        // The platform data last, and only for a call that passed the rest.
+        launch::check_platform_data(args.remaining()).map_err(refuse)?;
+        let platform_data = VarDict::decode(args)?;
+        // The stop is checked again before the launch is given: a call read as closing began is
+        // answered `Ending`, never taken and lost with the process.
+        if self.is_ending(ctx) {
+            return Err(ending());
+        }
+        if let Some(t) = token(&platform_data) {
+            crate::launches::keep_token(Some(t));
+        }
         crate::launches::deliver(launch);
         Ok(EncodedBody::empty())
     }
 }
 
-/// The activation token in a call's platform data.
+/// The activation token in a call's platform data, when it is one.
 fn token(platform_data: &VarDict) -> Option<String> {
-    ["activation-token", "desktop-startup-id"].into_iter().find_map(|k| platform_data.get(k).cloned().map(Value::into_unwrapped).and_then(|v| match v {
-        Value::Str(s) if !s.is_empty() && s.len() <= 4096 => Some(s),
+    ["activation-token", "desktop-startup-id"].into_iter().find_map(|k| match platform_data.get(k).cloned().map(Value::into_unwrapped) {
+        Some(Value::Str(s)) => launch::token(&s).map(str::to_string),
         _ => None,
-    }))
+    })
 }
 
-/// The caller behind a unique name, read through the process descriptor the bus gives
-/// (`ProcessFD`): its user and its control group. None when the bus gives no descriptor, or the
-/// process ended while it was read.
-fn caller_of(conn: &Connection, unique: &str) -> Option<Caller> {
-    let creds: VarDict = conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetConnectionCredentials", &(unique,), CREDENTIALS_WITHIN).ok()?;
-    let uid = creds.get("UnixUserID").cloned().map(Value::into_unwrapped)?.as_u32()?;
-    let Value::Fd(fd) = creds.get("ProcessFD").cloned().map(Value::into_unwrapped)? else { return None };
+/// Why a caller's process could not be read.
+enum Read {
+    /// Its connection has gone from the bus.
+    Gone,
+    /// The bus gave no descriptor, or the process ended, or its root could not be read.
+    Unreadable,
+    /// The connection the question went on failed.
+    Transport,
+}
+
+/// The process behind a unique name, read through the process descriptor the bus gives
+/// (`ProcessFD`): its user, its control group, and whether its root holds `/.flatpak-info`.
+fn caller_of(conn: &Connection, unique: &str) -> Result<Caller, Read> {
+    let creds: VarDict = match conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetConnectionCredentials", &(unique,), CREDENTIALS_WITHIN) {
+        Ok(c) => c,
+        Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => return Err(Read::Gone),
+        Err(rune_dbus::Error::MethodError { .. }) => return Err(Read::Unreadable),
+        Err(_) => return Err(Read::Transport),
+    };
+    let uid = creds.get("UnixUserID").cloned().map(Value::into_unwrapped).and_then(|v| v.as_u32()).ok_or(Read::Unreadable)?;
+    let Some(Value::Fd(fd)) = creds.get("ProcessFD").cloned().map(Value::into_unwrapped) else { return Err(Read::Unreadable) };
     let pidfd = fd.as_fd();
-    let pid = pid_of(pidfd)?;
-    let cgroup = launch::cgroup_of(&std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?)?;
-    // The descriptor still names that process: it did not end (and its number go to another)
-    // while its group was read.
-    (pid_of(pidfd) == Some(pid)).then_some(Caller { uid, cgroup, has_flatpak_info: false })
+    let pid = pid_of(pidfd).ok_or(Read::Unreadable)?;
+    let cgroup = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok().and_then(|t| launch::cgroup_of(&t)).ok_or(Read::Unreadable)?;
+    // A process of the same user outside a sandbox has a root that can be read; a sandbox's has
+    // the file; one whose root cannot be read (another user's, or one that made itself
+    // unreadable) is not known.
+    let has_flatpak_info = match std::fs::symlink_metadata(format!("/proc/{pid}/root/.flatpak-info")) {
+        Ok(_) => true,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(_) => return Err(Read::Unreadable),
+    };
+    // The descriptor still names that process: it was not reaped (and its number given to
+    // another) while it was read.
+    if pid_of(pidfd) != Some(pid) {
+        return Err(Read::Unreadable);
+    }
+    Ok(Caller { uid, cgroup, has_flatpak_info })
 }
 
-/// The process a process descriptor names, from its `fdinfo`: None once that process has ended.
+/// The process a process descriptor names, from its `fdinfo`: None once that process has been
+/// reaped.
 fn pid_of(pidfd: BorrowedFd<'_>) -> Option<i32> {
     let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", pidfd.as_raw_fd())).ok()?;
     info.lines().find_map(|l| l.strip_prefix("Pid:")).and_then(|v| v.trim().parse().ok()).filter(|p: &i32| *p > 0)
@@ -314,17 +531,4 @@ fn object_path(id: &str) -> Option<String> {
         && parts.len() >= 2
         && parts.iter().all(|p| !p.is_empty() && !p.as_bytes()[0].is_ascii_digit() && p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'));
     is_name.then(|| format!("/{}", id.replace('.', "/").replace('-', "_")))
-}
-
-/// A `file:` URI for an absolute path: every byte but letters, digits, `/` and `-._~` escaped.
-fn file_uri(path: &str) -> String {
-    let mut out = String::from("file://");
-    for b in path.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'.' | b'_' | b'~') {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
 }

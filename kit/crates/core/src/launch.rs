@@ -6,32 +6,41 @@
 //! declaration exports). Anything of the person's own session can make those calls. This file is
 //! the whole of what decides whether one is acted on: plain functions from what is known of the
 //! caller and of the call to an accepted launch or a refusal with its reason. It names no bus
-//! library and does no input or output; the bus module (crates/backend-rune/src/launches.rs)
-//! reads the caller's control group and the call's arguments, asks these functions, and answers
-//! a refusal as an error with the refusal's name, before any of the app's code sees the call.
+//! library and does no input or output; the bus module (crates/backend-rune/src/bus.rs) reads the
+//! caller's process and the call's arguments, asks these functions, and answers a refusal as an
+//! error with the refusal's name, before any of the app's code sees the call.
 //!
 //! The rules, in the order they are applied:
 //!
 //! 1. The caller is known: its process was read through a process descriptor the bus gave
 //!    (`ProcessFD`), so a reused process number cannot pass. Else refused (`UnknownCaller`).
 //! 2. The caller is the same user as the app. Else refused (`OtherUser`).
-//! 3. The caller is not in a sandbox's control group (`app-flatpak-…`, the scope a sandboxed app
-//!    and its bus proxy run in). Else refused (`Sandboxed`). The group is read, never the
-//!    caller's executable: a sandboxed caller's bus connection is its proxy's.
-//! 4. At most [`MAX_PER_SECOND`] calls in any second from one caller (its control group). Else
-//!    refused (`TooFast`).
-//! 5. The call's arguments are within bounds: an open carries at most [`MAX_URIS`] URIs of at
-//!    most [`MAX_URI_BYTES`] bytes each, every one a local `file:` URI naming an absolute path,
-//!    which is normalised (`.` and `..` resolved by text, nothing on disk read or followed); an
-//!    action is one the app exports, with the input its declaration gives it. Else refused
-//!    (`TooMany`, `TooLong`, `NotAFile`, `BadPath`, `UnknownAction`, `BadInput`).
+//! 3. The caller is not a sandbox's: no part of its control group names a Flatpak's scope
+//!    (`app-flatpak-…`, or an older Flatpak's `flatpak-…`), and its root holds no
+//!    `/.flatpak-info` (what the portal itself reads). Else refused (`Sandboxed`). The group and
+//!    the root are read, never the caller's executable: a sandboxed caller's bus connection is
+//!    its proxy's, which runs in the app's sandbox.
+//! 4. At most [`MAX_PER_SECOND`] calls in any second from one caller (its control group), and
+//!    [`MAX_PER_SECOND_ALL`] from all of them. Else refused (`TooFast`).
+//! 5. The call is within bounds: its body at most [`MAX_BODY_BYTES`] before anything of it is
+//!    decoded; an open carries at most [`MAX_URIS`] local `file:` URIs, each naming an absolute
+//!    path of at most [`MAX_PATH_BYTES`] once its escapes are decoded; an action is one the app
+//!    exports, with the input its declaration gives it. Else refused (`TooLong`, `TooMany`,
+//!    `NotAFile`, `BadPath`, `UnknownAction`, `BadInput`).
+//!
+//! A path is passed on as given, its escapes decoded: `.`, `..` and repeated slashes are the file
+//! system's to resolve, on the app's own thread (a link on the way makes `/a/link/../x` another
+//! file than `/a/x`). Nothing on disk is read here.
 //!
 //! Identity only ever restricts here: nothing accepted grants the caller anything it could not
-//! have had by starting the app itself.
+//! have had by starting the app itself. What these rules need of the system: control groups v2
+//! (the `0::` line), and a bus that gives `ProcessFD` (Linux 6.5, with dbus-broker 34 or
+//! dbus-daemon 1.16); paths in UTF-8 (the app's interface is text).
 //!
 //! A second start of the app (`kit-react start`) that finds the name owned checks the owner
-//! before it sends anything ([`check_owner`]): on a system whose image ships the app's unit, the
-//! owner must run in that unit; elsewhere it must be the same user.
+//! before it sends anything ([`check_owner`]): never a sandbox's process; on a system whose image
+//! ships the app's unit, a process in exactly that unit's group; elsewhere one of the same user.
+//! On such a system a start from outside the unit goes through it ([`route`]).
 
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
@@ -40,14 +49,38 @@ use serde::Serialize;
 
 /// The most URIs one open may carry.
 pub const MAX_URIS: usize = 64;
-/// The longest URI an open may carry, in bytes, as sent (before its escapes are decoded).
-pub const MAX_URI_BYTES: usize = 4096;
+/// The longest path an open may name, in bytes, its escapes decoded (Linux's `PATH_MAX`).
+pub const MAX_PATH_BYTES: usize = 4096;
+/// The longest URI an open may carry, as sent: the longest path, every byte escaped as three, and
+/// `file://localhost`.
+pub const MAX_URI_BYTES: usize = 16 + 3 * MAX_PATH_BYTES;
 /// The longest text an action's input may be, in bytes.
 pub const MAX_INPUT_BYTES: usize = 4096;
-/// The most calls one caller may make in any second.
-pub const MAX_PER_SECOND: usize = 10;
 /// The longest an action's name may be, in bytes.
 pub const MAX_ACTION_NAME_BYTES: usize = 255;
+/// The longest an activation token may be, in bytes.
+pub const MAX_TOKEN_BYTES: usize = 4096;
+/// The most a call's platform data (`a{sv}`) may take, in bytes as sent.
+pub const MAX_PLATFORM_DATA_BYTES: usize = 16 * 1024;
+/// The most a call's body may take, in bytes as sent, before anything of it is decoded: an open
+/// at its bounds (each URI with its length and padding) and its platform data.
+pub const MAX_BODY_BYTES: usize = MAX_URIS * (MAX_URI_BYTES + 8) + MAX_PLATFORM_DATA_BYTES + 64;
+/// The most calls one caller may make in any second.
+pub const MAX_PER_SECOND: usize = 10;
+/// The most calls of all callers together in any second.
+pub const MAX_PER_SECOND_ALL: usize = 50;
+/// The most callers the rate holds at once: past it, a new caller is refused for that second.
+pub const MAX_CALLERS: usize = 256;
+/// The most refused callers remembered.
+pub const MAX_VERDICTS: usize = 256;
+/// The longest a unit's name may be (systemd's own bound).
+pub const MAX_UNIT_NAME_BYTES: usize = 255;
+/// How much of a text from outside a log line holds.
+const MAX_PRINTED: usize = 256;
+
+/// The error a running app answers with once it has begun to end: the call did not reach it, and
+/// a start that sent it asks for the name again.
+pub const ENDING: &str = "io.rouge.Launch.Ending";
 
 /// A launch the app is told of, once accepted: the `launch` event (docs/protocol.md).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -55,7 +88,7 @@ pub const MAX_ACTION_NAME_BYTES: usize = 255;
 pub enum Launch {
     /// Show the app: its window brought forward, or opened.
     Activate,
-    /// Show these files or folders: absolute, normalised paths.
+    /// Show these files or folders: absolute paths, as given.
     Open { paths: Vec<String> },
     /// One of the actions the app exports, with its input when its declaration gives it one.
     Action {
@@ -72,18 +105,18 @@ pub enum Refusal {
     UnknownCaller,
     /// The caller is another user.
     OtherUser,
-    /// The caller runs in a sandbox's control group.
+    /// The caller runs in a sandbox.
     Sandboxed,
-    /// The caller made more than [`MAX_PER_SECOND`] calls in a second.
+    /// The caller, or all callers, made more calls in a second than the rate allows.
     TooFast,
     /// More than [`MAX_URIS`] URIs.
     TooMany,
-    /// A URI longer than [`MAX_URI_BYTES`], an input longer than [`MAX_INPUT_BYTES`], or an
-    /// action's name longer than [`MAX_ACTION_NAME_BYTES`].
+    /// A body, a URI, a path, an input, an action's name or platform data over its bound.
     TooLong,
     /// A URI that is not a local `file:` URI.
     NotAFile,
-    /// A `file:` URI whose path is not absolute, has a bad escape, a NUL or is not UTF-8.
+    /// A `file:` URI whose path is not absolute, or has a bad escape, an escaped slash, a NUL, a
+    /// raw character a URI must escape, or bytes that are not UTF-8.
     BadPath,
     /// An action the app does not export.
     UnknownAction,
@@ -114,18 +147,19 @@ impl Refusal {
             Refusal::UnknownCaller => "the caller's process could not be read".into(),
             Refusal::OtherUser => "the caller is another user".into(),
             Refusal::Sandboxed => "a sandboxed app cannot launch another app this way; it opens files through the portal".into(),
-            Refusal::TooFast => format!("more than {MAX_PER_SECOND} calls in a second"),
+            Refusal::TooFast => format!("more than {MAX_PER_SECOND} calls in a second from one caller, or {MAX_PER_SECOND_ALL} from all"),
             Refusal::TooMany => format!("more than {MAX_URIS} URIs"),
-            Refusal::TooLong => format!("a URI or an input longer than {MAX_URI_BYTES} bytes, or an action's name longer than {MAX_ACTION_NAME_BYTES}"),
-            Refusal::NotAFile => "only local file: URIs are opened".into(),
-            Refusal::BadPath => "a file: URI whose path is not absolute, or has a bad escape, a NUL or a byte that is not UTF-8".into(),
+            Refusal::TooLong => format!("over a bound: a path of {MAX_PATH_BYTES} bytes, an input of {MAX_INPUT_BYTES}, an action's name of {MAX_ACTION_NAME_BYTES}, or the call's size"),
+            Refusal::NotAFile => "only local file: URIs are opened (file:///path or file://localhost/path)".into(),
+            Refusal::BadPath => "a file: URI whose path is not absolute, or has a bad escape, an escaped slash, a NUL, a raw character it must escape, or bytes that are not UTF-8".into(),
             Refusal::UnknownAction => "the app exports no such action".into(),
             Refusal::BadInput => "the action's input is not the one it takes".into(),
         }
     }
 }
 
-/// What is known of the caller's process, read through the process descriptor the bus gave.
+/// What is known of a caller's process (or an owner's), read through the process descriptor the
+/// bus gave.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Caller {
     /// Its user's id.
@@ -136,59 +170,88 @@ pub struct Caller {
     pub has_flatpak_info: bool,
 }
 
+impl Caller {
+    /// Whether it is a sandbox's process: by its group or by its root.
+    pub fn is_sandboxed(&self) -> bool {
+        self.has_flatpak_info || is_sandboxed(&self.cgroup)
+    }
+}
+
 /// Rules 1 to 3: whether calls from this caller may be acted on. `caller` is None when its
-/// process could not be read through a descriptor.
+/// process could not be read through a descriptor, nor its root.
 pub fn check_caller(caller: Option<&Caller>, own_uid: u32) -> Result<(), Refusal> {
     let caller = caller.ok_or(Refusal::UnknownCaller)?;
     if caller.uid != own_uid {
         return Err(Refusal::OtherUser);
     }
-    if is_sandboxed(&caller.cgroup) {
+    if caller.is_sandboxed() {
         return Err(Refusal::Sandboxed);
     }
     Ok(())
 }
 
 /// Whether a control group's path is in a sandbox's group: any of its parts names a Flatpak
-/// app's scope (`app-flatpak-<id>-<n>.scope`). A part only, never a substring of a part: a host
-/// app's own group can't hide behind a name that merely contains it.
+/// app's scope (`app-flatpak-<id>-<n>.scope`, or an older Flatpak's `flatpak-<id>-<n>.scope`). A
+/// part only, never a substring of a part: a host app's own group can't hide behind a name that
+/// merely contains it.
 pub fn is_sandboxed(cgroup: &str) -> bool {
-    cgroup.split('/').any(|part| part.starts_with("app-flatpak-"))
+    cgroup.split('/').any(|part| part.starts_with("app-flatpak-") || part.starts_with("flatpak-"))
 }
 
-/// The control group's path in the text of `/proc/PID/cgroup`: its unified line (`0::PATH`).
+/// The control group's path in the text of `/proc/PID/cgroup`: its unified line (`0::PATH`), as
+/// written (a name may end in a blank). None without one (control groups v1 only).
 pub fn cgroup_of(proc_cgroup: &str) -> Option<String> {
-    proc_cgroup.lines().find_map(|l| l.strip_prefix("0::")).map(|p| p.trim_end().to_string()).filter(|p| p.starts_with('/'))
+    proc_cgroup.split('\n').find_map(|l| l.strip_prefix("0::")).filter(|p| p.starts_with('/')).map(str::to_string)
 }
 
 /// Rule 4: at most [`MAX_PER_SECOND`] calls in any second from one caller, keyed by its control
-/// group (a caller can't get past it by connecting again). Holds at most the callers of the last
-/// second.
+/// group (a caller can't get past it by connecting again), and [`MAX_PER_SECOND_ALL`] from all of
+/// them (nor by making groups). Holds at most the callers of the last second, and at most
+/// [`MAX_CALLERS`] of them.
 #[derive(Default)]
 pub struct Rate {
     calls: HashMap<String, VecDeque<Instant>>,
+    all: VecDeque<Instant>,
 }
 
 impl Rate {
     pub fn allow(&mut self, caller: &str, now: Instant) -> Result<(), Refusal> {
         let second = Duration::from_secs(1);
+        let old = |t: &Instant| now.saturating_duration_since(*t) >= second;
+        while self.all.front().is_some_and(old) {
+            self.all.pop_front();
+        }
         self.calls.retain(|_, times| {
-            while times.front().is_some_and(|t| now.duration_since(*t) >= second) {
+            while times.front().is_some_and(old) {
                 times.pop_front();
             }
             !times.is_empty()
         });
+        if self.all.len() >= MAX_PER_SECOND_ALL || (self.calls.len() >= MAX_CALLERS && !self.calls.contains_key(caller)) {
+            return Err(Refusal::TooFast);
+        }
         let times = self.calls.entry(caller.to_string()).or_default();
         if times.len() >= MAX_PER_SECOND {
             return Err(Refusal::TooFast);
         }
         times.push_back(now);
+        self.all.push_back(now);
         Ok(())
     }
 }
 
-/// Rule 5 for an open: the paths of `uris`, each a local `file:` URI, decoded and normalised.
-/// An open with no URI is an activate.
+/// Rule 5, first: a call's body, by its size as sent, before anything of it is decoded.
+pub fn check_body(bytes: usize) -> Result<(), Refusal> {
+    if bytes > MAX_BODY_BYTES { Err(Refusal::TooLong) } else { Ok(()) }
+}
+
+/// Rule 5 for a call's platform data, by its size as sent, before it is decoded.
+pub fn check_platform_data(bytes: usize) -> Result<(), Refusal> {
+    if bytes > MAX_PLATFORM_DATA_BYTES { Err(Refusal::TooLong) } else { Ok(()) }
+}
+
+/// Rule 5 for an open: the paths of `uris`, each a local `file:` URI, its escapes decoded. An
+/// open with no URI is an activate.
 pub fn check_open(uris: &[String]) -> Result<Launch, Refusal> {
     if uris.is_empty() {
         return Ok(Launch::Activate);
@@ -206,20 +269,33 @@ pub fn check_open(uris: &[String]) -> Result<Launch, Refusal> {
     Ok(Launch::Open { paths })
 }
 
-/// This start's own open, from its command line (`kit-react start --open PATH`): the same bounds
-/// as an open that comes on the bus, on paths the launcher has made absolute.
+/// This start's own open, from its command line (`kit-react start --open PATH`, made absolute by
+/// the launcher): the same bounds as an open that comes on the bus, so that what a first start
+/// takes, a second one can hand over. None is an activate, as there.
 pub fn check_own_open(paths: &[String]) -> Result<Launch, Refusal> {
+    if paths.is_empty() {
+        return Ok(Launch::Activate);
+    }
     if paths.len() > MAX_URIS {
         return Err(Refusal::TooMany);
     }
-    if paths.iter().any(|p| p.len() > MAX_URI_BYTES) {
-        return Err(Refusal::TooLong);
-    }
-    Ok(Launch::Open { paths: paths.iter().map(|p| normalise(p)).collect::<Result<_, _>>()? })
+    Ok(Launch::Open { paths: paths.iter().map(|p| check_path(p).map(str::to_string)).collect::<Result<_, _>>()? })
 }
 
-/// The absolute, normalised path a local `file:` URI names: `file:///PATH` or
-/// `file://localhost/PATH`, its escapes decoded. A query or a fragment is refused, not dropped.
+/// A path as an open passes it on: absolute, without a NUL, at most [`MAX_PATH_BYTES`].
+fn check_path(path: &str) -> Result<&str, Refusal> {
+    if path.len() > MAX_PATH_BYTES {
+        return Err(Refusal::TooLong);
+    }
+    if !path.starts_with('/') || path.contains('\0') {
+        return Err(Refusal::BadPath);
+    }
+    Ok(path)
+}
+
+/// The absolute path a local `file:` URI names, its escapes decoded: `file:///PATH` or
+/// `file://localhost/PATH` (the scheme and the host in any case). A query or a fragment is
+/// refused, not dropped. Raw characters beyond ASCII are taken as their UTF-8 (an IRI's).
 pub fn file_path(uri: &str) -> Result<String, Refusal> {
     let rest = uri.get(..7).filter(|s| s.eq_ignore_ascii_case("file://")).map(|_| &uri[7..]).ok_or(Refusal::NotAFile)?;
     let path = if rest.starts_with('/') {
@@ -232,47 +308,53 @@ pub fn file_path(uri: &str) -> Result<String, Refusal> {
     if path.contains(['?', '#']) {
         return Err(Refusal::NotAFile);
     }
-    normalise(&String::from_utf8(decode_escapes(path)?).map_err(|_| Refusal::BadPath)?)
+    if path.bytes().any(|b| b <= b' ' || b == 0x7f || b"\"<>\\^`{|}".contains(&b)) {
+        return Err(Refusal::BadPath);
+    }
+    let decoded = String::from_utf8(decode_escapes(path)?).map_err(|_| Refusal::BadPath)?;
+    check_path(&decoded)?;
+    Ok(decoded)
 }
 
-/// A URI's `%XX` escapes decoded; a bad escape or a NUL refused.
+/// A URI's `%XX` escapes decoded: two hexadecimal digits exactly; an escaped slash (which would
+/// make two names of one) or NUL refused.
 fn decode_escapes(s: &str) -> Result<Vec<u8>, Refusal> {
+    let hex = |b: u8| (b as char).to_digit(16).map(|d| d as u8);
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%' {
-            let hex = b.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok());
-            out.push(hex.ok_or(Refusal::BadPath)?);
+            let (Some(hi), Some(lo)) = (b.get(i + 1).copied().and_then(hex), b.get(i + 2).copied().and_then(hex)) else {
+                return Err(Refusal::BadPath);
+            };
+            let byte = hi << 4 | lo;
+            if byte == b'/' || byte == 0 {
+                return Err(Refusal::BadPath);
+            }
+            out.push(byte);
             i += 3;
         } else {
             out.push(b[i]);
             i += 1;
         }
     }
-    if out.contains(&0) {
-        return Err(Refusal::BadPath);
-    }
     Ok(out)
 }
 
-/// An absolute path with `.` and `..` resolved by text and repeated slashes made one; nothing on
-/// disk is read. `..` at the root stays at the root.
-pub fn normalise(path: &str) -> Result<String, Refusal> {
-    if !path.starts_with('/') || path.contains('\0') {
-        return Err(Refusal::BadPath);
-    }
-    let mut parts: Vec<&str> = Vec::new();
-    for part in path.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                parts.pop();
-            }
-            p => parts.push(p),
+/// A `file:` URI for an absolute path: every byte but letters, digits, `/` and `-._~` escaped.
+/// What [`check_own_open`] takes, [`check_open`] takes back as the same path.
+pub fn file_uri(path: &str) -> String {
+    let mut out = String::with_capacity(7 + path.len());
+    out.push_str("file://");
+    for b in path.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'.' | b'_' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
         }
     }
-    Ok(format!("/{}", parts.join("/")))
+    out
 }
 
 /// What an exported action takes.
@@ -328,26 +410,33 @@ pub fn is_action_name(name: &str) -> bool {
 }
 
 /// The exported actions as the launcher passes them (`KIT_ACTIONS`): `name` or `name:text`,
-/// separated by commas. A malformed entry is an error, not skipped.
+/// separated by commas; empty for none. A malformed entry (an empty one among others, a name
+/// twice) is an error, not skipped.
 pub fn parse_actions(s: &str) -> Result<Vec<Action>, String> {
-    s.split(',')
-        .filter(|e| !e.is_empty())
-        .map(|e| {
-            let (name, input) = match e.split_once(':') {
-                None => (e, ActionInput::None),
-                Some((n, "text")) => (n, ActionInput::Text),
-                Some((_, other)) => return Err(format!("an action's input is `text` or nothing, not {other:?}")),
-            };
-            if !is_action_name(name) {
-                return Err(format!("{name:?} is not an action's name"));
-            }
-            Ok(Action { name: name.to_string(), input })
-        })
-        .collect()
+    if s.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut out: Vec<Action> = Vec::new();
+    for e in s.split(',') {
+        let (name, input) = match e.split_once(':') {
+            None => (e, ActionInput::None),
+            Some((n, "text")) => (n, ActionInput::Text),
+            Some((_, other)) => return Err(format!("an action's input is `text` or nothing, not {:?}", printable(other))),
+        };
+        if !is_action_name(name) {
+            return Err(format!("{:?} is not an action's name", printable(name)));
+        }
+        if out.iter().any(|a| a.name == name) {
+            return Err(format!("the action {name} is named twice"));
+        }
+        out.push(Action { name: name.to_string(), input });
+    }
+    Ok(out)
 }
 
 /// The user unit the image ships for the app `id`: `app-<id>.service`, the id escaped as systemd
-/// escapes a unit name (spec 32, section 1.1).
+/// escapes a unit name (spec 32, section 1.1). At most [`MAX_UNIT_NAME_BYTES`]: the launcher
+/// refuses, when an app is built, an id whose unit name would be longer.
 pub fn unit_name(id: &str) -> String {
     format!("app-{}.service", systemd_escape(id))
 }
@@ -367,6 +456,11 @@ pub fn systemd_escape(s: &str) -> String {
     out
 }
 
+/// The control group a process of the user manager's unit `unit` runs in, exactly.
+pub fn unit_cgroup(uid: u32, unit: &str) -> String {
+    format!("/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/{unit}")
+}
+
 /// Why a second start does not hand its launch to the process that owns the app's name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OwnerRefusal {
@@ -374,60 +468,30 @@ pub enum OwnerRefusal {
     Unknown,
     /// The owner is another user.
     OtherUser,
-    /// The image ships the app's unit, and the owner does not run in it: its control group.
-    NotTheUnit(String),
     /// The owner runs in a sandbox: its control group.
     Sandboxed(String),
+    /// The image ships the app's unit, and the owner does not run in it: its control group.
+    NotTheUnit(String),
 }
 
 /// Whether a second start may hand its launch, its paths and its token to the owner of the app's
-/// name. `unit`: the app's unit when the image ships it (the file is on the image's read-only
-/// system: no caller can make it so); then the owner must run in `app.slice/<unit>`. Without it
-/// (a development system, a test), the same user is enough.
+/// name: never a sandbox's process; with `unit` (the app's unit, when the image ships it) a
+/// process in exactly that unit's group ([`unit_cgroup`]); without (a development system, a
+/// test), one of the same user.
 pub fn check_owner(owner: Option<&Caller>, own_uid: u32, unit: Option<&str>) -> Result<(), OwnerRefusal> {
     let owner = owner.ok_or(OwnerRefusal::Unknown)?;
     if owner.uid != own_uid {
         return Err(OwnerRefusal::OtherUser);
     }
-    if let Some(unit) = unit {
-        let mut parts = owner.cgroup.rsplit('/');
-        let (last, parent) = (parts.next(), parts.next());
-        if last != Some(unit) || parent != Some("app.slice") {
-            return Err(OwnerRefusal::NotTheUnit(owner.cgroup.clone()));
-        }
+    if owner.is_sandboxed() {
+        return Err(OwnerRefusal::Sandboxed(owner.cgroup.clone()));
+    }
+    if let Some(unit) = unit
+        && owner.cgroup != unit_cgroup(own_uid, unit)
+    {
+        return Err(OwnerRefusal::NotTheUnit(owner.cgroup.clone()));
     }
     Ok(())
-}
-
-/// The error a running app answers with once it has begun to end: the call did not reach it.
-pub const ENDING: &str = "io.rouge.Launch.Ending";
-
-/// The most calls of all callers together in any second.
-pub const MAX_PER_SECOND_ALL: usize = 50;
-/// The most callers the rate holds at once.
-pub const MAX_CALLERS: usize = 256;
-/// The most refused callers remembered.
-pub const MAX_VERDICTS: usize = 256;
-
-/// The longest path an open may name, in bytes, its escapes decoded.
-pub const MAX_PATH_BYTES: usize = 4096;
-
-/// A `file:` URI for an absolute path: every byte but letters, digits, `/` and `-._~` escaped.
-pub fn file_uri(path: &str) -> String {
-    let mut out = String::from("file://");
-    for b in path.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'.' | b'_' | b'~') {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
-}
-
-/// An activation token as a launch may carry it, sent or received.
-pub fn token(s: &str) -> Option<&str> {
-    (!s.is_empty() && s.len() <= 4096).then_some(s)
 }
 
 /// How a start of an app with an id goes about its launch.
@@ -435,15 +499,18 @@ pub fn token(s: &str) -> Option<&str> {
 pub enum Route {
     /// Ask for the name: become the app, or hand the launch to the one that owns it.
     Claim,
-    /// The image ships the app's unit and this start is not in it: have the bus start the unit
-    /// (or find it running), and hand the launch to it.
+    /// The image ships the app's unit and this start is not in it (a start from a terminal):
+    /// have the user manager start the unit (or find it running), and hand the launch to it.
     ThroughUnit,
 }
 
-/// How this start goes about its launch: `own_cgroup`, its own control group (None when it
-/// could not be read); `unit`, the app's unit when the image ships it.
-pub fn route(_own_cgroup: Option<&str>, _unit: Option<&str>) -> Route {
-    Route::Claim
+/// How this start goes about its launch: `own_cgroup`, its own control group (None when it could
+/// not be read); `unit`, the app's unit when the image ships it.
+pub fn route(own_cgroup: Option<&str>, own_uid: u32, unit: Option<&str>) -> Route {
+    match unit {
+        Some(unit) if own_cgroup != Some(unit_cgroup(own_uid, unit).as_str()) => Route::ThroughUnit,
+        _ => Route::Claim,
+    }
 }
 
 /// What a forwarding start does after a call to the name's owner failed.
@@ -452,22 +519,24 @@ pub enum AfterCall {
     /// The call is known not to have reached the app (the name had gone, or the app was ending
     /// and said so): ask for the name again.
     Retry,
-    /// The call may have reached the app (no answer, or the owner ended after it was sent): say
-    /// so, and send it again never.
+    /// The call may have reached the app (no answer, or the connection ended after it was sent):
+    /// say so, and never send it again.
     Unknown,
-    /// The app, or the bus, refused it.
+    /// The app, or the bus, answered with a refusal.
     Refused,
 }
 
-/// `error`: the error's name, None when the call timed out.
+/// `error`: the error's name, None when the call had no answer in time.
 pub fn after_call(error: Option<&str>) -> AfterCall {
     match error {
-        Some("org.freedesktop.DBus.Error.NoReply" | "org.freedesktop.DBus.Error.ServiceUnknown" | "org.freedesktop.DBus.Error.NameHasNoOwner" | "org.freedesktop.DBus.Error.UnknownObject" | "org.freedesktop.DBus.Error.UnknownMethod") => AfterCall::Retry,
-        _ => AfterCall::Refused,
+        Some("org.freedesktop.DBus.Error.ServiceUnknown" | "org.freedesktop.DBus.Error.NameHasNoOwner" | ENDING) => AfterCall::Retry,
+        None | Some("org.freedesktop.DBus.Error.NoReply" | "org.freedesktop.DBus.Error.Disconnected" | "org.freedesktop.DBus.Error.Timeout" | "org.freedesktop.DBus.Error.TimedOut") => AfterCall::Unknown,
+        Some(_) => AfterCall::Refused,
     }
 }
 
-/// When a refusal is written to the app's log.
+/// When a refusal is written to the app's log: once a second for each reason, the next line
+/// saying how many were not written, so that no caller can write to the log without bound.
 #[derive(Default)]
 pub struct Said {
     last: HashMap<&'static str, (Instant, usize)>,
@@ -476,12 +545,17 @@ pub struct Said {
 impl Said {
     /// Whether to write a line for this refusal now: Some(the lines not written since the last).
     pub fn allow(&mut self, why: &Refusal, now: Instant) -> Option<usize> {
-        if *why != Refusal::TooFast {
-            return Some(0);
-        }
-        match self.last.get(why.name()) {
-            Some((t, _)) if now.duration_since(*t) < Duration::from_secs(1) => None,
-            _ => {
+        match self.last.get_mut(why.name()) {
+            Some((t, skipped)) if now.saturating_duration_since(*t) < Duration::from_secs(1) => {
+                *skipped += 1;
+                None
+            }
+            Some((t, skipped)) => {
+                let n = *skipped;
+                (*t, *skipped) = (now, 0);
+                Some(n)
+            }
+            None => {
                 self.last.insert(why.name(), (now, 0));
                 Some(0)
             }
@@ -490,7 +564,8 @@ impl Said {
 }
 
 /// The refusals given to callers by their unique name on the bus, which the bus never gives to
-/// another connection: a refused caller is refused again without its process being read.
+/// another connection: a refused caller is refused again without its process being read or the
+/// bus asked. At most [`MAX_VERDICTS`], the oldest forgotten first.
 #[derive(Default)]
 pub struct Verdicts {
     refused: HashMap<String, Refusal>,
@@ -499,17 +574,47 @@ pub struct Verdicts {
 
 impl Verdicts {
     /// The refusal this unique name was given, if any.
-    pub fn refused(&self, _unique: &str) -> Option<Refusal> {
-        None
+    pub fn refused(&self, unique: &str) -> Option<Refusal> {
+        self.refused.get(unique).cloned()
     }
 
-    /// Remembers a refusal of the caller itself (not of one of its calls).
-    pub fn remember(&mut self, _unique: &str, _why: Refusal) {}
+    /// Remembers a refusal of the caller itself (rules 1 to 3; not one of its calls).
+    pub fn remember(&mut self, unique: &str, why: Refusal) {
+        if self.refused.insert(unique.to_string(), why).is_none() {
+            self.order.push_back(unique.to_string());
+        }
+        while self.order.len() > MAX_VERDICTS {
+            if let Some(old) = self.order.pop_front() {
+                self.refused.remove(&old);
+            }
+        }
+    }
 }
 
-/// Text from outside (a caller's group, a bus error) as a log line may hold it.
+/// Text from outside (a group's name, a bus error's text) as a log line or a message may hold it:
+/// its control characters escaped, at most [`MAX_PRINTED`] bytes of it.
 pub fn printable(s: &str) -> String {
-    s.to_string()
+    let mut out = String::with_capacity(s.len().min(MAX_PRINTED));
+    for c in s.chars() {
+        if out.len() >= MAX_PRINTED {
+            out.push('\u{2026}');
+            break;
+        }
+        if c.is_ascii_control() {
+            out.push_str(&format!("\\x{:02x}", c as u32));
+        } else if c.is_control() {
+            out.push_str(&format!("\\u{{{:x}}}", c as u32));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// An activation token as a launch may carry it, sent or received: visible ASCII (no blank, no
+/// control character), at most [`MAX_TOKEN_BYTES`].
+pub fn token(s: &str) -> Option<&str> {
+    (!s.is_empty() && s.len() <= MAX_TOKEN_BYTES && s.bytes().all(|b| b.is_ascii_graphic())).then_some(s)
 }
 
 #[cfg(test)]
@@ -657,10 +762,9 @@ mod tests {
         assert_eq!(check_owner(Some(&caller(1000, &in_unit)), 1000, Some(&unit)), Ok(()));
         assert_eq!(check_owner(None, 1000, Some(&unit)), Err(OwnerRefusal::Unknown));
         assert_eq!(check_owner(Some(&caller(1001, &in_unit)), 1000, Some(&unit)), Err(OwnerRefusal::OtherUser));
-        // A program that took the name first: a terminal's scope, a sandbox with the same id, a
-        // unit of the same name in another slice.
-        for other in [TERMINAL, "/user.slice/user-1000.slice/user@1000.service/app.slice/app-flatpak-io.rouge.Files-1.scope",
-                      &format!("/user.slice/user-1000.slice/user@1000.service/session.slice/{unit}")] {
+        // A program that took the name first: a terminal's scope, a unit of the same name in
+        // another slice (a sandbox with the same id is below).
+        for other in [TERMINAL, &format!("/user.slice/user-1000.slice/user@1000.service/session.slice/{unit}")] {
             assert_eq!(check_owner(Some(&caller(1000, other)), 1000, Some(&unit)), Err(OwnerRefusal::NotTheUnit(other.to_string())), "{other}");
         }
         // The unit's own group, whole: the same two last parts under another group are not it.
@@ -746,11 +850,11 @@ mod tests {
     fn a_start_on_the_image_from_outside_the_unit_goes_through_the_unit() {
         let unit = unit_name("io.rouge.Files");
         let in_unit = format!("/user.slice/user-1000.slice/user@1000.service/app.slice/{unit}");
-        assert_eq!(route(Some(&in_unit), Some(&unit)), Route::Claim);
-        assert_eq!(route(Some(TERMINAL), Some(&unit)), Route::ThroughUnit);
-        assert_eq!(route(None, Some(&unit)), Route::ThroughUnit);
-        assert_eq!(route(Some(TERMINAL), None), Route::Claim);
-        assert_eq!(route(None, None), Route::Claim);
+        assert_eq!(route(Some(&in_unit), 1000, Some(&unit)), Route::Claim);
+        assert_eq!(route(Some(TERMINAL), 1000, Some(&unit)), Route::ThroughUnit);
+        assert_eq!(route(None, 1000, Some(&unit)), Route::ThroughUnit);
+        assert_eq!(route(Some(TERMINAL), 1000, None), Route::Claim);
+        assert_eq!(route(None, 1000, None), Route::Claim);
     }
 
     #[test]

@@ -52,6 +52,37 @@ export function appIdProblem(id) {
     if (!/^[A-Za-z0-9_-]+$/.test(p)) return `the element ${p} has a character other than letters, digits, _ and -`;
     if (p.includes("-") && i < parts.length - 1) return `the element ${p} has a - and is not the last`;
   }
+  return unitNameProblem(id);
+}
+
+/** A string escaped as systemd escapes a unit name (kit_core::launch::systemd_escape): ASCII
+ *  letters, digits, `:`, `_` and `.` kept (but a `.` first), `/` written `-`, every other byte
+ *  `\xNN`. */
+export function systemdEscape(s) {
+  let out = "";
+  for (const [i, b] of [...Buffer.from(s, "utf8")].entries()) {
+    const c = String.fromCharCode(b);
+    if (c === "/") out += "-";
+    else if (c === "." && i === 0) out += "\\x2e";
+    else if (/[A-Za-z0-9:_.]/.test(c)) out += c;
+    else out += `\\x${b.toString(16).padStart(2, "0")}`;
+  }
+  return out;
+}
+
+/** The longest a unit's name may be, in bytes (systemd's own bound). */
+const MAX_UNIT_NAME_BYTES = 255;
+
+/** The user unit of the app `id` (kit_core::launch::unit_name). */
+export function unitName(id) {
+  return `app-${systemdEscape(id)}.service`;
+}
+
+/** Why the app `id`'s user unit could not be named, or undefined: its name, escaped, over
+ *  systemd's bound. */
+export function unitNameProblem(id) {
+  const bytes = Buffer.byteLength(unitName(id), "utf8");
+  if (bytes > MAX_UNIT_NAME_BYTES) return `its user unit's name (app-ID.service, the id escaped as systemd escapes it) would be ${bytes} bytes, over systemd's ${MAX_UNIT_NAME_BYTES}`;
   return undefined;
 }
 

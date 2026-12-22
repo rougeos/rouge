@@ -19,28 +19,10 @@
 //   app without the field starts with its window and ends with it, and is not restarted.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { readDeclaration } from "./declaration.mjs";
+import { readDeclaration, unitName, unitNameProblem } from "./declaration.mjs";
+
+export { systemdEscape, unitName } from "./declaration.mjs";
 import { DEFAULT_LAUNCHER, pathProblem } from "./piece.mjs";
-
-/** A string escaped as systemd escapes a unit name (kit_core::launch::systemd_escape): ASCII
- *  letters, digits, `:`, `_` and `.` kept (but a `.` first), `/` written `-`, every other byte
- *  `\xNN`. */
-export function systemdEscape(s) {
-  let out = "";
-  for (const [i, b] of [...Buffer.from(s, "utf8")].entries()) {
-    const c = String.fromCharCode(b);
-    if (c === "/") out += "-";
-    else if (c === "." && i === 0) out += "\\x2e";
-    else if (/[A-Za-z0-9:_.]/.test(c)) out += c;
-    else out += `\\x${b.toString(16).padStart(2, "0")}`;
-  }
-  return out;
-}
-
-/** The user unit of the app `id` (kit_core::launch::unit_name). */
-export function unitName(id) {
-  return `app-${systemdEscape(id)}.service`;
-}
 
 /** A line of a desktop entry or a unit: no line break, which would start another key. */
 function oneLine(what, v) {
@@ -63,6 +45,8 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
     if (problem) throw new Error(problem);
   }
   const name = oneLine("kit.name", decl.name ?? decl.id);
+  const unitProblem = unitNameProblem(decl.id);
+  if (unitProblem) throw new Error(`the app's id ${decl.id}: ${unitProblem}`);
   const unit = unitName(decl.id);
   const start = `${launcher} start --app ${dir} --bundle ${bundlePath}`;
   const header = `# ${name} (${decl.id}): written by kit-react service-files from the app's package.json; do not edit.`;
