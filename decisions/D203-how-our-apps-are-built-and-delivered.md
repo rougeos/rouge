@@ -85,6 +85,16 @@ same day, second answer on T244:
 > for the better. But yes, let's keep things TSX for now, with Node in the image. We'll move
 > things to Rust later when we've built confidence.
 
+### Clarification for the apps coordinator
+
+The owner confirmed the source layout and distribution on 2026-12-21 (T118).
+
+> Each app will be a folder in apps/
+>
+> Most apps will be shipped as their own flatpak, in our own registry, signed.
+
+The individual apps and the shared framework are separate packages. The registry format, signing process and trust setup remain open in T245.
+
 ## How it is read
 
 - **1.** Our apps live in this repository, in a top-level `apps` folder beside `kit/`, the
@@ -194,7 +204,7 @@ not the owner's statements.
 
 Refines D21 (which of our apps are Flatpaks) and D73 (one repository: our apps are in it too).
 Answers Q213; narrows Q212 to the store.
-Supersedes nothing.
+[D191](D191-core-apps-start-in-the-image-as-flatpaks.md) replaces the earlier installer-only plan for core Flatpaks. It keeps the separate treatment of Files, Settings and the desktop, and leaves the store conditional on the permissions trial.
 
 ## Where the detail lives
 
