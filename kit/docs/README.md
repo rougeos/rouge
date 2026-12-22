@@ -62,6 +62,7 @@ Dated accounts, kept for their numbers and their reasoning; not updated when the
 | [records/accessibility-cost.md](records/accessibility-cost.md) | What keeping the accessibility tree costs a first visit (T088, T089) |
 | [icons-at-1x.md](icons-at-1x.md) | Icons at scale 1: fitting against drawing unfitted (T034, T041; Q91) |
 | [macos-scrolling-values.md](macos-scrolling-values.md) | macOS scrolling's constants and formulas, as the target for ours |
+| [perf-review/2026-12-22.md](perf-review/2026-12-22.md) | The first weekly review of the framework's and the compositor's bottlenecks, the build system and the product, with its ranked cuts (T389) |
 
 `threads.md`, `scrolling.md` and `caret.md` also hold measurements of their time beside the
 reference; the parts dated in their text are records.
@@ -80,6 +81,7 @@ reference; the parts dated in their text are records.
 | [proposals/controls-inventory.md](proposals/controls-inventory.md) | Which controls to build next: SwiftUI's standard controls and its fancier pieces (the animated number, symbol effects, gauges) against the library and the renderer, in six groups for the owner to choose from (T177, 2026-12-18) |
 | [proposals/drag-constraints.md](proposals/drag-constraints.md) | How an app declares where a dragged element may go, after Floating UI: an ordered list of small constraints the interface thread evaluates, the place it gives sent back to the app, fourteen cases written with it, the migration of `follow`; for the owner's choice (D206, T135, 2026-12-21) |
 | [proposals/interface-thread-code.md](proposals/interface-thread-code.md) | Whether code the app writes can run on the interface thread (JavaScript worklets, Rust functions): our threads, what others do, five ways with their costs, and a spike measuring calls on the main thread's own JavaScript engine; for the owner's choice (D206, T135, 2026-12-21) |
+| [proposals/hybrid-components.md](proposals/hybrid-components.md) | Hybrid apps: components written in Rust inside an app and used typed from TSX; what a developer writes, three places the component could run, four ways to produce its TypeScript types, loading and shipping its native part, the path to an all-Rust app, a prototype of the type generation; for the owner's choice (T395, 2026-12-22) |
 
 ## The design language
 

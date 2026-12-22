@@ -5,7 +5,7 @@ status: in-progress
 owner: live-query agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:36Z
+updated: 2026-12-22T04:19Z
 parent: T392
 ---
 
@@ -20,8 +20,8 @@ A small test can fail the first begin, then write and throw in the next transact
 
 ## Done when
 
-- [ ] The next transaction after a failed begin rolls back cleanly on error and later edits publish normally.
-- [ ] A failed refresh after commit leaves a single saved change and no rollback attempt, with a clear result for the caller.
+- [x] The next transaction after a failed begin rolls back cleanly on error and later edits publish normally.
+- [x] A failed refresh after commit leaves a single saved change and no rollback attempt, with a clear result for the caller.
 
 ## Log
 
@@ -29,3 +29,13 @@ A small test can fail the first begin, then write and throw in the next transact
 - 2026-12-22T03:32Z started
 - 2026-12-22T03:32Z Read against the source by the coordinator: both cases confirmed. The depth is counted up before BEGIN is tried, so a failed begin leaves the next transaction on the nested path with no transaction open; and the refresh runs inside the same try as the commit, so a read that fails after the commit ends in a rollback of a transaction that is already closed. Given to an agent with T393; this one first.
 - 2026-12-22T03:36Z Branch kit/t394-live-query from origin/main. Plan: tests first in kit/packages/live-query/test/live.test.mjs (compiled with esbuild like canvas's fake.test.mjs, hooks drawn with react-test-renderer), wired into npm test by a test script in the package; seen to fail on main's code on the remote machine; then the fix.
+- 2026-12-22T03:46Z Tests seen to fail on main's code (remote machine, commit c1e646e0):
+  - a transaction after a failed begin: the next transaction's write stayed after its error (1 row, expected 0), since it ran on the nested path with no transaction open.
+  - a refresh that fails after the commit: the caller got "cannot rollback - no transaction is active" for a saved write, and the same through the hook.
+  - a failure at the commit (a deferred foreign key) rolls back and throws: passes on main too, kept as a guard.
+- 2026-12-22T03:49Z Fix on the branch (03568e36, tests 3bc73ac0). On the remote machine: typecheck clean; live-query 17 of 17 pass; canvas 16, react 8 and the Tasks app's 45 unit tests pass with it.
+- 2026-12-22T03:55Z Pushed ee52e0f0; the kit workflow started by hand (the path filter saw only Markdown against the previous push).
+- 2026-12-22T03:55Z checked: The next transaction after a failed begin rolls back cleanly on error and later edits publish normally.
+- 2026-12-22T03:55Z checked: A failed refresh after commit leaves a single saved change and no rollback attempt, with a clear result for the caller.
+- 2026-12-22T03:56Z Merged main into the branch (b4cbdcfd; the parts list and shard 3 now hold both pseudo-entries and live-query). Run 50967422303 of the kit workflow started on it; the hand-started run before it is cancelled by this push.
+- 2026-12-22T04:19Z Run 50967422303: every arm64 job green but unit-pictures, where the controller rule failed on the new test app (two controllers in one file). Fixed (28ac4130: useItems.ts, useItemCount.ts); on the remote machine the whole npm test, the typecheck and the live-query part pass. A new kit run started by hand on 28ac4130.

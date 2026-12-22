@@ -362,10 +362,12 @@ and enlarged (clearly blurry).
     Smithay rounds element positions to whole physical pixels. A slice placed from a size
     computed in logical points (`place_slices` divides pixel sizes by the scale and rounds) can
     be a pixel off at 1.5. This needs a test at each offered scale.
-- **Corners.** A window drawn through a viewport (every fractional client) keeps square corners
-  today, until the GLES path clips in a shader (README, "Shadows and rounded corners"). Under
-  (c), (d) and (e), our own apps use a viewport at every fractional scale. So the shader clip
-  becomes necessary, not optional, before fractional scales are offered.
+- **Corners.** A window drawn through a viewport (every fractional client) kept square corners
+  until the GLES path clipped in a shader (README, "Shadows and rounded corners"). Under (c), (d)
+  and (e), our own apps use a viewport at every fractional scale. So the shader clip was
+  necessary, not optional, before fractional scales are offered. It is built (T377): on GLES
+  every window is cut in a shader, whatever its buffer; pixman keeps the mask path and its
+  square corners for such buffers.
 - **Cursors.**
   - *Today.* The built-in arrow is drawn at the ceiling of the output's scale (`cursor::arrow`).
   - *With fractional scales.* The vector cursors of T106 should be rasterized at the exact
@@ -659,7 +661,7 @@ Under the recommendation, in the order the work would come:
    leave, on a scale change, and on a drag across screens (section 6.2).
 3. **The offered scales** computed per screen under (e1).
 4. **Corners and shadows for viewported surfaces.** The GLES clip in a shader (section 6.3),
-   needed before any fractional scale is offered to our own apps.
+   needed before any fractional scale is offered to our own apps. Built (T377).
 5. **Rounding rules written down and tested at 1, 1.25, 1.5, 1.75 and 2.** A window's origin on
    a whole pixel; frame pieces and content meeting on the same pixel; damage rounded outward.
    The headless checks already take `--scale`; they would run at each offered scale.

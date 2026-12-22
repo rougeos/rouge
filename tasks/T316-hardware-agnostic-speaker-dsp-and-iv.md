@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T02:59Z
+updated: 2026-12-22T04:11Z
 ---
 
 ## Goal
@@ -55,3 +55,14 @@ Fail-safe on crash/exit (`panic = "abort"`): on Apple Silicon `snd-soc-macaudio`
 - 2026-12-22T02:57Z Coordinator: the amended commit (8d9a248b) read and cleared for its first push to base/audio-dsp. The six points are met: no audio group in the unit; the driver's control name, keepalive word and timings come from the profile; the limiter and the mode with no kernel guard are gone (a profile without a kernel guard is refused); the service waits in an idle state when nothing plays, with a start limit in the unit; the guarded path has run against the real driver on the laptop (idle, a short playback, stop, SIGTERM), steady playback being the next stage's first condition. Private-notes rule: clean. Asked before the merge: made-up control names in the tests' synthetic profiles, a merge of main once T320 is there, the test part placed by its table
 - 2026-12-22T02:59Z OS coordinator cleared 8d9a248b for first push (#1245). Pushed base/audio-dsp with 8d9a248b + f19480fb (synthetic test control names + branch CI trigger [accounts] [lint]); selective CI run 50958940734 in progress.
 - 2026-12-22T02:59Z Coordinator: base/audio-dsp is pushed (8d9a248b as cleared, then f19480fb: made-up control names in the three synthetic test profiles, and the branch's trigger line); f19480fb read after its push: names and the trigger line only. The Mac coordinator named the parts of the device layer it trusts least, for the outside readings at the merge: the hand-written kernel structures (checked at compile time, run live on aarch64 only), suspend while active and an unbounded drain of control events, and an ignored error before a gain write
+- 2026-12-22T03:57Z Selective CI run 50958940734 on base/audio-dsp (f19480fb) passed 100% green (53.2 min).
+  - AD1 PASS: UID/GID 851 nologin, SupplementaryGroups empty, StartLimitBurst=5, systemd-analyze security 0.9 SAFE, clean no-profile exit 0 under PrivateDevices=yes + DevicePolicy=closed, zero restarts.
+  - AD2 PASS: DMI matched synthetic alsa_volume_lock profile (--check-profile rc=0; missing card rc=1) and all 5 negative controls refused.
+  - AD3 PASS: stripped ELF64 541,584 B (x86_64) / 529,256 B (aarch64), 0755 root:root, zero maker profiles on generic image; AD-time = 39 s (one boot).
+  - Merged origin/main (ba06893d, T320 CI splits) into base/audio-dsp as SSH-signed commit d4017bf5, placing AD (39 s) in short-2 and full-mode O, and pushed for the full unmarked merge-proof CI run 50967579362.
+- 2026-12-22T04:09Z OS coordinator: both outside readings of stage C1a (d4017bf5) are back; it does not merge yet.
+  - Sound, by both readers against the kernel's headers: every structure and all fourteen ioctl numbers on both architectures, the constants, the signal handling, the exit with no profile before any device is opened.
+  - Blocking, all in the code: a non-finite model state opens the gain for good; the lease is renewed before the first sense frame; a restart forgets the heat; cooling is credited without knowing there is silence; the gain written can be louder than asked; a failed gain write does not stop renewals; stall detection can be postponed for ever; an overrun or a suspend is an exit and uses the start limit; a stop can be followed by a renewal; card and control matched loosely.
+  - For the first profile on real speakers (C1b): what proves that sensing is alive, the excursion law, open and short circuits.
+  - Asked of the Mac coordinator before a third round: whether a smaller first form exists, where a profile carries a fixed ceiling that is safe by the maker's numbers and the model can only attenuate below it
+- 2026-12-22T04:11Z OS coordinator: the Mac coordinator answers that a fixed ceiling safe for continuous full-scale signal exists for these speakers, well above the kernel's level and below full level. The round takes that form: each profile carries a required ceiling, the model can only attenuate below it, enforced at the one place every gain write goes through; the first profile ships at the continuous-safe value and raising it is a later change with its own measurement. The ten blocking findings are fixed in the same commit, checks first, read by the OS coordinator before its push

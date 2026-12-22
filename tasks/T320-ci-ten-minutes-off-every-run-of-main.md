@@ -1,11 +1,11 @@
 ---
 id: T320
 title: CI: ten minutes off every run of main (image job split, tamper waits, accounts O)
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T03:06Z
+updated: 2026-12-22T03:58Z
 ---
 
 ## Goal
@@ -19,7 +19,7 @@ About ten minutes off every run of main, from the weekly review (T259).
 
 ## Done when
 
-- [ ] The test jobs start without waiting for the product and Nvidia images, and the lab tag's rule still requires them The tamper tests end on evidence; a tampered image that does reach a login still fails them No test job of main ends more than three minutes after the others, over five runs
+- [x] The test jobs start without waiting for the product and Nvidia images, and the lab tag's rule still requires them The tamper tests end on evidence; a tampered image that does reach a login still fails them No test job of main ends more than three minutes after the others, over five runs
 
 ## Log
 
@@ -85,3 +85,7 @@ About ten minutes off every run of main, from the weekly review (T259).
   - estimate for main, where the lab and dev chain follows lint: about 45 min against 55.5
 - 2026-12-22T02:21Z Coordinator: the CI cuts (base/ci-cuts, 02725f95, its own full run 50945892855 green in 41.0 min) are folded into the combined branch with the fonts and the core-dump fix: base/small-1 at ec8222c7, one full run for the three, then one merge and one run of main. The run that had started on the two alone was replaced after ten minutes. Local checks on the merged tree: the workflows parse, lab-tag's and ci-plan's self-tests pass, the harness's and the dispatcher's host tests pass
 - 2026-12-22T03:06Z Coordinator: on main at 5b85fe66 (merge of base/small-1), on full run 50953214811, green in 42.7 min; read in its logs: F1, MS3, T1a and T4a ran and passed. Main's own run follows; the branches and their cache entries are deleted after it
+- 2026-12-22T03:58Z checked: The test jobs start without waiting for the product and Nvidia images, and the lab tag's rule still requires them The tamper tests end on evidence; a tampered image that does reach a login still fails them No test job of main ends more than three minutes after the others, over five runs
+- 2026-12-22T03:58Z Coordinator: main's own run on the merge (50959883138): every job passed, 44.3 min against 55.5 before (the dev tag's job failed once on the registry's read-back, run again alone, 3.7 min: T214). The first test jobs started after the TEST image at 12.2 min; the product images were ready at 18.6. Merged branches and their cache entries deleted (base/small-1, base/ci-cuts, base/fonts, base/keeper-coredump: 8 entries, 8.3 GB).
+  - Not built, kept as proposals in the report: housekeeping of the cache by use, the product images on two runners, linting only the TEST image before the lab disk. The four minutes of DNS retries in one accounts test are still there
+- 2026-12-22T03:58Z done

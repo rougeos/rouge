@@ -27,6 +27,10 @@ Across the apps:
 - **Other platforms.** "Some of these we'll release for other platforms too. Including the browser and Mail/Calendar clients."
 - **The list adds to what was said before** (owner: "in addition to others I've mentioned before, like the backup service integrated in settings"): Quick Look and Preview (D168), dictation (D146), the emoji picker (D147), screenshots and screen capture (D161), the agent manager, and the Tasks app that exists today.
 
+## Account packages and protocol adapters (D500, owner, 2026-12-21)
+
+Apple and Google each have a provider package, with multiple accounts per provider wherever possible. Our own future adapters use the signed-in system account without adding another account. Mail communicates with reusable OS protocol adapters according to the configured accounts. [D500](../decisions/D500-account-providers-and-protocol-adapters.md) records the direction. The [adapter proposal](19-adapters.md) also covers Messages, Calendar, Notes, Photos, cloud storage in Files and potentially Music. Delivery of shared protocols remains open (Q500).
+
 ## How they are built and delivered (D203, owner, 2026-12-21)
 
 - Each first-party app has its own folder under `apps/` at the repository root. The owner confirmed the layout and distribution in T118.
@@ -42,7 +46,7 @@ Across the apps:
 ## Open
 
 - **Q207:** music.
-- **Q208:** which settings of an app live in Settings and which in the app; the accounts section.
+- **Q208** covers which preferences belong in Settings or in the app. See the [proposal for account providers and their pages](18-settings.md).
 - **Q209:** the shared architecture for apps with libraries and adapters, and its relation to the reactive data model (`10-reactive-data.md`).
 - **Q210:** "agent transparent access" to the passwords manager: what it means and what guards it.
 - **Q212:** can the store ship as a signed Flatpak with the permissions it needs, update independently and remain available to every account? See Q176 and T288.

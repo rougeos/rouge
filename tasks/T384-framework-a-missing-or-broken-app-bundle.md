@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:31Z
+updated: 2026-12-22T04:13Z
 ---
 
 ## Goal
@@ -47,3 +47,16 @@ A bundle that cannot be read, or that fails while loading, must end the start wi
   - Pushed e39c0244 with a real run (the Rust change adds the macOS job).
 - 2026-12-22T03:31Z checked: The cause named: where the start path swallows a missing or unreadable bundle, and whether a bundle that throws while loading is swallowed the same way
 - 2026-12-22T03:31Z checked: A start on a missing bundle, an unreadable one and one that throws at load ends within a second with an error naming the path and a failing exit code; a behaviour check for each, seen to fail first
+- 2026-12-22T03:53Z Run 50963822763 on kit/t384-missing-bundle head e39c0244 passed on arm64: build, unit and pictures, conformance, behaviour 1 to 3 and the shard check, plus the macOS compile, added because Rust changed. x86_64 was not run.
+  - In behaviour-3, all ten start-failures checks PASS: each failure exits 1 within 0.1 s of the start (0.59 s for dev-throws), and within 0.02 s of its line.
+  - Ready for the coordinator to land.
+- 2026-12-22T03:54Z Read by the coordinator; run 50963822763 read green; not landed.
+  - Fault found in the reading: the image's launcher is one bundled file (os/elements/kit/launcher.bst), and the fix starts the app's worker from a second file beside the launcher, which does not exist there. On the image every app in the default thread model would fail to start. Kit's checks run the launcher from the source tree and cannot see it.
+  - Sent back: the launcher must still work as one lone file, and kit's own CI gains a check that builds the launcher as the image does and starts an app with it.
+  - The branch also conflicts with main in the behaviour parts' two files; to be merged.
+- 2026-12-22T04:13Z The coordinator found a fault before landing: the image's launcher is one file that esbuild bundles from cli.mjs (os/elements/kit/launcher.bst). The worker model named app-worker.mjs beside it, and on the image no such file exists, so no built app would have started.
+  - A check that catches it, added to start-failures: the launcher bundled with the element's esbuild options into an empty folder, the native module and the fonts named as the image's /usr/bin/kit-react names them. A built app must draw its first frame through it in the default model (lone.starts), and a bundle that throws must fail loudly through it (lone.throws).
+  - Seen to fail on the remote machine against the app-worker.mjs form (ae967c90): lone.starts drew no first frame and lone.throws hung for 20 s.
+  - The fix (e79bf2b2): the worker is started from a few lines of text (Node's eval, APP_WORKER in launch.mjs) that import the bundle, so it needs no file. app-worker.mjs is gone. With it, all 12 start-failures checks pass on the remote machine, lone.starts and lone.throws included.
+  - Merged main into the branch (64a03429): both sides' parts kept, pseudo-entries and start-failures in shard 3, and the shard check passes (46 parts in 3 shards).
+  - The start time of each form is being measured on the remote machine.

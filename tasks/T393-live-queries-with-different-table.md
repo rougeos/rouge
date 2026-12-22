@@ -5,7 +5,7 @@ status: in-progress
 owner: live-query agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:39Z
+updated: 2026-12-22T03:55Z
 parent: T392
 ---
 
@@ -21,8 +21,8 @@ Small case from source review, to reproduce in a check
 
 ## Done when
 
-- [ ] Check the update in either mount order and after changing the dependency list with the same SQL and parameters.
-- [ ] Equal queries with the same dependencies still share work and unsubscribing leaves the other live readers intact.
+- [x] Check the update in either mount order and after changing the dependency list with the same SQL and parameters.
+- [x] Equal queries with the same dependencies still share work and unsubscribing leaves the other live readers intact.
 
 ## Log
 
@@ -30,3 +30,10 @@ Small case from source review, to reproduce in a check
 - 2026-12-22T03:32Z started
 - 2026-12-22T03:32Z Read against the source by the coordinator: confirmed. The entry's key is the SQL and the parameters only, so a second reader of the same query with a longer list of tables shares the first reader's entry and its shorter list. Given to an agent with T394, ahead of work that only makes a brick better, since the apps' screens will be built on live queries.
 - 2026-12-22T03:39Z Plan: the key is SQL, parameters and the tables (sorted, duplicates removed) in the entry, the cleanup and the hook; the hook subscribes to the entry it rendered, so a new list of tables re-subscribes. A cleanup removes an entry only if it is still the one under its key.
+- 2026-12-22T03:46Z Tests seen to fail on main's code (remote machine, commit c1e646e0):
+  - narrow then wide: the reader that named items missed the write (0, expected 1); wide then narrow: the narrow reader shared the wide entry.
+  - a mounted reader whose list of tables changed kept its old subscription.
+  - two unsubscriptions of one entry: the second cleanup deleted a newer entry of the same key.
+  - two queries of one table with different columns replaced each other's cached rows on every run (identity lost).
+- 2026-12-22T03:55Z checked: Check the update in either mount order and after changing the dependency list with the same SQL and parameters.
+- 2026-12-22T03:55Z checked: Equal queries with the same dependencies still share work and unsubscribing leaves the other live readers intact.

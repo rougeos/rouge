@@ -1,5 +1,6 @@
 // A one-line text field.
 import type { FC } from "react";
+import type { Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -9,7 +10,7 @@ import { tiwi } from "@rouge-kit/style";
 interface FieldProps {
   readonly value: string;
   readonly placeholder?: string;
-  readonly label?: string;
+  readonly label?: Text;
   readonly className?: string;
   readonly testID?: string;
   readonly onChangeText: (v: string) => void;

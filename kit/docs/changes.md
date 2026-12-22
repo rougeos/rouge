@@ -39,6 +39,30 @@ Each entry says what changed, and one of:
   made before this, once, from the repository's root: `rm -rf kit/node_modules && npm ci`
   (`npm test` fails until then; on the Mac, `kit/apps/canvas/dev/build-mac` does both itself).
   The rest is in [making-an-app.md](making-an-app.md), "Where an app lives".
+- **Act. The library's own words are messages, and its text props take `Text`** (T170, second
+  stage; `Text` is `string | Msg` from `@rouge-kit/intl`). What an app changes:
+  - `strings` and `Strings` are gone from `@rouge-kit/components`, and so is the `Sidebar`'s
+    `strings` prop. A library word (Close, Search, No Items…) is a message like any other; an
+    app will change it through its own catalog, when catalogs come (the plan's stage 4).
+  - A text prop of a control (`label`, `title`, `subtitle`, `placeholder`, `emptyText`, any
+    `…Label`) and a command's or a menu's `title` take a message: write `` t`…` ``.
+  - Code that reads such a value back gets a `Text`, not a `string`. To show it as plain text,
+    write `String(value)`; to make an id, a key or a test id from it, write `sourceOf(value)`
+    (from `@rouge-kit/intl`), which gives the English as written, the same in every language.
+  - Key names in shortcuts (Space, Ctrl, Esc…) are messages too; `formatShortcut` gives them in
+    the app's language.
+- **Act. The build reports text that is not a message.** Text drawn by an element, a string
+  child, or a string given to a text prop (the names above, `alt`, `description`, `aria-label`,
+  `aria-description`) outside `<Tr>`, `t`, `plural` or `select`:
+  - an **error** in the component library (`packages/components/src/`);
+  - a **warning** in an app;
+  - nothing in a canvas entry (`*.canvas.tsx`) or a test, nor under `test/`, `tests/`,
+    `entries/` or `examples/`.
+
+  The level is decided in one place, `unwrappedLevel` in `packages/intl/src/transform.mjs`. A
+  local named `t` in a file that imports `t` is also a warning: rename the local. The
+  framework's own sources have none of those (`packages/intl/test/workspace.test.mjs` fails on
+  one).
 - **Note. The renderer moved to a newer upstream** (T042). Nothing in what an app writes changed.
   On Linux a window can now be drawn by the GPU through Vulkan; the inspect interface's `window`
   answer says what drew it (`drawnOn`). Spell checking uses the renderer's own engine.

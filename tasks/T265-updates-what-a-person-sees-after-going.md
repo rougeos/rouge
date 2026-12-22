@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T03:07Z
+updated: 2026-12-22T04:15Z
 ---
 
 ## Goal
@@ -110,3 +110,19 @@ Lean: 1
 - 2026-12-22T02:58Z Base run 50948750014 ([updates] [lint]) green: lint, updates B, MS, I, F, P and the verdict.
   - Commit 60edfa3c (the stop's findings in staged()'s docstring) pushed with no job words: the full run for the merge.
 - 2026-12-22T03:07Z Merged origin/main (ddd5c947, T320's CI cuts) into base/update-back: f64dc8b8, no conflict; rouge-update, lab-tag and ci-plan self-tests pass locally. Pushed with no job words: full run 50960196688 (replaces 50958722484).
+- 2026-12-22T03:57Z Full run 50960196688 on f64dc8b8 (main merged in), no job words: success in 47.5 min. Every job green: images (x86_64, products, aarch64), lint on both, accounts, integrity and integrity-product, updates F, MS, I, P and B, and every verdict.
+  - Stage A is done on base/update-back, ready for review and merge. Stage B has not been started.
+- 2026-12-22T03:59Z Coordinator: stage A's report read. Its last full run (50960196688, on f64dc8b8, which holds main) passed every job, with the new part B1 to B6.
+  - Both outside readings of the command are started (the command without its self-test, the unit and the timer; eight questions: the four rules over the state table, the record under power cuts and a missing mount, the order of record and updater, noticing, two runs at once, signals, input, messages).
+  - My own read of the diff is next; the agent's choices where D185 is open (the record plain on the machine's subvolume, one version set aside at a time, staging by digest, 'back' allowed with an update staged) are mine to confirm or put to the owner
+- 2026-12-22T04:08Z Coordinator: both outside readings of stage A are back and agree with my own read on the main points; a fix round is with the agent (ten rulings, one full run after).
+  - The ones that matter: a record of a newer schema must be read (going back from a version with a newer record is the feature's own case);
+  - the version set aside is closed only when a later version runs, and 'back' refuses to lead onto it;
+  - a change of name only records and closes nothing;
+  - an attempt at an update does not erase the last change that happened;
+  - the record is written before the updater's rollback;
+  - 'status' reads and nothing else (no lock held, no write).
+  - Kept against one reader's advice: an unreadable record does not stop automatic updates, because the version set aside is always the one kept and the kept version is never taken by itself.
+  - Declined: pinning on local transports, refusing on malformed updater output, sequences of rollbacks queued and cancelled by hand, a reason field (nothing can know it before the fallback at start-up exists)
+- 2026-12-22T04:08Z Review round on stage A: rulings R1 to R10 from the coordinator. Each check written first and seen failing on f64dc8b8, then the fix.
+- 2026-12-22T04:15Z Found while writing the review's checks: the self-test's total lost the T265 checks' failures (an augmented assignment read the count before they ran), so a failing T265 check printed FAILED but the lint job still passed. Fixed; the total now counts them.

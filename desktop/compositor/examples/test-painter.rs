@@ -18,9 +18,10 @@
 //! round, opaque, reaching 24 points outside its window when active (or
 //! `--shadow-reach`) and 12 when inactive (black, and gray 0x606060), clear
 //! inside (a reach the picture cannot hold is answered as failed, with the
-//! reason kit's painter gives, `badNumbers`); a corner mask is
-//! a hard-edged quarter disc; a spinner's sheet, each of its 116 cells a
-//! dark disc with a white arc a third of a turn long, turned by its phase.
+//! reason kit's painter gives, `badNumbers`); a corner mask is the
+//! design's continuous corner, anti-aliased (`sd_continuous`); a spinner's
+//! sheet, each of its 116 cells a dark disc with a white arc a third of a
+//! turn long, turned by its phase.
 //!
 //! A cursor is its box in a color of its name's own (FNV-1a of the name,
 //! each channel 64 to 191), its hot spot a quarter of the way in on each
@@ -127,6 +128,29 @@ fn buffer(shm: &WlShm, qh: &QueueHandle<State>, w: i32, h: i32, px: impl Fn(i32,
     let b = pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Argb8888, qh, ());
     pool.destroy();
     (b, file)
+}
+
+/// The design's continuous corner (kit/design/tokens.md, "Continuous
+/// corners"; the renderer's `sd_continuous`, and the compositor's shader,
+/// frames.rs): the signed distance, in pixels, from `p` (from the box's
+/// center) to a box of half-size `half` whose corners have the nominal
+/// radius `r`: a quarter of |x|^n + |y|^n = 1, n = 2^1.5, spanning 1.25 r
+/// of each edge (a pill: its half, n = 2^1.1). Negative inside.
+fn sd_continuous(p: (f64, f64), half: (f64, f64), r: f64) -> f64 {
+    let m = half.0.min(half.1);
+    let r = r.min(m);
+    let pill = r >= m;
+    let e = if pill { m } else { (1.25 * r).min(m) };
+    let n = if pill { 2f64.powf(1.1) } else { 2f64.powf(1.5) };
+    let q = (half.0 - p.0.abs(), half.1 - p.1.abs());
+    let v = (e - q.0, e - q.1);
+    if v.0 <= 0.0 || v.1 <= 0.0 || e <= 0.0 {
+        return (-q.0).max(-q.1);
+    }
+    let a = (v.0 / e, v.1 / e);
+    let f = (a.0.powf(n) + a.1.powf(n)).powf(1.0 / n);
+    let g = ((a.0 / f).powf(n - 1.0), (a.1 / f).powf(n - 1.0));
+    e * (f - 1.0) / g.0.hypot(g.1).max(1e-6)
 }
 
 /// --styled: a color for each kind and state (RGB).
@@ -310,11 +334,17 @@ fn main() {
                     });
                     (buf, file, hx, hy)
                 }
+                // The top-left corner of a box four times the piece, its
+                // radius the state at the piece's scale: the design's
+                // continuous corner, anti-aliased, as kit's painter draws
+                // it (`corner-continuous`; T377).
                 CORNER_MASK => {
                     let n = w as f64;
+                    let r = p.state as f64 * p.scale as f64 / 120.0;
                     let (buf, file) = buffer(&shm, &qh, w.max(1), h.max(1), |x, y| {
-                        let d = ((n - x as f64 - 0.5).powi(2) + (n - y as f64 - 0.5).powi(2)).sqrt();
-                        if d <= n { [255, 255, 255, 255] } else { [0, 0, 0, 0] }
+                        let d = sd_continuous((x as f64 + 0.5 - 2.0 * n, y as f64 + 0.5 - 2.0 * n), (2.0 * n, 2.0 * n), r);
+                        let a = ((0.5 - d).clamp(0.0, 1.0) * 255.0).round() as u8;
+                        [a, a, a, a]
                     });
                     (buf, file, 0, 0)
                 }
