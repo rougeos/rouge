@@ -10167,6 +10167,10 @@ def materials(renderer, target, work):
                 ask(ctl, {"cmd": "set_material", "on": True, "freeze": "off"})
                 ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
                 moves(3, -10)
+                # Held past the double press's time (decorations.rs,
+                # DOUBLE_PRESS, 500 ms), so that the second press is a move
+                # and not a zoom.
+                time.sleep(0.6)
                 f = frames(ctl)
                 ask(ctl, {"cmd": "set_material", "on": True, "freeze": "on"})
                 wait_for(lambda: frames(ctl) > f, 1)
