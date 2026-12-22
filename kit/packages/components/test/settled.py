@@ -37,12 +37,14 @@ def flow(win, name, act, moving=(), least=0.0, known=None, through=False):
 
 
 def seeded():
-    """The rule can fail (test/app/clickFlash.tsx, whose targets have no pressed look): a click that
-    shows a block for 150 ms on its way, one that goes back to the picture before and then to its
-    result again, and one that shows a block from the press to the release each break it; a plain
-    click does not. Each on an app of its own, started from the same picture."""
+    """The rule can fail (test/app/clickFlash.tsx): a click that shows a block for 150 ms on its
+    way, one that goes back to the picture before and then to its result again, one that shows a
+    block from the press to the release, and one whose control looks pressed and also shows a mark
+    outside itself while held each break it; a plain click, and one on a control whose pressed
+    look is all it shows while held, do not. Each on an app of its own, from the same picture."""
     cases = (("flash", "flash-target", False), ("return", "return-target", False),
-             ("half", "half-target", False), ("plain", "plain-target", True))
+             ("half", "half-target", False), ("outside", "outside-target", False),
+             ("plain", "plain-target", True), ("pressed", "pressed-target", True))
     for name, target, good in cases:
         a = App(bundle=os.path.join(HERE, "app", "dist", "clickFlash.mjs"), size="400x300")
         try:
@@ -123,8 +125,8 @@ def main():
         pointer("move", int(x), int(y))
         a.inspect.idle(5)
         time.sleep(0.5)
-        flow(win, "sidebar.expands", lambda: click(a), through=True)
-        flow(win, "sidebar.collapses", lambda: click(a), through=True)
+        flow(win, "sidebar.expands", lambda: click(a, "sb-docs-disclosure"), through=True)
+        flow(win, "sidebar.collapses", lambda: click(a, "sb-docs-disclosure"), through=True)
         # Frame by frame: the rows after the group are at their final place in the first frame
         # that shows the change, both ways.
         for name in ("expands", "collapses"):

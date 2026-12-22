@@ -12,11 +12,16 @@ fall between two samples. The rule each sample must keep:
 - its picture is the picture before the action or the settled picture, nothing in between,
   outside where the declared elements were drawn;
 - with `through` (a click, sampled through: below), once a sample has shown the settled picture,
-  no later one shows the picture before (old, new, old, new is a flash).
+  no later one shows the picture before (old, new, old, new is a flash);
+- the one exception, for a click: before the settled picture is first seen, a sample may differ
+  from the picture before inside the clicked control's own bounds (its rectangle in the tree,
+  grown by its shadow's reach), and must equal it everywhere else. That is the control's pressed
+  look; no picture of the pressed state is taken or learned.
 
-Two limits, known and not covered here: a flash shorter than the sampling period can fall
-between two samples, and a snapshot is a picture asked of the app's tree, not the frame the
-display presented (judging presented frames is T546).
+Three limits, known and not covered here: a flash shorter than the sampling period can fall
+between two samples; a snapshot is a picture asked of the app's tree, not the frame the display
+presented (judging presented frames is T546); and a wrong frame inside the clicked control's own
+bounds, before the settled picture, is not judged.
 
 The renderer's own clock cannot be held in a window (its virtual clock is for headless runs), so
 samples are in wall time; each says which frame it saw.
@@ -25,7 +30,7 @@ Used by tests/conformance/first_frame.py (every canvas entry) and the prototypes
 Linux, in the headless session (tests/lib/session.sh)."""
 import json, os, subprocess, threading, time
 
-from kitapp import SESSION, centre, line_call, pointer
+from kitapp import SESSION, centre, find, line_call, pointer
 
 INPUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "input.sh")
 
@@ -47,6 +52,11 @@ def typed(text):
 # press has no state of its own (the row already selected, the focus already on the list), and
 # every sample must still be the picture before or the settled one (T444's log).
 HELD_S = 0.1
+# How far a control's pressed look may reach past its rectangle, in points: a raised button's
+# shadow (shadow-xs, 1 pt down with a 2 pt blur; design/tokens.md).
+REACH_PT = 3
+# The rectangles (window points) of the controls clicked during the watch in progress.
+_pressing = []
 
 
 def _vinput(cmd):
@@ -57,6 +67,7 @@ def _vinput(cmd):
 def click(a, id=None, count=1):
     """Clicks `id` (or where the pointer is) `count` times, as a person does (`HELD_S`)."""
     if id is not None:
+        _pressing.append(find(a.tree(), id)["bounds"])
         x, y = centre(a, id)
         pointer("move", int(x), int(y))
     steps = [s for _ in range(count) for s in ("down", "up")]
@@ -180,6 +191,7 @@ def watch(win, act, name, moving=(), scale=1.0, most=3.0, still=0.25, least=0.0,
     of its picture, of the picture sampled just before it (the one before the action, for the
     first sample) and of the settled one, which are left on disk for the caller to keep."""
     before = win.shot(f"{name}-before")
+    _pressing.clear()
     f0 = win.call("frames")
     # With `through`, the action runs beside the sampling, so a click is sampled through.
     failed = []
@@ -233,10 +245,15 @@ def watch(win, act, name, moving=(), scale=1.0, most=3.0, still=0.25, least=0.0,
     ignore += rects(win, moving, scale)
     bad, elements, kept, wrong = [], {}, [], []
     new_seen = False
+    pressed = [grown([b[0] - REACH_PT, b[1] - REACH_PT, b[2] + 2 * REACH_PT, b[3] + 2 * REACH_PT], scale)
+               for b in _pressing] if through else []
     for i, s in enumerate(samples):
         old = difference(s["shot"], before, ignore)[0] == 0
         diff = difference(s["shot"], settled, ignore)
         between = not old and diff[0] > 0 and not scrolling
+        # The clicked control's pressed look, and nothing else, before the settled picture.
+        if between and pressed and not new_seen and difference(s["shot"], before, ignore + pressed)[0] == 0:
+            between = False
         # The old picture again after the new one: a flash back.
         returned = through and old and new_seen and diff[0] > 0
         new_seen = new_seen or diff[0] == 0
