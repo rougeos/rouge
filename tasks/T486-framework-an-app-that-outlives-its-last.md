@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:20Z
+updated: 2026-12-22T17:22Z
 ---
 
 ## Goal
@@ -275,3 +275,5 @@ Lean: 1
   - Shard 2's other 16 parts once: 336 PASS, no FAIL; one UNJUDGED, image-fonts (the image's fonts are not on that machine).
   - The comment fix 0f502306 is pushed with [skip ci]; the branch's head is 0f502306.
   - Step 2's job is in: remote run 20261222-172035-5c45 at cf45733a (the new pin, and the CPU reading for #2510).
+- 2026-12-22T17:22Z Step 1 merged main (0eccaddc, pushed [skip ci]; the changes list keeps both sides), at the coordinator's word, because main moved the renderer pin since the proof's base.
+  - The landing proof is in with --proof: remote run 20261222-172202-984d at 0eccaddc. It runs the build, the type check, lifetime three times at 4 CPUs, and closing once.
