@@ -71,6 +71,8 @@ A section with nothing to say is left out, except `In short`.
 ## What a report may claim
 
 - It is written from the board: the day's task logs, landings and answers. Not from memory.
+  `tools/task day --area <area>` prints the day's facts for an area (tasks created and done, the
+  day's log entries, the owner's answers, what waits on the owner); `--date` names another day.
 - "Landed" means on `main`, on a run or a look that the coordinator read itself. What is on a
   branch is "in progress".
 - What was not verified is said, as in any report in this repository.

@@ -31,6 +31,7 @@ What most needs the owner: the containers' seven design points (T215) and how fi
 - **Fonts (T373):** the image prefers Noto, with the Han variant chosen by language.
 - **No core dump where the machine's secret is read (T362).**
 - **CI:** a push to a work branch names the jobs it wants (T327); about ten minutes off every run of `main` (T320); a test that failed at random is fixed (T311).
+- **The two weekly reviews.** Performance (T259): 13 cuts ranked for the build system and 9 for the product; the ones worth doing are tasks (T319 to T322). Organization (T411): the docs and the element list's check landed; its later stages are T428.
 
 ## In progress
 
@@ -73,3 +74,7 @@ What most needs the owner: the containers' seven design points (T215) and how fi
 - Merge the Mac variant on 7.4 when its build is green.
 - Containers' next part and the apps' delivery, as soon as the owner's answers are in.
 - Published builds carry a version (T325).
+
+## Corrections
+
+- 2026-12-21, an hour after it was written: the two weekly reviews added under Landed, after checking the report against `tools/task day`.

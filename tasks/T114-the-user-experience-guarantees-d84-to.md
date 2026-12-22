@@ -5,9 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T12:25Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T08:09Z
 ---
 
 ## Goal
@@ -64,6 +62,10 @@ The cost: work in the compositor and in how devices are shown to an app, done wi
 3. Never allow virtual devices
 
 Lean: 1
+
+## Answer
+
+- 2026-12-22T08:08Z option 1: Build it that way: no separate line, virtual devices stay with the app that made them; That could work... but that seems like a lot of work. Why can't flatpaks create the device in a virtual overlay file system that only them see? Because it's going to be the same problem for programs needing to access HOME no?
 
 ## Done when
 
@@ -144,3 +146,8 @@ Lean: 1
   - Checked before answering: Flatpak 1.18.6's input permission exposes /dev/input only, and its source says raw and virtual input need all devices; Steam's package on Flathub asks for all devices. A virtual input device is made in the kernel for the whole machine, so today it is not inside any sandbox.
   - Put again with a way to make the owner's picture true
 - 2026-12-21T12:25Z asked: On N3, your question: could Steam keep its virtual devices inside its sandbox, so that nothing special is needed? Not as Linux works today, but we can make it so. Today: - A virtual controller or keyboard is not created inside a sandbox. It is created in the kernel, for the whole machine, through one device file. - Everything that reads input devices then sees it, the desktop first. So a virtual keyboard made by an app types into every other app. That was the reason for my separate line. - Flatpak has no narrow permission for this: its own source says virtual and raw input need 'all devices', and that is what Steam's package asks for today. What would make your picture true (ours to build, not built or tried): - our compositor never accepts as a keyboard or mouse a device that an app created. A virtual controller then reaches only programs that read controllers themselves, which is what games do; - each app is shown only its own virtual devices and the real devices you approved for it, not every input device of the machine. With both, Steam and its games share their virtual controllers inside Steam's sandbox, and no extra line is needed in the first-launch dialog. The cost: work in the compositor and in how devices are shown to an app, done with the device approval dialog you already asked for. Until it is built, controller remapping in Steam does not work; plain controllers do, once approved. (1: Build it that way: no separate line, virtual devices stay with the app that made them; 2: Keep a separate line in the first-launch dialog; 3: Never allow virtual devices)
+- 2026-12-22T08:08Z answered: option 1 (Build it that way: no separate line, virtual devices stay with the app that made them); That could work... but that seems like a lot of work. Why can't flatpaks create the device in a virtual overlay file system that only them see? Because it's going to be the same problem for programs needing to access HOME no?
+- 2026-12-22T08:09Z Coordinator: the owner's answer on N3 read: option 1, recorded as D199 (an app may create virtual input devices, they stay with the app that made them, no line in the first-launch dialog). Not built.
+  - The owner's question in the same answer ('Why can't flatpaks create the device in a virtual overlay file system that only them see?') is answered in the record and to the owner: a folder is data and can be overlaid; a device file is a door to the kernel, and the device made behind it is real for the whole machine, so what can be controlled is who may use it.
+  - What the first form costs is said there too: a controller turned into key presses no longer reaches a game, unless the compositor delivers an app's virtual keyboard to that app's own windows only (open).
+  - The compositor's rule is the desktop coordinator's; told

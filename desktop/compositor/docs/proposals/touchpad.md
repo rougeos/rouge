@@ -820,7 +820,7 @@ the device (T369, T370); the last column is the stage from which our pipeline gi
 | Glide after the fingers lift | on | from stage 3 (the compositor's glide, on the stock library's events) | 5 |
 | Tracking speed | the measured default | yes (the library's speed) | 5 |
 | Tap to click | off (the owner's call, question 6) | yes | 5 |
-| Tap and drag | on when tap to click is on | yes | 5 |
+| Tap and drag | off (T370: with it on, every tap waited for a second touch, and the owner found taps late) | yes | 5 |
 | Drag lock (a tap-drag survives a short lift) | off | yes | 5 |
 | Secondary click: two fingers, or the bottom-right or bottom-left corner | two fingers | yes (click method) | 5 |
 | Three-finger drag | off | depends on the library's version (section 2.1) | 5 |

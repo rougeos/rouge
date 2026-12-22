@@ -29,6 +29,40 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. The inspect interface's `act` acts on what the app has answered** (T440;
+  `crates/backend-rune/src/inspect.rs`, docs/backend.md). Nothing to change.
+  - An `act` now waits, up to 2 s, until the app has answered every event sent before it, then
+    acts. Two acts back to back, the first enabling the second's control, used to be refused at
+    times ("target declined action"); a check no longer needs a wait between them.
+  - A refusal that remains says why, after 200 ms with nothing outstanding or after the 2 s.
+  - Real pointer and keyboard input that comes before the app's answer is still judged against
+    the tree from before it, and lost on a control that answer enables (T444, being designed).
+- **Note. A part of the behaviour suite whose script stops says so** (T440;
+  `packages/components/test/behaviour.sh`). A script that ends on an error or its timeout gets a
+  FAIL line naming it, the error, its line and the last check it printed.
+- **Act. A write an app holds is finished in `onClosing`, and nothing else runs as the process
+  ends** (T432; [app-structure.md](app-structure.md#when-the-process-ends)).
+  - What runs: `onClosing(handler)` from `@rouge-kit/react` is called once when the last window
+    closes, when the app quits, and on SIGTERM, SIGHUP or SIGINT, with the reason `"closed"`,
+    `"quit"` or `"ended"`. It returns the function that removes the handler.
+  - When the process ends: once every handler has settled, or 200 ms after the event.
+  - Nothing else runs at the end, on Linux or on macOS: not `process.on("exit")`, not
+    `beforeExit`, and not code after `render`. An app that saved anything there lost it.
+  - What to do: move such a save into a controller's effect with `onClosing` (the template is in
+    app-structure.md), and keep writing as the person works. A crash, a kill or a power cut gives
+    no event.
+  - Signals: before, each of the three killed the app (in the worker model whatever listener it
+    had registered). Now they end it with status 0, after the event. With the interface-thread
+    model, an app's own `process.on` for one of them replaces the framework's catch.
+- **Note. The canvas's control socket goes when the canvas closes** (T432): its socket file and
+  session record are removed in the same event, and `control-closed` is logged with the reason.
+  Before, both were left behind until the next session read them.
+- **Note. `notifyOnNextCommit` answers every caller waiting for the same commit** (T349, T433).
+  Before, only the last caller in a commit was answered and the earlier promises never settled.
+  Nothing to change. `AnimatedNumber` now waits for this notice, so its queue counts from when a
+  roll is on screen and not from the commit. A place's rolls are drawn at least 120 ms apart
+  even on a loaded machine. A frame that the screen never shows (T442) is still not covered.
+
 - **Act. One npm workspace, at the repository's root; our apps in `apps/`** (T244). The
   repository's `package.json` and its one `package-lock.json` hold the framework's packages and
   every folder of `apps/` (the pattern `apps/*`); `kit/package.json` and `kit/package-lock.json`
