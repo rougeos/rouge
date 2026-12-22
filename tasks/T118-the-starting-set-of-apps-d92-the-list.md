@@ -5,9 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-22T13:41Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T16:14Z
 ---
 
 ## Goal
@@ -46,6 +44,10 @@ You can also give a different order. Files and the provider trial continue while
 4. Decide after the first Files review
 
 Lean: 1
+
+## Answer
+
+- 2026-12-22T14:18Z option 4: Decide after the first Files review
 
 ## Done when
 
@@ -88,3 +90,10 @@ Lean: 1
 - 2026-12-22T13:37Z Queued first working versions in T496 to T508. Files and Preview already have T117 and T103. These are separate deliverables, with no assumed priority after Files. Music remains open under Q207.
 - 2026-12-22T13:40Z App tasks are indexed in the plan. Updated delivery guidance in 49c196cd for the owner’s D402 decision on the shared framework extension. Registry format remains with OS.
 - 2026-12-22T13:41Z asked: Files is first. Which app should follow it? I recommend Notes. It would exercise saved work, upgrades and delivery as a separate signed Flatpak without needing a live account. Preview would extend Files directly. Settings could start from the approved parts of the Kit design. You can also give a different order. Files and the provider trial continue while the next priority is open. (1: Notes next; 2: Preview next; 3: Settings next; 4: Decide after the first Files review)
+- 2026-12-22T14:18Z answered: option 4 (Decide after the first Files review)
+- 2026-12-22T14:45Z The owner chose to decide what comes next after the first Files review. All other app priorities remain open.
+- 2026-12-22T16:12Z The owner, 2026-12-22 at 16:10 UTC, in T298
+  - “Let the app coordinator know that we should scrollfade in all sidebars.”
+  - Files uses the shared Sidebar directly. The Settings trial has none. Kit owns the common behavior. Check the result in Files when it lands.
+- 2026-12-22T16:13Z The rule for every app sidebar is on main in spec 17 at 729a4fb7. Confirmed the current implementation uses Kit directly and reported the audit to Kit.
+- 2026-12-22T16:14Z Kit T539 will make the fade the shared Sidebar default after a design check. T298 alone leaves it opt-in. Files will inherit the default when T539 lands.

@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T13:30Z
+updated: 2026-12-22T15:02Z
 ---
 
 ## Goal
@@ -434,3 +434,7 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - Twelve test jobs were cancelled before their end; holding before any re-run.
 - 2026-12-22T13:30Z The OS coordinator started attempt 2 of run 51059433370 (the twelve cancelled jobs only) at about 13:30Z.
   - The cancels most likely came from the organization's plan change; nobody cancelled by hand.
+- 2026-12-22T14:59Z Run 51059433370 attempt 2: all twelve re-run jobs passed, and the accounts, updates and product verdicts are green.
+  - Only the integrity verdict was still queued at 15:00Z, waiting for a runner; every integrity job under it is green.
+  - Left to the OS coordinator to judge.
+- 2026-12-22T15:02Z base/kit-hold merged to main as 65d8a8a5 by the OS coordinator (the desktop at 3f53d06b), on run 51059433370 over two attempts.

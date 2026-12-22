@@ -355,7 +355,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `focuswithin` | `id`, `on`: the focus entered the node or a descendant (true), or left the subtree (false): it moved elsewhere in the window, or the focused descendant was removed; a move between two descendants sends nothing, nor does the window losing the keyboard (the focus stays where it is in the window, as for `focus`). With the focuswithin bit only; the node does not become focusable |
 | `scroll` | `id`, `x`, `y` (with the scroll bit only) |
 | `keydown` | `id`, `key`, `shift`, `cmd`, `alt`, `ctrl`: a key named in the node's `keys` |
-| `range` | `id`, `first`, `last` (exclusive): the rows a `vlist` shows; the client renders children with `index` props for them |
+| `range` | `id`, `first`, `last` (exclusive): the rows a `vlist` shows; the client renders children with `index` props for them. Sent when they change, never again for the same rows; `first <= last <= count`, at the end the last rows a viewport holds, and empty only for an empty list (T471) |
 | `rows` | `id`, `first`, `last` (exclusive), `req`: a frame is waiting for these rows of a `vlist`; the client renders them ahead of other work and marks the batch that brings them `answers: req` ([lists.md](lists.md)) |
 | `row` | `id`, `key`, `action`, and `shift`, `cmd`, `alt`, `count` as for `press`: the handler numbered `action` in a `tlist`'s template fired for the record `key` |
 | `key` | `key`, `shift`, `cmd`, `alt`, `ctrl`: a key no focused element used (a window-level shortcut); `key` is the character typed (lower case with a command modifier held) or a named key, as for `keydown` |
@@ -411,7 +411,6 @@ The host does not merge: a client in another language receives every event.
 | `{"op":"language","tag":S\|null}` | The app's language as a BCP 47 tag, for the whole process (D217): the text engine shapes and falls back in it (which regional forms Han takes, which font a script falls back to). The renderer sends it before the first commit and on each change of language (`@rouge-kit/intl`). Returns `null`. |
 | `{"op":"marks"}` | Start-up marks from the backend, as wall-clock milliseconds, for measurements. |
 | `{"op":"launch","launch":"native"\|"chosen"}` | How fast a flick's glide starts, for the whole process: `native` (the default) or the launch first chosen (docs/scrolling.md). Used by the canvas's scrolling entry. |
-| `{"op":"lift-return","lift":"native"\|"earlier"}` | How much of the fingers' speed a lift past an end carries into the spring back, for the whole process: `native` (the default) or the earlier, deeper one (docs/scrolling.md, "A lift past an end"). Used by the canvas's scrolling entry. |
 | `{"op":"drags"}` | The delay of the recent drags (below, "Drag delay"); `native.drags()`. |
 | `{"op":"window","open":true\|false}` | An app that runs without a window opens or closes it, after the batches sent before the request are applied, so that the window's first frame draws them; the React client sends it as its `<Window>` is rendered or removed. Returns `true`; an error for any other app. |
 

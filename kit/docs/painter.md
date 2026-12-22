@@ -86,14 +86,14 @@ them):
 - **Geometry**: the compositor asks for a 28-point bar, 14-point buttons 8 in and 20 apart, and a
   corner radius of 10; the design's are a 38-point bar, 12-point lights in 20-point squares with
   the first one's center 19 in from the corner, and a radius of 18.
-- **Shadow reach**: the compositor asks each window's shadow with room for a reach of 104 points,
+- **Shadow reach**: the compositor asks each window's shadow with room for a reach of 59 points,
   the design's largest, in a piece of at most 512 pixels a side (the protocol's bound). The
-  token's reach, from `painter.shadowReach`: light, 104 points active and 22 inactive; dark, 59
-  active and 24 inactive, so every one is accepted. At scale 2 the square is
-  2 × (104 + 18) × 2 + 1 = 489 pixels with radius 18; a radius over 23 points at that scale, or a
-  larger scale, is over the bound. When there is no piece (none yet, no painter, a piece refused,
-  over the bound) the compositor makes a plain shadow in code, 16 points out, so a window is
-  never left without one (T329). Until then its limit was 48 points and the active light shadow
+  token's reach, from `painter.shadowReach`: 59 points active and 24 inactive, in light and in
+  dark (T155; light's was 104 and 22 before), so every one is accepted. At scale 2 the square is
+  2 × (59 + 18) × 2 + 1 = 309 pixels with radius 18 (489 when the reach was 104); a radius over 68
+  points at that scale, or a larger scale, is over the bound. When there is no piece (none yet,
+  no painter, a piece refused, over the bound) the compositor makes a plain shadow in code, 16
+  points out, so a window is never left without one (T329). Until then its limit was 48 points and the active light shadow
   was refused.
 - **Hover**: the window frame shows the three glyphs while the pointer is over the group; the
   compositor asks for hover per button. The painter paints each as asked.

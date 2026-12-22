@@ -280,7 +280,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | Patch (fork commit) | The check | Named by |
 | --- | --- | --- |
 | A soft clip's inset and bands, a clamp that fades its last line (`c1e61dbb`) | behaviour `edge-fade` (`ef.*`), `truncate-fade` (`tf.*.clamp`) | T315 |
-| A lift past an end carries its own share of the speed; only while pulling away (`7a0aeb0b`, `d4eb1a3f`) | conformance `mac-list`: `scroll.edge.lifts` (seen to fail without it), `scroll.edge.lifts.earlier`. At the port (`patched-2026-12-21`): `d3c6b3cc`, `43560130` | T331 |
+| A lift past an end carries its own share of the speed; only while pulling away (`7a0aeb0b`, `d4eb1a3f`) | conformance `mac-list`: `scroll.edge.lifts` (seen to fail without it). At the port (`patched-2026-12-21`): `d3c6b3cc`, `43560130` | T331 |
 | A presence blur can trail the opacity (`fa381538`) | behaviour: `animated-number.trail`, `cross-fade.blur.trail`; `blur-fade.in`, `.out` for the default | T283 |
 | Spelling: whether loaded dictionaries accept a list of words (`87c72d6d`) | behaviour `autocorrect` (`autocorrect.*.corrects`: the rule corrects only with the dictionary's answer); at the port it is `abdd0afa`, applied clean | T343 |
 | Text editing: a spelling corrector for typed words, Backspace gives the word back (`6e15acfd`) | behaviour `autocorrect` (`autocorrect.*`), seen to fail before the pin carried it; at the port it is `9f58fe70`, applied clean | T343 |
@@ -295,6 +295,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | The script fallback asks for sans-serif (`32f51fd9`, tag `pin-2026-12-22e`) | each script drawn in the image's own face for it, at the weight asked | behaviour `image-fonts`: `image-fonts.page.ar`, `.he`, `.th`, `.hi` and `image-fonts.first.*` (DejaVu Sans, FreeSerif, FreeSans without it) | revert, on the remote machine with the image's fonts: the same probe at the pin without the patch (T371's log) |
 | A pill's longer, smoother end (`cb0f6aa1`, tag `pin-2026-12-22i`): `El::pill_end(run, exponent)`, drawn by every copy of the corner's distance | pictures: `pill-ends.*` (`packages/components/test/pill-ends.mjs`): the bar's pills' column heights along their ends against the exact end, within 0.3 pt of it where today's end is 1 to 2 pt away; the liquid scene's pill against the element's within a device pixel. Build: kit uses `El::pill_end` | T347 |
 | One corner radius for every selection highlight (`9944ebd3`, tag `pin-2026-12-22g`): kit sets it to 0, square highlights in fields and in selectable text | behaviour `caret`: `selection-shape.*` (every corner of a selection within one line, over several lines and of two shapes that do not meet over 90% the highlight); revert: at main's pin before it every case failed on its corners alone, 16 of 16 at scale 1 and at scale 2 (remote run 20261222-091241-ab86) | T207 |
+| A gesture's own motion under Reduce Motion (`glide-under-reduced-motion.patch`, `0642cfaf`, tag `pin-2026-12-22l`): with kit's switch set, a flick glides, stretches, returns and settles onto a snap point as without the setting; what code starts still jumps | behaviour `flick`: `flick.*.reduced-motion` (seen to fail without it: 370, 405 and 244 points against 4,570, 3,178 and 843), `flick.code-scroll.jumps`; conformance `mac-list`: `scroll.reduced.snap-flick-glides`, `scroll.reduced.code-snap-jumps`; macOS `scroll.mac-flick.glides-reduced-motion` | T469 |
 
 ## Worth offering upstream
 
@@ -336,6 +337,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A Wayland scroll at the compositor's time for it (`d86d455f`) | yes | `wl_pointer.axis` carries the compositor's time for it; without it a busy app's flick glides by its own frames, not by the hand |
 | A floating configure of a size the window has since left (`de03c1af`) | yes | xdg-shell lets a client choose its floating size; a late answer to a size it left takes its window back under sway |
 | A scroll physics keeps its own glide (`own-glide.patch`) | yes | an app that draws its own glide on macOS cannot have it while the host chooses the platform's momentum for every window |
+| A gesture's own motion under Reduce Motion (`glide-under-reduced-motion.patch`) | yes | an option, off by default: an app that holds a person's own glide to be no animation it starts cannot have it under the setting |
 | The script fallback asks for sans-serif (`32f51fd9`) | yes | without a family in the query, fontconfig's preferences are ignored: on a system with DejaVu Sans and GNU FreeFont, Hebrew falls back to DejaVu Sans and Thai to FreeSerif where `fc-match sans-serif` names Noto |
 | One corner radius for every selection highlight (`9944ebd3`) | yes | a small general setting, default unchanged; square highlights are a common look |
 
@@ -1314,11 +1316,11 @@ This is the renderer's part of the running list of patches that their own projec
   to go way farther than macOS." After a flick lifted past an end, ours went a median 9% deeper
   than a native list under real fingers, on 36 of its 37 recorded lifts; one factor on the speed
   term fits its whole returns (T331; kit/docs/scrolling.md, "A lift past an end").
-- **Used by**: `kit-backend-rune`: 0.273 by default, 0.31 on the canvas's switch (`with_lift`).
+- **Used by**: `kit-backend-rune`, through the `APPKIT_NATIVE` preset's 0.273 (the canvas's switch
+  for 0.31 is gone since the owner's choice, 2026-12-22).
 - **Defaults**: only `APPKIT_NATIVE` changes, and only after a lift past an end.
 - **Tests**: none in the renderer. In the framework: `scroll.edge.lifts` (`tests/lib/
-  scroll_edge.py`) fails with the earlier pin and passes with the patch;
-  `scroll.edge.lifts.earlier` holds the switch's other side.
+  scroll_edge.py`) fails with the earlier pin and passes with the patch.
 - **Upstream**: ours.
 - **In the pin** since 2026-12-21: d4eb1a3f (tag pin-2026-12-21h), the outward-only revision, on
   7a0aeb0b (tag pin-2026-12-21g, the first version, which carried `lift_carry` for a lift in either
@@ -1546,6 +1548,36 @@ This is the renderer's part of the running list of patches that their own projec
 - **Upstream**: ours, worth offering: `fc-match` and browsers ask with a generic family, and
   without one a system's font preferences are ignored.
 - **In the pin** since 2026-12-22: 32f51fd9 (tag pin-2026-12-22e), on de03c1af.
+
+### Scrolling: a gesture's own motion under Reduce Motion
+
+- **What**: `glide-under-reduced-motion.patch` (this folder; the fork's commit 0642cfaf, tag
+  pin-2026-12-22l, on f3f5be97, pin-2026-12-22k). `ScrollPhysics::glide_under_reduced_motion` (off
+  in every preset; `with_glide_under_reduced_motion`): one helper,
+  `RuntimeCore::gesture_reduced_motion`, reads the system's setting as off on a gesture's own path:
+  the trackpad pan's routing (`x.rs`), its lift, the catch of a return and the paint at a caught
+  glide (`trackpad.rs`), a held stretch and the touch and trackpad coast (`touch.rs`), the free
+  pan (`free_pan.rs`). A settle onto a snap point where a gesture ends goes through
+  `snap_at_rest_after_gesture`, and a fling onto a snap point keeps its motion. Kit sets it beside
+  `own_glide` (`crates/backend-rune/src/platform.rs`, `scroll_physics`).
+- **Why**: T469. Under Reduce Motion the runtime stopped a trackpad and a touch flick dead at the
+  lift and took a trackpad pan as plain wheel deltas, with no stretch at an end: its own design,
+  which we had kept without deciding it. The owner, 2026-12-22: "Glide as usual: the glide is the
+  person's own gesture, not an animation we start".
+- **What still reads the setting**: a scroll asked by code (and key paging), a scroll into view, a
+  wheel click's smooth step, a fling asked by code (with its own `keep_under_reduced_motion`),
+  stick to bottom, the re-snap after a touch halts a snap's glide, a glide toward an end that
+  shrank, and the host-momentum path (which kit does not take, `own_glide`). Touch screens share
+  the gesture's path and are covered alike (the coordinator's call).
+- **Tests**: behaviour `flick` (`flick.*.reduced-motion`, `flick.code-scroll.jumps`,
+  `flick.code-scroll.glides`), conformance `mac-list` (`scroll.reduced.snap-flick-glides`,
+  `scroll.reduced.code-snap-jumps`, `tests/lib/scroll_reduced.py`), macOS
+  `scroll.mac-flick.glides-reduced-motion`. The proof before the push, on the remote machine:
+  the flick checks failing at pin-2026-12-22k and passing with the patch, with every other line
+  of behaviour `flick`, `hold`, `scroll-points`, `canvas-pan` and conformance `mac-list`,
+  `pan-both`, `scroll-replay`, `scroll-bar` the same. The renderer's own tests are not run.
+- **Upstream**: ours, worth offering as an option (upstream's default is unchanged).
+- **In the pin** since 2026-12-22: 0642cfaf (tag pin-2026-12-22l), on f3f5be97 (pin-2026-12-22k).
 
 ### Shapes: a pill's longer, smoother end
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:34Z
+updated: 2026-12-22T15:12Z
 ---
 
 ## Goal
@@ -72,3 +72,5 @@ Could you look at the enterprise's settings for Actions (the budget, and the hos
   - At the rate measured so far, about one more every ten minutes, the old level of 60 at once would be reached in about eight hours; that rate is an hour's observation, not a promise. Until then the queue discipline agreed with the base system's coordinator stands.
 - 2026-12-22T14:33Z The owner, 2026-12-22, to the coordinator: "Not sure why the total is 180 and not 500, but still, if we slowly reach 180 that would be a good start." Taken as: no action on the account for now; 180 at once is three times what the Team plan gave. Why 180 and not 500 is not documented anywhere I found. The coordinator keeps measuring the number at each run it reads, and says so if the rise stops.
 - 2026-12-22T14:34Z The owner, 2026-12-22, to the coordinator: "We'll email support if we don't get 500 after a while." The email is the owner's to send. The coordinator keeps the measurements ready for it: the time of the plan change, the number of jobs at once every five minutes since (from the job records), the limit the account's page shows (180), and the published limit (500).
+- 2026-12-22T14:50Z How the desktop lands under the cap, from 14:50Z (the coordinator's call, an exception to 'a landing tree has been seen by a workflow run', argued here): every branch whose run started before the autocorrect work landed now differs from main by that work and conflicts in the changes file. Re-running each is two hours a branch and each landing would stale the next. So each agent lets its run end, merges main, proves the merged head on the remote machine at CI speed for the parts its change and the merge touch, and pushes that merge marked to start no run. The coordinator reads the branch's run and the remote proof, lands the ready branches together, and reads one run on main for the lot. Seven separate main runs would be about 140 jobs through a cap of about ten.
+- 2026-12-22T15:12Z The cap re-measured at 15:12Z from the job records of the ten waiting runs: 13 jobs running at once (5 at 13:30Z, 10 at 14:25Z; the owner read 11 of a shown 180 near 14:45Z). A job created at 14:51Z started between 15:05 and 15:11Z: 15 to 20 minutes in the queue, down from 40 to 50.

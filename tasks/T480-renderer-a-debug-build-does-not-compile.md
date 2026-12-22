@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:49Z
+updated: 2026-12-22T16:41Z
 ---
 
 ## Goal
@@ -47,3 +47,10 @@ Who it hurts: anyone who compiles the framework without the release profile, and
 - 2026-12-22T13:49Z The guard's step timed as the job runs it, on the remote machine while the runners are stalled (run 20261222-134649-aa3c):
   - At main's pin, with an empty cargo home and target and 4 cargo jobs (an arm64 runner has 4 processors): cargo check --locked -p kit-node-host fails in 44 s, fetch included, with the line: error[E0027]: pattern does not mention fields clip_inset, clip_bands, at crates/rune-el/src/memo/verify/diff/visuals.rs:131:9.
   - The runner's time is still to be measured: run 51070372088 has been queued since 13:32Z (the organization's runners, T492).
+- 2026-12-22T15:00Z The guard seen to fail on the runner, at main's pin: 'debug check (arm64)' in run 51070372088 failed in 1m27s, the check itself 43 s.
+  - Its line: error[E0027]: pattern does not mention fields clip_inset, clip_bands, at crates/rune-el/src/memo/verify/diff/visuals.rs:131:9.
+  - Under the two minutes. It runs beside the build, so it adds nothing to the time to a verdict; about 1.5 runner-minutes a run.
+- 2026-12-22T15:01Z The guard failed on a runner at main's pin, as it must: job 'debug check (arm64)' of run 51070372088, 1m27s for the job and 43 s for its check stage, with the line error[E0027] 'pattern does not mention fields clip_inset, clip_bands' in the renderer's verify code. It runs beside the build, so it adds nothing before a verdict.
+  - The coordinator cancelled the rest of that run at 15:03Z: its remaining arm64 jobs would have checked nothing this branch changes, and each takes a turn from a landing under today's runner cap (T492). The branch gets its full run when its pin moves to the fixed renderer, after T444 lands.
+- 2026-12-22T16:41Z The coordinator: this no longer waits on the held input (T444). Main's renderer pin moved to pin-2026-12-22l with the scroll landing (61ff9802), and that pin holds this task's fix (f3f5be97). What is left is the guard: the branch merges main, the debug check passes at the merged head on the remote machine, then one workflow run.
+- 2026-12-22T16:41Z Main's renderer pin moved to pin-2026-12-22l (0642cfaf) with the scroll landing, and it holds the fix (f3f5be97). Merging main into the branch now; then the guard once on the remote machine at the merged head.

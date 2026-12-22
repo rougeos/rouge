@@ -3006,7 +3006,9 @@ def t_play():
             "reads a radius within 3 of G7_FRAME_RADIUS (18, T450), fitted to how far the outline is cut in its 10 lowest rows. With the pointer moved by the VM's USB tablet, the pixels "
             "that differ around it from a dump with the pointer far away (Tasks closed first, so that the screen has an empty "
             "place) read as the arrow (its hot spot near the top "
-            "left) over the empty desktop, and as a resize shape of the edge's direction 4 points outside Demo's frame, "
+            "left) over the empty desktop, and as a resize shape of the edge's direction 2 points outside a framed window's edge "
+            "(the band runs 4 outside to 3 inside the visible edge, T448); at the middle of the framed demo's right side, "
+            "2 points inside its last pixel reads a resize shape and 5 points outside reads the arrow, "
             "with still no 'could not paint' line. The opener run as the user "
             "(/usr/libexec/rouge-dev/rouge-dev-app files, messages, gtk) exits 0 each time and, within 120 s, the "
             "control socket lists io.rouge.prototypes.Files, io.rouge.prototypes.Messages and a window titled "
@@ -3598,8 +3600,11 @@ def t_play():
             me = (fx, fy, fw_, fh_)
             for side, n in (("left", fh_), ("right", fh_), ("bottom", fw_), ("top", fw_)):
                 for t in range(4, n - 4, 4):
-                    sx, sy = {"left": (fx - 4, fy + t), "right": (fx + fw_ + 3, fy + t),
-                              "bottom": (fx + t, fy + fh_ + 3), "top": (fx + t, fy - 4)}[side]
+                    # 2 points outside the side's last pixel: the band runs
+                    # 4 outside to 3 inside the visible edge (T448), and 4
+                    # outside sat on its boundary.
+                    sx, sy = {"left": (fx - 2, fy + t), "right": (fx + fw_ + 1, fy + t),
+                              "bottom": (fx + t, fy + fh_ + 1), "top": (fx + t, fy - 2)}[side]
                     if 16 <= sx < pw - 16 and 16 <= sy < strip_top - 16 and clear(sx, sy, 12, me):
                         spots.append((min(t, n - t), w.get("app_id"), side, sx, sy))
         spots.sort(reverse=True)
@@ -3652,6 +3657,24 @@ def t_play():
         for _, app, side, sx, sy in spots[:1]:
             box = cursor_box("edge", sx, sy)
             seen["edge"] = (app, side, (sx, sy), box, shape(box))
+        # The band on both sides of the visible edge (T448): on the framed
+        # demo, at the middle of its right side, the pointer 2 points inside
+        # its last pixel reads a resize shape, and 5 points outside the arrow
+        # (the band ends 4 outside).
+        demo = next((w for w in ws if w.get("app_id") == "io.rouge.Demo" and isinstance(w.get("frame"), dict)), None)
+        band = {}
+        if demo and all(isinstance(demo["frame"].get(k), int) for k in ("x", "y", "width", "height")):
+            df = demo["frame"]
+            ex, my = df["x"] + df["width"] - 1, df["y"] + df["height"] // 2
+            for name, bx in (("inside", ex - 2), ("outside", ex + 5)):
+                if 16 <= bx < pw - 16 and 16 <= my < strip_top - 16 and clear(ex, my, 12, (df["x"], df["y"], df["width"], df["height"])):
+                    box = cursor_box(f"band-{name}", bx, my)
+                    band[name] = ((bx, my), box, shape(box))
+                else:
+                    band[name] = ((bx, my), None, "covered or off the screen")
+        checks["a framed window's right edge: a resize shape 2 points inside it, the arrow 5 points outside"] = (
+            band.get("inside", ("",))[-1] == "resize" and band.get("outside", ("",))[-1] == "arrow")
+        ev.append(f"--- the resize band on the framed demo's right edge (4 outside to 3 inside its visible edge, T448): {band}")
         _, refused = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a -c 'could not paint'")
         checks["the pointer shows a resize shape over a window's edge and the arrow over nothing"] = (
             seen.get("empty", ("",))[-1] == "arrow" and seen.get("edge", ("",))[-1] == "resize"

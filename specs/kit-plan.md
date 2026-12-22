@@ -139,6 +139,21 @@ Placed on 2026-12-21, in this order after what is already in work:
 - **The framework-level touchpad probe (T510), queued 2026-12-22:** split from stage 1 (T478); after T478's first parts and the held input (T444) are on main.
 
 - **A flick glides with Reduce Motion on (T469), started 2026-12-22 on the owner's answer:** "Glide as usual: the glide is the person's own gesture, not an animation we start". A small fix by the scroll agent beside the toolkit experiment; a person with the setting on has lists that stop dead today.
+- **Two allocator pools for every app of ours (T522), queued 2026-12-22:** found in T486: an app's process holds about 50 MB less private memory with the C library's pools limited to two, with frames as quick. It only improves a brick, but it is 50 MB an app on every machine for one setting: measured first among such work, then set where it costs no start time (with the base system's coordinator).
+
+- **The base table: primary text, a small vertical inset, an icon tone by row (T523, with T521's filled icons), being built 2026-12-22:** asked by the owner in the Files design round. It is placed ahead of other polish because the first real Files window is being built on this table now, and a control's case is fixed in the library, not around it in the app. One branch and one run for both tasks.
+
+- The material (D226, T061), being built 2026-12-22: one translucent material for menus, bars, sidebars, chrome, the menu bar and the dock, and a darker content color in dark. A brick for every app's look; lands after its pictures are read.
+- **Blur behind a window, the compositor's part (T530, Q96): moved to the front by the owner, 2026-12-22** ("The material, opaque. But we need the blur asap, so let's prioritize that."). Design, then a first build the owner can see in a real window, then the checks. Until it exists a real window's chrome draws the material's opaque form (white, #181818).
+- **Menus and popups may leave their window (T535): asked by the owner, 2026-12-22** ("I don't think it should be a requirement that menus are drawn within window's edge. That's not how macOS works."). An overlay in a surface of its own, a new primitive of the core: design first, ruled on by the coordinator, then our desktop, then macOS. The menu bar's menus need it (T430); outside its window a menu's material is blurred by the compositor (T530).
+- App ids move from the placeholder io.rouge to com.rougeos (D227, T533): one mechanical change in the framework, after the launch work (T486) is on main.
+- Wide-gamut (P3) color (T531; the base's part is T529): a study first, of how the tokens are written; no token changes before the owner has seen the proposal.
+- The compositor's control socket lists a display's color properties (T537): small, and it comes before the study, since the base's table of what each machine's screen offers (T529) and the study both read from it.
+- The scroll fade in every sidebar (T539; the owner, 2026-12-22: "we should scrollfade in all sidebars"): the fade becomes the Sidebar's own behaviour, after T298's values are on main; a design round on the Tasks app and the Files prototype first, since it changes about 120 pictures and meets the Tasks app's first-row alignment (T150).
+- The backend crate's own unit tests run in the workflow (T542): today no job runs them. Before the next piece that adds tests there; the cost against the unit job is measured first.
+- An app kept with no window releases its closed window's host and tree (T541): after the launch work (T486), measured first; it matters for Files, which stays running by design.
+- A shell piece's surfaces describe their content to checks (T543): now, since every shell piece (the menu bar first, T430) is otherwise checked by pixels only. Stage 1 needs no renderer change.
+- An element can have an accessible description beside its name (T544): queued behind the bricks; with it, whether the library gets an empty-state control.
 
 ## Waiting
 
