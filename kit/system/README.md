@@ -71,8 +71,8 @@ vector and never through a shell, and links no library of theirs:
   `noService` and nothing is started again.
 - `wpctl set-volume ID VOL` and `wpctl set-mute ID 0|1` to set it, the id being the default
   output's integer id and the volume a number from 0 to 1 written with three decimals, both
-  checked before the tool is run. One write runs at a time; one that waits behind it is replaced
-  by a later one. A refusal is the tool's first line that is not the server's own log line.
+  checked before the tool is run. One write runs at a time; those that wait run in the order they
+  came, and one is replaced by a later write of its own kind (volume, mute) only. A refusal is the tool's first line that is not the server's own log line.
 
 With no session manager (no `default` metadata) the value is `noService`: the server answers, but
 nothing says which output is the default.

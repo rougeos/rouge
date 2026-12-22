@@ -106,8 +106,8 @@ write's, until the next:
 - `{ kind: "unavailable" }`: nothing to write to (no service, no output, the tool missing);
 - `{ kind: "invalid" }`: not a value the source takes (a volume outside 0 to 1).
 
-A write made while another is waiting replaces it: dragging a slider sends the last value, not
-every one.
+A write made while another of its kind is waiting replaces it: dragging a slider sends the last
+value, not every one, and a mute between two volume changes still happens.
 
 ## What runs
 

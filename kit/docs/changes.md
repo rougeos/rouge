@@ -37,7 +37,8 @@ Each entry says what changed, and one of:
     and `refusal`: the last write's `refused` (the service's words in `detail`), `unavailable`
     or `invalid`, until the next write.
   - A write is a request: show the value read back, never the one asked for. A write that waits
-    behind another is replaced by the next, so a slider sends its last value.
+    behind another is replaced by the next of its kind (volume, mute), so a slider sends its last
+    value and a mute made meanwhile is kept.
   - The package's README has an example controller: `kit/packages/system/README.md`.
   - Not on the image yet, as for the battery; it also needs the sound server's own tools there.
 

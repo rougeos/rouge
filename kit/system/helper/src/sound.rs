@@ -12,8 +12,9 @@
 //! A write comes on the input as a line, `{"write":"sound.output","id":N,"value":{"volume":0.4}}`
 //! or `{…,"value":{"isMuted":true}}`. Its answer is a line with the same id and a result: `done`,
 //! `refused` (the tool said no; `detail` holds its words), `unavailable` (no output, or no tool),
-//! `invalid` (not a value this source takes) or `superseded` (a later write replaced it before it
-//! ran). The value the app shows after a write is the one read back from the monitor.
+//! `invalid` (not a value this source takes) or `superseded` (a later write of the same kind, volume
+//! or mute, replaced it before it ran). One write runs at a time; those that wait run in the order
+//! they came. The value the app shows after a write is the one read back from the monitor.
 //!
 //! Nothing is polled: the monitor writes when something changes, and its reader sleeps in a read.
 //! If the monitor ends (the server went away, or it could not connect), the value is `noService`
@@ -83,7 +84,8 @@ pub fn run() {
         send_state(&mut last, json!({ "source": SOURCE, "state": "noService" }));
     }
     let mut writing: Option<u64> = None;
-    let mut queued: Option<(u64, Vec<String>)> = None;
+    // The writes waiting, in the order they came, at most one of each kind (the tool's command).
+    let mut queued: Vec<(u64, Vec<String>)> = Vec::new();
 
     loop {
         let event = match restart_at {
@@ -136,9 +138,11 @@ pub fn run() {
                     }
                 };
                 if writing.is_some() {
-                    if let Some((old, _)) = queued.replace((id, request)) {
+                    if let Some(at) = queued.iter().position(|(_, r)| r[0] == request[0]) {
+                        let (old, _) = queued.remove(at);
                         lines::send(&answer(Some(old), json!({ "result": "superseded" })));
                     }
+                    queued.push((id, request));
                 } else {
                     writing = Some(id);
                     start_write(&tx, id, request);
@@ -147,7 +151,8 @@ pub fn run() {
             Event::Wrote(id, result) => {
                 lines::send(&answer(Some(id), result));
                 writing = None;
-                if let Some((next, request)) = queued.take() {
+                if !queued.is_empty() {
+                    let (next, request) = queued.remove(0);
                     writing = Some(next);
                     start_write(&tx, next, request);
                 }

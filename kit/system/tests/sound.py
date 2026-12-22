@@ -162,6 +162,24 @@ try:
            and len(open(os.path.join(state, "wpctl.log")).read().splitlines()) == calls, "invalid-never-reaches-the-tool",
            json.dumps([a and a["result"] for a in answers]))
 
+    # Writes while one runs: they wait in the order they came, and a later write replaces only an
+    # earlier one of its own kind. A mute between two volume changes is not lost.
+    flag("slow", True)
+    calls = len(open(os.path.join(state, "wpctl.log")).read().splitlines())
+    for n, value in [(40, {"volume": 0.6}), (41, {"isMuted": False}), (42, {"volume": 0.7}), (43, {"volume": 0.8})]:
+        send(helper, {"write": "sound.output", "id": n, "value": value})
+    results, end = {}, time.monotonic() + 5
+    while len(results) < 4 and (line := out.next(max(0.0, end - time.monotonic()))) is not None:
+        if "write" in line:
+            results[line["write"]] = line["result"]
+    ran = open(os.path.join(state, "wpctl.log")).read().splitlines()[calls:]
+    report(results == {40: "done", 41: "done", 42: "superseded", 43: "done"}
+           and ran == ["set-volume 29 0.600", "set-mute 29 0", "set-volume 29 0.800"], "writes-wait-by-kind",
+           f"{results}, wpctl {ran}")
+    flag("slow", False)
+    while out.next(0.3) is not None:
+        pass
+
     # A malformed object and an oversized one: skipped, and the helper reads on.
     control("garbage")
     report(out.next(1.0) is None and helper.poll() is None, "garbage-skipped")
