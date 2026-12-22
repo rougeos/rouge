@@ -24,20 +24,6 @@ const MENUS: MenuBarMenu[] = [
   { title: "Edit", items: [item(Delete), role("selectAll")] },
 ];
 
-const DRAFTS: ListItem[] = [
-  { id: "d1", title: "Quarterly report" },
-  { id: "d2", title: "Meeting notes" },
-  { id: "d3", title: "Budget" },
-  { id: "d4", title: "Travel plan" },
-];
-
-const ARCHIVE: ListItem[] = [
-  { id: "a1", title: "Old invoice" },
-  { id: "a2", title: "Last year's report" },
-  { id: "a3", title: "Draft contract" },
-  { id: "a4", title: "Receipts" },
-];
-
 //
 // Props.
 //
@@ -130,3 +116,18 @@ export const PanelCommands: FC = () => {
   );
 };
 // example:end
+
+// The two lists' items (not shown on the page).
+const DRAFTS: ListItem[] = [
+  { id: "d1", title: "Quarterly report" },
+  { id: "d2", title: "Meeting notes" },
+  { id: "d3", title: "Budget" },
+  { id: "d4", title: "Travel plan" },
+];
+
+const ARCHIVE: ListItem[] = [
+  { id: "a1", title: "Old invoice" },
+  { id: "a2", title: "Last year's report" },
+  { id: "a3", title: "Draft contract" },
+  { id: "a4", title: "Receipts" },
+];

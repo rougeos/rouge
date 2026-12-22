@@ -1,3 +1,4 @@
+// example:start
 use kit::commands::{command, item, role, shortcuts, Command, CommandScope, CommandWindow, MenuBarMenu, SELECT_ALL};
 use kit::components::{Button, Column, CommandMenuBar, List, ListItem, Row};
 use kit::prelude::*;
@@ -19,24 +20,6 @@ fn keymap() -> Keymap {
 // The menu bar runs a command in the panel that has the focus, or had it last.
 fn menus() -> Vec<MenuBarMenu> {
     vec![MenuBarMenu::new("Edit", vec![item(&DELETE), role(Role::SelectAll)])]
-}
-
-fn drafts() -> Vec<ListItem> {
-    vec![
-        ListItem::new("d1", "Quarterly report"),
-        ListItem::new("d2", "Meeting notes"),
-        ListItem::new("d3", "Budget"),
-        ListItem::new("d4", "Travel plan"),
-    ]
-}
-
-fn archive() -> Vec<ListItem> {
-    vec![
-        ListItem::new("a1", "Old invoice"),
-        ListItem::new("a2", "Last year's report"),
-        ListItem::new("a3", "Draft contract"),
-        ListItem::new("a4", "Receipts"),
-    ]
 }
 
 //
@@ -124,4 +107,24 @@ pub fn panel_commands() -> Element {
                 ),
         )
         .into()
+}
+// example:end
+
+// The two lists' items (not shown on the page).
+fn drafts() -> Vec<ListItem> {
+    vec![
+        ListItem::new("d1", "Quarterly report"),
+        ListItem::new("d2", "Meeting notes"),
+        ListItem::new("d3", "Budget"),
+        ListItem::new("d4", "Travel plan"),
+    ]
+}
+
+fn archive() -> Vec<ListItem> {
+    vec![
+        ListItem::new("a1", "Old invoice"),
+        ListItem::new("a2", "Last year's report"),
+        ListItem::new("a3", "Draft contract"),
+        ListItem::new("a4", "Receipts"),
+    ]
 }
