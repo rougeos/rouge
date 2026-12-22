@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:21Z
+updated: 2026-12-22T14:23Z
 ---
 
 ## Goal
@@ -60,3 +60,8 @@ Lean: 1
   - A scroll asked by code still jumps under reduced motion (flick.code-scroll.jumps) and glides without it (flick.code-scroll.glides), on both builds.
   - With reduced motion off, nothing else changed: behaviour flick, hold, scroll-points and canvas-pan, and conformance mac-list, pan-both, scroll-replay and scroll-bar (104 PASS), give the same verdict on every line.
   - The patch now covers a settle onto a snap point where a gesture ends, as the coordinator decided.
+- 2026-12-22T14:23Z The proposed patch, read whole by the coordinator, is on the renderer fork: 0642cfaf, tag pin-2026-12-22l, on top of k.
+  - The agent's proof before the push (remote run 20261222-140830-6d68, kit at pin k with and without the patch, reduced motion forced through inspect): the three new flick checks FAIL on the base build (a flick stops dead, travel 243 to 405 against 843 to 4570 with motion on) and PASS patched (travel equal to motion on, within 0.03); a scroll asked by code still jumps on both; behaviour flick, hold, scroll-points and canvas-pan 40 PASS patched against 37 plus those 3 FAILs; conformance mac-list, pan-both, scroll-replay and scroll-bar 104 PASS on both, every line the same verdict.
+  - Snap points: a gesture's settle onto a snap point runs too; no check exists for it yet, asked for.
+  - macOS: no check judged the no-glide path before (UNJUDGED at once under Reduce Motion), so no bound moves; the check now judges twice. Not run yet: it needs a macOS build at the new pin.
+  - Next: the branch's pin to l, its run on both architectures and macOS, read by the coordinator.

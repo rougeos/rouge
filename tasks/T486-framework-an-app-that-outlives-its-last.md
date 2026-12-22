@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:22Z
+updated: 2026-12-22T14:23Z
 ---
 
 ## Goal
@@ -105,3 +105,4 @@ Lean: 1
   - Recorded as D225, on main (2413e5ff) with the framework spec's paragraph, the design's status and the plan's line. The remark is D173's answer 5 restated: an app ends with its last window unless it shows a status icon; Files stays without one by point 2's exception.
   - Asked of others as tasks: T518 (session: the unit's name, Files at sign-in, the memory guard's order) and T519 (image: the launch files per app, the system apps' list, the image test), both area os; T511 (activation tokens, compositor) was already queued.
   - The agent has the go for step 1 (the kept process). Its reading that every app of ours with an id owns its bus name at step 2 (point 5: every app single-instance) is accepted; that widens what any local process can call, so step 2 goes to both outside readers before it merges.
+- 2026-12-22T14:23Z The kit coordinator gave the go for step 1 (a kept process); main merged into the branch. Step 2 waits for its reading of step 1.
