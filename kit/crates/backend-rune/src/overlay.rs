@@ -50,19 +50,18 @@ pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId) ->
         (None, None) => None,
     };
     // An overlay placed against a node or a point, in a surface of its own (popups.rs): the
-    // window keeps an invisible copy, placed as here, for its size; the popup draws the overlay
-    // and takes its input. A point's popup is placed against its stand-in.
+    // popup draws the overlay and takes its input; here stays a zero-size watch placed as the
+    // overlay would be, which follows the anchor. A point's popup is placed against its stand-in.
     #[cfg(feature = "overlay-surfaces")]
     if let Some(key) = anchor.clone().filter(|_| crate::popups::wants(o)) {
-        let mut popup = content.clone();
         if o.modal {
-            popup = popup.modal_tx(o.outside, move |_h: &mut crate::Host, tx: &mut Tx| {
+            content = content.modal_tx(o.outside, move |_h: &mut crate::Host, tx: &mut Tx| {
                 emit(Event::Dismiss { id });
                 tx.live_only();
             });
         }
-        let measured = content.anchored(key.clone(), side(o.side), align(o.align), o.gap).anchored_margin(o.margin);
-        return owner.portal(LAYER, crate::popups::want(id, o, key, popup, measured));
+        let watch = el().w(0.0).h(0.0).anchored(key.clone(), side(o.side), align(o.align), o.gap);
+        return owner.portal(LAYER, crate::popups::want(id, o, key, content, watch));
     }
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::note_in_window(id);

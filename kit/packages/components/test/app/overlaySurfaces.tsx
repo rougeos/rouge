@@ -3,7 +3,9 @@
 // where the menu falls in the window (a press outside must not reach it), and a button the check
 // presses through the inspect interface to make the menu's rows longer a moment later, once open.
 // For a person to try (T535's preview): a select at the bottom left, and a context menu with a
-// submenu over the space between, to open near the window's right and bottom edges.
+// submenu over the space between, to open near the window's right and bottom edges. Its
+// submenu is its first item, so that the way to it crosses the rows below (the safe triangle);
+// Wider makes the submenu's labels longer a moment later, as Longer does the menu's rows.
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -31,16 +33,20 @@ const LONG: MenuEntry[] = [
   { value: "india", label: "India" },
 ];
 
-const EDIT: MenuEntry[] = [
+const CLIPBOARD: MenuEntry[] = [
   { value: "cut", label: "Cut", shortcut: "Mod+X" },
   { value: "copy", label: "Copy", shortcut: "Mod+C" },
   { value: "paste", label: "Paste", shortcut: "Mod+V" },
-  { separator: true },
-  { value: "transform", label: "Transformations", submenu: [
-    { value: "upper", label: "Make Upper Case" },
-    { value: "lower", label: "Make Lower Case" },
-    { value: "title", label: "Capitalize" },
-  ] },
+];
+const TRANSFORM: MenuEntry[] = [
+  { value: "upper", label: "Make Upper Case" },
+  { value: "lower", label: "Make Lower Case" },
+  { value: "title", label: "Capitalize" },
+];
+const TRANSFORM_WIDE: MenuEntry[] = [
+  { value: "upper", label: "Make Upper Case, Everywhere" },
+  { value: "lower", label: "Make Lower Case, Everywhere" },
+  { value: "title", label: "Capitalize Every Word" },
 ];
 
 const SIZES = [
@@ -116,15 +122,22 @@ const App: FC = () => {
   const [picked, setPicked] = useState("none");
   const [presses, setPresses] = useState(0);
   const [isLong, setIsLong] = useState(false);
+  const [isWide, setIsWide] = useState(false);
+  const edit: MenuEntry[] = [
+    { value: "transform", label: "Transformations", submenu: isWide ? TRANSFORM_WIDE : TRANSFORM },
+    { separator: true },
+    ...CLIPBOARD,
+  ];
   return (
     <Page>
       <Top>
         <Button testID="behind" onPress={() => setPresses(presses + 1)}>Behind</Button>
         <Button testID="longer" onPress={() => setTimeout(() => setIsLong(!isLong), LONGER_AFTER_MS)}>Longer</Button>
+        <Button testID="wider" onPress={() => setTimeout(() => setIsWide(!isWide), LONGER_AFTER_MS)}>Wider</Button>
         <Out id="out-picked" v={picked} />
         <Out id="out-presses" v={presses} />
       </Top>
-      <ContextMenu label="Edit" entries={EDIT} onAction={setPicked} shouldFill testID="edge-context">
+      <ContextMenu label="Edit" entries={edit} onAction={setPicked} shouldFill testID="edge-context">
         <Target>
           <Hint>Right-click near an edge</Hint>
         </Target>

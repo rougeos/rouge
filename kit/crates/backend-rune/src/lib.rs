@@ -507,7 +507,13 @@ impl Backend for RuneBackend {
                     "built": s.built, "lastViewUs": s.last_view_us, "lastBuilt": s.last_built, "lastApplyUs": s.last_apply_us, "lastOps": s.last_ops,
                     "assistive": ASSISTIVE.load(std::sync::atomic::Ordering::Relaxed)})
             }
-            Request::Rect { id } => json!(live::shared().rects.get(&id).map(|l| l.get())),
+            Request::Rect { id } => {
+                let r = live::shared().rects.get(&id).map(|l| l.get());
+                // A node drawn in a popup of its own has its rect in the popup's points.
+                #[cfg(feature = "overlay-surfaces")]
+                let r = r.map(|r| crate::popups::rect_in_window(id, r));
+                json!(r)
+            }
             Request::Scroll { id } => json!(live::shared().scrolls.get(&id)),
             Request::Value { name } => json!(live::shared().values.get(&name)),
             Request::Language { tag } => {

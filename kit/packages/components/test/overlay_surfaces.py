@@ -22,6 +22,15 @@ What it reports, for each path:
 - `os.<path>.submenu`: the context menu's submenu, at the window's right edge, leaves the window
   in a popup of the menu's popup, and stays inside it in the window;
 - `os.<path>.submenu-press`: a press on a row of the submenu picks it and closes both;
+- `os.<path>.typeahead`: C then Return picks Charlie; `os.<path>.focus-back`: after Escape the
+  trigger has the keyboard;
+- `os.<path>.triangle`: with the window's right edge near the screen's (the submenu flipped by
+  the display server), the pointer straight from the item to the submenu's last row, across the
+  rows below the item: the submenu stays open and takes the press; `os.<path>.triangle-out`: the
+  pointer straight down to another row, away from it: the submenu closes;
+- `os.<path>.wider`: the submenu's labels grow while it is open: it widens to show them;
+- `os.<path>.follows`: the window made larger with the menu open: the menu stays beside its
+  trigger, which moved;
 - `os.<path>.closing`: the window closed with the menu open: the app ends cleanly;
 
 Whether a popup's menu is open is read from the backend's trace (KIT_OVERLAY_TRACE: opened, then
@@ -55,7 +64,7 @@ WINDOW = "360x240"
 PART = os.environ.get("OS_PART") == "1"
 TRIES = int(os.environ.get("OS_TRIES", "5" if PART else "20"))
 PAINTER = os.environ.get("OS_PAINTER", "cpu" if PART else "gpu")
-ESC, ENTER, DOWN = 1, 28, 108
+ESC, ENTER, DOWN, KEY_C = 1, 28, 108, 46
 MENU = "edge-menu"
 CONTEXT = "edge-context-menu"
 
@@ -215,67 +224,99 @@ def opened_ids(a):
     return [fields(l)["id"] for l in lines(a, "overlay-step") if " opened " in l and "id" in fields(l)]
 
 
-def submenu(a, ctl, w, surfaces, offsets):
-    """Right-click near the window's bottom right edge: the context menu. The pointer on its
-    Transformations item opens the submenu; across to it on the item's line (not through the
-    safe triangle, which a popup does not know yet), then down to Make Upper Case, pressed."""
+def rect_of(a, w, surfaces, id, node):
+    """An open menu's content on the screen: its popup's place (only a popup this step opened:
+    `id`), or the node's bounds in the window."""
+    if surfaces:
+        p = placed(a, id) if id else None
+        return [w["x"] + p["x"], w["y"] + p["y"], p["w"], p["h"]] if p else None
+    n = find(a.tree(), node)
+    return [w["x"] + n["bounds"][0], w["y"] + n["bounds"][1], n["bounds"][2], n["bounds"][3]] if n else None
+
+
+def learn(a, menu, rows, offsets, prefix):
+    """Each row's centre against its menu's top left, from the window path's tree."""
+    t = a.tree()
+    m = (find(t, menu) or {}).get("bounds")
+    for v in rows:
+        b = (find(t, f"{menu}-{v}") or {}).get("bounds")
+        if m and b:
+            offsets[f"{prefix}-{v}"] = (b[0] + b[2] / 2 - m[0], b[1] + b[3] / 2 - m[1])
+
+
+def context_open(a, ctl, w, surfaces, offsets, at):
+    """A right-click at `at`: the context menu, its rect on screen and its popup's id, and the
+    ids opened before it (`seen`: whether a second press was needed)."""
     seen = {}
     before = set(opened_ids(a))
-    x, y = w["x"] + w["width"] - 30, w["y"] + w["height"] - 60
-    for state in ("press", "release"):
-        r = ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": state, "button": 273})
-        if not r.get("ok", True):
-            raise RuntimeError(f"test_button: {r}")
-    wait_for(lambda: is_open(a, CONTEXT), 3)
+    opened = (lambda: len(set(opened_ids(a)) - before) > 0) if surfaces else (lambda: find(a.tree(), CONTEXT) is not None)
+    for _ in (1, 2):
+        for state in ("press", "release"):
+            r = ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": state, "button": 273})
+            if not r.get("ok", True):
+                raise RuntimeError(f"test_button: {r}")
+        if wait_for(opened, 3):
+            break
+        # As for a left press: one that only gave the window back its focus is made again.
+        seen["again"] = True
+        seen["log"] = lines(a, "kit:")[-4:]
     settle(a)
-
-    def rect(id, n):
-        if surfaces:
-            # Only a popup opened by this step: never the edge menu's last place.
-            p = placed(a, id) if id else None
-            return [w["x"] + p["x"], w["y"] + p["y"], p["w"], p["h"]] if p else None
-        node = find(a.tree(), n)
-        return [w["x"] + node["bounds"][0], w["y"] + node["bounds"][1], node["bounds"][2], node["bounds"][3]] if node else None
-
     new = [i for i in opened_ids(a) if i not in before]
-    menu = rect(new[0] if new else None, "edge-context-menu")
-    seen["menu"] = menu
+    menu = rect_of(a, w, surfaces, new[0] if new else None, CONTEXT)
     if not surfaces and menu:
-        t = a.tree()
-        for n, k in (("edge-context-menu", "transform"),):
-            m = find(t, n)["bounds"]
-            b = (find(t, f"{n}-{k}") or {}).get("bounds")
-            if b:
-                offsets["ctx-transform"] = (b[0] + b[2] / 2 - m[0], b[1] + b[3] / 2 - m[1])
+        learn(a, CONTEXT, ("transform", "copy"), offsets, "ctx")
+    seen["menu"] = menu
+    return menu, before, seen
+
+
+def submenu_open(a, ctl, w, surfaces, offsets, menu, before):
+    """The pointer on the context menu's Transformations item: its submenu, its rect on screen
+    and its popup's id, and the item's centre."""
     if not menu or "ctx-transform" not in offsets:
-        return seen
-    dx, dy = offsets["ctx-transform"]
-    row = (menu[0] + dx, menu[1] + dy)
+        return None, None, None
+    row = (menu[0] + offsets["ctx-transform"][0], menu[1] + offsets["ctx-transform"][1])
     ask(ctl, {"cmd": "test_motion", "x": row[0], "y": row[1]})
-    wait_for(lambda: (len(opened_ids(a)) > len(before) + 1) if surfaces else find(a.tree(), "edge-context-menu-transform-menu") is not None, 3)
+    node = f"{CONTEXT}-transform-menu"
+    wait_for(lambda: (len(set(opened_ids(a)) - before) > 1) if surfaces else find(a.tree(), node) is not None, 3)
     time.sleep(0.15)
     settle(a)
     new = [i for i in opened_ids(a) if i not in before]
-    sub = rect(new[1] if len(new) > 1 else None, "edge-context-menu-transform-menu")
-    seen["submenu"] = sub
+    sid = new[1] if len(new) > 1 else None
+    sub = rect_of(a, w, surfaces, sid, node)
     if not surfaces and sub:
-        t = a.tree()
-        m = find(t, "edge-context-menu-transform-menu")["bounds"]
-        b = (find(t, "edge-context-menu-transform-menu-upper") or {}).get("bounds")
-        if b:
-            offsets["sub-upper"] = (b[0] + b[2] / 2 - m[0], b[1] + b[3] / 2 - m[1])
-    if not sub or "sub-upper" not in offsets:
-        return seen
-    ux, uy = sub[0] + offsets["sub-upper"][0], sub[1] + offsets["sub-upper"][1]
-    ask(ctl, {"cmd": "test_motion", "x": ux, "y": row[1]})
-    time.sleep(0.15)
-    ask(ctl, {"cmd": "test_motion", "x": ux, "y": uy})
-    time.sleep(0.15)
+        learn(a, node, ("upper", "title"), offsets, "sub")
+    return sub, sid, row
+
+
+def sub_open(a, sid, surfaces):
+    """Whether the submenu is open: its popup not closed since (in a popup), its node (in the window)."""
+    if not surfaces:
+        return find(a.tree(), f"{CONTEXT}-transform-menu") is not None
+    return bool(sid) and not any(f"id={sid} " in l + " " or l.endswith(f"id={sid}") for l in lines(a, "kit: overlay-closed") + lines(a, "kit: overlay-dismissed"))
+
+
+def glide(ctl, p0, p1, steps=16, gap=0.025):
+    """The pointer from p0 to p1 in a straight line, a step every `gap` seconds."""
+    for i in range(1, steps + 1):
+        t = i / steps
+        ask(ctl, {"cmd": "test_motion", "x": p0[0] + (p1[0] - p0[0]) * t, "y": p0[1] + (p1[1] - p0[1]) * t})
+        time.sleep(gap)
+
+
+def close_all(a, ctl):
+    for _ in range(3):
+        if not is_open(a, CONTEXT) and not is_open(a):
+            break
+        key(ctl, ESC)
+        wait_for(lambda: not is_open(a, CONTEXT) and not is_open(a), 1.5)
     settle(a)
-    click(ctl, ux, uy)
-    wait_for(lambda: not is_open(a, CONTEXT), 3)
+
+
+def resize(a, ctl, size):
+    a.inspect.call("resize", width=size[0], height=size[1])
+    wait_for(lambda: (lambda w: bool(w) and [round(w["width"]), round(w["height"])] == list(size))(window(ctl)), 5)
     settle(a)
-    return seen
+    return window(ctl)
 
 
 def menu_rect(a, w, surfaces):
@@ -381,6 +422,23 @@ def run(work, surfaces, offsets):
         settle(a)
         check(f"os.{path}.keys", readout(a, "out-picked") == "alpha" and not is_open(a), {"picked": readout(a, "out-picked"), "open": is_open(a)})
 
+        # Type-ahead: C, then Return, picks Charlie.
+        open_menu(a, ctl, w)
+        key(ctl, KEY_C)
+        settle(a)
+        key(ctl, ENTER)
+        wait_for(lambda: not is_open(a), 3)
+        settle(a)
+        check(f"os.{path}.typeahead", readout(a, "out-picked") == "charlie" and not is_open(a), {"picked": readout(a, "out-picked"), "open": is_open(a)})
+
+        # Escape gives the keyboard back to the trigger.
+        open_menu(a, ctl, w)
+        key(ctl, ESC)
+        wait_for(lambda: not is_open(a), 3)
+        settle(a)
+        states = (find(a.tree(), "edge") or {}).get("states") or []
+        check(f"os.{path}.focus-back", "focused" in states and not is_open(a), {"states": states, "open": is_open(a)})
+
         # The pointer over the fourth row, then Return: the row the pointer highlighted.
         open_menu(a, ctl, w)
         r = menu_rect(a, w, surfaces)
@@ -460,17 +518,93 @@ def run(work, surfaces, offsets):
         close_menu(a, ctl)
 
         # A submenu: the context menu's, at the window's right edge. In a popup of the menu's
-        # popup, it leaves the window; in the window, it flips to stay inside.
-        seen = submenu(a, ctl, w, surfaces, offsets)
-        sub = seen.get("submenu")
+        # popup, it leaves the window; in the window, it flips to stay inside. Along the item's
+        # line, then down to Make Upper Case, pressed.
+        right, bottom = w["x"] + w["width"], w["y"] + w["height"]
+        menu, before, seen = context_open(a, ctl, w, surfaces, offsets, (right - 30, bottom - 60))
+        sub, sid, row = submenu_open(a, ctl, w, surfaces, offsets, menu, before)
+        seen["submenu"] = sub
+        if sub and "sub-upper" in offsets:
+            ux, uy = sub[0] + offsets["sub-upper"][0], sub[1] + offsets["sub-upper"][1]
+            ask(ctl, {"cmd": "test_motion", "x": ux, "y": row[1]})
+            time.sleep(0.15)
+            ask(ctl, {"cmd": "test_motion", "x": ux, "y": uy})
+            time.sleep(0.15)
+            settle(a)
+            click(ctl, ux, uy)
+            wait_for(lambda: not is_open(a, CONTEXT), 3)
+            settle(a)
         result["submenu"] = seen
-        inside = bool(sub) and sub[0] >= w["x"] - 1 and sub[0] + sub[2] <= w["x"] + w["width"] + 1
+        inside = bool(sub) and sub[0] >= w["x"] - 1 and sub[0] + sub[2] <= right + 1
         check(f"os.{path}.submenu", bool(sub) and (inside != surfaces), dict(seen, window=[w["x"], w["y"], w["width"], w["height"]]))
         check(f"os.{path}.submenu-press", readout(a, "out-picked") == "upper" and not is_open(a, CONTEXT), {"picked": readout(a, "out-picked"), "open": is_open(a, CONTEXT)})
-        if is_open(a, CONTEXT):
-            key(ctl, ESC)
+        close_all(a, ctl)
+
+        # The safe triangle, with the window's right edge 20 points from the screen's: the
+        # display server slides the menu and flips its submenu to the start side, and the
+        # triangle works from where they were placed. From the item, straight to the submenu's
+        # last row, across the rows below the item: the submenu stays and takes the press.
+        size0 = (w["width"], w["height"])
+        w = resize(a, ctl, (SCREEN[0] - w["x"] - 20, w["height"])) or w
+        right, bottom = w["x"] + w["width"], w["y"] + w["height"]
+        menu, before, seen = context_open(a, ctl, w, surfaces, offsets, (right - 30, bottom - 60))
+        sub, sid, row = submenu_open(a, ctl, w, surfaces, offsets, menu, before)
+        seen.update(submenu=sub, window=[w["x"], w["y"], w["width"], w["height"]])
+        if sub and "sub-title" in offsets:
+            target = (sub[0] + offsets["sub-title"][0], sub[1] + offsets["sub-title"][1])
+            glide(ctl, row, target)
+            time.sleep(0.15)
+            settle(a)
+            seen["open-after"] = sub_open(a, sid, surfaces)
+            click(ctl, *target)
             wait_for(lambda: not is_open(a, CONTEXT), 3)
+            settle(a)
+        check(f"os.{path}.triangle", bool(sub) and seen.get("open-after") is True and readout(a, "out-picked") == "title",
+              dict(seen, picked=readout(a, "out-picked")))
+        close_all(a, ctl)
+
+        # Its opposite: from the item straight down to Copy, away from the submenu: it closes.
+        menu, before, seen = context_open(a, ctl, w, surfaces, offsets, (right - 30, bottom - 60))
+        sub, sid, row = submenu_open(a, ctl, w, surfaces, offsets, menu, before)
+        seen["submenu"] = sub
+        if sub and menu and "ctx-copy" in offsets:
+            glide(ctl, row, (menu[0] + offsets["ctx-copy"][0], menu[1] + offsets["ctx-copy"][1]), steps=6)
+            seen["closed"] = wait_for(lambda: not sub_open(a, sid, surfaces), 1.5)
+            seen["menu-open"] = is_open(a, CONTEXT) if not surfaces else any(i not in before for i in opened_ids(a))
+        check(f"os.{path}.triangle-out", bool(sub) and seen.get("closed") is True, seen)
+        close_all(a, ctl)
+        w = resize(a, ctl, size0) or w
+
+        # A submenu whose labels grow while it is open (Wider, pressed through the inspect
+        # interface, takes effect 1.5 s later): it widens to show them.
+        right, bottom = w["x"] + w["width"], w["y"] + w["height"]
+        a.action("wider")
+        menu, before, seen = context_open(a, ctl, w, surfaces, offsets, (right - 30, bottom - 60))
+        sub, sid, row = submenu_open(a, ctl, w, surfaces, offsets, menu, before)
+        w0 = sub[2] if sub else 0
+        if surfaces and sid:
+            first = [l for l in lines(a, "overlay-placed") if f"id={sid} " in l][:1]
+            w0 = float(fields(first[0])["w"]) if first else w0
+        wait_for(lambda: (rect_of(a, w, surfaces, sid, f"{CONTEXT}-transform-menu") or [0, 0, 0, 0])[2] > w0 + 20, 4, 0.2)
+        settle(a)
+        w1 = (rect_of(a, w, surfaces, sid, f"{CONTEXT}-transform-menu") or [0, 0, 0, 0])[2]
+        check(f"os.{path}.wider", bool(sub) and w1 > w0 + 20 and sub_open(a, sid, surfaces), dict(seen, width=[w0, w1]))
+        close_all(a, ctl)
+
+        # The anchor followed: the window made larger with the menu open, the trigger moves with
+        # its bottom right corner, and the menu stays against it.
+        open_menu(a, ctl, w)
+        w = resize(a, ctl, (w["width"] + 60, w["height"] + 60)) or w
+        time.sleep(0.3)
+        settle(a)
+        t = find(a.tree(), "edge")["bounds"]
+        trig = [w["x"] + t[0], w["y"] + t[1], t[2], t[3]]
+        r = menu_rect(a, w, surfaces)
+        beside = bool(r) and r[0] <= trig[0] + trig[2] and r[0] + r[2] >= trig[0] and (
+            abs(r[1] - (trig[1] + trig[3])) <= 4 or abs(r[1] + r[3] - trig[1]) <= 4)
+        check(f"os.{path}.follows", beside and is_open(a), {"menu": r, "trigger": trig, "open": is_open(a)})
         close_menu(a, ctl)
+        w = resize(a, ctl, size0) or w
         open_menu(a, ctl, w)
 
         # The window closed with the menu open: the app ends, cleanly.
