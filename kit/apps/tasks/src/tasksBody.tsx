@@ -13,6 +13,9 @@ import { NewTaskDialog } from "./newTaskDialog.tsx";
 import type { View } from "./store.ts";
 import { t, Tr } from "@rouge-kit/intl";
 import { TaskList } from "./taskList.tsx";
+import { ReportDay, type ReportsLayout } from "./reportDay.tsx";
+import { ReportDays } from "./reportDays.tsx";
+import type { TaskLinks } from "./markdown.tsx";
 import { sectionsOf, type Panels, type TasksState } from "./tasks-state.ts";
 
 //
@@ -25,6 +28,7 @@ interface TasksBodyProps {
   readonly now: Date;
   readonly offset: number;
   readonly panels: Panels;
+  readonly reportsLayout: ReportsLayout;
   readonly testID: string;
   /** A content card, round the task list or the details (or both, in one panel). */
   readonly card: (children: ReactNode, testID: string) => ReactNode;
@@ -130,12 +134,22 @@ const DetailsScroll = tiwi.scroll`
 //
 
 export const TasksBody: FC<TasksBodyProps> = props => {
-  const { s, folder, now, offset, panels, testID, card, onAnswer, onCreate, onReply, onPreview } = props;
+  const { s, folder, now, offset, panels, reportsLayout, testID, card, onAnswer, onCreate, onReply, onPreview } = props;
   const isEmpty = s.total === 0;
+  const isReports = s.view === "reports";
   const sections = useMemo(() => sectionsOf(s), [s.waiting, s.areas]);
+  // In a report, the id of a task the board has opens it.
+  const taskLinks = useMemo<TaskLinks>(() => {
+    const known = new Set(s.files.map((f) => f.tid));
+    return { isKnown: (tid) => known.has(tid), onOpen: s.openTask };
+  }, [s.files]);
   const listEmpty = isEmpty ? "" : s.search ? t`No Matches` : s.view === "inbox" ? t`Nothing Waiting on You` : t`No Tasks`;
   // The task list, then the details: in their own cards, or both in one card.
-  const list = (
+  const list = isReports ? (
+    <ListPane role="none" $panels={panels}>
+      <ReportDays days={s.days} areas={s.areas} selected={s.day} now={now} offset={offset} testID={`${testID}-days`} onSelect={s.setDay} />
+    </ListPane>
+  ) : (
     <ListPane role="none" $panels={panels}>
       <TaskList
         rows={s.rows}
@@ -149,7 +163,20 @@ export const TasksBody: FC<TasksBodyProps> = props => {
       />
     </ListPane>
   );
-  const details = (
+  const details = isReports ? (
+    <Main role="none">
+      {s.day == null ? (
+        <Empty role="status" testID={`${testID}-no-reports`}>
+          <EmptyTitle><Tr>No Reports Yet</Tr></EmptyTitle>
+          <EmptyText><Tr>At the end of each day, each area’s coordinator writes a report of the day in the reports folder, beside the tasks. They show here as they are written.</Tr></EmptyText>
+        </Empty>
+      ) : (
+        <DetailsScroll key={s.day} testID={`${testID}-report-scroll`}>
+          <ReportDay folder={folder} day={s.day} areas={s.areas} layout={reportsLayout} now={now} offset={offset} taskLinks={taskLinks} testID={`${testID}-report`} />
+        </DetailsScroll>
+      )}
+    </Main>
+  ) : (
     <Main role="none">
       {isEmpty ? (
         <Empty role="status" testID={`${testID}-empty`}>
