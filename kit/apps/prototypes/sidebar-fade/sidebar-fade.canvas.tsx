@@ -219,7 +219,7 @@ const Compare: FC<CompareProps> = props => {
     min: knob<number>(4, [0, 2, 4, 8]),
     reveal: knob<number>(96, [48, 96, 160]),
     bar: knob<SidebarBarEnds>("panel-2", ["panel", "panel-1", "panel-2", "radius", "curve"]),
-    top: knob<number>(4, [4, 0, -4]),
+    top: knob<number>(0, [4, 0, -4]),
   });
   const fade: ScrollFadeSizes | false = k.fade === "on" ? { ...LENGTHS[k.length], min: k.min, reveal: k.reveal } : false;
   return (
