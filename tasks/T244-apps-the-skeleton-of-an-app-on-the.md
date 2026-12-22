@@ -5,7 +5,8 @@ status: in-progress
 owner: app skeleton agent (the prototype windows agent)
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T23:49Z
+updated: 2026-12-22T01:50Z
+blocked: the coordinator: stage 1 is on main; stage 2 (one npm workspace at the repository's root) moves the lock file under every branch in flight and the image's element, so it waits until the renderer update and the play image's pins have landed, and for a time agreed with the base system's coordinator
 ---
 
 ## Goal
@@ -219,3 +220,12 @@ Lean: 1
   - Remote machine: typecheck, the CLI's tests (14), the structure checks (13), the part (10 PASS), the doc's five commands (create, build, dev drew its first frame, check 5 PASS).
   - A negative check: with the controller's insert broken, the part fails (return-adds and add-adds FAIL).
   - Workflow started by hand on the branch.
+- 2026-12-22T00:08Z Run 50928861472 on a523ca95 passed (arm64): behaviour-3 ran the part template, 10 PASS (the template's 5, and 5 for the app made by create). Typecheck and unit tests in unit-pictures.
+  - Head a24cfd37 adds one doc wording ([skip ci], Markdown only).
+  - Stage 1 ready for the coordinator's reading. Stage 2 (the move to a top-level apps/) not started: what it touches is listed in kit/docs/making-an-app.md, 'Where an app lives'.
+- 2026-12-22T00:10Z Stage 1 is on main (1032c98b): the template app in kit/apps/template, kit-react create, the behaviour part template in shard 3, and kit/docs/making-an-app.md opening with the five commands.
+  - Read by the coordinator: run 50928861472 green on a523ca95 (the head adds two lines of Markdown); the template's component, controller and canvas entries against the component rules; the three entries rendered off-screen on the Mac and looked at, light and dark.
+  - Ruled: the canvas group Apps for our apps' entries stays.
+  - Not verified, as the agent says: an app's own window on macOS (no general opener yet) and an app made by create on our image under our compositor.
+  - Next: when localization's stage 1 lands (T170), the template takes its words through it, since every new app is a copy of it. Stage 2 (one npm workspace at the repository's root, apps in the top-level folder) is scheduled by the coordinator with the OS coordinator.
+- 2026-12-22T01:50Z blocked: the coordinator: stage 1 is on main; stage 2 (one npm workspace at the repository's root) moves the lock file under every branch in flight and the image's element, so it waits until the renderer update and the play image's pins have landed, and for a time agreed with the base system's coordinator

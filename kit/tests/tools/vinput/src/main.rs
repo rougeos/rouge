@@ -11,8 +11,9 @@
 //!   down | up     left button
 //!   click         down + up
 //!   scroll DY     vertical wheel (positive = down), in pixels
-//!   swipe DY N MS two-finger touchpad swipe: N moves of DY pixels, MS apart, then lift
-//!   swipe2 DX DY N MS  the same, each move DX pixels right and DY down at once
+//!   swipe DY N MS two-finger touchpad swipe: N moves of DY points, MS apart, then lift
+//!                 (a finger's axis value is in surface points: our apps move by exactly that, T369)
+//!   swipe2 DX DY N MS  the same, each move DX points right and DY down at once
 //!
 //! Usage: vinput FIFO WIDTH HEIGHT
 
@@ -88,7 +89,7 @@ fn main() {
                     ptr.axis(t(), wl_pointer::Axis::HorizontalScroll, dx);
                 }
                 ["swipe", dy, n, ms, rest @ ..] => {
-                    // A two-finger touchpad swipe: `n` moves of `dy` pixels, `ms` apart, then the
+                    // A two-finger touchpad swipe: `n` moves of `dy` points, `ms` apart, then the
                     // fingers lift (the client's momentum takes over from the last speed). With a
                     // fifth word, the fingers rest that many ms, sending nothing, before lifting.
                     let dy: f64 = dy.parse().unwrap_or(0.0);

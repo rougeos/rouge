@@ -132,7 +132,7 @@ Decided by the owner (D78); the mechanisms were chosen by the orchestrator.
 
 **Areas.** Every task has one area, from the list in `tasks/areas.md`: one line per area with its id, its name and its coordinator. The first areas are `os` (the base system and its image), `kit` (the app framework, its components and its design) and `apps` (the apps built with it, the desktop shell and this board included). The tool refuses an area that is not in the list; adding one is a line in that file. The coordinator of `os` is the session that orchestrates the base system; the coordinator of `kit` and, for now, of `apps` is the session that orchestrates the desktop.
 
-**A coordinator** is the agent that receives an area's tasks, has an agent do each one, checks the work, lands it and marks the task done. It is what the rules called "the orchestrator", one per area. A coordinator learns of work through `tools/task watch --area kit`, a command its session keeps running: it prints one line when a task in the area needs the coordinator (a new task that nobody has been given, or a task the owner has just answered) and keeps running. A task created while no coordinator is watching waits, queued and unassigned, and is printed when a watch starts.
+**A coordinator** is the agent that receives an area's tasks, has an agent do each one, checks the work, lands it and marks the task done. It is what the rules called "the orchestrator", one per area. A coordinator learns of work through `tools/task listen --as kit-coordinator --area kit`, which its session runs as a background job: it waits until a task in the area needs the coordinator (a new task that nobody has been given, a task the owner has just answered, an agent at work that has gone quiet, a message of the owner's in a thread that nobody has read), prints it and exits, and is started again. A task created while no coordinator is listening waits, queued and unassigned, and is printed at the listener's next start. `tools/task watch --area kit` is the older form, which prints and keeps running.
 
 **A new task from the owner.** The app's New Task asks for a title, an area and, if wanted, a goal; it runs `tools/task new` with `--owner unassigned`. The area's coordinator picks it up: `tools/task assign T040 --owner "components agent"`, then the agent starts it as today.
 
@@ -167,6 +167,12 @@ tools/task preview T295 --branch kit/t232-scene --entry "Lock screen"   # or --p
 tools/task thread say|state|iteration T295 "text"   # the agent's side of the design round's thread
 tools/task thread wait T295 [--timeout S]           # waits for the owner's message, prints it
 tools/task thread show T295
+tools/task listen --as NAME [--area A ...] [--task ID[:MIN] ...] [--quiet-after MIN] [--unread-after MIN]
+                 [--timeout S] [--json]          # waits until something needs NAME, prints it, exits
+tools/task listen --who                          # the listeners: what each listens to, alive or not
+tools/task inbox [--area A ...] [--json]         # what waits on the owner, oldest first
+tools/task status [--area A ...] [--owner NAME] [--stale] [--json]
+                                                 # the tasks in progress: owner, items, last entry, turn
 tools/task watch --area kit [--once]             # a line per task that needs the area's coordinator
 tools/task list [--status in-progress] [--waiting]
 tools/task show T012                             # the file as it is
@@ -183,6 +189,54 @@ tools/task validate                              # every file in the folder agai
 `reflow` takes the new text of one section on standard input and refuses it unless it holds the same words in the same order as the old: it lays a text out, it cannot change it. A goal or a result may gain bullets (`- `) and lose them, paragraph breaks and line breaks; a line may not newly start with anything else the app would draw as Markdown (a heading, a numbered item, a code fence, a rule), and a paragraph or an item may not split inline code or bold. A question gains or loses only line and paragraph breaks; its options and its `Lean:` line stay byte for byte. A Log or a `Done when` is laid out entry by entry: each entry keeps its time or its check mark, its place and its words, and entries written since the text was read are kept. A reflow changes no fact: it writes no log line and leaves `updated` as it is, so the order of the lists does not move. `done` keeps a result's lines and paragraphs, as `ask` keeps a question's; a result added under an earlier one is a paragraph of its own.
 
 `list --waiting` is the inbox as text, oldest question first.
+
+### The listener and the read commands
+
+Asked by the owner on 2026-12-21 (T366), after the coordinator's watch, piped through a filter, could not wake it: "Can we build a sort of local util, just like agentcom, that agents can use to interact with tasks without needing to grep/use their own commands?" So nobody builds a pipeline around the board: a coordinator or an agent runs one command, and reads with three.
+
+**`listen`** works as `agentcom listen` does. It is run as a background task; it blocks, and exits 0 once it has printed what needs its caller, at once if something is already pending. The caller reads what it printed and starts it again. Each event is one line, written and flushed at once, the task's id first:
+
+```
+T040 new: <title> (unassigned, nobody has it yet)
+T041 answered: <title>: option 2: 28 pt; and check it at 2x
+T106 quiet: <title>: compositor agent, no entry for 2h05m (last 2026-12-21T21:36Z)
+T310 unread: <title>: the owner wrote in the thread 14m ago and no agent entry has followed
+T295 thread: owner: a bit less saturated
+  and the clock lower
+T366 done: <title>
+```
+
+- `--area A` (repeatable) is a coordinator's. It is told of `new` (a task of the area whose owner is `unassigned`), `answered` (the owner's answer, printed whole), `quiet` and `unread`.
+- `quiet` is a task in progress with an agent at work and no log entry, nor agent entry in its thread, for `--quiet-after` minutes (100 by default, the rule in `AGENTS.md`; 0 turns it off). Left out: a task that is blocked, waiting on the owner, unassigned, held by a coordinator (an owner with "coordinator" in it), or silent for two days or more (that one is `abandoned` in `status`). It is told once a spell: a new entry starts the next one.
+- `unread` is an owner's message in a thread that no agent entry has followed in `--unread-after` minutes (10 by default), not even the `seen` that `thread wait` posts: the round's agent is not listening.
+- `--task ID` (repeatable) is an agent's, on its own task. It is told of `answered`, `thread` (each of the owner's thread messages, further lines indented) and `done`. A task named this way is also `quiet` whatever its owner, after `--quiet-after` or its own limit (`--task T363:140`), so that a coordinator can name the tasks it started under its own name.
+- The listener never writes a task file. A design round's agent keeps `thread wait`, which posts `seen`. The coordinator's word to an agent is not on the board: it goes by agentcom, so an agent keeps `agentcom listen` running too.
+- `--timeout S` gives up after S seconds: exit 0, nothing on standard output, one line on standard error. `--timeout 0` only checks. `--json` prints one object a line per event: `id`, `kind`, `title`, `area`, `owner`, `at`, `text`.
+
+What a name has been told is kept in `build/task-listen/<name>.json` of the checkout whose `tasks/` folder this is: gitignored, nothing in a task file. Per task it holds the marks of what was told: the last answer, the number of the owner's thread messages, the quiet spell, the unread message, and whether `new` and `done` were told.
+
+- Each pass compares the files with that record, prints the differences, then saves it. So an event that came while nobody listened is printed at the next run, once. An answer is told even if a log line came after it, which `watch` would have missed.
+- The record never goes back, though the files can: a `git pull --rebase` in the main checkout puts them back to the pushed state for a moment (it checks out `origin/main`, then picks the local commit). On 2026-12-22 a listener that read them then told an answer twice and an old answer after a new question. So each thing told is kept by what identifies it in the file: an answer by its line (time and text), a spell without an owner by its `assigned: unassigned` entry, a task's being done once. The rest are marks that only move forward: the number of the owner's thread messages told, the latest sign of work and the latest agent entry ever read (quiet and unread are measured from them).
+- A task a name has never seen follows `watch`'s rule: told if it is unassigned, or if its last log line is the owner's answer; the rest is taken as already told. A name's first run says on standard error how many tasks it took so, and how many it reported.
+- Two names have two files and share nothing. A second listener under the same name replaces the first, which exits 1 saying so (agentcom's rule); `--timeout 0` replaces nothing.
+- `tools/task new ... --as NAME`, or with `TASK_AS=NAME` in the environment, records the new task as told for NAME, so a coordinator's own listener is not told of the tasks it queued itself. Without it the task is reported as new to the area's listeners, which is right for a task someone else created. The Tasks app's New Task passes no name, so the owner's tasks always reach the coordinator. `TASK_AS` is also `listen`'s default for `--as`.
+- `listen --who` prints each name, what it listens to, and whether it is listening (with its process), exited (when, and why: told events, timed out, stopped) or dead (its process is gone without a word). It is the coordinator's check that its listener runs.
+- A file caught half written keeps its last good reading and is read again a second later, as in `watch`. While nothing changes a listener costs one stat of the folder a second, and a pass over the tasks it holds in memory every 15 seconds for the clock (`quiet`, `unread`); a pass over the whole board, started fresh, takes about a quarter of a second.
+
+**`inbox`** is what waits on the owner, oldest first (`list --waiting` prints the same): `T026  kit  2026-12-21T09:02Z  Sidebar rows: How tall is a sidebar row?`. `--json` gives `id`, `area`, `title`, `owner`, `since`, `question`, `options`, `lean`, `round` (whether the task has a thread).
+
+**`status`** is the tasks in progress, one a line: `T021  kit agent  items 1/2  last entry 2h10m ago  quiet; only the last item open  Last open`. Its flags are:
+
+- `blocked: <why>`.
+- `owner's turn` (in the inbox), or `agent's turn` (a design round that is not).
+- `quiet` (as above).
+- `abandoned`: no entry for two days.
+- `all checked`: every `Done when` item ticked, still in progress.
+- `only the last item open`: the agent's part is done and the coordinator's is left.
+
+`--stale` keeps the tasks that are quiet, abandoned, all checked or have only the last item open. `--owner NAME` keeps one owner's. `--json` gives each task's `id`, `title`, `area`, `owner`, `status`, `blocked`, `waiting`, `turn`, `last_entry` (`at`, `text`), `last_activity`, `minutes_since`, `items` (`checked`, `total`, `open`) and `flags`.
+
+`watch` stays as it is while the coordinators move to `listen`.
 
 Until `tasks/areas.md` exists in a folder, any well-formed area is accepted there (fixtures and tests have none).
 

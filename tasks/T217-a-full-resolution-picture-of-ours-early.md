@@ -2,10 +2,11 @@
 id: T217
 title: A full-resolution picture of ours early in start-up, kept until the desktop draws
 status: in-progress
-owner: early picture agent
+owner: coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T02:36Z
+updated: 2026-12-22T00:51Z
+blocked: No agent is on it. The owner's answer stands (run the experiment on the lab desktop, then show the pictures); it is not a brick, so it waits for a free slot after the delivery and container work (specs/os-plan.md, later work)
 ---
 
 ## Goal
@@ -95,3 +96,5 @@ Lean: 1
 - 2026-12-21T02:36Z Coordinator: the owner's answer read (run the experiment after the session brick has had the lab desktop, then show the pictures). The session brick has had it (plan row 1).
   - The experiment needs the lab desktop, which only the coordinator operates, in tests of a few minutes;
   - it is placed after the updater's power-cut fault (T270) and the merges in flight, and it is not on the critical path (the owner's words when asking for it)
+- 2026-12-22T00:51Z assigned: coordinator
+- 2026-12-22T00:51Z blocked: No agent is on it. The owner's answer stands (run the experiment on the lab desktop, then show the pictures); it is not a brick, so it waits for a free slot after the delivery and container work (specs/os-plan.md, later work)

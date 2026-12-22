@@ -33,7 +33,7 @@ pub struct Spin {
 }
 
 /// Our set's cursors and their boxes (the SVGs' own width and height).
-const SET: [(&str, (u32, u32)); 17] = [
+pub(crate) const SET: [(&str, (u32, u32)); 17] = [
     ("default", (24, 24)),
     ("context-menu", (28, 40)),
     ("help", (28, 40)),
@@ -109,6 +109,59 @@ pub struct Draw {
     pub cell: Option<Shown>,
 }
 
+/// The environment variable that turns the cursor debug mark on at start
+/// (`ROUGE_CURSOR_DEBUG=on`); the control socket's `cursor_debug` turns it
+/// on or off in a running session.
+pub const DEBUG_SWITCH: &str = "ROUGE_CURSOR_DEBUG";
+/// The mark's side, in points.
+pub const MARK_SIDE: i32 = 8;
+/// The mark's corner from the hot spot, in points (below and to the right,
+/// so that the hot spot itself stays visible).
+pub const MARK_GAP: i32 = 2;
+
+/// Where the pointer's picture comes from, for the debug mark.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Source {
+    /// Ours by name: a client named it (cursor-shape), or it is the
+    /// compositor's own (over no client, a grab): blue.
+    Named,
+    /// A client's picture recognized as one of ours (recognize.rs): green.
+    Recognized,
+    /// A client's picture drawn as it sent it (not recognized, recognition
+    /// off, or our drawing not ready): magenta.
+    AsSent,
+}
+
+impl Source {
+    pub fn color(self) -> [f32; 4] {
+        match self {
+            Source::Named => [0.0, 0.4, 1.0, 1.0],
+            Source::Recognized => [0.0, 0.8, 0.0, 1.0],
+            Source::AsSent => [1.0, 0.0, 1.0, 1.0],
+        }
+    }
+}
+
+/// The cursor debug mark (T106): off unless switched on; when on, a square
+/// of `MARK_SIDE` points below and right of the hot spot, in the colour of
+/// where the pointer's picture comes from. Our own drawing, never part of
+/// what a client sent. One buffer, kept: its colour changes in place.
+pub struct Mark {
+    pub on: bool,
+    pub shown: Option<Source>,
+    pub buf: smithay::backend::renderer::element::solid::SolidColorBuffer,
+}
+
+impl Default for Mark {
+    fn default() -> Self {
+        Mark {
+            on: std::env::var(DEBUG_SWITCH).as_deref() == Ok("on"),
+            shown: None,
+            buf: smithay::backend::renderer::element::solid::SolidColorBuffer::new((MARK_SIDE, MARK_SIDE), Source::AsSent.color()),
+        }
+    }
+}
+
 /// A picture of the pointer's: the buffer, its corner from the pointer
 /// (pixels), its size in points and in pixels.
 pub type Shown = (MemoryRenderBuffer, Point<i32, Physical>, (i32, i32), (i32, i32));
@@ -166,25 +219,34 @@ impl crate::state::Comp {
     /// The cursor the pointer shows now, by our name: a grab of ours names
     /// its own (a resize its edge's, a move the arrow); over no client's
     /// surface, ours (a frame's edge its resize shape, else the arrow);
-    /// over a client's, the shape it names. None for a client's own
-    /// surface or a hidden pointer.
-    fn cursor_shown(&self) -> Option<Look> {
+    /// over a client's, the shape it names, or the kind of ours its surface
+    /// is a picture of. None for a client's own surface or a hidden
+    /// pointer.
+    /// And where it comes from (for the debug mark); None with it: nothing
+    /// is shown.
+    fn cursor_shown(&self) -> (Option<Look>, Option<Source>) {
         use smithay::input::pointer::CursorImageStatus;
         if let Some(name) = self.grab_cursor {
-            return Some(look(name));
+            return (Some(look(name)), Some(Source::Named));
         }
-        let pointer = self.seat.get_pointer()?;
+        let Some(pointer) = self.seat.get_pointer() else { return (None, None) };
         if pointer.current_focus().is_none() {
-            return Some(look(match self.window_hit(pointer.current_location()) {
+            let l = look(match self.window_hit(pointer.current_location()) {
                 crate::decorations::WinHit::Frame(_, crate::decorations::Part::Edges(e)) => for_edges(e),
                 _ => "default",
-            }));
+            });
+            return (Some(l), Some(Source::Named));
         }
         match &self.cursor_status {
-            CursorImageStatus::Hidden => None,
-            CursorImageStatus::Named(icon) => Some(for_icon(*icon)),
-            CursorImageStatus::Surface(s) if crate::render::cursor_surface_ok(s) => None,
-            CursorImageStatus::Surface(_) => Some(look("default")),
+            CursorImageStatus::Hidden => (None, None),
+            CursorImageStatus::Named(icon) => (Some(for_icon(*icon)), Some(Source::Named)),
+            // A picture from our theme: ours of that kind, as if named
+            // (recognize.rs, D218).
+            CursorImageStatus::Surface(s) => match self.pictures.recognize(s, self.cursor_mark.on) {
+                Some(kind) => (Some(look(kind)), Some(Source::Recognized)),
+                None if crate::render::cursor_surface_ok(s) => (None, Some(Source::AsSent)),
+                None => (Some(look("default")), Some(Source::AsSent)),
+            },
         }
     }
 
@@ -194,12 +256,41 @@ impl crate::state::Comp {
     /// asked for.
     pub(crate) fn cursor_prepare(&mut self, scale: f64, s120: u32) -> bool {
         self.cursor_draw = Draw::default();
+        self.cursor_mark.shown = None;
         // Off the output nothing of the pointer is drawn, nor asked.
         if self.scene_pointer().is_none() {
             return false;
         }
-        let Some(l) = self.cursor_shown() else { return false };
+        let (look, source) = self.cursor_shown();
+        let turning = match look {
+            Some(l) => self.cursor_build(l, scale, s120),
+            None => false,
+        };
+        // Recognized, but ours not drawn yet (the painter's piece not
+        // ready): the client's picture is what shows.
+        let source = match source {
+            Some(Source::Recognized) if self.cursor_draw.piece.is_none() && self.cursor_draw.cell.is_none() => Some(Source::AsSent),
+            s => s,
+        };
+        if self.cursor_mark.on
+            && let Some(src) = source
+        {
+            if self.cursor_mark.buf.color() != src.color().into() {
+                self.cursor_mark.buf.set_color(src.color());
+            }
+            self.cursor_mark.shown = Some(src);
+        }
+        turning
+    }
+
+    /// Our drawing of `l` into `cursor_draw`; true if its cell turns.
+    fn cursor_build(&mut self, l: Look, scale: f64, s120: u32) -> bool {
         let px = |pt: f64| (pt * scale).round() as i32;
+        // Built here and published whole at the end: a cursor of two parts
+        // (the progress arrow and its spinner) is never shown with one
+        // alone; a miss on either leaves nothing of ours, and the client's
+        // own picture, if it sent one, is drawn instead.
+        let mut draw = Draw::default();
         // The hot spot, in pixels from the box's corner: the piece's, or
         // the disc's centre for the wait cursor (no piece).
         let mut hot = None;
@@ -209,16 +300,20 @@ impl crate::state::Comp {
             self.painter.want(&key);
             // Not painted yet, or no painter: the built-in arrow.
             let Some((buf, a, b)) = self.painter.cursor(&key) else { return false };
-            self.cursor_draw.piece = Some((buf, Point::from((-a, -b)), (l.size.0 as i32, l.size.1 as i32), (w as i32, h as i32)));
+            draw.piece = Some((buf, Point::from((-a, -b)), (l.size.0 as i32, l.size.1 as i32), (w as i32, h as i32)));
             hot = Some((a, b));
         }
-        let Some(spin) = l.spin else { return false };
+        let Some(spin) = l.spin else {
+            self.cursor_draw = draw;
+            return false;
+        };
         let side = px(spin.side as f64).clamp(1, crate::painter::SPINNER_CELL_MAX as i32) as u32;
         let Some((buf, sheet)) = self.spinner_cell(true, side, s120) else { return false };
         let (cx, cy) = (px(spin.centre.0), px(spin.centre.1));
         let (hx, hy) = hot.unwrap_or((cx, cy));
         let corner = Point::from((cx - side as i32 / 2 - hx, cy - side as i32 / 2 - hy));
-        self.cursor_draw.cell = Some((buf, corner, (spin.side as i32, spin.side as i32), (side as i32, side as i32)));
+        draw.cell = Some((buf, corner, (spin.side as i32, spin.side as i32), (side as i32, side as i32)));
+        self.cursor_draw = draw;
         sheet && !self.reduced_motion
     }
 }
