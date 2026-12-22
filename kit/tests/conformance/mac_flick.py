@@ -6,7 +6,17 @@ window has it on macOS. The gesture is posted through the system's event tap
 after they lift, the system's momentum (its begin, its continues, its end). We drop that momentum
 and glide on our own physics (kit/docs/scrolling.md, "The system's momentum on macOS"), so the
 list must move on after the lift by our glide's distance, v0 T / 4 with T = 0.063 v0^(1/3) and
-v0 the fingers' speed, not by the system's momentum and not stop where the fingers left it.
+v0 the launch the physics takes from the fingers' movements, not by the system's momentum and not
+stop where the fingers left it. v0 is computed here from the events as the window took them, with
+their own times (the scroll recorder), because the system merges and re-times posted events: the
+same script gave launches of 3,800 to 6,100 pt/s, and the glide matched the formula for each
+within 4 pt. It passes within 5% (or 10 pt), with every momentum event dropped.
+
+Before the flick a slow probe stroke must arrive and be drawn. Where the window does not draw
+throughout (hidden, frames skipped), another window is over it, the fingers' movement does not
+all arrive, or another program moves the pointer or presses a button meanwhile (on a shared
+machine, another session's checks post input too), the attempt is unjudged and made again, up to
+three times; then UNJUDGED, which is not a pass.
 
 The headless checks (mac_list.py, through examples/scroll_trace.rs) feed the renderer's runtime
 directly and drop the momentum themselves, so they never pass through the renderer's macOS host,
@@ -28,8 +38,8 @@ import threading
 import time
 
 K = 0.063
+W, MIN_GAP, RESET, MAX = 0.2, 0.002, 0.2, 20000.0  # the default launch (GlideLaunch::Native)
 HERE = os.path.dirname(os.path.abspath(__file__))
-SPEED = 5000.0  # the fingers' speed in the scripted flick (points per second)
 
 
 def flick():
@@ -60,11 +70,47 @@ def probe():
     return {"events": ev}
 
 
-class Window:
-    """examples/mac_flick.rs, its lines read as they come."""
+def launch(moves):
+    """Our glide's starting speed for a stroke (docs/scrolling.md, "As a native Mac list"): the
+    0.2-weighted average of each movement's speed, its distance over the time since the movement
+    before (by the events' own times), movements under 2 ms apart counted with the next, a pause
+    over 0.2 s starting over, at most 20,000 pt/s. `moves`: [(t, points)], the began first."""
+    v, last, acc = None, moves[0][0], 0.0
+    for t, d in moves[1:]:
+        acc += abs(d)
+        dt = t - last
+        if dt < MIN_GAP:
+            continue
+        speed = acc / dt
+        v = speed if v is None or dt > RESET else W * speed + (1 - W) * v
+        last, acc = t, 0.0
+    return min(v or 0.0, MAX)
 
-    def __init__(self, binary, seconds):
-        self.p = subprocess.Popen([binary, str(seconds)], stdout=subprocess.PIPE, text=True)
+
+def received(record):
+    """The last stroke the window took (the scroll recorder's lines, crates/backend-rune/src/
+    scroll_record.rs): its movements from its began, by the events' own times, and how many of
+    the system's momentum events it took and how many it dropped as such."""
+    ev = []
+    with open(record) as f:
+        for line in f:
+            try:
+                ev.append(json.loads(line))
+            except ValueError:
+                pass
+    sc = [e for e in ev if "ns_phase" in e]
+    began = [e for e in sc if e["ns_phase"] == 1 and not e["ns_momentum"]][-1]
+    moves = [(began["hw"], 0.0)] + [(e["hw"], e["dy"]) for e in sc if e["ns_phase"] == 4 and e["hw"] > began["hw"]]
+    momentum = [e for e in sc if e["ns_momentum"] and e["hw"] > began["hw"]]
+    return moves, len(momentum), sum(1 for e in momentum if e["os_momentum"])
+
+
+class Window:
+    """examples/mac_flick.rs, its lines read as they come, its scroll events recorded."""
+
+    def __init__(self, binary, seconds, record=None):
+        env = dict(os.environ, KIT_SCROLL_RECORD=record) if record else None
+        self.p = subprocess.Popen([binary, str(seconds)], stdout=subprocess.PIPE, text=True, env=env)
         self.lines = []
         self.pid = json.loads(self.p.stdout.readline())["ready"]
         threading.Thread(target=self._read, daemon=True).start()
@@ -137,7 +183,8 @@ class Covered(Exception):
 
 def attempt(binary, tmp, exe):
     """One window, a probe, then the flick. Returns ("judged", figures) or ("unjudged", why)."""
-    w = Window(binary, 12.0)
+    record = os.path.join(tmp, "record.jsonl")
+    w = Window(binary, 12.0, record)
     try:
         time.sleep(0.3)
         start = w.y() or 0.0
@@ -161,8 +208,11 @@ def attempt(binary, tmp, exe):
         troubles = w.troubles(posted["first"], lift + 1.5)
         y1 = w.y()
         glide = y1 - y0 - moved
-        figures = {"glide": round(glide, 1), "fingers": moved, "system_momentum": system, "from": y0, "to": y1,
-                   "frames_after_lift": len(w.frames(lift)), "posted": posted["posted"]}
+        moves, momentum, dropped = received(record)
+        v0 = launch(moves)
+        figures = {"glide": round(glide, 1), "want": round(v0 * K * v0 ** (1 / 3) / 4, 1), "v0": round(v0),
+                   "fingers": moved, "system_momentum": system, "momentum_events": momentum, "dropped": dropped,
+                   "from": y0, "to": y1, "frames_after_lift": len(w.frames(lift)), "posted": posted["posted"]}
         if troubles:
             return "unjudged", f"the window did not draw throughout ({', '.join(troubles)}): {json.dumps(figures)}"
         if max(f["y"] for f in w.frames(posted["first"])) < y0 + moved - 1:
@@ -188,20 +238,18 @@ def main():
         finally:
             w.close()
         return 0
-    T = K * SPEED ** (1 / 3)
-    want = SPEED * T / 4
     why = []
     for _ in range(3):
         kind, res = attempt(binary, tmp, exe)
         if kind == "unjudged":
             why.append(res)
             continue
-        res["want"] = round(want, 1)
-        ok = 0.6 * want <= res["glide"] <= 2.0 * want
+        want = res["want"]
+        ok = abs(res["glide"] - want) <= max(0.05 * want, 10) and res["dropped"] == res["momentum_events"] > 0
         if why:
             res["unjudged_before"] = why
-        print(f"{'PASS' if ok else 'FAIL'} scroll.mac-flick.glides: after the lift the list goes on by our glide "
-              f"(0.6 to 2 times v0 T / 4), not by the system's momentum nor nothing: {json.dumps(res)}")
+        print(f"{'PASS' if ok else 'FAIL'} scroll.mac-flick.glides: after the lift the list goes on by our glide, "
+              f"v0 T / 4 within 5% for the speed the window measured, and the system's momentum is dropped: {json.dumps(res)}")
         return 0 if ok else 1
     print(f"UNJUDGED scroll.mac-flick.glides: three attempts, none could be judged: {json.dumps(why)}")
     return 1
