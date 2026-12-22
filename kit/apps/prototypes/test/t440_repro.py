@@ -19,7 +19,7 @@ from kitapp import SESSION, App, InspectError, centre, pointer  # noqa: E402
 from behaviour import node  # noqa: E402
 
 N = int(os.environ.get("T440_N", "30"))
-GAPS = [float(g) for g in os.environ.get("T440_GAPS", "-1,0,0.05,0.1,0.2,0.4").split(",")]
+GAPS = [float(g) for g in os.environ.get("T440_GAPS", "0,0.01,0.02,0.03,0.05,0.08,0.12,0.2").split(",")]
 FITS = ("centre", "float", "capsule", "clear")
 
 
@@ -51,38 +51,47 @@ def main():
         def fit_now():
             return next((f for f in FITS + ("black",) if "checked" in states(f"corners-bar-{f}")), None)
 
-        # Pointer clicks, on an idle machine and then with every core busy.
+        # Pointer clicks, on an idle machine and then with every core busy: the first click's
+        # lines written to vinput, `gap` seconds, the second's (0: in the same write). The control
+        # ("enabled"): the same with the bar already enabled (radius 16 first), so that a loss
+        # there would not be the bar's disabled state.
         r10 = centre(a, "corners-radius-r10")
         at = {f: centre(a, f"corners-bar-{f}") for f in FITS}
+
+        def send(text):
+            with open(os.path.join(SESSION, "vinput"), "w") as f:
+                f.write(text)
+
         load = []
-        for gap, loaded in [(g, False) for g in GAPS] + [(g, True) for g in GAPS]:
+        for gap, loaded, enabled in [(g, l, False) for l in (False, True) for g in GAPS] + [(0.0, False, True), (0.0, True, True)]:
             if loaded and not load:
                 load = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(os.cpu_count() or 4)]
             lost = first_lost = 0
             for i in range(N):
                 square()
+                if enabled:
+                    act("corners-radius-r16")
+                    a.inspect.idle(5)
+                    time.sleep(0.1)
                 cur = fit_now()
                 want = next(f for f in FITS[i % len(FITS):] + FITS if f != cur)
-                if gap < 0:
-                    # All four in one write: the compositor gets them as fast as vinput sends.
-                    with open(os.path.join(SESSION, "vinput"), "w") as f:
-                        f.write(f"move {int(r10[0])} {int(r10[1])}\nclick\nmove {int(at[want][0])} {int(at[want][1])}\nclick\n")
-                    time.sleep(0.03)
+                one = f"move {int(r10[0])} {int(r10[1])}\nclick\n"
+                two = f"move {int(at[want][0])} {int(at[want][1])}\nclick\n"
+                if gap:
+                    send(one)
+                    time.sleep(gap)
+                    send(two)
                 else:
-                    pointer("move", int(r10[0]), int(r10[1]))
-                    pointer("click")
-                    if gap:
-                        time.sleep(gap)
-                    pointer("move", int(at[want][0]), int(at[want][1]))
-                    pointer("click")
+                    send(one + two)
                 a.inspect.idle(5)
                 time.sleep(0.15)
                 if "checked" not in states("corners-radius-r10"):
                     first_lost += 1
                 elif "checked" not in states(f"corners-bar-{want}"):
                     lost += 1
-            # The gap between the clicks is at least the two 30 ms writes of pointer().
-            print("REPRO pointer " + json.dumps({"gap_s": gap, "loaded": loaded, "tries": N, "second_lost": lost, "first_lost": first_lost}), flush=True)
+            print("REPRO pointer " + json.dumps({"gap_s": gap, "loaded": loaded, "bar_enabled_before": enabled, "tries": N, "second_lost": lost, "first_lost": first_lost}), flush=True)
+        for p in load:
+            p.kill()
 
         # How long the app takes to answer the first click.
         ms = []
@@ -94,9 +103,7 @@ def main():
             while "disabled" in states("corners-bar-clear") and time.time() - t0 < 5:
                 pass
             ms.append(round((time.time() - t0) * 1000 - 30, 1))
-        print("REPRO turnaround " + json.dumps({"loaded": True, "ms_after_click_until_enabled_in_tree": sorted(ms)}), flush=True)
-        for p in load:
-            p.kill()
+        print("REPRO turnaround " + json.dumps({"ms_after_click_until_enabled_in_tree": sorted(ms)}), flush=True)
 
         # The inspect interface, as the check does it.
         declined = 0
