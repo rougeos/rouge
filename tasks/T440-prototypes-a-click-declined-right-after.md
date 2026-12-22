@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:00Z
+updated: 2026-12-22T07:03Z
 ---
 
 ## Goal
@@ -47,3 +47,8 @@ Two things to find out: why a click is declined at that moment (the control bein
   - What declined the check's click: the control was still disabled when the second click was judged; the app's change that enables it had not arrived. Slower x86_64 runners fall into that gap now and then.
   - The coordinator's ruling: the test's own click waits for the app's answers (fixed here), and the real fault, input handled out of order with the app's answers, is its own task (T444), starting with a design.
 - 2026-12-22T07:00Z Coordinator's word: fix the test path (act waits for the app's answer, a refusal retried for a short bound), keep the reproduction as a check with the real-input cases KNOWN under T444, and the stopped-script FAIL line. Committed the check first, without the fix, to see it fail: part back-to-back (a small test app: a corner that enables a bar, the app answering at once or after 150 ms).
+- 2026-12-22T07:03Z Seen to fail first, on the remote build machine (arm64), part back-to-back at 21b290de without the fix:
+  - FAIL back-to-back.act-fast: 2 of 30 second acts refused (target declined action click).
+  - FAIL back-to-back.act-slow (the app answering after 150 ms): 7 of 15 refused, and 8 more not chosen as the state ran out of step after a refusal.
+  - pointer-burst and pointer-slow-app: 15 of 15 second clicks lost, KNOWN under T444; the control (bar already enabled) 0 lost, PASS.
+  - The keyboard burst against the small app answering at once lost nothing (FIXED, wrongly): moved to the slow answer, where a person's type-ahead meets it.
