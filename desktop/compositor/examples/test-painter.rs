@@ -5,7 +5,7 @@
 //!   test-painter [--set NAME] [--color RRGGBB] [--wait MS] [--slow MS]
 //!                [--mode MODE] [--back NAME] [--count N] [--rebind MS]
 //!                [--exit-on-error CODE] [--first-delay MS] [--shadow-reach PT]
-//!                [--no-shadow]
+//!                [--no-shadow] [--design-shadow]
 //!
 //! --styled: each kind and state its own color (a bar's `--color` when
 //! active, a0a8b0 inactive; a button cc8800, 664400 pressed, 999999
@@ -23,6 +23,12 @@
 //! design's continuous corner, anti-aliased (`sd_continuous`); a spinner's
 //! sheet, each of its 116 cells a dark disc with a white arc a third of a
 //! turn long, turned by its phase.
+//!
+//! --design-shadow: a shadow as the design states it for a window (light;
+//! T155): black, 0 18 41 at 42% active, 0 7 17 at 24% inactive (offset
+//! down, CSS blur), around the continuous corner, the window's edge
+//! `SHADOW_REACH_MAX` (59 points) in from the picture's. For pictures that
+//! should read as the product's without kit's painter.
 //!
 //! A cursor is its box in a color of its name's own (FNV-1a of the name,
 //! each channel 64 to 191), its hot spot a quarter of the way in on each
@@ -154,6 +160,45 @@ fn sd_continuous(p: (f64, f64), half: (f64, f64), r: f64) -> f64 {
     e * (f - 1.0) / g.0.hypot(g.1).max(1e-6)
 }
 
+/// --design-shadow: the alpha of a window's shadow piece, `n` pixels a side,
+/// the window's edge `b` in from the picture's, corners of radius `r`: its
+/// coverage moved down `off` and blurred by a Gaussian of deviation `sigma`
+/// (CSS: half the blur length), times `alpha`. Separable, in f32.
+fn design_shadow(n: i32, b: i32, r: f64, off: f64, sigma: f64, alpha: f64) -> Vec<u8> {
+    let (nu, c) = (n as usize, n as f64 / 2.0);
+    let half = (c - b as f64, c - b as f64);
+    let mut cov = vec![0f32; nu * nu];
+    for y in 0..nu {
+        for x in 0..nu {
+            let d = sd_continuous((x as f64 + 0.5 - c, y as f64 + 0.5 - c - off), half, r);
+            cov[y * nu + x] = (0.5 - d).clamp(0.0, 1.0) as f32;
+        }
+    }
+    let k = (3.0 * sigma).ceil().max(1.0) as i32;
+    let mut w: Vec<f32> = (-k..=k).map(|i| (-(i * i) as f64 / (2.0 * sigma * sigma)).exp() as f32).collect();
+    let sum: f32 = w.iter().sum();
+    w.iter_mut().for_each(|v| *v /= sum);
+    let pass = |src: &[f32], horizontal: bool| -> Vec<f32> {
+        let mut out = vec![0f32; nu * nu];
+        for y in 0..n {
+            for x in 0..n {
+                let mut acc = 0f32;
+                for (j, wv) in w.iter().enumerate() {
+                    let t = j as i32 - k;
+                    let (sx, sy) = if horizontal { (x + t, y) } else { (x, y + t) };
+                    if (0..n).contains(&sx) && (0..n).contains(&sy) {
+                        acc += wv * src[(sy * n + sx) as usize];
+                    }
+                }
+                out[(y * n + x) as usize] = acc;
+            }
+        }
+        out
+    };
+    let blurred = pass(&pass(&cov, true), false);
+    blurred.iter().map(|v| (*v as f64 * alpha * 255.0).round().clamp(0.0, 255.0) as u8).collect()
+}
+
 /// --styled: a color for each kind and state (RGB).
 /// A cursor's stand-in color, from its name (FNV-1a), each channel from 64
 /// to 191: the check computes the same.
@@ -197,6 +242,7 @@ fn main() {
     let [_, r, g, b] = color.to_be_bytes();
     let mode = opt("--mode").unwrap_or_else(|| "normal".into());
     let no_shadow = args.iter().any(|a| a == "--no-shadow");
+    let design = args.iter().any(|a| a == "--design-shadow");
     let shadow_reach: u32 = opt("--shadow-reach").map_or(24, |v| v.parse().expect("--shadow-reach PT"));
     let styled = args.iter().any(|a| a == "--styled");
     let line = args.iter().any(|a| a == "--line");
@@ -294,6 +340,16 @@ fn main() {
             }
             let px = |pt: u32| ((pt * p.scale) as f64 / 120.0).round() as i32;
             let (buf, file, a, bb) = match p.kind {
+                SHADOW if design => {
+                    let inactive = p.state & 1 == 1;
+                    let radius = px(p.state >> 1);
+                    let b = px(59);
+                    let f = |pt: f64| pt * p.scale as f64 / 120.0;
+                    let (off, blur, alpha) = if inactive { (7.0, 17.0, 0.24) } else { (18.0, 41.0, 0.42) };
+                    let a = design_shadow(w, b, radius as f64, f(off), f(blur) / 2.0, alpha);
+                    let (buf, file) = buffer(&shm, &qh, w.max(1), h.max(1), |x, y| [0, 0, 0, a[(y * w + x) as usize]]);
+                    (buf, file, b + radius, b)
+                }
                 SHADOW => {
                     let inactive = p.state & 1 == 1;
                     let e = px(if inactive { 12 } else { shadow_reach });

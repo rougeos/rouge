@@ -25,6 +25,11 @@
 //! - **pixman**: the backdrop drawn the same way and read back; shrunk by box
 //!   averages, blurred there, enlarged with bilinear sampling, saturated and
 //!   cut to the parts on the CPU (`cpu`), then drawn as it is.
+//! - **A move**: OpenGL ES blurs live. pixman chooses once, as a window's
+//!   move starts, from the median of its last blurs (`FREEZE_OVER_MS`):
+//!   live, or its picture kept as it was until the move ends (the box
+//!   stops and no pointer grab holds it); then it is made again in the next
+//!   frame, with no fade.
 
 use std::{
     collections::HashMap,
@@ -418,6 +423,23 @@ impl<R: Renderer, E: RenderElement<R>> RenderElement<R> for Moved<'_, E> {
     }
 }
 
+/// pixman: a window whose last blurs took more than this (their median),
+/// in ms, is frozen while it moves; else it is blurred live. A quarter of a
+/// 60 Hz frame (16.7 ms): the rest of the frame is left for everything
+/// else, and for a second window. Measured on the build machine: one
+/// 560x380 pt window takes 3 to 5 ms at scale 1, 12 to 15 at scale 2.
+pub const FREEZE_OVER_MS: f64 = 4.0;
+
+/// How many of a window's last blurs `FREEZE_OVER_MS` is judged on.
+const TIMES: usize = 5;
+
+/// The median of a window's last blurs' times; 0 when there are none.
+fn median(times: &[f64]) -> f64 {
+    let mut t = times.to_vec();
+    t.sort_by(f64::total_cmp);
+    t.get(t.len() / 2).copied().unwrap_or(0.0)
+}
+
 /// What a kept picture was made from, element by element: its id, its
 /// commit, its place, and where it is in the frame's list.
 type Behind = Vec<(Id, CommitCounter, Rectangle<i32, Physical>)>;
@@ -439,6 +461,11 @@ struct Entry<T> {
     bag: DamageBag<i32, Physical>,
     /// Its picture is a frozen one (`Cache::freeze`), from before a move.
     frozen: bool,
+    /// Its last blurs' times (ms), the newest last, at most `TIMES`.
+    times: Vec<f64>,
+    /// The choice for the move under way, made once as it starts: frozen
+    /// (true) or live. None between moves.
+    choice: Option<bool>,
     /// The element's place in the last frame, and whether it drew.
     geo: Rectangle<i32, Physical>,
     drew: bool,
@@ -454,10 +481,14 @@ pub struct Cache<T> {
     /// Every seen material blurred again at the next prepass (the check's
     /// timing of a frame where everything behind moved).
     again: bool,
-    /// While a material only moves (its box the same size, elsewhere), its
-    /// picture is kept as it was and made again once it stops (`refresh`):
-    /// an answer for a renderer that cannot blur a frame's worth in time.
-    pub freeze: bool,
+    /// pixman only (OpenGL ES is always live): while a material only moves
+    /// (its box the same size, elsewhere), its picture may be kept as it was
+    /// and made again once the move ends. None: the rule, `FREEZE_OVER_MS`;
+    /// Some: forced (the check's pictures of both forms).
+    pub freeze: Option<bool>,
+    /// A move or resize by the pointer is under way: a move that pauses
+    /// has not ended (its choice holds).
+    pub held: bool,
     /// A frozen picture was drawn: a frame is wanted soon to make it again.
     refresh: bool,
     pub stats: Stats,
@@ -465,7 +496,7 @@ pub struct Cache<T> {
 
 impl<T> Default for Cache<T> {
     fn default() -> Self {
-        Cache { entries: HashMap::new(), gles_chain: None, pixman_scratch: None, again: false, freeze: false, refresh: false, stats: Stats::default() }
+        Cache { entries: HashMap::new(), gles_chain: None, pixman_scratch: None, again: false, freeze: None, held: false, refresh: false, stats: Stats::default() }
     }
 }
 
@@ -485,6 +516,9 @@ pub struct Stats {
     /// The last prepass: materials in the scene, and how many were seen.
     pub materials: usize,
     pub seen: usize,
+    /// Moves begun (pixman), by the choice made: frozen or live.
+    pub moves_frozen: u64,
+    pub moves_live: u64,
     #[serde(skip)]
     told_over: bool,
 }
@@ -657,6 +691,8 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
             bytes: 0,
             bag: DamageBag::default(),
             frozen: false,
+            times: Vec::new(),
+            choice: None,
             geo,
             drew: false,
         });
@@ -672,16 +708,9 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
         let mut made = false;
         if let Some(p) = &p {
             seen_n += 1;
-            let moving = entry.tex.is_some() && entry.scale == scale && entry.at.size == p.at.size && entry.at.loc != p.at.loc;
-            let frozen = cache.freeze && !cache.again && moving;
-            let again = !frozen
-                && (cache.again || entry.frozen || entry.tex.is_none() || entry.scale != scale || entry.at != p.at || changed(elems, i, &entry.behind, &p.behind, p.region, scale));
-            if frozen {
-                entry.at = p.at;
-                entry.frozen = true;
-                cache.refresh = true;
-            } else if again {
-                entry.frozen = false;
+            // Always live (the ruling of T530: a GPU blurs a window in time).
+            let again = cache.again || entry.tex.is_none() || entry.scale != scale || entry.at != p.at || changed(elems, i, &entry.behind, &p.behind, p.region, scale);
+            if again {
                 let t = Instant::now();
                 match blur_gles(r, &elems[start(elems, i)..], p.region, p.at, scale, &mut cache.gles_chain, entry.tex.take().filter(|t| t.size().w == p.at.size.w && t.size().h == p.at.size.h)) {
                     Ok(tex) => {
@@ -693,6 +722,10 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
                         made = true;
                         cache.stats.blurs += 1;
                         cache.stats.last_blur_ms = t.elapsed().as_secs_f64() * 1000.0;
+                        entry.times.push(cache.stats.last_blur_ms);
+                        if entry.times.len() > TIMES {
+                            entry.times.remove(0);
+                        }
                     }
                     Err(e) => {
                         tracing::warn!("material: the blur could not be drawn: {e}");
@@ -1043,6 +1076,8 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
             bytes: 0,
             bag: DamageBag::default(),
             frozen: false,
+            times: Vec::new(),
+            choice: None,
             geo,
             drew: false,
         });
@@ -1060,8 +1095,22 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
             seen_n += 1;
             // The picture holds the cut and the seen parts: a change of
             // either is a new picture.
-            let moving = entry.tex.is_some() && entry.scale == scale && entry.at.size == p.at.size && entry.at.loc != p.at.loc;
-            let frozen = cache.freeze && !cache.again && moving;
+            let same = entry.tex.is_some() && entry.scale == scale && entry.at.size == p.at.size;
+            let moving = same && entry.at.loc != p.at.loc;
+            // The choice is made once, as a move starts, and holds until it
+            // ends: the box stops moving and no grab holds it.
+            if moving && entry.choice.is_none() {
+                let frozen = cache.freeze.unwrap_or_else(|| median(&entry.times) > FREEZE_OVER_MS);
+                entry.choice = Some(frozen);
+                if frozen {
+                    cache.stats.moves_frozen += 1;
+                } else {
+                    cache.stats.moves_live += 1;
+                }
+            } else if !moving && !cache.held {
+                entry.choice = None;
+            }
+            let frozen = !cache.again && same && entry.choice == Some(true);
             let again = !frozen
                 && (cache.again
                 || entry.frozen
@@ -1088,6 +1137,10 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
                         made = true;
                         cache.stats.blurs += 1;
                         cache.stats.last_blur_ms = t.elapsed().as_secs_f64() * 1000.0;
+                        entry.times.push(cache.stats.last_blur_ms);
+                        if entry.times.len() > TIMES {
+                            entry.times.remove(0);
+                        }
                     }
                     Err(e) => {
                         tracing::warn!("material: the blur could not be drawn: {e}");

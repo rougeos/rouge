@@ -126,7 +126,9 @@ enum Request {
     /// The materials' blurs (blur.rs): whether drawn, and their work.
     Material,
     /// Materials drawn or not; clients are told (material.rs).
-    SetMaterial { on: bool, freeze: Option<bool> },
+    /// `freeze`: pixman's materials while they move, "auto" (the rule),
+    /// "on" or "off" (blur.rs, `Cache::freeze`).
+    SetMaterial { on: bool, freeze: Option<String> },
     Windows,
     Picture,
     Frames,
@@ -794,13 +796,25 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
         Request::Material => json!({"ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats()}),
         Request::SetMaterial { on, freeze } => {
-            state.material_global.set_drawn(on);
-            if let Some(f) = freeze {
-                state.backend.set_material_freeze(f);
+            let freeze = match freeze.as_deref() {
+                None => Ok(None),
+                Some("auto") => Ok(Some(None)),
+                Some("on") => Ok(Some(Some(true))),
+                Some("off") => Ok(Some(Some(false))),
+                Some(_) => Err("freeze: auto, on or off"),
+            };
+            match freeze {
+                Err(e) => json!({"ok": false, "error": e}),
+                Ok(f) => {
+                    state.material_global.set_drawn(on);
+                    if let Some(f) = f {
+                        state.backend.set_material_freeze(f);
+                    }
+                    state.backend.redraw_all();
+                    state.schedule_redraw();
+                    json!({"ok": true, "drawn": on})
+                }
             }
-            state.backend.redraw_all();
-            state.schedule_redraw();
-            json!({"ok": true, "drawn": on})
         }
         Request::SetDesktopCorners { radius, corners } => {
             let max = crate::corners::RADIUS_MAX;

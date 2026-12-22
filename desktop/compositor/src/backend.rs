@@ -130,14 +130,23 @@ impl Backend {
         }
     }
 
-    /// Materials kept frozen while they move (blur.rs, `Cache::freeze`).
-    pub fn set_material_freeze(&mut self, freeze: bool) {
+    /// pixman's materials while they move (blur.rs, `Cache::freeze`): None
+    /// the rule, Some forced. OpenGL ES is always live.
+    pub fn set_material_freeze(&mut self, freeze: Option<bool>) {
         let shrink = match self {
             Backend::Headless(h) => &mut h.shrink,
             Backend::Udev(u) => &mut u.shrink,
         };
-        shrink.blur_gles.freeze = freeze;
         shrink.blur_pixman.freeze = freeze;
+    }
+
+    /// A move or resize by the pointer is under way (blur.rs, `Cache::held`).
+    pub fn set_material_held(&mut self, held: bool) {
+        let shrink = match self {
+            Backend::Headless(h) => &mut h.shrink,
+            Backend::Udev(u) => &mut u.shrink,
+        };
+        shrink.blur_pixman.held = held;
     }
 
     /// Whether a frozen material was drawn since last asked.

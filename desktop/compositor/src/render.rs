@@ -1760,12 +1760,15 @@ impl Comp {
             self.render_after(wait);
             return;
         }
+        let held = self.grab_window.is_some();
+        self.backend.set_material_held(held);
         match &self.backend {
             crate::backend::Backend::Headless(_) => self.render_headless(),
             crate::backend::Backend::Udev(_) => self.render_udev(),
         }
         // A material drawn frozen while it moved (blur.rs): a frame soon,
-        // which makes it again once the move has ended.
+        // which makes it again once the move has ended (a move by a grab:
+        // the frame its end schedules, grabs.rs).
         if self.backend.material_refresh() {
             self.dirty = true;
             self.render_after(Duration::from_millis(150));

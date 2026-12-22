@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Pictures and timings of the material's blur behind a surface (T530).
 
-For each renderer and scale asked, a headless compositor with the styled
-test painter (the windows' shadows), a busy background layer, an opaque busy
+For each renderer and scale asked, a headless compositor with the test
+painter (the windows' shadows as the design states them, T155), a busy
+background layer, an opaque busy
 window, and a window whose whole surface is the material (rouge_material_v1)
 with the design's tint over it, light then dark. It writes, from the
 compositor's own picture (never a screen):
@@ -12,15 +13,16 @@ compositor's own picture (never a screen):
   - <renderer>-s<scale>-off.png: the same with the material off (the bare
     tint over what is behind, what a client must not show);
   - <renderer>-s1-drag-<k>.png: a drag of the light window, frame by frame,
-    and -frozen-<k>.png back with the material frozen while it moves;
+    and (pixman) -frozen-<k>.png back with the material frozen while it moves;
 
 and prints the timings: full frames (bench) with the blur kept and with it
 made again each frame, the frames drawn while the window is dragged, and the
-memory the blur holds (the control socket's `material`).
+memory the blur holds (the control socket's `material`), and the choice
+pixman's rule made for a move (`auto_choice`).
 
 Usage (from desktop/compositor, after `cargo build --profile checked --bins --examples`):
 
-    python3 -I test/material-look.py --out DIR [--renderer gles,pixman] [--scale 1,2] [--print]
+    python3 -I test/material-look.py --out DIR [--renderer gles,pixman] [--scale 1,2,1.5] [--print]
 
 --print: each PNG also printed as one base64 line ("PNG name data"), for a
 run whose files cannot be fetched.
@@ -106,13 +108,11 @@ def scene(renderer, scale, target, work, out, also_print):
     # The mode in pixels: the same scene in points at every scale.
     hc.SIZE = (round(SIZE[0] * scale), round(SIZE[1] * scale))
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
-    shells = ["--shell", f"{pc} --connect {sock}"]
-    if renderer == "pixman":
-        # pixman rounds a window's corners with the painter's corner mask
-        # only: the test painter for that, every shadow refused, so that
-        # the shadows are the ones made in code here too.
-        tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
-        shells += ["--shell", f"{tp} --set s --no-shadow"]
+    # The test painter for the windows' shadows as the design states them
+    # (T155: straight down), so the pictures read as the product's; on
+    # pixman it gives the corner masks too.
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    shells = ["--shell", f"{pc} --connect {sock}", "--shell", f"{tp} --set s --design-shadow"]
     comp, ctl, cenv, log = hc.start(renderer, target, rt, name, env, ("--no-shell-folders", "--scale", str(scale), *shells))
     probes = []
     report = {"renderer": renderer, "scale": scale}
@@ -184,21 +184,29 @@ def scene(renderer, scale, target, work, out, also_print):
                         hc.ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
                         hc.wait_for(lambda: hc.ask(ctl, {"cmd": "frames"})["frames"]["drawn"] > before, 2)
                         before = hc.ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
-                        if scale == 1 and k % 4 == 3:
+                        if scale == 1 and k % 4 == 3 and tag != "auto":
                             save(out, f"{name}-{tag}-{k // 4}.png", ctl, scale, view, also_print)
                             before = hc.ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
                     recent = hc.ask(ctl, {"cmd": "frames"})["frames"]["recent"]
                     hc.ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "release"})
                     report[f"{tag}_frames_ms"] = stats([us / 1000.0 for _, us in recent[-24:]])
 
+                # Live, then (pixman: OpenGL ES is always live) back frozen,
+                # then the rule's own choice (blur.rs, FREEZE_OVER_MS).
+                hc.ask(ctl, {"cmd": "set_material", "on": True, "freeze": "off"})
                 drag("drag", (-12, 4))
                 report["material_after_drag"] = hc.ask(ctl, {"cmd": "material"})
-                hc.ask(ctl, {"cmd": "set_material", "on": True, "freeze": True})
-                drag("frozen", (12, -4))
-                time.sleep(0.4)
-                if scale == 1:
-                    save(out, f"{name}-frozen-after.png", ctl, scale, view, also_print)
-                hc.ask(ctl, {"cmd": "set_material", "on": True, "freeze": False})
+                if renderer == "pixman":
+                    hc.ask(ctl, {"cmd": "set_material", "on": True, "freeze": "on"})
+                    drag("frozen", (12, -4))
+                    time.sleep(0.4)
+                    if scale == 1:
+                        save(out, f"{name}-frozen-after.png", ctl, scale, view, also_print)
+                    hc.ask(ctl, {"cmd": "set_material", "on": True, "freeze": "auto"})
+                    st = hc.ask(ctl, {"cmd": "material"})["stats"]
+                    drag("auto", (-12, 4))
+                    st2 = hc.ask(ctl, {"cmd": "material"})["stats"]
+                    report["auto_choice"] = "frozen" if st2["moves_frozen"] > st["moves_frozen"] else "live"
                 report["material_after_frozen"] = hc.ask(ctl, {"cmd": "material"})
                 # Idle: nothing drawn, nothing blurred.
                 blurs = report["material_after_frozen"]["stats"]["blurs"]
