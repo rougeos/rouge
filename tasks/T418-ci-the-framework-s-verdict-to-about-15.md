@@ -5,7 +5,7 @@ status: done
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:11Z
+updated: 2026-12-22T06:32Z
 ---
 
 ## Goal
@@ -67,6 +67,12 @@ The tested module must stay the shipped one, and nothing that is checked today s
 - 2026-12-22T06:10Z checked: The verdict's time on three runs after the change against three before, read from the runs; the tables in kit/docs/ci.md hold the new figures (they have drifted: pictures 12.3 minutes where the table says 4 to 6, conformance 12.8 where it says 9 to 10).
 - 2026-12-22T06:11Z checked: Checked by the coordinator and on main.
 - 2026-12-22T06:11Z done
+- 2026-12-22T06:32Z x86_64 on main, read from main's run 50988065924 on 11c36408, the first with T418 (its run on e33409c8 was cancelled while pending): green.
+  - Shards 12m13s, 12m06s and 10m47s.
+  - conformance 10m24s. clean-install PASS: 56 entries, 20.0 s, no fileErrors.
+  - runner.speed 13.93 ms against the new reference 10.3, ratio 1.35. No UNJUDGED and no FAIL line.
+  - The shard guard runs on arm64 only (behaviour (arm64), PASS). The x86_64 shards ran the same table and each passed.
+- 2026-12-22T06:32Z x86_64, which the landing's branch run had not shown, is read on main's run 50988065924: green; the three shards 12m13s, 12m06s and 10m47s; the clean-install check passes (56 entries in 20 s); the speed gauge judged, no line unjudged.
 
 ## Result
 

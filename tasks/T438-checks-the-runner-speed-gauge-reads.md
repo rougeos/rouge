@@ -1,11 +1,11 @@
 ---
 id: T438
 title: Checks: the runner speed gauge reads arm64 runners in two groups at the same real speed
-status: queued
+status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:44Z
+updated: 2026-12-22T06:54Z
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ What would lift it: a gauge that tracks the checks' real work. Measure several w
 ## Log
 
 - 2026-12-22T05:44Z A correction to the goal: x86_64's four jobs of 2026-12-22 read gauge 10.27, 11.49, 13.68 and 20.71 ms, with Panning 31.2, 24.5, 32.3 and 51.7 ms. Panning's range is 24.5 to 51.7, not 31.2 to 51.7. The point stands: on x86_64 the two move together, and the slowest gauge comes with the slowest render.
+- 2026-12-22T06:54Z started

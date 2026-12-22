@@ -17,6 +17,6 @@ export type { WebViewHandle, WebViewProps, WebViewState } from "./webView.tsx";
 export type { Binding, Cursor, Role, CompiledStyle, Intrinsics, ZoomEvent, AdjustEvent, TrackEvent, Glyph, KeyDownEvent, PressEvent, IconProps, BaseProps, TextProps, SceneProps, OverlaySpec, ScrollPlace } from "./elements.ts";
 export { TemplateList } from "./templateList.tsx";
 export { when, plural, TemplateError, type FieldRef, type Field, type Fields } from "./template.ts";
-export { log, runtimeName, heapBytes } from "./platform.ts";
+export { log, runtimeName, heapBytes, shellFeed } from "./platform.ts";
 export { controller, fake, realOf, Fakes } from "./fakes.tsx";
 export type { Fake } from "./fakes.tsx";

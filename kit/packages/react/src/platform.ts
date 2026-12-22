@@ -14,7 +14,7 @@
 //   5. queueMicrotask, setTimeout and performance.now (React's scheduler needs nothing else).
 import { createRequire } from "node:module";
 import { writeSync, watch } from "node:fs";
-import { isMainThread } from "node:worker_threads";
+import { isMainThread, workerData } from "node:worker_threads";
 import { addonPath } from "../node/addon.mjs"; // shared with the launcher
 
 export { addonPath };
@@ -30,6 +30,8 @@ export interface NativeHost {
   apply(batch: string): number;
   request(json: string): string;
   quit(): void;
+  /** Marks a descriptor close-on-exec; false when it is not open (absent from older modules). */
+  closeOnExec?(fd: number): boolean;
   /** The app has reached the backend's `ping` numbered `seq` (absent from older modules). */
   pong?(seq: number): void;
   /** The backend's wall clock in milliseconds (absent from older modules). */
@@ -43,7 +45,7 @@ export interface NativeHost {
   /** The desktop's painter (docs/painter.md; Linux, absent from older modules): serve a set, each
    *  event as JSON to `onEvent`; name another set; answer a piece with a batch and two numbers in
    *  points, or with the reason it cannot be painted. */
-  painterServe?(set: string, onEvent: (json: string) => void): void;
+  painterServe?(set: string, onEvent: (json: string) => void, display?: number): void;
   painterSet?(set: string): void;
   painterAnswer?(serial: number, batch: string | undefined, a: number, b: number, reason: string | undefined): void;
 }
@@ -52,6 +54,33 @@ export function loadHost(): NativeHost {
   const g = globalThis as any;
   if (!g.__kitHost) g.__kitHost = createRequire(import.meta.url)(addonPath());
   return g.__kitHost;
+}
+
+/**
+ * The descriptor of the compositor's feed to the shell's pieces (docs/shell-surfaces.md, "The
+ * compositor's feed"), for an app that declares `readsShellFeed`; undefined otherwise, and
+ * wherever there is no feed (another compositor, macOS, the canvas). The launcher takes it from
+ * the environment in the main thread, marks it close-on-exec and removes the variable, so that no
+ * child holds or names it; the app gets the number here, from the worker's start data or, where
+ * the app runs in the main thread, from the launcher directly. Read it once, and keep what is
+ * opened on it for the life of the process.
+ */
+export function shellFeed(): number | undefined {
+  const given = isMainThread ? (globalThis as any).__kitShellFeed : (workerData as { shellFeed?: unknown } | null)?.shellFeed;
+  return typeof given === "number" ? given : undefined;
+}
+
+/**
+ * The descriptor of the display connection the shell handed a piece that draws nothing (the
+ * painter, `hasSurfaces: false`), as the launcher took it, once: the caller owns it from here on,
+ * and a second call gets undefined. Undefined elsewhere (the renderer takes its own connection
+ * from the environment), and from an older launcher.
+ */
+export function takeShellDisplay(): number | undefined {
+  const g = globalThis as any;
+  const given = g.__kitShellDisplay;
+  g.__kitShellDisplay = undefined;
+  return typeof given === "number" ? given : undefined;
 }
 
 /** Synchronous log to stderr (safe in a worker whose parent thread is blocked drawing). */

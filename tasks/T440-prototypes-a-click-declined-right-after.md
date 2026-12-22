@@ -2,10 +2,10 @@
 id: T440
 title: Prototypes: a click declined right after another (x86_64, once on main)
 status: in-progress
-owner: unassigned
+owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:28Z
+updated: 2026-12-22T06:55Z
 ---
 
 ## Goal
@@ -26,3 +26,23 @@ Two things to find out: why a click is declined at that moment (the control bein
 ## Log
 
 - 2026-12-22T06:28Z started
+- 2026-12-22T06:32Z Read the failed job's log once.
+  - The script stopped at the first step of the corners loop: a press on the radius 10 segment, then at once a press on the top bar's Items clear the curve segment, by the inspect interface.
+  - The components stage went on with its other parts and ended failed (exit 1) with 397 PASS and 0 FAIL: nothing in the table says that the prototypes script stopped.
+- 2026-12-22T06:32Z Found what declines the click.
+  - The top bar control is disabled while the corner is Square (isDisabled={corner === square} in the prototype), and the first press is what enables it.
+  - The inspect act only queues the press in the renderer and answers at once. The renderer runs the press in its next frame and hands it to the app; the app's answer (the commit that checks radius 10 and enables the bar) comes later.
+  - Between those two moments the renderer has nothing pending, so the revision check passes, and the bar's segments are still disabled in its tree: the renderer's accessibility action refuses a press on a press-disabled node (Unsupported), which reaches us as target declined action click.
+  - Our backend retries only a stale revision, so the refusal ends the script.
+- 2026-12-22T06:36Z Reproduction on the remote build machine (arm64, idle), 30 tries a gap: real pointer clicks on radius 10 then a top bar segment, 60, 110, 160, 260 and 460 ms apart: no second click lost. The app enabled the bar 48 to 68 ms after the first click, as read by polling the tree. The inspect presses back to back: 0 refusals in 60. Now: the clicks in one write, and the same with every core busy.
+- 2026-12-22T06:39Z assigned: click agent
+- 2026-12-22T06:50Z A person's click can be lost the same way, and the check shows it: real pointer clicks under sway on the remote build machine (arm64), 20 tries each.
+  - Radius 10, then a top bar segment in the same burst of pointer events: the second click lost 20 times of 20, idle and with every core busy.
+  - The same burst with the bar already enabled (radius 16 first): 0 lost of 20, idle and busy. So the loss is the bar's disabled state, judged before the app's answer to the first click.
+  - 10 ms apart: 0 lost idle, 10 of 20 lost with every core busy. 20 to 200 ms apart: 0 lost, idle or busy.
+  - The renderer drops a pointer press on a disabled element at the press (pointer down), against the tree it has; the app's answer that enables the bar comes a few milliseconds later, longer on a loaded machine.
+  - So the window is the app's answer time to the first click: under 10 ms here when idle, far below a person's two clicks; a person meets it when the app is slow to answer (a heavy render, a slow machine), where a native app would take the second click after the first's handler. The inspect path's refusal on x86_64 is the same window, met by the test's two presses a few milliseconds apart.
+- 2026-12-22T06:54Z Keyboard, same window: Space on the radius 10 segment then Tab in one burst, Tab skipped the just-enabled bar to the Case group 16 times of 20; 20 ms apart and more, 0. Reported both answers to the coordinator; waiting for its word before changing anything beyond the reproduction.
+- 2026-12-22T06:55Z The agent's findings, before any change. A person's second click can be lost the same way, but only within the app's answer time to the first: under 10 ms on an idle machine, wider when the app is slow, and typing ahead meets it first (Space then Tab in one burst skipped the group 16 times of 20).
+  - What declined the check's click: the control was still disabled when the second click was judged; the app's change that enables it had not arrived. Slower x86_64 runners fall into that gap now and then.
+  - The coordinator's ruling: the test's own click waits for the app's answers (fixed here), and the real fault, input handled out of order with the app's answers, is its own task (T444), starting with a design.

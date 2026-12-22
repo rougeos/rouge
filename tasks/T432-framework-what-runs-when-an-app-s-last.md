@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:22Z
+updated: 2026-12-22T06:56Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ With apps keeping their working state in the database (D501), an app must have o
 ## Done when
 
 - [ ] It is decided and written in the framework's docs what an app may rely on when its last window closes (a last event with a bound on its time, or nothing and writes are always made as they happen), agreed with the apps' coordinator.
-- [ ] The canvas control server leaves no socket file behind when its window closes; a check holds it.
+- [x] The canvas control server leaves no socket file behind when its window closes; a check holds it.
 - [ ] Checked by the coordinator and on main.
 
 ## Log
@@ -74,3 +74,31 @@ With apps keeping their working state in the database (D501), an app must have o
   - A second SIGTERM: status -15 in 54 ms.
   - canvas-control close.socket-gone: socket and record gone, 24 ms.
   - Next: the same checks with main's backend, seen to fail; the interface-thread model; our compositor; macOS.
+- 2026-12-22T06:30Z Seen to fail with main's backend (remote run, the branch's checks over main's crates): 7 of the 8 closing checks fail.
+  - Nothing written; SIGTERM, SIGINT and SIGHUP kill the app (-15, -2, -1); no bound.
+  - canvas-control close.socket-gone fails: the socket and the record are left behind.
+  - Found and fixed: with the app on the drawing thread, a closed window gave no write: Node's loop is run through the window's state, which is gone once it closes.
+  - A close the person asks for is now made a quit (the window is hidden for the wait, not destroyed).
+  - closing.sway.interface.closed passes since (b7c28201), as does everything else; canvas-control close.socket-gone passes (49 ms).
+  - macOS test VM at ae377ab9, with the close button clicked, Command-Q and the three signals (status, ms, reason):
+  - worker: close 0/218/closed, Command-Q 0/289/quit, SIGTERM 0/75, SIGINT 0/76, SIGHUP 0/78, all ended.
+  - interface: Command-Q 0/120/quit, the signals 0/73 to 79/ended; close gave no write (the fault above; re-checking at b7c28201).
+  - Bound on macOS: 389 and 399 ms from the click, of which about 190 ms is macOS's own close, measured before T432 too.
+  - Our compositor's half (closing.ours) needs the compositor build, which the remote container cannot do (no libudev): left to the workflow's painter job.
+- 2026-12-22T06:37Z Two faults found by the checks and fixed:
+  - With the app on the drawing thread, a handler that never returns held the process for good: the bound's thread was started after the event, which runs the handlers in place there. It now starts first, and ends the process 300 ms after the bound if the renderer cannot (closing.sway.bound.interface-hang: 560 ms).
+  - The close-as-quit fix (b7c28201) checked on the macOS test VM: every path writes in both models: close 208/241 ms, Command-Q 226/151 ms, the three signals 74 to 79 ms, reason right in each.
+  - Remote run at ec94beec: all 11 closing checks and canvas-control pass.
+  - Full workflow started on ec94beec with macOS and the painter's job: run 50991951164.
+- 2026-12-22T06:43Z macOS test VM at ec94beec, from the click, Command-Q or signal to the end of the process (status, ms, reason):
+  - worker: close 0/202/closed, Command-Q 0/205/quit, SIGTERM 0/77, SIGINT 0/82, SIGHUP 0/78, all ended.
+  - interface: close 0/208/closed, Command-Q 0/120/quit, the three signals 0/76 to 78/ended.
+  - A handler that never settles: 401 ms (worker) and 405 ms (interface); one that never returns: 397 ms (worker) and 914 ms (interface, ended from the bound's thread).
+  - Not shown there: a logout, restart or shutdown asked by macOS. The renderer skips its cleanup step on a session end, so such an exit gives no event today.
+- 2026-12-22T06:56Z checked: The canvas control server leaves no socket file behind when its window closes; a check holds it.
+- 2026-12-22T06:56Z Full run 50991951164 on ec94beec (arm64, with macOS and the painter's job): passed, 11 jobs.
+  - behaviour-2: 441 PASS, 0 FAIL, 0 UNJUDGED; all 13 closing checks pass, our compositor's included (closing.ours.closed, 64 ms). The part takes about 2 s.
+  - conformance: canvas-control.close.socket-gone passes (63 ms); 250 PASS, 0 FAIL, 0 UNJUDGED; its one KNOWN is T098, not this work.
+  - The macOS job compiles the backend with the signal catch.
+  - x86_64 was not run: nothing that differs between architectures changed.
+  - 9d6d0328 only adds the part's time to kit/docs/ci.md (Markdown, no run). Ready for the coordinator to read and land.

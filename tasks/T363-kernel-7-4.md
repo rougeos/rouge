@@ -1,11 +1,11 @@
 ---
 id: T363
 title: Kernel 7.4
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T06:25Z
+updated: 2026-12-22T06:38Z
 ---
 
 ## Goal
@@ -24,7 +24,7 @@ If 7.4 is stopped by something outside our hands (the Nvidia modules, say), the 
 
 - [x] linux.bst pins v7.4 and a full run on its branch is green on both architectures, the Nvidia image and the 16K-pages variant included
 - [x] What 7.4 changed for us is written down: configuration options that appeared or went, anything our scripts or tests had to change
-- [ ] The lab PC is started on the image and its graphics, sleep and update are checked by the coordinator
+- [x] The lab PC is started on the image and its graphics, sleep and update are checked by the coordinator
 - [x] The Mac coordinator has said what moving its fork to 7.4 takes, and it is a task of its own on the board
 
 ## Log
@@ -88,3 +88,11 @@ If 7.4 is stopped by something outside our hands (the Nvidia modules, say), the 
 - 2026-12-22T04:36Z Coordinator: the desktop image's branch (kit-pins) ran on 7.3.8 and is told to merge main before its last run, and to push only once main's run has saved the 7.4 kernel, so that no branch builds it cold
 - 2026-12-22T05:59Z Coordinator: the 16K-pages variant builds and passes its own checks on 7.4 (run 50971991548, started alone: success, 90.5 min with the kernel built cold for that page size). main's run on the merge (50971688714) saved both kernels at 05:38Z and is in its tests. Left: that run's verdict, then the lab PC
 - 2026-12-22T06:25Z Coordinator: main's run on the 7.4 merge is read: every job green (50971688714, 120.4 min with both kernels built cold: 76 min x86_64, 63 min aarch64), the lab's tag and the dev image's tag moved, so the published dev image now carries 7.4. base/kernel-74 is deleted with its cache entries. Left: the lab PC
+- 2026-12-22T06:38Z Coordinator: the lab PC is on the 7.4 image, checked by me.
+  - Update: rouge-update staged main's published dev image in 9.5 s with root signed in; one restart; kernel 7.4.0, the previous image kept as the way back, no failed unit, system running.
+  - Graphics: Nvidia 620.85.02 loaded (RTX 5080); rouge-session start dev draws the desktop (background, strip, Tasks and Demo), read by a picture through the KVM.
+  - Sleep: rtcwake -m freeze for 20 s: rc 0, one more success and no failure in the kernel's count, the GPU answers after.
+  - One fault found on the way, not the kernel's: after a sleep, or a plain switch of console and back, our compositor draws nothing again under the Nvidia driver. Identical on 7.3.8 (tried by going back to the previous image and returning). It is T443, area kit.
+  - The machine is left on 7.4 with a session running
+- 2026-12-22T06:38Z checked: The lab PC is started on the image and its graphics, sleep and update are checked by the coordinator
+- 2026-12-22T06:38Z done

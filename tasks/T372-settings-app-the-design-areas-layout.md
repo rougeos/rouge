@@ -5,7 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:42Z
+updated: 2026-12-22T06:53Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
 ---
@@ -90,3 +90,4 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
 - 2026-12-22T03:24Z The prototype keeps its words in a local table of strings, from before the localization package was on main. Ruled by the coordinator: it is converted to the localized form once the owner has chosen the organization, as the first step of verification, not in the middle of the round (it touches every file the owner is looking at, with nothing they would see change). Screens added during the round are written localized from the start.
 - 2026-12-22T03:24Z Coordinator: the text is converted to localized form (Tr, t, no strings table) once the owner has chosen the organization, as the first step of verification. New screens added in the round are written localized from the start.
 - 2026-12-22T03:42Z Sent the apps coordinator (T398, pages owned by system components) the design's model and search's static fields; told the coordinator the contribution model leaves the layout as it is.
+- 2026-12-22T06:53Z From the OS coordinator, 2026-12-22, for the Updates screen when it is designed: the update command now reports everything Settings needs after a person went back to the previous version (what is running, staged and kept, which version was set aside and why, whether going back or installing again is possible). The fields are in os/docs/install.md, section 7. The owner's rule for it (D185): the version set aside is still shown as a possible update, with a big warning about what happened and no prompt to update. Not built yet: a way for an app to ask for these actions without being root.
