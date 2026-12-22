@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T10:32Z
+updated: 2026-12-22T10:39Z
 ---
 
 ## Goal
@@ -127,3 +127,6 @@ The values (how far along an edge the diagonal reaches, how far inside the outli
   - Read line by line: 5 points outside an edge is no grip; a drag from 2 points inside an edge and from 4 points inside a corner's curve resizes with 0 button events to the client; 7 points inside the curve is the client's press; the pointer entering the band from the content gives the client a leave; a window flush with the screen's edge resizes from 1 point inside; our window buttons at each control size keep their press.
   - Seen to fail first against main's rule: 8 of 15 unit tests and 137 lines.
   - The Mac coordinator has the commit and the live command (grips, set_grips) for the owner's trial on the laptop. The tint that shows the regions follows.
+- 2026-12-22T10:39Z Stage 2 landed on main as f3dd2aa5 (by the coordinator, on run 51032730457).
+  - Now the second commit: set_grips "show" tints every window's grips (new src/grips_show.rs), each pixel asked of the rule; off at every start.
+  - Commit 23a73940 on kit/t448-grips (main merged in first); on the remote build machine now.

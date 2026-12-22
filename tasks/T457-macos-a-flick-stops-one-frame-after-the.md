@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T10:19Z
+updated: 2026-12-22T10:36Z
 ---
 
 ## Goal
@@ -72,3 +72,7 @@ Find which change did it (the renderer's move to upstream's head, T042, and the 
   - A replay re-times events, so some replayed lifts went further than the recording's (up to 5,900 pt for a 14,000 pt/s flick).
 - 2026-12-22T10:19Z Upstream's f7b14de30 (2026-12-15) brought in host trackpad momentum, with the per-wheel write. Written in the patch note and as a paragraph in the upstream reading's directions to watch.
   - Main merged (T371), the pin at h. Run 51032323639 started by hand with every job, since a docs-only head starts none.
+- 2026-12-22T10:36Z The hosted macOS runner, first try (run 51032323639): the check said PASS vacuously. The list took the fingers' 240 pt and 28 momentum events, all dropped, and glided 0; but the launch the window measured was 0, so the want was 0 too.
+  - Fixed in d7591a70: a launch under 2,000 pt/s (the flick is about 5,000) is unjudged with the gaps between the movements as the window took them; a pass needs a want above 0.
+  - UNJUDGED is its own exit status. The macOS job stays green with a warning on the run and the line in its summary, and the fork's gate step 5 runs the check in the macOS test VM.
+  - The VM is lent to the T444 agent meanwhile.

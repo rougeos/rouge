@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T10:25Z
+updated: 2026-12-22T10:39Z
 ---
 
 ## Goal
@@ -138,3 +138,14 @@ The first step is a design, not code: what waits for what (presses and keys held
   - Rule settled by the coordinator: scrolling and pointer motion never start a hold and pass held keys; they wait behind a held click only, so the click lands on what was under the pointer; bounded by the busy limit.
   - Found and fixed by the agent: a held release was dropped when the window was judged busy, which for a key would have left it down. A release is never dropped now.
   - macOS, two risks found by reading the code, fixes approved in principle: a held key must carry its command or composed text with it (dead keys, input methods), and a held press must not break first-click, a title-bar drag or a drag out. Each is to be proven on the test VM, after the scrolling fix's work there.
+- 2026-12-22T10:38Z Remote run 20261222-103152-8cde, patch on the fork's head:
+  - held-typing.key-past-limit PASS: a key held 11.8 s through a 13 s stall. The field holds the stall's text alone, then one press types once. Nothing stays down.
+  - held-scroll (new part): a click held behind a 150 ms answer, then a flick. row PASS, 6 of 6 trials on the row that was under the pointer.
+  - With the rule that scrolling waits behind a held click removed: row FAILS, no row pressed in 6 of 6 (the scroll moved the list under the held press). The check is seen to fail without the rule.
+  - held-scroll.travel FAILS: a held flick glides 2-26% further than one alone (median 1109 pt). Without the rule, it matched. Under investigation.
+  - The macOS side data (key-binding commands, direct commits, composition clauses, first-mouse) is in the patch, not compiled yet. The patch is now 397 lines added (301 of code). Reported to the coordinator, with the window-drag rule left for their decision.
+- 2026-12-22T10:39Z Scope cut by the coordinator at the size limit set for the patch (397 lines in 13 files, about 65 of them for macOS and never compiled): the hold lands for our desktop (Wayland) only; on macOS it is a no-op for now, and that half is its own task (T467).
+  - Weighed and rejected: moving the hold into kit's backend. The costly part is what each platform keeps beside an event, which lives in the renderer's platform layer either way; the policy is one new file and ports for free.
+  - New on Linux (agent): a key held down across the 10-second limit comes up cleanly. A click held behind a slow handler, then a click on a row and a flick: the row is right 6 of 6, and fails 6 of 6 without the rule.
+  - Blocking: after a held click the flick's glide is 2 to 26% longer than a flick alone. The agent is tracing it. If the fix is not small, the fallback is that a scroll never waits and cancels a held press.
+  - Not built unless a test fails: never holding a press that starts a window drag or a drag out.
