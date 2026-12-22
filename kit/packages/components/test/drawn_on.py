@@ -14,7 +14,7 @@ changes ("kit: the window is drawn on: ...").
 
 Linux, in the headless session (tests/lib/session.sh).
   python3 drawn_on.py"""
-import os, sys, time
+import os, re, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -40,7 +40,11 @@ def threads(pid):
             wchan = open(f"/proc/{pid}/task/{t}/wchan").read().strip()
         except OSError:
             continue
-        key = f"{name} {state} {wchan}"
+        try:
+            call = open(f"/proc/{pid}/task/{t}/syscall").read().split()[0]
+        except OSError:
+            call = "?"
+        key = f"{name} {state} {wchan} syscall {call}"
         seen[key] = seen.get(key, 0) + 1
     return seen
 
@@ -61,8 +65,64 @@ def windows():
     return out
 
 
-def read(painter, n):
-    a = App(painter=painter, n=n, size="640x480")
+def environment():
+    """What could differ between two machines running the same container (T042): processors,
+    memory, the kernel and what the container may do, the GPU's device nodes and Vulkan drivers,
+    Mesa's cache folder, the runtime folder, and the compositor's renderer and output."""
+    import glob, json, platform, subprocess
+    env = {"processors": len(os.sched_getaffinity(0)), "kernel": platform.release()}
+    try:
+        env["memory MB"] = int(open("/proc/meminfo").read().split()[1]) // 1024
+    except OSError:
+        pass
+    status = dict(line.split(":", 1) for line in open("/proc/self/status") if ":" in line)
+    env["seccomp"] = status.get("Seccomp", "?").strip()
+    env["no new privileges"] = status.get("NoNewPrivs", "?").strip()
+    try:
+        os.close(os.memfd_create("probe"))
+        env["memfd"] = True
+    except OSError as e:
+        env["memfd"] = repr(e)
+    try:
+        env["userfaultfd sysctl"] = open("/proc/sys/vm/unprivileged_userfaultfd").read().strip()
+    except OSError:
+        env["userfaultfd sysctl"] = None
+    env["/dev/dri"] = sorted(os.listdir("/dev/dri")) if os.path.isdir("/dev/dri") else None
+    env["vulkan drivers"] = sorted(os.path.basename(f) for f in glob.glob("/usr/share/vulkan/icd.d/*.json"))
+    cache = os.environ.get("MESA_SHADER_CACHE_DIR") or os.path.join(
+        os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache"), "mesa_shader_cache_db")
+    parent = cache
+    while parent and not os.path.exists(parent):
+        parent = os.path.dirname(parent)
+    env["mesa cache"] = {"path": cache, "exists": os.path.exists(cache), "writable": os.access(parent, os.W_OK)}
+    rt = os.environ.get("XDG_RUNTIME_DIR", "")
+    fs = [line.split()[2] for line in open("/proc/mounts") if rt.startswith(line.split()[1])]
+    env["runtime folder"] = {"path": rt, "filesystem": fs[-1] if fs else None}
+    state = os.environ.get("SESS_STATE", "")
+    try:
+        pid = open(os.path.join(state, "sway.pid")).read().strip()
+        senv = dict(x.split("=", 1) for x in open(f"/proc/{pid}/environ").read().split("\0") if "=" in x)
+        env["sway renderer"] = senv.get("WLR_RENDERER")
+    except (OSError, ValueError):
+        env["sway renderer"] = None
+    try:
+        outs = json.loads(subprocess.run(["swaymsg", "-t", "get_outputs", "-r"], capture_output=True, text=True, timeout=5).stdout)
+        env["outputs"] = [{k: o.get(k) for k in ("name", "current_mode", "scale", "adaptive_sync_status", "dpms", "power")} for o in outs]
+    except Exception as e:  # noqa: BLE001
+        env["outputs"] = repr(e)
+    try:
+        log = open(os.path.join(state, "sway.log"), errors="replace").read().splitlines()
+        env["sway log, renderer lines"] = [l[-160:] for l in log if re.search(r"render|vulkan|gles|pixman|EGL", l, re.I)][:8]
+    except OSError:
+        pass
+    return env
+
+
+def read(painter, n, bundle=None, name=None):
+    name = name or painter
+    # The protocol's last requests and events, for the window that is to be drawn on the GPU.
+    a = App(painter=painter, n=n, size="640x480", env={"WAYLAND_DEBUG": "client"} if painter != "cpu" else None,
+            **({"bundle": bundle} if bundle else {}))
     try:
         # The first frame can take long on a software GPU (T042: over 20 s on the workflow's
         # runners). The time is printed with the app's processor time beside it, second by second,
@@ -77,17 +137,26 @@ def read(painter, n):
                 if "no first frame" not in str(e):
                     raise
                 if time.time() - start > 90:
-                    print(f"MEASURE drawn-on.{painter}.no-first-frame: {time.time() - start:.1f} s, {cpus} processors; "
+                    print(f"MEASURE drawn-on.{name}.no-first-frame: {time.time() - start:.1f} s, {cpus} processors; "
                           f"[s, processor s] {steps[::5]}; threads {threads(a.p.pid)}; windows {windows()}", flush=True)
-                    raise
+                    tail = open(a.err_path, errors="replace").read().splitlines()
+                    print(f"REPORT drawn-on.{name}.log-tail: {len(tail)} lines in all; the last 80:", flush=True)
+                    for line in tail[-80:]:
+                        print("  " + line[:300], flush=True)
+                    raise RuntimeError(f"no first frame on {name} in 90 s") from None
                 steps.append([round(time.time() - start), cpu_seconds(a.p.pid)])
-        print(f"MEASURE drawn-on.{painter}.first-frame: {time.time() - start:.1f} s, the app's processor time "
+        print(f"MEASURE drawn-on.{name}.first-frame: {time.time() - start:.1f} s, the app's processor time "
               f"{cpu_seconds(a.p.pid)} s, {cpus} processors; [s, processor s] {steps[::5]}", flush=True)
         a.wait_sockets()
         a.inspect.idle(5)
-        # The reading is taken at each build: one more build, after the window has settled.
-        a.inspect.call("appearance", dark=True)
-        a.inspect.idle(5)
+        # The reading is taken at each build: more builds, after the window has settled. Each
+        # appearance change is a whole new frame; the readings in between say what drew each.
+        seen = []
+        for dark in (True, False, True):
+            a.inspect.call("appearance", dark=dark)
+            a.inspect.idle(5)
+            seen.append((a.inspect.call("window").get("drawnOn") or {}).get("on"))
+        print(f"REPORT drawn-on.{name}.after-each-change: {seen}", flush=True)
         drawn = a.inspect.call("window").get("drawnOn") or {}
         lines = [line.strip() for line in open(a.err_path) if "kit: the window is drawn on:" in line]
         return drawn, lines
@@ -96,12 +165,26 @@ def read(painter, n):
 
 
 def main():
-    drawn, lines = read("gpu", 60)
+    import json
+    print("REPORT drawn-on.environment: " + json.dumps(environment()), flush=True)
+    try:
+        drawn, lines = read("gpu", 60)
+    except RuntimeError as e:
+        drawn, lines = {"error": str(e)}, []
     check("drawn-on.gpu", drawn.get("on") in ("gpu", "gpu-software") and bool(drawn.get("gpu"))
           and any(f"drawn on: {drawn.get('on')}" in line for line in lines), {"drawnOn": drawn, "log": lines[-3:]})
     drawn, lines = read("cpu", 61)
     check("drawn-on.cpu", drawn.get("on") == "cpu" and any("drawn on: cpu" in line for line in lines),
           {"drawnOn": drawn, "log": lines[-3:]})
+    # The shipped setting, which no app of ours overrides: what an app meets by itself. A report
+    # for now (T042): which windows go to the GPU on a software adapter, and whether they keep
+    # presenting there.
+    for bundle, n in (("edgeFade.mjs", 62), ("app.mjs", 63)):
+        try:
+            drawn, lines = read("shipped", n, os.path.join(HERE, "app", "dist", bundle), f"shipped.{bundle}")
+            print(f"REPORT drawn-on.shipped.{bundle}: " + str({"drawnOn": drawn, "log": lines[-3:]}), flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"REPORT drawn-on.shipped.{bundle}: {e!r}", flush=True)
     sys.exit(len(failures))
 
 
