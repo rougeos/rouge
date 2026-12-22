@@ -32,6 +32,7 @@ import { JoinedContext } from "./joined-context.ts";
 import { useInPreview, type ForcedState } from "./preview.tsx";
 import { useControlSize, useMetrics, type ControlSize } from "./scale.ts";
 import { useInToolbar } from "./toolbar-context.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Constants.
@@ -51,7 +52,7 @@ function isOn(c: ReactNode, isPreview: boolean): boolean {
 
 export interface JoinedButtonsProps {
   /** Names the group for assistive technology. */
-  readonly label?: string;
+  readonly label?: Text;
   /** The control scale (scale.ts) for members given none; a toolbar's size in a toolbar. */
   readonly size?: ControlSize;
   readonly testID?: string;

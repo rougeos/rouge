@@ -7,6 +7,7 @@ import { tiwi } from "@rouge-kit/style";
 import type { FC, ReactNode } from "react";
 import { useInPreview } from "./preview.tsx";
 import { ControlSizeContext, DEFAULT_SIZE } from "./scale.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -14,7 +15,7 @@ import { ControlSizeContext, DEFAULT_SIZE } from "./scale.ts";
 
 export interface PopoverProps {
   /** The accessible name. */
-  readonly label: string;
+  readonly label: Text;
   /** The key (test id) of the element it opens from. */
   readonly anchor: string;
   readonly side?: "top" | "bottom" | "start" | "end";

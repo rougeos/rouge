@@ -18,8 +18,7 @@ import type { FC, ReactNode } from "react";
 import { Button } from "./button.tsx";
 import { useInPreview } from "./preview.tsx";
 import { ControlSizeContext, DIALOG_SIZE } from "./scale.ts";
-import { strings } from "./strings.ts";
-import type { Text } from "@rouge-kit/intl";
+import { t, type Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -30,9 +29,9 @@ export interface DialogProps {
   readonly title: Text;
   /** Where the variable part goes: what is acted on, and what follows. */
   readonly description?: Text;
-  /** The default button's label (strings.ts: "OK"); Return presses it. */
+  /** The default button's label (default: "OK"); Return presses it. */
   readonly confirmLabel?: Text;
-  /** The cancel button's label (strings.ts: "Cancel"); Escape presses it. */
+  /** The cancel button's label (default: "Cancel"); Escape presses it. */
   readonly cancelLabel?: Text;
   /** The default button cannot be pressed (an incomplete form). */
   readonly isConfirmDisabled?: boolean;
@@ -126,7 +125,7 @@ const Actions = tiwi.view`
  *  container, and is not modal. */
 export const Dialog: FC<DialogProps> = props => {
   const {
-    title, description, confirmLabel = strings.ok, cancelLabel = strings.cancel, isConfirmDisabled, isDestructive, isWide, testID,
+    title, description, confirmLabel = t`OK`, cancelLabel = t`Cancel`, isConfirmDisabled, isDestructive, isWide, testID,
     children, onConfirm, onCancel,
   } = props;
   const isPreview = useInPreview();

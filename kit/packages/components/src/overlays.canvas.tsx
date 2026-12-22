@@ -503,7 +503,7 @@ export const Dropdowns = entry("Dropdowns", () => (
       <DropdownColumn $width="bar">
         <Caption>A menu bar's menu</Caption>
         <BarRow role="group" aria-label="Menu Bar">
-          <MenuBar menus={DROPDOWN_BAR} onAction={() => {}} defaultOpen="View" testID="dd-bar" title={(m) => <BarTitleButton label={m.title} />} />
+          <MenuBar menus={DROPDOWN_BAR} onAction={() => {}} defaultOpen="View" testID="dd-bar" title={(m) => <BarTitleButton label={String(m.title)} />} />
         </BarRow>
       </DropdownColumn>
       <DropdownColumn $width="context">
@@ -551,7 +551,7 @@ export const MenuBarOpen = entry("Menu bar", () => (
     <Note>A press on a title opens its menu; a press on the open menu's title closes it. While a menu is open, the pointer on another title opens that menu in its place at once, with no press, and Left and Right (where the highlighted item has no submenu) move to the menu before or after, wrapping at the ends, with its first item highlighted, as on a Mac. With no menu open, the pointer over the titles opens nothing. A menu can also be used in one gesture, as on a Mac: press a title, drag into its menu with the button held (onto another title, that title's menu opens in its place), and release on an item to choose it; a release on the menu but on no item, back on a title, or after a click leaves the menu open; anywhere else it closes. To try: press File, drag to Close, release; then press, drag across to View, release on As Icons.</Note>
     <BarRow role="group" aria-label="Menu Bar">
       <MenuBar menus={BAR} onAction={() => {}} defaultOpen="Edit" testID="bar"
-        title={(m) => <BarTitleButton label={m.title} />} />
+        title={(m) => <BarTitleButton label={String(m.title)} />} />
     </BarRow>
     <BarRoom />
   </Stage>
