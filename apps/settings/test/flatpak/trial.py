@@ -3,11 +3,13 @@
 Run apps/settings/test/flatpak/run.sh on Linux with bubblewrap, Flatpak,
 GnuPG, bash, ldd and Python 3.
 The default peer is a shell script. To exercise React on Linux with Node installed,
-run from the repository root with the Flatpak tools directory and the generated file.
+run from the repository root after installing the workspace dependencies.
 
     mkdir -p build/t489
     node apps/settings/test/provider/child.mjs --bundle > build/t489/peer.mjs
-    bash apps/settings/test/flatpak/run.sh TOOL_DIRECTORY build/t489/peer.mjs
+    bash apps/settings/test/flatpak/run.sh --bundle build/t489/peer.mjs
+
+For extracted packages, insert the tools directory before --bundle.
 """
 
 import asyncio
