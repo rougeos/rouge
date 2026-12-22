@@ -5,8 +5,8 @@ status: in-progress
 owner: Files window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T15:25Z
-blocked: Waiting on shared Table T521 and T523, including the contrast answer, and the coordinator’s verification run.
+updated: 2026-12-22T16:16Z
+blocked: Waiting on shared Kit landing and coordinated verification. The owner settled contrast in T523.
 parent: T117
 preview: canvas kit/files-window: Browse Home
 ---
@@ -139,3 +139,14 @@ Begin the real app in apps/files using Kit. Reuse the Files design for browsing 
   - Median brightness in dark and light was 18 and 255. Time from second press to complete child draw was 3.58 ms on this run. Shard partition passed again, 58 parts in four shards.
   - Waiting for T523’s contrast answer and shared Kit landing before the coordinated workflow.
 - 2026-12-22T15:25Z blocked: Waiting on shared Table T521 and T523, including the contrast answer, and the coordinator’s verification run.
+- 2026-12-22T15:46Z Fast-forwarded the local branch to signed 021d986d after Linux passed 26 unit and 26 mounted checks and correct first changed draws on 30/30 normal and 30/30 changed favorite opens. Keeping the approved layout. T523 has a question from the owner about macOS black and white, sent to Kit.
+- 2026-12-22T15:47Z The owner selected option 1 in T523 at 15:47 UTC. Files uses the same primary color at 90% as the sidebar. The shared Table already matches. No further design answer is needed.
+- 2026-12-22T15:47Z blocked: Waiting for the shared Table changes in T521 and T523 to reach main before the combined Files workflow.
+- 2026-12-22T15:47Z The owner, 2026-12-22 at 15:47 UTC, answering T523, selected option 1, “The table uses the library's primary text color, like the sidebar (90%; macOS is at 85%)”.
+  - Both off-screen Browse Home renders at 66963f2d matched the shared Table baseline byte for byte. No local contrast override. The remaining Kit gates are shared Table integration and namespace alignment.
+- 2026-12-22T15:47Z blocked: Waiting on shared Kit landing and coordinated verification. The owner settled contrast in T523.
+- 2026-12-22T15:51Z The shared Table has yet to land on main. Watching that landing locally before bringing it into kit/files-window and checking the final differences. No additional remote jobs.
+- 2026-12-22T16:03Z Kit confirmed the shared Table run 51096458417 is in progress at 16:03 UTC. Five workflows running across the account and four in the queue. No further Apps change is needed for the Table while that run continues.
+- 2026-12-22T16:13Z Kit’s Table agent confirmed at 16:12 UTC that the shared branch is complete. Kit will review the workflow and one last targeted check before landing. Files is waiting on that landing only before integrating main.
+- 2026-12-22T16:16Z Kit reports two shared check failures in T521 and T523. The prototype expected a dimmer second column and the stored accessibility tree came from a different scale. Kit is verifying the corrected checks.
+  - Reviewed Files at 66963f2d. No test assumes dimmer text. Only the document icons use the secondary tone.

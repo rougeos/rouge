@@ -5,9 +5,8 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T15:27Z
-waiting: the owner
-preview: canvas kit/t061-frost: Materials: frost, choose
+updated: 2026-12-22T16:46Z
+preview: canvas kit/t061-frost: Materials
 ---
 
 ## Goal
@@ -107,6 +106,19 @@ Lean: 1
   - Not blurred, the material opaque: the material's own color, white in light and #181818 in dark. In light this makes the frame the same white as the content.
   - Menus, popovers, bars over scrolling content, and the shell's menu bar and dock keep the live blur in every case.
   - your turn: which of the two ships until the compositor can blur behind windows?
+- 2026-12-22T15:41Z owner: The material, opaque. But we need the blur asap, so let's prioritize that.
+  - Also, I don't understand why it's easier to blur behind a dropdown, that might be partly outside the window vs. to blur a window.
+- 2026-12-22T15:41Z agent, state: seen
+- 2026-12-22T15:42Z agent: The material, opaque, then: I make it the chrome's color (white in light, #181818 in dark). I am passing the priority of the window blur (T530) to the coordinator.
+  - Why a menu is easier: our menus are drawn by the app, inside its own window (they are kept within the window's edges). What is behind a menu is the app's own drawing, which it already holds, so blurring it is one more step in its own paint.
+  - What is behind a window is the desktop and other apps' windows. An app never sees those pixels; only the compositor does, so only the compositor can blur them. That is T530.
+  - A menu that went past the window's edge would be a surface of its own, and would need the compositor for the same reason.
+- 2026-12-22T15:54Z owner: Ok. Ship it.
+- 2026-12-22T15:58Z agent, state: seen
+- 2026-12-22T15:59Z agent: Thank you. It is going through its checks now; the coordinator lands it on main once the run is read.
+- 2026-12-22T16:23Z owner: Why is the task still marked as waiting on me?
+- 2026-12-22T16:23Z agent, state: seen
+- 2026-12-22T16:24Z agent: My mistake: my last message here put it back in your inbox (an agent's message marks it as your turn). Nothing waits on you. It is with the coordinator now: the checks are running, and it lands on main when they pass.
 
 ## Done when
 
@@ -228,3 +240,41 @@ Lean: 1
 - 2026-12-22T15:24Z Found while building, by the agent: in a real window the chrome is the window's own root and has nothing of the window's behind it, so the material there would blur nothing; only the canvas's desktop example shows windows over a wallpaper, because it draws the wallpaper itself. The look the owner approved for windows therefore needs blur behind the window from the compositor (T530). What a real window's chrome shows meanwhile (today's opaque gray, or the material's opaque form, which in light is the same white as the content) is put to the owner as one more iteration; the chrome's color changes only on that answer.
 - 2026-12-22T15:27Z Iteration 7 (pushed with [skip ci]): Behind the window switch in the Windows view (blurred / today's gray #ececec-#262626 / the material opaque white-#181818), as the coordinator asked; the question of which ships until T530 put to the owner.
   - Token work in the same commit: --color-material and @utility backdrop-material (blur 30, saturate 2.4) in design/theme.css; frosted-1/-2 and --blur-popup removed; every class use moved; --color-window-content on WindowContent's unified card; Rust resolver reads backdrop-filter in an @utility; conformance cases added.
+- 2026-12-22T15:41Z Owner, 15:41Z, in the thread: "The material, opaque. But we need the blur asap, so let's prioritize that."
+  - Settled: until the compositor blurs behind windows (T530), a real window's chrome is the material made opaque (white in light, #181818 in dark).
+  - The priority of T530 goes to the coordinator.
+- 2026-12-22T15:44Z The coordinator read the owner's answer in the thread, 2026-12-22T15:41Z: "The material, opaque. But we need the blur asap, so let's prioritize that." Until blur behind windows exists (T530, now at the front), a real window's chrome is the material's opaque form: white in light, #181818 in dark.
+- 2026-12-22T15:45Z preview: canvas kit/t061-frost: Materials
+- 2026-12-22T15:45Z Committed and pushed with [skip ci]: bg-chrome is now the opaque material (white / #181818), as the owner chose at 15:41Z and the coordinator confirmed.
+  - The round's apparatus is removed (the nine-way switch, sliders, the preview-only content fill, material.ts's candidates).
+  - One entry, "Materials", shows the material on the four surfaces (painted with bg-material and backdrop-material) and the desktop's windows; the desktop's window control is Material or Opaque.
+  - changes.md has the Act entry (frosted-1/-2 and blur-popup removed; none used under apps/) and a Note for window-content and chrome.
+  - Checked: tsc clean; off-screen renders of every Materials entry, light and dark, read.
+  - Preview now names the entry "Materials".
+- 2026-12-22T15:57Z Pictures, main against the branch (snapshot-mac, scale 1, every components and prototypes entry, light and dark): 216 of 412 change, plus 4 renamed entries in Lab/Materials.
+  - Six pairs, plus the table on the darker content, sent to the coordinator; the Files toolbar in light shows T185's white-on-white.
+  - GPU frame cost not measured: both window benches need a headless sway session (Linux only). CPU numbers sent to the T530 agent at the coordinator's request.
+  - Waiting for the coordinator's go for the one [x86_64] run.
+- 2026-12-22T15:58Z The build's pictures read by the coordinator before its run (three of six before/after pairs, from the renderer): in dark the chrome at #181818 and the content at #040404 read as the owner chose, the table header included, and a menu and the menu bar in the material read over the wallpaper. In light a real window is white chrome around a white content card, held apart by a hairline, until blur behind windows exists (T530): told to the owner. 216 of 412 pictures change. The one workflow run is allowed after remote proof of the merged head.
+- 2026-12-22T15:58Z Remote pictures suite on acb6a943: two FAILs, window-layout.{files,messages}-unified.light.rounded-card. In light the card and the chrome are now one white, so the card's fill no longer differs 12 pt in; its edge is the hairline. The check now holds the corners in every case and the fill only where the tones differ (2699ad14). Rerunning pictures and unit on the remote.
+- 2026-12-22T15:59Z Owner, 15:54Z, in the thread: "Ok. Ship it."
+  - The design is declared right: the material on menus, bars, the menu bar and dock; windows' chrome opaque (white / #181818) until T530; content #ffffff / #040404.
+- 2026-12-22T16:01Z Waiting on the remote build machine since 15:59Z: the two proof runs of f53df7e0 (pictures, behaviour shard 3) are queued behind four other branches' runs.
+- 2026-12-22T16:16Z Full run started for the head a6064d72: workflow run 51106474530, with the x86_64 jobs.
+  - The remote build machine became unreachable at about 16:06Z with the two proof runs still queued, so the proof is the workflow run, as kit/docs/ci.md says.
+  - An empty commit with [x86_64] started nothing (a push's path filter reads only that push's files), so the run was started with kit/tests/tools/ci x86.
+- 2026-12-22T16:20Z Remote: kept behaviour shard 3 (20261222-155853-b589, running) and stopped the queued pictures job (20261222-155848-3d01), at the coordinator's rule of one remote job per agent.
+- 2026-12-22T16:33Z Remote behaviour shard 3 on f53df7e0 (20261222-155853-b589): 4 checks failed, all from the new tones. Fixed in db6cc815 ([skip ci], so the landing run is not cancelled).
+  - messages.header-is-the-card-at-rest.dark: the dark card was hard-coded as #121212; now #040404.
+  - files.layout.toolbar-spaces-equal, table-at-top, header-edge-to-edge: the card was found against the frame's colour, both white in light; it is now read in dark.
+  - Workflow 51106474530 (a6064d72) will show these 4; left to finish so it shows anything else. The next run is the coordinator's word.
+- 2026-12-22T16:35Z Run 51106474530 (a6064d72) read by the coordinator: red. Behaviour-3: the four checks the agent predicted from its remote run (three of the Files layout that find the card by its color, one of the Messages header that held the old dark card color), 580 PASS beside them. Unit-pictures: one line nobody predicted, window-edge.s3.light.card: the card's hairline measures 1.23 px at 45° round the corner (bound 0.2 from 1.00). Everything else green; x86_64 waits for arm64 by design and did not run. The coordinator asked whether the hairline is the drawing or the measurement (white card on white chrome) before any fix; a second run follows.
+- 2026-12-22T16:39Z Run 51106474530 (a6064d72): red, as expected on the 4 behaviour checks fixed in db6cc815, plus window-edge.s3.light.card (1.23 px at 45° against 1.00, tolerance 0.2).
+  - Finding: the measurement, not the drawing. The card's drawing is unchanged; its corner carries 0.98-0.99 of the straight edges' ink. The check's 1-D crossing swings 0.97-1.23 within 4° of 45° (sub-pixel phase); dark reads 1.18 there.
+  - Proposed to the coordinator: average each point over ±2°. Waiting for their word before changing the check.
+- 2026-12-22T16:39Z The hairline line (window-edge.s3.light.card, 1.23 px at 45°) is the measurement, not the drawing: the card's drawing is unchanged from main and only the chrome behind it changed; the ink in the corner divided by the arc's length is 0.98; the check's single crossing swings by 0.15 within one degree (41° 0.97, 42° 1.13, 45° 1.23, 49° 0.97), and dark reads 1.18 at the same point, passing by 0.02. The coordinator looked at the enlarged corner at scale 3, light and dark: the line is even. Fix accepted: each point is the mean of the crossing over ±2°, the bound unchanged, on condition that it is seen to fail on the fault it was written for (T168's line on another curve).
+- 2026-12-22T16:43Z The window-edge check was fragile before this change: on run 51106474530 dark read 1.18 at 45° at scale 3 against a bound of 0.2, one runner's sub-pixel phase from failing on main.
+  - Fix (3df7b9e6): each corner point is the mean of nine crossings over ±2°; the bound stays 0.2. On that run's pictures: light 0.94-1.11, dark 0.91-1.07.
+  - Main merged again (9cf5bcb7; it brought a renderer pin move).
+  - One batched remote job, 20261222-164316-b95b: build, type check, pictures suite, behaviour shard 3, and window-edge before/after the fix with the light chrome at #e5e5e5 and #ececec and on T168's fault (circular corners).
+- 2026-12-22T16:46Z Main merged again for the new remote tool (592049d9; it brings only kit/tests/tools/remote and its doc under kit/). The job 20261222-164316-b95b on 9cf5bcb7 was started by the older tool and waits outside the new line; kept, not resubmitted.

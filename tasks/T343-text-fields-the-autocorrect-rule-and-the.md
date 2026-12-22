@@ -5,7 +5,7 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T15:03Z
+updated: 2026-12-22T16:43Z
 preview: canvas kit/t343-autocorrect-rule: Text fields: autocorrect
 ---
 
@@ -220,3 +220,5 @@ Lean: 1
   - The three renderer patches were already in main's pin; their files and notes are now beside the others.
   - The task stays open for one thing: which of the three variants is the default (As Measured today), the owner's to say in the thread.
 - 2026-12-22T15:03Z Main's run 51068646038 on the landing commit 21acae15 read by the coordinator: every job passed on arm64, x86_64 and macOS. On x86_64: 2,515 PASS lines over its six test jobs, no FAIL; the autocorrect part's 15 lines pass; 10 UNJUDGED, all the parts that need our compositor's binary, which x86_64 never gets (the documented gap, kit/docs/ci.md).
+- 2026-12-22T16:43Z Stages 2 and 3 are on main (21acae15), read on main's run. What stays open is the design round's question in the thread (which of the three variants is the default), waiting for the owner since iteration 1; no agent is at work on it.
+- 2026-12-22T16:43Z Landed on main as 21acae15 (the coordinator). The one thing still open is the owner's variant choice in the thread. I'm listening on it while I work on T480.

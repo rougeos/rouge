@@ -62,6 +62,8 @@
 //!                       answers what it is now
 //!
 //! Test input only (the check's): `test_click`, `test_drag`, `test_key`,
+//! `test_motion` (to a place, or by an amount as a touchpad moves the
+//! pointer), `test_button`,
 //! `test_scroll` (a scroll as a device reports it, through scroll.rs),
 //! `test_axis` (one axis frame sent as given, past scroll.rs: a value of 0
 //! that is not a stop, stops alone or together; T479's toolkit check),
@@ -173,13 +175,16 @@ enum Request {
     TestClick { x: f64, y: f64, slow_frame_ms: Option<u64> },
     /// Press at (x, y), move to (to_x, to_y), release.
     TestDrag { x: f64, y: f64, to_x: f64, to_y: f64 },
-    /// The pointer moved to (x, y), no button changed; answers the cursor
-    /// shown there, whether a client has the pointer, and a frame's edges.
-    TestMotion { x: f64, y: f64 },
+    /// The pointer moved to (x, y), or by (dx, dy) as a touchpad's motion
+    /// moves it (T478: a trace's replay), no button changed; answers the
+    /// cursor shown there, whether a client has the pointer, and a frame's
+    /// edges. `time_us` as for `test_scroll`.
+    TestMotion { x: Option<f64>, y: Option<f64>, dx: Option<f64>, dy: Option<f64>, time_us: Option<u64> },
     /// A button (default the left, 0x110) pressed or released at (x, y);
     /// `still`: where the pointer stands, with no motion first (x and y
     /// unused), so that a focus the scene left stale is what a press meets.
-    TestButton { x: f64, y: f64, state: String, button: Option<u32>, still: Option<bool> },
+    /// `time_us` as for `test_scroll`.
+    TestButton { x: f64, y: f64, state: String, button: Option<u32>, still: Option<bool>, time_us: Option<u64> },
     /// The quiet time after a take-out ended now (mode.rs), so that a
     /// check need not wait ten seconds before each part.
     TestQuietOver,
@@ -832,9 +837,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
             json!({"ok": true})
         }
-        Request::TestButton { x, y, state: which, button, still } => {
+        Request::TestButton { x, y, state: which, button, still, time_us } => {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
+            let time = time_us.map_or_else(InputTime::now, InputTime::from_micros);
             let out = state.output_rect();
             let pos = (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into();
             let st = match which.as_str() {
@@ -843,9 +849,9 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 _ => return (json!({"ok": false, "error": "state is press or release"}), None),
             };
             if still != Some(true) {
-                state.pointer_to(pos, InputTime::now());
+                state.pointer_to(pos, time);
             }
-            state.button_input(button.unwrap_or(BTN_LEFT), st, InputTime::now());
+            state.button_input(button.unwrap_or(BTN_LEFT), st, time);
             json!({"ok": true})
         }
         Request::TestQuietOver => {
@@ -869,10 +875,21 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
             json!({"ok": true})
         }
-        Request::TestMotion { x, y } => {
+        Request::TestMotion { x, y, dx, dy, time_us } => {
             let out = state.output_rect();
+            // To a place, or by an amount from where the pointer stands, as
+            // the seat moves it for a touchpad's motion (udev.rs).
+            let (x, y) = match (x, y, dx, dy) {
+                (Some(x), Some(y), None, None) => (x, y),
+                (None, None, Some(dx), Some(dy)) if dx.is_finite() && dy.is_finite() && dx.abs() <= 1e6 && dy.abs() <= 1e6 => {
+                    let at = state.seat.get_pointer().unwrap().current_location();
+                    (at.x + dx, at.y + dy)
+                }
+                _ => return (json!({"ok": false, "error": "x and y, or dx and dy (numbers within a million)"}), None),
+            };
             let pos = (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into();
-            state.pointer_to(pos, smithay::backend::input::InputTime::now());
+            let time = time_us.map_or_else(smithay::backend::input::InputTime::now, smithay::backend::input::InputTime::from_micros);
+            state.pointer_to(pos, time);
             // What the pointer shows there (our cursor's name, null for a
             // client's own), whether a client has it, and a frame's edges
             // under it (T448: the shape and the press agree).
