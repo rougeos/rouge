@@ -84,8 +84,8 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       // gap. Under Type=exec such a launch found the unit still active, nothing started, and the
       // bus's start stayed pending two minutes (measured by the base system, lab machine,
       // 2026-12-22). The unit is started once the name is owned, which the app does before any of
-      // its code runs. A start that ends without taking its name (a development process holds
-      // it; no session bus) is a failed start here, tried again up to the limit for a kept app.
+      // its code runs. A start that finds the name held by another process ends with status 0
+      // (bus.rs, Claim::Yielded), so that this does not start it again until its limit.
       "Type=dbus",
       `BusName=${decl.id}`,
       "Slice=app.slice",

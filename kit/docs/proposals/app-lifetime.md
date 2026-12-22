@@ -609,9 +609,11 @@ StartLimitIntervalSec=60
   their end, and the process exits 0 (`closing.rs`). The unit counts as started once the name is
   owned, which the app does before any of its code runs. What the release finds already routed
   to it is still answered: a refused call as refused, one that would be taken with `Ending`,
-  which the launcher sends again. A start that ends without taking its name (another process
-  holds it; no session bus) is a failed start under this type, tried again up to the limit for a
-  kept app. A start through the unit asks the manager again while nobody holds the name, at most
+  which the launcher sends again. A start of the unit that finds its name held by a process outside
+  it (a development copy) says so in one line and ends with status 0: a failing status would have
+  the manager start it again until its start limit, and real launches would find the app locked
+  out for minutes after that copy has gone (the base system's reading, 2026-12-22). No session
+  bus, or a control group that cannot be read, stay failures: faults that repeat. A start through the unit asks the manager again while nobody holds the name, at most
   every 200 ms.
   A quit ends the process with 0 and the unit is inactive, not restarted; a stop by the user
   manager (the end of the session, an update) runs `closing` with its reason (section 6).

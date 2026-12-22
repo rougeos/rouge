@@ -140,7 +140,7 @@ pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>) -> Cla
     loop {
         match conn.request_name(id, fdo::REQUEST_NAME_DO_NOT_QUEUE, SETUP_WITHIN) {
             Ok(fdo::REQUEST_NAME_REPLY_PRIMARY_OWNER) => return serve(conn, id.to_string(), shared),
-            Ok(fdo::REQUEST_NAME_REPLY_EXISTS) => match forward(&conn, id, own, shipped) {
+            Ok(fdo::REQUEST_NAME_REPLY_EXISTS) => match forward(&conn, id, own, shipped, Route::Claim) {
                 Forward::Done(claim) => return claim,
                 Forward::OwnerGone if is_last => break,
                 Forward::OwnerGone => {
@@ -268,7 +268,8 @@ enum Forward {
 
 /// Hands this start's launch to the owner of `id`, once the owner is checked. `shipped`: the
 /// app's unit, when the image ships it.
-fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&str>) -> Forward {
+/// `route`: this start's own (Claim inside the app's unit, ThroughUnit from a terminal).
+fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&str>, route: Route) -> Forward {
     let owner: Result<String, _> = conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(id,), CREDENTIALS_WITHIN);
     let owner = match owner {
         Ok(o) => o,
@@ -288,7 +289,8 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
         }
     }
     if let Err(why) = launch::check_owner(read.caller(), own_uid(), shipped) {
-        return Forward::Done(Claim::Refused(match why {
+        let is_held_elsewhere = launch::is_held_elsewhere(route, shipped, &why);
+        let line = match why {
             OwnerRefusal::Unknown => format!("{id} is held on the session bus by a process that could not be read: nothing was sent to it"),
             OwnerRefusal::OtherUser => format!("{id} is held on the session bus by another user's process: nothing was sent to it"),
             OwnerRefusal::Sandboxed(cgroup) => format!("{id} is held on the session bus by a sandboxed app ({}): nothing was sent to it", launch::printable(&cgroup)),
@@ -297,7 +299,8 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
                 launch::printable(&cgroup),
                 shipped.unwrap_or_default()
             ),
-        }));
+        };
+        return Forward::Done(if is_held_elsewhere { Claim::Yielded(line) } else { Claim::Refused(line) });
     }
     // A start with no launch of its own (--windowless: the session's, at sign-in) asks nothing of
     // the app that already runs.
@@ -340,7 +343,7 @@ fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -
     let owner: Result<String, _> = conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(id,), CREDENTIALS_WITHIN);
     match owner {
         Ok(_) => {
-            if let Forward::Done(claim) = forward(conn, id, own, Some(unit)) {
+            if let Forward::Done(claim) = forward(conn, id, own, Some(unit), Route::ThroughUnit) {
                 return claim;
             }
         }
@@ -361,7 +364,7 @@ fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -
     let deadline = Instant::now() + UNIT_WITHIN;
     let mut asked = Instant::now();
     loop {
-        match forward(conn, id, own, Some(unit)) {
+        match forward(conn, id, own, Some(unit), Route::ThroughUnit) {
             Forward::Done(claim) => return claim,
             Forward::OwnerGone if Instant::now() >= deadline => {
                 return Claim::Refused(format!("{unit} was started and {id} did not take its name within {} s: nothing was sent", UNIT_WITHIN.as_secs()));

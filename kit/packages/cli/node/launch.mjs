@@ -232,7 +232,9 @@ function claimInstance(host, decl, { open, windowless, isNewInstance }) {
     process.stderr.write(`kit-react start: ${e.message}\n`);
     process.exit(1);
   }
-  if (claim === "forwarded") process.exit(0);
+  // Yielded: the app's own unit found its name held by another process, said in one line; ends
+  // with 0 so that the service manager does not start it again until its limit (T579).
+  if (claim === "forwarded" || claim === "yielded") process.exit(0);
 }
 
 /** The environment the app's worker starts with: the process's, without the variables that name
