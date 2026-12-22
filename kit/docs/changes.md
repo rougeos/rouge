@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Act. A shell surface that reserves space declares its thickness** (T390): `thickness`, its
+  size across its edge in points, beside `isSpaceReserved`
+  (`<ShellSurface edge="bottom" isSpaceReserved thickness={33}>`). Its space then reaches the
+  compositor with the surface's first commit, before it has drawn, so the session's first windows
+  are never placed behind it. Without a thickness the surface is not shown, and a line says why.
+  Content taller than the thickness is clipped, and said once. The development strip declares 33.
+  The rules are in [shell-surfaces.md](shell-surfaces.md).
 - **Note. The renderer moved to a newer upstream** (T042). Nothing in what an app writes changed.
   On Linux a window can now be drawn by the GPU through Vulkan; the inspect interface's `window`
   answer says what drew it (`drawnOn`). Spell checking uses the renderer's own engine.

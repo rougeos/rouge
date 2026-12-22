@@ -177,6 +177,12 @@ def run(renderer, work):
         check(tag + ".zone-before-first-frame", shrank is not None and presented is not None and shrank <= presented and (drawn is None or shrank <= drawn),
               f"the usable area shrank {ms(shrank, presented)} ms before the strip's first frame was presented, and "
               f"{ms(shrank, drawn)} ms before its first commit with a buffer (None: not logged, after READY=1)")
+        if not (zone and presented):
+            # What the strip did, for the reader of a failure: its own lines in the compositor's log.
+            said = [l for l in lines if "dev-strip" in l and "MESA" not in l]
+            print(f"--- {tag}: the strip's {len(said)} line(s) in the compositor's log, the first 40:")
+            for l in said[:40]:
+                print("    " + l[:300])
     finally:
         if app:
             app.send_signal(signal.SIGTERM)
