@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T03:57Z
+updated: 2026-12-22T04:11Z
 ---
 
 ## Goal
@@ -60,3 +60,9 @@ Fail-safe on crash/exit (`panic = "abort"`): on Apple Silicon `snd-soc-macaudio`
   - AD2 PASS: DMI matched synthetic alsa_volume_lock profile (--check-profile rc=0; missing card rc=1) and all 5 negative controls refused.
   - AD3 PASS: stripped ELF64 541,584 B (x86_64) / 529,256 B (aarch64), 0755 root:root, zero maker profiles on generic image; AD-time = 39 s (one boot).
   - Merged origin/main (ba06893d, T320 CI splits) into base/audio-dsp as SSH-signed commit d4017bf5, placing AD (39 s) in short-2 and full-mode O, and pushed for the full unmarked merge-proof CI run 50967579362.
+- 2026-12-22T04:09Z OS coordinator: both outside readings of stage C1a (d4017bf5) are back; it does not merge yet.
+  - Sound, by both readers against the kernel's headers: every structure and all fourteen ioctl numbers on both architectures, the constants, the signal handling, the exit with no profile before any device is opened.
+  - Blocking, all in the code: a non-finite model state opens the gain for good; the lease is renewed before the first sense frame; a restart forgets the heat; cooling is credited without knowing there is silence; the gain written can be louder than asked; a failed gain write does not stop renewals; stall detection can be postponed for ever; an overrun or a suspend is an exit and uses the start limit; a stop can be followed by a renewal; card and control matched loosely.
+  - For the first profile on real speakers (C1b): what proves that sensing is alive, the excursion law, open and short circuits.
+  - Asked of the Mac coordinator before a third round: whether a smaller first form exists, where a profile carries a fixed ceiling that is safe by the maker's numbers and the model can only attenuate below it
+- 2026-12-22T04:11Z OS coordinator: the Mac coordinator answers that a fixed ceiling safe for continuous full-scale signal exists for these speakers, well above the kernel's level and below full level. The round takes that form: each profile carries a required ceiling, the model can only attenuate below it, enforced at the one place every gain write goes through; the first profile ships at the continuous-safe value and raising it is a later change with its own measurement. The ten blocking findings are fixed in the same commit, checks first, read by the OS coordinator before its push
