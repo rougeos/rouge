@@ -121,8 +121,10 @@ def environment():
 def read(painter, n, bundle=None, name=None):
     name = name or painter
     # The protocol's last requests and events, for the window that is to be drawn on the GPU.
+    # The components' own test app, which behaviour.sh builds; the demo's bundle (kitapp's default)
+    # is built by other jobs only, and without it no first frame ever came (T042).
     a = App(painter=painter, n=n, size="640x480", env={"WAYLAND_DEBUG": "client"} if painter != "cpu" else None,
-            **({"bundle": bundle} if bundle else {}))
+            bundle=bundle or os.path.join(HERE, "app", "dist", "app.mjs"))
     try:
         # The first frame can take long on a software GPU (T042: over 20 s on the workflow's
         # runners). The time is printed with the app's processor time beside it, second by second,
