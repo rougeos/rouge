@@ -249,7 +249,9 @@ the framework only carries the request and brings back the answer.
   parameters from a client connected as the user **(D)**; the bar and Settings are such
   clients. How PipeWire's access rules treat a sandboxed client was not tried here **(C)**.
 - **The brightness.** logind's `SetBrightness`, allowed with no root for the active session's
-  own processes **(OS)**.
+  own processes **(OS)**. True of logind in general; not tried on our image: the base system's
+  test machine has no backlight device, so neither the kernel's files nor the call have been
+  exercised there. Untried until a machine with a panel reads it.
 - **The battery.** Nothing is written.
 
 A write is a request, not a state: the hook shows the value read back from the service, so a
@@ -339,7 +341,8 @@ to the app as the power read does, so the package has one way to read every fami
 
 **The monitor's cost at rest (M).** PipeWire's own monitor (`pw-dump --monitor`, in the image
 **(OS)**), connected to the server and listening for every change, under PipeWire 1.6.12 with
-WirePlumber and a null output:
+WirePlumber and a null output (the measuring container's version; the image carries 1.6.11
+**(OS)**):
 
 | | Result |
 |---|---|
