@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T13:21Z
+updated: 2026-12-22T13:26Z
 waiting: the owner
 ---
 
@@ -55,6 +55,7 @@ Lean: 1
   - It is opened from this task's Open Preview when the first iteration is posted here.
   - Noto Sans is drawn from its public release, kept out of the repository for now: adding its files is your call, and only matters if you pick it.
   - One thing the preview will say for each: the image has Inter in every weight, and Noto Sans without SemiBold today.
+- 2026-12-22T13:26Z agent, state: needs a rebuild of the branch's native module, about 4 minutes; the preview is not ready yet
 
 ## Done when
 
@@ -106,3 +107,10 @@ Lean: 1
   - system-ui ships as proposed; the owner's choice on Inter changes one block.
 - 2026-12-22T03:05Z From the OS coordinator, 2026-12-22: the image now has its font preferences (its T373): system-ui, sans-serif, serif, monospace, emoji and the Han variants by language resolve as its fonts file says, and the font caches are valid at first use. system-ui is as proposed there; the owner's choice of the interface font, when made here, changes one block of that file.
 - 2026-12-22T13:05Z answered: Why is Noto Sans in the picture at all here? I never mentioned it. Is it because Inter lacks characters? Also, we have a separate task to pick an emoji font.
+- 2026-12-22T13:25Z Font compare preview (design round), started on kit/t251-font-compare from origin/main.
+  - Two families in one window need a small framework change: our text style has no named family, though the renderer's does. Proposed the smallest form to the coordinator (an inline-only family property, no Tiwi class) and waiting for its word.
+  - Meanwhile fetching Noto Sans from its public release and writing the entry.
+- 2026-12-22T13:26Z Coordinator's go for the scaffolding on the branch only (no tests; it does not land in this form).
+  - Noto Sans: NotoSans-v2.015 from notofonts/latin-greek-cyrillic (archive NotoSans-v2.015.zip, SHA-256 0c34df072a3fa7efbb7cbf34950e1f971a4447cffe365d3a359e2d4089b958f5).
+  - File: NotoSans/unhinted/slim-variable-ttf/NotoSans[wght].ttf, variable on weight (100 to 900), SHA-256 fb53504de62e767a54695416123d68d67f71c9b69722175184ad56e7dd13547b; OFL.txt beside it. Kept untracked in the worktree's build/t251/fonts.
+  - x-height: Inter 0.546 em, Noto Sans 0.536 em (from the files' OS/2 tables); cap height 0.728 and 0.714.

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:22Z
+updated: 2026-12-22T13:28Z
 ---
 
 ## Goal
@@ -28,3 +28,11 @@ This task is the design first, then the smallest build the Files work can stand 
 ## Log
 
 - 2026-12-22T13:22Z started
+- 2026-12-22T13:28Z Read the renderer at the pinned commit: it already has what a kept app needs.
+  - App::keep_running (closing the window keeps the process and loop), windowless, release_gpu_when_closed (the GPU device and renderer released on close).
+  - AppHandle::open, show, hide, activate(token): reopen a window later, with an activation token.
+  - single_instance(id): a Unix socket in the runtime folder plus org.freedesktop.Application on the session bus; on_reopen, on_open_files, on_open_url.
+  - open_shared_window: a second native window sharing the app's state.
+  - Kit uses none of these for app windows today (only windowless for shell pieces).
+  - Apps coordinator's order for Files: (a) kept process and cache, reopened by a launch; (c) open a given folder; (b) several windows; (d) started at login. New Window may launch another process at first.
+  - Measuring on the remote machine (run 20261222-132831-0e20): idle memory open, closed-and-kept and closed-with-GPU-released; reopen to first frame against a cold start; a helper Node process with a cache as the floor.

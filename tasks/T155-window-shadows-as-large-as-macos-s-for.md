@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T13:04Z
+updated: 2026-12-22T13:26Z
 ---
 
 ## Goal
@@ -100,3 +100,15 @@ Lean: 1
   - The compositor's shadow piece at scale 2 and radius 18: 309 pixels a side instead of 489 (0.38 MB instead of 0.96).
   - Pushed 7739e451 with [x86_64] [painter] for the full run.
 - 2026-12-22T13:04Z The compositor's change (frames.rs and its check) came in the [skip ci] commit, so its workflow did not start on the push. I started it by hand on the branch: desktop run 51064590349. The kit run is 51063542755 at 7739e451.
+- 2026-12-22T13:25Z Run 51063542755 at 7739e451: every arm64 job passed. painter, conformance and unit-pictures pass, and so do the four behaviour shards.
+  - The x86_64 test jobs were cancelled after 6m30s. No push came to the branch, so the cause is not known; I asked the coordinator before starting them again.
+  - The compositor workflow, started by hand (run 51064590349), passed: shadow_reach accepts the 59-point reach at scale 1 and 2.
+  - Pictures, arm64, against main's run 51063183671 (a713353a, the same kit/ tree as this branch's base):
+  - 100 of 782 differ: 96 light pictures with windows, and the window-shadows entry in light and dark at both scales. The entry differs because its layout lost the third column.
+  - No other dark picture differs.
+  - In every one, each changed pixel is the same colour scaled on every channel (a black shadow's opacity), except one pixel rounded at a channel of 10 or 11.
+  - Finding: inside translucent sidebars (Sidebar scroll fade compare, Materials) up to 2 levels change over most of the sidebar. The window's shadow is drawn under the window too, and shows through its translucent material: about .44 under the old light layers against .42 under the new one. The opaque sidebar shows 0 changed.
+  - Three side by side (before, after, difference) are under the worktree's build/t155/.
+- 2026-12-22T13:26Z The agent's report, 2026-12-22T13:25Z: head 7739e451 on kit/t155-light-shadow. arm64 passed on run 51063542755 (the painter's and the window-shadow checks included); the compositor's run 51064590349 passed. The run's x86_64 jobs were cancelled from outside at 13:24:56Z with every other branch run; held until the cause is known.
+  - The coordinator looked at the before, after and difference pictures of windows on a desktop in light: only the shadow's ring differs, the windows' insides not at all, and the new shadow is tighter and closer under the window.
+  - A finding beside it, older than this change: a shadow shows through its own translucent box (T490).

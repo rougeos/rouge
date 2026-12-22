@@ -1,11 +1,11 @@
 ---
 id: T480
 title: Renderer: a debug build does not compile since the port (two fields missing in the verify code)
-status: queued
+status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:15Z
+updated: 2026-12-22T13:25Z
 ---
 
 ## Goal
@@ -23,3 +23,7 @@ Who it hurts: anyone who compiles the framework without the release profile, and
 - [ ] The fix as a patch for the fork under kit/patches/rune/proposed/, with its note: the two fields named in the verify code's pattern and compared as its other fields are (not skipped with ..), and a debug check of the renderer's crate passing with it on the remote machine.
 - [ ] A guard so that it cannot come back unseen: the cheapest step that compiles the verify code (a debug check of the one crate, or of the native module), in the kit workflow, with its measured time; if it costs more than about two minutes, say so before adding it.
 - [ ] Pushed to the fork by the coordinator on top of its head, tagged; main's pin moved to it by a branch whose full run is read. It goes after the held input (T444) has landed, since the fork's head already holds that commit.
+
+## Log
+
+- 2026-12-22T13:25Z started
