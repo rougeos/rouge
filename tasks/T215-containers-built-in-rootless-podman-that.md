@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-22T02:33Z
+updated: 2026-12-22T03:04Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -122,3 +122,21 @@ What starts without waiting for you: every account gets its own subordinate ID r
   - the unit has no RuntimeDirectory, so a restart of the service does not empty the list of given IDs;
   - /var is in memory and the product's journal is volatile, so nothing outside a folder is keyed by an ID across a restart (the TEST image's kept journal is the one exception).
   - Rulings for the fix round: a stride of 0x40000 between accounts (room to grow a range later; 1023 accounts, IDs 1000 to 2022); no account is created without a range; the list of given IDs and the two files fail closed; a second lock on names in the files; sign-out treats an unreadable /proc as an error and does not wait for zombies; a check of systemd's own ranges in the guest. Declined with reasons: cleaning journals and core dumps at deletion, sparing root processes that hold a user's ID, a tag on the folder
+- 2026-12-22T02:34Z Fix round on the two outside readings (the coordinator's rulings R1 to R8). Merged origin/main into base/containers. Each check that changes behaviour is written first and seen to fail on 62fd3a53.
+- 2026-12-22T02:35Z Unit checks written first, run on 62fd3a53's code (only behaviour-preserving extractions: free_id, pids_in with the proc root as a parameter): 8 fail, each for its ruling.
+  - R1: the_rule_is_fixed (range(1001) is 1879113728 where the stride of 0x40000 wants 1879310336), ranges_overlap_nothing, and the golden strings in two files tests.
+  - R2: an_account_id_is_given_only_inside_the_block (free_id gives 2023 when 1000 to 2022 are used).
+  - R5: a_name_that_could_be_misread_gets_no_line (the record named '1000' gets the line '1000:1879113728:65536').
+  - R6a: a_proc_that_cannot_be_read_is_an_error (an unreadable /proc gives an empty list).
+  - R6b: a_zombie_is_not_waited_for (zombie 11 and dead 12 are listed).
+  - R8: range(u32::MAX) and range(999) were already None, so there is no failing check; they are added as guards.
+- 2026-12-22T02:55Z Guest checks run on main's aarch64 TEST image in a local VM, with 62fd3a53's service (built with the test hook) put in by a drop-in in /run.
+  - R1: CT1's lines (the dev account is 1000 there, so ct1 is 1001: 1879113728 where the stride of 0x40000 wants 1879310336), and, from the same cause, CT2's owners from the host, CT3's newuidmap control and CT6's 'a process in the range before'.
+  - R3 (order) and R4, new part CT9: at the creation's first step (the test hook) the list held 1000 to 1003 and the new account got 1004; no lines for it in either file. With the list bound over by a copy (a rename onto it fails), and then with /etc/subuid bound over, every create succeeded (ct7, ct8, ct9). The files' mode set to 0600 stayed 0600 after a refresh.
+  - R3 (restart), CT7: did NOT fail on 62fd3a53. After the wipe and a restart of the service the new account got 1003, not the wiped 1002: the old code already kept the list in /run and read it back. The check stays as a guard.
+  - R7: passes on both (systemd's ranges from userdbctl's boundaries: container 524288 to 1879048191, foreign 2147352576 to 2147418111). The image ships no systemd.pc; userdbctl prints the compiled values, and that is the source used.
+- 2026-12-22T03:04Z Fixes in, checked in the local VM with the new service: CT1 to CT9 pass (CT4 and CT8 after a reboot).
+  - CT9: at the creation's first step the new account's ID (1006) was already on the list and its lines in both files. With the list blocked: 'the list of given IDs could not be written (... Device or resource busy); no account was created'. With /etc/subuid blocked: the create refused, the wipe went through, the next create refused too; after a refresh the wiped line was gone and the create succeeded. Mode 0600 repaired to 0644.
+  - Unit tests: 12 of 12 in subid and procs. The 38 that fail in the OrbStack machine fail the same on 62fd3a53 (that machine has users in the account range); unchanged.
+  - R4: the files are written before the point of no return (before the first step of the creation), not undone afterwards.
+  - Pushed ec922995 to base/containers with [accounts]: run 50959590266.

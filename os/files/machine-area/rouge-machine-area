@@ -50,6 +50,12 @@
 # closed and homed not started), and a machine without a keeper gets no
 # area.
 set -eu
+# No core dumps (T362): this shell and cryptsetup hold the key that
+# machine-secret writes into a pipe, so a crash of either must leave no
+# dump of it. The unit sets LimitCORE=0 already; this covers the script run
+# by hand. Soft and hard: nothing started from here can raise it again
+# without CAP_SYS_RESOURCE.
+ulimit -c 0
 
 image=/var/lib/rouge/machine/machine.area
 name=rouge-machine-area

@@ -31,13 +31,13 @@ A push to a work branch runs every job (about 27, 45 to 60 minutes) unless its h
 
 | Word | Runs, beside the x86_64 image (which always runs) |
 | --- | --- |
-| `[integrity]` | the integrity tests (`integrity.yml`) |
+| `[integrity]` | the integrity tests (`integrity.yml`, both halves) |
 | `[integrity:T1,tamper-2]` | only those integrity tests or groups (`os/tests/integrity_groups.py`); an unknown name fails the run at its first job |
 | `[updates]` | the update tests (`updates.yml`) |
 | `[accounts]` | the accounts tests (`accounts.yml`) |
 | `[lint]` | the lint and measurements of the x86_64 images (of both architectures, with `[aarch64]`) |
 | `[aarch64]` | the aarch64 image and its lint |
-| `[image]` | nothing more: the x86_64 image alone |
+| `[image]` | nothing more: the x86_64 images alone (the TEST image, and the product images' job) |
 | `[all]` | everything, as with no word |
 
 Words add up: `[updates] [accounts]` runs both. With no word, everything runs, so a forgotten word never gives a green run that tested less. A word the plan does not know changes nothing and shows as a warning on the run; a word that only talks about these jobs is written without brackets. `[dev]` keeps its meaning (the dev image's jobs, rehearsed on the branch, [install.md](install.md)); alone it names no job and everything runs, and with other words it adds what the dev jobs wait for (both images and both lints). On `main`, on pull requests and on runs started by hand the words do nothing: every job runs, and the lab and dev tags still wait for all of them.
@@ -45,6 +45,17 @@ Words add up: `[updates] [accounts]` runs both. With no word, everything runs, s
 The run's first job, `plan`, decides (`os/tools/ci-plan`, its self-test first) and writes a table to the run's summary: each job, whether it runs, and why (`skipped: the head commit names [integrity] only`). A selective run also says so in a notice. Before pushing, `os/tools/ci-plan show refs/heads/base/<name> push "<message>"` prints the plan a message would give.
 
 A selective run is a way to iterate, not a verdict: **the last run before a merge is a full one** (no word, or `[all]`), on the head commit that is merged.
+
+## The x86_64 product images, in a job of their own
+
+On x86_64 the image job composes the TEST image and the sealing tools only; the job `image-products-x86_64` composes the product images (`rouge`, and with our kernel `rouge-nvidia`), and uploads them under the same artifact names as before (`image-product-x86_64`, `image-nvidia-x86_64`, task T320). So the tests that boot only the TEST image start sooner: in branch run 50928416078 the image job took 13.4 minutes, and the products job's build 8.6 (the two images one after the other, 3:04 and 3:40, and their layers).
+
+- When it runs. It starts with the run, restores and imports freedesktop-sdk's entries while the image job builds (about five minutes in run 50928416078), then waits for the image job's step "Check the saves and prune older entries of GitHub's cache", asking the API once every 20 seconds with the job's token. A failed image job fails it. Then it restores our entries (a few seconds) and freedesktop-sdk's entries saved in this run, if any, and builds. Started after the image job instead, it ended 17.3 minutes after it (run 50928416078). The wait reads the image job's name and that step's name: renaming either means changing the step "Wait for the image job's saves".
+- Nothing is built twice. The TEST image's stack holds the product and Nvidia stacks, so the product images need nothing the TEST image does not, but their own layers. The products job restores the entries the image job has just saved, under the same keys, and its step "What was built here" compares the keys of what it built (its build logs) with the TEST image's and warns, "Built twice", about any element the TEST image also uses. `oci/stack.bst` is in our elements' entry for this reason. In run 50928416078 it built 9 elements, none of the TEST image's.
+- What waits for it: the x86_64 lint (and so the lab disk and the dev disk after it), and the integrity groups that boot a product image. Those are a second call of `integrity.yml` (`integrity-product`, half `product`: the groups `product` and `credentials`); the first call (`integrity`, half `test`) starts with the TEST image. Each call has its own verdict; the second's report is `report-integrity-products-x86_64`. `os/tests/integrity_groups.py` puts a group in the product half when a test of it needs `product` or `nvidia`.
+- The lab and dev tags require the products job and both integrity calls (`os/tools/lab-tag`; its self-test also checks that `base.yml`'s tag jobs need every job of the rule).
+- On a selective push, the products job runs with `[image]`, `[lint]`, `[dev]`, or an integrity test of the product half.
+- When a run saves no cache entry (a pull request, or `own-cache` off by hand), the image job composes the product images as before and the products job does nothing. aarch64 is unchanged: its image job composes both, and is not on the run's critical path.
 
 ## Before a push: try it on a running image, in seconds
 
@@ -75,6 +86,19 @@ gh workflow run base.yml --ref base/<name> -f lab-disk=true
 ```
 
 The other inputs keep their defaults (`kernel=rouge`, which the lab job needs; `own-cache`, `integrity` and `accounts` on). The image is pushed as `ghcr.io/rougeos/rouge-lab:<commit>` as soon as it exists, before the tests (that tag names a commit, not a verdict). The moving tag `lab` follows `main` only: the job `lab tag` (`os/tools/lab-tag`, one at a time across runs) points it at the digest this run pushed, on a run of `main` started by a push (or by hand at `main`'s head), when every image, lint and test job of the run has passed (a skipped job is not a pass, so a variant or partial run moves nothing) and every commit holding the tag is older in `main`'s history; anything it cannot read for certain (a registry error, a holder it cannot place) fails the job and moves nothing. Its decisions are tested by `os/tools/lab-tag self-test` in the lint jobs. The lab disk follows `rouge-lab:lab` on `main` and its own commit's tag on a branch. So a lab machine on a branch is pointed at the commit's tag (`lab/update.sh ghcr.io/rougeos/rouge-lab:<commit>`; [lab/README.md](../../lab/README.md)).
+
+## A hardware variant alone
+
+A run started by hand with a variant and `variant-only=true` runs the plan and the variant job, nothing else (task T320): `gh workflow run base.yml --ref <branch> -f variant=<name> -f variant-only=true`. The x86_64 image job skips itself on that input; the plan skips every job it decides (`VARIANT=<name> VARIANT_ONLY=true os/tools/ci-plan show <ref> workflow_dispatch` prints it); the lab, the dev jobs and the tags skip because their images did not run. `variant-only` without a variant stops the plan with an error. The variant job builds the generic owners map it compares with on its own, so it needs no other job. How a variant is built: [hardware-variant.md](hardware-variant.md).
+
+## A red run on main: run the failed jobs again
+
+When a run of `main` is red on a test that its change does not touch (a flake), start its failed jobs again ("Re-run failed jobs", or `gh run rerun RUN_ID --failed`), not the whole run: about 25 minutes and a few runners instead of 45 and thirty. The lab and dev tags still move on that run when the second attempt passes, and only then (checked once, task T320):
+
+- GitHub runs again the failed jobs and every job that needs them, so the verdict of the call that failed and the jobs `lab tag` and `dev tag` run again in the second attempt; the jobs that passed are not run again and keep their result and their outputs (the lab job's digest among them).
+- `lab tag` reads the second attempt's results: its `NEEDS` holds the passed jobs' results from the first attempt and the others' from the second, and `os/tools/lab-tag` moves nothing unless all of them are `success`.
+- Seen on base run 50711155166 (base/delivery-install, 2026-12-21): the first attempt failed in one integrity group; the second ran that group (its matrix entry built again from the plan job's output, kept from the first attempt), the integrity verdict, which read the call's result as `success`, and the job `lab tag` (skipped there because a branch has no lab job). Nothing needed changing.
+- A second attempt long after the first moves the tags only if no newer commit holds them (the rule never moves them backwards).
 
 ## GitHub's cache: the families
 

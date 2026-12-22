@@ -74,7 +74,7 @@ Bricks 1, 2 and 2b do not depend on each other and run side by side; 2's tool an
 
 The weekly reviews of performance and of the repository's organization, the board watch, and answers to the desktop coordinator.
 
-From the performance review of 2026-12-21 (T259), in this order, one at a time between bricks and never while a branch that edits the build workflow is about to merge: ten minutes off every run of `main` (T320: the product and Nvidia images in a job of their own, the tamper tests ending on evidence, accounts O rebalanced), cache entries named from their own inputs (T321), a heavy element compiled once across runs (T319; until then a merge that brings a cold heavy element is pushed alone), and the image's size (T322, with three choices for the owner). The next review is due by 2026-12-28.
+From the performance review of 2026-12-21 (T259), in this order, one at a time between bricks and never while a branch that edits the build workflow is about to merge: ten minutes off every run of `main` (T320, on `main` since 2026-12-22: the product and Nvidia images in a job of their own, the tamper tests ending on the evidence of refusal, accounts O rebalanced, and a run by hand for a hardware variant alone; a full branch run took 42.7 minutes with the first test job starting at 11, against 55.5 and 21.6), cache entries named from their own inputs (T321), a heavy element compiled once across runs (T319; until then a merge that brings a cold heavy element is pushed alone), and the image's size (T322, with three choices for the owner). The next review is due by 2026-12-28.
 
 ## How this plan is kept
 
