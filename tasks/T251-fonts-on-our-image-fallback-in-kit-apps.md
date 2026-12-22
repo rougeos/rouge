@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T00:33Z
+updated: 2026-12-22T03:05Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -82,3 +82,8 @@ Lean: 1
   - The fonts file went to the OS coordinator, who took it as T373 (an element and a VM test), with the missing weights as T374.
   - What kit apps themselves draw is T371, after the renderer update.
 - 2026-12-22T00:33Z asked: Fonts on the image, one choice of yours: what "system-ui" means for apps of other toolkits (GTK, Qt, a browser). Our own apps draw in Inter. Other apps ask the system for its interface font. The base system is installing the font preferences now with option 1, and changes one block if you say otherwise. Not urgent. Two things come with it either way: - text with no language draws Han characters in their Simplified Chinese forms; a Japanese, Korean or Traditional Chinese app or page gets its own forms - the image has no SemiBold of Noto Sans, and Chinese, Japanese and Korean have only Regular and Bold; more weights are queued on the base system's side (1: Inter first, then Noto Sans: other apps look like ours; 2: Noto Sans throughout: other apps look like other Linux desktops)
+- 2026-12-22T03:05Z The OS coordinator landed the font preferences on main (5b85fe66, run 50953214811 green) as T373: rouge/fonts.bst, described in os/docs/fonts.md.
+  - system-ui, sans-serif, serif, monospace, emoji and the Han variants by language resolve as the proposed file says.
+  - The font caches are valid at first use.
+  - system-ui ships as proposed; the owner's choice on Inter changes one block.
+- 2026-12-22T03:05Z From the OS coordinator, 2026-12-22: the image now has its font preferences (its T373): system-ui, sans-serif, serif, monospace, emoji and the Han variants by language resolve as its fonts file says, and the font caches are valid at first use. system-ui is as proposed there; the owner's choice of the interface font, when made here, changes one block of that file.

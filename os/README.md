@@ -13,7 +13,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `project.conf` | The BuildStream project `rouge`. Options: `arch` (`x86_64`, `aarch64`), `kernel` (`fdsdk`, the project default, or `rouge`, the default of every workflow), `accounts` (`own`, the default, or `homed`). |
 | `elements/freedesktop-sdk.bst` | The junction to freedesktop-sdk, at a pinned tag. |
 | `elements/plugins/` | Junctions to the BuildStream plugin packages. |
-| `elements/rouge/` | Elements of the product system: `system.bst` (the whole system), bootc and its configuration, the initramfs, presets, crash logs, the machine area, the account service, layerkeep, the sealing tools, Node (`nodejs.bst`, in the TEST image only for now; [docs/node.md](docs/node.md)). |
+| `elements/rouge/` | Elements of the product system: `system.bst` (the whole system), bootc and its configuration, the initramfs, presets, crash logs, the machine area, the account service, layerkeep, the sealing tools, Node (`nodejs.bst`, in the TEST image only for now; [docs/node.md](docs/node.md)), the font preferences (`fonts.bst`; [docs/fonts.md](docs/fonts.md)). |
 | `elements/test/` | What only the TEST image carries: automatic login, sleep evidence, the account service's test hook, the graphics test tools, the memory test's tools, the Node test's native module and script (`node-addon.bst`). |
 | `elements/kernel/` | Our kernel (`linux.bst`, built unsigned) and its relink kit. |
 | `elements/nvidia/` | Nvidia's driver as one stack: kernel modules, user space, settings. |
@@ -26,7 +26,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `graphics-test/` | The graphics test tools for the TEST image: the compositor `anvil`, the test clients, and patches (spec [28](../specs/28-hardware-profiles.md) section 10.7). |
 | `tests/` | The test suites and their helpers (see "Tests" below). |
 | `tools/` | Scripts that build, export, seal, install and inspect images, and run CI's cache and measurements. |
-| `docs/` | Working notes: [ci.md](docs/ci.md), how to get, wait for and read a CI run, and what GitHub's cache holds; [cargo-source.md](docs/cargo-source.md), how an element gets Rust crates; [node.md](docs/node.md), Node from source: what is shared, what it costs, how to move its version. [sealing.md](docs/sealing.md), what the image binds to the machine's TPM today, for whoever adds a second backend; [install.md](docs/install.md), installing the TEST/dev image on a machine from a USB stick with `rouge-install`, and updating it. [upstream.md](docs/upstream.md), the running list of changes we carry that their projects should have |
+| `docs/` | Working notes: [ci.md](docs/ci.md), how to get, wait for and read a CI run, and what GitHub's cache holds; [cargo-source.md](docs/cargo-source.md), how an element gets Rust crates; [node.md](docs/node.md), Node from source: what is shared, what it costs, how to move its version. [sealing.md](docs/sealing.md), what the image binds to the machine's TPM today, for whoever adds a second backend; [install.md](docs/install.md), installing the TEST/dev image on a machine from a USB stick with `rouge-install`, and updating it. [upstream.md](docs/upstream.md), the running list of changes we carry that their projects should have; [fonts.md](docs/fonts.md), the image's fonts, where their preferences live and how to check them |
 
 ### `os/tools/`
 
@@ -97,7 +97,7 @@ The physical test machine and its remote tools. [lab/README.md](../lab/README.md
 
 | Suite | Letters |
 | --- | --- |
-| `integrity.py` | `B` baseline (the untouched disk); `T` tamper, numbered as in spec 21 section 9.1, with lettered sub-results such as `T4a`; `E` state kept or lost across a reboot (`E1` is spec 21's T9); `V` the fs-verity reproduction; `S` start-up; `SL` sleep; `P` product image (`P0`, `P1`, `P2`; `PN` for `rouge-nvidia`); `U` update and factory reset; `G` graphics; `N` Node. |
+| `integrity.py` | `B` baseline (the untouched disk); `T` tamper, numbered as in spec 21 section 9.1, with lettered sub-results such as `T4a`; `E` state kept or lost across a reboot (`E1` is spec 21's T9); `V` the fs-verity reproduction; `S` start-up; `SL` sleep; `P` product image (`P0`, `P1`, `P2`; `PN` for `rouge-nvidia`); `U` update and factory reset; `G` graphics; `N` Node; `F` fonts. |
 | `accounts.py` | `O1` to `O23` the ordinary path; parts `A`, `B-*`, `CDE`, `F`, `P-power`, `P-kill` (P is password changes, not product); each part's stress result is recorded as `S-<part>`. |
 | `updates.py` | `M-<tag>` measurement, `F-<tag>` failure path, `S-<name>` updates in sequence. |
 
@@ -123,14 +123,14 @@ Spec 22's promises are also called P1 to P10; they are not test IDs.
 | `integrity.py` | `integrity.yml` | `tamper-1` | [21](../specs/21-boot-integrity.md) 9.1, [08](../specs/08-base-build.md) 9, 9.1 | `T1`, `T4`, `T2`, `T8`, `V1` |
 | `integrity.py` | `integrity.yml` | `tamper-2`, which also seals twice to check that sealing is deterministic, lints the sealed image and records the disk layout | [21](../specs/21-boot-integrity.md) 9.1, [22](../specs/22-sleep-and-power.md) 11.6 | `T3`, `T7`, `T5`, `T6`, `SL3` |
 | `integrity.py` | `integrity.yml` | `graphics` | [28](../specs/28-hardware-profiles.md) 10.7 | `G1` (also records `G2`) |
-| `integrity.py` | `integrity.yml` | `memory` | [32](../specs/32-guarantees-base-system.md) 2.2.1, 2.2.2 | `M1` |
+| `integrity.py` | `integrity.yml` | `memory` | [32](../specs/32-guarantees-base-system.md) 2.2.1, 2.2.2 | `M1`; `F1` (the font preferences and caches, T373, [docs/fonts.md](docs/fonts.md)) |
 | `accounts.py` (with `accounts-guest.py` inside the VM) | `accounts.yml` | short mode: `O`, `short-1` to `short-3`; full mode: one job per part | [26](../specs/26-account-service.md) 12, 13; [04](../specs/04-state-model.md) 14.1 | `O1` to `O23`; `S-<part>` for `A`, `B-power`, `B-restart`, `B-frontend`, `C`, `D`, `E`, `F`, `P-power`, `P-kill` |
 | `test_harness.py` | `accounts.yml`, step "Harness rules" | every accounts job | [26](../specs/26-account-service.md) 12 | 27 unit tests of the harness's rules |
 | `updates.py` | `updates.yml` | `F` | [29](../specs/29-image-layers.md) 14 | `F-hang`, `F-noroot` |
 | `updates.py` | `updates.yml` | `MS` | [29](../specs/29-image-layers.md) 13.4, [08](../specs/08-base-build.md) 10.1 | `M-ours`, `M-kernel`, `S-ABCA`, `S-ABCA-same-manifest`, `S-ABA` |
 | `updates.py` | `updates.yml` | `I` | [docs/install.md](docs/install.md) | `I1` to `I3` (`rouge-install` onto blank disks typed at the console, and the installed machines, task T214) |
 | `layer-series.py` | `layers-series.yml` | by hand | [29](../specs/29-image-layers.md) 13.5 | a measurement, no pass or fail |
-| (shell in the workflow) | `base.yml` | image job, "Lint and measure" | [08](../specs/08-base-build.md) 2.2, [28](../specs/28-hardware-profiles.md) 9, [22](../specs/22-sleep-and-power.md) 11.3 | none: `bootc container lint`, no test files or Nvidia files in `rouge`, Nvidia's licence, crash-log settings, enable links |
+| (shell in the workflow) | `base.yml` | image job, "Lint and measure" | [08](../specs/08-base-build.md) 2.2, [28](../specs/28-hardware-profiles.md) 9, [22](../specs/22-sleep-and-power.md) 11.3 | none: `bootc container lint`, no test files or Nvidia files in `rouge`, Nvidia's licence, crash-log settings, enable links, the font preferences and caches in every image |
 | `repro-compare` | `repro.yml` | `compare` | [08](../specs/08-base-build.md) 11, [21](../specs/21-boot-integrity.md) 6.4 | none: a comparison report |
 
 Helpers in `os/tests/`: `integrity_groups.py` (which group runs which test, and the merge of their results), `verity-repro.py` (pushed into the VM for `V1`), `oci-registry.py` and `make-variant.py` (for `updates.py`). The lab tools `sleep-soak.sh` and `graphics-test.sh` test the real machine and are not run in CI.

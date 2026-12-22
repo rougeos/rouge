@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T02:27Z
+updated: 2026-12-22T03:01Z
 ---
 
 ## Goal
@@ -110,3 +110,7 @@ It is the look of every window on the first machine the owner tries.
   - squares() saturates: the unit test at the far ends of the coordinates panicked (overflow), and passes now.
   - Limits in the README: wp_single_pixel_buffer (not offered, comment where the globals are made; the check sees it absent); external textures cannot be reached headless; two translucent surfaces over each other in a corner are each cut.
   - The screen's renderer is chosen once at start (udev.rs) and never replaced, so shader_corners set once holds. ShrinkCache::reset sets its age to 0: the next shrink-way frame is composed in full, once.
+- 2026-12-22T02:52Z The whole check on the merged tree (main at 439a132f, with T106 and T370), remote machine: OpenGL ES PASS 0 failed, pixman PASS 0 failed; clippy with -D warnings clean; 48 unit tests pass. Step times: corners_review gles 8.3 s, pixman 1.2 s.
+  - Pushed kit/t377-gles-corners at 39fa9fd0, once, no job named: desktop run 50957775648 in progress.
+- 2026-12-22T03:00Z The desktop run on 39fa9fd0 (run 50957775648): success, all four parts.
+- 2026-12-22T03:01Z Both outside readings answered (39fa9fd0, four-part run 50957775648 green; main merged with cursor recognition and the touchpad settings). The coordinator read the changes to the drawing code and asked for one more thing before the merge: the new list of regions hidden by an opaque surface in front grows with every surface of a window and is copied for each, so a client with very many opaque subsurfaces over a corner costs the compositor their number squared each frame. To be bounded (no duplicate rectangles, a cap of the list), with a check that compares a frame's time with the subsurfaces over a corner and away from it. No third outside round: the finding is the coordinator's and the check is its proof. The cursor offset fix (T382) lands first meanwhile.

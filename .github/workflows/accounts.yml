@@ -123,14 +123,23 @@ jobs:
           # The short test's parts, in three jobs of about 15 minutes each
           # (measured 2026-12-17). Every part must be in one of them: the
           # verdict job checks each against its own list.
-          short-1) args=(--parts P-power,A --short) ;;
+          # Beside them, after the build (task T320): F4, the Flatpak test
+          # with the network (a real Flathub install, UNJUDGED when the
+          # network or Flathub is the cause; 83 s), and SV, the services
+          # (185 s), which ran in O. O ended last in every run, 4 to 8
+          # minutes after the next job (base runs 50801208804 to
+          # 50915238670); each part boots a machine of its own. CT, the
+          # containers (task T215; 389 s in base run 50943916461, before
+          # CT9 was added), goes in short-1, the shortest job after a build
+          # (21.6 minutes in base run 50953214811, short-2 22.0, short-3
+          # 23.6, O 24.8).
+          short-1) args=(--parts P-power,A,F4,CT --short) ;;
           short-2) args=(--parts B-power,F,B-frontend --short) ;;
-          short-3) args=(--parts P-kill,CDE,B-restart --short) ;;
+          short-3) args=(--parts P-kill,CDE,B-restart,SV --short) ;;
           # The ordinary path, then the Flatpak tests (F1 to F3, F5 to F7,
-          # spec 03), then F4, the one with the network (a real Flathub
-          # install, UNJUDGED when the network or Flathub is the cause), the
-          # service skeleton, and the containers (CT1 to CT8, T215).
-          O) args=(--parts O,FP,F4,SV,CT) ;;
+          # spec 03); after a build F4, SV and CT are in short-1 and short-3,
+          # by hand (mode full) here.
+          O) if [ "${{ inputs.mode }}" = full ]; then args=(--parts O,FP,F4,SV,CT); else args=(--parts O,FP); fi ;;
           *) args=(--parts "${{ matrix.part }}") ;;
         esac
         sudo env PATH="$PATH" python3 os/tests/accounts.py --disk out/test.raw --keys "$RUNNER_TEMP/keys" \

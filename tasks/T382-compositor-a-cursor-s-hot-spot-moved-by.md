@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T02:27Z
+updated: 2026-12-22T02:44Z
 ---
 
 ## Goal
@@ -34,3 +34,8 @@ Fix: on a cursor surface's commit, fold the offset's delta into the hot spot, fo
   - All pass now on pixman and gles at 1, 1.5 and 2. Clippy is clean; 41 unit tests pass.
   - Pushed; the desktop run has started.
 - 2026-12-22T02:27Z checked: A check, first seen failing: a client that moves its hot spot by a buffer offset has its cursor drawn where it asked, and is recognized at the new hot spot
+- 2026-12-22T02:37Z Desktop run 50954022530 green on a9ddecab (four parts). Waiting for the coordinator's word to merge main after the corners and push the run it lands on.
+- 2026-12-22T02:37Z Built and green on its own four-part run (a9ddecab on kit/t382-cursor-offset, run 50954022530). On each commit of a cursor surface its buffer offset is folded into the hot spot, saturating. Three checks, each seen failing first, at 1, 1.5 and 2 on both renderers: a custom cursor moved by an offset is drawn where it asked; a theme picture set off by two points and moved back by an offset is recognized; offsets at the integer's ends do not stop the compositor. It waits for the rounded corners to land, merges them, and takes one more run.
+- 2026-12-22T02:44Z Answered the coordinator: main cannot be made to panic through a cursor's hot spot or offset. Tested against main's compositor, built from a clean checkout at 9766ae23: hot spots at the integer's ends plus offsets left it alive and drawing.
+  - A check line holding that is committed as 0da146b8, not pushed; it waits for the merge after the corners.
+- 2026-12-22T02:44Z Asked by the coordinator whether a program can make the compositor on main panic through a cursor's hot spot or offset: no. Shown by the agent on main's compositor built from a clean checkout: set_cursor with hot spots at the integer's ends, on a theme picture and on a custom cursor, with offsets after each and offsets at the ends; main stayed alive and kept drawing. The panic the agent met was in its own first, non-saturating version, made to see the check fail. A check line for it is added to the branch.
