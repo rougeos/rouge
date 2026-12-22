@@ -1067,6 +1067,26 @@ fn main() {
                     Err(e) => format!("dead {e}"),
                 }
             }
+            ["binds", what @ ("material" | "compositor"), n, when @ ("every" | "end")] => {
+                // Where the cost of many binds grows (T530): `n` binds of one
+                // global, a roundtrip every 256 or only at the end; in ms.
+                let t = std::time::Instant::now();
+                let mut res = Ok(0);
+                for k in 0..n.parse::<usize>().unwrap() {
+                    if *what == "material" {
+                        let _: RougeMaterialManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("material manager");
+                    } else {
+                        let _: WlCompositor = cx.globals.bind(&cx.qh, 4..=6, ()).expect("wl_compositor");
+                    }
+                    if *when == "every" && k % 256 == 255 && res.is_ok() {
+                        res = cx.queue.roundtrip(&mut cx.state);
+                    }
+                }
+                match res.and_then(|_| cx.queue.roundtrip(&mut cx.state)) {
+                    Ok(_) => format!("ok {:.1}", t.elapsed().as_secs_f64() * 1000.0),
+                    Err(e) => format!("dead {e}"),
+                }
+            }
             ["material", which @ ("win" | "popup"), rest @ ..] => {
                 if cx.state.material_mgr.is_none() {
                     cx.state.material_mgr = Some(cx.globals.bind(&cx.qh, 1..=1, ()).expect("material manager"));
