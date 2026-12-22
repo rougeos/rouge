@@ -12,6 +12,9 @@
 //                         [--order N] [--reserves] [--out FILE]
 //                   the compositor's declaration of this app as a piece of the desktop
 //                   (node/piece.mjs); written to FILE, or to standard output
+//   kit-react service-files --installed DIR [--bundle dist/app.mjs] [--launcher PATH] --out DIR
+//                   the app's desktop entry, its bus service file and its user unit
+//                   (node/service-files.mjs), written under the --out folder
 //
 // The app's JavaScript runs in a worker thread by default (D76); --interface runs it on the
 // interface thread instead, an option that works on Linux (launch.mjs, docs/threads.md). --single (Linux only): one JavaScript context; needs the native module built against the
@@ -97,7 +100,18 @@ switch (cmd) {
     else process.stdout.write(text);
     break;
   }
+  case "service-files": {
+    const { writeServiceFiles } = await import("./service-files.mjs");
+    try {
+      const written = writeServiceFiles(process.cwd(), opt("--out"), { installed: opt("--installed"), bundle: opt("--bundle"), launcher: opt("--launcher") });
+      process.stdout.write(written.join("\n") + "\n");
+    } catch (e) {
+      process.stderr.write(`kit-react service-files: ${e.message}\n`);
+      process.exit(1);
+    }
+    break;
+  }
   default:
-    process.stderr.write("usage: kit-react start|dev|build|create|shell-piece [options] (see the top of this file)\n");
+    process.stderr.write("usage: kit-react start|dev|build|create|shell-piece|service-files [options] (see the top of this file)\n");
     process.exit(2);
 }

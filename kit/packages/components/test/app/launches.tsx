@@ -55,7 +55,7 @@ const App: FC = () => {
         if (launch.kind === "action") return;
         if (!isOpen) {
           const asked = Date.now();
-          notifyOnNextCommit().then(({ ms }) => note({ event: "shown", ms: Math.round((ms - asked) * 10) / 10 }));
+          notifyOnNextCommit().then(({ ms }) => note({ event: "shown", ms: Math.round((ms - asked) * 10) / 10, frameAt: ms }));
         }
         setOpen(true);
       }),

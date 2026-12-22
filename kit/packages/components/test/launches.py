@@ -235,14 +235,15 @@ def kept(work):
         owned = wait_for(lambda: owner_pid() == s.p.pid, 30, 0.05)
         time.sleep(0.5)
         none_at_start = s.alive() and window_rect(s.p.pid) is None and s.launches() == []
-        t = time.monotonic()
+        t = time.time() * 1000
         code, said = gdbus("Activate", "{}")
         shown = wait_for(lambda: s.events("shown"), 10, 0.005)
-        outside_ms = round((time.monotonic() - t) * 1000, 1)
+        # From the call (gdbus's own start included, a few ms) to the window's first frame.
+        outside_ms = round(shown[0]["frameAt"] - t, 1) if shown else None
         window = wait_for(lambda: window_rect(s.p.pid), 5, 0.02)
         check("launches.kept.activate", bool(owned) and none_at_start and code == 0 and bool(shown) and bool(window),
               {"owned": bool(owned), "no_window_at_start": none_at_start, "call": [code, said], "window": window,
-               "call_to_first_frame_ms": shown[0]["ms"] if shown else None, "outside_ms": outside_ms,
+               "handler_to_first_frame_ms": shown[0]["ms"] if shown else None, "call_to_first_frame_ms": outside_ms,
                "stderr": None if window else s.stderr()})
         code, said = s.again("--open", "/tmp")
         s.wait_launches(2)
