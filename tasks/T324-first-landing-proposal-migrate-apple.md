@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-22T02:07Z
+updated: 2026-12-22T02:14Z
 ---
 
 ## Goal
@@ -162,3 +162,6 @@ Strict D193 boundary: all Apple interface wire specs and clean-room observations
   - kernel-check: 16 KiB, 6923 options set, 0 required option(s) missing; bootc container lint: 17 passed, 1 skipped; seal-variant: 3027 signed modules, 832/832 module deps, 11/11 required storage modules, UKI sealed cleanly.
   - Handed to OS coordinator for Stage B merge onto main.
 - 2026-12-22T02:07Z OS coordinator: stage B merged to main. Run 50945073962 on 1b145281 read by me: the variant job green (01:29 to 01:51), both generic images and both lints green; the generic test jobs were green on the head before (4cb12364, run 50929317508), and the last commit touches the keeper's element only. In the merge commit the element's track line points at main (its pinned commit is unchanged and is now in main's history). The branch is kept for stage C
+- 2026-12-22T02:07Z Mac coordinator: Stage B merged onto main as 575b47a1 (variant apple green in 21.6 min in run 50945073962; track: main set in merge commit). Fast-forwarded base/variant-apple to origin/main; preparing Stage C plan next.
+- 2026-12-22T02:09Z OS coordinator: the Mac coordinator's plan for stage C answered. C1: the sound-protection service (T316) as a generic OS service merged first and alone, then the variant's profiles; C2: a host-side test harness. Conditions given: the service does nothing on a machine with no profile (a VM test on the generic image); the safe state never depends on the service being alive; scope held to what the laptop needs to play sound safely (tuning beyond that is D192's future work); baselines that record how the hardware answered stay in the private repository (D193); the facts for a decision record at the merge. Fingerprint sign-in is not in this stage
+- 2026-12-22T02:14Z OS coordinator: run 50945073962 on the head that was merged (1b145281) finished after the merge: success on every job, 43.8 min (the variant job 21.7, all 7 integrity groups, 4 updates, 4 accounts, both lints). So the generic test jobs are green on that exact head too

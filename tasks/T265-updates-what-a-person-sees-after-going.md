@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T01:55Z
+updated: 2026-12-22T02:17Z
 ---
 
 ## Goal
@@ -105,3 +105,4 @@ Lean: 1
 - 2026-12-22T00:54Z Run 50939454146: workflow updates, part B only, this branch's tests against main's image (base run 50929931264, which has main's rouge-update but not this stage's). It is the B tests' first run, expected to fail: main's command has no back.
 - 2026-12-22T00:55Z Commit 3f75f91e pushed with [updates] [lint]: base run 50939693062 builds this branch's image and runs the updates suite with part B.
 - 2026-12-22T01:55Z Run 50939454146 hung: an exit in the B tests' commands ended the console's shell (the trial had used SSH). Fixed in f9906a0e; the run against main's image again: 50948831201.
+- 2026-12-22T02:17Z B1 to B6 seen failing against main's image (run 50948831201, this branch's tests, main's base run 50929931264): each fails on main's rouge-update (no back, --again, --auto or status; exit 2), while the test's own first updates and restarts pass. Next: the same tests on this branch's image (base run 50948750014).
