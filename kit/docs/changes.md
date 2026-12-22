@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. Fix: a text in a `CrossFade` longer than its room ends in an ellipsis** (T547). Before, it
+  was drawn past its box, and an author had to pass `className="shrink"` (and still saw it drawn
+  past, since its text did not shrink). Now the box, its layer and its text shrink by default, at
+  rest and while a change plays (both texts are cut to the box). Remove a `shrink` passed for
+  this. An element shown in a `CrossFade` does not shrink below its own size, and
+  `AnimatedNumber` is unchanged (its digits never truncate).
+
 - **Note. What surrounds an animated size follows only when given the same spring** (T532;
   docs/protocol.md, "Motion"). A `CrossFade` (with `resize` animated) or an `AnimatedNumber` moves
   its own size on `spring-settle`, and what is beside it in the same row follows. A box around it
