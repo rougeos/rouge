@@ -13,7 +13,7 @@ import { NewTaskDialog } from "./newTaskDialog.tsx";
 import type { View } from "./store.ts";
 import { t, Tr } from "@rouge-kit/intl";
 import { TaskList } from "./taskList.tsx";
-import { sectionsOf, type Panels, type TasksState } from "./tasks-state.ts";
+import { sectionsOf, type Panels, type SidebarTrial, type TasksState } from "./tasks-state.ts";
 
 //
 // Props.
@@ -25,6 +25,7 @@ interface TasksBodyProps {
   readonly now: Date;
   readonly offset: number;
   readonly panels: Panels;
+  readonly sidebar: SidebarTrial;
   readonly testID: string;
   /** A content card, round the task list or the details (or both, in one panel). */
   readonly card: (children: ReactNode, testID: string) => ReactNode;
@@ -38,6 +39,10 @@ interface TasksBodyProps {
 // Style.
 //
 
+// The task list's first row below the panels' top line: the list pane's pt-1 and the list's own
+// 3 pt content inset (T150).
+const FIRST_ROW = 7;
+
 const Body = tiwi(Row)`
   relative
   w-full
@@ -49,11 +54,17 @@ const Body = tiwi(Row)`
 // own). Its first row level with the first row inside the panels, not with the panels' top edge
 // (owner, T150): 7 pt down, as the task list's first row is (the list pane's pt-1 and the list's
 // own 3 pt content inset). The check tasks.sidebar-level-with-first-row holds the two together.
+// With the scroll fade (T539) the list starts on the panels' top line, its fade beginning there,
+// and the 7 points are the sidebar's own room above its first row (FIRST_ROW); without it (the
+// compare), the pane's padding, as before.
 const Lists = tiwi(Column)`
   w-[200px]
   shrink-0
   h-full
-  pt-[7px]
+
+  ${{
+    padded: "pt-[7px]",
+  }}
 `;
 
 // The panels (owner, T150: "let's try to have the list and the details be two different panels
@@ -130,7 +141,7 @@ const DetailsScroll = tiwi.scroll`
 //
 
 export const TasksBody: FC<TasksBodyProps> = props => {
-  const { s, folder, now, offset, panels, testID, card, onAnswer, onCreate, onReply, onPreview } = props;
+  const { s, folder, now, offset, panels, sidebar, testID, card, onAnswer, onCreate, onReply, onPreview } = props;
   const isEmpty = s.total === 0;
   const sections = useMemo(() => sectionsOf(s), [s.waiting, s.areas]);
   const listEmpty = isEmpty ? "" : s.search ? t`No Matches` : s.view === "inbox" ? t`Nothing Waiting on You` : t`No Tasks`;
@@ -167,8 +178,9 @@ export const TasksBody: FC<TasksBodyProps> = props => {
   );
   return (
     <Body role="none">
-      <Lists role="none">
-        <Sidebar label={t`Lists`} sections={sections} selected={s.view} onSelect={(id) => s.setView(id as View)} testID={`${testID}-sidebar`} />
+      <Lists role="none" $padded={sidebar === "today"}>
+        <Sidebar label={t`Lists`} sections={sections} selected={s.view} onSelect={(id) => s.setView(id as View)} scrollFade={sidebar !== "today"}
+          topInset={sidebar === "aligned" ? FIRST_ROW : 0} testID={`${testID}-sidebar`} />
       </Lists>
       {panels === "two" ? (
         <>

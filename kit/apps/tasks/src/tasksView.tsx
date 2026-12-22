@@ -25,7 +25,7 @@ import type { Creator } from "./folder.ts";
 import type { Previewer } from "./preview.ts";
 import type { Replier } from "./thread.ts";
 import type { Filter, View } from "./store.ts";
-import { useTasks, type Panels } from "./tasks-state.ts";
+import { useTasks, type Panels, type SidebarTrial } from "./tasks-state.ts";
 
 //
 // Props.
@@ -47,6 +47,8 @@ export interface TasksProps {
   /** Writes the owner's answer to a question (tools/task answer); none: the form cannot send. */
   /** The task list and the details as two cards (default) or one card with a line between. */
   readonly panels?: Panels;
+  /** Previews only: the design round's compare of the sidebar (T539, under trial). */
+  readonly sidebar?: SidebarTrial;
   /** Previews only: New Task open. */
   readonly isNewTaskInitiallyOpen?: boolean;
   readonly testID?: string;
@@ -66,13 +68,13 @@ export interface TasksProps {
 /** The app in its own window: the frame fills it, and the window's own controls sit where the
  *  drawn frame's lights are (WindowFrame's `isAppWindow`). */
 export const TasksView: FC<TasksProps> = props => {
-  const { folder, now, offset = 0, panels = "two", testID = "tasks", onAnswer, onCreate, onReply, onPreview } = props;
+  const { folder, now, offset = 0, panels = "two", sidebar = "aligned", testID = "tasks", onAnswer, onCreate, onReply, onPreview } = props;
   const s = useTasks(props);
   const registry = useCommandRegistry(TASKS_KEYMAP);
   return (
     <CommandWindow registry={registry}>
       <WindowFrame title={t`Tasks`} isAppWindow testID={testID} layout="unified" toolbar={<TasksToolbar state={s} testID={testID} />}>
-        <TasksBody s={s} folder={folder} now={now} offset={offset} panels={panels} testID={testID}
+        <TasksBody s={s} folder={folder} now={now} offset={offset} panels={panels} sidebar={sidebar} testID={testID}
           card={(c, id) => <WindowContent testID={id}>{c}</WindowContent>} onAnswer={onAnswer} onCreate={onCreate} onReply={onReply} onPreview={onPreview} />
       </WindowFrame>
     </CommandWindow>

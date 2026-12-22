@@ -12,7 +12,7 @@ import { useState, type FC } from "react";
 import type { LiveDb } from "@rouge-kit/live-query";
 import { FIXTURE_FILES } from "./fixture-files.ts";
 import { loadFiles, type AreaRow } from "./store.ts";
-import type { Panels } from "./tasks-state.ts";
+import type { Panels, SidebarTrial } from "./tasks-state.ts";
 import { TasksWindow, type TasksWindowProps } from "./tasksWindow.tsx";
 import { t } from "@rouge-kit/intl";
 import { useNewTask } from "./useNewTask.ts";
@@ -51,6 +51,9 @@ const noReplying = () => Promise.reject(new Error(t.string`The canvas does not w
 const SIZE = { group: GROUP, padding: 24, background: "sunken", db: fixture, now: NOW } as const;
 
 const PANELS: { value: Panels; label: string }[] = [{ value: "two", label: "Two panels" }, { value: "one", label: "One panel" }];
+const SIDEBAR_TRIAL: { value: SidebarTrial; label: string }[] = [
+  { value: "aligned", label: "Fade, level with the list" }, { value: "line", label: "Fade, on the line" }, { value: "today", label: "Today" },
+];
 
 const FAKED = "What is fake: the controllers named here return made-up values in place of reading the fixture or running the writer; every component is the app's own, with its own state.";
 
@@ -162,7 +165,7 @@ const CREATE_FAILED: readonly Fake[] = [
 // Props.
 //
 
-interface WindowProps extends Pick<TasksWindowProps, "folder" | "initialView" | "start" | "initialSearch" | "panels" | "isNewTaskInitiallyOpen" | "height" | "testID"> {
+interface WindowProps extends Pick<TasksWindowProps, "folder" | "initialView" | "start" | "initialSearch" | "panels" | "sidebar" | "isNewTaskInitiallyOpen" | "height" | "testID"> {
   /** The app's controllers to replace, for an entry that shows a state the fixture cannot. */
   readonly fakes?: readonly Fake[];
 }
@@ -218,10 +221,10 @@ const SwitchRow = tiwi.view`
 
 /** The app's window on the canvas, which has no folder to write to. */
 const Window: FC<WindowProps> = props => {
-  const { folder, initialView, start, initialSearch, panels, isNewTaskInitiallyOpen, height, testID, fakes = [] } = props;
+  const { folder, initialView, start, initialSearch, panels, sidebar, isNewTaskInitiallyOpen, height, testID, fakes = [] } = props;
   return (
     <Fakes fakes={fakes}>
-      <TasksWindow folder={folder} now={useNow()} initialView={initialView} start={start} initialSearch={initialSearch} panels={panels}
+      <TasksWindow folder={folder} now={useNow()} initialView={initialView} start={start} initialSearch={initialSearch} panels={panels} sidebar={sidebar}
         isNewTaskInitiallyOpen={isNewTaskInitiallyOpen} height={height} testID={testID} onAnswer={noWriting} onCreate={noCreating} onReply={noReplying} />
     </Fakes>
   );
@@ -252,6 +255,23 @@ export const PanelsCompare = entry("Tasks: one panel or two (compare)", () => {
     </Page>
   );
 }, { ...SIZE, size: [1148, 800] });
+
+// The design round of T539 (under trial): the sidebar with the scroll fade, its first row kept
+// level with the task list's (T150), or on the card's top line as in other apps, against today's.
+export const SidebarFade = entry("Tasks: the sidebar's scroll fade (compare)", () => {
+  const [sidebar, setSidebar] = useState<SidebarTrial>("aligned");
+  return (
+    <Page>
+      <SwitchRow>
+        <SegmentedControl options={SIDEBAR_TRIAL} value={sidebar} onChange={setSidebar} label="Sidebar" size="small" testID="tasks-fade-switch" />
+      </SwitchRow>
+      <Window folder={FIXTURE} sidebar={sidebar} testID="tasks-fade" />
+      <StateLabel>The same window, shorter, so that the sidebar scrolls</StateLabel>
+      <Window folder={FIXTURE} sidebar={sidebar} height={240} testID="tasks-fade-short" />
+      <Note>{`Fade, level with the list: the sidebar's list starts on the cards' top line, its rows fading toward its ends, and its first row 7 pt down, level with the task list's first row (T150). Fade, on the line: its first row on the cards' top line, as in the other apps (the scroll fade's values, T298), 7 pt above the task list's. Today: no fade, the pane's 7 pt above the list. ${FAKE}`}</Note>
+    </Page>
+  );
+}, { ...SIZE, size: [1148, 1090] });
 
 export const All = entry("Tasks: all tasks", () => (
   <Page>

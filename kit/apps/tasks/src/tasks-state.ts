@@ -12,6 +12,10 @@ import { useTaskFolder } from "./useTaskFolder.ts";
 import { useTaskList } from "./useTaskList.ts";
 
 export type Panels = "one" | "two";
+/** Previews only, the design round's compare (T539, under trial): the sidebar with its scroll
+ *  fade and its first row level with the task list's (`aligned`, the default), with the fade and
+ *  its rows on the card's top line (`line`), or as before, without the fade (`today`). */
+export type SidebarTrial = "aligned" | "line" | "today";
 
 /** The file first selected among rows (already in the list's order): the first task as drawn,
  *  below the files that need attention; the first row if every file needs attention. */

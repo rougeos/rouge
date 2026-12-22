@@ -206,13 +206,19 @@ export interface SidebarProps {
   /** The rows fade toward the list's top and bottom instead of meeting a hard edge: small at rest
    *  at an end, growing as the list scrolls away from it (`scroll-fade`, the tokens'
    *  --scroll-fade-* sizes; packages/style/README.md, "Scroll fade"). `true` for the tokens' sizes,
-   *  or the sizes to use. Off by default: put to the owner to try (T149). With it, the list
+   *  or the sizes to use. On by default (T539: every sidebar has it; `false` only for the
+   *  design round's compare with today's sidebar, under trial). With it, the list
    *  meets the content panel's lines (T167, T176, T298; design/components.md, "Scroll edge
    *  treatments"): its rows start on its top edge (no content inset; the pane gives it no padding
    *  of its own) and its bar's thumb starts on that edge; in the unified layout it runs to the
    *  pane's bottom, its last row resting the toolbar inset above it (a content inset), and its
    *  bar's ends stop 2 points inside the card's top and bottom lines. */
   readonly scrollFade?: boolean | ScrollFadeSizes;
+  /** With the fade, the room above the first row inside the list, in points: none by default,
+   *  the rows starting on the list's top edge. A sidebar whose first row is level with another
+   *  list's first row gives that list's offset here, in place of a padding of its own (the Tasks
+   *  app, T150). Under trial (T539). */
+  readonly topInset?: number;
   /** Where the list starts scrolled to when it first appears (`"start"`, `"end"`, a row's key);
    *  read once. */
   readonly initialScroll?: ScrollPlace;
@@ -442,7 +448,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   const {
     label, sections, selected: selectedProp, defaultSelected = null, expanded: expandedProp, defaultExpanded = [], actions = [],
     actionsShown = "selected", rowHeight = SIDEBAR_ROW_HEIGHT, look: ownLook = "fill", shouldBounce = true, chevron: chevronAt = "end",
-    scrollFade, initialScroll, className, testID = "sidebar", forceState, shouldRevealChevrons = false,
+    scrollFade = true, topInset = FADE_TOP_INSET, initialScroll, className, testID = "sidebar", forceState, shouldRevealChevrons = false,
     onSelect, onExpandedChange, onAction,
   } = props;
   const forced = useForced(forceState);
@@ -554,10 +560,10 @@ export const Sidebar: FC<SidebarProps> = props => {
   const isUnified = useWindowLayout() === "unified";
   const fadeStyle = useMemo(
     () => (scrollFade ? {
-        ...scrollFadeStyle(scrollFade), pt: FADE_TOP_INSET, bar_top: isUnified ? FADE_BAR_INSET : 0,
+        ...scrollFadeStyle(scrollFade), pt: topInset, bar_top: isUnified ? FADE_BAR_INSET : 0,
         ...(isUnified ? { pb: TOOLBAR_INSET, bar_bottom: TOOLBAR_INSET + FADE_BAR_INSET } : {}),
       } : undefined),
-    [fadeKey, isUnified],
+    [fadeKey, isUnified, topInset],
   );
 
   const n = Math.min(actions.length, 4);
