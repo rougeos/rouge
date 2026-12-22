@@ -5,7 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T00:34Z
+updated: 2026-12-22T00:35Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage
 ---
@@ -39,6 +39,8 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - Agents are in 'Apps, Agents & Privacy' (in the room's name), and typing 'agents' finds them in every candidate.
   - Also to judge: the pane layout (panels or the classic form), the area icons (colored tiles or plain lines), the display's size in five steps with its two ways of drawing.
   - your turn: which organization (my lean: ten rooms), and what in any screen is wrong?
+- 2026-12-22T00:35Z agent, iteration 2: A small change while you look: in the sidebar, the line under each area that says what it holds now wraps to two lines instead of being cut, so it reads whole (it is what the test credits for 'no obvious place: 0').
+  - your turn: the questions of iteration 1 stand: which organization (my lean: ten rooms), and what in any screen is wrong?
 
 ## Done when
 
@@ -64,3 +66,5 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - Map, comparison, test table, search index and the list for T279: kit/apps/prototypes/settings/AREAS.md.
   - Checked: type-check clean; every entry rendered off-screen in light and dark and read.
   - Not checked: typing with no click first (no synthetic input allowed here).
+- 2026-12-22T00:34Z The coordinator rendered the round's 17 entries off-screen from 13f8a3b4 and looked at three (ten rooms, home first, search): they draw as described. Asked of the agent for its next push: plain names for two made-up devices, and the sidebar's second lines readable whole (they are cut in almost every row). Typing with no click could not be verified by anyone but the owner.
+- 2026-12-22T00:35Z Coordinator's three changes done (b8f19190 [skip ci]): plainer made-up names; the sidebar's second line wraps to two lines and is never cut (iteration 2); where settings are stored is now an open point for the coordinators in AREAS.md, not an owner's choice.

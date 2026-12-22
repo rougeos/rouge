@@ -5,7 +5,7 @@ status: in-progress
 owner: desktop checks agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:26Z
+updated: 2026-12-22T00:44Z
 ---
 
 ## Goal
@@ -21,8 +21,8 @@ The cut: the two renderers run as two jobs side by side, and the check's own ste
 ## Done when
 
 - [x] The time of each step of the headless check on a workflow runner, for each renderer, as a table: the ten slowest, and for each whether its time is work or waiting
-- [ ] The two renderers run as two jobs; no step is lost (the list of steps run on each renderer printed and compared with today's); a failure in one renderer still names its step
-- [ ] The waits found are removed where a condition can be waited for instead; none by weakening a check
+- [x] The two renderers run as two jobs; no step is lost (the list of steps run on each renderer printed and compared with today's); a failure in one renderer still names its step
+- [x] The waits found are removed where a condition can be waited for instead; none by weakening a check
 - [ ] The arm64 verdict of the desktop workflow in minutes, before and after, on three runs; AGENTS.md's and the compositor README's lines on the workflow corrected
 - [ ] Run read by the coordinator; landed on main
 
@@ -48,3 +48,15 @@ The cut: the two renderers run as two jobs side by side, and the check's own ste
   - Most fixed sleeps are left: they prove something does not happen in a time, or wait out the compositor's own timers (1 s ping rate, 10 s quiet time, 5 s stalled-client drop, ping timeouts).
 - 2026-12-22T00:24Z Run 50933242678 (f43d89c8, the four parts) waited for runners: created 00:15:52, its first job started 00:22:23 and three still queued at 00:24 (the organization at its 60-job limit). Its wall time will not be the verdict time; I read the verdict from the jobs' own start and end.
 - 2026-12-22T00:26Z Main's desktop run 50930896918 on c0b83dbb failed in the pixman job (gles passed): the check's first step, the refusal of a control socket outside the runtime folder, did not exit within its 10 s. The same check passed on the branch's run. Given to the compositor agent to find the cause (what runs before the refusal at start), with the next main run to be read for a repeat.
+- 2026-12-22T00:35Z Run 50933242678 (f43d89c8, four parts): parts ran 6m11s, 5m49s, 6m38s, 6m09s from their own start (they queued 6 to 10 minutes for runners first). Every (renderer, step) ran in exactly one part, 61 of 61.
+  - One failure, from the layout itself: gles layer_first's 50 ms first-frame bound measured 71 ms. It was the first gles step of its part and paid llvmpipe's first start (3.7 s to ready, 200 ms to a first frame on that runner; gles protocol, first in another part, passed its 200 ms bound at 199). In one order the gles steps always had `run` first.
+  - Fix pushed (5110a4f7, with main merged): before a part's first step on a renderer, a compositor is started on it, a window drawn and a picture taken (it checks nothing). STEP_SECONDS refreshed from that run.
+  - Also seen, not mine to chase: pixman painter's B6 (a pool made empty, 24 painters) waited out its 40 s bound in the last two runs (88 and 92 protocol errors where it had 96), 25 s more; the check still passes. gles was unaffected.
+- 2026-12-22T00:35Z Main's failed compositor run, the compositor agent's finding: before the refusal of a bad control path, the compositor started its renderer (with no renderer named it tries OpenGL ES first), the display and the Wayland socket. On the build machine the refusal takes 15 to 96 ms even with 32 at once, so the 10 s were most likely a slow cold start of OpenGL ES on a loaded runner; not proven, since the step kept no output.
+  - Fixed on kit/refuse-first (6a1b2a7b): the folder check is made first, before the event loop, with a new check line seen to fail on the old order (the refused start logged 30 lines of start-up first) and pass on the new (nothing but the refusal, nothing made in the runtime folder). Its run is in progress; the coordinator lands on it.
+- 2026-12-22T00:44Z Run 50936401357 (5110a4f7, four parts with the warm-up): green, verdict 6m56s (created 00:34:57, done 00:41:53, no queue). Parts 6m49s (with unit tests, clippy and the theme check), 6m11s, 6m28s, 5m23s.
+  - Every step ran once: 61 of 61 across the parts; per renderer the same 580 check lines as main's two-job run 50933008162, the same messages. One gles frame-time line in modes read UNJUDGED (loaded) where main's read PASS; it read UNJUDGED in the two-job run 50928386798 too, so it is the runner, not the layout.
+  - A failure names its renderer and step: the step header, and a 'failed in' line at the end (seen on run 50933242678: 'failed in: gles layer_first (1)').
+  - README updated (34f38e6b, Markdown only, no run). Two more runs of the same head started by hand for the verdict's three.
+- 2026-12-22T00:44Z checked: The two renderers run as two jobs; no step is lost (the list of steps run on each renderer printed and compared with today's); a failure in one renderer still names its step
+- 2026-12-22T00:44Z checked: The waits found are removed where a condition can be waited for instead; none by weakening a check

@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T00:14Z
+updated: 2026-12-22T00:45Z
 parent: T101
 ---
 
@@ -99,3 +99,16 @@ Lean: 1
   - GTK3, Qt6 and SDL3 recognized at 1, 1.5 and 2 in the build machine.
   - Waits for the two outside readings before it merges.
 - 2026-12-22T00:14Z The theme is on main (the commit above the board's next sync): desktop/cursor-theme, 17 cursors under 89 names at 24, 36, 48 and 72 pixels, 2.7 MB, with its manifest and the check that holds the committed files to their sources. Read by the coordinator: desktop run 50928856956 green on b188f024; the README and how the check works; the check run on the merged tree (PASS, 17 cursors, 89 names). The workflow's conflict with the two-job change was resolved by hand: the theme's check runs in the pixman job only. The OS coordinator's image patch follows through the image agent on the next pin.
+- 2026-12-22T00:35Z Main's desktop run 50930896918 failed in bad_options (a refusal timed out at 10 s); fixed on kit/refuse-first 6a1b2a7b.
+  - The cause read: the control path's check came after the renderer's start, which with no renderer given tries OpenGL ES first.
+  - Timed on the remote machine: 1,100 runs of that invocation, up to 32 at once, all refused in under 100 ms; so the start is slow only sometimes (most likely a cold OpenGL ES start on a loaded runner, not proven).
+  - The fix: the check now runs first in run(), before anything that can block, and again where the socket is bound.
+  - The order is held by a new check line: at debug, the refused start logs nothing but the refusal. It failed on the old order (30 lines before the refusal) and passes on the new.
+  - Clippy clean, 27 unit tests pass, and a valid control path still listens (mode 0600).
+- 2026-12-22T00:37Z Recognition final: kit/t106-recognize 215f35ef (with main merged), desktop run 50933161722 green on pixman and gles.
+  - Sent to the coordinator for the two outside readings; it does not merge before them.
+  - The image agent was told to hold the --cursor-theme session line until the recognition is on main.
+- 2026-12-22T00:39Z The recognition is final on kit/t106-recognize (215f35ef), desktop run 50933161722 green on both jobs. Both outside readings started by the coordinator at 00:39Z, each from an empty folder outside the repository, with the sources inside the prompt and the project's names stripped; the first lines of the first show its working folder is that empty folder and no instructions file was loaded. It merges only after both are read.
+- 2026-12-22T00:45Z Owner, 2026-12-22, in conversation with the coordinator, after having chosen real bitmaps on 2026-12-21: 'I'm actually kind of changing my mind: unless we think there are cases where we wouldn't be able to match, having simple color squares would make it easier to debug when the cursor replacement is not working.'
+  - The coordinator's answer: there are such cases, listed in docs/cursors.md ('Pictures from our theme'): a size we do not ship (a toolkit's own resize, or a viewport at a scale such as 1.25), a frame with any pixel changed (a toolkit that tints or shadows it), a cursor in another buffer kind, the first frames before the painter has drawn ours, the switch that turns recognition off after a fault, and a program that draws the theme's picture inside its own window (a recorder, a remote desktop, a game's software cursor), which the compositor never sees. In each of those a person would be left with a colored square as their cursor.
+  - So the shipped theme stays the real bitmaps, by the owner's own condition, and the wish behind it (a miss must be obvious) is met another way, proposed to the owner: a debug switch on the running compositor that marks every cursor drawn as sent, and every one recognized, so that a miss shows at a glance, with the reason in the log. Being built with the review fixes; the owner can still ask for squares as the shipped theme or as a second theme for development.
