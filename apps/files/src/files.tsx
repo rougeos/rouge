@@ -1,7 +1,7 @@
 import { useMemo, useState, type FC } from "react";
 import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { Column, Row, Sidebar, WindowContent, WindowFrame, type SidebarSection, type TableSort } from "@rouge-kit/components";
-import { download, fileText, house, image, monitor, music } from "@rouge-kit/icons";
+import { download, fileText, house, monitor } from "@rouge-kit/icons";
 import { plural, t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { FILES_KEYMAP } from "./commands.ts";
@@ -30,8 +30,6 @@ const FAVORITES = new Map([
   ["Desktop", monitor],
   ["Documents", fileText],
   ["Downloads", download],
-  ["Pictures", image],
-  ["Music", music],
 ]);
 
 //

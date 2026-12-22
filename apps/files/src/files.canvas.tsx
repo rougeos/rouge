@@ -14,7 +14,7 @@ import type { WindowState } from "./windowState.ts";
 // Only invented names. A trailing slash denotes a directory and @ denotes a link.
 const CONTENTS = new Map<string, readonly string[]>([
   ["", [
-    ".archive/", ".profile", "Desktop/", "Documents/", "Downloads/", "Music/", "Pictures/",
+    ".archive/", ".profile", "Desktop/", "Documents/", "Downloads/",
     "Projects/", "Book list.txt", "Garden plan.pdf", "Lake at dusk.jpg", "Latest sketches@",
     "Recordings.zip", "Weekend notes.md",
   ]],
@@ -24,8 +24,6 @@ const CONTENTS = new Map<string, readonly string[]>([
   ["Documents/Garden", ["Planting calendar.pdf", "Seed list.txt", "Sketch.png"]],
   ["Documents/Receipts", []],
   ["Downloads", ["City guide.pdf", "Coastal trail.jpg", "Field recordings.zip"]],
-  ["Music", ["Evening walk.flac", "Rain on the roof.wav"]],
-  ["Pictures", ["Beach.jpg", "Cliffs.jpg", "Harbor.jpg", "Winter sunrise.png"]],
   ["Projects", ["Atlas/", "Sketches/", ".gitignore", "Notes.md"]],
   ["Projects/Atlas", ["Maps/", "Index.md", "Legend.png"]],
   ["Projects/Atlas/Maps", ["North.png", "South.png"]],

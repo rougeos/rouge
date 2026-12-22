@@ -1,7 +1,7 @@
 import type { FC } from "react";
 import { SelectAll, useCommandHandler } from "@rouge-kit/commands";
 import { Table, type TableColumn, type TableSort } from "@rouge-kit/components";
-import { file, fileArchive, fileImage, fileMusic, fileText, folder, link } from "@rouge-kit/icons";
+import { archive, file, fileText, folder, image } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
 import { Open } from "./commands.ts";
 import type { FolderEntry } from "./folderCache.ts";
@@ -15,21 +15,18 @@ const rowKey = (entry: FolderEntry) => entry.name;
 const COLUMNS: readonly TableColumn<FolderEntry>[] = [
   {
     id: "name", title: t`Name`, value: rowKey, isSortable: true,
-    icon: entry => {
+    filledIcon: entry => {
       if (entry.kind === "directory") {
         return folder;
       }
-      if (entry.kind === "symlink") {
-        return link;
+      if (entry.kind !== "file") {
+        return file;
       }
       if (/\.(png|jpe?g|webp|gif)$/i.test(entry.name)) {
-        return fileImage;
-      }
-      if (/\.(mp3|flac|wav)$/i.test(entry.name)) {
-        return fileMusic;
+        return image;
       }
       if (/\.(zip|gz|tar)$/i.test(entry.name)) {
-        return fileArchive;
+        return archive;
       }
       return /\.(pdf|txt|md)$/i.test(entry.name) ? fileText : file;
     },
