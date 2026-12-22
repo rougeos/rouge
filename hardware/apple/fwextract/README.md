@@ -40,7 +40,8 @@ choosing under an allowed name; the hashes catch accidents, not an attacker.
    dedicated system user `rouge-apple-fwextract` (UID `852`, registered in
    `os/files/services/users`) with zero Linux capabilities,
    `RestrictAddressFamilies=none`, `DevicePolicy=closed`,
-   `DeviceAllow=block-blkext r`, `Wants=systemd-udev-settle.service`,
+   `DeviceAllow=block-blkext r`, `InaccessiblePaths=-/dev/shm -/dev/mqueue`,
+   `Wants=systemd-udev-settle.service`,
    `After=local-fs.target systemd-udev-settle.service`, and
    `RuntimeDirectory=rouge-apple-firmware`
    (`ReadWritePaths=/run/rouge-apple-firmware`). Udev rules in
@@ -70,18 +71,23 @@ choosing under an allowed name; the hashes catch accidents, not an attacker.
    directories under `/usr/lib/firmware` (`<dir>`, `<dir>/updates`,
    `<dir>/<release>`, `<dir>/updates/<release>`).
 6. **Fail-closed locked atomic publish**: Non-dry-run staging acquires an
-   exclusive non-blocking `flock` on `/run/rouge-apple-firmware/.fwextract.lock`
-   and removes any stale temporary dot-folders left by an interrupted run. The
-   JSON manifest (`/run/rouge-apple-firmware/manifest.json`, outside the
-   firmware tree) is validated and staged before swapping
+   exclusive non-blocking `flock` on `/run/rouge-apple-firmware/.fwextract.lock`,
+   validates the manifest path, removes stale temporary dot-entries, and wipes
+   any pre-existing `/run/rouge-apple-firmware/firmware` and `manifest.json`
+   before parsing begins (so even `SIGTERM`/`SIGKILL`/OOM leaves nothing
+   published). The JSON manifest (`/run/rouge-apple-firmware/manifest.json`,
+   outside the firmware tree) is validated and staged before swapping
    `/run/rouge-apple-firmware/firmware`. Any error cleans up temporary
-   directories, wipes any stale `/run/rouge-apple-firmware/firmware` from an
-   earlier run, emits a single-line reason on stderr, and exits non-zero.
+   directories, wipes any stale output and manifest, emits a single-line reason
+   on stderr, and exits non-zero.
 7. **Privilege separation**: `rouge-apple-wireless-load.service` runs in a
    separate unit (`Requires=rouge-apple-fwextract.service`) holding only
    `CAP_SYS_MODULE`, with `PrivateDevices=yes`, `DevicePolicy=closed`,
-   `RestrictAddressFamilies=none`, and strict `ExecStart=/usr/bin/modprobe ...`
-   lines (no `-` prefix) so a failed module load leaves the unit visibly failed.
+   `InaccessiblePaths=-/dev/shm -/dev/mqueue`, `RestrictAddressFamilies=none`,
+   `ProtectProc=invisible` (leaving `/proc/cmdline` visible to `modprobe` so
+   kernel command-line `module_blacklist=` and options remain honored), and
+   strict `ExecStart=/usr/bin/modprobe ...` lines (no `-` prefix) so a failed
+   module load leaves the unit visibly failed.
 
 ## Threat List
 
@@ -100,8 +106,21 @@ choosing under an allowed name; the hashes catch accidents, not an attacker.
   (all treated as untrusted input).
 - **What it does when it cannot tell**: Fails closed with a non-zero exit code
   and a single-line error on stderr, cleans up any temporary staging directory,
-  wipes any stale `/run/rouge-apple-firmware/firmware`, and prevents
-  `rouge-apple-wireless-load.service` from loading wireless drivers.
+  wipes any stale `/run/rouge-apple-firmware/firmware` and `manifest.json`, and
+  prevents `rouge-apple-wireless-load.service` from loading wireless drivers.
+- **Known resource-bound worst cases (tracked in `T473`)**:
+  - Linear internal B-tree node separator unpacking (`_iter_fext_extents` and
+    `iter_obj_records`) can execute high Python iteration counts on adversarial
+    64 KiB high-fanout nodes within the node-visit budget, potentially hitting
+    `TimeoutStartSec=30s`.
+  - Peak memory under adversarial caching and resource-fork decompression within
+    `RunBudget` can exceed the unit's `MemoryMax=128M` limit and trigger OOM
+    (`SIGKILL`).
+  - Both are accepted non-blocking DoS worst cases for boot extraction: because
+    pre-existing output and `manifest.json` are cleared under `.fwextract.lock`
+    before parsing begins, timeout or OOM leaves nothing published and prevents
+    `rouge-apple-wireless-load.service` from running. Binary-searching internal
+    nodes and sharing/trimming peak memory are tracked in `T473`.
 
 ## Boot Integration
 

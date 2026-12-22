@@ -12,6 +12,7 @@ TAG_OCTET_STRING = 0x04
 TAG_IA5_STRING = 0x16
 TAG_SEQUENCE = 0x30
 TAG_CTX0_CONSTRUCTED = 0xA0
+TAG_CTX1_CONSTRUCTED = 0xA1
 
 DER_MAX_DEPTH = 32
 DER_MAX_NODES = 16384
@@ -182,13 +183,26 @@ def extract_validated_im4p(data: bytes, img4_tlv: TLV, allowed_kinds: Sequence[b
         raise DERError("IM4P payload must be a non-empty OCTET STRING")
     validate_der_subtree(data, im4p, allow_high_tag=True)
 
-    # If a [0] manifest is attached, validate it too.
+    # Strictly validate all extra elements in parts[2:]: allow at most one [0]
+    # IM4M manifest and at most one [1] restore-info wrapper, DER-validating all.
+    seen_manifest = False
+    seen_restore_info = False
     for extra in parts[2:]:
+        if extra.tag not in (TAG_CTX0_CONSTRUCTED, TAG_CTX1_CONSTRUCTED):
+            raise DERError(f"unexpected IMG4 extra element tag 0x{extra.tag:02x}")
+        validate_der_subtree(data, extra, allow_high_tag=True)
         if extra.tag == TAG_CTX0_CONSTRUCTED:
+            if seen_manifest:
+                raise DERError("duplicate IMG4 [0] manifest element")
+            seen_manifest = True
             wrapped = iter_children(data, extra, allow_high_tag=True)
             if len(wrapped) != 1:
                 raise DERError("IMG4 [0] manifest wrapper must hold one element")
             validate_im4m(data, wrapped[0])
+        else:
+            if seen_restore_info:
+                raise DERError("duplicate IMG4 [1] restore-info element")
+            seen_restore_info = True
 
     return kind, im4p.raw(data)
 

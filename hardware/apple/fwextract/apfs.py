@@ -18,7 +18,7 @@ import os
 import stat
 import hashlib
 import struct
-from typing import Callable, Iterator, Optional
+from typing import Callable, Iterator, Optional, Sequence
 import zlib
 
 
@@ -97,6 +97,7 @@ DECMPFS_TYPE_ZLIB_RSRC = 4
 DECMPFS_TYPE_LZVN_INLINE = 7
 DECMPFS_TYPE_LZVN_RSRC = 8
 DECMPFS_CHUNK_SIZE = 65536
+MAX_COMPRESSED_CHUNK_BYTES = DECMPFS_CHUNK_SIZE + 4096
 
 # Fixed root inode number in APFS.
 ROOT_DIR_INO = 2
@@ -232,11 +233,11 @@ def fletcher64_sign(block: bytearray) -> bytes:
     return bytes(block)
 
 
-def lzvn_decode(src: bytes, max_out: int) -> bytes:
+def lzvn_decode(src: bytes | bytearray | memoryview, max_out: int) -> bytes:
     """Decode an LZVN stream with strict input, backreference, and output bounds."""
     if max_out < 0:
         raise APFSRefusal("malformed", "negative LZVN output bound")
-    if not src:
+    if len(src) == 0:
         return b""
     out = bytearray()
     i = 0
@@ -340,7 +341,7 @@ def lzvn_decode(src: bytes, max_out: int) -> bytes:
     return bytes(out)
 
 
-def _zlib_decompress_bounded(src: bytes, max_out: int) -> bytes:
+def _zlib_decompress_bounded(src: bytes | bytearray | memoryview, max_out: int) -> bytes:
     """Decompress a zlib stream with a strict upper bound on output length."""
     if max_out < 0:
         raise APFSRefusal("malformed", "negative zlib output bound")
@@ -357,6 +358,8 @@ def _zlib_decompress_bounded(src: bytes, max_out: int) -> bytes:
         raise APFSRefusal("too_large", "zlib stream exceeds declared uncompressed size")
     if not decompressor.eof:
         raise APFSRefusal("malformed", "truncated zlib stream")
+    if decompressor.unused_data:
+        raise APFSRefusal("malformed", "trailing data in zlib stream")
     return out + tail
 
 
@@ -420,16 +423,19 @@ def decompress_decmpfs(
         if n_chunks <= 0 or n_chunks > MAX_CHUNKS:
             raise APFSRefusal("too_large", f"LZVN chunk count {n_chunks} out of range")
         offsets = struct.unpack_from(f"<{n_chunks + 1}I", rsrc, 0)
+        rsrc_view = memoryview(rsrc)
         out = bytearray()
         for idx in range(n_chunks):
             start = offsets[idx]
             end = offsets[idx + 1]
             if start < first_off or end <= start or end > len(rsrc):
                 raise APFSRefusal("malformed", "LZVN chunk offsets out of bounds")
+            if end - start > MAX_COMPRESSED_CHUNK_BYTES:
+                raise APFSRefusal("too_large", "LZVN compressed chunk exceeds bound")
             rem = usize - len(out)
             if rem <= 0:
                 raise APFSRefusal("malformed", "extra LZVN chunks beyond declared size")
-            chunk = rsrc[start:end]
+            chunk = rsrc_view[start:end]
             chunk_cap = min(DECMPFS_CHUNK_SIZE, rem)
             if chunk[0] == 0x06:
                 dec = chunk[1:]
@@ -462,17 +468,22 @@ def decompress_decmpfs(
         entries_end = table_base + 4 + n_chunks * 8
         if entries_end > data_off + data_len:
             raise APFSRefusal("malformed", "zlib chunk table extends past data section")
+        rsrc_view = memoryview(rsrc)
+        prev_end = entries_end
         out = bytearray()
         for idx in range(n_chunks):
             rel_off, csize = struct.unpack_from("<II", rsrc, table_base + 4 + idx * 8)
             start = table_base + rel_off
             end = start + csize
-            if csize == 0 or start < entries_end or end > data_off + data_len:
-                raise APFSRefusal("malformed", "zlib chunk bounds invalid")
+            if csize == 0 or start < prev_end or end > data_off + data_len:
+                raise APFSRefusal("malformed", "zlib chunk bounds invalid or overlapping")
+            if csize > MAX_COMPRESSED_CHUNK_BYTES:
+                raise APFSRefusal("too_large", "zlib compressed chunk exceeds bound")
+            prev_end = end
             rem = usize - len(out)
             if rem <= 0:
                 raise APFSRefusal("malformed", "extra zlib chunks beyond declared size")
-            chunk = rsrc[start:end]
+            chunk = rsrc_view[start:end]
             chunk_cap = min(DECMPFS_CHUNK_SIZE, rem)
             if (chunk[0] & 0x0F) == 0x0F:
                 dec = chunk[1:]
@@ -735,15 +746,16 @@ class APFSContainer:
     def _find_newest_superblock(self, sb0: bytes) -> bytes:
         best_sb = sb0
         best_xid = struct.unpack_from("<Q", sb0, 16)[0]
+        max_media_blocks = self._media_size // self.block_size
 
         xp_desc_blocks = struct.unpack_from("<I", sb0, 104)[0]
         xp_desc_base = struct.unpack_from("<Q", sb0, 112)[0]
         if xp_desc_blocks & 0x80000000:
-            return best_sb
+            raise APFSRefusal("malformed", "unsupported checkpoint descriptor tree flag")
         if xp_desc_blocks == 0 or xp_desc_blocks > MAX_CHECKPOINT_BLOCKS:
-            return best_sb
+            raise APFSRefusal("malformed", f"invalid xp_desc_blocks {xp_desc_blocks}")
         if xp_desc_base + xp_desc_blocks > self.total_blocks:
-            return best_sb
+            raise APFSRefusal("malformed", "checkpoint descriptor area extends past container")
 
         for i in range(xp_desc_blocks):
             paddr = xp_desc_base + i
@@ -757,12 +769,17 @@ class APFSContainer:
                 continue
             blk_bs = struct.unpack_from("<I", blk, 36)[0]
             blk_cnt = struct.unpack_from("<Q", blk, 40)[0]
-            if blk_bs != self.block_size or blk_cnt == 0 or blk_cnt > self.total_blocks:
+            if blk_bs != self.block_size or blk_cnt == 0 or blk_cnt > max_media_blocks:
                 continue
             xid = struct.unpack_from("<Q", blk, 16)[0]
             if xid > best_xid and self._checkpoint_complete(blk, paddr, xp_desc_base, xp_desc_blocks):
                 best_xid = xid
                 best_sb = blk
+
+        best_cnt = struct.unpack_from("<Q", best_sb, 40)[0]
+        if best_cnt == 0 or best_cnt > max_media_blocks:
+            raise APFSRefusal("malformed", "winning NXSB block count exceeds media size")
+        self.total_blocks = best_cnt
         return best_sb
 
     def _checkpoint_complete(self, sb: bytes, sb_paddr: int, desc_base: int, desc_blocks: int) -> bool:
@@ -893,10 +910,10 @@ class APFSContainer:
 
     def _parse_volume_superblock(self, blk: bytes, require_unencrypted: bool = True) -> Optional[VolumeInfo]:
         if len(blk) < 968 or blk[32:36] != b"APSB":
-            return None
+            raise APFSRefusal("malformed", "missing APSB magic in volume superblock")
         otype = struct.unpack_from("<I", blk, 24)[0] & OBJ_TYPE_MASK
         if otype != OBJ_TYPE_FS:
-            return None
+            raise APFSRefusal("malformed", f"unexpected volume superblock object type 0x{otype:x}")
         fs_flags = struct.unpack_from("<Q", blk, 0x108)[0]
         if require_unencrypted and not (fs_flags & APFS_FS_UNENCRYPTED):
             return None
@@ -976,13 +993,18 @@ class APFSContainer:
                     child = struct.unpack_from("<Q", v, 0)[0]
                     walk_snap(child, False, node.level - 1, depth + 1)
                     continue
-                if len(k) < 8 or len(v) < 48:
-                    continue
+                if len(k) < 8:
+                    raise APFSRefusal("malformed", "short snapshot metadata key")
                 hdr = struct.unpack_from("<Q", k, 0)[0]
                 if (hdr >> KEY_TYPE_SHIFT) != APFS_TYPE_SNAP_METADATA:
                     continue
+                if len(v) < 48:
+                    raise APFSRefusal("malformed", "short snapshot metadata value")
                 if len(snap_refs) >= MAX_SNAP_RECORDS:
-                    break
+                    raise APFSRefusal(
+                        "budget_exceeded",
+                        f"snapshot metadata record count exceeds limit ({MAX_SNAP_RECORDS})",
+                    )
                 snap_xid = hdr & OBJ_ID_MASK
                 sblock_oid = struct.unpack_from("<Q", v, 8)[0]
                 snap_refs.append((snap_xid, sblock_oid))
@@ -1069,6 +1091,11 @@ class APFSContainer:
             seen.add(paddr)
 
             if noheader:
+                if not expect_root and expected_sha256 is None:
+                    raise APFSRefusal(
+                        "malformed",
+                        f"non-root NOHEADER node at block {paddr} missing parent SHA-256",
+                    )
                 blk = self.read_block(paddr, verify=False)
                 if blk[:32] != b"\x00" * 32:
                     raise APFSRefusal("malformed", "OMAP_VAL_NOHEADER node has non-zero header bytes")
@@ -1087,6 +1114,8 @@ class APFSContainer:
                 raise APFSRefusal("malformed", "OMAP_VAL_NOHEADER node missing BTNODE_NOHEADER flag")
             if (node.flags & BTNODE_HASHED) and not noheader:
                 raise APFSRefusal("malformed", "BTNODE_HASHED node missing OMAP_VAL_NOHEADER")
+            if noheader and node.level > 0 and not (node.flags & BTNODE_HASHED):
+                raise APFSRefusal("malformed", "NOHEADER internal B-tree node missing BTNODE_HASHED flag")
             if expected_level is not None and node.level != expected_level:
                 raise APFSRefusal("malformed", "FS B-tree level mismatch")
             if node.nkeys == 0:
@@ -1443,32 +1472,75 @@ class APFSContainer:
         self.budget.charge_bytes_inflated(dstream_size)
         return self._read_extents(vol, private_id, dstream_size, max_bytes)
 
+    def _index_dir_entries(
+        self,
+        vol: VolumeInfo,
+        entries: Sequence[DirEntry] | dict[str, DirEntry],
+    ) -> dict[str, DirEntry]:
+        entry_list = list(entries.values()) if isinstance(entries, dict) else list(entries)
+        exact_seen: set[str] = set()
+        lookup: dict[str, DirEntry] = {}
+        for item in entry_list:
+            if item.name in exact_seen:
+                raise APFSRefusal("malformed", f"duplicate directory entry {item.name!r}")
+            exact_seen.add(item.name)
+            key = _case_fold_ascii(item.name) if vol.case_insensitive else item.name
+            if key in lookup:
+                raise APFSRefusal("malformed", f"ambiguous case-folded directory entry {item.name!r}")
+            lookup[key] = item
+        return lookup
+
+    def resolve_dir_entry(
+        self,
+        vol: VolumeInfo,
+        entries: Sequence[DirEntry] | dict[str, DirEntry],
+        entry: DirEntry,
+        max_depth: int = MAX_SYMLINK_DEPTH,
+    ) -> DirEntry:
+        """Resolve a regular file or same-directory relative symlink chain to a DT_REG DirEntry."""
+        if max_depth < 0:
+            raise APFSRefusal("malformed", "negative symlink depth bound")
+        lookup = self._index_dir_entries(vol, entries)
+
+        cur = entry
+        visited_inodes: set[int] = set()
+        visited_keys: set[str] = set()
+        hops = 0
+        while True:
+            if cur.kind == DT_REG:
+                return cur
+            if cur.kind != DT_LNK:
+                raise APFSRefusal("malformed", f"unsupported entry kind {cur.kind} for {cur.name!r}")
+            cur_key = _case_fold_ascii(cur.name) if vol.case_insensitive else cur.name
+            if cur.inode in visited_inodes or cur_key in visited_keys:
+                raise APFSRefusal("malformed", f"symlink loop starting at {entry.name!r}")
+            visited_inodes.add(cur.inode)
+            visited_keys.add(cur_key)
+
+            if hops >= max_depth:
+                raise APFSRefusal(
+                    "malformed",
+                    f"symlink depth exceeded ({max_depth}) starting at {entry.name!r}",
+                )
+
+            target = self.read_symlink_target(vol, cur.inode)
+            if "/" in target or "\\" in target or target in ("", ".", ".."):
+                raise APFSRefusal("unsupported", f"symlink {cur.name!r} escapes directory")
+            target_key = _case_fold_ascii(target) if vol.case_insensitive else target
+            nxt = lookup.get(target_key)
+            if nxt is None:
+                raise APFSRefusal("absent", f"dangling symlink {cur.name!r} -> {target!r}")
+            cur = nxt
+            hops += 1
+
     def read_dir_entry_file(
         self,
         vol: VolumeInfo,
-        dir_entries: dict[str, DirEntry],
+        dir_entries: Sequence[DirEntry] | dict[str, DirEntry],
         entry: DirEntry,
         max_bytes: int,
         allow_compressed: bool = True,
     ) -> bytes:
         """Read a regular file or same-directory relative symlink safely."""
-        cur = entry
-        for _ in range(MAX_SYMLINK_DEPTH):
-            if cur.kind == DT_REG:
-                return self.read_file(vol, cur.inode, max_bytes, allow_compressed=allow_compressed)
-            if cur.kind != DT_LNK:
-                raise APFSRefusal("malformed", f"unsupported entry kind {cur.kind} for {cur.name!r}")
-            target = self.read_symlink_target(vol, cur.inode)
-            if "/" in target or "\\" in target or target in ("", ".", ".."):
-                raise APFSRefusal("unsupported", f"symlink {cur.name!r} escapes directory")
-            nxt = dir_entries.get(target)
-            if nxt is None and vol.case_insensitive:
-                t_low = _case_fold_ascii(target)
-                for k, v in dir_entries.items():
-                    if _case_fold_ascii(k) == t_low:
-                        nxt = v
-                        break
-            if nxt is None:
-                raise APFSRefusal("absent", f"dangling symlink {cur.name!r} -> {target!r}")
-            cur = nxt
-        raise APFSRefusal("malformed", f"symlink loop starting at {entry.name!r}")
+        target = self.resolve_dir_entry(vol, dir_entries, entry)
+        return self.read_file(vol, target.inode, max_bytes, allow_compressed=allow_compressed)

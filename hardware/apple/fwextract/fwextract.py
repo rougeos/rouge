@@ -291,12 +291,16 @@ def _read_dt_bytes(path: Path, max_len: int = 65536) -> Optional[bytes]:
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
     try:
         fd = os.open(path, flags)
-    except OSError:
+    except FileNotFoundError:
         return None
+    except OSError as exc:
+        raise ExtractError(f"cannot read device tree property {path}: {exc}") from exc
     try:
         st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode) or st.st_size > max_len:
-            return None
+        if not stat.S_ISREG(st.st_mode):
+            raise ExtractError(f"device tree property {path} is not a regular file")
+        if st.st_size > max_len:
+            raise ExtractError(f"device tree property {path} exceeds size limit ({max_len} bytes)")
         chunks: list[bytes] = []
         total = 0
         while total <= max_len:
@@ -305,9 +309,11 @@ def _read_dt_bytes(path: Path, max_len: int = 65536) -> Optional[bytes]:
                 break
             chunks.append(piece)
             total += len(piece)
+        if total > max_len:
+            raise ExtractError(f"device tree property {path} exceeds size limit ({max_len} bytes)")
         return b"".join(chunks)
-    except OSError:
-        return None
+    except OSError as exc:
+        raise ExtractError(f"cannot read device tree property {path}: {exc}") from exc
     finally:
         os.close(fd)
 
@@ -336,7 +342,13 @@ def _format_uuid(raw: bytes) -> Optional[str]:
 def probe_device_tree(dt_root: Path = DEFAULT_DT_ROOT) -> MachineProfile:
     """Read hardware identifiers and firmware names from /sys/firmware/devicetree/base."""
     profile = MachineProfile()
-    if not dt_root.is_dir():
+    try:
+        root_st = os.lstat(dt_root)
+    except FileNotFoundError:
+        return profile
+    except OSError as exc:
+        raise ExtractError(f"cannot inspect device tree root {dt_root}: {exc}") from exc
+    if not stat.S_ISDIR(root_st.st_mode):
         return profile
 
     compat = _read_dt_strings(dt_root / "compatible")
@@ -347,10 +359,13 @@ def probe_device_tree(dt_root: Path = DEFAULT_DT_ROOT) -> MachineProfile:
     if uuid_raw:
         profile.preboot_uuid = _format_uuid(uuid_raw)
 
+    def _on_walk_error(err: OSError) -> None:
+        raise ExtractError(f"cannot walk device tree {err.filename}: {err}") from err
+
     # Walk DT nodes (strictly bounded depth/count, never following symlinks).
     visited = 0
     root_depth = len(dt_root.parts)
-    for root_str, dirs, files in os.walk(dt_root, followlinks=False):
+    for root_str, dirs, files in os.walk(dt_root, followlinks=False, onerror=_on_walk_error):
         visited += 1
         if visited > MAX_DT_NODES:
             raise ExtractError(f"device tree exceeds walk node limit ({MAX_DT_NODES})")
@@ -398,7 +413,7 @@ def probe_device_tree(dt_root: Path = DEFAULT_DT_ROOT) -> MachineProfile:
         if "firmware-name" in file_set:
             fw_names = _read_dt_strings(node / "firmware-name")
             for fw in fw_names:
-                if fw.startswith("apple/mesacal-") and fw.endswith(".bin"):
+                if (fw.startswith("apple/mesacal-") and fw.endswith(".bin")) or fw == "apple/mesa_calibration.bin":
                     profile.touchid_cal_fw = fw
                 elif fw.startswith("apple/msrk-") and fw.endswith(".bin"):
                     profile.touchid_msrk_fw = fw
@@ -466,16 +481,17 @@ def _read_udev_block_props(
     if dev_id is None:
         return None
     db_file = udev_data_root / f"b{dev_id}"
-    if not db_file.is_file():
-        return None
-    props: dict[str, str] = {}
     try:
-        for line in db_file.read_text(encoding="utf-8", errors="ignore").splitlines():
-            if line.startswith("E:") and "=" in line:
-                k, v = line[2:].split("=", 1)
-                props[k.strip()] = v.strip()
-    except OSError:
+        text = db_file.read_text(encoding="utf-8", errors="ignore")
+    except FileNotFoundError:
         return None
+    except OSError as exc:
+        raise ExtractError(f"cannot read udev database entry {db_file}: {exc}") from exc
+    props: dict[str, str] = {}
+    for line in text.splitlines():
+        if line.startswith("E:") and "=" in line:
+            k, v = line[2:].split("=", 1)
+            props[k.strip()] = v.strip()
     return props
 
 
@@ -492,6 +508,11 @@ def discover_internal_nvme_partitions(
         return isc, others
 
     udev_dir = DEFAULT_UDEV_DATA_ROOT if (udev_data_root is None and sys_root == DEFAULT_SYS_ROOT) else udev_data_root
+    if udev_dir is not None:
+        try:
+            os.listdir(udev_dir)
+        except OSError as exc:
+            raise ExtractError(f"cannot read udev database {udev_dir}: {exc}") from exc
 
     for entry in sorted(sys_block.iterdir(), key=lambda p: _block_sort_key(p.name)):
         if not (entry / "partition").is_file():
@@ -506,18 +527,21 @@ def discover_internal_nvme_partitions(
         if not dev_path.exists():
             continue
 
-        if udev_dir is not None and udev_dir.is_dir():
+        if udev_dir is not None:
             props = _read_udev_block_props(entry, uevent, udev_dir)
-            if props is not None:
-                pt_type = props.get("ID_PART_TABLE_TYPE", "").lower()
-                entry_type = props.get("ID_PART_ENTRY_TYPE", "").lower()
-                if pt_type == "gpt" and entry_type:
-                    if entry_type == APPLE_ISC_GPT_TYPE:
-                        isc.append(dev_path)
-                    elif entry_type == APPLE_APFS_GPT_TYPE:
-                        others.append(dev_path)
-                    continue
+            if props is None:
+                continue
+            pt_type = props.get("ID_PART_TABLE_TYPE", "").lower()
+            entry_type = props.get("ID_PART_ENTRY_TYPE", "").lower()
+            if pt_type != "gpt":
+                continue
+            if entry_type == APPLE_ISC_GPT_TYPE:
+                isc.append(dev_path)
+            elif entry_type == APPLE_APFS_GPT_TYPE:
+                others.append(dev_path)
+            continue
 
+        # Explicit offline test mode only (non-default sys_root with no udev database).
         if uevent.get("PARTNAME") == ISC_PARTITION_NAME:
             isc.append(dev_path)
         else:
@@ -629,7 +653,7 @@ def map_wifi_filename(
         if m_nv.group("ver"):
             parts.append(m_nv.group("ver"))
         if f_sku:
-            parts.append(f_sku)
+            parts.append(antenna_sku if antenna_sku else f_sku)
         return f"{prefix}.{'-'.join(parts)}.txt"
 
     for src_ext, dst_ext in WIFI_EXT_MAP.items():
@@ -646,7 +670,8 @@ def map_wifi_filename(
                 return None
             if antenna_sku and f_sku.lower() != antenna_sku.lower():
                 return None
-            return f"{prefix}.apple,{low_board}-{f_sku}{dst_ext}"
+            out_sku = antenna_sku if antenna_sku else f_sku
+            return f"{prefix}.apple,{low_board}-{out_sku}{dst_ext}"
     return None
 
 
@@ -710,7 +735,6 @@ def extract_wifi_from_container(
             continue
         chip, step = m_dir.group(1), m_dir.group(2)
         entries = container.list_dir(sys_vol, subdir.inode)
-        by_name = {e.name: e for e in entries}
         inode_cache: dict[int, bytes] = {}
 
         for entry in entries:
@@ -723,26 +747,15 @@ def extract_wifi_from_container(
             if rel in staged:
                 raise ExtractError(f"ambiguous duplicate firmware target {rel!r}")
             run_budget.charge_staged_file()
-            # Deduplicate decompression across symlinks pointing at the same target file.
-            resolved = entry
-            for _ in range(4):
-                if resolved.kind != DT_LNK:
-                    break
-                target = container.read_symlink_target(sys_vol, resolved.inode)
-                if "/" in target or "\\" in target or target in ("", ".", ".."):
-                    raise APFSRefusal("unsupported", f"Wi-Fi symlink {resolved.name!r} escapes dir")
-                nxt = by_name.get(target)
-                if nxt is None:
-                    raise APFSRefusal("absent", f"dangling Wi-Fi symlink {resolved.name!r}")
-                resolved = nxt
-            if resolved.inode in inode_cache:
-                data = inode_cache[resolved.inode]
+            target = container.resolve_dir_entry(sys_vol, entries, entry)
+            if target.inode in inode_cache:
+                data = inode_cache[target.inode]
                 run_budget.charge_bytes_inflated(len(data))
             else:
-                data = container.read_dir_entry_file(
-                    sys_vol, by_name, entry, MAX_WIFI_FILE_BYTES, allow_compressed=True
+                data = container.read_file(
+                    sys_vol, target.inode, MAX_WIFI_FILE_BYTES, allow_compressed=True
                 )
-                inode_cache[resolved.inode] = data
+                inode_cache[target.inode] = data
             staged[rel] = StagedFile(
                 relpath=rel,
                 data=data,
@@ -770,7 +783,7 @@ def extract_bluetooth_from_container(
         raise APFSRefusal("malformed", "/usr/share/firmware/bluetooth is not a directory")
 
     entries = container.list_dir(sys_vol, bt_dir.inode)
-    by_name = {e.name: e for e in entries}
+    inode_cache: dict[int, bytes] = {}
 
     best: dict[tuple[str, str, Optional[str], str], tuple[int, str, DirEntry]] = {}
     for entry in entries:
@@ -798,9 +811,15 @@ def extract_bluetooth_from_container(
     )
     for (chip, step, vendor, ext), (_prio, _fname, entry) in ordered_items:
         run_budget.charge_staged_file()
-        data = container.read_dir_entry_file(
-            sys_vol, by_name, entry, MAX_BT_FILE_BYTES, allow_compressed=True
-        )
+        target = container.resolve_dir_entry(sys_vol, entries, entry)
+        if target.inode in inode_cache:
+            data = inode_cache[target.inode]
+            run_budget.charge_bytes_inflated(len(data))
+        else:
+            data = container.read_file(
+                sys_vol, target.inode, MAX_BT_FILE_BYTES, allow_compressed=True
+            )
+            inode_cache[target.inode] = data
         if vendor is not None:
             rel = validate_relpath(f"brcm/brcmbt{chip}{step}-{board_type}-{vendor}.{ext}")
             if rel in staged:
@@ -1047,26 +1066,57 @@ def wipe_output_dir(output_dir: Path) -> int:
     return removed
 
 
-def _cleanup_failed_output(output_dir: Path) -> None:
+def _cleanup_failed_output(
+    output_dir: Path,
+    manifest_path: Optional[Path] = None,
+) -> None:
     """Remove any pre-existing output_dir after a failed run so no stale firmware remains."""
     try:
         _ensure_safe_output_dir(output_dir, create_parent=False)
     except ExtractError:
-        return
-    if not output_dir.exists():
-        return
-    try:
-        shutil.rmtree(output_dir)
-        _fsync_dir(output_dir.parent)
-    except OSError:
+        pass
+    else:
+        if output_dir.exists():
+            try:
+                shutil.rmtree(output_dir)
+                _fsync_dir(output_dir.parent)
+            except OSError:
+                try:
+                    wipe_output_dir(output_dir)
+                except (ExtractError, OSError):
+                    pass
+
+    if manifest_path is not None:
         try:
-            wipe_output_dir(output_dir)
-        except (ExtractError, OSError):
+            if not str(manifest_path) or str(manifest_path) == ".":
+                return
+            st = os.lstat(manifest_path)
+            if stat.S_ISREG(st.st_mode) and not stat.S_ISLNK(st.st_mode):
+                lock_path = output_dir.parent.resolve() / STAGING_LOCK_NAME
+                if manifest_path.resolve() != lock_path:
+                    os.unlink(manifest_path)
+                    _fsync_dir(manifest_path.parent)
+        except OSError:
             pass
 
 
-_STALE_TMP_RE = re.compile(
-    r"^\.[^/]+(?:\.tmp(?:\.[A-Za-z0-9._-]+)?|\.[0-9]+\.[0-9a-f]+\.tmp|\.old\.[0-9]+\.[0-9a-f]+)$"
+def _validate_manifest_path(output_dir: Path, manifest_path: Optional[Path]) -> None:
+    if manifest_path is not None:
+        if not str(manifest_path) or str(manifest_path) == ".":
+            raise ExtractError(f"invalid manifest path {manifest_path!r}")
+        if manifest_path.is_symlink():
+            raise ExtractError(f"manifest path {manifest_path} must not be a symlink")
+        if manifest_path.exists() and manifest_path.is_dir():
+            raise ExtractError(f"manifest path {manifest_path} is a directory")
+        resolved_manifest = manifest_path.resolve()
+        if resolved_manifest.is_relative_to((output_dir.parent.resolve() / output_dir.name)):
+            raise ExtractError("manifest_path must live outside firmware output_dir")
+        if resolved_manifest == (output_dir.parent.resolve() / STAGING_LOCK_NAME):
+            raise ExtractError(f"manifest_path must not collide with staging lock {STAGING_LOCK_NAME}")
+
+
+_STALE_TMP_SUFFIX_RE = re.compile(
+    r"^(?:\.tmp(?:\.[A-Za-z0-9._-]+)?|\.[0-9]+\.[0-9a-f]+\.tmp|\.old\.[0-9]+\.[0-9a-f]+)$"
 )
 STAGING_LOCK_NAME = ".fwextract.lock"
 
@@ -1108,27 +1158,42 @@ def _staging_lock(output_dir: Path) -> Iterator[None]:
         os.close(fd)
 
 
-def _cleanup_stale_dot_entries(output_dir: Path) -> int:
-    """Remove leftover temporary dot-folders/files in output_dir.parent from interrupted runs."""
-    parent = output_dir.parent
-    if not parent.is_dir():
-        return 0
+def _cleanup_stale_dot_entries(
+    output_dir: Path,
+    manifest_path: Optional[Path] = None,
+) -> int:
+    """Remove leftover temporary dot-folders/files from interrupted runs."""
+    targets: list[tuple[Path, str]] = [(output_dir.parent, output_dir.name)]
+    if manifest_path is not None and str(manifest_path) not in ("", "."):
+        targets.append((manifest_path.parent, manifest_path.name))
     removed = 0
-    for child in list(parent.iterdir()):
-        name = child.name
-        if name == STAGING_LOCK_NAME or not _STALE_TMP_RE.fullmatch(name):
+    synced_parents: set[Path] = set()
+    for parent, base_name in targets:
+        if not parent.is_dir():
             continue
-        try:
-            st = os.lstat(child)
-            if stat.S_ISDIR(st.st_mode) and not stat.S_ISLNK(st.st_mode):
-                shutil.rmtree(child)
-            else:
-                os.unlink(child)
-            removed += 1
-        except OSError:
-            pass
-    if removed:
-        _fsync_dir(parent)
+        prefix = f".{base_name}"
+        parent_removed = 0
+        for child in list(parent.iterdir()):
+            name = child.name
+            if name == STAGING_LOCK_NAME or not name.startswith(prefix):
+                continue
+            suffix = name[len(prefix) :]
+            if not _STALE_TMP_SUFFIX_RE.fullmatch(suffix):
+                continue
+            try:
+                st = os.lstat(child)
+                if stat.S_ISDIR(st.st_mode) and not stat.S_ISLNK(st.st_mode):
+                    shutil.rmtree(child)
+                else:
+                    os.unlink(child)
+                parent_removed += 1
+            except OSError:
+                pass
+        if parent_removed:
+            removed += parent_removed
+            if parent not in synced_parents:
+                _fsync_dir(parent)
+                synced_parents.add(parent)
     return removed
 
 
@@ -1148,7 +1213,7 @@ def stage_files_atomically(
     _ensure_safe_output_dir(output_dir)
     if not _lock_held:
         with _staging_lock(output_dir):
-            _cleanup_stale_dot_entries(output_dir)
+            _cleanup_stale_dot_entries(output_dir, manifest_path=manifest_path)
             stage_files_atomically(
                 output_dir=output_dir,
                 files=files,
@@ -1176,15 +1241,7 @@ def stage_files_atomically(
                 f"total staged firmware size exceeds {MAX_TOTAL_STAGED_BYTES} bytes"
             )
 
-    if manifest_path is not None:
-        if not str(manifest_path) or str(manifest_path) == ".":
-            raise ExtractError(f"invalid manifest path {manifest_path!r}")
-        if manifest_path.is_symlink():
-            raise ExtractError(f"manifest path {manifest_path} must not be a symlink")
-        if manifest_path.exists() and manifest_path.is_dir():
-            raise ExtractError(f"manifest path {manifest_path} is a directory")
-        if manifest_path.resolve().is_relative_to((output_dir.parent.resolve() / output_dir.name)):
-            raise ExtractError("manifest_path must live outside firmware output_dir")
+    _validate_manifest_path(output_dir, manifest_path)
 
     open_flags = (
         os.O_CREAT
@@ -1265,7 +1322,7 @@ def stage_files_atomically(
                 manifest_installed = True
                 _fsync_dir(manifest_path.parent)
             except Exception:
-                _cleanup_failed_output(output_dir)
+                _cleanup_failed_output(output_dir, manifest_path=manifest_path)
                 if old_dir is not None:
                     shutil.rmtree(old_dir, ignore_errors=True)
                 raise
@@ -1314,10 +1371,14 @@ def run_extraction(
     with contextlib.ExitStack() as stack:
         if not dry_run and not check_only:
             stack.enter_context(_staging_lock(output_dir))
-            _cleanup_stale_dot_entries(output_dir)
+            _validate_manifest_path(output_dir, manifest_path)
+            _cleanup_stale_dot_entries(output_dir, manifest_path=manifest_path)
+            _cleanup_failed_output(output_dir, manifest_path=manifest_path)
 
         try:
             profile = probe_device_tree(dt_root)
+            if not profile.is_apple:
+                raise ExtractError("device tree is not an Apple Silicon platform")
             report = ExtractionReport(
                 profile=profile,
                 output_dir=str(output_dir),
@@ -1547,9 +1608,15 @@ def run_extraction(
                 if report.subsystems.get(name) is not None and report.subsystems[name].status == "error"
             ]
 
+            if not hard_errors and all(
+                report.subsystems.get(name) is not None and report.subsystems[name].status == "skipped"
+                for name in ("wifi", "bluetooth", "touchid")
+            ):
+                raise ExtractError("device tree requested no extractable firmware subsystems")
+
             if hard_errors:
                 if not dry_run and not check_only:
-                    _cleanup_failed_output(output_dir)
+                    _cleanup_failed_output(output_dir, manifest_path=manifest_path)
             else:
                 for item in staged_files:
                     report.staged.append(
@@ -1575,7 +1642,7 @@ def run_extraction(
                 report.elapsed_ms = (time.monotonic() - t0) * 1000.0
         except Exception:
             if not dry_run and not check_only:
-                _cleanup_failed_output(output_dir)
+                _cleanup_failed_output(output_dir, manifest_path=manifest_path)
             raise
         finally:
             for m in owned_media:

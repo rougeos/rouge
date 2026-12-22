@@ -8,6 +8,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import signal
 import sys
 
 sys.dont_write_bytecode = True
@@ -145,10 +146,16 @@ def _format_human(data: dict) -> str:
     return "\n".join(lines)
 
 
+def _handle_sigterm(_signum: int, _frame: object) -> None:
+    raise ExtractError("terminated by SIGTERM")
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     manifest_raw = args.manifest.strip()
     manifest_path = None if not manifest_raw else Path(manifest_raw)
+    prev_sigterm = signal.getsignal(signal.SIGTERM)
+    signal.signal(signal.SIGTERM, _handle_sigterm)
     try:
         report = run_extraction(
             dt_root=args.dt_root,
@@ -167,6 +174,8 @@ def main(argv: list[str] | None = None) -> int:
         reason = " ".join(str(exc).splitlines()).strip()
         print(f"rouge-apple-fwextract: error: {reason}", file=sys.stderr)
         return 2
+    finally:
+        signal.signal(signal.SIGTERM, prev_sigterm)
 
     payload = report.to_dict()
     hard_errors = [

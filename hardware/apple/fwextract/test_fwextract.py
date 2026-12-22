@@ -10,6 +10,7 @@ import io
 import json
 import os
 from pathlib import Path
+import signal
 import stat
 import struct
 import tempfile
@@ -37,6 +38,7 @@ from apfs import (
     BTNODE_NOHEADER,
     BTNODE_ROOT,
     BytesMedia,
+    DECMPFS_CHUNK_SIZE,
     DECMPFS_MAGIC,
     DECMPFS_TYPE_LZVN_INLINE,
     DECMPFS_TYPE_LZVN_RSRC,
@@ -45,7 +47,11 @@ from apfs import (
     DT_DIR,
     DT_LNK,
     DT_REG,
+    DirEntry,
     KEY_TYPE_SHIFT,
+    MAX_CHECKPOINT_BLOCKS,
+    MAX_COMPRESSED_CHUNK_BYTES,
+    MAX_SNAP_RECORDS,
     MAX_TREE_DEPTH,
     OBJ_PHYSICAL,
     OBJ_SUBTYPE_FEXT_TREE,
@@ -101,11 +107,14 @@ FACTORY_PREFIX = "/" + "/".join(FACTORY_DATA_PATH) + "/"
 from img4 import (
     DERError,
     TAG_CTX0_CONSTRUCTED,
+    TAG_CTX1_CONSTRUCTED,
     TAG_OCTET_STRING,
     TAG_SEQUENCE,
     build_combined_record,
     encode_der,
     encode_ia5,
+    extract_validated_im4p,
+    parse_whole_sequence,
     select_verified_trust_bundle,
     validate_combined_record,
 )
@@ -640,11 +649,14 @@ class SyntheticAPFSBuilder:
         nx_omap_map = {v["oid"]: (v["paddr"], 0) for v in self.volumes}
         nx_omap_paddr = self._build_omap(nx_omap_map, xid=self.xid)
 
-        # Write NXSB at block 0.
+        # Write NXSB at block 0 with a valid 1-block checkpoint descriptor area.
         sb = self.blocks[0]
         sb[32:36] = b"NXSB"
         struct.pack_into("<I", sb, 36, self.bs)
         struct.pack_into("<Q", sb, 40, len(self.blocks))
+        struct.pack_into("<I", sb, 104, 1)  # xp_desc_blocks
+        struct.pack_into("<Q", sb, 112, 0)  # xp_desc_base
+        struct.pack_into("<II", sb, 136, 0, 1)  # xp_desc_index, xp_desc_len
         struct.pack_into("<Q", sb, 160, nx_omap_paddr)
         for idx, v in enumerate(self.volumes):
             struct.pack_into("<Q", sb, 184 + idx * 8, v["oid"])
@@ -3197,6 +3209,682 @@ class TestRound3Hardening(unittest.TestCase):
             finally:
                 fcntl.flock(fd, fcntl.LOCK_UN)
                 os.close(fd)
+
+
+class TestOutsideReviewHardening(unittest.TestCase):
+    """Dedicated tests for all outside-review fixes (N1, N3, N4, N5, N7/A3/A4,
+    N8/A1, N10, N11, N12, N13, A2, A6)."""
+
+    UUID_B = bytes.fromhex("11223344556677889900aabbccddeeff")
+    UUID_S = "11223344-5566-7788-9900-AABBCCDDEEFF"
+    WIFI = "/usr/share/firmware/wifi/C-4378__s-B1/"
+    BT = "/usr/share/firmware/bluetooth/"
+
+    def _make_dt(
+        self,
+        root: Path,
+        *,
+        sku: str = "X3",
+        include_wireless: bool = True,
+        touchid_fw: list[str] | None = None,
+        remove_touchid: bool = False,
+    ) -> Path:
+        dt = TestEndToEndExtraction._build_dt(
+            None,
+            root,
+            preboot_uuid_bytes=self.UUID_B,
+            board_type="apple,boarda",
+            sku=sku,
+            touchid_fw=touchid_fw or ["apple/mesacal-dev1.bin"],
+            include_wireless=include_wireless,
+        )
+        if remove_touchid:
+            (dt / "soc" / "mesa" / "firmware-name").unlink()
+        return dt
+
+    def _make_isc(self) -> bytes:
+        seal = make_synthetic_im4m(b"OR")
+        fscl = make_synthetic_comb(b"FSCl", b"cal-bytes", seal, b"trust-bytes")
+        b = SyntheticAPFSBuilder()
+        b.add_volume(name="Preboot", role=APFS_VOL_ROLE_PREBOOT, files={f"/{self.UUID_S}": {"kind": "dir"}})
+        b.add_volume(
+            name="Hardware",
+            role=APFS_VOL_ROLE_HARDWARE,
+            files={f"{FACTORY_PREFIX}FSCl-S1": {"data": fscl}},
+        )
+        return b.build()
+
+    def _make_sealed_macos(self) -> bytes:
+        raw, _ = _build_sealed_apfs_volume(
+            {
+                self.WIFI + "alpha.trx": b"A" * 100,
+                self.WIFI + "boarda.trx": b"WIFI-OK" * 20,
+                self.BT + "BCM4378B1_1.0.0_PCIE_macOS_BoardA_OS_MUR_0001.bin": b"BT-OK" * 10,
+            }
+        )
+        return raw
+
+    def test_n1_zlib_rsrc_overlap_oversized_and_trailing_data_refused(self) -> None:
+        # (a) Overlapping zlib resource-fork chunks -> refused.
+        z1 = zlib.compress(b"A")
+        table_header = 4 + 2 * 8
+        entries = struct.pack("<IIII", table_header, len(z1), table_header, len(z1))
+        cmpf = struct.pack("<I", 2) + entries + z1
+        rsrc_rec = struct.pack(">I", len(cmpf)) + cmpf
+        data_off = 256
+        rsrc = bytearray(data_off)
+        struct.pack_into(">IIII", rsrc, 0, data_off, data_off + len(rsrc_rec), len(rsrc_rec), 0)
+        rsrc.extend(rsrc_rec)
+        decmpfs = struct.pack("<IIQ", DECMPFS_MAGIC, DECMPFS_TYPE_ZLIB_RSRC, 2)
+        with self.assertRaises(APFSRefusal) as ctx_ov:
+            decompress_decmpfs(decmpfs, lambda _m: bytes(rsrc), 1024)
+        self.assertEqual(ctx_ov.exception.code, "malformed")
+
+        # (b) Oversized compressed zlib chunk (> DECMPFS_CHUNK_SIZE + 4096) -> refused.
+        oversized_chunk = b"\x78\x01" + b"\x00\x00\x00\xff\xff" * 15000 + b"\x01\x01\x00\xfe\xffA\x00\x42\x00\x42"
+        self.assertGreater(len(oversized_chunk), MAX_COMPRESSED_CHUNK_BYTES)
+        table_hdr1 = 4 + 8
+        cmpf_big = struct.pack("<I", 1) + struct.pack("<II", table_hdr1, len(oversized_chunk)) + oversized_chunk
+        rsrc_rec_big = struct.pack(">I", len(cmpf_big)) + cmpf_big
+        rsrc_big = bytearray(data_off)
+        struct.pack_into(">IIII", rsrc_big, 0, data_off, data_off + len(rsrc_rec_big), len(rsrc_rec_big), 0)
+        rsrc_big.extend(rsrc_rec_big)
+        decmpfs_big = struct.pack("<IIQ", DECMPFS_MAGIC, DECMPFS_TYPE_ZLIB_RSRC, 1)
+        with self.assertRaises(APFSRefusal) as ctx_big:
+            decompress_decmpfs(decmpfs_big, lambda _m: bytes(rsrc_big), 1024)
+        self.assertEqual(ctx_big.exception.code, "too_large")
+
+        # (c) Trailing unused_data after a complete zlib stream -> refused (inline & rsrc).
+        trailing = zlib.compress(b"HELLO") + b"TRAILING"
+        decmpfs_inline = struct.pack("<IIQ", DECMPFS_MAGIC, DECMPFS_TYPE_ZLIB_INLINE, 5) + trailing
+        with self.assertRaises(APFSRefusal) as ctx_tr:
+            decompress_decmpfs(decmpfs_inline, None, 1024)
+        self.assertEqual(ctx_tr.exception.code, "malformed")
+        self.assertIn("trailing", ctx_tr.exception.detail.lower())
+
+    def test_n3_lzvn_rsrc_oversized_chunk_refused(self) -> None:
+        # Empty memoryview must work cleanly.
+        self.assertEqual(lzvn_decode(memoryview(b""), 16), b"")
+
+        # Single LZVN chunk padded with > 64 KiB + 4 KiB of NOP bytes (0x0E) -> refused.
+        nop_chunk = (b"\x0e" * (MAX_COMPRESSED_CHUNK_BYTES + 10)) + b"\xe1A\x06"
+        first_off = 8
+        rsrc = struct.pack("<II", first_off, first_off + len(nop_chunk)) + nop_chunk
+        decmpfs = struct.pack("<IIQ", DECMPFS_MAGIC, DECMPFS_TYPE_LZVN_RSRC, 1)
+        with self.assertRaises(APFSRefusal) as ctx:
+            decompress_decmpfs(decmpfs, lambda _m: rsrc, 1024)
+        self.assertEqual(ctx.exception.code, "too_large")
+
+    def test_n4_pre_parse_cleanup_removes_output_and_manifest_and_sigterm(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dt = self._make_dt(root, remove_touchid=True)
+            mac_p = root / "mac.img"
+            mac_p.write_bytes(self._make_sealed_macos())
+            out_dir = root / "firmware"
+            manifest = root / "manifest.json"
+
+            # 1. Seed a valid output_dir and manifest.json from a prior run.
+            rep1 = run_extraction(
+                dt_root=dt,
+                macos_path=mac_p,
+                output_dir=out_dir,
+                manifest_path=manifest,
+                sealed_firmware_dir=None,
+            )
+            self.assertEqual(rep1.subsystems["wifi"].status, "extracted")
+            self.assertTrue(out_dir.is_dir())
+            self.assertTrue(manifest.is_file())
+
+            # 2. Verify BOTH output_dir and manifest.json are ALREADY removed BEFORE parsing starts.
+            saw_clean_before_parse = []
+
+            def fail_during_parse(_dt_root: Path):
+                saw_clean_before_parse.append((out_dir.exists(), manifest.exists()))
+                raise ExtractError("simulated parse crash")
+
+            with mock.patch("fwextract.probe_device_tree", side_effect=fail_during_parse):
+                with self.assertRaises(ExtractError):
+                    run_extraction(
+                        dt_root=dt,
+                        macos_path=mac_p,
+                        output_dir=out_dir,
+                        manifest_path=manifest,
+                        sealed_firmware_dir=None,
+                    )
+            self.assertEqual(saw_clean_before_parse, [(False, False)])
+            self.assertFalse(out_dir.exists())
+            self.assertFalse(manifest.exists())
+
+            # 3. Failing run (corrupt image) removes BOTH pre-existing output_dir and manifest.json.
+            run_extraction(
+                dt_root=dt,
+                macos_path=mac_p,
+                output_dir=out_dir,
+                manifest_path=manifest,
+                sealed_firmware_dir=None,
+            )
+            self.assertTrue(out_dir.is_dir() and manifest.is_file())
+            bad_mac = bytearray(mac_p.read_bytes())
+            bad_mac[64] ^= 0xFF
+            bad_p = root / "bad.img"
+            bad_p.write_bytes(bytes(bad_mac))
+            rep_bad = run_extraction(
+                dt_root=dt,
+                macos_path=bad_p,
+                output_dir=out_dir,
+                manifest_path=manifest,
+                sealed_firmware_dir=None,
+            )
+            self.assertEqual(rep_bad.subsystems["wifi"].status, "error")
+            self.assertFalse(out_dir.exists())
+            self.assertFalse(manifest.exists())
+
+            # 4. Manifest path colliding with .fwextract.lock is refused.
+            with self.assertRaises(ExtractError) as ctx_lock:
+                run_extraction(
+                    dt_root=dt,
+                    macos_path=mac_p,
+                    output_dir=out_dir,
+                    manifest_path=root / STAGING_LOCK_NAME,
+                    sealed_firmware_dir=None,
+                )
+            self.assertIn("lock", str(ctx_lock.exception).lower())
+
+            # 5. SIGTERM during CLI execution aborts cleanly, exits non-zero, and leaves nothing staged.
+            run_extraction(
+                dt_root=dt,
+                macos_path=mac_p,
+                output_dir=out_dir,
+                manifest_path=manifest,
+                sealed_firmware_dir=None,
+            )
+            self.assertTrue(out_dir.is_dir() and manifest.is_file())
+            cli = _load_cli_module()
+
+            def raise_sigterm(_dt_root: Path):
+                os.kill(os.getpid(), signal.SIGTERM)
+                return probe_device_tree(_dt_root)
+
+            out_buf, err_buf = io.StringIO(), io.StringIO()
+            with (
+                mock.patch("fwextract.probe_device_tree", side_effect=raise_sigterm),
+                mock.patch("sys.stdout", out_buf),
+                mock.patch("sys.stderr", err_buf),
+            ):
+                rc = cli.main(
+                    [
+                        "--dt-root", str(dt),
+                        "--macos-image", str(mac_p),
+                        "--output-dir", str(out_dir),
+                        "--manifest", str(manifest),
+                    ]
+                )
+            self.assertEqual(rc, 2)
+            self.assertIn("sigterm", err_buf.getvalue().lower())
+            self.assertFalse(out_dir.exists())
+            self.assertFalse(manifest.exists())
+
+    def test_n7_a3_a4_unified_resolve_dir_entry_symlinks_and_duplicates(self) -> None:
+        # (a) Case-insensitive Wi-Fi symlink + 4-hop symlink chain succeed; 5-hop refused; 4-cycle refused.
+        b = SyntheticAPFSBuilder()
+        b.add_volume(
+            name="SystemVol",
+            role=APFS_VOL_ROLE_SYSTEM,
+            hashed=True,
+            files={
+                self.WIFI + "boarda.trx": {"data": b"WIFI-REAL"},
+                # Case-insensitive symlink target ("BOARDA.TRX" -> "boarda.trx").
+                self.WIFI + "boarda-X3.trx": {"symlink": "BOARDA.TRX"},
+                # 4-hop chain to boarda.trx (exact MAX_SYMLINK_DEPTH=4 inclusive).
+                self.WIFI + "s1": {"symlink": "s2"},
+                self.WIFI + "s2": {"symlink": "s3"},
+                self.WIFI + "s3": {"symlink": "s4"},
+                self.WIFI + "s4": {"symlink": "boarda.trx"},
+                # 5-hop chain (must be refused as depth exceeded).
+                self.WIFI + "s0": {"symlink": "s1"},
+                # 4-cycle (must be refused as loop, not depth exceeded).
+                self.WIFI + "c1": {"symlink": "c2"},
+                self.WIFI + "c2": {"symlink": "c3"},
+                self.WIFI + "c3": {"symlink": "c4"},
+                self.WIFI + "c4": {"symlink": "c1"},
+                # Bluetooth case-insensitive symlink.
+                self.BT + "target_bt.bin": {"data": b"BT-REAL"},
+                self.BT + "BCM4378B1_1.0.0_PCIE_macOS_BoardA_OS_MUR_0001.bin": {"symlink": "TARGET_BT.BIN"},
+            },
+        )
+        cont = APFSContainer(BytesMedia(b.build()))
+        vol = cont.find_volume_by_role(APFS_VOL_ROLE_SYSTEM)
+
+        # Wi-Fi extraction resolves case-insensitive symlink cleanly.
+        wifi_files = extract_wifi_from_container(cont, vol, "apple,boarda", "X3", "test")
+        by_rel = {f.relpath: f.data for f in wifi_files}
+        self.assertEqual(by_rel["brcm/brcmfmac4378b1-pcie.apple,boarda.bin"], b"WIFI-REAL")
+        self.assertEqual(by_rel["brcm/brcmfmac4378b1-pcie.apple,boarda-X3.bin"], b"WIFI-REAL")
+
+        # Bluetooth extraction resolves case-insensitive symlink cleanly.
+        bt_files = extract_bluetooth_from_container(cont, vol, "apple,boarda", "test")
+        self.assertEqual(bt_files[0].data, b"BT-REAL")
+
+        # 4-hop chain succeeds; 5-hop chain raises depth exceeded; 4-cycle raises loop.
+        wifi_dir = cont.lookup_path(vol, ["usr", "share", "firmware", "wifi", "C-4378__s-B1"])
+        entries = cont.list_dir(vol, wifi_dir.inode)
+        by_name = {e.name: e for e in entries}
+
+        resolved4 = cont.resolve_dir_entry(vol, entries, by_name["s1"])
+        self.assertEqual(resolved4.kind, DT_REG)
+        self.assertEqual(resolved4.name, "boarda.trx")
+
+        with self.assertRaises(APFSRefusal) as ctx5:
+            cont.resolve_dir_entry(vol, entries, by_name["s0"])
+        self.assertEqual(ctx5.exception.code, "malformed")
+        self.assertIn("depth exceeded", ctx5.exception.detail.lower())
+
+        with self.assertRaises(APFSRefusal) as ctx_cyc:
+            cont.resolve_dir_entry(vol, entries, by_name["c1"])
+        self.assertEqual(ctx_cyc.exception.code, "malformed")
+        self.assertIn("loop", ctx_cyc.exception.detail.lower())
+
+        # (b) Duplicate exact dir entries AND duplicate case-folded dir entries refused.
+        dup_exact = [DirEntry(10, DT_REG, "a.trx"), DirEntry(11, DT_REG, "a.trx")]
+        with self.assertRaises(APFSRefusal) as ctx_de:
+            cont.resolve_dir_entry(vol, dup_exact, dup_exact[0])
+        self.assertEqual(ctx_de.exception.code, "malformed")
+
+        dup_ci = [DirEntry(10, DT_REG, "a.trx"), DirEntry(11, DT_REG, "A.TRX")]
+        with self.assertRaises(APFSRefusal) as ctx_dci:
+            cont.resolve_dir_entry(vol, dup_ci, dup_ci[0])
+        self.assertEqual(ctx_dci.exception.code, "malformed")
+
+        # (c) Self-loop symlink sharing inode with already-cached regular file MUST NOT bypass via inode_cache!
+        reg_entry = by_name["boarda.trx"]
+        fake_entries = [
+            reg_entry,
+            DirEntry(inode=reg_entry.inode, kind=DT_LNK, name="boarda.sig"),
+        ]
+        orig_list_dir = cont.list_dir
+
+        def patched_list_dir(v, ino, max_entries=8192):
+            if ino == wifi_dir.inode:
+                return fake_entries
+            return orig_list_dir(v, ino, max_entries=max_entries)
+
+        with (
+            mock.patch.object(cont, "list_dir", side_effect=patched_list_dir),
+            mock.patch.object(cont, "read_symlink_target", return_value="boarda.sig"),
+        ):
+            with self.assertRaises(APFSRefusal) as ctx_bypass:
+                extract_wifi_from_container(cont, vol, "apple,boarda", None, "test")
+            self.assertEqual(ctx_bypass.exception.code, "malformed")
+            self.assertIn("loop", ctx_bypass.exception.detail.lower())
+
+    def test_n8_a1_udev_strict_partition_discovery_and_unreadable_db(self) -> None:
+        real = self._make_sealed_macos()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sysr, devr, udevr = root / "sys", root / "dev", root / "udev"
+            drv = sysr / "bus/platform/drivers/nvme-apple"
+            drv.mkdir(parents=True)
+            ctrl = sysr / "devices/platform/soc/ans"
+            ctrl.mkdir(parents=True)
+            os.symlink(drv, ctrl / "driver")
+            (sysr / "class/block").mkdir(parents=True)
+            devr.mkdir()
+            udevr.mkdir()
+
+            # Build partitions: Apple ISC, Apple APFS, EFI, Linux, MBR (non-GPT), missing udev entry, missing GPT type.
+            part_specs = [
+                ("nvme0n1p1", 1, "iBootSystemContainer", f"E:ID_PART_TABLE_TYPE=gpt\nE:ID_PART_ENTRY_TYPE={APPLE_ISC_GPT_TYPE}\n", self._make_isc()),
+                ("nvme0n1p2", 2, "", f"E:ID_PART_TABLE_TYPE=gpt\nE:ID_PART_ENTRY_TYPE={APPLE_APFS_GPT_TYPE}\n", real),
+                ("nvme0n1p3", 3, "EFI", "E:ID_PART_TABLE_TYPE=gpt\nE:ID_PART_ENTRY_TYPE=c12a7328-f81f-11d2-ba4b-00a0c93ec93b\n", b"EFI"),
+                ("nvme0n1p4", 4, "Linux", "E:ID_PART_TABLE_TYPE=gpt\nE:ID_PART_ENTRY_TYPE=0fc63daf-8483-4772-8e79-3d69d8477de4\n", b"LINUX"),
+                ("nvme0n1p5", 5, "iBootSystemContainer", f"E:ID_PART_TABLE_TYPE=dos\nE:ID_PART_ENTRY_TYPE={APPLE_ISC_GPT_TYPE}\n", b"MBR"),
+                ("nvme0n1p6", 6, "iBootSystemContainer", None, b"NO-UDEV"),
+                ("nvme0n1p7", 7, "EFI-incomplete", "E:ID_PART_TABLE_TYPE=gpt\n", b"INCOMPLETE"),
+            ]
+            for name, minor, partname, udev_text, img in part_specs:
+                node = ctrl / "nvme0n1" / name
+                node.mkdir(parents=True)
+                (node / "partition").write_text(f"{minor}\n")
+                (node / "dev").write_text(f"259:{minor}\n")
+                (node / "uevent").write_text(f"MAJOR=259\nMINOR={minor}\nDEVNAME={name}\nPARTNAME={partname}\n")
+                os.symlink(node, sysr / "class/block" / name)
+                (devr / name).write_bytes(img)
+                if udev_text is not None:
+                    (udevr / f"b259:{minor}").write_text(udev_text)
+
+            isc_list, apfs_list = discover_internal_nvme_partitions(
+                sys_root=sysr, dev_root=devr, udev_data_root=udevr
+            )
+            self.assertEqual([p.name for p in isc_list], ["nvme0n1p1"])
+            self.assertEqual([p.name for p in apfs_list], ["nvme0n1p2"])
+
+            # Missing udev_data_root raises ExtractError.
+            with self.assertRaises(ExtractError):
+                discover_internal_nvme_partitions(
+                    sys_root=sysr, dev_root=devr, udev_data_root=root / "nonexistent_udev"
+                )
+
+            # Unreadable udev entry file (EACCES) raises ExtractError.
+            entry_file = udevr / "b259:2"
+            entry_file.chmod(0o000)
+            try:
+                if os.geteuid() != 0:
+                    with self.assertRaises(ExtractError):
+                        discover_internal_nvme_partitions(
+                            sys_root=sysr, dev_root=devr, udev_data_root=udevr
+                        )
+            finally:
+                entry_file.chmod(0o644)
+
+    def test_n10_apfs_superblock_apsb_snapshot_and_sealed_noheader_fail_closed(self) -> None:
+        base = SyntheticAPFSBuilder()
+        base.add_volume(name="Sys", role=APFS_VOL_ROLE_SYSTEM, files={self.WIFI + "boarda.trx": {"data": b"OK"}})
+        raw = base.build()
+
+        # (1) Invalid xp_desc_blocks values fail closed.
+        for label, xp_blocks, xp_base in (
+            ("zero", 0, 0),
+            ("too_many", MAX_CHECKPOINT_BLOCKS + 1, 0),
+            ("tree_flag", 0x80000001, 0),
+            ("out_of_range", 2, len(base.blocks)),
+        ):
+            mut = bytearray(raw)
+            struct.pack_into("<I", mut, 104, xp_blocks)
+            struct.pack_into("<Q", mut, 112, xp_base)
+            sb0 = bytearray(mut[:4096])
+            fletcher64_sign(sb0)
+            mut[:4096] = sb0
+            with self.assertRaises(APFSRefusal, msg=f"xp_desc {label}") as ctx:
+                APFSContainer(BytesMedia(bytes(mut)))
+            self.assertEqual(ctx.exception.code, "malformed")
+
+        # (1b) Winning checkpoint superblock updates self.total_blocks to its blk_cnt.
+        b_cp = SyntheticAPFSBuilder()
+        b_cp.add_volume(name="Sys", role=APFS_VOL_ROLE_SYSTEM, files={"/a": {"data": b"1"}})
+        cp_blk = b_cp.alloc_block()
+        b_cp.alloc_block()  # extra trailing block so winning sb can shrink blk_cnt by 1
+        raw_cp = bytearray(b_cp.build())
+        orig_blocks = len(b_cp.blocks)
+        # Put xp_desc_base = cp_blk, xp_desc_blocks = 1 in block 0.
+        sb0 = bytearray(raw_cp[:4096])
+        struct.pack_into("<I", sb0, 104, 1)
+        struct.pack_into("<Q", sb0, 112, cp_blk)
+        fletcher64_sign(sb0)
+        raw_cp[:4096] = sb0
+        # Write newer superblock (xid = 20) at cp_blk with blk_cnt = orig_blocks - 1.
+        sb_new = bytearray(sb0)
+        struct.pack_into("<Q", sb_new, 16, 20)
+        struct.pack_into("<Q", sb_new, 40, orig_blocks - 1)
+        struct.pack_into("<II", sb_new, 136, 0, 1)
+        fletcher64_sign(sb_new)
+        raw_cp[cp_blk * 4096 : (cp_blk + 1) * 4096] = sb_new
+        cont_cp = APFSContainer(BytesMedia(bytes(raw_cp)))
+        self.assertEqual(cont_cp.nx_xid, 20)
+        self.assertEqual(cont_cp.total_blocks, orig_blocks - 1)
+
+        # (2) Corrupt APSB magic or wrong otype raises APFSRefusal("malformed").
+        cont_ok = APFSContainer(BytesMedia(raw))
+        bad_magic = bytearray(4096)
+        bad_magic[32:36] = b"NOPE"
+        struct.pack_into("<QQII", bad_magic, 8, 100, 10, OBJ_TYPE_FS, 0)
+        fletcher64_sign(bad_magic)
+        with self.assertRaises(APFSRefusal) as ctx_bm:
+            cont_ok._parse_volume_superblock(bytes(bad_magic))
+        self.assertEqual(ctx_bm.exception.code, "malformed")
+
+        bad_otype = bytearray(4096)
+        bad_otype[32:36] = b"APSB"
+        struct.pack_into("<QQII", bad_otype, 8, 100, 10, OBJ_TYPE_OMAP, 0)
+        fletcher64_sign(bad_otype)
+        with self.assertRaises(APFSRefusal) as ctx_bo:
+            cont_ok._parse_volume_superblock(bytes(bad_otype))
+        self.assertEqual(ctx_bo.exception.code, "malformed")
+
+        # (3) Short snapshot record -> malformed; > MAX_SNAP_RECORDS -> budget_exceeded.
+        b_short = SyntheticAPFSBuilder()
+        r_oid, v_map = b_short._build_fs_btree([], xid=b_short.xid, hashed=True, sealed=True)
+        v_omap = b_short._build_omap(v_map, xid=b_short.xid)
+        short_snap_tree = b_short._build_btree_node(
+            oid=9300,
+            xid=b_short.xid,
+            subtype=OBJ_SUBTYPE_SNAP_META,
+            level=0,
+            is_root=True,
+            fixed=False,
+            hashed=False,
+            entries=[(struct.pack("<Q", 10 | (APFS_TYPE_SNAP_METADATA << KEY_TYPE_SHIFT)), b"\x00" * 16)],
+        )
+        apsb_s = b_short.alloc_block()
+        sblk = b_short.blocks[apsb_s]
+        sblk[32:36] = b"APSB"
+        struct.pack_into("<Q", sblk, 128, v_omap)
+        struct.pack_into("<Q", sblk, 136, r_oid)
+        struct.pack_into("<Q", sblk, 152, short_snap_tree)
+        struct.pack_into("<I", sblk, 0x74, OBJ_TYPE_BTREE)
+        struct.pack_into("<Q", sblk, 0x108, APFS_FS_UNENCRYPTED)
+        struct.pack_into("<H", sblk, 964, APFS_VOL_ROLE_SYSTEM)
+        b_short._sign_obj(apsb_s, 100, b_short.xid, OBJ_TYPE_FS, 0)
+        b_short.volumes.append({"oid": 100, "paddr": apsb_s})
+        cont_short = APFSContainer(BytesMedia(b_short.build()))
+        with self.assertRaises(APFSRefusal) as ctx_sh:
+            cont_short.snapshot_volumes(cont_short.list_volumes()[0])
+        self.assertEqual(ctx_sh.exception.code, "malformed")
+
+        b_many = SyntheticAPFSBuilder(block_size=16384)
+        r_oid2, v_map2 = b_many._build_fs_btree([], xid=b_many.xid, hashed=True, sealed=True)
+        v_omap2 = b_many._build_omap(v_map2, xid=b_many.xid)
+        many_entries = [
+            (struct.pack("<Q", (100 + i) | (APFS_TYPE_SNAP_METADATA << KEY_TYPE_SHIFT)), bytes(56))
+            for i in range(MAX_SNAP_RECORDS + 1)
+        ]
+        many_snap_tree = b_many._build_btree_node(
+            oid=9400,
+            xid=b_many.xid,
+            subtype=OBJ_SUBTYPE_SNAP_META,
+            level=0,
+            is_root=True,
+            fixed=False,
+            hashed=False,
+            entries=many_entries,
+        )
+        apsb_m = b_many.alloc_block()
+        mblk = b_many.blocks[apsb_m]
+        mblk[32:36] = b"APSB"
+        struct.pack_into("<Q", mblk, 128, v_omap2)
+        struct.pack_into("<Q", mblk, 136, r_oid2)
+        struct.pack_into("<Q", mblk, 152, many_snap_tree)
+        struct.pack_into("<I", mblk, 0x74, OBJ_TYPE_BTREE)
+        struct.pack_into("<Q", mblk, 0x108, APFS_FS_UNENCRYPTED)
+        struct.pack_into("<H", mblk, 964, APFS_VOL_ROLE_SYSTEM)
+        b_many._sign_obj(apsb_m, 100, b_many.xid, OBJ_TYPE_FS, 0)
+        b_many.volumes.append({"oid": 100, "paddr": apsb_m})
+        cont_many = APFSContainer(BytesMedia(b_many.build()))
+        with self.assertRaises(APFSRefusal) as ctx_many:
+            cont_many.snapshot_volumes(cont_many.list_volumes()[0])
+        self.assertEqual(ctx_many.exception.code, "budget_exceeded")
+
+        # (4) Sealed NOHEADER internal node without BTNODE_HASHED -> refused!
+        sealed_raw, meta = _build_sealed_apfs_volume(
+            {self.WIFI + "alpha.trx": b"A" * 100, self.WIFI + "boarda.trx": b"B" * 100}
+        )
+        unhashed_root = bytearray(sealed_raw)
+        r_off = meta["root_paddr"] * 4096
+        r_flags = struct.unpack_from("<H", unhashed_root, r_off + 32)[0]
+        struct.pack_into("<H", unhashed_root, r_off + 32, r_flags & ~BTNODE_HASHED)
+        cont_uh = APFSContainer(BytesMedia(bytes(unhashed_root)))
+        vol_uh = cont_uh.find_volume_by_role(APFS_VOL_ROLE_SYSTEM)
+        with self.assertRaises(APFSRefusal) as ctx_uh:
+            cont_uh.lookup_path(vol_uh, ["usr", "share", "firmware"])
+        self.assertEqual(ctx_uh.exception.code, "malformed")
+
+    def test_n11_img4_extra_elements_strict_der_validation(self) -> None:
+        seal = make_synthetic_im4m(b"N11")
+        im4p = make_synthetic_im4p(b"FSCl", b"payload")
+        trust = b"trust-n11"
+
+        def wrap_comb(img4_bytes: bytes) -> bytes:
+            fdrd = encode_der(TAG_SEQUENCE, encode_ia5(b"fdrd") + encode_der(TAG_OCTET_STRING, img4_bytes))
+            secb = encode_der(TAG_SEQUENCE, encode_ia5(b"secb") + encode_der(TAG_OCTET_STRING, trust))
+            return encode_der(TAG_SEQUENCE, encode_ia5(b"comb") + fdrd + secb)
+
+        # (a) Duplicate 0xA0 manifest -> refused.
+        dup_a0 = encode_der(
+            TAG_SEQUENCE,
+            encode_ia5(b"IMG4") + im4p + encode_der(TAG_CTX0_CONSTRUCTED, seal) + encode_der(TAG_CTX0_CONSTRUCTED, seal),
+        )
+        with self.assertRaises(DERError):
+            validate_combined_record(wrap_comb(dup_a0), [b"FSCl"])
+
+        # (b) Unknown extra tag 0xA2 -> refused.
+        unk_tag = encode_der(
+            TAG_SEQUENCE,
+            encode_ia5(b"IMG4") + im4p + encode_der(TAG_CTX0_CONSTRUCTED, seal) + encode_der(0xA2, encode_ia5(b"x")),
+        )
+        with self.assertRaises(DERError):
+            validate_combined_record(wrap_comb(unk_tag), [b"FSCl"])
+
+        # (c) Malformed BER (indefinite length) inside 0xA1 -> refused.
+        bad_a1 = encode_der(
+            TAG_SEQUENCE,
+            encode_ia5(b"IMG4") + im4p + encode_der(TAG_CTX0_CONSTRUCTED, seal) + encode_der(TAG_CTX1_CONSTRUCTED, b"\x30\x80\x00\x00"),
+        )
+        with self.assertRaises(DERError):
+            validate_combined_record(wrap_comb(bad_a1), [b"FSCl"])
+
+        # (d) Valid canonical DER inside 0xA1 -> accepted.
+        good_a1 = encode_der(
+            TAG_SEQUENCE,
+            encode_ia5(b"IMG4")
+            + im4p
+            + encode_der(TAG_CTX0_CONSTRUCTED, seal)
+            + encode_der(TAG_CTX1_CONSTRUCTED, encode_der(TAG_SEQUENCE, encode_ia5(b"IM4R"))),
+        )
+        self.assertEqual(validate_combined_record(wrap_comb(good_a1), [b"FSCl"]), b"FSCl")
+
+    def test_n12_dt_read_error_non_apple_and_all_skipped_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+
+            # (a) EACCES reading DT property raises ExtractError.
+            dt_eacces = self._make_dt(root / "eacces")
+            compat_file = dt_eacces / "compatible"
+            compat_file.chmod(0o000)
+            try:
+                if os.geteuid() != 0:
+                    with self.assertRaises(ExtractError):
+                        probe_device_tree(dt_eacces)
+            finally:
+                compat_file.chmod(0o644)
+
+            # (b) Non-Apple DT raises ExtractError and stages nothing.
+            dt_non_apple = root / "non_apple"
+            dt_non_apple.mkdir()
+            (dt_non_apple / "compatible").write_bytes(b"other,board\x00")
+            out_na = root / "fw_na"
+            manifest_na = root / "m_na.json"
+            with self.assertRaises(ExtractError) as ctx_na:
+                run_extraction(
+                    dt_root=dt_non_apple,
+                    output_dir=out_na,
+                    manifest_path=manifest_na,
+                    sealed_firmware_dir=None,
+                )
+            self.assertIn("apple silicon", str(ctx_na.exception).lower())
+            self.assertFalse(out_na.exists())
+            self.assertFalse(manifest_na.exists())
+
+            # (c) Apple DT with zero Wi-Fi/BT/Touch ID subsystems (all skipped) raises ExtractError.
+            dt_empty = root / "apple_empty"
+            dt_empty.mkdir()
+            (dt_empty / "compatible").write_bytes(b"apple,dev1\x00apple,arm-platform\x00")
+            out_empty = root / "fw_empty"
+            with self.assertRaises(ExtractError) as ctx_em:
+                run_extraction(
+                    dt_root=dt_empty,
+                    output_dir=out_empty,
+                    manifest_path=None,
+                    sealed_firmware_dir=None,
+                )
+            self.assertIn("no extractable", str(ctx_em.exception).lower())
+            self.assertFalse(out_empty.exists())
+
+    def test_a2_generic_mesa_calibration_bin_recognized_and_extracted(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dt = self._make_dt(
+                root,
+                include_wireless=False,
+                touchid_fw=["apple/mesa_calibration.bin"],
+            )
+            prof = probe_device_tree(dt)
+            self.assertEqual(prof.touchid_cal_fw, "apple/mesa_calibration.bin")
+            self.assertIsNone(prof.touchid_msrk_fw)
+
+            out_dir = root / "fw"
+            rep = run_extraction(
+                dt_root=dt,
+                isc_media=BytesMedia(self._make_isc()),
+                output_dir=out_dir,
+                manifest_path=None,
+                sealed_firmware_dir=None,
+            )
+            self.assertEqual(rep.subsystems["touchid"].status, "extracted")
+            cal_path = out_dir / "apple" / "mesa_calibration.bin"
+            self.assertTrue(cal_path.is_file())
+            self.assertEqual(stat.S_IMODE(os.lstat(cal_path).st_mode), 0o600)
+
+    def test_a6_wifi_sku_uses_dt_exact_spelling(self) -> None:
+        # Unit check on both NVRAM and extension-mapping branches.
+        self.assertEqual(
+            map_wifi_filename("4378", "B1", "boarda", "boarda-abc.trx", "ABC"),
+            "brcm/brcmfmac4378b1-pcie.apple,boarda-ABC.bin",
+        )
+        self.assertEqual(
+            map_wifi_filename("4378", "B1", "boarda", "P-boarda-abc_M-MOD1_V-m__m-1.0.txt", "ABC"),
+            "brcm/brcmfmac4378b1-pcie.apple,boarda-MOD1-m-1.0-ABC.txt",
+        )
+
+        # End-to-end extraction with DT SKU "ABC" and lowercase source "abc".
+        b = SyntheticAPFSBuilder()
+        b.add_volume(
+            name="SystemVol",
+            role=APFS_VOL_ROLE_SYSTEM,
+            files={
+                self.WIFI + "boarda-abc.trx": {"data": b"TRX-SKU"},
+                self.WIFI + "P-boarda-abc_M-MOD1_V-m__m-1.0.txt": {"data": b"NVRAM-SKU"},
+                self.BT + "BCM4378B1_1.0.0_PCIE_macOS_BoardA_OS_MUR_0001.bin": {"data": b"BT"},
+            },
+        )
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dt = self._make_dt(root, sku="ABC", remove_touchid=True)
+            out_dir = root / "fw"
+            rep = run_extraction(
+                dt_root=dt,
+                macos_media=BytesMedia(b.build()),
+                output_dir=out_dir,
+                manifest_path=None,
+                sealed_firmware_dir=None,
+            )
+            self.assertEqual(rep.subsystems["wifi"].status, "extracted")
+            brcm_names = sorted(os.listdir(out_dir / "brcm"))
+            self.assertIn("brcmfmac4378b1-pcie.apple,boarda-ABC.bin", brcm_names)
+            self.assertIn("brcmfmac4378b1-pcie.apple,boarda-MOD1-m-1.0-ABC.txt", brcm_names)
+            self.assertNotIn("brcmfmac4378b1-pcie.apple,boarda-abc.bin", brcm_names)
+            self.assertNotIn("brcmfmac4378b1-pcie.apple,boarda-MOD1-m-1.0-abc.txt", brcm_names)
+
+    def test_n5_n13_systemd_units_hardening(self) -> None:
+        unit_dir = Path(__file__).resolve().parents[3] / "os" / "files" / "variants" / "apple" / "systemd"
+        if not unit_dir.is_dir():
+            self.skipTest("systemd unit directory not present in isolated scratch copy")
+        fw_unit = (unit_dir / "rouge-apple-fwextract.service").read_text(encoding="utf-8")
+        wl_unit = (unit_dir / "rouge-apple-wireless-load.service").read_text(encoding="utf-8")
+        self.assertIn("InaccessiblePaths=-/dev/shm -/dev/mqueue", fw_unit)
+        self.assertIn("InaccessiblePaths=-/dev/shm -/dev/mqueue", wl_unit)
+        self.assertIn("ProtectProc=invisible", wl_unit)
+        wl_active_lines = [line.strip() for line in wl_unit.splitlines() if line.strip() and not line.strip().startswith("#")]
+        self.assertNotIn("ProcSubset=pid", wl_active_lines)
 
 
 if __name__ == "__main__":
