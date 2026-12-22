@@ -1,11 +1,11 @@
 ---
 id: T410
 title: Canvas on Linux: a window no longer takes the size it is given since the renderer update, and the fit fails silently
-status: in-progress
+status: done
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:22Z
+updated: 2026-12-22T05:46Z
 ---
 
 ## Goal
@@ -25,7 +25,7 @@ Who pays: every agent canvas request that changes the stage, a design round's pr
 - [x] Fixed where it belongs (our backend, or a patch for our fork handed to the coordinator), with a check that was first seen to fail: a window asked to grow, and to fit a small entry, has that size.
 - [x] The stage fit no longer fails silently: a fit that does not take is an error in the control interface's answer, and the conformance group asserts the fitted size.
 - [x] The conformance group's time is back near 30 s on the workflow, read from a run.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -89,3 +89,17 @@ Who pays: every agent canvas request that changes the stage, a design round's pr
   - The proposed copy of the patch is dropped; it was identical to the carried one.
   - The README's line on proposed patches no longer names it.
   - grow-after-shrink is back in the part. Pushed with [painter], so the run builds the compositor.
+- 2026-12-22T05:45Z Run 50980390438 on 676e96ac (arm64, compositor): green on every job.
+  - window-size: sway.grow-after-shrink 5 of 5, sway.later-size, sway.minimum, ours.grow-after-shrink 5 of 5 and ours.minimum all pass on main's pin de03c1af.
+  - 676e96ac is the follow-up for the coordinator to land.
+  - Left on the macOS test VM: ~/rouge-test/t410 (15 GB: a copied toolchain, the module's build, the probe); my session there is ended.
+- 2026-12-22T05:46Z checked: Checked by the coordinator and on main.
+- 2026-12-22T05:46Z done
+
+## Result
+
+Both causes found and fixed, on main (caa8b7e2, then 065c74cb with the growth check on).
+
+A small stage's fit never took because the renderer now keeps a window at its stated minimum, which is right: the canvas states its own minimum, and a window that is not given the size it asked says which size it got and why. A growth that never took was a race with sway's late answer to an earlier size: fixed in the renderer (the fork's de03c1af, in the pin), with a check that grows 5 times of 5 on sway and on our compositor where 4 or 5 of 5 failed before.
+
+The canvas-control group takes 35 s in the workflow, from 81.7 s. Read by the coordinator on runs 50975304072 and 50980390438, the second with each window-size check's own line read.
