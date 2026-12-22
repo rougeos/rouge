@@ -51,7 +51,9 @@
 //!   retoplevel [mapped]                          a new xdg_toplevel on the same surface, mapped (mapped:
 //!                                                the old one destroyed while still shown)
 //!   (a color of eight hex digits, AARRGGBB with AA not 0: a translucent ARGB buffer; 01RRGGBB:
-//!   a busy opaque picture around that color, bands of hue, checks and lines)
+//!   a busy opaque picture around that color, bands of hue, checks and lines; 02000000: flat
+//!   blocks of six colors, 80 pixels a side, that a page of the framework can draw the same: the
+//!   material's comparison with the framework's own, test/material-look.py --match)
 //!   shape drag ... sub X Y W H ...               rectangles to subtract after `sub`
 //!   shape destroy-toplevel                       destroy the xdg_toplevel, keeping the surface
 //!   kde-decoration server|client                 KDE's server-decoration protocol: request_mode; answers
@@ -2027,14 +2029,20 @@ impl Ctx {
         // RRGGBB: opaque (XRGB); AARRGGBB with AA set: translucent ARGB,
         // premultiplied.
         let a = rgb >> 24;
-        let px = if a == 0 || a == 1 {
+        let px = if a <= 2 {
             rgb | 0xff00_0000
         } else {
             let pm = |shift: u32| (((rgb >> shift) & 0xff) * a / 255) << shift;
             (a << 24) | pm(16) | pm(8) | pm(0)
         };
         let mut data = Vec::with_capacity(len);
-        if a == 1 {
+        if a == 2 {
+            for y in 0..h {
+                for x in 0..w {
+                    data.extend_from_slice(&blocks(x, y).to_le_bytes());
+                }
+            }
+        } else if a == 1 {
             // 01RRGGBB: a busy opaque picture around that color (what a
             // blur behind is judged over): bands of hue, checks, thin lines.
             for y in 0..h {
@@ -2049,7 +2057,7 @@ impl Ctx {
         }
         std::io::Write::write_all(&mut &file, &data).expect("fill");
         let pool = self.shm.create_pool(file.as_fd(), len as i32, &self.qh, ());
-        let format = if a <= 1 { wl_shm::Format::Xrgb8888 } else { wl_shm::Format::Argb8888 };
+        let format = if a <= 2 { wl_shm::Format::Xrgb8888 } else { wl_shm::Format::Argb8888 };
         pool.create_buffer(0, w, h, stride, format, &self.qh, ())
     }
 
@@ -2480,6 +2488,16 @@ fn read_line(fd: i32) -> Option<String> {
             return if line.is_empty() { None } else { Some(String::from_utf8_lossy(&line).into_owned()) };
         }
     }
+}
+
+/// The colors of `blocks`, as kit/apps/prototypes/materials/compositorMatch.canvas.tsx has them.
+const BLOCKS: [u32; 6] = [0xd94a3a, 0xe8a33d, 0x4fa35a, 0x3a7bd5, 0x8a4fd0, 0x2b2f3a];
+
+/// A flat block's pixel (`02000000`): 80 pixels a side, its color by the
+/// block's column and row.
+fn blocks(x: i32, y: i32) -> u32 {
+    let (cx, cy) = ((x / 80) as usize, (y / 80) as usize);
+    0xff00_0000 | BLOCKS[(cx + 2 * cy) % BLOCKS.len()]
 }
 
 /// A busy opaque pixel around `rgb` (`01RRGGBB`): hue bands across, checks
