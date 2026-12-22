@@ -59,7 +59,9 @@ the current base. Each move comes with a dated reading of upstream's direction i
 
    It also checks three things an assistive client does over AT-SPI: invoking a button's action,
    setting a slider's value, and hearing a focus move by Tab. Its trees are sorted and recorded
-   the same way (`KIT_A11Y_RECORD=1 python3 packages/components/test/assistive.py`).
+   through behaviour.sh, whose session is at scale 1 (`KIT_A11Y_RECORD=1 bash
+   packages/components/test/behaviour.sh --only assistive`; at scale 2 the output cuts the windows
+   off, and the check refuses it).
 5. The macOS checks, which no Linux job can run:
    - **A flick through the system** (`17e0db91`, the own glide; T457): `scroll.mac-flick.glides`
      runs in the workflow's macOS job; read its line in the run. Where it says UNJUDGED there (the
