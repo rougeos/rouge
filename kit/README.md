@@ -57,6 +57,7 @@ Dependencies point down. A part may depend only on parts below it.
 | `packages/canvas` | `@rouge-kit/canvas`: what entry files import (`entry`, `Variants`, fake data, knobs) and the `kit-canvas` command (the canvas with hot reload, snapshots, and the agents' control interface, [docs/canvas-control.md](docs/canvas-control.md)). | developers (entries) |
 | `apps/canvas` | The canvas app (spec 13, section 8.1), its own entries, its checks, and `dev/`: opening it in the Linux VM (`dev/open`) or natively on the Mac (`dev/open-mac`). | |
 | `apps/prototypes` | Prototypes of whole screens on fake data, reviewed in the canvas: Files, Messages, the desktop, materials. Files and Messages also start as windows of their own, for an image without the canvas: each folder has a `package.json` with its declaration and a `main.tsx` (`npm run build`, then `kit-react start --app apps/prototypes/files` with the `start` script's options; T304). | |
+| `apps/template` | The template app that `kit-react create` copies: one window, one controller, canvas entries over a fixture and over fakes, a behaviour check ([docs/making-an-app.md](docs/making-an-app.md), T244). | |
 | `apps/tasks` | The task board app (`specs/14-task-board.md`) over the repository's `tasks/` folder; `dev/` opens it. | |
 | `apps/demo` | The proof's demo app (basics, a SQLite task list, 10,000 rows, text, motion, a measurement screen); the conformance suite drives it. | |
 | `apps/web-demo` | The web view's proof: a small browser. | |
