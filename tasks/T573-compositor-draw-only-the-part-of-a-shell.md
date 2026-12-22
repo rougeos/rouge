@@ -1,11 +1,11 @@
 ---
 id: T573
 title: Compositor: draw only the part of a shell piece's surface that it has drawn into
-status: queued
-owner: bar agent
+status: in-progress
+owner: t194-overlays
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:09Z
+updated: 2026-12-22T22:39Z
 ---
 
 ## Goal
@@ -33,3 +33,25 @@ More pieces will have clear margins (notifications, the control center, the laun
 - 2026-12-22T20:08Z assigned: bar agent
 - 2026-12-22T20:08Z Given to the bar's agent, after the bar's overlay lands; its design comes to the coordinator in ten lines before any code.
 - 2026-12-22T20:09Z The design, agreed with the coordinator before any code: a small private protocol offered only to the shell's own pieces, one request listing the rects a surface draws into, applied with the surface's next commit; the compositor crops the surface to them (at most 8, clamped; more means the whole surface). The piece declares the rects itself, as a prop; nothing is worked out from what the renderer drew, so a shadow cannot be clipped quietly. No change to the renderer fork. Both outside readers read the protocol and its handling before it merges. A check compares the bar's pictures with the prop on and off: identical.
+- 2026-12-22T22:28Z started
+- 2026-12-22T22:28Z assigned: t194-overlays
+- 2026-12-22T22:32Z Started on branch kit/t573-drawn-areas, from main with the bar's half (91b544f6).
+  - The protocol rouge-shell-piece-v1.xml and its handler drawn.rs are written (5c425bca) and sent to the coordinator for the two outside readers, before any wiring or build.
+- 2026-12-22T22:33Z Started by the bar's agent on kit/t573-drawn-areas. The protocol's XML and its handler are written, not wired and not compiled; the coordinator read both and sent them to both outside readers before anything more is built.
+  - The coordinator's own points went to the agent: no entry inserted on every surface's commit, the layer's box damaged when the declared part changes (with a check in both directions), every other reader of a layer's elements listed, and the frame cost measured before and after.
+- 2026-12-22T22:33Z started
+- 2026-12-22T22:36Z Coordinator's first points on the protocol and handler, folded in (3e8d4d57, not built):
+  - A commit reads the surface's data without inserting it; only set_drawn inserts.
+  - The protocol says it in one line: a set with no rectangle inside the surface draws nothing (the report shows [] against null).
+  - The disjoint parts use subtract_rects_many, as render.rs does at the pin.
+  - Two calls are still from memory and are confirmed at the first remote build: get_role with LAYER_SURFACE_ROLE, and Id::from_wayland_resource.
+  - Listed every place that takes a layer's elements or box, for the coordinator. Wiring waits on the outside readers.
+- 2026-12-22T22:39Z Both outside readers read the protocol and its handler before anything was wired. Neither refused.
+  - What they found, all ruled by the coordinator and given to the agent:
+  - the fallback past 32 parts drew outside what was declared: replaced by a provable bound (at most 4 rectangles, cut into bands);
+  - a declared set could be applied with the wrong commit: it travels with its commit through the library's cached surface state;
+  - one unit test was wrong as written;
+  - the state outlived a layer surface destroyed and made again on the same surface: cleared with the role object;
+  - a set changed with no new buffer needs a frame scheduled.
+  - The readers differ on what the damage tracker repaints when the declared part changes, and one says a change in the number of parts repaints the whole output behind the bar: the first build measures it before a cure is chosen.
+  - Sound, by both: the arithmetic, the array's encoding, the subsurface and popup handling, the bounds on work and memory.

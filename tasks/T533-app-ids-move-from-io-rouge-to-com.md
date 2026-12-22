@@ -5,7 +5,7 @@ status: in-progress
 owner: namespace agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:22Z
+updated: 2026-12-22T22:43Z
 ---
 
 ## Goal
@@ -33,3 +33,7 @@ The launch work's own strings (the error names an app answers with on the bus) m
   - changes.md has an Act entry; it names io.rouge twice, the old namespace, on purpose.
   - Pushed kit/t533-namespace, signed, [skip ci].
 - 2026-12-22T22:22Z Merged main (task logs only); grep still clean. Remote job 20261222-222235-31ca started: typecheck, cli unit tests, kit-core unit tests, behaviour parts shell, shell-feed, menubar, shell-appearance, min-size, focus-at-start, lifetime, launches, template, start-failures, and conformance clean-install.
+- 2026-12-22T22:40Z Remote job: cli unit tests failed on one line my search missed: a regular expression in create.test.mjs writes the id with escaped dots. Fixed and pushed; no other escaped form under kit/ or desktop/. The cli tests run again once the first job ends.
+- 2026-12-22T22:43Z First remote job 20261222-222235-31ca: typecheck, kit-core (161 passed), behaviour parts (all PASS, 0 FAIL) and conformance clean-install passed; cli unit tests 26 of 27, the one fixed since.
+  - Second job 20261222-224315-03ae runs the cli unit tests again.
+  - Merged main again (T570 landed; its changes.md entry and mine both kept); no new io.rouge came with it.

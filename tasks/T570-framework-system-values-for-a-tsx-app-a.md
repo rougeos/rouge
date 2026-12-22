@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:27Z
+updated: 2026-12-22T22:34Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -110,3 +110,4 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - The helper's release binary: 1,711,336 bytes on arm64 (built in 21 s) and 1,788,432 bytes on x86_64 (31 s), from an empty cargo home.
   - The rest window opened 5.0 s (arm64) and 3.0 s (x86_64) after the app's first value; on x86_64 the runtime's one-shot had already passed.
   - Landed on main as f18dc3d3 by the coordinator. The table's time corrected on the branch (797305d7, Markdown only against main).
+- 2026-12-22T22:34Z The sound landing pushed as f78e6aec ([skip ci]): main merged in, the sound family, writes, the checks, the changes.md entry. Remote job 20261222-222833-6fcc checks it as pushed; waiting for a slot since 22:28 (third in the line).

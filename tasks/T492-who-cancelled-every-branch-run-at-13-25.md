@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:49Z
+updated: 2026-12-22T22:43Z
 ---
 
 ## Goal
@@ -79,3 +79,6 @@ Could you look at the enterprise's settings for Actions (the budget, and the hos
 - 2026-12-22T18:32Z Measured 2026-12-22T18:30Z: 19 jobs running at once for the whole repository (two kit runs and one base run), no job waiting inside them, and eight whole kit runs waiting behind them with no job started. So the limit in practice is about 20 jobs at once, up from 11 earlier in the day; one kit run with both architectures at once is about 21 jobs.
   - The coordinator's answer on its own side: four landings that each waited for a run (T444, T541's fix, T547, T257's guard with the apps' fix) are merged onto main in one branch and checked by one run (kit/train-1222a, 51137026675); their four runs and two runs nobody asked for are cancelled. A red train names the part that failed, and that change comes off it.
 - 2026-12-22T18:49Z Main's run on 8f26d575 (51134513936): created 18:20Z, waited behind main's previous run until about 18:34Z, ended 18:48Z. On x86_64 the canvas switching check was not judged in three runs in a row today (a runner 1.5 to 2 times slower than its reference); it is judged on arm64 each time.
+- 2026-12-22T22:43Z The run on main owed for the day's landings made without a run of their own: kit run 51184573474 at a2bb079e (the menu bar's landing and all before it) and desktop run 51184538993 at 91b544f6, both read by the coordinator.
+  - Kit: every job green on both architectures, no failure; arm64 3054 checks passed, 20 known; x86_64 the same counts but for the 26 lines not judged by design under our compositor. Desktop: 2543 passed, none failed, one frame-time line not judged (the runner was loaded).
+  - Landed since and not yet seen merged by a run on main: the system values' first part (f18dc3d3, its own branch run read) and a comment and docs change. One more run on main follows the next landings.
