@@ -194,14 +194,16 @@ the app's code or anything else could start a child:
   environment the app's thread starts with, which is what a child gets by default. Before this, a
   child had both variables (seen in `shell-feed`, 2026-12-22), and a child that is itself a
   Wayland client would have taken its own descriptor 3 for its display;
-- a feed handed to an app that does not declare `readsShellFeed` is not given to it, with a line.
+- a feed handed to an app that does not declare `readsShellFeed` is closed, with a line: the
+  process does not hold an end it will never read.
 
 A limit: where the app runs in the main thread (`KIT_THREAD=interface`, `--single`, and the
 painter, which takes its display connection itself), `WAYLAND_SOCKET` stays in the environment
 until the display connection is made (the Wayland library removes it then), because the renderer
 reads it from there; a child started before that names it, though it does not hold the
-descriptor. The default model, a worker, and every piece on the image today, have no such window.
-`shell-feed` checks the default model.
+descriptor. The default model, a worker, has no such window. The painter runs so and starts no
+program. So a piece that runs in the main thread must not start a program before its surface is
+shown. `shell-feed` checks the default model.
 
 ## The app's id
 
@@ -296,8 +298,9 @@ Each is a present limit of what is built, not a principle:
 - `packages/components/test/shell_feed.py`, the behaviour part `shell-feed`, under headless sway:
   a piece started as the compositor starts it, with an inheritable display connection and feed,
   once declaring `readsShellFeed` and once not. A child it starts, as the app starts and once its
-  surface is shown, holds neither descriptor and has neither variable; the piece holds both
-  close-on-exec; only the piece that declares it reads the feed's lines through `shellFeed()`.
+  surface is shown, holds neither descriptor and has neither variable; the piece holds them
+  close-on-exec; only the piece that declares it reads the feed's lines through `shellFeed()`, and
+  the other one no longer holds the feed.
 - `packages/components/test/shell.py`, the behaviour part `shell` (second shard), under headless
   sway: a background under a window; a top bar that reserves its thickness, a tiled window
   starting below it and moving when the bar declares itself thicker; content taller than the

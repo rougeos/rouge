@@ -33,6 +33,7 @@
 // Environment: KIT_TITLE sets the window title; KIT_TITLE_BAR, `shown` or `hidden`, the title bar
 // (the `titleBar` option sets it); KIT_INSPECT serves the inspect interface;
 // other variables pass through to the backend.
+import { closeSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 import { createRequire } from "node:module";
 import { resolve, dirname } from "node:path";
@@ -79,7 +80,8 @@ function defaultFonts() {
  * the environment. Taken here, in the main thread, before the app's code or anything else that
  * could start a child: each is marked close-on-exec by the native module (Node marks inherited
  * descriptors so at its own start today, seen on Linux; this does not rely on it), and the feed's
- * variable is removed from the process's environment. Neither variable goes into the worker's
+ * variable is removed from the process's environment; a feed handed to an app that does not
+ * declare it is closed. Neither variable goes into the worker's
  * copy of the environment (`workerEnv`). WAYLAND_SOCKET stays in the main thread's environment
  * for the renderer, whose connection removes it. Returns the feed's number for an app that reads
  * it, else undefined.
@@ -97,7 +99,9 @@ function takeShellDescriptors(host, decl) {
     return undefined;
   }
   if (!decl.readsShellFeed) {
-    process.stderr.write("kit: the compositor handed a feed to an app that does not declare kit.readsShellFeed: not read\n");
+    // Closed, not only left unnamed: the compositor keeps a line waiting for every open end.
+    closeSync(feed);
+    process.stderr.write("kit: the compositor handed a feed to an app that does not declare kit.readsShellFeed: closed\n");
     return undefined;
   }
   return feed;

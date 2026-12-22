@@ -7,9 +7,9 @@ reads the feed (`readsShellFeed` in its declaration) and as one that does not.
 - a child the piece starts with the environment it gives any child, as the app starts (before
   the renderer has connected) and once its surface is shown, holds neither descriptor and has
   neither variable;
-- the piece holds both descriptors close-on-exec;
+- the piece holds its display connection close-on-exec, and the feed too when it reads it;
 - the piece that reads the feed gets its number from the framework and reads the lines written
-  to the other end; the piece that does not gets no number.
+  to the other end; the piece that does not gets no number, and no longer holds the feed.
 
 The piece is test/app/feedProbe.tsx; its declaration is written by this check in a folder of its
 own. Linux, in the headless session:
@@ -76,6 +76,7 @@ def run(tag, reads_feed):
     while time.time() < end and not any(l.startswith("feed-probe shown: end") for l in list(lines)) and p.poll() is None:
         time.sleep(0.1)
     flags = {k: is_cloexec(p.pid, n) for k, n in numbers.items()}
+    feed_now = target(p.pid, numbers["feed"])
     p.terminate()
     try:
         p.wait(timeout=10)
@@ -96,7 +97,12 @@ def run(tag, reads_feed):
         variables = [l for l in said if l.startswith("env ")]
         check(f"shell-feed.{tag}.child-{when}-has-no-variable",
               variables == ["env WAYLAND_SOCKET=unset", "env ROUGE_SHELL_FEED=unset"], variables)
-    check(f"shell-feed.{tag}.piece-holds-them-close-on-exec", flags == {"display": True, "feed": True}, flags)
+    if reads_feed:
+        check(f"shell-feed.{tag}.piece-holds-them-close-on-exec", flags == {"display": True, "feed": True}, flags)
+    else:
+        # Closed by the launcher: the number may be reused, but never for the feed handed.
+        check(f"shell-feed.{tag}.piece-holds-the-display-close-on-exec", flags["display"] is True, flags)
+        check(f"shell-feed.{tag}.piece-closed-the-feed", feed_now != handed["feed"], {"handed": handed["feed"], "now": feed_now})
     got = [l.split(": ", 1)[1] for l in probe if l.startswith("feed-probe feed: ")]
     if reads_feed:
         want = json.dumps({"focus": FOCUS})
