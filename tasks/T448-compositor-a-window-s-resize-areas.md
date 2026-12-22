@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T10:21Z
+updated: 2026-12-22T10:32Z
 ---
 
 ## Goal
@@ -118,3 +118,12 @@ The values (how far along an edge the diagonal reaches, how far inside the outli
   - the probe's pointer line gained a leave count at its end, and two older checks read the place from its last two numbers; leaves now have their own probe command;
   - the close-button and lights checks read the client's close count without reading its connection; they now wait for it.
   - Fixed on 0aef9ea1 (remote: 354 PASS, 0 FAIL in grip_band, corner_grips, cursors, popup_grabs, scales); the run on the new head is started.
+- 2026-12-22T10:31Z Desktop run 51032730457 on d94790cf (kit/t448-grips): green, 83 of 83 steps, PASS: 0 failed in each of the four parts, 87 of 87 unit tests, no FAIL line.
+  - 544 T448 PASS lines: grip_band 55 a renderer and a scale (pixman and gles, at 1x, 1.5x, 1.75x and 2x), corner_grips, and the cursor checks.
+  - One UNJUDGED line, not this change: gles frame time on a loaded runner.
+  - grip_band took 47.9 s (pixman) and 48.6 s (gles); the step table says 34, which only weighs the shards.
+  - Ready for the coordinator to read and land. The show tint comes after it is on the laptop.
+- 2026-12-22T10:32Z The second design is on main as f3dd2aa5, from desktop run 51032730457 on d94790cf, read by the coordinator: 87 unit tests, four parts 'PASS: 0 failed', 544 lines of this change at four scales on both renderers, no FAIL.
+  - Read line by line: 5 points outside an edge is no grip; a drag from 2 points inside an edge and from 4 points inside a corner's curve resizes with 0 button events to the client; 7 points inside the curve is the client's press; the pointer entering the band from the content gives the client a leave; a window flush with the screen's edge resizes from 1 point inside; our window buttons at each control size keep their press.
+  - Seen to fail first against main's rule: 8 of 15 unit tests and 137 lines.
+  - The Mac coordinator has the commit and the live command (grips, set_grips) for the owner's trial on the laptop. The tint that shows the regions follows.
