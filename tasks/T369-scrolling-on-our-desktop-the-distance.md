@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T02:32Z
+updated: 2026-12-22T03:34Z
 ---
 
 ## Goal
@@ -95,3 +95,6 @@ This stage: measure what a finger's travel gives on each system, then give the c
 - 2026-12-22T02:31Z The scroll fix landed on main (80e6e928) and the touchpad settings too (439a132f). The two trial messages for the hardware (defaults first; then a grid of six values: gain 1, 0.7, 0.5 linear, and v_half 60, 130, 300 at gain 1) are with the coordinator, to go to the Mac coordinator when an image holding both reaches the laptop.
 - 2026-12-22T02:32Z The two trial messages for the laptop are written by the trackpad agent and held by the coordinator (kept outside tracked files): first the defaults alone (is two-finger scrolling sane at slow, medium and flick; does a tap click; the direction), then a grid of six scroll settings changed on the running session, one at a time. They go to the Mac coordinator when an image whose pin holds the touchpad settings is on the laptop.
 - 2026-12-22T02:32Z The agent's final report is in; the scrolling notes in kit/docs no longer suggest another system's tables as a starting point (3fea3a10). Not run: the two benches changed to the new distances. Open with the owner: the scratch branch kit/t369-scratch (unmerged, so not deleted without their word).
+- 2026-12-22T03:34Z The owner asked the Mac coordinator when the scroll and tap fixes reach the laptop (relayed, 2026-12-22T03:33Z). Through the image it is about two hours after the pin's commit is named. For tonight the Mac coordinator starts a trial compositor at c4222a49 on the running laptop, nothing written to the image.
+  - Said to it by the coordinator: the 12-times factor in our apps is in the framework's renderer, inside each app, so a new compositor alone does not change the distance in our apps. For the trial the compositor's mapping is set to one twelfth on the running session, which cancels it for our apps (and makes other toolkits' apps too slow, for the trial only).
+  - The pin's commit is named as soon as the demo's field is on main; the rounded corners are in it only if they are green by then.

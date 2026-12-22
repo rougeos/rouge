@@ -1,11 +1,11 @@
 ---
 id: T394
 title: LiveDb transactions recover after a failed begin and distinguish a failed refresh from a failed write
-status: queued
-owner: unassigned
+status: in-progress
+owner: live-query agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:31Z
+updated: 2026-12-22T03:32Z
 parent: T392
 ---
 
@@ -22,3 +22,9 @@ A small test can fail the first begin, then write and throw in the next transact
 
 - [ ] The next transaction after a failed begin rolls back cleanly on error and later edits publish normally.
 - [ ] A failed refresh after commit leaves a single saved change and no rollback attempt, with a clear result for the caller.
+
+## Log
+
+- 2026-12-22T03:32Z assigned: live-query agent
+- 2026-12-22T03:32Z started
+- 2026-12-22T03:32Z Read against the source by the coordinator: both cases confirmed. The depth is counted up before BEGIN is tried, so a failed begin leaves the next transaction on the nested path with no transaction open; and the refresh runs inside the same try as the commit, so a read that fails after the commit ends in a rollback of a transaction that is already closed. Given to an agent with T393; this one first.

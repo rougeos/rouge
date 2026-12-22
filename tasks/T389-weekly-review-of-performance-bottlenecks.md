@@ -5,7 +5,7 @@ status: in-progress
 owner: performance review agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:30Z
+updated: 2026-12-22T03:34Z
 ---
 
 ## Goal
@@ -39,3 +39,8 @@ The review changes nothing. It ends in a ranked list of cuts, each with its meas
   - Seen on main's runs 50946963709, 50950629507 and 50960673664: 17 or 16 jobs, the arm64 matrix shown as one skipped job; main's 50938803430, before T375, had them.
   - Cause: test-arm64 in kit.yml has needs: build-arm64 and no if:, so its implicit success() sees the skipped plan job (plan is skipped on main) and skips. The x86_64 tests and the arm64 behaviour shards carry an explicit if: !cancelled() and run.
   - Branch runs are not affected (plan runs there). The desktop workflow is not affected.
+- 2026-12-22T03:34Z Build system, first figures (kit: 40 runs 00:12 to 03:17Z, 18 complete for the verdict; desktop: 40 runs, 25 with all four parts; jobs and steps read in 7 GraphQL calls):
+  - kit verdict (push to last arm64 result): median 18.1 min, worst 34.9 (17.4 min waiting for runners at 00:49Z). Build arm64 4.5 min median (11.4 at a pin move), then four test jobs of 10 to 13 min each: conformance 12.8, behaviour-1 12.5, unit-pictures 12.3, behaviour-2 11.4, behaviour-3 10.3. The last arm64 job was conformance 8 times, behaviour-1 7, unit-pictures 2.
+  - drift from kit/docs/ci.md: unit-pictures is 12.3 min against the table's 1m33-2m48 plus 2m29-3m08; the pictures stage is now about 10 min, 7.5 of it the prototypes' snapshots (scale 1 and 2). Conformance 12.8 against 9m15-10m16.
+  - desktop verdict: median 7.1 min, worst 16.4 (queue); each part 6.2 to 6.7 min, of which about 1.6 min is its own build (four builds a run).
+  - kit spent 2397 job-minutes in the window: x86_64 1067 (45%), arm64 1235, macOS 82. 689 job-minutes went to failed runs (4 of t042-rebase), where x86_64 failed exactly as arm64 every time.

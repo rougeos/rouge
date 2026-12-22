@@ -1,11 +1,11 @@
 ---
 id: T393
 title: Live queries with different table dependencies can miss a refresh
-status: queued
-owner: unassigned
+status: in-progress
+owner: live-query agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:31Z
+updated: 2026-12-22T03:32Z
 parent: T392
 ---
 
@@ -23,3 +23,9 @@ Small case from source review, to reproduce in a check
 
 - [ ] Check the update in either mount order and after changing the dependency list with the same SQL and parameters.
 - [ ] Equal queries with the same dependencies still share work and unsubscribing leaves the other live readers intact.
+
+## Log
+
+- 2026-12-22T03:32Z assigned: live-query agent
+- 2026-12-22T03:32Z started
+- 2026-12-22T03:32Z Read against the source by the coordinator: confirmed. The entry's key is the SQL and the parameters only, so a second reader of the same query with a longer list of tables shares the first reader's entry and its shorter list. Given to an agent with T394, ahead of work that only makes a brick better, since the apps' screens will be built on live queries.
