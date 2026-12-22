@@ -102,3 +102,4 @@ The round's preview now lets the owner compare the three. This task takes the an
 - 2026-12-22T12:42Z The owner settled the round, 2026-12-22T12:41Z, in the thread: "Ok yeah the held strategy is good. Ship it."
   - Decided by the coordinator on that: CrossFade keeps one behaviour, held (a change during a fade waits for it to end, then goes to the latest content), which is what main already does; the option to start at once is removed, from the control, its canvas entry and the now-playing prototype that passed it.
   - Verification starts now: D214's refinement, the change note, and a run on both architectures.
+- 2026-12-22T12:42Z The coordinator's word (2026-12-22 12:42Z): trim to the one behaviour, Held, with no option; remove every use on main; D214 refinement; a changes.md entry; then verification with x86_64. Merged main as 1657f5dd.

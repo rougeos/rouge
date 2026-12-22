@@ -1,12 +1,11 @@
 ---
 id: T450
 title: Lab machine: windows are drawn with the fallback frame (no shadow, square bottom corners)
-status: in-progress
+status: done
 owner: compositor agent
 area: kit
 created: 2026-12-22
 updated: 2026-12-22T12:42Z
-blocked: On main (152a5462). Waiting on the OS coordinator's look on the lab machine, which needs the next desktop pin in a published image.
 ---
 
 ## Goal
@@ -25,7 +24,7 @@ First the facts, from the lab machine's journal (asked of the OS coordinator): w
 
 - [x] The cause is named from the lab session's journal: the painter's piece did not start, failed, was refused, or was late.
 - [x] Fixed where the fault is, or, if it is a matter of timing at start, the compositor's frames change to the painter's pictures when they arrive and a check shows it.
-- [ ] Seen by the OS coordinator on the lab machine: frames, shadows and rounded corners as in the VM. Checked by the coordinator and on main.
+- [x] Seen by the OS coordinator on the lab machine: frames, shadows and rounded corners as in the VM. Checked by the coordinator and on main.
 
 ## Log
 
@@ -78,3 +77,19 @@ First the facts, from the lab machine's journal (asked of the OS coordinator): w
   - Everything else in that run passed, and both architectures' images built from the root workspace. The check is fixed and a second full run is going (51029963631), about 50 minutes; the lab machine's look at the corners follows it.
 - 2026-12-22T12:41Z OS coordinator: seen on the lab PC (Nvidia) with main's image of 2d1085a0: the framed Demo window's lower corners are rounded like the Tasks window's behind it, in the KVM's picture at full size
 - 2026-12-22T12:42Z OS coordinator: in the same picture the framed window has its shadow (the background under its lower edge is darker at the edge and lightens over about 20 pixels) and its painted title bar (traffic lights, centred title)
+- 2026-12-22T12:42Z unblocked
+- 2026-12-22T12:42Z checked: Seen by the OS coordinator on the lab machine: frames, shadows and rounded corners as in the VM. Checked by the coordinator and on main.
+- 2026-12-22T12:42Z done
+
+## Result
+
+On the lab machine, windows now have the painted frame, the shadow and rounded lower corners, as in the VM.
+
+The owner saw the fallback there: no shadow and square bottom corners. The painter's pictures arrived after the compositor had drawn its first frames, and nothing replaced them; the compositor now changes a window's frame to the painter's pictures when they arrive (on main, in the desktop pin 152a5462).
+
+Seen by the OS coordinator on the lab machine, in the published image built from main, in the KVM's picture at full size:
+  - the framed demo window's lower corners are rounded like the Tasks window's behind it;
+  - a shadow under its lower edge, fading over about 20 pixels;
+  - the painted title bar: three window buttons at the left, the title centred, rounded upper corners.
+
+Not measured: the shadow at the sides against the bottom, and exact values, since the picture is a JPEG. The coordinator has not seen the lab machine itself; that machine is the OS coordinator's to operate.
