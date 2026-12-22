@@ -259,9 +259,10 @@ Patches added after this base, with the checks their authors named (not reverted
 | A finger scroll in surface points, one for one (at today's pin the tag `pin-2026-12-22a`, `8a60ba7f`; at the port `1ae1efae`, the same constant set to one in `rune-window`'s Wayland seat and in `rune-host`'s layer-shell machine): a finger or continuous Wayland scroll moves a view by the points the compositor sent, and the compositor decides how far a finger's travel scrolls (D200). Upstream multiplied it by 12 (a browser's wheel units), about 126 points per millimeter of finger travel on a laptop's trackpad | behaviour `scroll-points`: `scroll.points.1x.finger`, `scroll.points.2x.finger` (12 times the points sent without it); revert: the check failed at the pin before it; at the port, the same factor of 12 was read in both places before `1ae1efae` | T369 |
 | A Wayland scroll at the compositor's time for it (`d86d455f`, tag `pin-2026-12-22c`): a flick's glide the same however late a Wayland app reads its movements | behaviour `flick`: `flick.*.paced-travel`, `.frames`, `.burst`; revert: at the pin before it the part failed, its travels changing from run to run (972 to 4747 points for one flick), and with it every reading of each stroke was within 0.1 point of the others (remote machine) | T404 |
 | A floating configure of a size the window has since left (`de03c1af`, tag `pin-2026-12-22d`): two sizes asked back to back end at the second, not at the compositor's late answer to the first; a size left more than a second ago is no longer set aside | behaviour `window-size`: `window-size.sway.grow-after-shrink` (5 rounds of a shrink and a grow on the renderer's socket); `later-size` for the bound. It gives the agent canvas's fit of a stage (two fits in a row) and any app's own resize under sway. Revert: at the pin before it, 4 and 5 of 5 rounds ended at the shrink under sway (remote machine, three runs); with the patch 5 of 5 grow. The one-second bound is argued: `later-size` passes with and without it, because sway answers every size (which clears the list) and our compositor sends no later configure of that size that a check can ask for | T410 |
-| The script fallback asks for sans-serif (`32f51fd9`, tag `pin-2026-12-22e`) | each script drawn in the image's own face for it, at the weight asked | behaviour `image-fonts`: `image-fonts.page.ar`, `.he`, `.th`, `.hi` and `image-fonts.first.*` (DejaVu Sans, FreeSerif, FreeSans without it) | revert, on the remote machine with the image's fonts: the same probe at the pin without the patch (T371's log) |
+| The script fallback asks for sans-serif (`32f51fd9`, tag `pin-2026-12-22e`): each script drawn in the image's own face for it, at the weight asked | behaviour `image-fonts`: `image-fonts.page.ar`, `.he`, `.th`, `.hi` and `image-fonts.first.*` (DejaVu Sans, FreeSerif, FreeSans without it); revert, on the remote machine with the image's fonts: the same probe at the pin without the patch (T371's log) | T371 |
 | A pill's longer, smoother end (`cb0f6aa1`, tag `pin-2026-12-22i`): `El::pill_end(run, exponent)`, drawn by every copy of the corner's distance | pictures: `pill-ends.*` (`packages/components/test/pill-ends.mjs`): the bar's pills' column heights along their ends against the exact end, within 0.3 pt of it where today's end is 1 to 2 pt away; the liquid scene's pill against the element's within a device pixel. Build: kit uses `El::pill_end` | T347 |
 | One corner radius for every selection highlight (`9944ebd3`, tag `pin-2026-12-22g`): kit sets it to 0, square highlights in fields and in selectable text | behaviour `caret`: `selection-shape.*` (every corner of a selection within one line, over several lines and of two shapes that do not meet over 90% the highlight); revert: at main's pin before it every case failed on its corners alone, 16 of 16 at scale 1 and at scale 2 (remote run 20261222-091241-ab86) | T207 |
+| Discrete input held in order while the app has an answer outstanding (`af8e03d0`, tag `pin-2026-12-22j`; `input-hold.patch`): a click or a key right after another waits for the app's answer to the first, on Linux | behaviour `back-to-back` (`pointer-burst`, `pointer-slow-app`, `keys-slow-app`: 15 of 15 lost without it, 0 with it), `held-typing`, `held-drag`, `held-scroll`, `held-bar`; `held-typing.held-wait-sleeps` seen to fail with a deadline made to spin (remote run 20261222-111405-456e) | T444 |
 
 ## Worth offering upstream
 
@@ -1396,10 +1397,10 @@ This is the renderer's part of the running list of patches that their own projec
   without one a system's font preferences are ignored.
 - **In the pin** since 2026-12-22: 32f51fd9 (tag pin-2026-12-22e), on de03c1af.
 
-### Input: a discrete input held in order while the app has an answer outstanding (proposed)
+### Input: a discrete input held in order while the app has an answer outstanding
 
-- **What**: `proposed/input-hold.patch`, made on the fork's head `pin-2026-12-22i` (cb0f6aa1).
-  317 lines added in 8 files: 287 in one new module, `rune-host/src/input/hold.rs`, and 29 in
+- **What**: `input-hold.patch` (this folder; the fork's commit af8e03d0, tag pin-2026-12-22j),
+  made on `pin-2026-12-22i` (cb0f6aa1). 324 lines added in 8 files: 294 in one new module, `rune-host/src/input/hold.rs`, and 29 in
   files upstream has (most of them two calls in `window/handler.rs`):
   - `set_input_hold(fn(HoldInput) -> InputHold)`, unset by default: a process-wide hook the
     window host asks, for each discrete input (a pointer button, a key, input-method text, a
@@ -1442,10 +1443,12 @@ This is the renderer's part of the running list of patches that their own projec
   answer outstanding); list scrolling's frame work is the same (wheel, fling, slow).
 - **Tests**: none in the renderer; its own suite is not run. In the framework, each fails
   without the patch:
-  - behaviour `back-to-back` (shard 3): `pointer-burst`, `pointer-slow-app`, `keys-slow-app`,
-    KNOWN under T444 at the pin, FIXED with the patch; their marks are removed with the move
-    that carries it. `pointer-first-click-slow` and `keys-focus` must still pass.
-  - behaviour `held-typing` (shard 2): `tasks-idle` (no key held), `double` (two clicks held
+  - behaviour `back-to-back` (shard 3): `pointer-burst`, `pointer-slow-app`, `keys-slow-app`
+    lost 15 of 15 before it (they were KNOWN under T444 until this pin) and pass with it.
+    `pointer-first-click-slow` and `keys-focus` pass with and without it.
+  - behaviour `held-typing` (shard 2): `held-wait-sleeps` (the app's threads but the stalled
+    handler's run at most 60 ms of CPU over 500 ms of a held wait; with the wake deadline made
+    to spin, 507 ms), `tasks-idle` (no key held), `double` (two clicks held
     through a 900 ms stall, 600 ms apart, are two single clicks: the `press.rs` change),
     `stall` (keys typed through a stall land in order; a click on the busy window is not
     delivered), `repeat` (a key held against a slow handler stops typing within 450 ms of its
@@ -1473,7 +1476,7 @@ This is the renderer's part of the running list of patches that their own projec
   `window/handler/lifecycle.rs` (one deadline in the turn's end), `input/time.rs` (5), `input.rs`'s module list (2), `press.rs` (two lines changed) and
   `rune/src/lib.rs`'s exports (2); not the pointer's gestures file or the scroll physics, where
   T457's patch is.
-- **In the pin**: not yet.
+- **In the pin** since 2026-12-22: af8e03d0 (tag pin-2026-12-22j), on cb0f6aa1 (i).
 
 ### Shapes: a pill's longer, smoother end
 

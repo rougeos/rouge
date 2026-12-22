@@ -139,8 +139,8 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
     the window itself, even from an app that reads nothing (`held-bar`, `shape`). Kit has no drag
     out yet.
   - `KIT_INPUT_HOLD=0` turns it off: a diagnostic, to measure without it, not a setting for an
-    app or a person. The renderer's side is the patch
-    `patches/rune/proposed/input-hold.patch` until it is carried on the fork.
+    app or a person. The renderer's side is `patches/rune/input-hold.patch`, in the pin since
+    `pin-2026-12-22j`.
   - **macOS, not held yet.** On macOS a handler reads, while the event is dispatched, what AppKit
     left beside it, and an event held and fed later would find it gone or replaced by a later
     event's:
