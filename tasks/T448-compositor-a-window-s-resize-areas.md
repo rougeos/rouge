@@ -5,7 +5,9 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T11:00Z
+updated: 2026-12-22T12:40Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -19,6 +21,20 @@ Today the resize band is measured from the window's bounding rectangle: 8 pt out
 Wanted: the band follows the outline a person sees. Near a corner it hugs the curve, the notch belongs to the diagonal grip, and the diagonal grip reaches some way along each edge from the corner, as a native Mac window's does.
 
 The values (how far along an edge the diagonal reaches, how far inside the outline the grip begins) are a design choice: the agent proposes them from what macOS does, observed from outside, and the owner tries them on the laptop.
+
+## Choice
+
+The second design of the resize areas is on the laptop now (its compositor is main's). Is it right?
+
+You said of the first: "Rounded corner resizing is still not good. The cursor changes way outside the window, and it's hard to find the right place."
+
+What changed: the area is measured from the window's visible outline, 4 points outside and 3 inside along an edge, with a larger diagonal area at each corner that follows the curve.
+
+To see exactly where a window resizes, ask the Mac coordinator to turn the tint on: edges show blue and corners orange. The values can be changed live while you try, with no rebuild.
+
+1. It is right: keep these values
+2. Closer, but the values need tuning: I say which way in the thread or to the Mac coordinator
+3. Still not right: I describe what I feel
 
 ## Done when
 
@@ -138,3 +154,4 @@ The values (how far along an edge the diagonal reaches, how far inside the outli
   - My headers folder on the remote slot is removed.
 - 2026-12-22T10:59Z The tint is on main as 6171a49f, from desktop run 51037926748 read by the coordinator: set_grips with show tints where every window resizes, off at every start. The Mac coordinator has the commit for the laptop. Open until the owner settles the values there.
 - 2026-12-22T11:00Z The tint landed on main as 6171a49f (by the coordinator). The README's note that the tint shows over a window's popups, which take their presses first, is on kit/t448-grips as 4117d44a (docs only, [skip ci]). T448 waits on the owner's values from the laptop.
+- 2026-12-22T12:40Z asked: The second design of the resize areas is on the laptop now (its compositor is main's). Is it right? You said of the first: "Rounded corner resizing is still not good. The cursor changes way outside the window, and it's hard to find the right place." What changed: the area is measured from the window's visible outline, 4 points outside and 3 inside along an edge, with a larger diagonal area at each corner that follows the curve. To see exactly where a window resizes, ask the Mac coordinator to turn the tint on: edges show blue and corners orange. The values can be changed live while you try, with no rebuild. (1: It is right: keep these values; 2: Closer, but the values need tuning: I say which way in the thread or to the Mac coordinator; 3: Still not right: I describe what I feel)
