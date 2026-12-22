@@ -152,6 +152,16 @@ def site_packages(root):
     return [p for p in glob.glob(os.path.join(root, "usr/lib*/python3*/site-packages"))]
 
 
+def libdirs(root):
+    """The folders under usr/lib64 that hold libraries (fetch.sh lists them),
+    but the browsers' own, which each finds by itself."""
+    try:
+        dirs = open(os.path.join(root, "libdirs")).read().split()
+    except OSError:
+        return []
+    return [d for d in dirs if not d.endswith(("/firefox", "/chromium-browser"))]
+
+
 def client_env(root, rt, extra):
     lib = os.path.join(root, "usr/lib64")
     env = dict(os.environ)
@@ -165,7 +175,7 @@ def client_env(root, rt, extra):
         "MOZ_ENABLE_WAYLAND": "1",
         "GTK_A11Y": "none",
         "NO_AT_BRIDGE": "1",
-        "LD_LIBRARY_PATH": ":".join([lib, os.path.join(lib, "firefox"), os.environ.get("LD_LIBRARY_PATH", "")]).rstrip(":"),
+        "LD_LIBRARY_PATH": ":".join([lib] + libdirs(root) + [os.environ.get("LD_LIBRARY_PATH", "")]).rstrip(":"),
         "PYTHONPATH": ":".join(site_packages(root)),
         "GI_TYPELIB_PATH": os.path.join(lib, "girepository-1.0"),
         "QT_PLUGIN_PATH": os.path.join(lib, "qt6/plugins"),
@@ -373,6 +383,18 @@ def run_case(ctl, positions, frames, stop_at, settle=2.5):
                 break
         return v
 
+    # How the content followed what was sent: its ratio, and the delay that
+    # fits best (0 to 100 ms), with the rms left over in points.
+    follow = None
+    if sent_rows and abs(sent) > 0:
+        k = (at(t_stop + 0.005) - p0) / sent
+        best = None
+        for lag_ms in range(0, 101, 4):
+            errs = [at(ts + lag_ms / 1000) - p0 - k * v for ts, v in sent_rows]
+            rms = math.sqrt(sum(e * e for e in errs) / len(errs))
+            if best is None or rms < best[1]:
+                best = (lag_ms, rms)
+        follow = {"ratio": round(k, 3), "lag_ms": best[0], "rms": round(best[1], 1)}
     p_stop = at(t_stop + 0.005)
     p_end = at(t_stop + settle)
     moved_after = [tr for tr, y in rows if tr > t_stop + 0.005 and abs(y - p_stop) > 0.5]
@@ -380,6 +402,7 @@ def run_case(ctl, positions, frames, stop_at, settle=2.5):
         "sent": round(sent, 2),
         "during": round(p_stop - p0, 2),
         "after": round(p_end - p_stop, 2),
+        "follow": follow,
         "after_first_ms": round((moved_after[0] - t_stop) * 1000) if moved_after else None,
         "after_last_ms": round((moved_after[-1] - t_stop) * 1000) if moved_after else None,
         "rows": [(round(tr - t0, 4), y) for tr, y in rows],

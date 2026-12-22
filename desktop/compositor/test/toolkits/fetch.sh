@@ -11,7 +11,7 @@ D=$(cd "$D" && pwd)
 start=$(date +%s)
 if [ ! -e "$D/root/done" ]; then
   dnf download -q --resolve --setopt=cachedir="$D/cache" --destdir "$D/rpms" \
-    gtk4 python3-gobject \
+    gtk4 python3-gobject gobject-introspection \
     python3-pyqt6 python3-pyqt6-base qt6-qtdeclarative qt6-qtwayland \
     firefox chromium >/dev/null
   cd "$D/root"
@@ -20,6 +20,8 @@ if [ ! -e "$D/root/done" ]; then
   for l in usr/lib64/*.so*; do
     if [ -L "$l" ] && [ ! -e "$l" ]; then t=$(readlink "$l"); [ -e "/usr/lib64/$t" ] && ln -sf "/usr/lib64/$t" "$l"; fi
   done
+  # Chromium's packages put some of its libraries in folders of their own.
+  ls -d "$D"/root/usr/lib64/*/ | while read -r d; do ls "$d"*.so* >/dev/null 2>&1 && echo "${d%/}"; done > "$D/root/libdirs" || true
   touch done
   cd - >/dev/null
 fi
