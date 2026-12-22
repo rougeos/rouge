@@ -10490,17 +10490,25 @@ def materials(renderer, target, work):
             p.close()
             probes.remove(p)
             # Reader two's S5: many managers bound by one client cost each the
-            # same (four times as many, about four times as long).
-            pm, _ = new("toplevel 100 80 777777")
-            few, many = pm("material managers 5000", timeout=30), pm("material managers 20000", timeout=60)
-            t_few, t_many = (float(a.split()[1]) if a.startswith("ok") else None for a in (few, many))
-            pm.close()
-            probes.remove(pm)
+            # same (four times as many, about four times as long). Each the
+            # least of three rounds: load on the machine only ever adds time,
+            # so the least is the nearest to the cost itself. A client a round.
+            rounds = []
+            for _ in range(3):
+                pm, _ = new("toplevel 100 80 777777")
+                rounds.append((pm("material managers 5000", timeout=30), pm("material managers 20000", timeout=60)))
+                pm.close()
+                probes.remove(pm)
+            ms = lambda a: float(a.split()[1]) if a.startswith("ok") else None
+            fews, manys = [ms(f) for f, _ in rounds], [ms(m) for _, m in rounds]
+            ok = None not in fews and None not in manys
+            t_few, t_many = (min(fews), min(manys)) if ok else (None, None)
             t0 = time.monotonic()
             ask(ctl, {"cmd": "windows"})
             gone = time.monotonic() - t0
-            check(t_few is not None and t_many is not None and t_many <= 8 * t_few + 50 and gone < 1.0,
-                  f"{name}: 5000 managers bound in {t_few} ms ({few}), 20000 in {t_many} ms ({many}); the client gone, the compositor answered in {gone:.2f} s (managers)")
+            check(ok and t_many <= 8 * t_few + 50 and gone < 1.0,
+                  f"{name}: 5000 managers bound in {fews} ms, 20000 in {manys} ms; the least {t_few} and {t_many} "
+                  f"(at most 8 x {t_few} + 50); the client gone, the compositor answered in {gone:.2f} s (managers)")
             if renderer == "pixman":
                 # Reader two's S3: a client moving its own rectangle by a
                 # point a frame is not a move: never frozen, blurred live.
