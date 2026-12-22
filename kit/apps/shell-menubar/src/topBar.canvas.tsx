@@ -4,20 +4,16 @@
 // (T133): on the laptop that area's corners are the compositor's (T431) and the wallpaper the
 // background's; here they are drawn by the entry, at 16 pt, to show the bar as it will sit.
 //
-// For the owner's round on the icons (2026-12-22): the status icons' size can be switched among 16,
-// 18 and 20 pt, and Wi-Fi and sound can be
-// put beside the battery to judge the scale. Those two are the canvas's only: the bar on the
-// screen has no network or sound item yet. Then (owner, 2026-12-22: "Let's try a filled icon for
-// sound, and a thicker icon for Wifi (with only 3 bands).") sound is the set's filled twin; the
-// battery's outline can be made heavier (the icon context's stroke, which the system menu's asterisk follows
-// too). Then (owner, 2026-12-22: "Wifi icon looks ridiculous. Take inspiration from macOS wifi
-// icon, and adapt to our icon library.") Wi-Fi is a glyph of our own in that shape: a wedge and two
-// bands on one centre, all on the same angle, as filled shapes with the set's round ends, on its
-// 24 unit grid with its margins.
+// The design was settled with the owner in T430's thread on 2026-12-22 ("Ok that's good. Ship it.
+// Icon size 16."): the status icons at 16 pt, the asterisk as the system menu's placeholder, the
+// battery drawn to its level (batteryStatus.tsx). Wi-Fi and sound can be put beside the battery,
+// as the owner judged the icons' scale with them: those two are the canvas's only, as the bar has
+// no network or sound item yet. Sound is the set's filled twin; Wi-Fi is a glyph of our own, its
+// shape the owner's over several rounds (below).
 import type { FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { volume2, wifi, type FilledIcon } from "@rouge-kit/icons";
-import { Icon, IconContext, SegmentedControl } from "@rouge-kit/components";
+import { Icon, SegmentedControl } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { BatteryStatus } from "./batteryStatus.tsx";
@@ -32,9 +28,7 @@ import { useFocusedApp, type FocusedApp } from "./useFocusedApp.ts";
 
 type Case = "tasks" | "none" | "long" | "marks" | "charging" | "full" | "low" | "noBattery";
 type Wallpaper = "dark" | "light";
-type IconSize = "16" | "18" | "20";
 type Extras = "shown" | "hidden";
-type Stroke = "1.75" | "2.25" | "2.5";
 
 interface State {
   readonly label: string;
@@ -143,7 +137,6 @@ const WIFI_FAN = fan();
 
 /** The battery's levels shown side by side, each charging and not. */
 const LEVELS: readonly number[] = [0, 5, 20, 50, 100];
-const SIZES: readonly number[] = [16, 18, 20];
 
 const CASE_ORDER: readonly Case[] = ["tasks", "none", "long", "charging", "full", "low", "noBattery"];
 
@@ -166,12 +159,8 @@ interface ScreenProps {
   readonly wallpaper: Wallpaper;
   /** The screen's height, in points: the whole screen, or a strip of its top. */
   readonly height: number;
-  /** The status icons' size, in points. */
-  readonly iconSize: number;
   /** Puts Wi-Fi and sound beside the battery, to judge the scale (the canvas's only). */
   readonly hasExtras: boolean;
-  /** The icon context's stroke: the battery's outline, and the system menu's asterisk. */
-  readonly outlineStroke?: number;
 }
 
 //
@@ -276,7 +265,7 @@ const Note = tiwi.text`
 //
 
 const Screen: FC<ScreenProps> = props => {
-  const { state, wallpaper, height, iconSize, hasExtras, outlineStroke = 1.75 } = props;
+  const { state, wallpaper, height, hasExtras } = props;
   const extras = hasExtras ? (
     <>
       <Icon icon={WIFI_FAN} isFilled label="Wi-Fi" />
@@ -287,9 +276,7 @@ const Screen: FC<ScreenProps> = props => {
   return (
     <ScreenBox role="none" style={{ h: height }}>
       <Fakes fakes={fakesOf(state)}>
-        <IconContext.Provider value={{ size: iconSize, stroke: outlineStroke }}>
-          <TopBar status={extras} />
-        </IconContext.Provider>
+        <TopBar status={extras} />
       </Fakes>
       <Area role="none" $wallpaper={wallpaper} />
     </ScreenBox>
@@ -304,9 +291,7 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
   const k = useKnobs({
     state: knob<Case>("tasks", CASE_ORDER),
     wallpaper: knob<Wallpaper>("dark", ["dark", "light"]),
-    iconSize: knob<IconSize>("16", ["16", "18", "20"]),
-    extras: knob<Extras>("shown", ["shown", "hidden"]),
-    batteryStroke: knob<Stroke>("1.75", ["1.75", "2.25", "2.5"]),
+    extras: knob<Extras>("hidden", ["hidden", "shown"]),
   });
   return (
     <Page>
@@ -314,9 +299,7 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
         state={CASES[k.state]}
         wallpaper={k.wallpaper}
         height={SCREEN[1]}
-        iconSize={Number(k.iconSize)}
         hasExtras={k.extras === "shown"}
-        outlineStroke={Number(k.batteryStroke)}
       />
       <Controls>
         <Control>
@@ -344,38 +327,14 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
       </Controls>
       <Controls>
         <Control>
-          <Label>Icon size</Label>
-          <SegmentedControl
-            label="Icon size"
-            options={[{ value: "16", label: "16 pt" }, { value: "18", label: "18 pt" }, { value: "20", label: "20 pt" }]}
-            value={k.iconSize}
-            size="small"
-            testID="menu-bar-icon-size"
-            onChange={(v) => setKnobs({ iconSize: v })}
-          />
-        </Control>
-        <Control>
           <Label>Wi-Fi and sound</Label>
           <SegmentedControl
             label="Wi-Fi and sound"
-            options={[{ value: "shown", label: "Shown" }, { value: "hidden", label: "Hidden" }]}
+            options={[{ value: "hidden", label: "Hidden" }, { value: "shown", label: "Shown" }]}
             value={k.extras}
             size="small"
             testID="menu-bar-extras"
             onChange={(v) => setKnobs({ extras: v })}
-          />
-        </Control>
-      </Controls>
-      <Controls>
-        <Control>
-          <Label>Battery outline</Label>
-          <SegmentedControl
-            label="Battery outline"
-            options={[{ value: "1.75", label: "1.75 (the set's)" }, { value: "2.25", label: "2.25" }, { value: "2.5", label: "2.5" }]}
-            value={k.batteryStroke}
-            size="small"
-            testID="menu-bar-battery-stroke"
-            onChange={(v) => setKnobs({ batteryStroke: v })}
           />
         </Control>
       </Controls>
@@ -384,34 +343,29 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
       </Note>
     </Page>
   );
-}, { group: GROUP, size: [SCREEN[0] + 48, SCREEN[1] + 220], padding: 24, background: "sunken" });
+}, { group: GROUP, size: [SCREEN[0] + 48, SCREEN[1] + 180], padding: 24, background: "sunken" });
 
 export const States = entry("Menu bar: every case", () => (
   <Page>
     {EVERY_CASE.flatMap((c) => [
       <Label key={`${c}-label`}>{CASES[c].label}</Label>,
-      <Screen key={`${c}-dark`} state={CASES[c]} wallpaper="dark" height={64} iconSize={16} hasExtras={false} />,
-      <Screen key={`${c}-light`} state={CASES[c]} wallpaper="light" height={64} iconSize={16} hasExtras={false} />,
+      <Screen key={`${c}-dark`} state={CASES[c]} wallpaper="dark" height={64} hasExtras={false} />,
+      <Screen key={`${c}-light`} state={CASES[c]} wallpaper="light" height={64} hasExtras={false} />,
     ])}
   </Page>
 ), { group: GROUP, size: [SCREEN[0] + 48, EVERY_CASE.length * (18 + 2 * 64 + 3 * 12) + 48], padding: 24, background: "sunken" });
 
 export const BatteryLevels = entry("Menu bar: battery levels", () => (
   <Page>
-    {SIZES.flatMap((size) => [
-      <Label key={`${size}-label`}>{`${size} pt`}</Label>,
-      <Levels key={`${size}-levels`}>
-        {LEVELS.flatMap((level) => [false, true].map((isCharging) => (
-          <Cell key={`${level}-${isCharging}`}>
-            <Fakes fakes={[fake(useBattery, () => ({ battery: { level, state: isCharging ? "charging" : "discharging" } }))]}>
-              <IconContext.Provider value={{ size, stroke: 1.75 }}>
-                <BatteryStatus />
-              </IconContext.Provider>
-            </Fakes>
-            <CellLabel>{`${level}%${isCharging ? " +" : ""}`}</CellLabel>
-          </Cell>
-        )))}
-      </Levels>,
-    ])}
+    <Levels>
+      {LEVELS.flatMap((level) => [false, true].map((isCharging) => (
+        <Cell key={`${level}-${isCharging}`}>
+          <Fakes fakes={[fake(useBattery, () => ({ battery: { level, state: isCharging ? "charging" : "discharging" } }))]}>
+            <BatteryStatus />
+          </Fakes>
+          <CellLabel>{`${level}%${isCharging ? " +" : ""}`}</CellLabel>
+        </Cell>
+      )))}
+    </Levels>
   </Page>
-), { group: GROUP, size: [10 * 64 + 9 * 8 + 48, SIZES.length * (18 + 48 + 24) + 48], padding: 24, background: "sunken" });
+), { group: GROUP, size: [10 * 64 + 9 * 8 + 48, 48 + 48], padding: 24, background: "sunken" });
