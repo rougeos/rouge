@@ -434,3 +434,89 @@ test("a reader mounted across a commit draws the current result", () => {
   assert.equal(drawn, "a");
   act(() => r.unmount());
 });
+
+// T435: a nested transaction is a savepoint, and every parameter SQLite takes works in the key.
+
+test("a nested transaction that throws, caught by the outer one, leaves nothing of its own", () => {
+  const { db } = database();
+  const items = db.entry(LIST_SQL, [], ["items"]);
+  const others = db.entry("SELECT id FROM other", [], ["other"]);
+  let itemCalls = 0;
+  let otherCalls = 0;
+  db.subscribe(items, () => itemCalls++);
+  db.subscribe(others, () => otherCalls++);
+  const runs = db.stats.queryRuns;
+
+  const value = db.transaction(() => {
+    insert(db, "before");
+    assert.throws(() => db.transaction(() => {
+      insert(db, "given up");
+      db.run("INSERT INTO other DEFAULT VALUES", [], ["other"]);
+      throw new Error("inner");
+    }), /inner/);
+    insert(db, "after");
+    return "outer";
+  });
+  assert.equal(value, "outer");
+  assert.equal(names(items.result), "before,after", "the inner one's write to items is gone, the outer's stay");
+  assert.equal(count(db, "other"), 0, "the inner one's write to other is gone");
+  assert.equal(itemCalls, 1);
+  assert.equal(otherCalls, 0, "a table only the inner one touched is not published");
+  assert.equal(db.stats.queryRuns - runs, 1, "only the list re-ran");
+});
+
+test("nested transactions that succeed are part of the outer one, at any depth", () => {
+  const { db } = database();
+  const items = db.entry(LIST_SQL, [], ["items"]);
+  let calls = 0;
+  db.subscribe(items, () => calls++);
+  db.transaction(() => {
+    db.transaction(() => {
+      insert(db, "a");
+      assert.throws(() => db.transaction(() => { insert(db, "dropped"); throw new Error("deepest"); }), /deepest/);
+      insert(db, "b");
+    });
+    db.run("INSERT INTO other DEFAULT VALUES", [], ["other"]);
+  });
+  assert.equal(names(items.result), "a,b");
+  assert.equal(count(db, "other"), 1);
+  assert.equal(calls, 1, "one publish, after the outer commit");
+  // An inner failure that the outer one does not catch rolls everything back.
+  assert.throws(() => db.transaction(() => { insert(db, "c"); db.transaction(() => { insert(db, "d"); throw new Error("uncaught"); }); }), /uncaught/);
+  assert.equal(names(items.result), "a,b");
+  assert.equal(count(db), 2);
+  // And the next transaction is a transaction of its own.
+  db.transaction(() => insert(db, "e"));
+  assert.equal(names(items.result), "a,b,e");
+});
+
+test("every parameter SQLite takes works in a live query and its key", () => {
+  const { db } = database("CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT, data BLOB);");
+  db.run("INSERT INTO things (id, name, data) VALUES (?, ?, ?)", [1n, "one", new Uint8Array([1, 2])], ["things"]);
+  const BY_ID = "SELECT id, name FROM things WHERE id = ?";
+  const big = db.entry(BY_ID, [1n], ["things"]);
+  assert.equal(big.result[0].name, "one");
+  assert.equal(db.entry(BY_ID, [1n], ["things"]), big, "an equal bigint is the same query");
+  assert.notEqual(db.entry(BY_ID, [1], ["things"]), big, "a number is another key");
+  assert.notEqual(db.entry(BY_ID, ["1"], ["things"]), big, "and so is a string");
+  assert.notEqual(db.entry(BY_ID, [2n], ["things"]), big);
+  assert.notEqual(db.entry(BY_ID, [String(2n ** 62n)], ["things"]), db.entry(BY_ID, [2n ** 62n], ["things"]), "a bigint beyond a number's exact range");
+
+  const BY_DATA = "SELECT id, name FROM things WHERE data = ?";
+  const bytes = db.entry(BY_DATA, [new Uint8Array([1, 2])], ["things"]);
+  assert.equal(bytes.result[0].name, "one");
+  assert.equal(db.entry(BY_DATA, [new Uint8Array([1, 2])], ["things"]), bytes, "equal bytes are the same query");
+  assert.notEqual(db.entry(BY_DATA, [new Uint8Array([1, 3])], ["things"]), bytes);
+
+  // A bigint parameter in the hook, refreshed by a write.
+  let drawn;
+  const Reader = () => {
+    drawn = useLiveQuery(BY_ID, [1n], ["things"])[0]?.name;
+    return null;
+  };
+  const r = draw(db, h(Reader));
+  assert.equal(drawn, "one");
+  act(() => { db.run("UPDATE things SET name = ? WHERE id = ?", ["uno", 1n], ["things"]); });
+  assert.equal(drawn, "uno");
+  act(() => r.unmount());
+});

@@ -4,7 +4,8 @@
 //   queries share one entry, one run and one result.
 // - Every write goes through `run` or `transaction`, which record the tables touched and re-run
 //   the queries that read them, once, after commit, all in one read transaction, before any
-//   reader is told: so every reader of one commit draws it in the same pass.
+//   reader is told: so every reader of one commit draws it in the same pass. A transaction
+//   inside another is a savepoint: one that throws leaves nothing of its own (T435).
 // - Rows with an `id` keep their identity while unchanged, so `memo` rows skip re-rendering and
 //   only the changed row's component runs.
 // - Writes from other processes: a watch on the database's folder wakes a check of
@@ -33,8 +34,19 @@ interface Entry {
   isDropScheduled: boolean;
 }
 
+// A bigint and the bytes of a blob are written as tagged objects, which no other parameter can
+// be: so 1n, 1 and "1" are three keys, and equal bytes are one.
 function keyOf(sql: string, params: Param[], tables: string[]) {
-  return `${sql}\u0000${JSON.stringify(params)}\u0000${JSON.stringify([...new Set(tables)].sort())}`;
+  const encoded = JSON.stringify(params, (_k, v) => {
+    if (typeof v === "bigint") {
+      return { bigint: String(v) };
+    }
+    if (v instanceof Uint8Array) {
+      return { bytes: Array.from(v, (b) => b.toString(16).padStart(2, "0")).join("") };
+    }
+    return v;
+  });
+  return `${sql}\u0000${encoded}\u0000${JSON.stringify([...new Set(tables)].sort())}`;
 }
 
 export class LiveDb {
@@ -194,16 +206,12 @@ export class LiveDb {
 
   /** Runs `fn` in one write transaction, published once after its commit. A failure before or
    *  at the commit rolls back, publishes nothing and throws; after the commit, `fn`'s value is
-   *  returned whatever the queries do when they re-run. A transaction inside another is part of
-   *  it. */
+   *  returned whatever the queries do when they re-run. A transaction inside another is a
+   *  savepoint of it: if it throws, its own writes are undone and the error goes on to the
+   *  outer one, which may catch it and commit the rest. */
   transaction<T>(fn: () => T): T {
     if (this.depth > 0) {
-      this.depth++;
-      try {
-        return fn();
-      } finally {
-        this.depth--;
-      }
+      return this.savepoint(fn);
     }
     this.raw.exec("BEGIN IMMEDIATE");
     this.depth = 1;
@@ -225,6 +233,30 @@ export class LiveDb {
     }
     this.publish();
     return value;
+  }
+
+  private savepoint<T>(fn: () => T): T {
+    const name = `live_query_${this.depth}`;
+    // The tables written before it: those it alone writes are not published if it is undone.
+    const before = new Set(this.pending);
+    this.raw.exec(`SAVEPOINT ${name}`);
+    this.depth++;
+    try {
+      const value = fn();
+      this.raw.exec(`RELEASE ${name}`);
+      return value;
+    } catch (error) {
+      this.pending = before;
+      try {
+        this.raw.exec(`ROLLBACK TO ${name}`);
+        this.raw.exec(`RELEASE ${name}`);
+      } catch {
+        // SQLite already ended the whole transaction: the outer commit fails and says so.
+      }
+      throw error;
+    } finally {
+      this.depth--;
+    }
   }
 
   private publish(isEverything = false) {

@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:48Z
+updated: 2026-12-22T06:13Z
 ---
 
 ## Goal
@@ -28,3 +28,30 @@ With apps keeping their working state in the database (D501), an app must have o
 
 - 2026-12-22T05:48Z assigned: localization agent
 - 2026-12-22T05:48Z started
+- 2026-12-22T05:58Z Linux today, measured on the remote machine under sway, with a probe app: a 20 ms tick written to a file, process exit and beforeExit handlers, and SIGTERM, SIGINT and SIGHUP listeners.
+  - Worker model (the default), last window closed (swaymsg kill): the process ends 13 ms after the close, status 0. The worker's last tick is 4 ms before the close. Nothing of the app runs after it: no exit handler, and no 'closed' event (the renderer's fast exit skips the backend's step after the loop).
+  - Worker model, SIGTERM: killed by the signal in 4 ms, status -15. Nothing runs: a worker's signal listener is never called (Node delivers signals to the main thread only), and the main thread is held in the drawing loop.
+  - Interface-thread model, last window closed: status 0 in 7 ms, nothing runs.
+  - Interface-thread model, SIGTERM: the app's own SIGTERM listener runs at once (that thread pumps Node's loop), then its exit handler; status 0 in 9 ms.
+  - What the renderer offers (rune-host quit/):
+  - App::on_quit_cleanup(timeout, hook): on an interactive quit, closing the last window included, the hook gets a token, and the loop waits until it is finished or the timeout passes, then fast-exits.
+  - exit_deadline and fast_exit(last) also exist.
+  - It does not handle SIGTERM in a release build (only a dev build's state handoff does).
+  - macOS: being measured on the macOS test VM.
+- 2026-12-22T06:06Z macOS today, measured on the macOS test VM with the same probe (the close button pressed for real, the window without its title bar):
+  - Worker model, close button: the process ends 203 ms after the press, status 0. The worker ticks until about 70 ms before the end. No exit handler and no 'closed' event run.
+  - Worker model, SIGTERM: killed in 9 ms, status -15; nothing runs.
+  - Interface-thread model: the close is the same as the worker's (212 ms, nothing runs). On SIGTERM the app's listener and exit handler run, status 0.
+  - The renderer's own devtools 'quit' request did not end the process within 10 s, in either model; that is a side note, not a path an app uses.
+  - So on both platforms, in the default model, an app gets no moment at all at exit today.
+- 2026-12-22T06:13Z Proposal sent to the kit and apps coordinators. In short:
+  - An app relies on nothing at exit: it writes as the user works.
+  - The framework still gives one last event, onClosing(reason), bounded at 200 ms. It comes on a closed last window, on an app quit and on SIGTERM, with the reason closed, quit or ended (D501 needs the difference).
+  - SIGTERM is caught by the framework in every thread model.
+  - The canvas control server's clean-up runs in the same event.
+  - Waiting on both coordinators' answers; the apps coordinator was asked what its apps hold between writes.
+- 2026-12-22T06:13Z The agent measured what an app gets today when it ends, and proposed the rule; the coordinator agreed to it.
+  - Today an app gets nothing: after its last window closes the process ends in 13 ms on Linux and 203 ms on macOS with no event; on a request to end (the session ending, an update) it is killed in 4 to 9 ms.
+  - The rule: an app relies on nothing at exit and writes as the user works. The framework still gives one last event, bounded at 200 ms, the same on a closed last window, an app quit and a request to end, with the reason (closed, quit, ended). The window is hidden at once.
+  - Added by the coordinator: an interrupt and a hang-up go the same way; the handler can be removed; the doc says which exits give no event (a crash, a kill, a power cut, a failed start).
+  - The apps' coordinator is asked what its apps hold in memory between writes; the bound is argued again if anything holds longer than 100 ms.

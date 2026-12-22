@@ -36,6 +36,23 @@ Each entry says what changed, and one of:
   each add a part add a file each and no longer conflict. An app's behaviour check is added the
   same way ([making-an-app.md](making-an-app.md), "Checked in the workflow"). The parts are now in
   four shards, one more job a run on each architecture, for about 3 minutes off a run's verdict.
+- **Note. A transaction inside another is a savepoint, and a bigint works as a query's parameter**
+  (T435; `packages/live-query`). Nothing to change: no app here nests a transaction or passes a
+  bigint.
+  - A `transaction` called inside another that throws now undoes its own writes, and only them.
+    The outer one may catch the error and commit the rest; a table that only the undone part wrote
+    is not published. Before, the undone part's writes were committed with the rest. An app that
+    caught such an error and counted on those writes being kept would now lose them: none does.
+  - A bigint parameter (`1n`) no longer throws in `useLiveQuery` or `LiveDb.entry`. `1n`, `1` and
+    `"1"` are three queries with the same result; equal bytes (`Uint8Array`) are one query.
+
+- **Note. The framework's checks draw less of the same thing** (T418). The pictures job draws
+  the prototypes (`apps/prototypes`) at scale 2 only; the components, the Tasks app and the
+  examples are still drawn at both scales. The conformance group `clean-install` loads every
+  entry file after a clean `npm ci` and draws the first entry of each, through a new snapshot
+  option, `kit-canvas snapshot --one-per-file`. Two behaviour parts changed shard (`settled` to
+  shard 2, `switch` to shard 3). Nothing changes for an app; a check of a prototype that only
+  scale 1 would show is now seen on the Mac or in the canvas, not in CI.
 - **Note. A flick on Linux can go further than the finger moved** (T404): our compositor's
   mapping of a finger's travel can now grow with the fingers' speed (`set_scrolling`'s `top` and
   `v_grow`, desktop/compositor/README.md). Its default is unchanged until the owner has tried it on

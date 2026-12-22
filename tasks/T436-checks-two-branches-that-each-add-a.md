@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:27Z
+updated: 2026-12-22T05:55Z
 ---
 
 ## Goal
@@ -37,3 +37,18 @@ What would lift it: a part declares itself (its name, its shard) in a file of it
   - Probe of a duplicate and a missing shard: both FAIL with the file named.
   - Remote run on ea8f27fa: shards.py check PASS, 48 parts in 3 shards, the same members as main's shards file.
   - behaviour.sh --only live-query,caret,blur exit 0: live-query's own build ran, caret's two scripts ran, blur ran last.
+- 2026-12-22T05:55Z Run 50982065061 on ea8f27fa (dispatched, painter on): one FAIL, animated-number.burst.never-blank on arm64 shard 3. That is the known flake of T433, in the same place in shard 3's order as before.
+  - The shard guard has no other problem: every shard ran the parts it was given. Shard 1's counts match T416's run (572, 105, 11).
+  - x86_64 green. Shards 12m32s, 10m59s, 10m43s.
+  - Then, on kit/t436-parts:
+  - 058c3853 merges main, with T417's workflow. Main's new part flick became 295-flick.sh with its own build(), so behaviour-shards stays deleted.
+  - behaviour.sh prints each part's own time.
+  - 5126acec adds the fourth shard, its own commit as the coordinator asked. The split, from the parts' times summed from runs 50982065061 and 50980107498:
+  - 1: main, menus, tables, prototypes-settled, shell, worker
+  - 2: lists, the compositor parts, settled, switch, canvas-pan, cross-fade
+  - 3: prototypes, windows, motion-set, shell-appearance, animated-number, tasks
+  - 4: the rest, blur last
+  - Each is estimated at 500 to 520 s.
+  - The cost, measured: a shard job takes 19 to 21 s to reach the suite and about 25 s more for the builds and session, so about 45 s of runner time a run on each architecture, plus two jobs at once against the limit of 60.
+  - kit.yml's three matrices get behaviour-4. The docs count 17 jobs on main and 9 on a branch.
+  - Pushed at 05:55:51; its run is the check.

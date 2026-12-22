@@ -1,11 +1,11 @@
 ---
 id: T435
 title: Live queries: a nested transaction that fails leaves nothing, and a bigint parameter
-status: in-progress
+status: done
 owner: live-query agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:50Z
+updated: 2026-12-22T06:13Z
 ---
 
 ## Goal
@@ -22,7 +22,7 @@ Neither bites the first app today; both will bite silently when they do.
 
 - [x] A nested transaction is a savepoint: one that throws leaves nothing of its own writes when the outer transaction goes on; a test fails on today's code first.
 - [x] A bigint parameter works in a live query and in its key; a test holds it.
-- [ ] Checked by the coordinator and on main; an entry in the notes for app authors.
+- [x] Checked by the coordinator and on main; an entry in the notes for app authors.
 
 ## Log
 
@@ -38,3 +38,22 @@ Neither bites the first app today; both will bite silently when they do.
   - Kit run started by hand on this commit.
 - 2026-12-22T05:50Z checked: A nested transaction is a savepoint: one that throws leaves nothing of its own writes when the outer transaction goes on; a test fails on today's code first.
 - 2026-12-22T05:50Z checked: A bigint parameter works in a live query and in its key; a test holds it.
+- 2026-12-22T06:12Z Run 50984616516 of the kit workflow on 471a04d7: green on every arm64 job. Read in its logs, not only its color:
+  - unit-pictures, npm test: live-query 20 pass, 0 fail, the three T435 tests among them.
+  - behaviour-3: live-query.one-frame, one-render, rollback, unrelated: PASS.
+  - For the coordinator to read and land.
+- 2026-12-22T06:12Z Main moved 8 commits and conflicted in kit/docs/changes.md only (two Notes of the same day): merged, both kept, e151c0ab, [skip ci]. The merge changes nothing in packages/live-query; the run read is the one on 471a04d7.
+- 2026-12-22T06:13Z checked: Checked by the coordinator and on main; an entry in the notes for app authors.
+- 2026-12-22T06:13Z done
+
+## Result
+
+On main as 11c36408, from head e151c0ab; run 50984616516 on 471a04d7 read green on arm64 (the merge after it changed the changes file only).
+
+A transaction inside another is now a savepoint: one that throws leaves nothing of its own writes and publishes none of the tables only it wrote; the outer one may catch the error and commit the rest. Before, the given-up rows were saved.
+
+A bigint and a blob's bytes work as parameters and are part of a query's key.
+
+Three tests were seen to fail on the old code first; the coordinator read their lines in the run. Spec 10 is updated.
+
+Left alone: a bigint beyond about 2^53 read back from a column throws, because columns come back as plain numbers.

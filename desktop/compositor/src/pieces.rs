@@ -75,6 +75,9 @@ pub struct Decl {
     /// `reserves = yes`: the piece keeps space from windows (an exclusive
     /// zone), so READY=1 waits for that zone (shell.rs; T351).
     pub reserves: bool,
+    /// `feed = yes`: the piece is handed the focused window's feed (feed.rs;
+    /// T431). Only a piece that shows it asks.
+    pub feed: bool,
 }
 
 /// A piece's file, parsed: `None` if it is empty (only blanks and line
@@ -83,7 +86,7 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if text.chars().all(|c| is_blank(c) || c == '\n') {
         return Ok(None);
     }
-    let (mut command, mut order, mut reserves) = (None, None, None);
+    let (mut command, mut order, mut reserves, mut feed) = (None, None, None, None);
     for (n, line) in text.split('\n').enumerate() {
         let line = line.trim_matches(is_blank);
         if line.is_empty() || line.starts_with('#') {
@@ -97,6 +100,7 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
             "command" => &mut command,
             "order" => &mut order,
             "reserves" => &mut reserves,
+            "feed" => &mut feed,
             _ => return Err(format!("line {}: unknown key `{key}`", n + 1)),
         };
         if slot.is_some() {
@@ -121,7 +125,12 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
         Some("yes") => true,
         Some(r) => return Err(format!("`reserves` must be `yes` or `no`, not `{r}`")),
     };
-    Ok(Some(Decl { order, argv, reserves }))
+    let feed = match feed.as_deref() {
+        None | Some("no") => false,
+        Some("yes") => true,
+        Some(f) => return Err(format!("`feed` must be `yes` or `no`, not `{f}`")),
+    };
+    Ok(Some(Decl { order, argv, reserves, feed }))
 }
 
 /// The program, resolved and checked; the resolved path is what runs.
@@ -297,7 +306,7 @@ pub fn read(folders: &[PathBuf], strict: bool) -> Vec<ShellProc> {
     }
     let mut list: Vec<(u32, String, Decl)> = pieces.into_iter().map(|(n, d)| (d.order, n, d)).collect();
     list.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
-    list.into_iter().map(|(_, name, d)| ShellProc::piece(name, d.argv, d.reserves)).collect()
+    list.into_iter().map(|(_, name, d)| ShellProc::piece(name, d.argv, d.reserves, d.feed)).collect()
 }
 
 #[cfg(test)]
@@ -331,7 +340,18 @@ mod tests {
     }
 
     fn decl(order: u32, argv: &[&str]) -> Option<Decl> {
-        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false })
+        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, feed: false })
+    }
+
+    #[test]
+    fn feed_is_yes_or_no_and_off_when_absent() {
+        assert!(parse_text("command = /a\nfeed = yes\n").unwrap().unwrap().feed);
+        assert!(!parse_text("command = /a\nfeed = no\n").unwrap().unwrap().feed);
+        assert!(!parse_text("command = /a\n").unwrap().unwrap().feed);
+        for bad in ["", "Yes", "true", "1", "yes please"] {
+            assert!(parse_text(&format!("command = /a\nfeed = {bad}\n")).is_err(), "{bad}");
+        }
+        assert_eq!(parse_text("command = /a\nfeed = yes\nfeed = no\n").unwrap_err(), "line 3: `feed` given twice");
     }
 
     #[test]
