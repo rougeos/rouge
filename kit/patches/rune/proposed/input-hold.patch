@@ -23,13 +23,13 @@ the app's answer to the first was judged against the tree from before it.
 ---
  changelog/unreleased/2026-12-22-input-hold.md          |   1 +
  crates/rune-host/src/input.rs                          |   2 +
- crates/rune-host/src/input/hold.rs                     | 287 +++++++++++++++++++++++++++++++++++++
+ crates/rune-host/src/input/hold.rs                     | 294 +++++++++++++++++++++++++++++++++++++
  crates/rune-host/src/input/time.rs                     |   5 +
  crates/rune-host/src/window/handler.rs                 |  17 +++
  crates/rune-host/src/window/handler/lifecycle.rs       |   1 +
  crates/rune-runtime/src/runtime/input/pointer/press.rs |   4 +-
  crates/rune/src/lib.rs                                 |   2 +
- 8 files changed, 317 insertions(+), 2 deletions(-)
+ 8 files changed, 324 insertions(+), 2 deletions(-)
 
 diff --git a/changelog/unreleased/2026-12-22-input-hold.md b/changelog/unreleased/2026-12-22-input-hold.md
 new file mode 100644
@@ -53,10 +53,10 @@ index 3c2e9e00..80b0ffe4 100644
  #[doc(hidden)] pub mod key_diagnostics;
 diff --git a/crates/rune-host/src/input/hold.rs b/crates/rune-host/src/input/hold.rs
 new file mode 100644
-index 00000000..a2521d0a
+index 00000000..804664bc
 --- /dev/null
 +++ b/crates/rune-host/src/input/hold.rs
-@@ -0,0 +1,287 @@
+@@ -0,0 +1,294 @@
 +//! Discrete input held, in order, while the app has an answer outstanding ([`set_input_hold`]).
 +//!
 +//! A host that hands input to an app running on another thread can have the app's answer to one
@@ -300,15 +300,22 @@ index 00000000..a2521d0a
 +        let mut q = q.borrow_mut();
 +        let out = loop {
 +            let Some(head) = q.front() else { break None };
++            // The moment the head was let go is the head's only while it stays let go: a head
++            // told to wait again, or a new head, starts without it (`deadline`).
 +            let Some(rebuilt) = current(head.window) else {
 +                q.pop_front();
++                LET_GO.with(|c| c.set(None));
 +                continue;
 +            };
 +            if let Some(k) = head.kind {
 +                match answer(*hold, k, &head.event) {
-+                    InputHold::Wait => break None,
++                    InputHold::Wait => {
++                        LET_GO.with(|c| c.set(None));
++                        break None;
++                    }
 +                    InputHold::Drop => {
 +                        q.pop_front();
++                        LET_GO.with(|c| c.set(None));
 +                        continue;
 +                    }
 +                    InputHold::Go => {}

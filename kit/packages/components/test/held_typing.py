@@ -22,6 +22,8 @@ and how long after that the app had answered everything sent before it.
 - `double`: two clicks on one box while the app is stuck for 900 ms (under the busy limit), both
   held until it answers and then fed together: made 600 ms apart they are two single clicks, and
   made 120 ms apart a double click. Clicks are counted by when they were made, not when fed.
+- `held-wait-sleeps`: a click held through that stall: the window's thread (the event loop's)
+  runs at most 25 ms of CPU over 500 ms of the wait, so the loop sleeps until the answer.
 - `stall`: "!" stalls the app for 1.6 s, past the busy limit (1 s): the keys typed meanwhile are
   kept and land after it, in order, and a click made while the window is drawn busy is not
   (the busy layer takes it, as before the hold).
@@ -56,6 +58,9 @@ DOWN_MS = 50
 REPEAT_DOWN_S = 1.6
 # One answer the key's release may wait behind (150 ms), one it may need itself, and a margin.
 REPEAT_STOP_MS = 450
+# The window's thread's CPU time over 500 ms of a held wait, at most: a loop that spins would take
+# most of the 500.
+WAIT_CPU_MS = 25
 
 
 def now():
@@ -257,6 +262,22 @@ def repeat_case(hold):
         b.stop()
 
 
+def thread_cpu_ms(pid):
+    """Each thread of `pid`: its name and the CPU time it has run, in ms (schedstat, in ns)."""
+    out = {}
+    base = f"/proc/{pid}/task"
+    for t in os.listdir(base):
+        try:
+            with open(f"{base}/{t}/schedstat") as f:
+                ns = int(f.read().split()[0])
+            with open(f"{base}/{t}/comm") as f:
+                name = f.read().strip()
+        except (OSError, ValueError, IndexError):
+            continue
+        out[int(t)] = (name, ns / 1e6)
+    return out
+
+
 def double_case():
     b = App(bundle=os.path.join(HERE, "app", "dist", "backToBack.mjs"), size="600x480", env={"KIT_HOLD_TRACE": "1"})
 
@@ -292,7 +313,22 @@ def double_case():
         seen["presses_held"] = held
         ok = all((v["singles"], v["doubles"]) == v["want"] for k, v in seen.items() if k != "presses_held") and held >= 4
         print("{} held-typing.double: {}".format("PASS" if ok else "FAIL", json.dumps(seen)), flush=True)
-        return ok
+        # A click held through the stall: the window's thread sleeps while it waits.
+        send(f"move {int(sx)} {int(sy)}\nclick\n")
+        time.sleep(0.05)
+        send(f"move {int(tx)} {int(ty)}\nclick\n")
+        time.sleep(0.1)
+        c0 = thread_cpu_ms(b.p.pid)
+        time.sleep(0.5)
+        c1 = thread_cpu_ms(b.p.pid)
+        b.inspect.idle(5)
+        spent = {t: round(c1[t][1] - c0[t][1], 1) for t in c1 if t in c0 and c1[t][1] - c0[t][1] >= 1}
+        names = {t: c1[t][0] for t in spent}
+        loop = spent.get(b.p.pid, 0.0)
+        seen2 = {"loop_thread_ms": loop, "bound_ms": WAIT_CPU_MS, "threads_ms": {f"{names[t]}:{t}": v for t, v in spent.items()}}
+        ok2 = loop <= WAIT_CPU_MS
+        print("{} held-typing.held-wait-sleeps: {}".format("PASS" if ok2 else "FAIL", json.dumps(seen2)), flush=True)
+        return ok and ok2
     finally:
         b.stop()
 
