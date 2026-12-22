@@ -29,6 +29,25 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **New. A shell surface can take the pointer by regions, and reserve less than its thickness**
+  (T555). `<ShellSurface pointer="regions">` lets presses through to the windows under it except
+  on the elements inside it marked `takesPointer`; `reservedThickness` keeps windows out of only
+  that part of the thickness, from the edge. For the menu bar, whose surface will be taller than
+  the bar for what grows out of it. A piece declaring `takesSystemKeys` (with `readsShellFeed`)
+  is told of the system keys and Caps Lock on the compositor's feed; only the menu bar does.
+  Nothing changes for an app with a window.
+
+- **Note. A kept app gives its JavaScript heap back at its last close** (T541). Nothing to change.
+  An app that runs without a window now has its worker's heap collected once (the collection
+  that gives its pages back), 50 ms after its window's tree is released, unless a launch, a
+  window or the process's end comes first (an action that shows no window holds it only while it
+  is handled). Files held 40 to 43 MB at rest after 60 closes with it, against 115 to 123 MB.
+  Its price: a pause of about 8 ms with no window open, and perhaps 3 ms on the first open after
+  a rest (not shown beyond the noise). What the app keeps across
+  the close (a cache above the `<Window>`) stays and is not collected: keep only what makes the
+  next window fast. The app's code never sees a `gc`. See app-structure.md, "An app that runs
+  without a window".
+
 - **Note. An app's unit follows its bus name** (T579): `kit-react service-files` writes
   `Type=dbus` and `BusName=` the app's id. A launch that comes while an app ends is held by the bus
   for its next process, where before it could hang and leave the app unopenable through the bus

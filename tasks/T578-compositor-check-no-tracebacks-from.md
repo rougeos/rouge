@@ -5,7 +5,7 @@ status: in-progress
 owner: menu focus agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:48Z
+updated: 2026-12-22T22:20Z
 ---
 
 ## Goal
@@ -37,3 +37,9 @@ No check dies and nothing is left uncounted, but a log with 54 tracebacks hides 
 - 2026-12-22T21:27Z Correction: the double-close fix is b7cb566c, not 9a3f6be2.
 - 2026-12-22T21:48Z Main's check on the same build (the branch does not touch the compositor): 2494 PASS, 0 FAIL, 0 UNJUDGED, 54 tracebacks; the count to match.
   - The branch at b7cb566c runs alone now: 20261222-214839-c574 (the one before it, 20261222-214824-4dd4, stopped while queued, to print a traceback's context).
+- 2026-12-22T22:15Z Branch run at b7cb566c (20261222-214839-c574): 0 tracebacks; 2512 PASS; one FAIL, a timing check: 'gles at 1: the corners cost at most 1.2 ms a frame drawn in full: median on 2.32 ms, off 0.92 ms (T431)'.
+  - The earlier 'main' count (2494) was the slot's stale origin/main fec64e1f, before T560's 20 lines; 2494 + 20 = 2514.
+  - To settle the count and the timing line: one job with current main's check and the branch's on one build, per-step counts side by side, the machine's load recorded (20261222-221544-3595).
+- 2026-12-22T22:19Z Job 20261222-221544-3595 stopped while queued: it held a git fetch, which no job may run (the slots share one object store).
+  - Merged origin/main a2bb079e on the Mac (2f28c813, pushed [skip ci]); the new job (20261222-221931-b645) reads main's check with git show from the pushed history into build/t578 and removes it at its end.
+- 2026-12-22T22:20Z The agent's comparison job was to fetch main inside the remote job, which the remote machine's rule forbids; the coordinator asked, the agent stopped it while it was still queued, so it never ran. Main is merged on the Mac instead and main's check file is read out of the pushed history.

@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:45Z
+updated: 2026-12-22T22:08Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -102,3 +102,4 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - 20 rounds at 2 CPUs on the remote (20261222-213729-6af0): 20 of 20, 26 PASS 0 FAIL each.
   - The window opened 5.0 to 5.2 s after the watching app's first value; the power check takes 16.7 s a round.
   - Pushed 019925de (the stage's time in kit/docs/ci.md). Run 51177626726, x86_64 after arm64, started by hand.
+- 2026-12-22T22:08Z Run 51177626726 on 019925de: all arm64 jobs green (unit-pictures 8m49s). x86_64 running.

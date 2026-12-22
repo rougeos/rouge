@@ -57,14 +57,20 @@ export const Launcher: FC<LauncherProps> = props => {
 | `edge` | `top`, `bottom`, `left`, `right`; none | The edge it is attached to. None: it fills the display. |
 | `align` | `stretch` (default), `start`, `center`, `end` | Along its edge: the edge's whole length, or its content's length at the start, center or end. |
 | `offset` | points, default 0 | Between it and its edge. |
-| `isSpaceReserved` | default false | Windows are kept out of its thickness plus its offset. A surface that reserves space declares its `thickness`. |
+| `isSpaceReserved` | default false | Windows are kept out of its thickness (or its `reservedThickness`) plus its offset. A surface that reserves space declares its `thickness`. |
 | `thickness` | points; none | Its size across its edge (a bar's height, a side panel's width), fixed. Required with `isSpaceReserved`. None: its content's size. |
+| `reservedThickness` | points; none | With `isSpaceReserved`: the part of the thickness, from the edge, windows are kept out of, when less than the whole (a bar 28 points tall in a surface taller than it, for what grows out of it; T555). More than the thickness, or not more than 0: the surface is not shown, with a line. None: the whole thickness. |
 | `keyboard` | `never` (default), `onPress`, `whileShown` | When it has the keyboard: never (presses on it leave the keyboard where it was); when pressed, as a window; or the whole time it is shown, no other app getting keys meanwhile. |
-| `pointer` | `all` (default), `none` | Whether presses stop at it or go through to what is under it. |
+| `pointer` | `all` (default), `none`, `regions` | Whether presses stop at it, go through to what is under it, or stop only at the elements inside it marked `takesPointer` (each its box) and go through elsewhere (T555). |
 | `display` | a display's name; none | The display it is on; none: the main display. |
 | `onClose` | a function | The display server closed a surface that was shown (its display went away). |
 
 A `ShellSurface` takes `className`, `style` and `testID` too, and lays its children out as a view.
+
+With `pointer="regions"`, any element inside it may say `takesPointer`: its box takes presses and
+hovering, and so does what it holds. The rest of the surface lets them through to the windows
+under it. The region follows the elements as they are drawn, set with the frame that draws them;
+an element hidden or removed takes the pointer no more. Elsewhere `takesPointer` does nothing.
 
 The Rust interface is not written yet (`crates/kit`); the core's types it will build on are in
 `kit_core::shell`, and its declaration will be `[package.metadata.kit]` in the app's `Cargo.toml`
@@ -81,7 +87,8 @@ with the same fields.
 - **Content thicker than declared** is clipped at the thickness, and one line on standard error
   says so, once per process: `kit: shell surface menu-bar: its content is 30 points across its
   edge, more than its thickness of 24; it is clipped`.
-- **Reserved space** is the declared thickness plus the offset, in whole points rounded up. It is
+- **Reserved space** is the declared thickness (or the `reservedThickness`, when less) plus the
+  offset, in whole points rounded up. It is
   known from the props alone, so it goes with the surface's first commit, before the surface has
   laid out or drawn anything: the session's first windows are placed below a bar, never behind it
   and then moved (T390). A new `thickness` or `offset` changes it at once.
@@ -185,6 +192,15 @@ from `node:net`) and keep it for the life of the process. What it says is the co
 app id and a title in it are the focused app's own claim: draw them as text that cannot change
 its neighbours' direction, and never act on them.
 
+The one piece that also declares `takesSystemKeys` (the menu bar; `keys = system` in its piece
+file, T555) gets more on the same feed: its state line says `"capsLock"` (true while Caps Lock is
+on), and each system key is a line of its own, `{"key":"volumeUp","repeat":false}`. The keys are
+`volumeUp`, `volumeDown`, `mute`, `micMute`, `brightnessUp`, `brightnessDown`,
+`keyboardLightUp`, `keyboardLightDown`, `play`, `next` and `previous`; a key line is an event,
+not a state, so every one comes, in order, and a held level repeats from the compositor
+(`"repeat":true`). While a piece takes them, no app gets those keys. The menu bar reads them in
+`apps/shell-menubar/src/shellFeed.ts`.
+
 ## What a piece hands its children
 
 A piece is started with descriptors that are its own: its display connection (`WAYLAND_SOCKET`)
@@ -282,6 +298,10 @@ Declared once, in the `kit` section of the app's `package.json`:
   - A window cannot change its minimum while it is open: there is no window prop for it.
 - **`readsShellFeed`**: with `hasWindow` false, `true` for a piece that reads the compositor's
   feed ("The compositor's feed", above). The default is `false`.
+- **`takesSystemKeys`**: with `readsShellFeed`, `true` for the one piece told of the system keys
+  and of Caps Lock on that feed (the menu bar; above). `kit-react shell-piece` writes
+  `keys = system`. The first piece in start order that asks has them; another starts without
+  them. The default is `false`.
 - **`hasSurfaces`**: with `hasWindow` false, `false` for a piece that draws nothing on screen (the
   desktop's painter, [painter.md](painter.md)): `kit-react start` runs its script with no drawing
   loop, so that the connection the shell hands it stays the script's own. The default is `true`.

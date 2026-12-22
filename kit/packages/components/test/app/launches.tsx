@@ -5,10 +5,15 @@
 //
 // Its exported actions (the folder's package.json): `quit` asks the app to quit, as its Quit
 // command would; `echo` takes a text and only writes it down.
+//
+// Each launch's line and each first frame's carry the collection at rest as the app's code sees it
+// then (T541; react's release.ts): how many ran and were held, when the last was due and ran, and
+// whether a `gc` is in sight, in the app's realm or in a context it makes.
 import { appendFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { runInNewContext } from "node:vm";
 import { useEffect, useState, type FC } from "react";
-import { isWindowlessStart, notifyOnNextCommit, onClosing, onLaunch, render, Window } from "@rouge-kit/react";
+import { isWindowlessStart, notifyOnNextCommit, onClosing, onLaunch, render, stats, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -20,6 +25,16 @@ const OUT = process.env.LAUNCHES_OUT ?? "";
 const note = (line: object) => {
   if (OUT) appendFileSync(OUT, JSON.stringify({ ...line, at: Date.now() }) + "\n");
 };
+
+const release = () => ({
+  ran: stats.releases,
+  held: stats.releasesCancelled,
+  armedAt: stats.releaseArmedAt,
+  ranAt: stats.lastReleaseAt,
+  ms: Math.round(stats.lastReleaseMs * 100) / 100,
+  gc: typeof (globalThis as { gc?: unknown }).gc,
+  contextGc: runInNewContext("typeof gc") as string,
+});
 
 //
 // Style.
@@ -47,7 +62,7 @@ const App: FC = () => {
   useEffect(
     () =>
       onLaunch((launch) => {
-        note({ event: "launch", launch });
+        note({ event: "launch", launch, release: release() });
         if (launch.kind === "action" && launch.name === "quit") {
           createRequire(import.meta.url)(process.env.KIT_ADDON ?? "").quit();
           return;
@@ -55,7 +70,7 @@ const App: FC = () => {
         if (launch.kind === "action") return;
         if (!isOpen) {
           const asked = Date.now();
-          notifyOnNextCommit().then(({ ms }) => note({ event: "shown", ms: Math.round((ms - asked) * 10) / 10, frameAt: ms }));
+          notifyOnNextCommit().then(({ ms }) => note({ event: "shown", ms: Math.round((ms - asked) * 10) / 10, frameAt: ms, release: release() }));
         }
         setOpen(true);
       }),

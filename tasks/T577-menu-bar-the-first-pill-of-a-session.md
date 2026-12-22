@@ -5,7 +5,7 @@ status: in-progress
 owner: bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:49Z
+updated: 2026-12-22T22:17Z
 ---
 
 ## Goal
@@ -68,3 +68,14 @@ The cause is not known. The agent's guess, not checked: the session's first shap
   - A shell surface's inspect node says warmed:blur; menubar.caps-lock-pill.on-time waits for it before the key.
   - Found while reading: a shell surface delivers no frame observations at all, and a warmed pipeline is harvested only by a frame, so the done signal reads the worker's own slot.
   - Next: one remote job that builds with the patch (the fork's source copied into the slot's build/t577), runs the menubar part cold and warm at 2 CPUs, and prints the pipeline builds of the components' test apps.
+- 2026-12-22T22:06Z Waiting: job 20261222-214922-c313 has been in line for a slot on the remote machine since 21:49 (two kit jobs at once, both slots busy).
+- 2026-12-22T22:13Z Job 20261222-214922-c313 (patched build, 2 CPUs) passed, but the cause is not removed:
+  - Cold: the pill black at 0.73 s, as without the warm, although warmed:blur was set long before the key.
+  - Cache kept: 0.36 s.
+  - The warm runs and ends but does not cover what the first pill compiles. Likely the isolated layer (opacity with blur), not measured yet.
+  - The pipeline-built observations came back empty for kit's window.
+  - Told the coordinator and proposed a job that names the warm set by env.
+- 2026-12-22T22:14Z The patched renderer builds, and its warming runs and ends before the key is pressed, but the first pill is no sooner: 0.73 s on an empty cache with the warm against 0.75 to 0.8 s without. So what is warmed is not what the pill's first frame waits for. Next job, one: which set of effects removes the stall, by the time itself and by what the first pill adds to the shader cache; and a probe that draws the pill's fade once unseen, to tell whether the cost is at the first real draw, where no warming ahead can reach it.
+- 2026-12-22T22:17Z Job 20261222-221644-835a started, on the coordinator's word (kit/t577-effect-warm at 56250fdc).
+  - Fresh bars at 2 CPUs with an empty cache, for the warm sets: default, +isolation, ALL|SECONDARY, none, and a probe (none, plus the pill's own fade drawn once where nothing shows).
+  - Per bar: black time, the worker's ms, cache entries at rest and after the pill, memory and CPU by thread.
