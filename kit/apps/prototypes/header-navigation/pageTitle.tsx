@@ -52,7 +52,7 @@ export const PageTitle: FC<PageTitleProps> = props => {
 
   return (
     <Layout role="heading" aria-label={title} $align={align} testID={testID}>
-      <CrossFade align={align} resize="instant" className="shrink" testID={`${testID}-text`}>{title}</CrossFade>
+      <CrossFade align={align} resize="instant" testID={`${testID}-text`}>{title}</CrossFade>
     </Layout>
   );
 };

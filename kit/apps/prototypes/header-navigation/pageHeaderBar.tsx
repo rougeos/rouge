@@ -1,7 +1,7 @@
 // The bar at the top of a page's card (T545), which each of the header's patterns fills. It is
 // the Messages header's (messages.tsx, T128, T150, T163): from the card's top, as tall as puts its
 // centre on the line of the window's lights (twice the lights' centre less the card's inset, 28
-// pt with the 44 pt bar), the card's own surface at 80% over a 12 pt backdrop blur (frosted-1),
+// pt with the 44 pt bar), the card's own color (window-content) at 80% over a 12 pt backdrop blur,
 // no line under it. So at rest it is the card's color exactly, and what scrolls under it shows
 // through, blurred.
 //
@@ -38,7 +38,7 @@ const Bar = tiwi(Row)`
   inset-x-0
   items-center
   justify-center
-  bg-frosted-1
+  bg-window-content/80
   backdrop-blur-[12px]
 `;
 
