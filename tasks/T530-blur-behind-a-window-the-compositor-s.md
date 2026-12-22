@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:41Z
+updated: 2026-12-22T22:59Z
 ---
 
 ## Goal
@@ -242,3 +242,10 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - The coordinator sent schedule.rs whole and the prepass to the second outside reader for its third look, with nine claims to judge.
   - A timing check failed by 3% on a loaded machine and passed a minute later: its bound stays, and it now takes the least of three rounds, since load only ever adds time.
 - 2026-12-22T22:41Z Reader two is reading schedule.rs and the prepass at 3baecf504 (the coordinator's prompt). The managers timing check (S5) now takes the least of three rounds, a fresh client each, same bound (8 x + 50 ms), all six figures printed: 261dbe42c [skip ci]. Job 20261222-224051-3e2d: the materials step three times.
+- 2026-12-22T22:49Z Job 20261222-224051-3e2d: the materials step three times at 261dbe42c, 108 passed and 0 failed each round.
+  - The managers figures (least of three): 5000 in about 6 to 8 ms, 20000 in about 94 to 103 ms: about 16 times for 4 times as many. Small, but quadratic in shape; told to the coordinator with a way to find where.
+  - Hosted run started on the coordinator's word: desktop workflow run 51190499493 at 261dbe42c.
+- 2026-12-22T22:51Z The second outside reader's third look, on the rebuilt scheduler: idle holds (its own 98- and 65-surface cases settle in 1 to 3 frames) and the per-frame limits hold. Six claims do not, each with a small counterexample: a window moved during a deferral keeps its old picture for good; an unmapped surface keeps its claim, which lets one client delay another's blur; the memory limit is passed inside a frame by up to one screen's worth; with one to five windows a blur that fails everywhere is never found or retried; one client's resizing can make another's blur flicker; the cache's entries are not bounded in number. It says not to merge as it is.
+  - The coordinator questioned the design before a further round, this being the third look. Reading: the core that the second look broke now stands; the faults are local ones around it, and the failure handling added last round, which is made simpler. One more round on this design, with a stop: a new fault that an ordinary desktop can hit, at the next look, and the scheduler is cut down (far fewer materials, no queue of claims) in place of a fifth round.
+  - Also found by the agent: binding the manager 20,000 times costs 16 times what 5,000 does. The compositor's own part is constant, so one job locates it first; if it grows with a client's objects at each dispatch it concerns every protocol and becomes its own task.
+- 2026-12-22T22:59Z The coordinator read the hosted compositor run on the branch (51190499493): failure, three lines of two causes. The manager-binding cost fails its bound on the hosted runner (20,000 binds cost 14.5 times 5,000): the growth the agent found is real and shows as soon as the machine is slower. And on the cpu painter sixteen copies of one part cost 8.97 ms against 1.89 ms for one, though the check compares a square part with rounded ones, so it is made like with like before the figure is believed. Both go into the round in progress.

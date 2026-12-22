@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:56Z
+updated: 2026-12-22T22:58Z
 ---
 
 ## Goal
@@ -163,3 +163,15 @@ Two parts, the first small:
 - 2026-12-22T21:56Z Remote job 20261222-214819-3838 at 5e2675d5a passed: launches 67 PASS, 0 FAIL in 52 s (the quiet end at 30.05 s, status 0); files-home 49 PASS; cli 37/37; typecheck OK. kit-core 40 of 41: one test's own timing, fixed in 38b4a6aaa and being run again.
   - The OS side's trial (#3172, #3184, #3186): with Type=exec, a call between a release and the exit stalls the app's bus starts for two minutes. With Type=dbus and BusName, and the name kept until the exit, there is no stall.
   - The kit coordinator ruled Type=dbus, the name never let go while the process lives, and the Ending gate at the quiet end (#3177, #3180, #3182). My code check of it, with four open points (the closing on main, the retry on no-reply, StartUnit again after the owner goes, a test hook for a short quiet time), went in #3188. Waiting on the answer before building.
+- 2026-12-22T22:51Z T579's branch merged into kit/t558-opens (58bc8aa4e), with the coordinator's split (#3189):
+  - the quiet end is a closing's ending: the gate shut while the outcome is held, the name let go, what was routed answered (refused as refused, Ending where it would have been taken), exit 0; the manager's stop that follows is that ending (closing.rs, ending_unseen). leave_name is gone.
+  - the cargo feature test-hooks (core, backend-rune, node-host): KIT_QUIET_FOR_MS and KIT_TEST_MIME_DIR, set by tests/ci/suite.sh's build only; test-hooks.test.mjs reads the image's build line and the default features.
+  - new checks: launches.from-bus.across-the-quiet-end (bursts of valid opens at four offsets around a 300 ms quiet time), launches.opens.no-database; the quiet end read at 2 s.
+  - opens.md: the end, NoReply's limit, the unit's yielded start, the bursts.
+  - Job 20261222-225115-66c6 runs it.
+- 2026-12-22T22:58Z Job 20261222-225115-66c6 at 58bc8aa4e:
+  - cargo check clean, with and without test-hooks; kit-core 90 of 90 (the stuck-judge test now passes); cli 41 of 41; typecheck and addon OK.
+  - launches 74 PASS, 1 FAIL, 42 s (was 52 s): quiet-end at 2016 ms, status 0, quiet_ms 2000; no-database passes.
+  - The FAIL was the check's own: across-the-quiet-end sent the refused call and ten valid ones to one process within a second, past the 10 a caller may send (MAX_PER_SECOND). Fixed in 4e069ce2a (nine), with an unused function removed.
+  - closing 12 PASS (ours UNJUDGED: no compositor in the slot).
+  - Job 20261222-225840-c1ea reruns launches.
