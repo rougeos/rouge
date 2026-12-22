@@ -25,6 +25,38 @@ The line is taken out again when the branch is merged. A new push to the branch 
 
 A branch's runs restore `main`'s cache entries and save their own (below); a branch never saves a second copy of the freedesktop-sdk artifacts that `main` already holds.
 
+## Naming the jobs a push wants
+
+A push to a work branch runs every job (about 27, 45 to 60 minutes) unless its head commit's message names the jobs it wants, with words in square brackets anywhere in the message (task T327):
+
+| Word | Runs, beside the x86_64 image (which always runs) |
+| --- | --- |
+| `[integrity]` | the integrity tests (`integrity.yml`, both halves) |
+| `[integrity:T1,tamper-2]` | only those integrity tests or groups (`os/tests/integrity_groups.py`); an unknown name fails the run at its first job |
+| `[updates]` | the update tests (`updates.yml`) |
+| `[accounts]` | the accounts tests (`accounts.yml`) |
+| `[lint]` | the lint and measurements of the x86_64 images (of both architectures, with `[aarch64]`) |
+| `[aarch64]` | the aarch64 image and its lint |
+| `[image]` | nothing more: the x86_64 images alone (the TEST image, and the product images' job) |
+| `[all]` | everything, as with no word |
+
+Words add up: `[updates] [accounts]` runs both. With no word, everything runs, so a forgotten word never gives a green run that tested less. A word the plan does not know changes nothing and shows as a warning on the run; a word that only talks about these jobs is written without brackets. `[dev]` keeps its meaning (the dev image's jobs, rehearsed on the branch, [install.md](install.md)); alone it names no job and everything runs, and with other words it adds what the dev jobs wait for (both images and both lints). On `main`, on pull requests and on runs started by hand the words do nothing: every job runs, and the lab and dev tags still wait for all of them.
+
+The run's first job, `plan`, decides (`os/tools/ci-plan`, its self-test first) and writes a table to the run's summary: each job, whether it runs, and why (`skipped: the head commit names [integrity] only`). A selective run also says so in a notice. Before pushing, `os/tools/ci-plan show refs/heads/base/<name> push "<message>"` prints the plan a message would give.
+
+A selective run is a way to iterate, not a verdict: **the last run before a merge is a full one** (no word, or `[all]`), on the head commit that is merged.
+
+## The x86_64 product images, in a job of their own
+
+On x86_64 the image job composes the TEST image and the sealing tools only; the job `image-products-x86_64` composes the product images (`rouge`, and with our kernel `rouge-nvidia`), and uploads them under the same artifact names as before (`image-product-x86_64`, `image-nvidia-x86_64`, task T320). So the tests that boot only the TEST image start sooner: in branch run 50928416078 the image job took 13.4 minutes, and the products job's build 8.6 (the two images one after the other, 3:04 and 3:40, and their layers).
+
+- When it runs. It starts with the run, restores and imports freedesktop-sdk's entries while the image job builds (about five minutes in run 50928416078), then waits for the image job's step "Check the saves and prune older entries of GitHub's cache", asking the API once every 20 seconds with the job's token. A failed image job fails it. Then it restores our entries (a few seconds) and freedesktop-sdk's entries saved in this run, if any, and builds. Started after the image job instead, it ended 17.3 minutes after it (run 50928416078). The wait reads the image job's name and that step's name: renaming either means changing the step "Wait for the image job's saves".
+- Nothing is built twice. The TEST image's stack holds the product and Nvidia stacks, so the product images need nothing the TEST image does not, but their own layers. The products job restores the entries the image job has just saved, under the same keys, and its step "What was built here" compares the keys of what it built (its build logs) with the TEST image's and warns, "Built twice", about any element the TEST image also uses. `oci/stack.bst` is in our elements' entry for this reason. In run 50928416078 it built 9 elements, none of the TEST image's.
+- What waits for it: the x86_64 lint (and so the lab disk and the dev disk after it), and the integrity groups that boot a product image. Those are a second call of `integrity.yml` (`integrity-product`, half `product`: the groups `product` and `credentials`); the first call (`integrity`, half `test`) starts with the TEST image. Each call has its own verdict; the second's report is `report-integrity-products-x86_64`. `os/tests/integrity_groups.py` puts a group in the product half when a test of it needs `product` or `nvidia`.
+- The lab and dev tags require the products job and both integrity calls (`os/tools/lab-tag`; its self-test also checks that `base.yml`'s tag jobs need every job of the rule).
+- On a selective push, the products job runs with `[image]`, `[lint]`, `[dev]`, or an integrity test of the product half.
+- When a run saves no cache entry (a pull request, or `own-cache` off by hand), the image job composes the product images as before and the products job does nothing. aarch64 is unchanged: its image job composes both, and is not on the run's critical path.
+
 ## Before a push: try it on a running image, in seconds
 
 A base run takes about 45 minutes. It is a verdict on a finished change, not a way to find out whether a unit file or a script works. Try those first on a running image, on the Mac, with no image build:
@@ -45,6 +77,29 @@ gh workflow run accounts.yml --ref base/<name> -f run-id=<a base run that built 
 
 Commit the fix with `[skip ci]` so that the push starts no base run. `parts` is a JSON list of the full test's jobs (`O` holds the ordinary tests and the parts of the services tested with it; `CDE`, `P-kill-1` and the others are the stress test's). One job takes 20 to 40 minutes against about 45 for a base run, and uses one runner instead of twenty. It holds only while nothing that goes into the image has changed since that base run; the proof before a merge is still one green base run on the head commit. First used on 2026-12-18 (run 50325519871, after a branch had spent three base runs on faults in its test script).
 
+## The accounts jobs after a build
+
+After a base run's build, `accounts.yml` runs five jobs side by side, each booting its own machines; the run's accounts verdict waits for the longest. A new part goes in the shortest, or in a job of its own when it would make that job the longest.
+
+| Job | Parts | Measured |
+| --- | --- | --- |
+| `O` | O, FP | 24.4 min (base run 50960151244) |
+| `short-1` | P-power, A, F4 (with `--short`) | 21.6 min (base run 50953214811) |
+| `short-2` | B-power, F, B-frontend | 22.7 min (base run 50960151244) |
+| `short-3` | P-kill, CDE, B-restart, SV | 24.6 min (base run 50960151244) |
+| `CT` | CT, the containers (task T215) | the part alone: 414 s, two boots included (base run 50960151244, when it ran in short-1 and made that job 32.1 min) |
+
+With `mode=full`, `O` also runs F4, SV and CT. `parts=["CT"]` runs the containers alone. The verdict requires a result for each of CT1 to CT9 whenever CT ran, since CT writes no stress line.
+
+## The integrity graphics job
+
+The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for G1, G3 and G6, and G7 (the play set of the dev/TEST image, the desktop's gate). A new step in G7 says what it adds here.
+
+| Job, or step | Measured |
+| --- | --- |
+| `integrity graphics (x86_64)` | 16.3 min (base run 51002066856) |
+| G7's console switch (T443): a switch to the text console and back, read by ours' control socket, its picture, the scanout and its journal | 13 s, of which 5 s are the switch's own waits (base run 51002066856); 41 s when ours does not come back, its reads timing out (base run 50995311478) |
+
 ## By hand, with a lab image
 
 The lab job (sealing with the lab keys, the lab disk and the `rouge-lab` package) runs on `main`, or when `base.yml` is started by hand with `lab-disk`:
@@ -55,6 +110,19 @@ gh workflow run base.yml --ref base/<name> -f lab-disk=true
 
 The other inputs keep their defaults (`kernel=rouge`, which the lab job needs; `own-cache`, `integrity` and `accounts` on). The image is pushed as `ghcr.io/rougeos/rouge-lab:<commit>` as soon as it exists, before the tests (that tag names a commit, not a verdict). The moving tag `lab` follows `main` only: the job `lab tag` (`os/tools/lab-tag`, one at a time across runs) points it at the digest this run pushed, on a run of `main` started by a push (or by hand at `main`'s head), when every image, lint and test job of the run has passed (a skipped job is not a pass, so a variant or partial run moves nothing) and every commit holding the tag is older in `main`'s history; anything it cannot read for certain (a registry error, a holder it cannot place) fails the job and moves nothing. Its decisions are tested by `os/tools/lab-tag self-test` in the lint jobs. The lab disk follows `rouge-lab:lab` on `main` and its own commit's tag on a branch. So a lab machine on a branch is pointed at the commit's tag (`lab/update.sh ghcr.io/rougeos/rouge-lab:<commit>`; [lab/README.md](../../lab/README.md)).
 
+## A hardware variant alone
+
+A run started by hand with a variant and `variant-only=true` runs the plan and the variant job, nothing else (task T320): `gh workflow run base.yml --ref <branch> -f variant=<name> -f variant-only=true`. The x86_64 image job skips itself on that input; the plan skips every job it decides (`VARIANT=<name> VARIANT_ONLY=true os/tools/ci-plan show <ref> workflow_dispatch` prints it); the lab, the dev jobs and the tags skip because their images did not run. `variant-only` without a variant stops the plan with an error. The variant job builds the generic owners map it compares with on its own, so it needs no other job. How a variant is built: [hardware-variant.md](hardware-variant.md).
+
+## A red run on main: run the failed jobs again
+
+When a run of `main` is red on a test that its change does not touch (a flake), start its failed jobs again ("Re-run failed jobs", or `gh run rerun RUN_ID --failed`), not the whole run: about 25 minutes and a few runners instead of 45 and thirty. The lab and dev tags still move on that run when the second attempt passes, and only then (checked once, task T320):
+
+- GitHub runs again the failed jobs and every job that needs them, so the verdict of the call that failed and the jobs `lab tag` and `dev tag` run again in the second attempt; the jobs that passed are not run again and keep their result and their outputs (the lab job's digest among them).
+- `lab tag` reads the second attempt's results: its `NEEDS` holds the passed jobs' results from the first attempt and the others' from the second, and `os/tools/lab-tag` moves nothing unless all of them are `success`.
+- Seen on base run 50711155166 (base/delivery-install, 2026-12-21): the first attempt failed in one integrity group; the second ran that group (its matrix entry built again from the plan job's output, kept from the first attempt), the integrity verdict, which read the call's result as `success`, and the job `lab tag` (skipped there because a branch has no lab job). Nothing needed changing.
+- A second attempt long after the first moves the tags only if no newer commit holds them (the rule never moves them backwards).
+
 ## GitHub's cache: the families
 
 Each image job restores, then saves when needed, these entries (`ARCH` is `x86_64` or `aarch64`; sizes compressed):
@@ -62,8 +130,11 @@ Each image job restores, then saves when needed, these entries (`ARCH` is `x86_6
 | Family | Key | Holds | Saved |
 | --- | --- | --- | --- |
 | Our elements | `own-ARCH-KERNEL-ACCOUNTS-<hash of os/>` | the artifacts of `os/tools/own-elements`, about 0.4 GB | when the key missed; the two newest per ref are kept |
-| Our kernel | `own-ARCH-kernel-<hash of what builds it>` | the kernel and its relink kit, about 0.1 GB | when the key missed |
+| Our kernel | `own-ARCH-kernel-<hash of what builds it>` (`kernel.yml` saves in the same family under a name of its own, `KERNEL_YML_KEY` in `os/tools/ci-keys`) | the kernel and its relink kit (`own-elements ... kernel`), about 0.1 GB | when the key missed |
 | Node | `own-ARCH-node-<hash of what builds it>` | `rouge/nodejs.bst` ([node.md](node.md)), about 0.04 GB stored (140 to 180 MB on disk) | when the key missed, and Node is in the local cache |
+| The framework's native module | `own-ARCH-kit-<hash of what builds it>` | `kit/node-host.bst` (`own-elements ... kit`) | when the key missed, and the module is in the local cache |
+| The framework's build tools | `own-ARCH-kitbuild-<hash of what builds them>` | `kit/tools/*.bst` (`own-elements ... kitbuild`), needed only to build | when the key missed, and they are in the local cache |
+| A hardware variant's kernel | `own-aarch64-vkernel-NAME-<hash of what builds it>` | the variant's kernel and relink kit (`own-elements ... kernel NAME`) | by the variant job only (`base.yml` run by hand with `variant`), when the key missed |
 | freedesktop-sdk's missing artifacts | `fdsdk-ARCH-<pin>-run-<run>-<attempt>` | what the public cache lists but cannot serve, built here; cumulative, about 2.9 GB | when a run built any freedesktop-sdk element |
 | Every freedesktop-sdk artifact used | `fdsdk-all-ARCH-<pin>-run-<run>-<attempt>` (the first, plain `fdsdk-all-ARCH-<pin>`) | every other freedesktop-sdk artifact the build used, about 3.75 GB | when nothing for this pin was restored; and on `main` again when a run pulled at least `FDSDK_ALL_RESAVE_MIN` (10) elements the entry lacked |
 

@@ -25,7 +25,7 @@ Then the same app in the session's compositor, which has no such protocol: nothi
 (the inspect interface's `window`: not shaped, not frameless).
 
 The compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
-target/compositor/rouge-compositor; without one an UNJUDGED line, except on main, where a missing
+target/compositor/rouge-compositor; without one an UNJUDGED line, except on arm64 in the workflow, where a missing
 one is a FAIL.
 
 Linux:
@@ -250,7 +250,10 @@ def run(scale, work):
 
         # Zoomed by a double press in the region: as wide as the output, the region declared again.
         if at:
-            w = the_window(ctl)
+            # The app was stopped just before: until the compositor has its answer to the ping
+            # it sent then, the window is "not answering", and a double press on it moves it
+            # instead of zooming it (D202). So the zoom waits for that answer.
+            w = wait_for(lambda: (lambda v: v if v and v.get("answering", True) else None)(the_window(ctl)), 5) or the_window(ctl)
             x, y = w["x"] + at[0], w["y"] + at[1]
             ask(ctl, {"cmd": "test_click", "x": x, "y": y})
             ask(ctl, {"cmd": "test_click", "x": x, "y": y})
@@ -412,9 +415,9 @@ def main():
     if not os.access(COMPOSITOR, os.X_OK):
         where = os.path.relpath(COMPOSITOR, KIT)
         if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
-            check("shape.compositor", False, f"no compositor at {where}, and this run must have one (main)")
+            check("shape.compositor", False, f"no compositor at {where}, and this run must have one (arm64 in the workflow)")
             return len(failures)
-        print(f"UNJUDGED shape: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the workflow's compositor job builds it on main and on runs that touch the painter or the shape, or with `ci painter`)")
+        print(f"UNJUDGED shape: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the kit workflow builds it with every run of kit's jobs, T437)")
         return 0
     if not os.path.exists(BUNDLE):
         check("shape.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (behaviour.sh builds it)")

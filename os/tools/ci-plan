@@ -1,0 +1,417 @@
+#!/usr/bin/env python3
+"""Which jobs a run of base.yml has (task T327; os/docs/ci.md, "Naming the
+jobs a push wants").
+
+    os/tools/ci-plan plan
+        In the workflow's plan job: reads GITHUB_REF, GITHUB_EVENT_NAME and
+        MESSAGE (the head commit's message), writes the plan as the step's
+        outputs (GITHUB_OUTPUT) and as a table to stdout and to the run's
+        summary (GITHUB_STEP_SUMMARY), when those are set.
+    os/tools/ci-plan show REF EVENT [MESSAGE]
+        The same plan, printed only: to see what a message would run before
+        pushing it (MESSAGE "-" reads it from stdin; none: an empty one).
+        VARIANT and VARIANT_ONLY in the environment as the inputs below.
+    os/tools/ci-plan self-test   (or --self-test)
+        The decisions on each case, and that base.yml reads what this tool
+        writes and nothing else.
+
+The rule. On a push to a work branch, the head commit's message may name
+the jobs it wants with words in square brackets, anywhere in the message:
+
+    [image]      nothing but the x86_64 images: the TEST image (it always
+                 runs) and the product images (their own job, task T320)
+    [aarch64]    the aarch64 image and its lint
+    [lint]       the lint of the x86_64 image (of both, with [aarch64])
+    [integrity]  the integrity tests; [integrity:T1,tamper-2] only those
+                 tests or groups (os/tests/integrity_groups.py)
+
+The product images' job runs when something that needs them runs: the
+x86_64 lint, or an integrity group of the half that boots a product image
+(integrity_groups.half_of); [image] asks for it too.
+    [updates]    the update tests
+    [accounts]   the accounts tests
+    [all]        everything, as with no word
+
+With none of these words, everything runs: a forgotten word never gives a
+green run that tested less. [dev] keeps its meaning (base.yml: the dev
+image's jobs, rehearsed on a branch) and needs both images and both lints,
+so with other words it adds them; alone it names nothing, and everything
+runs. On main, on pull requests and on runs started by hand the words do
+nothing: everything runs, as the inputs say. A run started by hand with
+the input variant-only (and a variant: VARIANT_ONLY and VARIANT in the plan
+job's environment) runs the variant job alone: every job here is skipped,
+and the x86_64 image too (its own condition in base.yml). A word this tool does not know
+changes nothing and is reported. An integrity test or group that does not
+exist stops the plan with an error (the run fails at once).
+
+The x86_64 image, the lab, the lab tag, the dev jobs, the variant and the
+cache housekeeping keep their own conditions in base.yml; this tool decides
+the jobs in JOBS below, which base.yml reads as needs.plan.outputs.NAME.
+"""
+import importlib.util
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+
+# The jobs this tool decides: output name, as shown, and the words that ask
+# for it on a selective run.
+JOBS = [
+    ("products-x86_64", "image products (x86_64)", ("image", "lint")),
+    ("aarch64", "image (aarch64)", ("aarch64",)),
+    ("lint-x86_64", "lint (x86_64)", ("lint",)),
+    ("lint-aarch64", "lint (aarch64)", ("aarch64",)),
+    ("integrity", "integrity, TEST image only (x86_64)", ("integrity",)),
+    ("integrity-product", "integrity, product images (x86_64)", ("integrity",)),
+    ("updates", "updates (x86_64)", ("updates",)),
+    ("accounts", "accounts (x86_64)", ("accounts",)),
+]
+WORDS = ("image", "aarch64", "lint", "integrity", "updates", "accounts", "all")
+# What [dev] needs (base.yml: dev-x86_64 waits for lint-x86_64, dev-aarch64
+# for the aarch64 image and its lint).
+DEV_NEEDS = ("products-x86_64", "aarch64", "lint-x86_64", "lint-aarch64")
+# Words in square brackets that mean something elsewhere: not reported.
+ELSEWHERE = {"dev", "skip ci", "ci skip", "no ci", "skip actions", "actions skip",
+             "x86_64", "macos", "painter"}
+OUTPUTS = [j[0] for j in JOBS] + ["integrity-only", "selective"]
+
+BRACKET = re.compile(r"\[([A-Za-z0-9_][A-Za-z0-9_ ,:.-]*)\]")
+
+
+class PlanError(Exception):
+    pass
+
+
+def integrity_groups():
+    spec = importlib.util.spec_from_file_location("integrity_groups", os.path.join(ROOT, "os/tests/integrity_groups.py"))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def expand_integrity(names):
+    """Test IDs and group names (os/tests/integrity_groups.py) to test IDs, in
+    the groups' order; an unknown name is an error."""
+    g = integrity_groups()
+    tests, unknown = set(), []
+    for n in names:
+        if n.lower() in g.GROUPS:
+            tests.update(g.GROUPS[n.lower()])
+        elif n.upper() in g.order():
+            tests.add(n.upper())
+        else:
+            unknown.append(n)
+    if unknown:
+        raise PlanError(f"[integrity:...] names no such integrity test or group: {', '.join(unknown)} "
+                        f"(groups: {', '.join(g.GROUPS)}; tests: os/tests/integrity_groups.py)")
+    return [t for t in g.order() if t in tests]
+
+
+def read_words(message):
+    """The bracketed words of a message: (ours, integrity names, unknown, dev)."""
+    ours, only, unknown, dev = [], [], [], False
+    for raw in BRACKET.findall(message or ""):
+        w = " ".join(raw.lower().split())
+        if w in WORDS:
+            ours.append(w)
+        elif w.startswith("integrity:"):
+            names = [n.strip() for n in raw.split(":", 1)[1].split(",") if n.strip()]
+            if not names:
+                raise PlanError(f"[{raw}] names no test or group")
+            ours.append("integrity:" + ",".join(names))
+            only += names
+        elif w == "dev":
+            dev = True
+        elif w not in ELSEWHERE and " " not in w:
+            unknown.append(raw)
+    return list(dict.fromkeys(ours)), only, list(dict.fromkeys(unknown)), dev
+
+
+def plan(ref, event, message, variant="none", variant_only=False):
+    """The plan: {"selective", "headline", "jobs": {name: (runs, why)},
+    "integrity_only", "unknown"}."""
+    ours, only, unknown, dev = read_words(message)
+    branch_push = event == "push" and ref.startswith("refs/heads/") and ref != "refs/heads/main"
+    p = {"selective": False, "unknown": unknown if branch_push else [], "integrity_only": ""}
+    if event == "workflow_dispatch" and variant_only:
+        if variant in ("", "none"):
+            raise PlanError("variant-only asks for the variant job alone, and no variant is chosen")
+        why = f"a run by hand for the variant {variant} alone (variant-only)"
+        p["selective"] = True
+        p["headline"] = f"a variant run: {why}; nothing but the variant job runs"
+        p["jobs"] = {n: (False, "skipped: " + why) for n, _, _ in JOBS}
+        return p
+    if not branch_push:
+        if ref == "refs/heads/main":
+            why = "on main every job runs"
+        elif event == "pull_request":
+            why = "a pull request runs every job"
+        elif event == "workflow_dispatch":
+            why = "a run started by hand runs what its inputs say"
+        else:
+            why = f"words count only on a push to a work branch (this is {event} on {ref})"
+        p["headline"] = f"a full run: {why}; words in the commit message do nothing here"
+        p["jobs"] = {n: (True, why) for n, _, _ in JOBS}
+        return p
+    if not ours:
+        why = "the head commit names no job, so everything runs"
+        p["headline"] = "a full run: " + why
+        p["jobs"] = {n: (True, why) for n, _, _ in JOBS}
+        return p
+    if "all" in ours:
+        why = "the head commit names [all]"
+        p["headline"] = "a full run: " + why
+        p["jobs"] = {n: (True, why) for n, _, _ in JOBS}
+        return p
+    named = " ".join(f"[{w}]" for w in ours)
+    p["selective"] = True
+    p["headline"] = (f"a selective run: the head commit names {named}"
+                     + (" and [dev]" if dev else "")
+                     + ". Not the proof for a merge: the last run before a merge names no job, or [all]")
+    asked = {w.split(":")[0] for w in ours}
+    jobs = {}
+    for n, _, words in JOBS:
+        hit = [w for w in words if w in asked]
+        if n == "lint-aarch64" and "lint" in asked and "aarch64" in asked:
+            hit = ["lint", "aarch64"]
+        if hit:
+            jobs[n] = (True, "named: " + " ".join(f"[{w}]" for w in hit))
+        elif dev and n in DEV_NEEDS:
+            jobs[n] = (True, "[dev] needs it (the dev jobs wait for both images and both lints)")
+        else:
+            jobs[n] = (False, f"skipped: the head commit names {named} only")
+    if only and "integrity" not in ours:
+        tests = expand_integrity(only)
+        p["integrity_only"] = ",".join(tests)
+        g = integrity_groups()
+        for n, half in (("integrity", "test"), ("integrity-product", "product")):
+            mine = [t for t in tests if g.half_of(g.group_of(t)) == half]
+            if mine:
+                jobs[n] = (True, f"named: [integrity:...], tests {','.join(mine)} of this half only")
+            else:
+                jobs[n] = (False, f"skipped: [integrity:...] names no test of this half")
+    if jobs["integrity-product"][0] and not jobs["products-x86_64"][0]:
+        jobs["products-x86_64"] = (True, "the integrity groups that boot a product image need it")
+    p["jobs"] = jobs
+    return p
+
+
+def table(p, markdown):
+    rows = [("image (x86_64)", True, "always: every other job needs it (the TEST image)")]
+    if p["headline"].startswith("a variant run"):
+        rows = [("image (x86_64)", False, "skipped: a variant run (its own condition in base.yml)")]
+    rows += [(shown, *p["jobs"][n]) for n, shown, _ in JOBS]
+    other = ("The lab, the lab tag, the dev jobs ([dev]), the variant and the cache housekeeping "
+             "keep their own conditions (base.yml).")
+    out = []
+    if markdown:
+        out += ["## The plan of this run (os/tools/ci-plan)", "", p["headline"] + ".", "",
+                "| Job | Runs | Why |", "| --- | --- | --- |"]
+        out += [f"| {s} | {'yes' if r else '**no**'} | {w} |" for s, r, w in rows]
+        out += ["", other]
+        if p["unknown"]:
+            out += ["", "Words in square brackets this plan does not know (they changed nothing): "
+                    + ", ".join(f"`[{u}]`" for u in p["unknown"])]
+    else:
+        out += [p["headline"] + "."]
+        width = max(len(s) for s, _, _ in rows)
+        out += [f"  {s:<{width}}  {'yes' if r else 'no ':<3}  {w}" for s, r, w in rows]
+        out += [other]
+        if p["unknown"]:
+            out += ["words this plan does not know (they changed nothing): " + ", ".join(f"[{u}]" for u in p["unknown"])]
+    return "\n".join(out) + "\n"
+
+
+def outputs(p):
+    o = {n: "true" if p["jobs"][n][0] else "false" for n, _, _ in JOBS}
+    o["integrity-only"] = p["integrity_only"]
+    o["selective"] = "true" if p["selective"] else "false"
+    assert list(o) == OUTPUTS
+    return o
+
+
+def dispatch_inputs():
+    """The inputs of a run by hand that change the plan, from the plan job's
+    environment (empty on any other event)."""
+    return {"variant": os.environ.get("VARIANT", "") or "none",
+            "variant_only": os.environ.get("VARIANT_ONLY", "") == "true"}
+
+
+def run_plan():
+    ref, event = os.environ.get("GITHUB_REF", ""), os.environ.get("GITHUB_EVENT_NAME", "")
+    try:
+        p = plan(ref, event, os.environ.get("MESSAGE", ""), **dispatch_inputs())
+    except PlanError as e:
+        print(f"::error title=ci-plan::{e}")
+        return 1
+    sys.stdout.write(table(p, markdown=False))
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+            f.writelines(f"{k}={v}\n" for k, v in outputs(p).items())
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+            f.write(table(p, markdown=True))
+    if p["selective"]:
+        skipped = [s for n, s, _ in JOBS if not p["jobs"][n][0]]
+        print(f"::notice title=A selective run::{p['headline']}. Skipped: {', '.join(skipped) or 'nothing'}.")
+    if p["unknown"]:
+        print(f"::warning title=ci-plan::words in square brackets this plan does not know, which changed nothing: "
+              + ", ".join(f"[{u}]" for u in p["unknown"]))
+    return 0
+
+
+# -- self-test -----------------------------------------------------------------
+
+def self_test():
+    fails = 0
+    B, M = "refs/heads/base/x", "refs/heads/main"
+    every = {n: True for n, _, _ in JOBS}
+
+    def runs(**on):
+        return {n: on.get(n.replace("-", "_"), False) for n, _, _ in JOBS}
+
+    def expect(name, ref, event, message, want, only="", selective=None, **inputs):
+        nonlocal fails
+        try:
+            p = plan(ref, event, message, **inputs)
+            got = {n: r for n, (r, _) in p["jobs"].items()}
+            ok = got == want and p["integrity_only"] == only
+            if selective is not None:
+                ok = ok and p["selective"] == selective
+            detail = ", ".join(n for n, r in got.items() if r) or "nothing but the image"
+        except PlanError as e:
+            ok, detail = False, f"error: {e}"
+        fails += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {name}: {detail}{' only ' + p['integrity_only'] if ok and only else ''}")
+
+    def expect_error(name, ref, event, message, **inputs):
+        nonlocal fails
+        try:
+            plan(ref, event, message, **inputs)
+            ok, detail = False, "no error"
+        except PlanError as e:
+            ok, detail = True, str(e)
+        fails += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {name}: {detail}")
+
+    # Everything runs wherever the words do nothing, whatever they say.
+    expect("main, a push naming [integrity]", M, "push", "x [integrity]", every, selective=False)
+    expect("main, no word", M, "push", "x", every, selective=False)
+    expect("main, by hand", M, "workflow_dispatch", "x [lint]", every, selective=False)
+    expect("a branch, by hand, with a word", B, "workflow_dispatch", "x [integrity]", every, selective=False)
+    expect("a pull request with a word", "refs/pull/7/merge", "pull_request", "x [integrity]", every, selective=False)
+    expect("a pull request with no message", "refs/pull/7/merge", "pull_request", "", every, selective=False)
+    # A variant alone, by hand only (task T320): nothing else runs.
+    expect("a branch, by hand, variant-only", B, "workflow_dispatch", "x", runs(), selective=True,
+           variant="apple", variant_only=True)
+    expect("main, by hand, variant-only", M, "workflow_dispatch", "x", runs(), selective=True,
+           variant="pages16k", variant_only=True)
+    expect("a branch, by hand, a variant with everything else", B, "workflow_dispatch", "x", every, selective=False,
+           variant="apple")
+    expect("a push ignores variant-only", B, "push", "x", every, selective=False, variant="apple", variant_only=True)
+    expect_error("variant-only with no variant", B, "workflow_dispatch", "x", variant="none", variant_only=True)
+    # On a work branch: no word, [all], or only words of others is a full run.
+    expect("a branch, no word", B, "push", "os: fix a thing", every, selective=False)
+    expect("a branch, an empty message", B, "push", "", every, selective=False)
+    expect("a branch, [all]", B, "push", "x [all]", every, selective=False)
+    expect("a branch, [all] beats [integrity]", B, "push", "x [integrity] [all]", every, selective=False)
+    expect("a branch, [dev] alone runs everything", B, "push", "x [dev]", every, selective=False)
+    expect("a branch, a misspelt word runs everything", B, "push", "x [integrety]", every, selective=False)
+    expect("a branch, [skip ci]-like and the framework's words", B, "push", "x [x86_64] [macos]", every, selective=False)
+    expect("a branch, a word in prose without brackets", B, "push", "fix the integrity tests", every, selective=False)
+    # Selective runs.
+    expect("[integrity]", B, "push", "x [integrity]",
+           runs(integrity=True, integrity_product=True, products_x86_64=True), selective=True)
+    expect("[updates]", B, "push", "x [updates]", runs(updates=True), selective=True)
+    expect("[accounts]", B, "push", "x [accounts]", runs(accounts=True), selective=True)
+    expect("[updates] [accounts]", B, "push", "x [updates] [accounts]", runs(updates=True, accounts=True))
+    expect("[lint]", B, "push", "x [lint]", runs(lint_x86_64=True, products_x86_64=True))
+    expect("[aarch64]", B, "push", "x [aarch64]", runs(aarch64=True, lint_aarch64=True))
+    expect("[lint] [aarch64]", B, "push", "x [lint][aarch64]",
+           runs(products_x86_64=True, aarch64=True, lint_x86_64=True, lint_aarch64=True))
+    expect("[image]", B, "push", "x [image]", runs(products_x86_64=True), selective=True)
+    expect("a word in the body counts", B, "push", "os: subject\n\nbody [accounts]\n", runs(accounts=True))
+    expect("a word in capitals counts", B, "push", "x [Integrity]",
+           runs(integrity=True, integrity_product=True, products_x86_64=True))
+    expect("[dev] with a word adds both images' lints", B, "push", "x [dev] [updates]",
+           runs(updates=True, products_x86_64=True, aarch64=True, lint_x86_64=True, lint_aarch64=True))
+    expect("[image] [dev]", B, "push", "x [image] [dev]",
+           runs(products_x86_64=True, aarch64=True, lint_x86_64=True, lint_aarch64=True))
+    expect("a known and a misspelt word: the known one, reported", B, "push", "x [integrity] [acounts]",
+           runs(integrity=True, integrity_product=True, products_x86_64=True))
+    # Integrity tests or groups by name.
+    g = integrity_groups()
+    first_group, first_test = next(iter(g.GROUPS)), g.order()[0]
+    assert g.half_of(first_group) == "test", "the self-test takes the first group to boot only the TEST image"
+    expect("[integrity:<test>]", B, "push", f"x [integrity:{first_test}]", runs(integrity=True), only=first_test)
+    expect("[integrity:<group>]", B, "push", f"x [integrity:{first_group.upper()}]", runs(integrity=True),
+           only=",".join(g.GROUPS[first_group]))
+    two = g.order()[-1]
+    assert g.half_of(g.group_of(two)) == "product", "the self-test takes the last test to boot a product image"
+    expect("two [integrity:...] words, in the groups' order, one of each half", B, "push",
+           f"x [integrity:{two}] [integrity:{first_test.lower()}]",
+           runs(integrity=True, integrity_product=True, products_x86_64=True), only=f"{first_test},{two}")
+    expect("[integrity:<a test of the product half>] runs that half and the product images' job", B, "push",
+           f"x [integrity:{two}]", runs(integrity_product=True, products_x86_64=True), only=two)
+    expect("[integrity:tamper-1] needs no product image", B, "push", "x [integrity:tamper-1]",
+           runs(integrity=True), only=",".join(g.GROUPS["tamper-1"]))
+    expect("[integrity] beats [integrity:...]", B, "push", f"x [integrity] [integrity:{first_test}]",
+           runs(integrity=True, integrity_product=True, products_x86_64=True))
+    expect("[integrity:...] on main does nothing", M, "push", f"x [integrity:{first_test}]", every)
+    expect_error("[integrity:<no such test>] stops the plan", B, "push", "x [integrity:NOPE9]")
+    expect_error("[integrity:] stops the plan", B, "push", "x [integrity: ]")
+    p = plan(B, "push", "x [integrity] [acounts]")
+    ok = p["unknown"] == ["acounts"]
+    fails += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} an unknown word is reported: {p['unknown']}")
+    o = outputs(plan(B, "push", "x [updates]"))
+    ok = (o["updates"] == "true" and o["integrity"] == "false" and o["selective"] == "true" and o["integrity-only"] == ""
+          and o["products-x86_64"] == "false" and o["integrity-product"] == "false")
+    fails += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} outputs are strings true and false: {o}")
+
+    # base.yml reads what this tool writes, and every decided job is read.
+    # Comment lines left out: they may name an output as an example.
+    with open(os.path.join(ROOT, ".github/workflows/base.yml")) as f:
+        wf = "".join(line for line in f if not line.lstrip().startswith("#"))
+    read = set(re.findall(r"needs\.plan\.outputs\.([A-Za-z0-9_-]+)", wf))
+    step = set(re.findall(r"steps\.plan\.outputs\.([A-Za-z0-9_-]+)", wf))
+    problems = [f"base.yml reads {n}, which ci-plan does not write" for n in sorted(read - set(OUTPUTS))]
+    problems += [f"base.yml's plan job passes on {n}, which ci-plan does not write" for n in sorted(step - set(OUTPUTS))]
+    problems += [f"base.yml never reads {n}, so the plan does not decide it" for n in [j[0] for j in JOBS] + ["integrity-only"]
+                 if n not in read]
+    problems += [f"base.yml's plan job does not pass on {n}" for n in sorted(read - step)]
+    for pr in problems:
+        print(f"FAIL {pr}")
+    fails += len(problems)
+    if not problems:
+        print(f"ok   base.yml reads {', '.join(sorted(read))} from the plan job, which passes them on")
+
+    print(f"{'all passed' if not fails else f'{fails} failed'}")
+    return 1 if fails else 0
+
+
+def main():
+    args = sys.argv[1:]
+    if args[:1] in (["self-test"], ["--self-test"]):
+        return self_test()
+    if args[:1] == ["plan"] and len(args) == 1:
+        return run_plan()
+    if args[:1] == ["show"] and len(args) in (3, 4):
+        message = args[3] if len(args) == 4 else ""
+        if message == "-":
+            message = sys.stdin.read()
+        try:
+            sys.stdout.write(table(plan(args[1], args[2], message, **dispatch_inputs()), markdown=False))
+        except PlanError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        return 0
+    print(__doc__.split("\n\n")[1], file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

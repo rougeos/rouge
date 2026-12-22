@@ -6,7 +6,7 @@ date: 2026-12-21
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D199]
 refines: [D173, D086]
 specs:
   - specs/32-guarantees-base-system.md
@@ -16,7 +16,7 @@ specs:
 
 When memory runs out and apps are paused ([D173](D173-how-the-guarantees-are-kept-eight-choices.md)), agents and development environments are paused with them and listed by name in the same dialog. If nobody answers the dialog, everything stays paused until someone does.
 
-**Status:** decided on 2026-12-21 by the owner, answering task T114. A third question put with these two, about virtual input devices, is not decided: the owner asked a question back, and it is put again.
+**Status:** decided on 2026-12-21 by the owner, answering task T114. A third question put with these two, about virtual input devices, was not decided then: the owner asked a question back, it was put again, and it is decided in [D199](D199-virtual-input-devices-stay-with-their-app.md).
 
 ## The decision, in the owner's words
 

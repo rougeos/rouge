@@ -1,11 +1,11 @@
 ---
 id: T327
 title: CI: a branch push names the jobs it wants
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T11:35Z
+updated: 2026-12-21T14:00Z
 ---
 
 ## Goal
@@ -21,9 +21,9 @@ The form: the head commit's message names the suites it wants with words in squa
 ## Done when
 
 - [x] A tool that turns a branch, an event and a commit message into the list of jobs, with a self-test, used by a first job of the workflow that prints what runs and what is skipped
-- [ ] Seen on its branch: a push naming one suite runs the x86_64 image and that suite only, and the run's summary says what was skipped; a push with no word runs everything
-- [ ] main is unchanged: every job runs there whatever the message says, and the lab and dev tags still wait for all of them
-- [ ] os/docs/ci.md says how a push names its jobs, and that the last run before a merge is a full one
+- [x] Seen on its branch: a push naming one suite runs the x86_64 image and that suite only, and the run's summary says what was skipped; a push with no word runs everything
+- [x] main is unchanged: every job runs there whatever the message says, and the lab and dev tags still wait for all of them
+- [x] os/docs/ci.md says how a push names its jobs, and that the last run before a merge is a full one
 
 ## Log
 
@@ -48,3 +48,20 @@ The form: the head commit's message names the suites it wants with words in squa
   - Fixed in 2a9e7917 (the verdict moves a lone artifact into its group's folder); replayed locally on that run's real artifact: 0 problems.
   - 2a9e7917 names no job: full run 50791727782 (proof 2).
   - Beside it, integrity.yml started by hand on 2a9e7917 with only=P0,PN,PD against run 50782278896's images: run 50791732108, to see the single-group verdict pass.
+- 2026-12-21T12:28Z Full run 50791727782 (2a9e7917, no word): success in 51.3 min; plan said a full run, all 24 jobs ran, 314.3 job-minutes.
+  - Selective run 50782278896 ([integrity:product]): 6 jobs, 51.7 job-minutes (about a sixth), 54.8 min of wall time (the one group also carries the once-per-run checks).
+  - integrity.yml by hand on 2a9e7917, only=P0,PN,PD: run 50791732108 green, so the verdict of a single group now finds its results.
+  - The aarch64 image now starts after the plan: 13 s after the x86_64 image in the full run.
+  - Not seen: a run on main; that it is unchanged there rests on the self-test's cases and the conditions (each existing one kept, ANDed with a plan output that is true there).
+  - Work done on base/ci-select (e1466fa6, 58c8e843, 2a9e7917); for the coordinator to review, take base/ci-select out of on.push.branches, and merge.
+- 2026-12-21T12:31Z Coordinator: the agent's report and the workflow's diff read. Checked at the merge: on main, pull requests and hand-started runs the plan is always full; the message reaches the tool through the environment, never through the script's text; a job the plan skips shows as skipped, and the tag-moving tool holds on any skipped job (its own self-test case), so nothing can be published on a narrowed run; the publishing jobs' conditions are untouched.
+  - Merged to main with main's trigger and concurrency lines. The rule is in AGENTS.md with the measurement (52 job-minutes over 6 jobs against 314 over 24).
+  - Ruled on the proposals: words are read from the whole message, as the framework's workflow does (the agent's own wasted run was a full run, the safe side); no [lab] word (a commit message must not start signing with the lab key); [updates:PART] goes to T320; per-part words for accounts not built.
+  - One thing of the agent's to put right in my briefs: it emptied the session's shared scratch folder at its end, which removed another review's output; agents are now told their scratch is their own folder under build/ only.
+  - Left: main's first run with the plan job, read by me
+- 2026-12-21T14:00Z Coordinator: main's first run with the plan job read: 50801208804 (b73d0466), green, 32 jobs passed, none failed. The plan job printed a full run, every job yes, as it must on main; the lab and dev tags moved and the Release was replaced.
+  - It started 25 minutes after its push because it waited for the run before it (one run of main at a time), then took 63 minutes
+- 2026-12-21T14:00Z checked: Seen on its branch: a push naming one suite runs the x86_64 image and that suite only, and the run's summary says what was skipped; a push with no word runs everything
+- 2026-12-21T14:00Z checked: main is unchanged: every job runs there whatever the message says, and the lab and dev tags still wait for all of them
+- 2026-12-21T14:00Z checked: os/docs/ci.md says how a push names its jobs, and that the last run before a merge is a full one
+- 2026-12-21T14:00Z done

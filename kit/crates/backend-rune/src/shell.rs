@@ -28,8 +28,8 @@ static APP_ID: OnceLock<Option<String>> = OnceLock::new();
 static OVERLAY: OnceLock<OverlayHandle<Host>> = OnceLock::new();
 /// What was last asked of the overlay, to change only what changed.
 static APPLIED: Mutex<Option<Applied>> = Mutex::new(None);
-/// Points reserved along the edge as last set, `u32::MAX` for none.
-static RESERVED: AtomicU32 = AtomicU32::new(u32::MAX);
+/// Content laid out larger than the declared thickness has been said (once per process).
+static TALLER_SAID: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, PartialEq)]
 struct Applied {
@@ -47,33 +47,30 @@ impl Applied {
 
 /// Where a surface is between being asked for and being on screen. `Shown` is the truth the
 /// inspect interface and the app may rely on: the first frame after the show has been presented
-/// by the compositor, and, for a surface that reserves space, a frame carrying that reservation
-/// too. Each show has its own number, so that an answer about an earlier show changes nothing.
+/// by the compositor. For a surface that reserves space, that frame carries the reservation: it
+/// is set from the declared thickness before the surface's first commit (T390). Each show has
+/// its own number, so that an answer about an earlier show changes nothing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Phase {
     Hidden,
-    Opening { show: u32, frame: bool, zone: bool },
+    Opening { show: u32 },
     Shown,
 }
 
 #[derive(Clone, Copy, Debug)]
 enum PhaseEvent {
-    /// A show was asked for; `needs_zone`: it reserves space.
-    ShowRequested { show: u32, needs_zone: bool },
+    /// A show was asked for.
+    ShowRequested { show: u32 },
     /// A frame of that show was presented.
     FramePresented { show: u32 },
-    /// A frame carrying the reserved space was presented.
-    ZonePresented { show: u32 },
     Hidden,
 }
 
 fn step(phase: Phase, event: PhaseEvent) -> Phase {
-    let settle = |show, frame, zone| if frame && zone { Phase::Shown } else { Phase::Opening { show, frame, zone } };
     match (phase, event) {
         (_, PhaseEvent::Hidden) => Phase::Hidden,
-        (_, PhaseEvent::ShowRequested { show, needs_zone }) => Phase::Opening { show, frame: false, zone: !needs_zone },
-        (Phase::Opening { show, zone, .. }, PhaseEvent::FramePresented { show: s }) if s == show => settle(show, true, zone),
-        (Phase::Opening { show, frame, .. }, PhaseEvent::ZonePresented { show: s }) if s == show => settle(show, frame, true),
+        (_, PhaseEvent::ShowRequested { show }) => Phase::Opening { show },
+        (Phase::Opening { show }, PhaseEvent::FramePresented { show: s }) if s == show => Phase::Shown,
         (p, _) => p,
     }
 }
@@ -252,7 +249,14 @@ fn spec(s: &ShellSurface) -> OverlaySpec<Host> {
         .sizing(sizing(s))
         .wayland_layer(layer(s.level))
         .span_edge(s.edge.is_some() && s.align == EdgeAlign::Stretch)
-        .exclusive_zone(ExclusiveZone::Auto)
+        // The reserved space is known from the props, so it goes with the surface's first
+        // commit, before anything is laid out or drawn (T390).
+        .exclusive_zone(zone(s))
+}
+
+/// The space a surface keeps windows out of, as the overlay takes it.
+fn zone(s: &ShellSurface) -> ExclusiveZone {
+    s.reserved().map_or(ExclusiveZone::Auto, ExclusiveZone::Reserve)
 }
 
 /// The surface has been shown at least once: losing it later is the display server closing it
@@ -261,7 +265,7 @@ static EVER_SHOWN: AtomicBool = AtomicBool::new(false);
 
 /// Asks for the surface to be shown. `KIT_SHELL_TEST_SHOW_DELAY_MS` (tests only) holds the
 /// request back that long, standing in for a slow first frame.
-fn show(o: &OverlayHandle<Host>, needs_zone: bool) -> Phase {
+fn show(o: &OverlayHandle<Host>) -> Phase {
     trace_at("show requested");
     let n = SHOW.fetch_add(1, Ordering::Relaxed) + 1;
     let delay = std::env::var("KIT_SHELL_TEST_SHOW_DELAY_MS").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
@@ -284,11 +288,7 @@ fn show(o: &OverlayHandle<Host>, needs_zone: bool) -> Phase {
             }
         }
     });
-    step(Phase::Hidden, PhaseEvent::ShowRequested { show: n, needs_zone })
-}
-
-fn needs_zone(s: &ShellSurface) -> bool {
-    s.reserves && s.edge.is_some()
+    step(Phase::Hidden, PhaseEvent::ShowRequested { show: n })
 }
 
 /// One timed line of the surface's life, with KIT_SHELL_TRACE (wall clock, ms).
@@ -369,7 +369,7 @@ pub(crate) fn after_batch(host: &mut Host) {
                 let SendHost(host) = taken;
                 (spec(&first), host)
             });
-            let phase = show(&handle, needs_zone(&surface));
+            let phase = show(&handle);
             if surface.keyboard == Keyboard::WhileShown {
                 handle.request_keys();
             }
@@ -382,7 +382,6 @@ pub(crate) fn after_batch(host: &mut Host) {
         (None, Some(a)) if a.requested() => {
             o.hide();
             a.phase = step(a.phase, PhaseEvent::Hidden);
-            RESERVED.store(u32::MAX, Ordering::Relaxed);
         }
         (Some((node, s)), Some(a)) => {
             let was = a.clone();
@@ -405,11 +404,10 @@ pub(crate) fn after_batch(host: &mut Host) {
             if s.pointer != was.surface.pointer {
                 o.set_input(input(s.pointer));
             }
-            if !s.reserves && was.surface.reserves {
-                o.set_exclusive_zone(ExclusiveZone::Auto);
-                RESERVED.store(u32::MAX, Ordering::Relaxed);
+            if s.reserved() != was.surface.reserved() {
+                o.set_exclusive_zone(zone(&s));
             }
-            let phase = if was.requested() { was.phase } else { show(o, needs_zone(&s)) };
+            let phase = if was.requested() { was.phase } else { show(o) };
             let keys_now = s.keyboard == Keyboard::WhileShown;
             let keys_before = was.requested() && was.surface.keyboard == Keyboard::WhileShown;
             if keys_now && !keys_before {
@@ -423,54 +421,63 @@ pub(crate) fn after_batch(host: &mut Host) {
     }
 }
 
-/// The shell surface's element was laid out at `rect` (window points): sets the space it keeps
-/// windows out of, when it asks for that and the number changed.
+/// The shell surface's element was laid out at `rect` (window points): content that needs more
+/// than the declared thickness is clipped, and said once.
 pub(crate) fn laid_out(rect: [f32; 4]) {
-    let Some(o) = OVERLAY.get() else { return };
     let applied = APPLIED.lock().unwrap();
-    let Some(a) = applied.as_ref().filter(|a| a.requested()) else { return };
-    let Some(n) = a.surface.reserved((rect[2], rect[3])) else { return };
-    if RESERVED.swap(n, Ordering::Relaxed) != n {
-        o.set_exclusive_zone(ExclusiveZone::Reserve(n));
-        // The surface is shown once a frame carrying the reservation has been presented.
-        if let Phase::Opening { show, .. } = a.phase {
-            o.after_presented(move |_h: &mut Host, p, _tx: &mut Tx| {
-                trace_at(&format!("reserved space presented: {p:?}"));
-                if p.is_presented() {
-                    phase_event(PhaseEvent::ZonePresented { show });
-                }
-            });
-        }
+    let Some(s) = applied.as_ref().filter(|a| a.requested()).map(|a| &a.surface) else { return };
+    let (Some(edge), Some(t)) = (s.edge, s.across()) else { return };
+    let needs = if edge.is_horizontal() { rect[3] } else { rect[2] };
+    if let Some(line) = taller_line(&s.name, needs, t)
+        && !TALLER_SAID.swap(true, Ordering::Relaxed)
+    {
+        eprintln!("{line}");
     }
 }
 
+/// The line said when a surface's content needs more than its thickness, or None when it fits
+/// (to a hundredth of a point, as layout rounds).
+fn taller_line(name: &str, needs: f32, thickness: f32) -> Option<String> {
+    (needs > thickness + 0.01).then(|| format!("kit: shell surface {name}: its content is {needs} points across its edge, more than its thickness of {thickness}; it is clipped"))
+}
+
 /// The view's root in a shell surface: transparent, filling the surface on the axes the display
-/// decides and as large as the surface's element on the others.
+/// decides, as thick as declared across its edge (content beyond is clipped), and as large as
+/// the surface's element on the others.
 pub(crate) fn root(h: &Host) -> rune::El {
-    let first = h.tree.shell_surfaces().first().map(|(_, s)| s.display_sized());
+    let first = h.tree.shell_surfaces().first().map(|(_, s)| (*s).clone());
     let mut root = rune::col().key("kit-root");
-    let d = first.unwrap_or(kit_core::shell::DisplaySized { width: true, height: true });
+    let d = first.as_ref().map_or(kit_core::shell::DisplaySized { width: true, height: true }, ShellSurface::display_sized);
     if d.width {
         root = root.w_full();
     }
     if d.height {
         root = root.h_full();
     }
+    if let Some(s) = &first
+        && let (Some(edge), Some(t)) = (s.edge, s.across())
+    {
+        root = (if edge.is_horizontal() { root.h(t) } else { root.w(t) }).clip_rounded(0.0);
+    }
     root
 }
 
 /// A `shell_surface` element: a box laid out like a view, filling the surface on the axes the
-/// display decides. Its laid-out size is published (the inspect interface's `shell` answer) and
-/// sets the space it keeps windows out of.
+/// display decides, and at least its declared thickness across its edge. Its laid-out size is
+/// published (the inspect interface's `shell` answer); more than the thickness is said.
 pub(crate) fn element(id: kit_core::NodeId, s: Option<&ShellSurface>, is_row: bool) -> rune::El {
     // Its own size on the content's axes: never shrunk below what its content needs.
     let mut e = if is_row { rune::row() } else { rune::col() }.shrink_by(0.0);
-    if let Some(d) = s.map(ShellSurface::display_sized) {
+    if let Some(s) = s {
+        let d = s.display_sized();
         if d.width {
             e = e.w_full();
         }
         if d.height {
             e = e.h_full();
+        }
+        if let (Some(edge), Some(t)) = (s.edge, s.across()) {
+            e = if edge.is_horizontal() { e.min_h(t) } else { e.min_w(t) };
         }
     }
     let live = crate::live::shared().rects.entry(id).or_insert_with(|| rune::Live::new([0.0; 4])).clone();
@@ -520,7 +527,7 @@ pub(crate) fn inspect_tree() -> kit_core::inspect::InspectNode {
                 value: Some(level.name().into()),
                 bounds: [0.0, 0.0, r[2], r[3]],
                 states,
-                children: vec![],
+                ..Default::default()
             }
         })
         .collect();
@@ -549,22 +556,28 @@ mod tests {
 
     #[test]
     fn shown_only_once_its_first_frame_is_presented() {
-        let opening = step(Phase::Hidden, PhaseEvent::ShowRequested { show: 1, needs_zone: false });
+        let opening = step(Phase::Hidden, PhaseEvent::ShowRequested { show: 1 });
         assert!(matches!(opening, Phase::Opening { .. }), "asking is not showing");
         assert_eq!(step(opening, PhaseEvent::FramePresented { show: 1 }), Phase::Shown);
         // A frame of an earlier show changes nothing.
-        let again = step(Phase::Hidden, PhaseEvent::ShowRequested { show: 2, needs_zone: false });
+        let again = step(Phase::Hidden, PhaseEvent::ShowRequested { show: 2 });
         assert_eq!(step(again, PhaseEvent::FramePresented { show: 1 }), again);
         assert_eq!(step(Phase::Shown, PhaseEvent::Hidden), Phase::Hidden);
     }
 
     #[test]
-    fn a_surface_that_reserves_space_is_shown_once_the_reservation_is_presented_too() {
-        let opening = step(Phase::Hidden, PhaseEvent::ShowRequested { show: 3, needs_zone: true });
-        let framed = step(opening, PhaseEvent::FramePresented { show: 3 });
-        assert!(matches!(framed, Phase::Opening { frame: true, zone: false, .. }));
-        assert_eq!(step(framed, PhaseEvent::ZonePresented { show: 3 }), Phase::Shown);
-        assert_eq!(step(step(opening, PhaseEvent::ZonePresented { show: 3 }), PhaseEvent::FramePresented { show: 3 }), Phase::Shown);
+    fn the_reserved_space_is_in_the_overlays_spec_from_the_props() {
+        let strip: ShellSurface = serde_json::from_value(serde_json::json!({"name": "dev-strip", "level": "aboveWindows", "edge": "bottom", "reserves": true, "thickness": 33})).unwrap();
+        assert_eq!(zone(&strip), ExclusiveZone::Reserve(33));
+        let free: ShellSurface = serde_json::from_value(serde_json::json!({"name": "b", "level": "aboveWindows", "edge": "top", "thickness": 20})).unwrap();
+        assert_eq!(zone(&free), ExclusiveZone::Auto);
+    }
+
+    #[test]
+    fn content_beyond_the_thickness_is_said() {
+        assert_eq!(taller_line("bar", 28.0, 28.0), None);
+        assert_eq!(taller_line("bar", 28.004, 28.0), None);
+        assert_eq!(taller_line("bar", 60.0, 28.0).as_deref(), Some("kit: shell surface bar: its content is 60 points across its edge, more than its thickness of 28; it is clipped"));
     }
 
     #[test]

@@ -3,7 +3,9 @@
 //! compositor's side is desktop/compositor/src/painter.rs, and examples/test-painter.rs there is
 //! the reference client).
 //!
-//! The shell starts the painter with its end of a socket pair in `WAYLAND_SOCKET`. We bind the
+//! The shell starts the painter with its end of a socket pair in `WAYLAND_SOCKET`; the launcher
+//! takes that descriptor and removes the variable before the app's code runs, and hands the
+//! number here (docs/shell-surfaces.md, "What a piece hands its children"). We bind the
 //! manager and `wl_shm`, say `hello` with the set's name, and a thread of ours, "kit-painter",
 //! reads the compositor's `paint` events and hands each to the interface as a
 //! [`kit_core::painter::Request`]. The interface answers with a tree; the pictures thread
@@ -228,14 +230,22 @@ fn ask(link: &Link, r: Request) {
     (link.sink)(Event::Request(r));
 }
 
-pub(crate) fn serve(set: &str, sink: Sink) -> Result<(), String> {
+pub(crate) fn serve(set: &str, display: Option<i32>, sink: Sink) -> Result<(), String> {
+    // SAFETY: the launcher took this descriptor from the shell's hand, checked that it is an open
+    // socket, and passes it here once (platform.ts, takeShellDisplay): it is ours to own, and owned
+    // at once, so that a refusal below closes it rather than leaving it open and unnamed.
+    let display = display.map(|fd| unsafe { std::os::unix::net::UnixStream::from_raw_fd(fd) });
     if !set_name_ok(set) {
         return Err(format!("a set's name is 1 to 64 letters, digits, '.', '_' or '-', not {set:?}"));
     }
     if LINK.get().is_some() {
         return Err("this process already serves as the painter; name another set instead".into());
     }
-    let conn = Connection::connect_to_env().map_err(|e| format!("not started as the shell's painter (no link to the compositor: {e})"))?;
+    let conn = match display {
+        Some(stream) => Connection::from_socket(stream),
+        None => Connection::connect_to_env(),
+    }
+    .map_err(|e| format!("not started as the shell's painter (no link to the compositor: {e})"))?;
     let (globals, queue) = registry_queue_init::<Reader>(&conn).map_err(|e| format!("the compositor's globals: {e}"))?;
     let qh = queue.handle();
     let shm: WlShm = globals.bind(&qh, 1..=1, ()).map_err(|e| format!("the compositor offers no shared memory: {e}"))?;

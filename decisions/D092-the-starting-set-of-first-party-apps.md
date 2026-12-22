@@ -6,7 +6,7 @@ date: 2026-12-17
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D500]
 specs:
   - specs/17-first-party-apps.md
 ---
@@ -58,6 +58,10 @@ Not weighed yet. What the list already asks for, as the coordinator reads it:
 ## Refinement, 2026-12-18: an app store
 
 The owner added one app to the list: "Other app to add to the list: app store." Nothing more was said about it. What is already decided around it: apps are Flatpaks (D21) and the catalog includes all of Flathub (D124); the app model, its permissions and its updates are in `specs/03-app-model.md`. The store is the first-party app through which a user finds, installs, updates and removes apps.
+
+## Refinement on 2026-12-21
+
+[D500](D500-account-providers-and-protocol-adapters.md) places reusable mail protocols behind an interface selected by account. Apple and Google have separate account packages.
 
 ## Open
 

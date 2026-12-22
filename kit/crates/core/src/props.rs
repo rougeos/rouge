@@ -6,6 +6,19 @@ use serde::Deserialize;
 use crate::role::Role;
 use crate::style::Style;
 
+/// What a text input does with misspelled words (the `spelling` prop, D216): nothing, mark them,
+/// or also correct a typing slip when the correction is near certain. Until the correcting rule
+/// exists (T343), `Correct` marks exactly as `Check` does. Absent is `Off`; a secure input is
+/// always `Off` ([`Props::effective_spelling`]).
+#[derive(Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Spelling {
+    #[default]
+    Off,
+    Check,
+    Correct,
+}
+
 /// A light or dark appearance for a part of a window (the `appearance` prop).
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -269,7 +282,18 @@ pub struct Props {
     /// A multi-line field where Return submits and Shift+Return or Option+Return starts a new
     /// line (a message's compose field), instead of Return starting a line.
     pub return_submits: bool,
+    /// What the input does with misspelled words, as asked. Read through
+    /// [`Props::effective_spelling`], which keeps a secure input out whatever it is given.
+    pub spelling: Spelling,
+    /// The input takes the keyboard focus as it appears: the first such input a batch creates,
+    /// when nothing in the window has the focus and the batch moves none, never inside an
+    /// `ignores_autofocus` element.
     pub autofocus: bool,
+    /// An input inside this element, at any depth, that asks for the focus at start
+    /// (`autofocus`) does not take it as it appears (a preview: the canvas's stage). Nothing
+    /// else changes: a press, Tab, a focus the app asks for and a dialog's own focus as it opens
+    /// work as everywhere.
+    pub ignores_autofocus: bool,
     // Motion that is not a style
     /// The spring for this node's layout and paint changes: duration, bounce.
     pub spring: Option<[f32; 2]>,
@@ -398,6 +422,12 @@ impl Props {
 
     pub fn listens(&self, bit: u32) -> bool {
         self.ev & bit != 0
+    }
+
+    /// What a text input does with spelling: what it asked for, and never anything in a secure
+    /// input, so a password is never handed to a spell checker (T317, D216).
+    pub fn effective_spelling(&self) -> Spelling {
+        if self.secure { Spelling::Off } else { self.spelling }
     }
 
     /// The component states that select a style's state parts.

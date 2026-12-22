@@ -4,18 +4,24 @@
 
 mod backend;
 mod control;
+mod corners;
 mod cursor;
 mod decorations;
+mod feed;
 mod frames;
 mod mode;
 mod grabs;
 mod painter;
 mod pieces;
+mod recognize;
 mod render;
+mod scale;
+mod scroll;
 mod session;
 mod shape;
 mod shell;
 mod state;
+mod touchpad;
 mod udev;
 
 use std::{path::PathBuf, sync::Arc, time::Instant};
@@ -38,27 +44,45 @@ use crate::{
 struct Args {
     headless: bool,
     size: (i32, i32),
-    scale: f64,
+    /// None: the default from the screen's density (`auto`).
+    scale: Option<f64>,
+    /// The panel's physical size in millimetres and kind, said on the
+    /// command line (the headless output's; on the screen, instead of the
+    /// connector's).
+    physical: Option<(u32, u32)>,
+    internal: bool,
+    way: scale::Way,
     renderer: RendererChoice,
     socket: Option<String>,
     control: bool,
-    shell: Vec<String>,
+    /// The command lines, and whether each reserves space.
+    shell: Vec<(String, bool)>,
     /// None: the default folders of shell pieces; Some(empty): none.
     shell_folders: Option<Vec<PathBuf>>,
     control_path: Option<PathBuf>,
     device: Option<PathBuf>,
+    /// Our cursor theme, whose pictures are recognized (recognize.rs).
+    cursor_theme: Option<PathBuf>,
 }
 
 fn usage() -> ! {
     eprintln!(
-        "usage: rouge-compositor [--headless [--size WxH]] [--scale F] [--renderer auto|gles|pixman]\n\
-         \x20                       [--socket NAME] [--control [--control-path PATH]] [--shell CMD]...\n\
+        "usage: rouge-compositor [--headless [--size WxH]] [--scale F|auto] [--physical-size WxH [--internal]]\n\
+         \x20                       [--scale-way exact|shrink] [--renderer auto|gles|pixman]\n\
+         \x20                       [--socket NAME] [--control [--control-path PATH]]\n\
+         \x20                       [--shell CMD]... [--shell-reserving CMD]...\n\
          \x20                       [--no-shell-folders | --shell-folders DIR[:DIR...]]\n\
-         \x20                       [--drm-device /dev/dri/cardN]\n\
+         \x20                       [--drm-device /dev/dri/cardN] [--cursor-theme DIR]\n\
          Without --headless: the screen, through the seat logind gives the session\n\
          (XDG_SESSION_ID). Under systemd (NOTIFY_SOCKET), WAYLAND_DISPLAY is put in the\n\
-         user manager's environment and then READY=1 is sent. Each --shell command is\n\
-         started as one of the shell's processes, on a connection of its own."
+         user manager's environment and READY=1 is sent once each shell process is in\n\
+         (its first layer surface, or the painter's global; for one that reserves space,\n\
+         a layer surface holding its exclusive zone), at most 2 s from the start.\n\
+         Each --shell command is started as one of the shell's processes, on a\n\
+         connection of its own; --shell-reserving, one that keeps space from windows.\n\
+         --cursor-theme: our cursor theme's folder; a client's cursor that is one of its\n\
+         pictures is drawn as our cursor of that kind ({}=off: never).",
+        recognize::SWITCH
     );
     std::process::exit(2)
 }
@@ -67,7 +91,10 @@ fn parse_args() -> Args {
     let mut a = Args {
         headless: false,
         size: (1280, 800),
-        scale: 1.0,
+        scale: None,
+        physical: None,
+        internal: false,
+        way: scale::Way::Exact,
         // The renderer is our own choice from the device (spec 34, T237);
         // ROUGE_COMPOSITOR_RENDERER overrides it for tests, as --renderer does.
         renderer: match std::env::var("ROUGE_COMPOSITOR_RENDERER").as_deref() {
@@ -81,6 +108,7 @@ fn parse_args() -> Args {
         shell_folders: None,
         control_path: None,
         device: None,
+        cursor_theme: None,
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -96,12 +124,23 @@ fn parse_args() -> Args {
                 }
             }
             "--scale" => {
-                a.scale = val().parse().unwrap_or_else(|_| usage());
-                // Finite, and an output of at least a few logical pixels.
-                if !(0.25..=8.0).contains(&a.scale) {
+                a.scale = match val().as_str() {
+                    "auto" => None,
+                    // Finite, from a quarter to eight (scale.rs).
+                    v => Some(v.parse::<f64>().ok().filter(|s| scale::to_120(*s).is_some()).unwrap_or_else(|| usage())),
+                };
+            }
+            "--physical-size" => {
+                let v = val();
+                let (w, h) = v.split_once('x').unwrap_or_else(|| usage());
+                let mm: (u32, u32) = (w.parse().unwrap_or_else(|_| usage()), h.parse().unwrap_or_else(|_| usage()));
+                if !(1..=100_000).contains(&mm.0) || !(1..=100_000).contains(&mm.1) {
                     usage();
                 }
+                a.physical = Some(mm);
             }
+            "--internal" => a.internal = true,
+            "--scale-way" => a.way = scale::Way::parse(&val()).unwrap_or_else(|| usage()),
             "--renderer" => {
                 a.renderer = match val().as_str() {
                     "auto" => RendererChoice::Auto,
@@ -112,11 +151,13 @@ fn parse_args() -> Args {
             }
             "--socket" => a.socket = Some(val()),
             "--control" => a.control = true,
-            "--shell" => a.shell.push(val()),
+            "--shell" => a.shell.push((val(), false)),
+            "--shell-reserving" => a.shell.push((val(), true)),
             "--no-shell-folders" => a.shell_folders = Some(Vec::new()),
             "--shell-folders" => a.shell_folders = Some(val().split(':').filter(|d| !d.is_empty()).map(PathBuf::from).collect()),
             "--control-path" => a.control_path = Some(val().into()),
             "--drm-device" => a.device = Some(val().into()),
+            "--cursor-theme" => a.cursor_theme = Some(val().into()),
             _ => usage(),
         }
     }
@@ -165,6 +206,16 @@ impl From<&str> for Failure {
 
 fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).ok_or("XDG_RUNTIME_DIR is not set")?;
+    // A refusal first, before anything that can take time or block (the
+    // renderer's start, the seat, the socket): a control path outside
+    // XDG_RUNTIME_DIR is refused at once (README, "Security notes"; the
+    // check's bad_options holds this order). `control::listen` checks it
+    // again where it binds.
+    if args.control
+        && let Some(path) = &args.control_path
+    {
+        control::inside_runtime(path, &runtime).map_err(|e| format!("control socket {}: {e}", path.display()))?;
+    }
     let mut event_loop: EventLoop<'static, Comp> = EventLoop::try_new().map_err(|e| e.to_string())?;
     let handle = event_loop.handle();
     session::quit_on_signals(&handle, |state: &mut Comp, sig| {
@@ -174,9 +225,10 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     .map_err(|e| format!("signals: {e}"))?;
 
     // The screen first (its mode is the output's), or a headless output.
-    let (backend_open, mode, name) = if args.headless {
+    let (backend_open, mode, name, panel) = if args.headless {
         let mode = Mode { size: args.size.into(), refresh: 60_000 };
-        (None, mode, "HEADLESS-1".to_string())
+        let panel = scale::Panel { px: args.size, mm: args.physical, internal: args.internal };
+        (None, mode, "HEADLESS-1".to_string(), panel)
     } else {
         // The session first: a compositor without one has nothing to draw for.
         let id = session::logind_session_id().ok_or(Failure {
@@ -190,23 +242,44 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         .map_err(|e| Failure { code: EXIT_NO_SEAT, msg: format!("logind session {id}: {e}") })?;
         let open = udev::open(args.renderer, args.device.as_deref())?;
         let (mode, name) = (open.mode, open.connector_name.clone());
-        (Some(open), mode, name)
+        let mut panel = open.panel;
+        if args.physical.is_some() {
+            panel.mm = args.physical;
+            panel.internal = args.internal;
+        }
+        (Some(open), mode, name, panel)
     };
+    // The scale: as asked, or the default from the panel's density.
+    let (default, why) = scale::default_for(&panel);
+    let mut start_scale = scale::to_120(args.scale.unwrap_or(default)).map_or(1.0, |s| s as f64 / 120.0);
+    // A scale that makes the output too large in points is refused, as
+    // set_scale refuses it (the renderer's limit is checked once it is
+    // known, below).
+    if let Some(why) = scale::logical_refused((mode.size.w, mode.size.h), start_scale, scale::LOGICAL_MAX_SIDE) {
+        tracing::warn!("{why}: 1 instead");
+        start_scale = 1.0;
+    }
+    tracing::info!("the default scale: {why}; {}", match args.scale {
+        Some(s) => format!("{s} asked"),
+        None => "taken".into(),
+    });
     let output = Output::new(
         name,
         PhysicalProperties {
-            size: (0, 0).into(),
+            size: panel.mm.map_or((0, 0), |(w, h)| (w.min(i32::MAX as u32) as i32, h.min(i32::MAX as u32) as i32)).into(),
             subpixel: Subpixel::Unknown,
             make: "Unknown".into(),
             model: "Unknown".into(),
             serial_number: "Unknown".into(),
         },
     );
-    output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Fractional(args.scale)), Some((0, 0).into()));
+    output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Fractional(start_scale)), Some((0, 0).into()));
+    output.user_data().insert_if_missing(|| scale::Defaults { panel, default, why: why.clone() });
+    output.user_data().insert_if_missing(scale::WayCell::default);
     output.set_preferred(mode);
     let backend = match backend_open {
         Some(open) => Backend::Udev(open.start(&output, &handle)?),
-        None => Backend::Headless(Headless::new(args.renderer, mode.size, args.scale)?),
+        None => Backend::Headless(Headless::new(args.renderer, mode.size, &output)?),
     };
 
     let display: Display<Comp> = Display::new().map_err(|e| e.to_string())?;
@@ -263,12 +336,23 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     };
 
     let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), start)?;
+    // The shrink way's bound: the renderer's own limit too. The way asked
+    // goes through the same check as set_scale; what is kept is what is in
+    // effect.
+    state.max_texture = state.backend.max_texture();
+    state.shader_corners = state.backend.round_program();
+    if let Some(why) = state.logical_refusal(state.scale()) {
+        tracing::warn!("{why}: 1 instead");
+        let _ = state.set_scale(1.0, None);
+    }
+    state.start_way(args.way);
+    state.pictures = recognize::Pictures::start(args.cursor_theme.as_deref());
     // The shell's pieces: the folders' first (in their order), then --shell.
     state.shell = match &args.shell_folders {
         None => pieces::read(&pieces::DEFAULT_FOLDERS.map(PathBuf::from), true),
         Some(dirs) => pieces::read(dirs, false),
     };
-    state.shell.extend(args.shell.iter().cloned().map(shell::ShellProc::new));
+    state.shell.extend(args.shell.iter().cloned().map(|(cmd, reserves)| shell::ShellProc::new(cmd, reserves)));
     // Test input for the check: headless only, never on the screen.
     state.test_input = args.headless && std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1");
     if state.test_input {
@@ -282,14 +366,17 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     }
     let center = state.output_rect().size.to_f64().downscale(2.0).to_point();
     let pointer = state.seat.get_pointer().unwrap();
-    pointer.set_location(center);
+    // The check may start the pointer off the output, where nothing of it
+    // is drawn or asked (the painter's checks count the pieces shown).
+    let off = state.test_input && std::env::var("ROUGE_COMPOSITOR_TEST_POINTER").as_deref() == Ok("off");
+    pointer.set_location(if off { (-1.0, -1.0).into() } else { center });
 
     // The contract's order: socket listening, WAYLAND_DISPLAY in the
-    // manager's environment, then READY=1.
-    if let Some(ns) = &notify {
+    // manager's environment, then READY=1. READY=1 waits for the shell's
+    // processes (their exclusive zones), at most to a bound (T351).
+    if let Some(ns) = notify {
         session::export_wayland_display(&socket_name)?;
-        session::notify(ns, &format!("READY=1\nSTATUS=listening on {socket_name}"))
-            .map_err(|e| format!("sd_notify: {e}"))?;
+        shell::wait_ready(&mut state, ns, format!("listening on {socket_name}"), start);
     }
     state.frames.ready_ms = Some(state.ms_since_start());
     println!(
@@ -298,7 +385,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         state.backend.describe(),
         mode.size.w,
         mode.size.h,
-        args.scale,
+        start_scale,
         state.ms_since_start()
     );
 
@@ -307,18 +394,25 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
 
     // The first frame: drawn in full before anything is committed.
     state.schedule_redraw();
-    event_loop
-        .run(None, &mut state, |state| {
-            state.pointer_follow();
-            let _ = state.dh.flush_clients();
-        })
-        .map_err(|e| e.to_string())?;
+    // READY=1 could already have failed (no shell process to wait for).
+    let ran = if state.failure.is_some() {
+        Ok(())
+    } else {
+        event_loop
+            .run(None, &mut state, |state| {
+                state.pointer_follow();
+                let _ = state.dh.flush_clients();
+            })
+            .map_err(|e| e.to_string())
+    };
 
     // Leaving: clients are disconnected when the display goes, the seat is
     // released when the session goes, the sockets are removed.
     tracing::info!("stopping");
     shell::stop_all(&mut state);
+    let failure = state.failure.take();
     drop(state);
     drop(event_loop);
-    Ok(())
+    ran?;
+    failure.map_or(Ok(()), |f| Err(f.into()))
 }

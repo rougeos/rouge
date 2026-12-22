@@ -57,6 +57,7 @@ Dependencies point down. A part may depend only on parts below it.
 | `packages/canvas` | `@rouge-kit/canvas`: what entry files import (`entry`, `Variants`, fake data, knobs) and the `kit-canvas` command (the canvas with hot reload, snapshots, and the agents' control interface, [docs/canvas-control.md](docs/canvas-control.md)). | developers (entries) |
 | `apps/canvas` | The canvas app (spec 13, section 8.1), its own entries, its checks, and `dev/`: opening it in the Linux VM (`dev/open`) or natively on the Mac (`dev/open-mac`). | |
 | `apps/prototypes` | Prototypes of whole screens on fake data, reviewed in the canvas: Files, Messages, the desktop, materials. Files and Messages also start as windows of their own, for an image without the canvas: each folder has a `package.json` with its declaration and a `main.tsx` (`npm run build`, then `kit-react start --app apps/prototypes/files` with the `start` script's options; T304). | |
+| `apps/template` | The template app that `kit-react create` copies: one window, one controller, canvas entries over a fixture and over fakes, a behaviour check ([docs/making-an-app.md](docs/making-an-app.md), T244). | |
 | `apps/tasks` | The task board app (`specs/14-task-board.md`) over the repository's `tasks/` folder; `dev/` opens it. | |
 | `apps/demo` | The proof's demo app (basics, a SQLite task list, 10,000 rows, text, motion, a measurement screen); the conformance suite drives it. | |
 | `apps/web-demo` | The web view's proof: a small browser. | |
@@ -110,15 +111,16 @@ installs, in short:
   Pillow, the fonts the setup script lists.
 
 When the checkout lives on another machine and the build machine sees it as a shared folder,
-`tests/lib/sync.sh` copies `kit/` into the machine's own folder, where build output,
-`node_modules` and hot-reload edits stay.
+`tests/lib/sync.sh` copies the workspace (the repository's `package.json` and lock, `kit/` and
+`apps/`) into the machine's own folder, where build output, `node_modules` and hot-reload edits
+stay.
 
 ## Build
 
 ```sh
 crates/node-host/build-addon.sh        # the native module: target/addon/kit_node_host.node
 cargo build --release -p vinput        # the virtual pointer, for the checks
-npm ci                                 # the JavaScript workspace
+npm ci                                 # the JavaScript workspace, at the repository's root
 ```
 
 The renderer comes from our fork with the patches we carry (`patches/rune/README.md`).

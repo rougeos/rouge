@@ -18,7 +18,7 @@ import type { FC, ReactNode } from "react";
 import { Button } from "./button.tsx";
 import { useInPreview } from "./preview.tsx";
 import { ControlSizeContext, DIALOG_SIZE } from "./scale.ts";
-import { strings } from "./strings.ts";
+import { t, type Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -26,13 +26,13 @@ import { strings } from "./strings.ts";
 
 export interface DialogProps {
   /** A short, fixed phrase, one line: no file name, count or person in it (see above). */
-  readonly title: string;
+  readonly title: Text;
   /** Where the variable part goes: what is acted on, and what follows. */
-  readonly description?: string;
-  /** The default button's label (strings.ts: "OK"); Return presses it. */
-  readonly confirmLabel?: string;
-  /** The cancel button's label (strings.ts: "Cancel"); Escape presses it. */
-  readonly cancelLabel?: string;
+  readonly description?: Text;
+  /** The default button's label (default: "OK"); Return presses it. */
+  readonly confirmLabel?: Text;
+  /** The cancel button's label (default: "Cancel"); Escape presses it. */
+  readonly cancelLabel?: Text;
   /** The default button cannot be pressed (an incomplete form). */
   readonly isConfirmDisabled?: boolean;
   /** A destructive confirmation: the default button is then Cancel, as the Mac's guidelines ask. */
@@ -125,7 +125,7 @@ const Actions = tiwi.view`
  *  container, and is not modal. */
 export const Dialog: FC<DialogProps> = props => {
   const {
-    title, description, confirmLabel = strings.ok, cancelLabel = strings.cancel, isConfirmDisabled, isDestructive, isWide, testID,
+    title, description, confirmLabel = t`OK`, cancelLabel = t`Cancel`, isConfirmDisabled, isDestructive, isWide, testID,
     children, onConfirm, onCancel,
   } = props;
   const isPreview = useInPreview();

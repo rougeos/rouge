@@ -19,7 +19,7 @@ import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
 import { ROW_INKS, rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
-import { strings as defaultStrings } from "./strings.ts";
+import { t, type Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -27,8 +27,8 @@ import { strings as defaultStrings } from "./strings.ts";
 
 export interface ListItem {
   readonly id: string;
-  readonly title: string;
-  readonly subtitle?: string;
+  readonly title: Text;
+  readonly subtitle?: Text;
   readonly icon?: IconData;
   /** Short text at the row's end, in secondary ink with digits of equal width. */
   readonly accessory?: string | number;
@@ -38,7 +38,7 @@ export interface ListItem {
   readonly badge?: number;
   /** What the badge counts, announced after the title ("2 unread"); without it the count is
    *  only drawn. */
-  readonly badgeLabel?: string;
+  readonly badgeLabel?: Text;
   readonly isDisabled?: boolean;
 }
 
@@ -85,7 +85,7 @@ const AVATAR_ROW_HEIGHT = 52;
 
 export interface ListProps {
   /** The list's accessible name. */
-  readonly label: string;
+  readonly label: Text;
   readonly items: readonly ListItem[];
   readonly selectionMode?: SelectionMode;
   /** The selected items' ids (controlled). */
@@ -107,7 +107,7 @@ export interface ListProps {
   /** As the table's and the sidebar's: `fill` (default), `accent` while focused (under the
    *  accent's ink, `accent-ink`), or `tint` (selection-look.ts). A SelectionLookContext above sets it for every list inside. */
   readonly look?: SelectionLook;
-  readonly emptyText?: string;
+  readonly emptyText?: Text;
   /** When its rows fit, a drag still stretches the list and springs it back (`bounce-always-y` on
    *  its rows). Off by default: a list with nothing to scroll does not move. */
   readonly shouldBounce?: boolean;
@@ -528,7 +528,7 @@ export const List: FC<ListProps> = props => {
   const {
     label, items, selectionMode = "single", selected, defaultSelected, size = DEFAULT_SIZE, rowHeight: rowHeightGiven,
     isAlternating = false, accessoryPlacement = "center", reveal, contentKey, look: ownLook = "fill",
-    emptyText = defaultStrings.noItems, shouldBounce = false, focusRing = "row", forceState, className, testID = "list",
+    emptyText = t`No Items`, shouldBounce = false, focusRing = "row", forceState, className, testID = "list",
     onSelectionChange,
   } = props;
   const forced = useForced(forceState);
@@ -542,7 +542,7 @@ export const List: FC<ListProps> = props => {
   const byKey = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const s = useSelectable({
     order, disabled, rowHeight, mode: selectionMode, selected, defaultSelected, onSelectionChange,
-    text: (k) => byKey.get(k)?.title ?? "",
+    text: (k) => String(byKey.get(k)?.title ?? ""),
   });
   const isPreview = useFocusPreview();
   const isFocused = s.focused || !!forced.forceState?.includes("focus") || isPreview;
@@ -564,8 +564,9 @@ export const List: FC<ListProps> = props => {
         next.set(it.id, old);
         return old.rec;
       }
+      // Rows are data the core draws: their text is made now (formatting in the core is a later stage).
       const rec: Rec = {
-        key: it.id, title: it.title, name: it.badge && it.badgeLabel ? `${it.title}, ${it.badgeLabel}` : it.title, subtitle: it.subtitle ?? "", hasSubtitle: !!it.subtitle, glyph: it.icon ?? null, hasIcon: !!it.icon,
+        key: it.id, title: String(it.title), name: it.badge && it.badgeLabel ? `${it.title}, ${it.badgeLabel}` : String(it.title), subtitle: String(it.subtitle ?? ""), hasSubtitle: !!it.subtitle, glyph: it.icon ?? null, hasIcon: !!it.icon,
         accessory: it.accessory != null ? String(it.accessory) : "", hasAccessory: it.accessory != null && it.accessory !== "",
         avatar: it.avatar ?? "", hasAvatar: !!it.avatar, badge: it.badge ? String(it.badge) : "", hasBadge: !!it.badge,
         isSelected: isOn, sel, band, isCursor, ink: isOn ? rowInk(family) : "none",

@@ -42,6 +42,13 @@ depends:
 # installed under /usr/lib/rouge/apps (task T257, stage 3): TEST/dev image
 # only, never in a product image (the lint job checks).
 - kit/launcher.bst
+# The play set (task T299): apps to open windows with, the development
+# strip, and Tasks and the demo opened at the start of a session. dev/TEST
+# image only, never in a product image (the lint job checks).
+- kit/play.bst
+# The desktop's painter (tasks T258, T299): the frames of windows, drawn
+# by the framework. dev/TEST image only, never in a product image.
+- kit/painter.bst
 
 (?):
 # The account service with its test hook (spec 26 section 6.8), for the

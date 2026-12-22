@@ -31,6 +31,10 @@ pub struct InspectNode {
     /// sorting its table says `ascending` or `descending`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub states: Vec<String>,
+    /// A text field's words marked as misspelled, in order, as the platform's checker marked
+    /// them (T317); none in a field that is not checked, and never in a secure field.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub misspelled: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<InspectNode>,
 }
@@ -141,8 +145,9 @@ pub trait Inspector: Send + Sync {
         Err("this backend gives no access to the core's tree".into())
     }
     /// Asks for the window's content to be this size in points (a test or review tool's request;
-    /// the platform may refuse).
-    fn resize(&self, _width: f32, _height: f32) -> Result<(), String> {
+    /// the platform may refuse), and answers the size the window was given: never smaller than
+    /// the minimum it states (kit.minSize; kit/docs/shell-surfaces.md).
+    fn resize(&self, _width: f32, _height: f32) -> Result<(f32, f32), String> {
         Err("this backend cannot resize its window".into())
     }
     /// Virtual lists, for checks that no frame shows an empty row slot (D70). Without `record`,

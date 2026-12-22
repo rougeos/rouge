@@ -10,6 +10,7 @@ import { useAnchorKey, useHold } from "./menu-hold.ts";
 import { MenuList } from "./menuList.tsx";
 import type { ForcedState } from "./preview.tsx";
 import { controlStyle, labelStyle, useControlSize, useMetrics, type ControlSize } from "./scale.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -17,7 +18,7 @@ import { controlStyle, labelStyle, useControlSize, useMetrics, type ControlSize 
 
 export interface SelectOption {
   readonly value: string;
-  readonly label: string;
+  readonly label: Text;
   readonly isDisabled?: boolean;
 }
 
@@ -37,7 +38,7 @@ const LABEL_INSET = 0.5 + 4 + 10;
 
 export interface SelectProps {
   /** The accessible name (a visible label is the caller's). */
-  readonly label: string;
+  readonly label: Text;
   readonly options: (SelectOption | { readonly separator: true } | { readonly group: string })[];
   readonly value?: string;
   readonly defaultValue?: string;

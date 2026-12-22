@@ -1,0 +1,13 @@
+# /usr/lib/udev/rules.d/70-rouge-apple.rules
+#
+# Apple Silicon PCIe runtime power management and root-only SEP device nodes.
+
+# 1. PCIe runtime PM on Apple Silicon root ports and onboard Broadcom Wi-Fi/BT
+ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x106b", TEST=="power/control", ATTR{power/control}="auto"
+ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x14e4", ATTRS{vendor}=="0x106b", TEST=="power/control", ATTR{power/control}="auto"
+
+# 2. Apple Silicon SEP character devices (root-only; service permissions are gated in later stages)
+KERNEL=="sep-bio",       SUBSYSTEM=="misc", MODE="0600"
+KERNEL=="sep-bio-rearm", SUBSYSTEM=="misc", MODE="0600"
+KERNEL=="sep-key",       SUBSYSTEM=="misc", MODE="0600"
+KERNEL=="sep-pnon",      SUBSYSTEM=="misc", MODE="0600"

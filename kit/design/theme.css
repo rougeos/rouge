@@ -103,8 +103,7 @@
   --caret-width: 2px;
   --caret-radius: 1px;
   --caret-extent: 1;          /* the whole line box (T207); a smaller number is a share of it,
-                                 centred; 1.21em a height in em, centred; `font` hangs it from the
-                                 baseline, the font's ascender to descender (T048 to T207) */
+                                 centred; 1.21em a height in em, centred */
   --caret-on: 500ms;          /* solid */
   --caret-fade-out: 150ms;
   --caret-off: 200ms;         /* hidden */
@@ -295,7 +294,7 @@
   --motion-enter: 150ms;          /* popups and dialogs arriving, ease-out; Tailwind's default */
   --motion-toggle: 250ms;         /* switch track colour and thumb */
   --motion-morph: 300ms;          /* a surface changing size or shape */
-  --menu-submenu-gap: 1px;        /* between a menu and its submenu (the owner, T125; AppKit lays it 5 pt over, measured) */
+  --menu-submenu-gap: -4px;       /* a submenu 4 pt over its menu (the owner, T337, replacing T125's 1 pt of space; AppKit lays it 5 pt over, measured) */
   --sidebar-row-height: 28px;     /* a sidebar row: 24, 28 or 32, compared on the canvas; AppKit measures 24, 32 and 40 */
   --motion-tooltip-delay: 700ms;  /* hover time before a tooltip opens; 0 ms to close;
                                      400 ms grace in which the next tooltip opens at once */

@@ -106,6 +106,8 @@ fn convert(v: &Value) -> InspectNode {
         value: image.map(|(_, fit)| fit.to_string()).or_else(|| s("value")).or_else(|| v.get("range").and_then(|r| r.get(0)).and_then(Value::as_f64).map(|n| n.to_string())),
         bounds: [at(0), at(1), at(2), at(3)],
         states,
+        // A text field's misspelled words, as the renderer's checker marked them (T317).
+        misspelled: v.get("spellingErrors").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default(),
         children: v.get("children").and_then(Value::as_array).map(|a| a.iter().map(convert).collect()).unwrap_or_default(),
     }
 }
@@ -300,8 +302,18 @@ impl Inspector for RuneInspector {
         Ok(convert_layout(t))
     }
 
-    fn resize(&self, width: f32, height: f32) -> Result<(), String> {
-        self.call("window.resize", json!({"width": width, "height": height}), Duration::from_secs(10)).map(|_| ())
+    fn resize(&self, width: f32, height: f32) -> Result<(f32, f32), String> {
+        let r = self.call("window.resize", json!({"width": width, "height": height}), Duration::from_secs(10))?;
+        let side = |k: &str, asked: f32| r.get(k).and_then(Value::as_f64).map_or(asked, |v| v as f32);
+        let given = (side("width", width), side("height", height));
+        // A size below the window's stated minimum is given the minimum (on Wayland the renderer
+        // clamps it: xdg-shell lets a compositor treat a smaller window as a protocol error).
+        // Said once in the app's log, so that a caller waiting for the size it asked sees why.
+        if (given.0 - width).abs() >= 0.5 || (given.1 - height).abs() >= 0.5 {
+            let min = crate::MIN_SIZE.get().map_or(String::new(), |m| format!(", its minimum size {}x{}", m.0, m.1));
+            eprintln!("kit: the window was asked to be {width}x{height} points and was given {}x{}{min} (kit.minSize; kit/docs/shell-surfaces.md)", given.0, given.1);
+        }
+        Ok(given)
     }
 
     fn read_core(&self, f: ReadFn) -> Result<Value, String> {

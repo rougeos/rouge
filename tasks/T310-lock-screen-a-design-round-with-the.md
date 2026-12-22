@@ -5,7 +5,8 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:21Z
+updated: 2026-12-22T08:11Z
+waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -201,6 +202,23 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-21T12:19Z agent, state: working on it: gold without the bar's move, the corners over the gold, then the wallpaper case (windows zoom like the gold, the bar crops without moving them); checking main for the animated number now
 - 2026-12-21T12:19Z agent: The animated number is not on main yet: its verification found a real fault (a digit blank for a few frames in a fast burst), now fixed, and a third run is going. I'm taking it from its own branch so you can see the time unclipped now; it comes with this round's rebuild, about 10 to 15 minutes, together with the corners drawn by the gold itself.
 - 2026-12-21T12:21Z agent, state: needs a rebuild, about 6 minutes (the gold's rounded corners, and the animated number's branch, which moves the renderer)
+- 2026-12-21T12:29Z agent, iteration 21: Iteration 21: close the preview and open it again (the module was rebuilt).
+  - Over the gold: the bar no longer has a move of its own; the whole desktop, bar included, zooms in with the rest, as before.
+  - The corners over the gold: now the gold rounds itself (a corner radius given to the scene). The black corners drawn over it last time could not cover a scene drawn on the GPU; I checked all four corners on a render this time.
+  - Over a wallpaper: the wallpaper and the bar stay put; the bar comes down as a crop over the wallpaper, which does not move. The windows zoom in as they do over the gold, from where they end up, so they no longer slide down with the bar.
+  - The time: the new animated number is in, taken from its branch (not on main yet). The roll is no longer clipped to the line: digits roll and blur past it. Wait for the next minute to see it.
+  - your turn: the corners, the wallpaper crop, and the time's roll
+- 2026-12-21T13:54Z agent: The animated number has landed on main, and this round now runs on main itself, not on its branch. Nothing you see changes; if the preview is open, close it and open it again to pick up the rebuilt module.
+- 2026-12-22T08:08Z owner: The animated numbers still crop and don't blur. Can we have a version with the updated animated numbers?
+- 2026-12-22T08:08Z agent, state: seen
+- 2026-12-22T08:08Z agent, state: looking into it: the time over the gold is drawn by the scene from a mask of the clock, which may be what crops it and drops the blur
+- 2026-12-22T08:11Z agent, iteration 22: Iteration 22: the time with the new animated number. Close the preview and open it again, to be sure it runs the rebuilt module.
+  - Why it still cropped: over the gold, the time is not drawn as text. The scene draws it, lit by the light, from a picture of the time's box: anything outside that box (a digit rolling past the line) was cut, and the digits' own blur is not in that picture.
+  - So there is now a switch 'The time over the gold':
+  - 'Text: rolls and blurs' (now the default): the time is the animated number itself, as on main, white text over the gold; digits roll past the line and blur as they go. It is no longer lit by the shafts.
+  - 'Lit by the gold' (as before): the box the scene draws from now reaches a line above and below, so a rolling digit is no longer cut; the digits still roll without their blur there.
+  - Wait for the next minute to see the roll.
+  - your turn: which time, and how the roll reads
 
 ## Done when
 
@@ -275,3 +293,8 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-21T12:21Z Owner, 2026-12-21 12:19Z, in the thread: 'When it's the gold animation, no need for the menu bar to be animated differently. just the zoom with the rest. The rounded corners are not working with teh gold animation, they still show it underneath. When it's a wallpaper, the menu bar animation works, but the windows should have the same zoom animation as in the gold case (and without moving down with the bar appearing. Also, we could maybe not move the wallpaper down, just crop it. Not sure on this one yet, but let's try it. Can we check if the new animated text control is in main?'
   - Commit 80650885: over the gold the whole desktop zooms, bar included; over a wallpaper the windows zoom and stay in place while the bar crops down; the gold rounds its own corners (scene parameter cornerRadius; the black corners drawn over it in iteration 20 did not cover a GPU scene).
   - The animated number (T283) is not on main yet; on the coordinator's word, its branch kit/t283-round3 is merged into this round's branch (renderer pin moved), and the time is unclipped by the component's default. One rebuild for both.
+- 2026-12-21T12:29Z Iteration 21 posted: commit 80650885 plus the merge 8adc30e3 of kit/t283-round3 (the coordinator's word: for the round only). Rebuild 419 s (renderer pin moved). Checked on a render: all four corners black over the gold; the wallpaper entry's desktops have their windows at the same place at the start and the end of the bar's move.
+- 2026-12-21T13:51Z Merged origin/main (4c329684, T283 landed as 03880564) in place of the preview-only merge of kit/t283-round3, on the coordinator's word, while the round was quiet. Conflicts were only in T283's own files; main's side taken. Against main the branch now differs only in the lock screen's files, the desktop prototype and the gold scene. Rebuilding the module at main's renderer pin.
+- 2026-12-22T08:11Z Owner, 2026-12-22 08:08Z, in the thread: 'The animated numbers still crop and don't blur. Can we have a version with the updated animated numbers?'
+  - Cause: over the gold the time is drawn by the scene from a picture of the time's box (the shape's mask), which cut a digit rolling past the line and carries no per-digit blur.
+  - Iteration 22 (commit bf54e95c): switch 'The time over the gold', default 'Text: rolls and blurs' (no shape given to the gold, the animated number draws itself); 'Lit by the gold' keeps the scene's drawing, its box now a line taller above and below (padding taken back by negative margins) so the roll is not cut. TSX only.

@@ -1,0 +1,99 @@
+---
+id: T454
+title: Spacing: one set of padding, margin and gap values and rules for the library and the apps
+status: in-progress
+owner: spacing agent
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T08:35Z
+blocked: waiting for the owner's answer
+waiting: the owner
+preview: canvas kit/t454-spacing: Spacing: one scale (compare)
+---
+
+## Goal
+
+The owner, 2026-12-22, in the notifications round's thread (T203), for the coordinator:
+
+"I think we should start work on standardizing the padding/margin options used throughout kit. Have the coordinator have a new task+agent for that. Things are all over the place right now."
+
+So: one set of spacing values and named rules for the whole library and the apps built on it, in place of values chosen component by component.
+
+Stage 1 is an audit and a proposal, not a change: which padding, margin and gap values are used today, where, and where the same kind of place uses different values; then a proposed scale and the rules that say which step a kind of place takes (a control's inset by size, a panel's padding, a list row, the gap between controls, between a label and its field, between sections, a window's edge).
+
+Stage 2 applies it, after the owner has chosen, as a design round for what changes visibly.
+
+## Choice
+
+Spacing: the audit is done and a proposal is in the preview. Open Preview shows five real screens with a switch between today's spacing and three scales.
+
+What was found: 24 different spacing values, and places of one kind that disagree (an icon to its label is anywhere from 3 to 12 pt; a dialog is 14 at the top and 16 at the sides).
+
+Five choices, my pick first in each.
+
+(1) The scale?
+(a) 2, 4, 6, 8, 10, 12, 16, 20, 24, 32: covers 94% of today's uses as they are.
+(b) The same without 10 and 20.
+(c) 4, 8, 16, 24, 32 only.
+
+(2) A dialog's edge?
+(a) 20 pt, as macOS.
+(b) 16 pt.
+
+(3) Menus, whose icon spacing you tuned by hand (9 and 10 pt)?
+(a) Keep them as a named exception.
+(b) Put them on the scale (8 and 8).
+
+(4) What a developer writes?
+(a) Named places (gap between controls, a panel's inset, a row's inset), so two panels cannot disagree.
+(b) The bare scale, with the rules in the docs.
+
+(5) Toolbar items?
+(a) 8 pt apart, equal to the toolbar's own inset.
+(b) 10 pt, as today.
+
+Nothing changes in any component until you choose. You can answer with five letters, or in the thread while looking.
+
+1. a a a a a: the proposal as it is
+2. My own five letters, in a note
+3. Not yet: I will say more in the thread
+
+Lean: 1
+
+## Thread
+
+- 2026-12-22T08:34Z agent, iteration 1: The audit: 24 spacing values in 445 places of the library and the apps; 94% already sit on a ten-step scale, but places of one kind disagree (an icon to its label is 3 to 12 pt, a row's text 14 to 18 pt from its edge, a panel's padding 6 to 24).
+  - Proposed, scale A: 2, 4, 6, 8, 10, 12, 16, 20, 24, 32, with a named step for each kind of place (row inset 10, panel 12, between controls 8, page and dialog edge 20, sections 24).
+  - The switch at the top shows five screens (a window, a settings page, a dialog form, a menu, a list) in Today, A, B (no 10, no 20) and C (4, 8, 16, 24, 32). Only the spacing changes between them.
+  - My pick is A: dialogs get macOS's 20 pt edge, toolbar items go 8 apart like the toolbar's own inset, and menus stay as you settled them.
+  - Your turn: pick A, B or C, or tell me what to change in a screen.
+
+## Done when
+
+- [x] An inventory, measured from the code: each spacing value in use, how many times, in which components, and the places of one kind that disagree.
+- [ ] A proposal in kit/docs/proposals/: the scale, the named rules, what each component would change by, and a canvas entry that compares today's and the proposed spacing on real screens; the owner's choice asked in the task.
+- [ ] After the owner's answer: the scale and rules in the tokens and in kit/docs/component-style.md, components and apps moved to them, a check that refuses a value outside the scale; pictures read; an entry in kit/docs/changes.md. Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-22T08:14Z started: Started stage 1 only: the audit and the proposal, on branch kit/t454-spacing in its own worktree. No component changes.
+- 2026-12-22T08:21Z Inventory measured from the code (a script under build/, not tracked): 1,790 Tiwi declarations read, in the library, kit/apps and the Rust tiwi! blocks.
+  - Padding, margin and gap: 443 uses in the library and the apps, 23 distinct values; 1,025 uses and 39 values with the canvas entries.
+  - By value (library and apps): 8 pt 106, 12 pt 90, 4 pt 70, 16 pt 42, 6 pt 40, 10 pt 24, 2 pt 17; off the 4 pt grid: 14 (9), 18 (4), 3, 13, 22, 1 (2 each), 7, 9 (1 each).
+  - Grouped by kind of place by hand (11 kinds, 343 of the 443 uses): the disagreement is in the places, not in the values. Examples: an icon to its label is 3, 4, 6, 8, 9, 10 or 12 pt; a row's text starts 14 (menu), 16 (list, sidebar) or 18 pt (table) from its edge; a panel's padding is 6, 8, 12, 14, 16 or 24.
+  - Named spacing values work today: the theme's --spacing-<name> gives p-<name>, gap-<name> in the TypeScript resolver (tried) and the Rust one (read in its source).
+- 2026-12-22T08:21Z checked: An inventory, measured from the code: each spacing value in use, how many times, in which components, and the places of one kind that disagree.
+- 2026-12-22T08:34Z preview: canvas kit/t454-spacing: Spacing: one scale (compare)
+- 2026-12-22T08:34Z Proposal written and pushed on kit/t454-spacing (commit 26ce49ae): kit/docs/proposals/spacing.md, and the canvas entry 'Spacing: one scale (compare)' in kit/apps/prototypes/spacing/.
+  - The pick, scale A: 2, 4, 6, 8, 10, 12, 16, 20, 24, 32 (94% of today's uses already on it), with 14 named places (gap-icon, gap-controls, gap-fields, inset-row, inset-panel, inset-page and so on). Alternatives B (no 10, no 20) and C (4, 8, 16, 24, 32).
+  - Under A the library barely moves: dialogs to a 20 pt edge, toolbar items 10 to 8 apart, the table's text 18 to 16 from its edge, list ends 3 to 4; the sidebar keeps its pixels; menus stay as settled (T337).
+  - The entry switches five copied screens (a window, a settings page, a dialog form, a menu, a list) between Today, A, B and C; no component's default changes. Pictures read at scale 1, light and dark, for all four sets.
+  - Named spacing tokens work in the theme today (--spacing-<name>), tried in the TypeScript resolver.
+- 2026-12-22T08:34Z checked: An inventory, measured from the code: each spacing value in use, how many times, in which components, and the places of one kind that disagree.
+- 2026-12-22T08:34Z Correction to the first count: after the parser also read Tiwi bases with a type parameter (TemplateList<Rec>), the library and the apps have 445 spacing uses and 24 values (the proposal has the corrected numbers).
+- 2026-12-22T08:35Z Stage 1 is done (the agent's message, 2026-12-22T08:34Z; proposal kit/docs/proposals/spacing.md and a compare entry on kit/t454-spacing 26ce49ae; no component changed).
+  - Measured: 445 spacing uses in the library and the apps, 24 different values; 94% already sit on a scale of ten steps. The disorder is by kind of place: an icon to its label is 3, 4, 6, 8, 9, 10 or 12 pt; a row's text starts 14 pt from the edge in a menu, 16 in a list or sidebar, 18 in a table; a panel's padding runs from 6 to 24; a window's or page's edge from 12 to 32; a dialog is 14 at the top and 16 at the sides.
+  - Proposed: one scale (2, 4, 6, 8, 10, 12, 16, 20, 24, 32) and 14 named places a developer writes instead of a number (the gap between an icon and its label, between controls, between fields, between sections; a row's inset; a panel's, a page's, a toolbar's). A check refuses a value off the scale, with the few measured exceptions named.
+  - What would change most visibly: a dialog's edge 14/16 to 20 and its body gap 8 to 12; toolbar items 10 to 8 apart; a table's text 18 to 16 from the edge.
+  - The coordinator looked at the compare entry's render (light): a window with toolbar, sidebar and table, a settings page, a form in a dialog, a menu and a list, with a switch between today's spacing and scales A, B and C.
+- 2026-12-22T08:35Z asked: Spacing: the audit is done and a proposal is in the preview. Open Preview shows five real screens with a switch between today's spacing and three scales. What was found: 24 different spacing values, and places of one kind that disagree (an icon to its label is anywhere from 3 to 12 pt; a dialog is 14 at the top and 16 at the sides). Five choices, my pick first in each. (1) The scale? (a) 2, 4, 6, 8, 10, 12, 16, 20, 24, 32: covers 94% of today's uses as they are. (b) The same without 10 and 20. (c) 4, 8, 16, 24, 32 only. (2) A dialog's edge? (a) 20 pt, as macOS. (b) 16 pt. (3) Menus, whose icon spacing you tuned by hand (9 and 10 pt)? (a) Keep them as a named exception. (b) Put them on the scale (8 and 8). (4) What a developer writes? (a) Named places (gap between controls, a panel's inset, a row's inset), so two panels cannot disagree. (b) The bare scale, with the rules in the docs. (5) Toolbar items? (a) 8 pt apart, equal to the toolbar's own inset. (b) 10 pt, as today. Nothing changes in any component until you choose. You can answer with five letters, or in the thread while looking. (1: a a a a a: the proposal as it is; 2: My own five letters, in a note; 3: Not yet: I will say more in the thread)

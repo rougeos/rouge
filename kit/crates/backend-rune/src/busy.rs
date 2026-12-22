@@ -17,9 +17,16 @@
 //!   window is drawn with a dimmed layer and a loader over it, which takes every pointer event,
 //!   until the app answers. A worker that has ended (`app_gone`) leaves the window busy for good,
 //!   and says so in the log.
+//!
+//! The watchdog is a thread that polls every 20 ms, but only while there is something to watch:
+//! a script running on the interface thread, or events the app has not answered. Otherwise it is
+//! parked, and costs an idle app no wake-up at all (T416; it used to wake 50 times a second in
+//! every process of ours). See [`wake`] for why a stall that begins while it is parked is never
+//! missed.
 
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering, fence};
+use std::sync::{Mutex, OnceLock};
+use std::thread::Thread;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -48,6 +55,7 @@ pub fn limit() -> Duration {
 /// JavaScript starts running on the interface thread (node-host's interface-thread model).
 pub fn js_enter() {
     JS_SINCE.store(now_ms() as u64, Ordering::Release);
+    wake();
 }
 
 /// JavaScript returned on the interface thread.
@@ -94,11 +102,15 @@ static CLOSING: AtomicBool = AtomicBool::new(false);
 /// An event was handed to the app's sink.
 pub fn sent(e: &kit_core::protocol::Event) {
     use kit_core::protocol::Event;
-    if matches!(e, Event::Ping { .. } | Event::Presented { .. } | Event::Error { .. } | Event::Closed) {
+    if matches!(e, Event::Ping { .. } | Event::Presented { .. } | Event::Error { .. } | Event::Closed | Event::Closing { .. }) {
         return;
     }
     SENT.fetch_add(1, Ordering::AcqRel);
     let _ = WAITING_SINCE.compare_exchange(0, now_ms() as u64, Ordering::AcqRel, Ordering::Acquire);
+    // With the app on the interface thread these events arm nothing ([`armed`]).
+    if !crate::rows::js_here() {
+        wake();
+    }
 }
 
 /// The app answered the ping numbered `seq`: it has handled every event sent before it.
@@ -118,6 +130,11 @@ pub fn connected() {
     GONE.store(false, Ordering::Release);
     ANSWERED.store(SENT.load(Ordering::Acquire), Ordering::Release);
     WAITING_SINCE.store(0, Ordering::Release);
+}
+
+/// The app's JavaScript thread has ended (and no new one has connected).
+pub fn gone() -> bool {
+    GONE.load(Ordering::Acquire)
 }
 
 /// The window has closed; the app's thread is expected to end with the process.
@@ -152,6 +169,61 @@ fn redraw() {
     }
 }
 
+// ------------------------------------------------------------------ the watchdog's thread
+//
+// It polls every 20 ms while something is armed, and is parked otherwise. Two states arm it, and
+// each is set in one place, which wakes it:
+//
+// - `JS_SINCE` set: [`js_enter`];
+// - events the app has not answered (`SENT` above `ANSWERED`, worker and single models):
+//   [`sent`].
+//
+// Everything else it does follows from those two: pings are sent only while events wait, the
+// busy state begins only past the limit of one of them, and a list waiting for rows reports
+// itself ([`rows_unanswered`]) from the thread that waits. So while neither is armed there is
+// nothing for it to notice, and it parks.
+
+/// The watchdog's thread, once started.
+static WATCHER: OnceLock<Thread> = OnceLock::new();
+/// The watchdog is parked, or about to park.
+static PARKED: AtomicBool = AtomicBool::new(false);
+/// How many times it has been woken from parking (the inspect request `busy`).
+static WAKES: AtomicU64 = AtomicU64::new(0);
+
+/// After setting an armed state: wakes the watchdog if it is parked.
+///
+/// No wake is missed. The setter stores its state, then (after a full fence) reads `PARKED`; the
+/// watchdog stores `PARKED`, then (after a full fence) reads the states. Of two such sequences
+/// with sequentially consistent fences, at least one reads the other's store: either the
+/// watchdog sees the state and does not park, or the setter sees `PARKED` and unparks it. An
+/// unpark that comes between the watchdog's last look and its `park()` is kept as the thread's
+/// token, and `park()` then returns at once. A stall that begins while it is parked is therefore
+/// seen at the next 20 ms poll after it begins, as when it never parked; the conformance check
+/// `busy.noticed-while-parked` holds that, in both models that arm it.
+///
+/// The cost on the setter's side is a fence and a load, and a system call only when the watchdog
+/// was parked (the first script or event after a quiet period).
+fn wake() {
+    fence(Ordering::SeqCst);
+    // Acquire: having seen `PARKED`, the setter also sees `WATCHER`, set before it.
+    if PARKED.load(Ordering::Acquire)
+        && let Some(t) = WATCHER.get()
+    {
+        t.unpark();
+    }
+}
+
+/// Whether something is armed: a script is running on the interface thread, or events wait for
+/// an app whose JavaScript is elsewhere and still running.
+fn armed() -> bool {
+    JS_SINCE.load(Ordering::Relaxed) != 0
+        || (!GONE.load(Ordering::Relaxed) && !crate::rows::js_here() && SENT.load(Ordering::Relaxed) > ANSWERED.load(Ordering::Relaxed))
+}
+
+/// How long the watchdog keeps polling after it last saw something armed, before it parks: a run
+/// of short scripts (one a frame while something moves) then costs it no wake each.
+const LINGER_MS: f64 = 250.0;
+
 /// Starts the watchdog thread (once): it notices a script that has run on the interface thread
 /// for longer than the limit, and, in the worker model, events the app has not reached.
 pub fn start_watchdog() {
@@ -160,9 +232,23 @@ pub fn start_watchdog() {
         return;
     }
     let _ = std::thread::Builder::new().name("kit-busy".into()).spawn(|| {
+        // Set here, before it can first park, so that a setter that sees `PARKED` finds it.
+        let _ = WATCHER.set(std::thread::current());
         let limit = limit().as_secs_f64() * 1000.0;
         let (mut pinged, mut pinged_at, mut last) = (0u64, 0.0f64, now_ms());
+        let mut armed_at = last;
         loop {
+            if !armed() && now_ms() - armed_at >= LINGER_MS {
+                PARKED.store(true, Ordering::Release);
+                fence(Ordering::SeqCst);
+                while !armed() {
+                    std::thread::park();
+                }
+                PARKED.store(false, Ordering::Relaxed);
+                WAKES.fetch_add(1, Ordering::Relaxed);
+                // Parked is not held: the time asleep is not the machine's sleep (below).
+                last = now_ms();
+            }
             std::thread::sleep(Duration::from_millis(20));
             let now = now_ms();
             // This thread itself was held (the machine slept): the app was too, so the wait
@@ -171,6 +257,9 @@ pub fn start_watchdog() {
                 let _ = WAITING_SINCE.try_update(Ordering::AcqRel, Ordering::Acquire, |s| (s != 0).then_some(now as u64));
             }
             last = now;
+            if armed() {
+                armed_at = now;
+            }
             let since = JS_SINCE.load(Ordering::Acquire);
             if since != 0 && now - since as f64 >= limit {
                 begin(since as f64, "a script is running on the interface thread");
@@ -252,5 +341,6 @@ pub fn report() -> Value {
         "unanswered_events": SENT.load(Ordering::Acquire).saturating_sub(ANSWERED.load(Ordering::Acquire)),
         "limit_ms": limit().as_millis() as u64,
         "stalls": l.stalls,
+        "watcher": {"parked": PARKED.load(Ordering::Relaxed), "wakes": WAKES.load(Ordering::Relaxed)},
     })
 }

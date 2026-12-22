@@ -269,6 +269,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if p.secure {
                 e = e.secure()
             }
+            // Spelling: only when asked, and never in a secure field (the core's rule, T317).
+            // `Correct` marks as `Check` does until the correcting rule exists (T343, D216).
+            if p.effective_spelling() != kit_core::props::Spelling::Off {
+                e = e.spellcheck(true)
+            }
             if !p.multiline {
                 e = e.single_line()
             } else if p.return_submits {
@@ -327,7 +332,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         // A preview of keyboard focus: the ring drawn as the focus ring is, but always.
         e = e.outline(r.0, r.1, paint::cv(&r.2, dark))
     }
-    let mut plan = kit_core::motion::plan(p, &st, flow);
+    let mut plan = kit_core::motion::plan(p, &st, flow).with_text_size(inh2.size.unwrap_or(kit_core::style::DEFAULT_TEXT_SIZE));
     if row_root {
         // A list's row appears and leaves at once, whatever its classes ask (D62, docs/lists.md).
         plan.enter = None;

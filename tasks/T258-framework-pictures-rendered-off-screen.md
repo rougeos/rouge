@@ -1,11 +1,11 @@
 ---
 id: T258
 title: Framework: pictures rendered off screen for the compositor's painter (frames, shadows, cursors)
-status: in-progress
+status: done
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T08:39Z
+updated: 2026-12-22T00:15Z
 ---
 
 ## Goal
@@ -213,3 +213,12 @@ Nothing of the renderer or of the protocol in what the app writes.
   - Painter part: 38 passes; spinner-sheet and spinner-bound pass at scale 1 and 2.
   - Sent to the coordinator for landing. Next for this agent: the display scale's control request (T292), when the coordinator brings it.
 - 2026-12-21T08:39Z The spinner's sheet (kind 8) is on main as 86c74d7d (kit run 50757973732 on 72c6a148 read by the coordinator: 9 of 9, the painter's 38 checks among them).
+- 2026-12-22T00:15Z done
+
+## Result
+
+Closed after the board review of 2026-12-22: each item checked against main.
+renderPicture draws a tree off screen on the CPU painter. The painter app answers the compositor's requests for bars, controls, titles, shadows, corner masks and the spinner, checked at scales 1 and 2.
+Apps state their shape, so the compositor draws no bar for them.
+On main as 7451847a, b79bffce, a2c42b2a, e2a5325d and 86c74d7d.
+The painter-killed check runs only with the compositor's test painter. The painter's memory goes to the performance review, and the painter on the image is T299.

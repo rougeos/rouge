@@ -5,7 +5,8 @@ status: in-progress
 owner: launcher agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-19T00:13Z
+updated: 2026-12-22T02:06Z
+blocked: the coordinator: no agent is at work on it. The owner called the combined launcher 'good as a starting point' (2026-12-19); building it for real waits for the shell pieces on the image
 ---
 
 ## Goal
@@ -121,3 +122,4 @@ Smaller points you can answer in a note: whether the empty field shows nothing (
   - The quick launcher is the large search field at the top of the app grid's panel, not a separate surface.
 - 2026-12-19T00:13Z The owner's choice (D99) settles the form (Q168 (a)): the search lives at the top of the app grid's panel.
   - This task keeps the rest: speed targets and how they are measured, ranking, the file index through the base system's service, and the build as a piece of the shell after brick 3 of specs/kit-plan.md.
+- 2026-12-22T02:06Z blocked: the coordinator: no agent is at work on it. The owner called the combined launcher 'good as a starting point' (2026-12-19); building it for real waits for the shell pieces on the image

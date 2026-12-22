@@ -1,11 +1,11 @@
 ---
 id: T330
 title: Shell surfaces: the system's appearance does not reach them (the strip draws dark beside light apps)
-status: in-progress
+status: done
 owner: unassigned agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:05Z
+updated: 2026-12-21T23:13Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ A shell surface follows the system's appearance, at start and when it changes.
 
 - [x] The cause found (where a window gets the appearance and a shell surface does not)
 - [x] Fixed, with a check: a shell surface in light and in dark, and a change while it is up
-- [ ] Seen in a picture from the image
+- [x] Seen in a picture from the image
 
 ## Log
 
@@ -41,3 +41,14 @@ A shell surface follows the system's appearance, at start and when it changes.
 - 2026-12-21T12:05Z Correction to the cause, from the framework agent's check: the renderer's fallback does answer light on the image. The fault is timing: the portal starts on demand and has no Settings interface, so the answer arrives after the strip is shown, and a layer-shell surface on Linux never heard of it (a window hears through its redraw).
   - The check was written first and seen to fail at the current pin on the two cases that matter (a change while shown; an answer 4 s late, the image's case), and passes with the patch (5 of 5, and the shell part's 13).
   - The patch is read by the coordinator and pushed to the fork (b928a1ff, tag pin-2026-12-21j). The pin moves on main after the edge fade's landing, in one commit with the new behaviour part.
+- 2026-12-21T12:26Z The patch is on the fork as b928a1ff (tag pin-2026-12-21j). kit/t330-shell-appearance at 4b7d38a7 merges main (T315 in it), moves the pin to b928a1ff, deletes the proposed file, puts its note under In the pin, and makes the shell-appearance part live in shard 2. Workflow run 50800272483.
+- 2026-12-21T13:03Z Run 50800272483 on 4b7d38a70e (pin b928a1ff) passed: every job on arm64 and x86_64, the macOS compile, and the partition check. shell-appearance runs in behaviour-2. - Left: Done-when 3, seen in a picture from the image. That needs kit-play pinned to a main that has this, which the coordinator schedules with the image agent.
+- 2026-12-21T13:03Z Landed on main as 3fe20749 (branch head 4b7d38a7, run 50800272483 green on arm64 and x86_64 with the macOS compile; read by the coordinator; the two behaviour lists merged with main's spelling part, partition check PASS, 33 parts in 2 shards). The renderer's pin on main is b928a1ff.
+  - Left: the strip seen light beside light windows in a picture from the image, with the play image's second push.
+- 2026-12-21T14:56Z Seen on the second play image: the strip is light beside light windows.
+- 2026-12-21T23:13Z checked: Seen in a picture from the image
+- 2026-12-21T23:13Z done
+
+## Result
+
+Landed on main as 3fe20749, and seen on the second play image and again on main's own image: the strip is light beside light windows.

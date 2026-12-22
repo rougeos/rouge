@@ -107,6 +107,9 @@ trap 'echo "kit-remote: stopped"; finish 143' TERM INT
 got=$KR_GOT
 echo running >"$run/state"; date -u +%FT%TZ >"$run/started"
 git -C /src checkout -q --detach -f "$KR_SHA" && git -C /src clean -fdq || finish 125
+# Since T244 the npm workspace is the repository's root. A slot keeps ignored files between runs,
+# and a kit/node_modules from a run of an older commit would make npm take kit/ for the workspace.
+if [ -f /src/package.json ]; then rm -rf /src/kit/node_modules; fi
 rm -rf /src/kit/target/target.kr-new
 size=$(du -sk /src/kit/target 2>/dev/null | cut -f1)
 if [ "${size:-0}" -gt $(( KR_TARGET_MAX_GB * 1024 * 1024 )) ]; then

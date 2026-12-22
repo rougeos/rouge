@@ -17,7 +17,7 @@ import type { FC } from "react";
 import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { WindowContent, WindowFrame } from "@rouge-kit/components";
 import { TASKS_KEYMAP } from "./commands.ts";
-import { strings } from "./strings.ts";
+import { t } from "@rouge-kit/intl";
 import { TasksBody } from "./tasksBody.tsx";
 import { TasksToolbar } from "./tasksToolbar.tsx";
 import type { Answerer } from "./choice.ts";
@@ -71,7 +71,7 @@ export const TasksView: FC<TasksProps> = props => {
   const registry = useCommandRegistry(TASKS_KEYMAP);
   return (
     <CommandWindow registry={registry}>
-      <WindowFrame title={strings.appName} isAppWindow testID={testID} layout="unified" toolbar={<TasksToolbar state={s} testID={testID} />}>
+      <WindowFrame title={t`Tasks`} isAppWindow testID={testID} layout="unified" toolbar={<TasksToolbar state={s} testID={testID} />}>
         <TasksBody s={s} folder={folder} now={now} offset={offset} panels={panels} testID={testID}
           card={(c, id) => <WindowContent testID={id}>{c}</WindowContent>} onAnswer={onAnswer} onCreate={onCreate} onReply={onReply} onPreview={onPreview} />
       </WindowFrame>

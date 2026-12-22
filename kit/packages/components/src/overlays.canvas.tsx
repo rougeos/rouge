@@ -60,7 +60,7 @@ const ARRANGE: MenuEntry[] = [
   { value: "group", label: "Group", shortcut: "Mod+G" },
 ];
 
-const SUBMENU_NOTE = "A submenu opens 200 ms after its item is highlighted, by the pointer or the arrow keys (AppKit, measured: 207 to 215 ms); a press, Right, Return or Space open it at once with its first item highlighted. Its first row lines up with the item, and it opens 1 pt past the menu's edge, so the two surfaces have a point of space between them (AppKit lays it 5 pt over the edge, measured; the owner asked for the space); at the window's end edge it opens at the menu's start edge instead (checked in a real window by the behavior test: a canvas stage is not the window, so it is not shown here). On the way to it the pointer may cross other items (the safe triangle): while it heads into the triangle between where it is and the submenu's near corners, the rows it crosses do not light and the submenu stays; a move out of the triangle (straight down the menu, say) hands the highlight to the row under the pointer at once, and stopping over a row on the way hands it over after 450 ms (AppKit: 420 to 500 ms). To try: open Align with the pointer, then go diagonally to Bottom Edges across Distribute and Lock; then the same but stop over Distribute (after 450 ms it takes over and its own submenu opens); then go straight down from Align. Left gives the keys back; Escape closes every level.";
+const SUBMENU_NOTE = "A submenu opens 200 ms after its item is highlighted, by the pointer or the arrow keys (AppKit, measured: 207 to 215 ms); a press, Right, Return or Space open it at once with its first item highlighted. Its first row lines up with the item, and it lies 4 pt over the menu's edge (AppKit lays it 5 pt over, measured; the owner asked for a point of space on 2026-12-18 and replaced it with an overlap of 4 on 2026-12-21); at the window's end edge it opens at the menu's start edge instead (checked in a real window by the behavior test: a canvas stage is not the window, so it is not shown here). On the way to it the pointer may cross other items (the safe triangle): while it heads into the triangle between where it is and the submenu's near corners, the rows it crosses do not light and the submenu stays; a move out of the triangle (straight down the menu, say) hands the highlight to the row under the pointer at once, and stopping over a row on the way hands it over after 450 ms (AppKit: 420 to 500 ms). To try: open Align with the pointer, then go diagonally to Bottom Edges across Distribute and Lock; then the same but stop over Distribute (after 450 ms it takes over and its own submenu opens); then go straight down from Align. Left gives the keys back; Escape closes every level.";
 
 const BAR: { title: string; entries: MenuEntry[] }[] = [
   { title: "File", entries: FILE },
@@ -118,6 +118,59 @@ const EDIT: MenuEntry[] = [
     { value: "title", label: "Capitalize" },
   ] },
 ];
+
+// The Dropdowns page's menus (T337): icons with short labels and nothing else, every row with an
+// icon, some rows with one, a check column with icons, and a menu bar of three.
+const SHORT: MenuEntry[] = [
+  { value: "file", label: "File", icon: icons.filePlus },
+  { value: "folder", label: "Folder", icon: icons.folder },
+  { value: "image", label: "Image", icon: icons.image },
+  { value: "link", label: "Link", icon: icons.link },
+];
+
+const DOC: MenuEntry[] = [
+  { value: "new", label: "New Folder", icon: icons.folderPlus, shortcut: "Mod+Shift+N" },
+  { value: "open", label: "Open", icon: icons.folderOpen, shortcut: "Mod+O" },
+  { value: "rename", label: "Rename", icon: icons.pencil },
+  { value: "duplicate", label: "Duplicate", icon: icons.copy, shortcut: "Mod+D" },
+  { separator: true },
+  { value: "share", label: "Share…", icon: icons.share },
+  { value: "print", label: "Print…", icon: icons.printer, shortcut: "Mod+P", isDisabled: true },
+  { separator: true },
+  { value: "delete", label: "Move to Trash", icon: icons.trash2, shortcut: "Mod+Backspace", isDestructive: true },
+];
+
+const SOME: MenuEntry[] = [
+  { value: "undo", label: "Undo", icon: icons.undo2, shortcut: "Mod+Z" },
+  { value: "redo", label: "Redo", icon: icons.redo2, shortcut: "Mod+Shift+Z" },
+  { separator: true },
+  { value: "cut", label: "Cut", icon: icons.scissors, shortcut: "Mod+X" },
+  { value: "copy", label: "Copy", icon: icons.copy, shortcut: "Mod+C" },
+  { value: "paste", label: "Paste", icon: icons.clipboard, shortcut: "Mod+V" },
+  { value: "match", label: "Paste and Match Style", shortcut: "Mod+Alt+Shift+V" },
+  { separator: true },
+  { value: "all", label: "Select All", shortcut: "Mod+A" },
+  { value: "find", label: "Find…", icon: icons.search, shortcut: "Mod+F" },
+];
+
+const CHECKED: MenuEntry[] = [
+  { value: "icons", label: "As Icons", icon: icons.layoutGrid, isChecked: false },
+  { value: "list", label: "As List", icon: icons.list, isChecked: true },
+  { value: "columns", label: "As Columns", icon: icons.columns3, isChecked: false },
+  { separator: true },
+  { value: "preview", label: "Show Preview", icon: icons.eye, isChecked: true },
+  { value: "path", label: "Show Path Bar", isChecked: false },
+  { value: "status", label: "Show Status Bar", isChecked: true },
+];
+
+const DROPDOWN_BAR: { title: string; entries: MenuEntry[] }[] = [
+  { title: "File", entries: DOC },
+  { title: "Edit", entries: SOME },
+  { title: "View", entries: VIEW },
+];
+
+// Where the page's context menu opens: a point in its target, in the stage's points.
+const CONTEXT_AT = [560, 520] as const;
 
 //
 // Props.
@@ -255,6 +308,53 @@ const BarRow = tiwi.view`
 `;
 
 
+// The Dropdowns page (T337): the open menus in two lines, each in a column wide enough for its
+// menu.
+const Caption = tiwi.text`
+  text-xs
+  text-secondary
+`;
+
+const DropdownLine = tiwi(Row)`
+  items-start
+  gap-8
+`;
+
+const DropdownColumn = tiwi(Column)`
+  gap-2
+
+  ${{
+    width: {
+      short: "w-[180px]",
+      menu: "w-[300px]",
+      submenu: "w-[400px]",
+      bar: "w-[330px]",
+      context: "w-[400px]",
+    },
+  }}
+`;
+
+// Room for the open menus under each line (overlays take none of their own).
+const DropdownRoom = tiwi.view`
+  ${{
+    height: {
+      top: "h-[240px]",
+      bottom: "h-[88px]",
+    },
+  }}
+`;
+
+const ContextTarget = tiwi.view`
+  w-[380px]
+  h-24
+  rounded-xl
+  corner-continuous
+  p-3
+  bg-fill-1
+  items-start
+  justify-start
+`;
+
 // A dialog draws in place in a preview: over this box, the size of the entry's stage.
 const DialogStage = tiwi.view`
   relative
@@ -371,16 +471,69 @@ const ExportFields: FC<ExportFieldsProps> = props => {
 // Entries.
 //
 
+// The one page for every dropdown (T337; the owner, 2026-12-21: "I want one page for dropdowns,
+// as I'm going to want to tweak the icon spacing."). Its row spacing was settled on this page.
+export const Dropdowns = entry("Dropdowns", () => (
+  <Stage>
+    <Note>Every dropdown, open: menus, a submenu, a menu bar's menu, a context menu and a select. A row: 10 pt of padding, the icon (14 pt) and 9 pt to the label; a row without an icon keeps the space, so labels line up. A shortcut, a check and a submenu's chevron end at the row's end padding; a row that can be checked draws no shortcut. A submenu lies 4 pt over its menu, its first row on its item (the owner settled these here, 2026-12-21).</Note>
+    <DropdownLine>
+      <DropdownColumn $width="short">
+        <Caption>Icons, short labels</Caption>
+        <Menu label="New" entries={SHORT} onAction={() => {}} isInitiallyOpen testID="dd-short" trigger={<Button>New</Button>} />
+      </DropdownColumn>
+      <DropdownColumn $width="menu">
+        <Caption>An icon on every row</Caption>
+        <Menu label="File" entries={DOC} onAction={() => {}} isInitiallyOpen testID="dd-all" trigger={<Button>File</Button>} />
+      </DropdownColumn>
+      <DropdownColumn $width="menu">
+        <Caption>Icons on some rows</Caption>
+        <Menu label="Edit" entries={SOME} onAction={() => {}} isInitiallyOpen testID="dd-some" trigger={<Button>Edit</Button>} />
+      </DropdownColumn>
+      <DropdownColumn $width="menu">
+        <Caption>A check column and icons</Caption>
+        <Menu label="View" entries={CHECKED} onAction={() => {}} isInitiallyOpen testID="dd-checks" trigger={<Button>View</Button>} />
+      </DropdownColumn>
+      <DropdownColumn $width="submenu">
+        <Caption>A submenu</Caption>
+        <Menu label="Arrange" entries={ARRANGE} onAction={() => {}} defaultSubmenu="align" testID="dd-sub" trigger={<Button>Arrange</Button>} />
+      </DropdownColumn>
+    </DropdownLine>
+    <DropdownRoom $height="top" />
+    <DropdownLine>
+      <DropdownColumn $width="bar">
+        <Caption>A menu bar's menu</Caption>
+        <BarRow role="group" aria-label="Menu Bar">
+          <MenuBar menus={DROPDOWN_BAR} onAction={() => {}} defaultOpen="View" testID="dd-bar" title={(m) => <BarTitleButton label={String(m.title)} />} />
+        </BarRow>
+      </DropdownColumn>
+      <DropdownColumn $width="context">
+        <Caption>A context menu</Caption>
+        <ContextMenu label="Edit" entries={EDIT} onAction={() => {}} defaultAt={[CONTEXT_AT[0], CONTEXT_AT[1]]} testID="dd-context">
+          <ContextTarget>
+            <Text $tone="secondary">Right-click here</Text>
+          </ContextTarget>
+        </ContextMenu>
+      </DropdownColumn>
+      <DropdownColumn $width="menu">
+        <Caption>A select</Caption>
+        <OpenRoom />
+        <Select label="Size" options={SIZES} defaultValue="medium" width={140} isInitiallyOpen testID="dd-select" />
+      </DropdownColumn>
+    </DropdownLine>
+    <DropdownRoom $height="bottom" />
+  </Stage>
+), { group: "Components/Menu", size: [1680, 720], keywords: ["dropdown"] });
+
 export const MenuEntryOpen = entry("Menu", () => (
   <Stage>
-    <Note>Rows of 24 pt, a regular control's height and text (13 / 18), in every menu, context menu, submenu and menu bar menu; an icon, label, shortcut and check column; a separator, a group label, a disabled row and a destructive one. Shortcuts in the tertiary text tone, lighter than the label. The highlight follows the pointer and the arrow keys; typing a label's first letters moves to it; Return or Space chooses; Escape, Tab or a press outside closes.</Note>
+    <Note>Rows of 24 pt, a regular control's height and text (13 / 18), in every menu, context menu, submenu and menu bar menu; an icon, label, shortcut and an end column for a check or a submenu's chevron; a separator, a group label, a disabled row and a destructive one. Shortcuts in the tertiary text tone, lighter than the label. The highlight follows the pointer and the arrow keys; typing a label's first letters moves to it; Return or Space chooses; Escape, Tab or a press outside closes.</Note>
     <Line4>
       <Menu label="File" entries={FILE} onAction={() => {}} isInitiallyOpen testID="file"
         trigger={<Button>File</Button>} />
     </Line4>
     <MenuRoom />
   </Stage>
-), { group: "Components/Menu", size: [640, 540] });
+), { group: "Components/Menu", size: [640, 540], keywords: ["dropdown"] });
 
 export const MenuSubmenu = entry("Menu: submenu", () => (
   <Stage>
@@ -391,18 +544,18 @@ export const MenuSubmenu = entry("Menu: submenu", () => (
     </Line4>
     <SubmenuRoom />
   </Stage>
-), { group: "Components/Menu", size: [640, 700] });
+), { group: "Components/Menu", size: [640, 700], keywords: ["dropdown"] });
 
 export const MenuBarOpen = entry("Menu bar", () => (
   <Stage>
     <Note>A press on a title opens its menu; a press on the open menu's title closes it. While a menu is open, the pointer on another title opens that menu in its place at once, with no press, and Left and Right (where the highlighted item has no submenu) move to the menu before or after, wrapping at the ends, with its first item highlighted, as on a Mac. With no menu open, the pointer over the titles opens nothing. A menu can also be used in one gesture, as on a Mac: press a title, drag into its menu with the button held (onto another title, that title's menu opens in its place), and release on an item to choose it; a release on the menu but on no item, back on a title, or after a click leaves the menu open; anywhere else it closes. To try: press File, drag to Close, release; then press, drag across to View, release on As Icons.</Note>
     <BarRow role="group" aria-label="Menu Bar">
       <MenuBar menus={BAR} onAction={() => {}} defaultOpen="Edit" testID="bar"
-        title={(m) => <BarTitleButton label={m.title} />} />
+        title={(m) => <BarTitleButton label={String(m.title)} />} />
     </BarRow>
     <BarRoom />
   </Stage>
-), { group: "Components/Menu", size: [640, 580] });
+), { group: "Components/Menu", size: [640, 580], keywords: ["dropdown"] });
 
 // The list opens over its trigger, as AppKit's pop-up button: the chosen row over the trigger,
 // its label where the trigger's is.
@@ -424,7 +577,7 @@ export const SelectOpen = entry("Select: open", () => (
     </Top6>
     <SelectRoom />
   </Stage>
-), { group: "Components/Select", size: [720, 540] });
+), { group: "Components/Select", size: [720, 540], keywords: ["dropdown"] });
 
 export const SelectClosed = entry("Select", () => (
   <Stage>
@@ -436,7 +589,7 @@ export const SelectClosed = entry("Select", () => (
       <Select label="Size, focused" options={SIZES} defaultValue="medium" forceState={["focus"]} />
     </Line4>
   </Stage>
-), { group: "Components/Select", size: "content" });
+), { group: "Components/Select", size: "content", keywords: ["dropdown"] });
 
 export const ContextMenuOpen = entry("Context menu", () => (
   <Stage>
@@ -447,7 +600,7 @@ export const ContextMenuOpen = entry("Context menu", () => (
     </ContextMenu>
     <ContextRoom />
   </Stage>
-), { group: "Components/Menu", size: [720, 380] });
+), { group: "Components/Menu", size: [720, 380], keywords: ["dropdown"] });
 
 export const TooltipOpen = entry("Tooltip", () => (
   <Stage>

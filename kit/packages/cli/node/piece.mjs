@@ -6,7 +6,17 @@
 //
 //   kit-react shell-piece --name background --installed /usr/lib/rouge/apps/background
 //                         [--bundle dist/app.mjs] [--launcher /usr/bin/kit-react] [--order 10]
-//                         [--out FILE]
+//                         [--reserves] [--out FILE]
+//
+// --reserves: the app's shell surface keeps space from windows (ShellSurface's isSpaceReserved),
+// written as `reserves = yes`. The compositor then holds the session's READY=1 until that space
+// counts, so that the session's first windows are placed above it (T351). The surface's declared
+// thickness puts that space in its first commit (T390); without `reserves = yes` the compositor
+// would not wait for the piece to start at all.
+//
+// From the declaration, not from a flag: `kit.readsShellFeed` writes `feed = yes`, and the
+// compositor hands that piece its feed to the shell's pieces (the focused window; T431). The
+// command is always an argv launch (no shell), which a piece that gets the feed must be.
 //
 // The command it writes is `<launcher> start --app <installed> --bundle <installed>/<bundle>`.
 // The compositor splits a command on blanks and runs it with no shell, so every path must be
@@ -28,7 +38,7 @@ export function pathProblem(what, p) {
  * The text of the piece's file for the app whose declaration is `decl` (readDeclaration). Throws,
  * with the reason, on an app that has a window, a bad name, order or path.
  */
-export function shellPiece(decl, { name, installed, bundle = "dist/app.mjs", launcher = DEFAULT_LAUNCHER, order = 500 }) {
+export function shellPiece(decl, { name, installed, bundle = "dist/app.mjs", launcher = DEFAULT_LAUNCHER, order = 500, reserves = false }) {
   if (decl.hasWindow !== false) throw new Error(`the app has a window (kit.hasWindow is not false): only a piece of the desktop gets a shell piece`);
   if (typeof name !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(name)) throw new Error(`--name ${JSON.stringify(name)}: letters, digits and -, at most 64 (the shell surface's name)`);
   const o = Number(order);
@@ -44,6 +54,8 @@ export function shellPiece(decl, { name, installed, bundle = "dist/app.mjs", lau
     `# ${who}: written by kit-react shell-piece from the app's package.json; do not edit.`,
     `command = ${launcher} start --app ${installedNoSlash} --bundle ${bundlePath}`,
     `order = ${o}`,
+    ...(reserves ? ["reserves = yes"] : []),
+    ...(decl.readsShellFeed ? ["feed = yes"] : []),
     "",
   ].join("\n");
 }

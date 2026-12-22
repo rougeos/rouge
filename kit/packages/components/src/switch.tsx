@@ -18,6 +18,7 @@ import { PressableContext, usePressable } from "./usePressable.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 import { useControlled } from "./useControlled.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -25,7 +26,7 @@ import { useControlled } from "./useControlled.ts";
 
 export interface SwitchProps {
   /** Names the setting; required when there is no visible label. */
-  readonly label?: string;
+  readonly label?: Text;
   /** A visible label before the switch, part of its click target (as a checkbox's). */
   readonly children?: string;
   readonly isChecked?: boolean;

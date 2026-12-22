@@ -121,6 +121,7 @@ Not a component in the reference (it uses plain text nodes), but every component
 - **States:** rest, hover (no change), focus (border darkens; no ring), disabled (faded), invalid, secret (password).
 - **Behaviour:** Enter submits; Escape cancels if a cancel handler is given, otherwise leaves the field, and in both cases stops there (a dialog around it does not also close); optional select-all on focus; optional autofocus; maximum length; a validation message can be attached as a controlled tooltip that describes the field.
 - **Accessibility:** text field role, name from the label, described by the attached message, invalid state, protected for secrets.
+- **Spelling (ours, T317, D216):** checks by default: misspelled words are marked by the platform's checker. A field of one token (an email address, a URL, a user name, a code) turns it off; a field of prose (a subject) may also correct, which until the correcting rule exists marks as checking does. Never in a secret field, whatever it is given. A search field never checks.
 - **Leans on:** the browser's text field for everything about editing (caret, selection, input methods, clipboard, undo, spell check). Our core provides text editing (spec 02 and D53: Rune's field on our OS, a hosted native field on macOS).
 
 ## 8. Text area
@@ -134,6 +135,7 @@ Not a component in the reference (it uses plain text nodes), but every component
 - **Behaviour:** submit on Enter with Shift+Enter for a new line, or on Mod+Enter, by a user setting; paste can be intercepted (for pasted files and images); maximum length; autofocus.
 - **States:** rest, focus (frame darkens), disabled.
 - **Accessibility:** multi-line text field, name from the label.
+- **Spelling (ours, T317, D216):** corrects by default: misspelled words are marked by the platform's checker, and a typing slip will be corrected when the correction is near certain (until that rule exists, it only marks). A text area that does not hold prose turns spelling off.
 - **Leans on:** the browser's text area and its content-sized field (`field-sizing`), line-height units for the bounds.
 
 ## 9. Switch
@@ -158,10 +160,10 @@ Not a component in the reference (it uses plain text nodes), but every component
 - **Positioner:** anchors the popup to its trigger in the overlay layer. 2 px from the trigger, 4 px when the popup is above it.
 - **Popup:** `frosted-2` material with the popup blur, 0.5 px `line-1` hairline, radius 12, `shadow-lg`; as wide as its content (optionally at least the trigger's width); at most as tall as the space left in the window, then it scrolls.
 - **Scroller:** 4 px top and bottom padding; no scroll bar; the content fades out over 4 px at the edges where it continues (growing to a larger fade as you scroll away from an edge); no rubber-banding unless the content actually overflows, and scrolling never chains to the page behind.
-- **Columns:** every row shares four columns: icon, label, shortcut, check. So labels align even when only some rows have icons, and shortcuts align right. Groups keep the shared columns.
+- **Columns:** every row shares four columns: icon, label, shortcut, check. So labels align even when only some rows have icons, and shortcuts align right. Groups keep the shared columns. Ours (the owner, 2026-12-21, T337): the check and a submenu's chevron share one end column, kept only on a row that can be checked or has a submenu, so every shortcut, check and chevron ends at the row's end padding; a row that can be checked draws no shortcut ("the case with checkmark + shorcuts doesn't look good. I don't think we should support both for now.").
 - **Group label:** tertiary 13 px text, 14 px sides (aligned with item labels), 6 px above, 4 px below.
 - **Item row:** 4 px inset from the popup's sides, radius 10, 10 px sides, 5 px above and below an 18 px line (28 px rows), primary 13 px text. Ours (T125, the owner, 2026-12-18): one row size for every menu, context menu, submenu and menu bar menu, a regular control's: 24 px, 4 px above and below the 16 px line, radius 8; a select's rows are its trigger's size.
-  - **Icon:** 14 px, 8 px before the label.
+  - **Icon:** 14 px, 8 px before the label. Ours: 9 px before the label (the owner, 2026-12-21, T337, in the canvas's Dropdowns page).
   - **Label:** one line, never wraps, 0.5 px optical lift.
   - **Shortcut:** secondary, right-aligned, at least 32 px from the label, optical lift. Ours: tertiary, lighter than the label (T125).
   - **Check:** secondary 14 px check mark, 12 px from the shortcut column, for the selected item.
@@ -183,7 +185,7 @@ Not a component in the reference (it uses plain text nodes), but every component
   - Escape, an outside press, or Tab closes it.
   - Focus moves into the popup on open and returns on close (see Focus restoration below).
 - **Accessibility:** trigger has a menu pop-up, expanded, controls; popup role menu; items role menu item, disabled; groups role group labelled by their label.
-- **Submenus (ours):** open 200 ms after their item is highlighted, their first row on the item, 1 px past the menu's edge (T125; AppKit overlaps 5 px).
+- **Submenus (ours):** open 200 ms after their item is highlighted, their first row on the item, 4 px over the menu's edge (the owner, 2026-12-21, T337, replacing T125's 1 px of space; AppKit overlaps 5 px).
 - **Menu bar (ours, T125):** a row of titles each opening its menu. While one is open, the pointer on another title opens that menu in its place with no press, and Left and Right move to the menu before or after, as on a Mac; a press on the open menu's title closes it; with none open, the pointer over the titles opens nothing.
 - **Not in the reference:** separators, submenus, checkbox and radio items, a context menu (the reference uses the operating system's native context menu). A desktop library needs them (inventory.md).
 

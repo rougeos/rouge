@@ -17,9 +17,8 @@ pub fn cv(c: &ColorValue, dark: bool) -> rune::Color {
 }
 
 /// The core's caret as the renderer's caret style, for a field whose text is `t`: width, round
-/// ends, where it stands (a share of the line box, which the renderer centres it on: the whole
-/// box by the tokens; or, with `--caret-extent: font`, from the font's ascender to its
-/// descender, hung from the baseline the renderer draws the text on),
+/// ends, how tall it is (a share of the line box, which the renderer centres it on: the whole
+/// box by the tokens),
 /// and the blink as a cycle with stepped fades (the renderer still keeps it solid when the system
 /// asks for no blinking or for reduced motion).
 pub fn caret_style(c: &theme::Caret, t: &TextStyle) -> rune::CaretStyle {
@@ -28,21 +27,15 @@ pub fn caret_style(c: &theme::Caret, t: &TextStyle) -> rune::CaretStyle {
     let line = t.line_height.unwrap_or(t.size * kit_core::style::NORMAL_LEADING).max(1.0);
     // The selection's highlight is the renderer's: each line's box (kit/docs/caret.md,
     // "Selection"). Its `selection_follows`, a highlight as tall as a caret shorter than the
-    // line (T181), is no longer asked for: the caret is the line box (T207). Over several lines
+    // line (T181), was dropped: the caret is the line box (T207, T042). Over several lines
     // it is one shape, as AppKit draws it: every line the selection runs past the end of goes
     // to the text's edge, and only the shape's outer corners are rounded (T207).
-    let style = rune::CaretStyle::new()
+    rune::CaretStyle::new()
         .selection_one_shape()
         .width(c.width)
         .radius(c.radius)
         .extent(c.extent.height(t.size, line) / line)
-        .cycle(rune::CaretCycle::new(secs(b.on), secs(b.fade_out), secs(b.off), secs(b.fade_in), b.steps));
-    // The font the renderer draws `t` with: its ascender and descender per em.
-    let around = rune::text::primary_extents(text_style(t)).and_then(|(asc, desc)| c.extent.around_baseline(t.size, asc, desc));
-    match around {
-        Some((above, below)) => style.baseline(above, below),
-        None => style,
-    }
+        .cycle(rune::CaretCycle::new(secs(b.on), secs(b.fade_out), secs(b.off), secs(b.fade_in), b.steps))
 }
 
 pub fn spring((d, b): (f32, f32)) -> Spring {
@@ -134,7 +127,10 @@ fn place(e: El, a: &Insets) -> El {
 /// gone about 80 ms into a 250 ms roll and read as not moving at all (the owner,
 /// 2026-12-21: "it should also animate the exiting number"). The two never overlap whatever the
 /// windows: each is offset by its own height, so they are a line apart.
-const ROLL_OUT_WINDOW: (f32, f32) = (0.0, 0.7);
+///
+/// Then earlier (the owner, 2026-12-21: "The fade needs to be still a little earlier."): the
+/// leaving digit fades from the start of its way and is gone at 75% of it.
+const ROLL_OUT_WINDOW: (f32, f32) = (0.25, 1.0);
 /// Where the entering element shows: from 30% of its way in, whole at its place.
 const ROLL_IN_WINDOW: (f32, f32) = (0.3, 1.0);
 
@@ -157,8 +153,10 @@ pub(crate) fn transition(p: Presence) -> Option<rune::Transition> {
                     e.blur = 0.0;
                     e.sized_blur = 1.0;
                 }
-                BlurFade::Points(_) => e.blur = b.radius(0.0, 0.0),
+                // By the text's size is made points by the plan (Plan::with_text_size).
+                BlurFade::Points(_) | BlurFade::ByText => e.blur = b.radius(0.0, 0.0),
             }
+            e.blur_trail = p.blur_trail;
         }
     }
     Some(t)

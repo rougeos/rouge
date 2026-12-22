@@ -14,6 +14,7 @@
 #![recursion_limit = "256"]
 
 mod busy;
+mod closing;
 mod drags;
 mod follow;
 mod group_focus;
@@ -64,6 +65,9 @@ use view::Host;
 
 static SINK: Mutex<Option<EventSink>> = Mutex::new(None);
 pub(crate) static HANDLE: OnceLock<Handle> = OnceLock::new();
+/// The smallest size the window states to the platform, in points (run_loop), for the log line
+/// of a resize that was given less than it asked (inspect.rs).
+pub(crate) static MIN_SIZE: OnceLock<(f32, f32)> = OnceLock::new();
 
 /// Where work for the state that holds the tree goes: the app's, or, once a shell surface has
 /// been mounted, the overlay's the tree moved into (shell.rs).
@@ -102,6 +106,11 @@ fn set_start(s: Start) {
     let (m, c) = &START;
     *m.lock().unwrap() = s;
     c.notify_all();
+}
+
+/// An app's thread is connected and has not ended: something will answer an event.
+pub(crate) fn connected() -> bool {
+    SINK.lock().unwrap().is_some() && !busy::gone()
 }
 
 pub(crate) fn emit(e: Event) {
@@ -244,9 +253,11 @@ fn run_loop(w: WindowSpec) {
     }
     let title: &'static str = Box::leak(w.title.clone().into_boxed_str());
     let mut spec = AppSpec::<Host> { poll: Some(view::poll), on_key: Some(view::on_key), ..AppSpec::new(title, (w.width, w.height), Host::default, view::view) };
-    // The smallest the window may be made, when the app declares one (`kit.minSize`); else the
-    // renderer's default.
-    spec.min_size = w.min_size.or(spec.min_size);
+    // The smallest the window may be made: always kit's (the app's `kit.minSize`, else kit's
+    // default lowered to the window's size), never the renderer's own default.
+    let min_size = kit_core::backend::window_min_size(w.min_size, (w.width, w.height));
+    let _ = MIN_SIZE.set(min_size);
+    spec.min_size = Some(min_size);
     // The fonts of the two roles (kit_core::backend::Fonts), registered before the window opens
     // so the first frame uses them. Monospace text is shaped with ligatures off by the renderer.
     let interface = register_fonts("interface", &w.fonts.interface);
@@ -265,7 +276,16 @@ fn run_loop(w: WindowSpec) {
     // entrance or exit, ours or one the renderer builds for us, appears and leaves at once.
     // Scene elements are drawn by our own GPU code on the renderer's device (scene.rs); a frame
     // without one is the renderer's own pass.
-    let app = App::new(spec).presence_opt_in(true).effect_compositor(scene::Scenes::default());
+    // A fallback font that is not cached (a script no loaded font covers) loads before the frame
+    // that needs it is drawn: the first frame shows the text in it, never missing-glyph boxes
+    // that a later frame corrects (D70; the renderer's patch, patches/rune; T356).
+    let app = App::new(spec).presence_opt_in(true).fallback_fonts_before_drawing(true).effect_compositor(scene::Scenes::default());
+    // The app's last moment as its process ends (closing.rs, docs/app-structure.md): a close the
+    // person asked for is noted for the reason, and the renderer waits for the app's answer to
+    // `closing` before its fast exit. Its own timeout is a margin past ours, which closing.rs keeps.
+    let app = app
+        .on_close_request(closing::close_requested)
+        .on_quit_cleanup(kit_core::backend::CLOSING_BOUND + Duration::from_millis(100), closing::cleanup);
     // An app of shell surfaces opens no window: its tree waits in the app's state until the
     // first surface is mounted (shell.rs).
     let app = if w.shell { app.windowless() } else { app };
@@ -286,10 +306,11 @@ fn run_loop(w: WindowSpec) {
         eprintln!("kit: inspect socket {path}: {e}");
     }
     busy::start_watchdog();
+    closing::catch_signals();
     set_start(Start::Ready);
+    // Does not return once the app has quit: the renderer ends the process itself (its fast exit),
+    // after the app's last moment (closing.rs).
     app.run();
-    busy::closing();
-    emit(Event::Closed);
 }
 
 impl Backend for RuneBackend {
@@ -337,8 +358,8 @@ impl Backend for RuneBackend {
     }
 
     #[cfg(target_os = "linux")]
-    fn painter_serve(&self, set: &str, sink: kit_core::painter::Sink) -> Result<(), String> {
-        painter::serve(set, sink)
+    fn painter_serve(&self, set: &str, display: Option<i32>, sink: kit_core::painter::Sink) -> Result<(), String> {
+        painter::serve(set, display, sink)
     }
 
     #[cfg(target_os = "linux")]
@@ -354,6 +375,10 @@ impl Backend for RuneBackend {
     fn set_sink(&self, sink: EventSink) {
         *SINK.lock().unwrap() = Some(sink);
         busy::connected();
+    }
+
+    fn closing_done(&self) {
+        closing::done();
     }
 
     fn app_gone(&self, why: &str) {

@@ -5,6 +5,7 @@ import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, Continuous
 import { createContext, type ReactNode } from "react";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { ScrollPlace } from "./elements.ts";
+import { runClosing } from "./closing.ts";
 
 type Props = Record<string, any>;
 type Op = unknown[];
@@ -82,13 +83,21 @@ export const stats = thread.stats;
 const presentedWaiters = thread.presentedWaiters;
 const commitListeners = thread.commitListeners;
 
-/** Ask for a `presented` callback for the next commit (for measurements). */
+/**
+ * Ask for a `presented` callback for the next commit: for measurements, and for a control that
+ * times what it does from what is on screen (the animated number's queue). Several callers may ask
+ * for the same commit; each is answered.
+ */
 export function notifyOnNextCommit(): Promise<{ seq: number; ms: number }> {
   thread.notifyNext = true;
   return new Promise((resolve) => {
     const off = (s: number) => {
       commitListeners.delete(off);
-      presentedWaiters.set(s, (ms) => resolve({ seq: s, ms }));
+      const before = presentedWaiters.get(s);
+      presentedWaiters.set(s, (ms) => {
+        before?.(ms);
+        resolve({ seq: s, ms });
+      });
     };
     commitListeners.add(off);
   });
@@ -297,6 +306,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.overlay) w.overlay = p.overlay;
   if (p.range) w.range = p.range;
   if (p.movesWindow) w.moves_window = true;
+  if (p.ignoresAutoFocus) w.ignores_autofocus = true;
   if (p.windowControls) w.window_controls = p.windowControls;
   if (p.windowRadius !== undefined) w.window_radius = p.windowRadius;
   // A text whose children are strings and numbers only carries them as one string; one with
@@ -311,6 +321,7 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.secure) w.secure = true;
     if (p.multiline) w.multiline = true;
     if (p.returnSubmits) w.return_submits = true;
+    if (p.spelling === "check" || p.spelling === "correct") w.spelling = p.spelling;
     if (p.autoFocus) w.autofocus = true;
   }
   if (type === "icon") {
@@ -399,8 +410,13 @@ function diffWire(prev: Props, next: Props): Props | null {
   return patch;
 }
 
+// A message value (@rouge-kit/intl, D217) is text: it formats itself when made a string. It is
+// known by its shared symbol, so that this package does not import that one.
+const MESSAGE = Symbol.for("rouge-kit.message");
+const isText = (x: unknown) => typeof x === "string" || typeof x === "number" || (typeof x === "object" && x !== null && (x as Record<symbol, unknown>)[MESSAGE] === true && !(x as { elements?: unknown }).elements);
+
 function isTextContent(c: unknown) {
-  return typeof c === "string" || typeof c === "number" || (Array.isArray(c) && c.every((x) => typeof x === "string" || typeof x === "number" || x == null || x === false));
+  return isText(c) || (Array.isArray(c) && c.every((x) => isText(x) || x == null || x === false));
 }
 
 // ------------------------------------------------------------------ controlled inputs
@@ -501,6 +517,11 @@ function handle(m: any, traced = false) {
   // Every event sent before this one has been handled (docs/threads.md, "Busy state").
   if (m.t === "ping") return host.pong?.(m.seq);
   if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
+  // The process is about to end (closing.ts): the app's handlers, then the answer that ends it.
+  if (m.t === "closing") {
+    thread.windowClosed = true;
+    return runClosing(m.reason, () => host.closingDone?.());
+  }
   if (m.t === "error") {
     log("[react] host error:", m.message);
     if (OUT_OF_STEP.test(m.message ?? "")) outOfStep(m.message);

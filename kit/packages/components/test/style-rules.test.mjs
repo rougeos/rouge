@@ -9,6 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { checkUnwrapped } from "@rouge-kit/intl/transform";
 
 const here = new URL(".", import.meta.url).pathname;
 const kit = join(here, "../../..");
@@ -169,18 +170,17 @@ test("start and end, not left and right, in component styling", () => {
   assert.deepEqual(found, [], `physical directions where start and end are meant:\n${found.join("\n")}`);
 });
 
-// Every string a component shows or announces by itself comes from strings.ts (D75).
+// Every word a component shows or announces by itself is a message (D75, D95): the build's own
+// check for text outside a message, which is an error in the library (unwrappedLevel in
+// @rouge-kit/intl/transform), on every source; and defaults given in code, which it cannot see.
 test("no fixed user-visible text in the components", () => {
   const found = [];
   for (const f of componentSources()) {
-    if (f.endsWith("strings.ts")) continue;
-    const src = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
-    // Text given as an attribute that is shown or announced.
-    for (const m of src.matchAll(/\b(aria-label|aria-description|label|placeholder|title|alt)=(?:"([^"]*)"|\{\s*["'`]([^"'`]*)["'`]\s*\})/g)) found.push(`${relative(kit, f)}: ${m[1]}="${m[2] ?? m[3]}"`);
-    // Text written as a JSX child.
-    for (const m of src.matchAll(/>\s*([A-Za-z][A-Za-z ,.'!?-]*[A-Za-z.!?])\s*<\//g)) found.push(`${relative(kit, f)}: text "${m[1]}"`);
+    const src = readFileSync(f, "utf8");
+    if (/\.tsx$/.test(f)) for (const d of checkUnwrapped(src, f)) found.push(`${relative(kit, f)}:${d.line}: ${d.level}: ${d.message}`);
     // Defaults given in code: `?? "Word"` or `|| "Word"`.
-    for (const m of src.matchAll(/(\?\?|\|\|)\s*"([A-Z][a-z][^"]*)"/g)) found.push(`${relative(kit, f)}: default "${m[2]}"`);
+    const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+    for (const m of code.matchAll(/(\?\?|\|\|)\s*"([A-Z][a-z][^"]*)"/g)) found.push(`${relative(kit, f)}: default "${m[2]}"`);
   }
-  assert.deepEqual(found, [], `user-visible text not from strings.ts:\n${found.join("\n")}`);
+  assert.deepEqual(found, [], `user-visible text outside a message:\n${found.join("\n")}`);
 });

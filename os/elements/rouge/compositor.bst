@@ -6,15 +6,35 @@
 # session. The lint job checks that no product image has
 # /usr/libexec/rouge-compositor.
 #
-# The pin (54089050, T301) is the fullscreen work (T263, T120): maximize
-# and restore, fullscreen, and one way out of it that no client can undo
-# (Control and the logo key, pressed). It follows the outside review's
-# fixes (d29227e7), the shell's processes (T241), the cascade fix and the
-# shell's pieces from declarations (T253): at start the compositor reads
-# /usr/share/rouge/shell.d/ and /etc/rouge/shell.d/ (a missing folder starts
-# no piece); no piece is installed yet, so the session's unit gives no
-# --shell. Its Cargo.lock vendors the same crates as 4e4231d0's (the
-# cargo-vendor digest did not move) and the same Smithay (82b88fd).
+# The pin (aa58988a, T299) is the commit the desktop's elements are pinned
+# to too (kit/node-host.bst, launcher, play, painter), so that the painter
+# and the compositor speak the same protocol. Over the fullscreen work of
+# 54089050 (T263, T120: maximize and restore, fullscreen, and one way out
+# of it that no client can undo: a press with Control and the logo key
+# held) it brings: a window that stops answering darkened with a spinner,
+# a new window placed at once and fitted when it is too big (T120, D202);
+# the outside readings' lesser findings (T303); the first click on an
+# inactive window reaching its app (T275, D213); and a shadow under every
+# window (T329); our cursor set under the pointer, drawn by the painter
+# (T312, D83); a display scale per output, set at run time, with its
+# follow-ups (T292, T352, D208); and the session reported ready only once
+# the shell's processes are in, where a piece that reserves space (its
+# piece file says `reserves = yes`, as the strip's does: kit/play.bst) is
+# in only once its exclusive zone counts in the layout, so that the first
+# windows are placed above the strip, and a window placed before that zone
+# came is placed again when it does (T351, T361); a finger's scrolling
+# distance taken as sent (T369); touchpad settings, a tap a click (T370); and a
+# program's cursor sent as pixels of our theme drawn as our vector cursor,
+# from the theme named by --cursor-theme (the session's leader names
+# /usr/share/icons/rouge), its hot spot following its buffer (T106, T382). At
+# start the compositor reads
+# /usr/share/rouge/shell.d/ and /etc/rouge/shell.d/ (a missing folder
+# starts no piece; T253). It also installs our cursors as an Xcursor
+# theme, the default one, named in the session's environment
+# (/usr/share/icons/rouge, icons/default/index.theme and
+# /usr/lib/environment.d/60-rouge-cursor.conf; T106, D218). Its
+# Cargo.lock vendors the same crates as 54089050's (the cargo-vendor digest
+# did not move) and the same Smithay (82b88fd).
 #
 # Sources: desktop/compositor/ lives outside os/, which is all that
 # os/tools/bst sees, so the element takes our repository at a pinned commit
@@ -38,7 +58,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 540890506899672280844c8788d6768cceac13d6
+  ref: aa58988af667e4bb32333d2a3df65d7c4252ae64
 - kind: cargo-vendor
   manifest: desktop/compositor/Cargo.toml
   ref: f917fd48d54ac20446e8b00154274ac62b6156e72b61c4c4752f01f9cf65bd67
@@ -83,6 +103,20 @@ config:
   install-commands:
   - install -Dm755 desktop/compositor/target/release/rouge-compositor "%{install-root}%{libexecdir}/rouge-compositor"
   - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
+  # Our cursors as an Xcursor theme (T106, D218), from the same commit: for
+  # programs that send their cursor as pixels (X11 programs, older
+  # toolkits). The default theme names it, and the session's environment
+  # (environment.d, read by the user manager's generator) gives its name
+  # and size to the toolkits that read them. cp -R keeps the theme's links
+  # (its older names) as links.
+  - |
+    set -eu
+    icons="%{install-root}%{datadir}/icons"
+    mkdir -p "$icons/default" "%{install-root}%{prefix}/lib/environment.d"
+    cp -R desktop/cursor-theme/rouge "$icons/rouge"
+    printf '[Icon Theme]\nInherits=rouge\n' > "$icons/default/index.theme"
+    printf 'XCURSOR_THEME=rouge\nXCURSOR_SIZE=24\n' > "%{install-root}%{prefix}/lib/environment.d/60-rouge-cursor.conf"
+    test -f "$icons/rouge/index.theme" && test -e "$icons/rouge/cursors/default"
   - |
     set -eu
     v=.cargo-home/vendor
