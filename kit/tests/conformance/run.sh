@@ -17,7 +17,8 @@ node packages/cli/node/fonts.mjs describe
 # Our scrolling physics headless, for the scroll-replay check. KIT_SCROLL_TRACE names one built
 # elsewhere (CI builds it once and hands it to this job), and then nothing is compiled here.
 if [ -z "${KIT_SCROLL_TRACE:-}" ]; then
-  cargo build --release -q -p kit-backend-rune --example scroll_trace
+  # kit-node-host named beside it: the module's features, so the crates it built are reused (T418).
+  cargo build --release -q -p kit-node-host -p kit-backend-rune --example scroll_trace
   export KIT_SCROLL_TRACE=${CARGO_TARGET_DIR:-$root/target}/release/examples/scroll_trace
 fi
 eval "$(tests/lib/session.sh start 1)"

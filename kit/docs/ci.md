@@ -118,6 +118,17 @@ lines are REPORT lines and carry the ratio beside their figures.
   against 44.09 ms, 25.02 against 32.74 ms). One run each, so they are refined at the weekly
   performance review. Without a figure for an architecture, `ratio` is null and the checks are
   judged as before.
+- **Re-derived on 2026-12-22** (T389, T418) by the same method, from seven arm64 and four x86_64
+  conformance jobs of that day (runs 50938803430 to 50971817578): arm64 8.5 to 13.1 ms, median
+  12.0; x86_64 8.2 to 11.8, median 10.3. So the figures barely moved (12.2 and 10.2 before).
+  What the same jobs also show, and the method does not fix: on arm64 the workload figure came
+  in two groups, 12.3 to 13.4 ms (three jobs) and 18.0 to 19.9 (four), while Panning's render
+  stayed at 38.4 to 41.0 ms in all seven, and the worst switch at 5.2 to 6.5 frames in both
+  groups. The four jobs of the second group printed UNJUDGED for switches that would have been
+  judged the same as the first group's. The gauge, not the reference, is what misreads those
+  runners; that is a question for its own task, not a new figure here. Panning's render has
+  also grown from 27.09 ms (2026-12-19) to about 39 on a runner of the first group: the
+  fixture's own cost, not the runner's.
   `KIT_SLOW_RATIO` and `KIT_SPEED_REFERENCE` change the margin and the file, for testing.
 - `first-frame.entries` shares part of the weakness (it judges what the frames of a time window
   show, and a slow runner can leave one sample changing late, as one did on arm64 that day); it
