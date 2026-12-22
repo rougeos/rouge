@@ -18,8 +18,9 @@
 # starts /usr/bin/pw-dump --monitor and /usr/bin/wpctl, both in the image
 # with PipeWire and WirePlumber, by their path and never through a shell. So
 # it is not a service under agents/outside-reviews.md, unless it one day
-# gains a socket or a bus name. It links glibc only (no libdbus, nothing of
-# PipeWire's).
+# gains a socket or a bus name. It links glibc and the compiler's runtime
+# (libgcc_s, as the native module does) and no other library: no libdbus,
+# nothing of PipeWire's. G9 holds it to that list.
 #
 # Built from our repository at the commit kit/node-host.bst is pinned to
 # (a build step refuses another: the package that starts it and the helper
