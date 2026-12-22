@@ -16,9 +16,13 @@
 //!   the diagonal: `max(1.25 r, CORNER_MIN) + EDGE_BAND` (1.25 r is where the
 //!   continuous curve leaves the edge), at most a third of the side, and at
 //!   least the curve's own span, so that the notch is always diagonal.
-//! - **Nothing inside the outline** but the bar's top `TOP_GRIP` points (in
-//!   a corner zone, the diagonal): a shaped window's content reaches its
-//!   edge, and a grip inside it would take presses from its controls.
+//! - **Nothing inside the outline** (`INSIDE`, 0) but the bar's top
+//!   `TOP_GRIP` points (in a corner zone, the diagonal): a shaped window's
+//!   content reaches its edge, and a grip inside it would take presses from
+//!   its controls.
+//! - The values a person may want changed after trying them (the band, the
+//!   reach, `INSIDE`) are said together in the README, "Where a window
+//!   resizes"; they are not settings.
 //! - A window that may not be resized (maximized) has no grips: its bar is
 //!   the bar to its edges. Fullscreen has no frame at all (the caller's).
 
@@ -28,6 +32,11 @@ use crate::{decorations::Part, state::EDGE_BAND};
 
 /// The bar's top points that resize from the top edge.
 pub const TOP_GRIP: f64 = 4.0;
+
+/// How far inside the outline the grips begin, in points (T448: 0, the
+/// owner's to change after trying it; macOS takes about 3 inside an edge).
+/// Above 0 it takes presses from an app's controls at its edge.
+pub const INSIDE: f64 = 0.0;
 
 /// The least a corner's diagonal reaches along an edge before the band is
 /// added, in points: a square window's corner zone is this plus the band.
@@ -63,12 +72,13 @@ pub fn grip(rect: Rectangle<i32, Logical>, radius: f64, bar: Option<Rectangle<i3
     if !resizable {
         return in_bar.then_some(Part::Bar);
     }
-    // Outside the outline: outside the rectangle (half open, as a pixel's
-    // place is), or in it and outside the curve (its corner's notch).
+    // Outside the outline (less `INSIDE`): outside the rectangle (half
+    // open, as a pixel's place is), or in it and outside the curve (its
+    // corner's notch).
     let (hx, hy) = (w / 2.0, h / 2.0);
     let r = radius.max(0.0).min(hx.min(hy));
     let in_rect = p.x >= x0 && p.x < x1 && p.y >= y0 && p.y < y1;
-    let outside = !in_rect || crate::corners::sd_continuous(p.x - x0 - hx, p.y - y0 - hy, hx, hy, r) > 0.0;
+    let outside = !in_rect || crate::corners::sd_continuous(p.x - x0 - hx, p.y - y0 - hy, hx, hy, r) > -INSIDE;
     if !outside && !(in_bar && p.y < y0 + TOP_GRIP) {
         return in_bar.then_some(Part::Bar);
     }
@@ -156,6 +166,27 @@ mod tests {
                 assert_eq!(shaped(10.0, x, y), Some(Part::Edges(want)), "shaped, the notch at {x},{y}");
                 assert_eq!(framed(x, y), Some(Part::Edges(want)), "framed, the notch at {x},{y}");
             }
+        }
+    }
+
+    /// One point inside the curve on each corner's diagonal is the
+    /// window's: a shaped window's content (a control there gets its
+    /// press), a framed window's content at the bottom and bar at the top.
+    #[test]
+    fn one_point_inside_the_curve() {
+        // The curve crosses the diagonal at 12.5 (1 - 2^(-1/2^1.5)) from
+        // the corner on each axis: 2.72 points at a radius of 10.
+        let cross = 12.5 * (1.0 - 2f64.powf(-1.0 / 2f64.powf(1.5)));
+        let deep = cross + 1.0 / 2f64.sqrt();
+        for ((cx, cy), (dx, dy), want) in CORNERS {
+            let (x, y) = (cx + dx * deep, cy + dy * deep);
+            assert!((sd(10.0, x, y) + 1.0).abs() < 0.05, "{x},{y} is 1 point inside: {}", sd(10.0, x, y));
+            assert_eq!(shaped(10.0, x, y), None, "shaped, 1 point inside the curve at {x},{y}");
+            let framed_want = if dy > 0.0 { Some(Part::Bar) } else { None };
+            assert_eq!(framed(x, y), framed_want, "framed, 1 point inside the curve at {x},{y}");
+            // And 0.2 point outside it, the diagonal.
+            let (x, y) = (cx + dx * (cross - 0.15), cy + dy * (cross - 0.15));
+            assert_eq!(shaped(10.0, x, y), Some(Part::Edges(want)), "shaped, just outside the curve at {x},{y}");
         }
     }
 

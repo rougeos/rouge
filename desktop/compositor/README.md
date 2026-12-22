@@ -521,8 +521,9 @@ shares no build with the renderer.
     leaves the maximized state (for a client drawing its own frame, the place only: it chooses its
     own size, as before).
   - *Input.* The compositor answers every press on a frame itself, and the client sees none: a
-    drag on the bar moves the window; a press within 8 points outside the frame (`EDGE_BAND`), or on
-    the bar's top 4 points, resizes from that edge or corner; a double press on the bar (within
+    drag on the bar moves the window; a press in the band around its rounded outline, or on the
+    bar's top 4 points, resizes from that edge or corner (below, "Where a window resizes"); a double
+    press on the bar (within
     0.5 s) zooms it, or back; a button acts on a release inside it, and a release elsewhere does
     nothing. Close asks the app to close; minimize waits for the dock (D202): it is drawn
     disabled (its inactive piece, on an active window too) and takes no press; zoom maximizes and
@@ -551,11 +552,34 @@ shares no build with the renderer.
   they enter, and sums with them are done in 64 bits. The drag region takes the primary button
   alone, with no other held and no grab in progress, and a popup above it wins. The radius drawn
   is bounded by half the window's smaller side; an explicit 0 is square. A shaped window also gets
-  the resize band outside its geometry. Maximized: no radius or shadow, the buttons and the drag
+  the resize band around its outline, at its own radius (below, "Where a window resizes"). Maximized: no radius or shadow, the buttons and the drag
   region still work; fullscreen: none of them. A window with a server frame ignores its shape. The
   shape is the toplevel's: it is cleared with it. The bounds (a radius above 32, a region of more
   than 64 rectangles, a second shape object, a request after the toplevel is gone) are protocol
   errors, logged in one line.
+- **Where a window resizes** (T448; `src/grips.rs`, one pure function, `grip`, that decides both
+  the cursor shown and the resize a press starts). For a server-framed window (radius
+  `FRAME_RADIUS`) and a shaped one (its own radius); a window that draws its own frame gets none.
+  - A point is a grip when it is outside the window's rounded outline (the design's continuous
+    corner, the curve its corners are cut with) and less than the band outside its rectangle. So
+    the notch between a rounded corner and the rectangle's corner is a grip, never the app's or
+    the bar's, and a corner at the screen's edge can still be taken there. At a corner the band's
+    outer side stays the rectangle's, so nothing that was a grip before stopped being one.
+  - Within the reach of a corner along either edge, measured from the rectangle's corner, the band
+    gives the diagonal; past it, the edge alone. The reach is at most a third of the side and never
+    less than the curve's span, so a window too small for its corners still has diagonal notches.
+  - Nothing inside the outline is a grip but the bar's top 4 points (`TOP_GRIP`; the diagonal in a
+    corner's reach): a shaped window's content reaches its edge, and a press there is its own.
+  - A maximized window has no grips (its bar is its bar to its edges); a fullscreen one no frame.
+  - The three values a person might want changed after trying them, all in `src/grips.rs` and
+    `EDGE_BAND` in `src/state.rs`, are not settings:
+
+    | Value | Now | Why |
+    | --- | --- | --- |
+    | The band outside the outline (`EDGE_BAND`) | 8 points | as before T448; macOS's is about 4 |
+    | The diagonal's reach along an edge | `max(1.25 r, 8) + 8` points: 20.5 at r 10, 16 square | 1.25 r is where the curve leaves the edge; macOS's corner target was 19 points before its version 26 |
+    | Inside the outline (`INSIDE`) | 0 | macOS takes about 3 points inside an edge and more at a corner; ours would take presses from an app's controls at its edge |
+
 - **What is drawn and hit follows the decoration mode a client committed.** A server frame, the
   buttons, the drag region and the radius read the decoration mode the client acknowledged and
   committed (`decorations::decorated`), never the one only asked for: a client asked to change that

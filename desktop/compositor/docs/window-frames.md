@@ -339,8 +339,15 @@ the check's `server_frames` step proves it on both renderers).
   pixels). Each window keeps its own copy of each piece it draws. **No title text without the
   painter**: the title has no fallback and the compositor draws no text, which is accepted until
   the real painter exists.
-- **Hit-testing** is the compositor's: windows front to back, a window's surfaces first, then its
-  frame; a press on a frame goes to no client and the pointer over it to no window.
+- **Hit-testing** is the compositor's: windows front to back; in a window, its popups, its buttons,
+  its grips, its surfaces, then the rest of its frame; a press on a frame goes to no client and the
+  pointer over it to no window.
+- **Where a window resizes** (T448, `src/grips.rs`; the README says it with its values): outside its
+  rounded outline (the continuous corner it is cut with) and less than 8 points outside its
+  rectangle, so the notch at a rounded corner is the diagonal grip, ahead of the client's surface
+  under it; within `max(1.25 r, 8) + 8` points of a corner along either edge, the diagonal. Nothing
+  inside the outline but the bar's top 4 points. The same rule for a shaped window at its own
+  radius; none while maximized.
 - **Not answering**: move, resize and zoom are the compositor's; close on a window marked not
   answering is only logged until Force Quit (stage 5).
 - **Minimize** keeps its button and its piece, and does nothing: what it does before a dock exists
