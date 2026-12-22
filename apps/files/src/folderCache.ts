@@ -1,6 +1,6 @@
 import { constants, watch, type FSWatcher } from "node:fs";
 import { lstat, open, readdir, type FileHandle } from "node:fs/promises";
-import { isAbsolute, join, resolve } from "node:path";
+import { basename, isAbsolute, join, resolve } from "node:path";
 
 export interface FolderEntry {
   readonly name: string;
@@ -23,6 +23,7 @@ class Folder {
   snapshot?: FolderSnapshot;
   watcher?: FSWatcher;
   retry?: NodeJS.Timeout;
+  stamp?: string;
   pending?: ReturnType<typeof Promise.withResolvers<void>>;
   reading = false;
   dirty = false;
@@ -169,18 +170,22 @@ export class FolderCache {
 
   private async refresh(path: string, folder: Folder): Promise<void> {
     const present = () => this.folders.get(path) === folder;
-    const changed = (event?: string, name?: string | null) => {
+    const changed = (event: string, name: string | null, watchedName: string) => {
       if (!present()) {
         return;
       }
       folder.dirty = true;
       this.request(folder);
       // Moving a parent need not send events to watches on its descendants.
-      if (event === "rename") {
+      // A self-rename can arrive as "change" on macOS or name the watch
+      // descriptor on Linux. In either case recheck the subtree.
+      const self = !name || name === watchedName || name === basename(path);
+      if (self || event === "rename") {
         const prefix = path ? path + "/" : "";
-        const child = prefix + (name ?? "");
+        const child = prefix + name;
         this.folders.forEach((item, key) => {
-          if (key !== path && (name ? key === child || key.startsWith(child + "/") : key.startsWith(prefix))) {
+          const affected = self ? key.startsWith(prefix) : key === child || key.startsWith(child + "/");
+          if (key !== path && affected) {
             item.dirty = true;
             this.request(item);
           }
@@ -188,6 +193,7 @@ export class FolderCache {
       }
     };
     clearTimeout(folder.retry);
+    const checkStamp = !folder.dirty && folder.watcher;
     folder.dirty = false;
     let snapshot: FolderSnapshot;
     let handle: FileHandle | undefined;
@@ -197,13 +203,32 @@ export class FolderCache {
       if (!present()) {
         return;
       }
+      // macOS can miss an event while a new set of watches is starting.
+      // Recheck directory metadata without enumerating unchanged listings.
+      if (process.platform === "darwin") {
+        const { dev, ino, mtimeNs, ctimeNs } = await lstat(directory.name, { bigint: true });
+        if (!present() || folder.dirty) {
+          return;
+        }
+        const stamp = `${dev}:${ino}:${mtimeNs}:${ctimeNs}`;
+        if (checkStamp && stamp === folder.stamp) {
+          folder.pending?.resolve();
+          folder.pending = undefined;
+          this.retry(path, folder);
+          return;
+        }
+        folder.stamp = stamp;
+      }
       // Reattach by path after a rename. Watch before enumerating so a change
       // during the read forces another pass before listeners see the result.
       folder.watcher?.close();
       folder.watcher = undefined;
       try {
         if ([...this.folders.values()].filter(item => item.watcher).length < MAX_FOLDERS) {
-          const watcher = watch(directory.name, { persistent: false }, changed);
+          const watchedName = basename(directory.name);
+          const watcher = watch(directory.name, { persistent: false }, (event, name) => {
+            changed(event, name, watchedName);
+          });
           folder.watcher = watcher;
           watcher.on("error", () => {
             if (folder.watcher === watcher && present()) {
@@ -236,7 +261,7 @@ export class FolderCache {
     folder.snapshot = snapshot;
     folder.pending?.resolve();
     folder.pending = undefined;
-    if (!folder.watcher) {
+    if (!folder.watcher || process.platform === "darwin") {
       this.retry(path, folder);
     }
     this.trim();
@@ -246,7 +271,7 @@ export class FolderCache {
   private retry(path: string, folder: Folder): void {
     clearTimeout(folder.retry);
     folder.retry = setTimeout(() => {
-      if (folder.listeners.size) {
+      if (folder.listeners.size || folder.watcher) {
         this.request(folder);
       } else {
         this.drop(path, folder);
