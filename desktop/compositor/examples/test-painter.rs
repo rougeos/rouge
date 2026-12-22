@@ -5,6 +5,7 @@
 //!   test-painter [--set NAME] [--color RRGGBB] [--wait MS] [--slow MS]
 //!                [--mode MODE] [--back NAME] [--count N] [--rebind MS]
 //!                [--exit-on-error CODE] [--first-delay MS] [--shadow-reach PT]
+//!                [--no-shadow]
 //!
 //! --styled: each kind and state its own color (a bar's `--color` when
 //! active, a0a8b0 inactive; a button cc8800, 664400 pressed, 999999
@@ -195,6 +196,7 @@ fn main() {
     let color = u32::from_str_radix(&opt("--color").unwrap_or_else(|| "3366cc".into()), 16).expect("--color RRGGBB");
     let [_, r, g, b] = color.to_be_bytes();
     let mode = opt("--mode").unwrap_or_else(|| "normal".into());
+    let no_shadow = args.iter().any(|a| a == "--no-shadow");
     let shadow_reach: u32 = opt("--shadow-reach").map_or(24, |v| v.parse().expect("--shadow-reach PT"));
     let styled = args.iter().any(|a| a == "--styled");
     let line = args.iter().any(|a| a == "--line");
@@ -266,12 +268,15 @@ fn main() {
             answered += 1;
             // A shadow whose reach the picture cannot hold: refused on the
             // painter's side, as kit's painter refuses it.
-            let too_far = p.kind == SHADOW && p.state & 1 == 0 && {
+            // --no-shadow: every shadow refused, so the compositor draws its
+            // own (frames.rs, made in code) and the corners still come from here.
+            let too_far = p.kind == SHADOW && (no_shadow || p.state & 1 == 0 && {
                 let px = |pt: u32| ((pt * p.scale) as f64 / 120.0).round() as i32;
                 px(shadow_reach) + px(p.state >> 1) > (p.width - 1) / 2
-            };
+            });
             if too_far {
-                painter.failed(p.serial, "badNumbers: the shadow reaches further than the picture's corner".into());
+                let why = if no_shadow { "test-painter: no shadows (--no-shadow)" } else { "badNumbers: the shadow reaches further than the picture's corner" };
+                painter.failed(p.serial, why.into());
                 conn.flush().ok();
                 continue;
             }
