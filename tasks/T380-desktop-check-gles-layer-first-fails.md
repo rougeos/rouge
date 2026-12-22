@@ -1,11 +1,11 @@
 ---
 id: T380
 title: desktop check: gles layer_first fails when it is the first gles step after the warm-up
-status: in-progress
+status: done
 owner: t365-desktop-time
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T01:43Z
+updated: 2026-12-22T01:57Z
 ---
 
 ## Goal
@@ -21,8 +21,8 @@ Find what the first use is, make the warm-up pay it if it is a cost of the test 
 - [x] Reproduced on main: gles, the warm-up, then layer_first first; the failing line pasted.
 - [x] The first use named, from the compositor's frame log or another measurement; if a real session pays it too, said so.
 - [x] The warm-up covers it, and layer_first passes when first after the warm-up.
-- [ ] A mode or proof that every step with a first-frame bound passes when first after the warm-up.
-- [ ] One desktop run green on the branch's head.
+- [x] A mode or proof that every step with a first-frame bound passes when first after the warm-up.
+- [x] One desktop run green on the branch's head.
 
 ## Log
 
@@ -43,3 +43,28 @@ Find what the first use is, make the warm-up pay it if it is a cost of the test 
   - scale_after's weight is added (from T375), which puts gles layer_first first in part 1: the run exercises the order that failed.
   - A full local run of both renderers with the per-step caches is going, to see whether any other step leaned on an earlier one's compile.
 - 2026-12-22T01:43Z checked: The warm-up covers it, and layer_first passes when first after the warm-up.
+- 2026-12-22T01:50Z Desktop run 50947229734 at cc508570: green, 63 of 63 steps over the four parts, 6m26s from push to verdict.
+  - Part 1 now has gles layer_first first after the warm-up, the order that failed: 'after 1 1' where it was 68 ms.
+  - No UNJUDGED line.
+  - The kit run that the merge of main started (50947229877) ended in seconds with nothing built: T375 at work.
+- 2026-12-22T01:50Z checked: One desktop run green on the branch's head.
+- 2026-12-22T01:57Z The full local run of both renderers with the per-step shader caches (build machine, the branch's script before scale_after's weight): 63 of 63 steps, 1308 checks passed, 0 failed, no UNJUDGED line. So no other step leaned on an earlier step's compile, at least at that machine's speed.
+- 2026-12-22T01:57Z checked: A mode or proof that every step with a first-frame bound passes when first after the warm-up.
+- 2026-12-22T01:57Z checked: Reproduced on main: gles, the warm-up, then layer_first first; the failing line pasted.
+- 2026-12-22T01:57Z checked: The first use named, from the compositor's frame log or another measurement; if a real session pays it too, said so.
+- 2026-12-22T01:57Z checked: The warm-up covers it, and layer_first passes when first after the warm-up.
+- 2026-12-22T01:57Z checked: A mode or proof that every step with a first-frame bound passes when first after the warm-up.
+- 2026-12-22T01:57Z checked: One desktop run green on the branch's head.
+- 2026-12-22T01:57Z done
+
+## Result
+
+On main (fa8e1340, from cc508570).
+
+Cause: on the software GPU, the first frame with a buffer covering the whole output compiles a shader variant of its own (about 30 ms on a build machine, 68 on a runner). The warm-up's small window never paid it, and Mesa's shader cache on disk carried it from whichever step paid it to the later ones. So one check's 50 ms bound depended on the order of the steps, which any new step changes.
+
+Fix: the warm-up draws a full-output background too, and each step starts from its own copy of the shader cache as the warm-up left it.
+
+Read: the workflow run on the order that failed, green on four parts, the check at 1 ms (it was 68); a full local run of both renderers with the per-step caches, 63 of 63 steps, 1308 passes, none failed.
+
+Not measured: what a real session pays at its first full-screen frame on a real GPU.

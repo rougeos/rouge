@@ -103,6 +103,8 @@ pub struct SceneInput<'a> {
     pub arrow: &'a MemoryRenderBuffer,
     /// Our cursor this frame, when the painter has drawn it (cursor.rs).
     pub ours: &'a crate::cursor::Draw,
+    /// The cursor debug mark, when switched on (cursor.rs).
+    pub mark: Option<&'a smithay::backend::renderer::element::solid::SolidColorBuffer>,
     /// The painter's pieces to draw, with where (painter.rs).
     pub pieces: &'a [crate::painter::Ready],
     /// Framed windows' shadows and corners, by window id (frames.rs).
@@ -126,6 +128,7 @@ macro_rules! scene_input {
             cursor: &$c.cursor_status,
             arrow: &$c.cursor_arrow,
             ours: &$c.cursor_draw,
+            mark: $c.cursor_mark.shown.map(|_| &$c.cursor_mark.buf),
             pieces: &$c.painter.ready,
             frames: &$c.frame_draws,
         }
@@ -1215,6 +1218,13 @@ where
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut out = Vec::new();
+    // The debug mark, in front of everything: below and right of the hot
+    // spot, in the colour of where the picture comes from.
+    if let (Some(pos), Some(buf)) = (s.pointer, s.mark) {
+        let gap = crate::cursor::MARK_GAP as f64;
+        let at = (pos + Point::from((gap, gap))).to_physical(scale).to_i32_round();
+        out.push(OutElems::Solid(SolidColorRenderElement::from_buffer(buf, at, scale, 1.0, Kind::Cursor)));
+    }
     if let Some(pos) = s.pointer
         && (s.ours.piece.is_some() || s.ours.cell.is_some())
     {
@@ -1662,7 +1672,17 @@ impl Comp {
             l.send_frame(&output, time, None, surface_primary_scanout_output);
         }
         if let CursorImageStatus::Surface(s) = &self.cursor_status {
-            smithay::desktop::utils::send_frames_surface_tree(s, &output, time, Some(FRAME_THROTTLE), surface_primary_scanout_output);
+            // A cursor surface we draw ours in place of (recognized: it is
+            // never drawn itself, so it has no output) is sent its
+            // callbacks as if it were shown: the same as one drawn as sent,
+            // so that a client driving its cursor from them is not slowed,
+            // nor told by their timing that its picture was recognized
+            // (T106, outside reading 6).
+            let stood_in = self.scene_pointer().is_some() && (self.cursor_draw.piece.is_some() || self.cursor_draw.cell.is_some());
+            let o = output.clone();
+            smithay::desktop::utils::send_frames_surface_tree(s, &output, time, Some(FRAME_THROTTLE), move |surface, states| {
+                if stood_in { Some(o.clone()) } else { surface_primary_scanout_output(surface, states) }
+            });
         }
         // The covered ones.
         let mut next: Option<Duration> = None;

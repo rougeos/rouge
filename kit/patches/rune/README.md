@@ -160,6 +160,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A lift past an end carries its own share of the speed; only while pulling away (`7a0aeb0b`, `d4eb1a3f`) | conformance `mac-list`: `scroll.edge.lifts` (seen to fail without it), `scroll.edge.lifts.earlier` | T331 |
 | A presence blur can trail the opacity (`fa381538`) | behaviour: `animated-number.trail`, `cross-fade.blur.trail`; `blur-fade.in`, `.out` for the default | T283 |
 | Fallback fonts loaded before drawing (`922c13dc`) | behaviour `fallback-fonts.first-frame` (51 of 60 starts failed without it, 0 of 60 with it) | T356 |
+| A finger scroll in surface points, one for one (at today's pin the tag pin-2026-12-22a, `8a60ba7f`; at the port 1ae1efae): a finger or continuous Wayland scroll moves a view by the points the compositor sent, and the compositor decides how far a finger's travel scrolls (D200). Upstream multiplied it by 12 (a browser's wheel units), about 126 points per millimeter of finger travel on a laptop's trackpad | behaviour scroll-points: scroll.points.1x.finger, scroll.points.2x.finger (12 times the points sent without it); revert: the check failed at the pin before it, and at the port without 1ae1efae | T369 |
 
 ## Worth offering upstream
 
@@ -195,6 +196,7 @@ This is the renderer's part of the running list of patches that their own projec
 | Presence blur by the node's size; a blur that trails the opacity (`3c837460`, `fa381538`) | no | our motion |
 | A lift past an end carries its share of the speed (`7a0aeb0b`, `d4eb1a3f`) | no | macOS's physics |
 | Always bounce, release gain, platform momentum, selection follows, caret hung from the baseline (`97a83b24`, `6b310427`, `78297903`, `30d8d9a9`, `fe37b7e2`) | no | upstream now has its own always-bounce; the others are unused and dropped at the port |
+| A finger scroll in surface points, one for one (`8a60ba7f`) | yes | `wl_pointer.axis` is in surface points: the factor of 12 makes a trackpad scroll 12 times as far as its compositor sent, in every app on Wayland |
 
 ## The patches
 
@@ -1155,6 +1157,27 @@ This is the renderer's part of the running list of patches that their own projec
   fontconfig); this patch gives it up for the first frame.
 - **In the pin** since 2026-12-21: 922c13dc (tag pin-2026-12-21n), on 4aa22e07. The file
   `proposed/fallback-fonts-before-drawing-port.patch` is the same change for the port's tip.
+
+### Scrolling: a finger scroll in surface points, one for one
+
+- **What**: `finger-scroll-points.patch` (this folder; the fork's commit 8a60ba7f, tag
+  pin-2026-12-22a). The factor a finger or continuous Wayland scroll is multiplied by,
+  `FINGER_POINTS_PER_AXIS_UNIT`, becomes 1, in both places it lives: the vendored winit's pointer
+  (`vendor/winit/.../axis_value120.rs`, and `vendor/winit.patch` with it) and the layer-shell
+  machine's pointer. A wheel is untouched (its clicks, 120 points a line, eased). Two constants.
+- **Why**: T369, D200. `wl_pointer.axis` is in surface points, the unit of a pointer motion, and
+  the compositor decides how far a finger's travel scrolls for every app. Upstream took a
+  finger's axis value as a browser's wheel units and multiplied it by 12 (120 / 10): on a laptop's
+  trackpad, about 126 points per millimeter of finger travel, where the input library gives about
+  10.5. The owner's first scroll on the hardware: "the scrolling feels way too sensitive".
+- **Tests**: in the framework, behaviour `scroll-points` (`packages/components/test/scroll_points.py`,
+  shard 2): a finger scroll of 48 points sent by our compositor (its test-only `test_scroll`)
+  moves a list 48 points, at scale 1 and 2; a wheel's click moves it 120. Without the patch the
+  finger moved it 12 times as far (576 for 48, seen on the remote machine under sway before the
+  check was in the shard). The renderer's own tests that read 12 are adjusted, not run.
+- **Upstream**: ours, worth offering (a Wayland axis value is in surface points).
+- **In the pin** since 2026-12-22: 8a60ba7f (tag pin-2026-12-22a), on 922c13dc. At the port, the
+  same change is 1ae1efae on `patched-2026-12-21`.
 
 ## Open
 
