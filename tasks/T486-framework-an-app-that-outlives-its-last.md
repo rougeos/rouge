@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:40Z
+updated: 2026-12-22T13:46Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ This task is the design first, then the smallest build the Files work can stand 
 
 ## Done when
 
-- [ ] A design in kit/docs/proposals/: how an app says it stays running with no window (and who may: D85's rule that nothing runs unseen, with the owner's exception for our system apps); how a second launch reaches the running process and what it carries (open a window, open these files); who starts it (the session at login, on demand, both) and who stops it; how it is brought to the front without an app being able to steal focus; what it costs in memory while idle, measured on the image's numbers we have; what a Flatpak app would need; what happens when it crashes or hangs. Options with a recommendation, and the questions that are the owner's.
+- [x] A design in kit/docs/proposals/: how an app says it stays running with no window (and who may: D85's rule that nothing runs unseen, with the owner's exception for our system apps); how a second launch reaches the running process and what it carries (open a window, open these files); who starts it (the session at login, on demand, both) and who stops it; how it is brought to the front without an app being able to steal focus; what it costs in memory while idle, measured on the image's numbers we have; what a Flatpak app would need; what happens when it crashes or hangs. Options with a recommendation, and the questions that are the owner's.
 - [ ] What it asks of the compositor, the session and the base system, said to their coordinators as tasks.
 - [ ] The smallest build, agreed with the apps' coordinator: an app of ours that keeps its process and its state after its last window closes, and a second launch that opens a window in it, with behaviour checks; measured: the time from the launch to the first frame, warm against cold.
 - [ ] kit/docs/changes.md and kit/docs/app-structure.md say how an app uses it; read by the coordinator on a run; on main.
@@ -49,3 +49,14 @@ This task is the design first, then the smallest build the Files work can stand 
   - Kept with no window: 88 MB private dirty, of it 78 MB anonymous mappings, which are the C library's per-thread arenas. malloc_trim gives back nothing.
   - The same with MALLOC_ARENA_MAX=2: 36.6 MB open, 35.5 MB closed: as small as a bare Node helper holding 10,000 cached entries (35 MB). Reopen 1.7 to 3.6 ms.
   - The probe's two commits are reverted on the branch (06d7c0b5); its raw results stay in the worktree's build folder.
+- 2026-12-22T13:43Z The design is on the branch: kit/docs/proposals/app-lifetime.md at 80d08393, indexed in kit/docs/README.md.
+  - Recommends: kit.runsWithoutWindow in the declaration; the whole process kept with the window's drawing parts released and two allocator arenas; one window reopened for the smallest build, several windows the next brick.
+  - Launches over the freedesktop application interface, served by the renderer, started on demand through a D-Bus service file and a user unit; onLaunch in @rouge-kit/react; sandboxed callers refused; restore-by-key reserved for T426.
+  - Focus by xdg-activation tokens minted by the compositor; a window without one opens without the keyboard and asks for attention.
+  - Tasks proposed for the compositor (2) and the OS (session 4, base system 3); six questions for the owner.
+  - Correction to the first figures: without a cache, the kept process is 35.5 MB private with two arenas against 17.0 MB for Node alone (88 MB without them).
+- 2026-12-22T13:43Z checked: A design in kit/docs/proposals/: how an app says it stays running with no window (and who may: D85's rule that nothing runs unseen, with the owner's exception for our system apps); how a second launch reaches the running process and what it carries (open a window, open these files); who starts it (the session at login, on demand, both) and who stops it; how it is brought to the front without an app being able to steal focus; what it costs in memory while idle, measured on the image's numbers we have; what a Flatpak app would need; what happens when it crashes or hangs. Options with a recommendation, and the questions that are the owner's.
+- 2026-12-22T13:46Z checked: A design in kit/docs/proposals/: how an app says it stays running with no window (and who may: D85's rule that nothing runs unseen, with the owner's exception for our system apps); how a second launch reaches the running process and what it carries (open a window, open these files); who starts it (the session at login, on demand, both) and who stops it; how it is brought to the front without an app being able to steal focus; what it costs in memory while idle, measured on the image's numbers we have; what a Flatpak app would need; what happens when it crashes or hangs. Options with a recommendation, and the questions that are the owner's.
+- 2026-12-22T13:46Z The design is on main (1b3768af): kit/docs/proposals/app-lifetime.md, read by the coordinator (its summary, who may stay alive, what the measurements point to, several windows, who can call a resident app, focus, and the owner's questions).
+  - The agent corrected its first figures: like for like, a kept process with no window and no cache holds 35.5 MB private when started with two allocator arenas (88 MB without), against 17.0 MB for a bare helper; a cache of 10,000 entries adds about 18 MB to either. So keeping the whole process costs about 18 MB, not 55. Reopening a window: 1.3 to 5.9 ms. All measured in a container on the remote machine, drawing on the CPU; nothing on a GPU or on the image yet.
+  - Its six questions go to the owner in one question, each with the coordinator's lean.

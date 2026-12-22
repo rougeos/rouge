@@ -5,7 +5,7 @@ status: in-progress
 owner: t271-touchpad
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:42Z
+updated: 2026-12-22T13:45Z
 ---
 
 ## Goal
@@ -57,3 +57,10 @@ Clean room, the owner's word on T271 (2026-12-21): "we'll probably go for our ow
 - 2026-12-22T13:40Z Waiting: the desktop run 51071116951 (at 1dc9e387) has been queued for about 20 minutes at its first job; the organization's runners look full. Trying the remote build machine beside it.
 - 2026-12-22T13:42Z The coordinator, on the agent's question: the probe as an app of the framework (the kit half of item 3) is split out as T510-, to start after this task's first parts and the held input are on main, since it needs a renderer build and touches the backend files those change. This task's item 3 is met here by the macOS probe and the log format; the framework half is T510-'s.
   - Reported by the agent at 1ef0946d: trace format v1 with reader, writer, generator and unit tests; the replay and its twice-equal check as a new job of the desktop workflow; the recorder; the macOS probe, built and smoke-tested on the macOS test VM. Not verified yet: its workflow run is waiting for an x86_64 runner; the compositor side, the recorder and the lint have not compiled anywhere.
+- 2026-12-22T13:44Z Remote build machine, at 1ef0946d: everything compiled.
+  - the touchpad workspace's 18 unit tests pass (trace 11, replay 2, recorder 5)
+  - the compositor and its probe build; its clippy is clean
+  - touchpad_replay passes on pixman and gles, 5.1 s each: the two replays gave the client the same 67 events
+  - the recorder had one lint, fixed in d936e883 (pushed; the queued run is replaced by one at that head)
+  - The coordinator moved the kit probe app (framework level) to its own task, after T444 lands. The macOS test VM's session t478-probe is ended; its folder ~/rouge-test/t478 is kept.
+- 2026-12-22T13:45Z Remote build machine at d936e883: the recorder's lint is clean; the 18 unit tests pass; the recorder refuses a node that is not an input device; the compositor steps that use the changed test requests (scrolling, holds, first_click, corner_grips) pass on pixman beside touchpad_replay. Waiting for the desktop workflow's run at d936e883, queued behind the organization's runner shortage.

@@ -5,8 +5,7 @@ status: in-progress
 owner: t042-rebase
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:42Z
-blocked: the cause is in the renderer's CPU painter; the coordinator chooses a fork commit or a kit-side change
+updated: 2026-12-22T13:43Z
 ---
 
 ## Goal
@@ -54,3 +53,6 @@ So a focused field keeps frames coming (the caret, most likely), and in Messages
 - 2026-12-22T13:42Z Cause named by the agent, in the renderer: a layer drawn through a buffer of its own that holds a backdrop blur is redrawn whole, blur included, whenever anything inside it changes; a blinking caret does that ten times a second.
   - In Messages that layer is the window's card (continuous corners with clipping) holding the blurred header: 38% of a processor, 7.9 ms a frame. Without the clip or the corners 0.4 to 0.6%; with the caret outside the card 1%. Reproduced in a fixture (42.9% near, 0.8% far, 1.2% without blur). On the GPU painter (software GPU on the remote machine) 13.7% against 2.2%.
   - The coordinator's decision: fix it in the renderer (damage tracked inside such a layer, or the blurred result kept while what is under it has not changed), not by changing the card's look. Every window with a blurred header and a focused field pays this, so it goes ahead of polish.
+- 2026-12-22T13:43Z unblocked
+- 2026-12-22T13:43Z The coordinator's decision (agentcom, 13:42Z): the renderer is fixed, and the card keeps its look (the owner has seen and accepted it; every window with a blurred header and a focused field pays this).
+  - The patch is a proposal under kit/patches/rune/proposed/, written against the fork's f3f5be97 (tag pin-2026-12-22k), for the coordinator to push. Its proof is a counter of blur passes, not a CPU percentage: the fixture's caret blinking inside the card bounds the count; content scrolling under the header still blurs every frame.

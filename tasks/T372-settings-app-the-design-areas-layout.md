@@ -5,7 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T12:44Z
+updated: 2026-12-22T13:45Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
 ---
@@ -100,3 +100,8 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - So the Settings design owes a place for a notices page: every NOTICE of data and code we ship that is not under our own licence, readable in the product. Where it lives (Settings, or an About screen) is the owner's to choose in the design round; it is owed before a release.
 - 2026-12-22T12:44Z From the OS coordinator, 2026-12-22, for the notices page: the image already keeps every licence text in one folder, one subfolder for each element, our own and the base's. The autocorrect data's two notices go there with the desktop pin that brings T343. So the page reads one folder and needs nothing new from the base; if it wants an index (name, licence, where the text is) instead of walking the folder, that is a task of area os from whoever builds the page.
 - 2026-12-22T12:44Z Notices placed (commit on the branch, [skip ci]): a row of About This Computer, found by search from licenses, open source, legal, credits; put to the owner as iteration 4, with the About window as the other option.
+- 2026-12-22T13:45Z The display's drawing way is taken out of Settings, as the owner chose on T292.
+  - Owner (2026-12-22, on T292): "Let's do exact for now", and "No need to expose in settings though."
+  - Screen & Look now offers the size in five steps and nothing about how it is drawn.
+  - The open choice it was (AREAS.md §6, number 6) is gone; notices is now choice 6.
+  - Commit 6f9f143d on the branch. All 19 entries render. The Screen & Look stills were checked in light and dark.

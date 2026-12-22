@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T13:26Z
+updated: 2026-12-22T13:45Z
 ---
 
 ## Goal
@@ -112,3 +112,4 @@ Lean: 1
 - 2026-12-22T13:26Z The agent's report, 2026-12-22T13:25Z: head 7739e451 on kit/t155-light-shadow. arm64 passed on run 51063542755 (the painter's and the window-shadow checks included); the compositor's run 51064590349 passed. The run's x86_64 jobs were cancelled from outside at 13:24:56Z with every other branch run; held until the cause is known.
   - The coordinator looked at the before, after and difference pictures of windows on a desktop in light: only the shadow's ring differs, the windows' insides not at all, and the new shadow is tighter and closer under the window.
   - A finding beside it, older than this change: a shadow shows through its own translucent box (T490).
+- 2026-12-22T13:45Z Waiting on runners: the coordinator restarted run 51063542755's cancelled x86_64 jobs at about 13:31Z. At 13:51Z all six were still queued, none started.
