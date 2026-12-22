@@ -1,6 +1,9 @@
 # Which app opens a kind of file, and how the person changes it
 
-A proposal (T558, its second part): design only, nothing built. It stands on T558's first part,
+A proposal (T558, its second part): design only, nothing built. Accepted by the kit, apps and OS
+coordinators as the design to build from (2026-12-22, third draft), what is marked untried staying
+so until it is tried on the image. Nothing of it is built before T558's first part is on `main`
+and T572 is answered. It stands on T558's first part,
 in which an app declares the kinds it opens (`kit.opens`) and an open launch for any other kind is
 refused before the app runs ([opens.md](opens.md)). It is written from the apps coordinator's
 needs for Files and Settings and the OS coordinator's for the base system and sandboxed apps
@@ -103,8 +106,8 @@ act, through this entry point or the portal (apps and OS coordinators).
   kind (apps coordinator).
 - **No reset in the first build.** `gio mime` sets a default and has no call that removes one
   (OS coordinator, read on the image). So the first build offers "choose another app", and
-  shows no "reset" label anywhere. A real way back to the system's choice is tracked apart (the
-  kit coordinator makes the task). It needs either a small tool of ours that links the platform
+  shows no "reset" label anywhere. A real way back to the system's choice is tracked apart
+  (T575). It needs either a small tool of ours that links the platform
   library, whose licence makes it the owner's call, or a tool of the image's, which is the OS
   side's. When it comes, reset removes only that kind's choice, reads the effective choice back,
   leaves every other kind as it was, and keeps the old choice when the write fails. Its checks
@@ -223,13 +226,13 @@ Two others were weighed and set aside:
 4. Files on it; Settings' page.
 5. The portal's chooser backend, with the base system's configuration.
 
+## Our own apps ask nothing more when the person opens a file
+
+When the person opens a file from Files, our own apps, which are not sandboxed, get no "first
+few times" confirmation (the kit coordinator, 2026-12-22). Behaviour follows the classic macOS
+guidelines by the owner's earlier decision (D63), and there a double click opens the file with
+its default and asks nothing. The portal keeps its own rule for sandboxed callers.
+
 ## Questions that are the owner's
 
-- **How far Settings goes** (T572, Q504, already asked by the apps coordinator).
-- **Whether our own apps, which are not sandboxed, get the portal's "first few times" question
-  too** when Files opens a file in another app. Options:
-  - no: the person's double click is the choice;
-  - yes, as the portal does for sandboxed apps.
-
-  I lean no: the question exists to protect against an app choosing for the person, and in Files
-  the person chose.
+- **How far Settings goes** (T572, Q504, asked by the apps coordinator). It is the only one.
