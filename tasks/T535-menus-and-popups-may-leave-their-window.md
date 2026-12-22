@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:43Z
+updated: 2026-12-22T20:04Z
 ---
 
 ## Goal
@@ -132,3 +132,21 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - The part passes with exit 0 in 27 s; os.window.desktop is UNJUDGED (T560).
   - 60 PASS. The only FAILs are T560's, in the non-part runs.
   - C: the spike's app gets a select and a context menu with a submenu (b19c744d). The next run checks that the checks still pass with them.
+- 2026-12-22T19:48Z Remote run 20261222-194317-5212 (b19c744d): the spike's app with its new select and context menu keeps all 60 checks passing; the part passes in 32 s.
+  - Found: a submenu was not yet in the popup path, a limit the spike named. The design's section 7 says a submenu is a popup of its menu's popup.
+  - Built it: the backend now knows which overlay one is built inside. One inside a popup's overlay opens in a popup of that popup, with no grab, anchored to its item's place there and sized by its own runtime (P3). The window keeps no copy of it.
+  - New checks os.<path>.submenu and os.<path>.submenu-press use the context menu at the window's right edge. Run 20261222-194832-d048.
+- 2026-12-22T19:51Z The coordinator's rulings:
+  - On the macOS test VM, the check may run with a Node build already in the project's folder there, by its path, only to run.
+  - The safe triangle across surfaces is required before the default, with a check that moves through the triangle. It goes after macOS.
+- 2026-12-22T19:55Z Remote run 20261222-194832-d048: the nested-popup backend compiles and the old checks still pass. The new submenu checks failed on both paths: the check's right-click sent 'pressed' where the compositor's test button takes 'press', so no context menu opened. Fixed.
+  - Once, on the CPU painter, os.surface.desktop failed: the popup stayed open after a press on the desktop. It passed on lavapipe and in the part. Watching it in the next run.
+  - Wrote the macOS check, overlay_surfaces_mac.py, with the same steps under the same names. Gave macpointer a right-click and a Command key whose flag rides on the key's own events.
+  - Run 20261222-195540-bf79.
+- 2026-12-22T19:59Z Remote run 20261222-195540-bf79 never ran: slot 2 of the remote machine was broken by another job. The coordinator holds all new remote jobs until it is repaired. My job script runs no git worktree, gc or prune; it only clones and checks out its own renderer copy.
+- 2026-12-22T20:04Z Remote run 20261222-195940-960e (5f3edbfb): on the window path the submenu checks pass, opening flipped inside the window and picking Make Upper Case.
+  - On the popup path the context menu stayed in the window: only node-anchored overlays went to popups, and a context menu is placed against a point. Now a point-placed overlay opens in a popup against its stand-in.
+  - The popup-path submenu check had passed on the edge menu's place, so it now requires the step's own popups.
+  - os.surface.desktop failed again on the CPU painter only (2 of 2 runs today), so the job now keeps that run's popup trace.
+  - The coordinator agreed to the macOS check as a step of the workflow's macOS job, in the commit that turns the feature on. UNJUDGED there is a warning with its reason.
+  - Run 20261222-200422-11e9.

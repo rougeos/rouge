@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:46Z
+updated: 2026-12-22T20:02Z
 ---
 
 ## Goal
@@ -146,3 +146,22 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - The fix removes exactly the nodes deleted, at 0.08 to 0.25 µs a node; the coordinator read the change whole.
   - What still grows in Files, about 1.25 MB a close, is the worker's JavaScript heap with its pages; two heap snapshots will name the holder.
   - Open before the run: the 1,000-button case's bound was loosened after failing, and must be judged where the app has levelled instead.
+- 2026-12-22T19:48Z The coordinator accepted 4f394825 (#2930) and asked for two things before the workflow run. Both are in job 13 (run 20261222-194806-e675).
+  - The buttons case's rooms, argued again: judge where the app levels off, over 60 closes, with ten good runs, three seeded with the node map kept, and three with the reconciler's forget undone.
+  - Files' worker heap: V8 heap snapshots at closes 10 and 30, diffed by constructor and retainer. The snapshot line goes into reopen.ts in the job only, never committed; the apps coordinator is told.
+- 2026-12-22T19:56Z Job 13 (run 20261222-194806-e675):
+  - Files' worker heap, snapshots at close 10 and close 30: live objects 11.4 to 11.8 MB, 0.02 MB a close, mostly compiled code and the current folder listing. Nothing accumulates, of Files or of our packages.
+  - The remaining 1.1 MB a close of anonymous memory is the worker's uncollected garbage (its heapUsed rises 12.1 to 33.6 MB while the live set stays flat).
+  - Buttons case, 60 closes. Ten good runs: close 40 to 60 grew -0.3 to +1.8 MB, and close 60 sat 20.1 to 24.1 MB over the start.
+  - Reconciler seed (a leak at each close): +51.3 MB late, 170 MB over the start. Node-map seed (bounded): -1.4 to +0.3 MB late, 47.1 to 50.8 MB over the start.
+  - The case is now judged on late growth within 8 MB and close 60 within 34 MB of the start. Committed c2c040ae, after the merge of main 71b18cf6.
+  - Workflow run 51154861522 on c2c040ae ([x86_64-now]), on the coordinator's word.
+- 2026-12-22T19:56Z The worker's heap, from two snapshots 20 closes apart: live objects grew 0.02 MB a close; nothing of Files and nothing of the framework's packages accumulates. What still grows (about 1.1 MB a close) is garbage the JavaScript engine has not collected yet. The proof (a forced collection at each close) and a measured choice of what a kept app should do when its last window closes are asked as the next job.
+  - The 1,000-button case is now judged where the app has levelled: growth from close 40 to 60 within 8 MB (good runs -0.3 to +1.8, the seeded leak +51) and close 60 within 34 MB of the start (good runs 20 to 24, the bounded fault 47 to 51). Accepted by the coordinator. Run 51154861522 is the landing's run.
+- 2026-12-22T20:02Z Job 14 started (remote run 20261222-200156-6c45), on the coordinator's word (#2966):
+  - Files over 60 closes, with the worker's heap collected at each close: a major collection, then a last-resort one;
+  - against a cap on the worker's young generation (6 MB), then on its old generation (48 MB);
+  - against nothing, twice.
+  - Each run gives private memory at closes 10, 30 and 60, the close's time, the collection's time, and the heap's spaces.
+  - The size of the main thread's isolate is measured too: in the worker model it is held in the native loop, and JavaScript cannot reach it.
+  - The hooks are patched in the job only and committed nowhere.

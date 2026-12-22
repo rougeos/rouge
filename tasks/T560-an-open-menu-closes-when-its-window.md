@@ -5,7 +5,7 @@ status: in-progress
 owner: resize corners agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:47Z
+updated: 2026-12-22T19:59Z
 ---
 
 ## Goal
@@ -72,3 +72,9 @@ It is fixed in the library, for every overlay that closes on an outside press, a
   - The push with [x86_64-now] started no run: the paths filter saw an empty push, since earlier pushes were [skip ci].
   - Started by hand: kit 51150791385 (x86_64 and macOS asked), desktop 51150798927.
 - 2026-12-22T19:47Z The compositor's workflow run on the merged head failed one line on each painter: a maximized frame's top corners read as an inactive frame's right after a double press on its bar. Every other step passed. Read by the coordinator and sent back whole; the likely cause (a press on a frame's own bar unsetting the focus) is to be checked, and the whole headless check run before the next push.
+- 2026-12-22T19:50Z Desktop run 51150798927 failed one line on each painter, server_frames: "a maximized frame is square, with no shadow" reads the inactive bar (160,168,176) after a double press on the bar.
+  - Remote 20261222-194638-439f: the step fails at the head and passes with state.rs as on main, so the cause is in my change.
+  - Remote 20261222-195031-38a4: traces who calls desktop_press in that step.
+- 2026-12-22T19:59Z Merged origin/main again (the system keys, T555) as 0a9f504c, not pushed. Only conflict: the headless check's step list and times; kept both. desktop_press measured 2.1 s on each painter.
+  - The trace job (20261222-195031-38a4) failed on the broken remote slot 2 (exit 125), not on the check. Waiting for the coordinator's word that the machine is repaired.
+  - Kit run 51150791385: every arm64 job green; x86_64 in progress.

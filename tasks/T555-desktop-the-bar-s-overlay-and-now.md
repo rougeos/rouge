@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:42Z
+updated: 2026-12-22T19:57Z
 ---
 
 ## Goal
@@ -138,3 +138,8 @@ What is not known yet and comes first, as a short written design: where each val
   - New checks: menubar.passes-presses-under-the-bar and menubar.caps-lock-pill; menubar.shown reads the 126 pt surface.
   - Not done: the frame-time measure of the taller surface, and the owner's look on the real desktop.
 - 2026-12-22T19:42Z The framework side is written: the Caps Lock pill shows in the running bar, centered under it, growing out of the bar as in the prototype the owner accepted; the bar's surface is taller with presses passing through under the bar. Its remote job passed (the pill shown, changed in place and gone; a button under the surface still pressed). Before its run the coordinator asked for the frame-time cost of the taller surface on both painters, and for the pill's place rounded to a whole point. Known limit: the bar cannot read Reduce Motion yet.
+- 2026-12-22T19:51Z The compositor's side is on main as 939fa83e, after the coordinator read the desktop run 51151782600 (109 unit tests, the key steps on both painters, 2,524 PASS, 0 FAIL). No piece on main takes the keys yet, so nothing changes for a person until the bar's half lands.
+- 2026-12-22T19:57Z Fault of mine on the remote build machine: job 20261222-194907-2129 ran 'git worktree prune' inside slot 2's container.
+  - That pruned slot 2's own worktree metadata: every job since then on slot 2 fails at once with 'gitfile does not point to a valid repository' (three other agents' jobs included).
+  - Reported to the coordinator with the cause and the repair (recreate the slot's worktree on the host); no more remote jobs from me until it is repaired.
+  - The frame-cost measure is not yet run.
