@@ -68,6 +68,7 @@ standard error says why, once.
 
 ## Checks
 
-`npm test -w @rouge-kit/system`: the helper's processes as the package runs them, with a stand-in
+`npm test -w @rouge-kit/system`: first the package's typecheck (the node tests run with type
+stripping, which checks no type), then the helper's processes as the package runs them, with a stand-in
 helper (`test/fakeHelper.mjs`), and the values read from its lines. The helper with an app's side
 (Node with this package, its wakeups at rest) is checked by `kit/system/tests/power.py`.
