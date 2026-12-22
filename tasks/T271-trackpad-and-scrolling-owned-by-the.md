@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T03:50Z
+updated: 2026-12-22T00:02Z
 ---
 
 ## Goal
@@ -76,3 +76,5 @@ a design with options first (stock library plus our glide, the ChromeOS gesture 
 - 2026-12-21T02:04Z checked: The owner confirms the direction and where it sits in the plan
 - 2026-12-21T03:50Z For when this starts: the Apple Silicon coordinator has captured the trackpad's input capabilities on real hardware (the SPI trackpad with Force Click) and the driver's twenty Force Touch and haptic settings, anonymized, in its handoff note trackpad-evdev-m1.md (its own checkout's handoff folder);
   - ask it for the file.
+- 2026-12-21T23:58Z Its first stage is started as T369 (2026-12-21), on the first run on real hardware: scrolling was felt as far too sensitive there. The stage is the mapping from a finger's travel to scroll distance in the compositor, measured first.
+- 2026-12-22T00:02Z A second stage is written down as T370 (2026-12-22): the touchpad's settings (tap to click first, asked for by the owner on the hardware), applied by the compositor and changeable on a running session.

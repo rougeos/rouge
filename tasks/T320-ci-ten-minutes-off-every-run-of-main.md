@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T23:32Z
+updated: 2026-12-21T23:53Z
 ---
 
 ## Goal
@@ -29,3 +29,24 @@ About ten minutes off every run of main, from the weekly review (T259).
 - 2026-12-21T14:58Z Coordinator: a limit measured on T262's branch (run 50805086923): after merging a main that had changed bootc, the x86_64 image step took 34 minutes against 17 to 22, because the branch's cache restore matched the branch's own older entry, from before the change, and bootc was built again (20 min). The next run on the branch took 21.8 min. So a branch pays one cold build of whatever heavy element main changed, each time it merges main.
   - The cut: when a branch's own entry is older than main's newest, restore main's (or both); to measure before building
 - 2026-12-21T23:32Z started
+- 2026-12-21T23:41Z Agent: started on base/ci-cuts. Baseline, main run 50915238670 (55.5 min):
+  - x86_64 image job 21.4 min (Build 700 s for the three images and the sealing tools, export 203 s)
+  - tests start at 21.6; last test job ends at 50.4 (accounts O), dev tag ends at 55.5
+  - the lint, lab and dev disk chain ends at 40.8
+- 2026-12-21T23:41Z Agent: part 1, design. The TEST stack holds the product and Nvidia stacks, so the product images need nothing the TEST image does not, but their own layers.
+  - a new job composes them after the image job, from the entries it saved; oci/stack.bst (a stack, not in any entry) joins the cache list so it is not built twice
+  - the integrity groups that boot a product image (product, and PC, which leaves memory for a group of its own) run in a second call of integrity.yml that waits for the new job; the others start with the TEST image
+  - expected: tests start about 6 min sooner; the product half and the lint, lab and dev chain then end near 45 min
+- 2026-12-21T23:46Z Agent: part 1 pushed (c210ff2f), selective run 50928416078: [lint] [integrity:product,credentials,tamper-2].
+  - checks run before the push: ci-plan self-test and lab-tag self-test pass
+  - lab-tag's new check (the tag jobs need every job of the rule) seen to fail first with the two new jobs taken out of lab-tag's needs
+- 2026-12-21T23:50Z Agent: part 2 committed (75b6a2c8): the tamper tests end on the evidence of refusal, then wait 20 s more for a login; with no evidence the whole wait is kept.
+  - patterns read from run 50915238670's serial logs; on its 47 logs each matches only its own cases, and none matches a log with a login
+  - unit checks in os/tests/test_harness.py (TamperWaits); the one for a login after the evidence seen to fail with the 20 s wait removed
+  - on real machines, against main's images (run 50915238670): integrity run 50928933319 (the change) and 50928979378 (a CONTROL commit, since reverted, that boots the untampered image in every tamper case: each case expecting no login must fail)
+- 2026-12-21T23:53Z Agent: part 3 committed (66b..., see branch): after a build, F4 goes to short-1 and SV to short-3; O keeps O and FP (all four in full mode by hand).
+  - O ended last in all four main runs read (27.8 to 30.9 min, 4 to 8 after the next job)
+  - F2's 245 s: not the install. flatpak looks for the runtime in every enabled remote, flathub too, and the guest's DNS lookups time out one after another (the network is QEMU's restrict=on, which drops packets); the local install itself takes under 1 s. The remotes step loses about 65 s the same way. Reported, not fixed: the cause is Flatpak's lookup and the test's silent network
+- 2026-12-21T23:53Z Agent: part 4: checked on base run 50711155166 (a re-run of failed jobs): the failed group, the call's verdict and the lab tag job ran again; passed jobs kept their results and outputs.
+  - the tag rule reads the second attempt; no workflow change. Written in os/docs/ci.md (7c52db1e)
+- 2026-12-21T23:53Z Agent: correction: part 3's commit is 508b999e, not the id written above.
