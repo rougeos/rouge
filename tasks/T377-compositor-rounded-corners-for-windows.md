@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T01:20Z
+updated: 2026-12-22T01:45Z
 ---
 
 ## Goal
@@ -54,3 +54,9 @@ It is the look of every window on the first machine the owner tries.
   - Shader against pixman's mask path, the same shared-memory window drawn at its scale: largest difference 8 of 255 at 1, 12 of 255 at 2 (where the mask's piece stops at the radius and the curve goes on to 1.25 times it, and 8-bit rounding).
   - A first run found a panic of mine on pixman (the new log line read the window's id while its data was borrowed): fixed before anything was pushed.
   - Now running: clippy and the whole check on both renderers.
+- 2026-12-22T01:45Z Cost, six framed windows at 800x600 drawn in full, 100 frames, GLES on llvmpipe on the remote machine (the check's window_frames timing), five runs each:
+  - Before (main's mask path, corners copied from shared memory): mean 4.93, 5.97, 5.41, 5.35, 5.02 ms; p95 6.73, 6.98, 6.96, 6.89, 6.69 ms.
+  - After (the shader path): mean 5.04, 5.18, 5.23, 4.57, 4.34 ms; p95 5.45, 5.77, 6.83, 4.97, 5.05 ms.
+  - So no cost seen on llvmpipe, rather a little less (no corner copies, no three-rectangle cut). No render pass is added: the corners' squares are drawn in the frame's own pass with another program.
+  - A real GPU's time is still to be seen on the laptop.
+  - Main merged in (the check in four parts, T365); the new step has its time in the check's table.
