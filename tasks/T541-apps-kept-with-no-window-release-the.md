@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:21Z
+updated: 2026-12-22T19:09Z
 ---
 
 ## Goal
@@ -65,3 +65,37 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - The one step is a single allocation of glibc's own mappings doubling: mmapped bytes go from 14.7 to 28.6 MB between cycles 35 and 40, exactly the step in bytes in use (30.8 to 44.7 MB). In job 1 the same step came between cycles 10 and 20. Nothing grows over the 40 cycles after it. A table grown with the count of windows would have doubled again by then, so it looks bounded. Its owner is not named yet.
   - malloc_trim after the 80th close: 107.1 to 84.5 MB (-22.6 MB, all from [heap]); glibc then still reports about 43 MB free.
   - Job 4 (20261222-182104-46b9): 120 cycles, the large mappings named by their first bytes, then ten cycles trimmed at each close, with the trim's time and the next open's.
+- 2026-12-22T18:27Z Job 4 (120 cycles, 1,000 buttons, 4 CPUs; run 20261222-182104-46b9): the step is one block, and it is bounded.
+  - One glibc block, served by mmap: 13.9 MB from the first open, realloc'd once to 27.7 MB between cycles 5 and 10 (mallinfo's mmapped rose 14.7 to 28.6 MB, exactly its growth). It did not move again through cycle 130.
+  - Its first word past glibc's header is a counter that grows by about 2,000 a cycle, the host nodes made by one open (20k at the doubling, 257k at cycle 130). The rest of its first 48 bytes are zero.
+  - So it is bounded by the largest window, not by the count of windows: 13 times as many nodes were made after the doubling with no growth. The cycle of the doubling differs between runs (5-10, 10-20, 35-40), which fits a hash table rehashing with a random seed.
+  - Not yet named: a further job reads its tail (a hash table's control bytes) and finds what holds a pointer to it.
+  - malloc_trim(0) at a close: 1.7 to 6.0 ms (median 3.7 ms over 10). It gave back 19.5 MB of private memory at cycle 120.
+  - The next open after a trim: median 54.0 ms, against 56.3 ms for the ten opens before without one. No cost seen.
+  - This job forced no garbage collection, so its private memory (96 MB at cycle 1, 188 to 213 MB later, falling at each major collection) is not comparable with job 2's; its malloc figures are (in use 30.2 to 46.4 MB, 41 MB held free).
+- 2026-12-22T18:32Z Its run was cancelled while it waited in the queue (about 20 jobs at once for the whole repository, eight runs waiting). It is checked with three other landings in one run on a combined branch (kit/train-1222a, run 51137026675), which the coordinator reads and lands from.
+- 2026-12-22T18:32Z The workflow proof of the reconciler fix moved to the coordinator's train kit/train-1222a (run 51137026675), which carries kit/t541-forget at 88da4703. The coordinator cancelled the branch's own run and reads the train's run itself.
+  - A run on kit/t541-release-tree was started by my merge push ff478268, which lacked [skip ci]. The coordinator cancelled it, and every push there now carries [skip ci].
+- 2026-12-22T18:45Z The block is named: kit-core's Tree.nodes, a HashMap<NodeId, Node> (jobs 5 and 6, runs 20261222-182833-68e9 and 20261222-183541-6ebf).
+  - Job 5 found what points into the block: one word in the main heap, then the words 0x1fff, 0x1ba7, 0 and a random hash key. That is a hashbrown table of 8,192 buckets (mask 8,191) holding 0 items, with 7,079 inserts left before it next grows.
+  - Its control bytes start 28,377,088 bytes into the block, so 3,464 bytes a bucket. Job 6 measured size_of::<(NodeId, Node)>() = 3,464 (Node 3,456, Props 3,360).
+  - 4,096 buckets give 13,862 kB and 8,192 give 27,720 kB: the two sizes seen.
+  - The first word is the key of a removed entry, a node id, which is why it grows by the nodes made at each open.
+  - So it is ours, not the renderer's. A map never shrinks, so it keeps room for the largest tree ever shown; the tombstones of removed nodes make it grow once at a random cycle. Bounded, not a leak.
+  - The core's own counts stay right (0 nodes after a close); only the table's capacity is kept.
+- 2026-12-22T18:46Z The native 14 MB block is named: the core tree's own map of nodes. Each entry is 3,464 bytes, the node's props stored inline being 3,360 of them; the map never shrinks, so it keeps room for the largest tree ever shown, and it grew once when removed entries' marks filled it. Proven from the block's size (4,096 and 8,192 buckets give exactly the 13.9 and 27.7 MB seen), the one pointer into it, and the measured size of an entry.
+  - Ruled: when the tree is empty the map is replaced by an empty one, and memory is given back to the system after the last window's close (3.7 ms, no cost to the next open), now; the node boxed in the map next, on a measurement of frame times; the props' own size is a task of its own (T566).
+- 2026-12-22T18:50Z Cut 1 and the release, as the coordinator ruled (#2808), committed as c76307a7 on kit/t541-release-tree ([skip ci]).
+  - kit-core: when an Op::Remove leaves the tree with no node, Tree.nodes is replaced by an empty map. New core test a_tree_left_with_no_node_gives_its_map_back.
+  - backend-rune: when a batch empties the tree of an app kept with no window, closing::tree_emptied starts a thread that calls malloc_trim(0) 200 ms later, unless the window is open again by then.
+  - Where it runs: after close_requested has answered Close and the window has been torn down, and never inside a frame's commit. It is compiled for glibc only, and nothing runs on other targets.
+  - lifetime.py gains the cycles case: 1,000 buttons, 30 cycles. Its rooms are provisional until job 7 (run 20261222-184954-e235) measures five runs at 4 CPUs and two at 2, then the seed with the map kept.
+- 2026-12-22T19:06Z Job 7 (run 20261222-184954-e235, c76307a7): cut 1 and the release work, but 14 MB still grows over 30 cycles.
+  - Core test: 15 of 15 pass with the fix. Seeded (the tree.rs change reversed), a_tree_left_with_no_node_gives_its_map_back fails.
+  - Cycles case, 1,000 buttons, private memory in MB as start / first close / 30th close:
+  - With the fix, 4 CPUs, five runs: 33.0-34.4 / 41.8-43.3 / 56.7-58.0. Growth 13.7 to 16.1 MB.
+  - With the fix, 2 CPUs, two runs: growth 8.1 and 13.7 MB.
+  - Seeded with the map kept, 4 CPUs, two runs: 33 / 57.0-57.4 / 83.6-85.0. Growth 26.5 and 27.6 MB; the first close keeps 24 MB, against 8-10 MB with the fix.
+  - So the fix keeps 14 MB less at the first close and about 27 MB less at the 30th. The 30 cycles take 4.0 s.
+  - The verdict line cut the native figures off, so they now print on a line of their own. Job 8 (run 20261222-190641-8f4a) samples every 5 cycles to 60 to find where the remaining growth goes.
+- 2026-12-22T19:09Z The reconciler's fix landed on main as 6ff61289 from the combined run (the unit test 'unmounting the whole tree forgets every host node' passes on both architectures). The native cuts go on.

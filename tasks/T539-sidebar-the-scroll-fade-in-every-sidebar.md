@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:37Z
+updated: 2026-12-22T18:37Z
 waiting: the owner
 preview: canvas kit/t539-fade-default: Tasks: the sidebar's scroll fade (compare); Files: the sidebar's scroll fade (compare)
 ---
@@ -57,3 +57,4 @@ The canvas's own list and the Messages prototype do not use the Sidebar; a fade 
 - 2026-12-22T17:37Z preview: canvas kit/t539-fade-default: Tasks: the sidebar's scroll fade (compare); Files: the sidebar's scroll fade (compare)
 - 2026-12-22T17:37Z Iteration 1 posted; preview set on the two compare entries (branch at 0efa98ee). The coordinator's calls: rounded-card bar ends left open and named; topInset stays, scrollFade goes after the round; the faded highlight of a selected first row shown, with a 'first row clear' position.
 - 2026-12-22T17:37Z Iteration 1 is with the owner: two compare entries, Files (Scroll fade / Today) and Tasks (Fade, level with the list / on the line / first row clear / Today), each with a shorter second window so the sidebar scrolls. The coordinator looked at the off-screen pictures of both, light and dark: in Files the first section's title sits on the card's top line and the selected Home row is clear of the fade; in Tasks the default keeps the first row level with the task list's.
+- 2026-12-22T18:37Z No answer yet in the thread an hour after iteration 1 (posted about 17:45Z); the task is in the owner's inbox. Still waiting, nothing else in progress.

@@ -468,3 +468,31 @@ test("favorite hints run one at a time and stop when Home closes", async t => {
   assert.deepEqual(hints, ["Desktop", "Documents"]);
   await act(() => { root.unmount(); });
 });
+
+test("a rolled-back view and retirement cannot replace a reopened window", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const saved = windows.open();
+  saved.update(left);
+  saved.finish("quit");
+  const current = windows.open();
+  current.update(right);
+  const seen = [];
+  current.subscribe(() => seen.push(current.get()));
+  assert.throws(() => db.transaction(() => {
+    current.update(left);
+    windows.retire(saved.key);
+    throw new Error("cancel");
+  }), /cancel/);
+  assert.deepEqual(current.get(), right);
+  assert.deepEqual(seen, []);
+  assert.deepEqual(windows.get(saved.key), left);
+  current.finish("closed");
+  assert.deepEqual(windows.keys(), [saved.key]);
+  assert.throws(() => current.update(left), /no longer open/);
+  const restored = windows.open(saved.key);
+  assert.deepEqual(restored.get(), left);
+  restored.finish("ended");
+  assert.deepEqual(windows.keys(), [saved.key]);
+});

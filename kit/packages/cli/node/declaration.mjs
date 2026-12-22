@@ -17,6 +17,13 @@
 //   it the feed. Default false: the development strip, the background and the painter never have it.
 // - `minSize`: `[width, height]` in points, the smallest the app's window may be made; none: kit's
 //   default (420 by 400), lowered to the window's size. Only for an app with a window.
+// - `size`: `[width, height]` in points, the window's first size, at least `minSize` on each side;
+//   none: kit's (1000 by 760). Not a fixed size: the person resizes the window, and an app that
+//   keeps its window's last size in its database restores it over this (D501). `--size` overrides
+//   it, for development. Only for an app with a window.
+// - `titleBar`: "shown" (the default) or "hidden": the window without the platform's title bar,
+//   the app drawing its own bar there (docs/protocol.md, "The window's title bar").
+//   `--title-bar` overrides it. Only for an app with a window.
 // - `runsWithoutWindow`: true for an app whose process stays when the person closes its window,
 //   with its state, and that opens and closes its window itself (`<Window>`,
 //   docs/app-structure.md, "An app that runs without a window"; T486). Only for an app with a
@@ -33,8 +40,13 @@ import { join, resolve } from "node:path";
 /** The namespace of our own apps' ids: the one place it is written. */
 export const APP_ID_NAMESPACE = "io.rouge";
 
-/** The largest minimum size a window may declare, in points, on either side. */
+/** The largest minimum size or first size a window may declare, in points, on either side. */
 const MIN_SIZE_CAP = 10000;
+
+/** A window's first size when neither its declaration nor a flag gives one, in points. */
+export const DEFAULT_SIZE = [1000, 760];
+
+const isSide = (v) => Number.isInteger(v) && v >= 1 && v <= MIN_SIZE_CAP;
 
 /**
  * Why `id` is not a valid application id, or undefined when it is. Flatpak's rules: at most 255
@@ -122,19 +134,48 @@ export function readDeclaration(dir = process.cwd()) {
       seen.add(a.name);
     }
   }
-  if (kit.minSize !== undefined) {
-    const isSide = (v) => Number.isInteger(v) && v >= 1 && v <= MIN_SIZE_CAP;
-    if (!Array.isArray(kit.minSize) || kit.minSize.length !== 2 || !kit.minSize.every(isSide)) {
-      throw new Error(`${file}: kit.minSize must be [width, height] in points, two whole numbers from 1 to ${MIN_SIZE_CAP}`);
+  for (const field of ["minSize", "size"]) {
+    const v = kit[field];
+    if (v === undefined) continue;
+    if (!Array.isArray(v) || v.length !== 2 || !v.every(isSide)) {
+      throw new Error(`${file}: kit.${field} must be [width, height] in points, two whole numbers from 1 to ${MIN_SIZE_CAP}`);
     }
-    if (kit.hasWindow === false) throw new Error(`${file}: kit.minSize is for an app with a window (kit.hasWindow is false)`);
+    if (kit.hasWindow === false) throw new Error(`${file}: kit.${field} is for an app with a window (kit.hasWindow is false)`);
+  }
+  if (kit.size && kit.minSize && (kit.size[0] < kit.minSize[0] || kit.size[1] < kit.minSize[1])) {
+    throw new Error(`${file}: kit.size [${kit.size}] is smaller than kit.minSize [${kit.minSize}] on a side: the first size is at least the smallest`);
+  }
+  if (kit.titleBar !== undefined) {
+    if (kit.titleBar !== "shown" && kit.titleBar !== "hidden") throw new Error(`${file}: kit.titleBar must be "shown" or "hidden", not ${JSON.stringify(kit.titleBar)}`);
+    if (kit.hasWindow === false) throw new Error(`${file}: kit.titleBar is for an app with a window (kit.hasWindow is false)`);
   }
   return {
     id: kit.id, name: kit.name, hasWindow: kit.hasWindow ?? true, hasSurfaces: kit.hasSurfaces ?? true,
     readsShellFeed: kit.readsShellFeed ?? false, runsWithoutWindow: kit.runsWithoutWindow ?? false,
     ...(kit.minSize ? { minSize: [kit.minSize[0], kit.minSize[1]] } : {}),
+    ...(kit.size ? { size: [kit.size[0], kit.size[1]] } : {}),
+    ...(kit.titleBar ? { titleBar: kit.titleBar } : {}),
     ...(kit.actions?.length ? { actions: kit.actions.map((a) => ({ name: a.name, ...(a.input ? { input: a.input } : {}) })) } : {}),
   };
+}
+
+/**
+ * The window's first size and title bar: a launcher's own (`--size WxH`, `--title-bar`, or a
+ * launcher's `launch({ size, titleBar })`) first, then the declaration's (`kit.size`,
+ * `kit.titleBar`), then, for the title bar only, `envTitleBar` (KIT_TITLE_BAR, as before the
+ * field), then kit's default: `{ size: [width, height], titleBar: "shown" | "hidden" | undefined }`
+ * (undefined: the native module's default, shown). Throws on a flag that is malformed.
+ */
+export function windowOf(decl, { size, titleBar } = {}, envTitleBar = undefined) {
+  let first = decl.size ?? DEFAULT_SIZE;
+  if (size !== undefined) {
+    const m = /^([0-9]+)x([0-9]+)$/.exec(String(size));
+    const wh = m ? [Number(m[1]), Number(m[2])] : undefined;
+    if (!wh || !wh.every(isSide)) throw new Error(`--size: expected WIDTHxHEIGHT in points, two whole numbers from 1 to ${MIN_SIZE_CAP}, got ${JSON.stringify(size)}`);
+    first = wh;
+  }
+  if (titleBar !== undefined && titleBar !== "shown" && titleBar !== "hidden") throw new Error(`--title-bar: expected "shown" or "hidden", got ${JSON.stringify(titleBar)}`);
+  return { size: [first[0], first[1]], titleBar: titleBar ?? decl.titleBar ?? envTitleBar };
 }
 
 /**

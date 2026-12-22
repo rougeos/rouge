@@ -24,7 +24,8 @@ process of the session may make them. Checked:
   did not reach the app, and the app is given nothing more.
 - **activated**: with no process, a call to the name has the bus start the app (a bus service
   file, as the image's will name its unit), holds the call until the app owns its name, and the
-  app is given it.
+  app is given it; its window takes the size its package.json declares (`kit.size`, T561), with
+  no `--size` on the command the bus runs.
 - **kept**: an app that runs without a window, started with none, opens it on an Activate; a
   second start with none (the session's) asks nothing of it; a second start's open reaches it. The time from the call to its window's first frame is in the
   PASS line, and the cold start's to its own.
@@ -50,6 +51,8 @@ PATH = "/io/rouge/test/Launches"
 ACTIONS = [{"name": "quit"}, {"name": "echo", "input": "text"}]
 PLAIN = {"id": ID, "actions": ACTIONS}
 KEPT = {"id": ID, "actions": ACTIONS, "runsWithoutWindow": True}
+# The first size the bus-started app declares (kit.size, T561), not kit's default nor 400 by 300.
+DECLARED_SIZE = [520, 340]
 # The rate a caller is held to (kit_core::launch::MAX_PER_SECOND), per app process; every gdbus call
 # of this check comes from the same control group, so the checks of one process pause past it.
 PER_SECOND = 10
@@ -361,7 +364,7 @@ def activated(work):
     d = os.path.join(work, "activated")
     os.makedirs(d, exist_ok=True)
     with open(os.path.join(d, "package.json"), "w") as f:
-        json.dump({"name": "launches-activated", "private": True, "kit": KEPT}, f)
+        json.dump({"name": "launches-activated", "private": True, "kit": {**KEPT, "size": DECLARED_SIZE}}, f)
     out = os.path.join(d, "launches.jsonl")
     script = os.path.join(d, "start.sh")
     with open(script, "w") as f:
@@ -369,7 +372,7 @@ def activated(work):
         for k in ("WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "PATH", "HOME"):
             f.write(f"export {k}='{os.environ.get(k, '')}'\n")
         f.write(f"export LAUNCHES_OUT='{out}' RUNE_CPU_FIRST=only\nunset KIT_NEW_INSTANCE\ncd '{d}'\n")
-        f.write(f"exec '{NODE}' '{CLI}' start --bundle '{BUNDLE}' --size 400x300 --windowless 2>'{d}/app.err'\n")
+        f.write(f"exec '{NODE}' '{CLI}' start --bundle '{BUNDLE}' --windowless 2>'{d}/app.err'\n")
     os.chmod(script, 0o755)
     services = os.path.join(os.environ["XDG_RUNTIME_DIR"], "dbus-1", "services")
     os.makedirs(services, exist_ok=True)
@@ -389,6 +392,8 @@ def activated(work):
         err = open(os.path.join(d, "app.err"), errors="replace").read()[-600:] if os.path.exists(os.path.join(d, "app.err")) else None
         check("launches.activated", code == 0 and bool(pid) and bool(window) and launches == [{"kind": "activate"}],
               {"call": [code, said[-200:]], "call_ms": ms, "owner_pid": pid, "window": window, "launches": launches, "stderr": None if window else err})
+        size = [window["width"], window["height"]] if window else None
+        check("launches.activated.declared-size", size == DECLARED_SIZE, {"window": size, "declared": DECLARED_SIZE})
     finally:
         os.remove(service)
         if pid:

@@ -9,7 +9,6 @@ if (process.platform !== "linux") {
   throw new Error("Use the Files canvas entry on this platform.");
 }
 
-// A normal launch opens a fresh window. A future session restore supplies
-// its exact key to startFiles.
+// The launcher can also start Files without a window to warm Home.
 const home = homedir();
 await startFiles(join(home, "user"), await openFilesDb(home));

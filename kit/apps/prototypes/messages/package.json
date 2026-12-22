@@ -9,10 +9,12 @@
     "id": "io.rouge.prototypes.Messages",
     "name": "Messages (prototype)",
     "hasWindow": true,
-    "minSize": [640, 420]
+    "minSize": [640, 420],
+    "size": [980, 640],
+    "titleBar": "hidden"
   },
   "scripts": {
     "build": "kit-react build --entry main.tsx --out dist/app.mjs --css ../app.css",
-    "start": "kit-react start --bundle dist/app.mjs --size 980x640 --title-bar hidden"
+    "start": "kit-react start --bundle dist/app.mjs"
   }
 }

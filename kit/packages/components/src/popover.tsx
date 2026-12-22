@@ -5,6 +5,7 @@
 // let's use the large controls").
 import { tiwi } from "@rouge-kit/style";
 import type { FC, ReactNode } from "react";
+import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
 import { ControlSizeContext, DEFAULT_SIZE } from "./scale.ts";
 import type { Text } from "@rouge-kit/intl";
@@ -57,7 +58,10 @@ export const Popover: FC<PopoverProps> = props => {
   const isPreview = useInPreview();
   return (
     <Surface overlay={{ anchor, side, align, gap: 4, modal: !isPreview }} onDismiss={onClose} role="dialog" aria-label={label} testID={testID}>
-      <ControlSizeContext.Provider value={DEFAULT_SIZE}>{children}</ControlSizeContext.Provider>
+      {/* Opaque: a popover opened from a control on the material is not on it (material-context.ts). */}
+      <OnMaterial.Provider value={false}>
+        <ControlSizeContext.Provider value={DEFAULT_SIZE}>{children}</ControlSizeContext.Provider>
+      </OnMaterial.Provider>
     </Surface>
   );
 };

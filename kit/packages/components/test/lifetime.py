@@ -30,6 +30,10 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   the process with `closing` `closed` and status 0, as before.
 - **ours**: under our compositor, its polite close leaves the process and no mapped window, and
   the app's reopen maps one again.
+- **declared** (T561): started with no `--size` and no `--title-bar`, the window takes the
+  package.json's `kit.size` and `kit.titleBar`: at a plain start, after a start with no window,
+  and at a reopen after the person's close; a flag goes over them. The size on sway and on ours,
+  the title bar on ours (its `decorated`: the compositor's frame).
 
 Our compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
 target/compositor/rouge-compositor; without one its half prints UNJUDGED, except on arm64 in the
@@ -51,6 +55,10 @@ from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 BUNDLE = os.path.join(HERE, "app", "dist", "lifetime.mjs")
 KEPT = {"id": "io.rouge.test.Lifetime", "runsWithoutWindow": True}
 PLAIN = {"id": "io.rouge.test.Lifetime"}
+# The first size and the title bar an app declares (T561): not kit's default, nor the 400 by 300
+# the other checks pass as a flag.
+DECLARED_SIZE = [520, 340]
+DECLARED = {"size": DECLARED_SIZE, "titleBar": "hidden"}
 REOPENS = 5
 # A reopen's first frame, its content mounted again: 5.1 to 10.7 ms in the workflow's container
 # on the remote machine (arm64), against 48 to 57 ms for a cold start there (tests/bench/
@@ -99,10 +107,10 @@ def folder(work, name, kit):
 
 
 class Started:
-    def __init__(self, work, label, kit, args=(), env=None, wait_frame=True):
+    def __init__(self, work, label, kit, args=(), env=None, wait_frame=True, size="400x300"):
         self.out = os.path.join(work, f"{label}.jsonl")
         self.sock = os.path.join(work, f"{label}.sock")
-        self.a = App(bundle=BUNDLE, size="400x300", n=0, painter="cpu", cwd=folder(work, label, kit), args=args,
+        self.a = App(bundle=BUNDLE, size=size, n=0, painter="cpu", cwd=folder(work, label, kit), args=args,
                      env={"LIFETIME_OUT": self.out, "LIFETIME_SOCK": self.sock, **(env or {})})
         if wait_frame:
             self.a.wait_first_frame(30)
@@ -306,6 +314,41 @@ def windowless_on_sway(work):
         s.stop()
 
 
+def sized(rect):
+    """A window's size, [width, height], from sway's rect or our compositor's answer."""
+    return [rect["width"], rect["height"]] if rect else None
+
+
+def declared_on_sway(work):
+    """T561: the declared first size, at each way of starting, with no --size."""
+    s = Started(work, "sway-declared", {**PLAIN, **DECLARED}, size=None)
+    try:
+        w = window_rect(s.pid)
+        check("lifetime.sway.declared.start", sized(w) == DECLARED_SIZE, {"window": sized(w), "declared": DECLARED_SIZE})
+    finally:
+        s.stop()
+    s = Started(work, "sway-declared-flag", {**PLAIN, **DECLARED}, size="600x400")
+    try:
+        w = window_rect(s.pid)
+        check("lifetime.sway.declared.flag", sized(w) == [600, 400], {"window": sized(w), "flag": [600, 400], "declared": DECLARED_SIZE})
+    finally:
+        s.stop()
+    s = Started(work, "sway-declared-windowless", {**KEPT, **DECLARED}, args=["--windowless"], wait_frame=False, size=None)
+    try:
+        time.sleep(KEPT_WAIT_S)
+        s.cmd("open")
+        w = wait_for(lambda: window_rect(s.pid), 5, 0.02)
+        check("lifetime.sway.declared.windowless", sized(w) == DECLARED_SIZE, {"window": sized(w), "declared": DECLARED_SIZE})
+        sway_close(s.pid)
+        wait_for(lambda: window_rect(s.pid) is None, 5, 0.02)
+        time.sleep(0.2)
+        s.cmd("open")
+        w = wait_for(lambda: window_rect(s.pid), 5, 0.02)
+        check("lifetime.sway.declared.reopen", s.alive() and sized(w) == DECLARED_SIZE, {"alive": s.alive(), "window": sized(w), "declared": DECLARED_SIZE})
+    finally:
+        s.stop()
+
+
 def refused(work):
     for label, kit, args, env, needle in (
         ("refused-windowless", PLAIN, ["--windowless"], {}, "--windowless is for an app that runs without a window"),
@@ -351,7 +394,9 @@ def on_ours(work):
         def mapped():
             return [w for w in ask(ctl, {"cmd": "windows"}).get("windows", []) if w.get("mapped")]
 
-        s = Started(work, "ours-kept", KEPT, env={"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name})
+        ours = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name}
+        declared_on_ours(ours, mapped, ctl, work)
+        s = Started(work, "ours-kept", KEPT, env=ours)
         try:
             w = wait_for(lambda: next(iter(mapped()), None), 10)
             if not w:
@@ -379,6 +424,38 @@ def on_ours(work):
         shutil.copy(log_path, os.path.join(saved, "compositor.log"))
 
 
+def declared_on_ours(ours, mapped, ctl, work):
+    """T561 under our compositor: the declared size and the title bar it hides, at the start and
+    at the reopen after the close; --title-bar shown goes over the declared hidden."""
+    def window():
+        return wait_for(lambda: next(iter(mapped()), None), 10, 0.02)
+
+    def seen(w):
+        return {"size": sized(w), "decorated": (w or {}).get("decorated")}
+
+    s = Started(work, "ours-declared", {**KEPT, **DECLARED}, env=ours, size=None)
+    try:
+        w = window()
+        check("lifetime.ours.declared.start", sized(w) == DECLARED_SIZE and w.get("decorated") is False, {**seen(w), "declared": DECLARED})
+        if w:
+            ask(ctl, {"cmd": "close", "id": w["id"]})
+            wait_for(lambda: not mapped(), 5, 0.02)
+            time.sleep(0.2)
+            s.cmd("open")
+            w = window()
+            check("lifetime.ours.declared.reopen", sized(w) == DECLARED_SIZE and w.get("decorated") is False, {**seen(w), "declared": DECLARED})
+    finally:
+        s.stop()
+        wait_for(lambda: not mapped(), 5, 0.05)
+    s = Started(work, "ours-declared-flag", {**PLAIN, **DECLARED}, args=["--title-bar", "shown"], env=ours, size=None)
+    try:
+        w = window()
+        check("lifetime.ours.declared.flag", sized(w) == DECLARED_SIZE and w.get("decorated") is True, {**seen(w), "flag": "shown", "declared": DECLARED})
+    finally:
+        s.stop()
+        wait_for(lambda: not mapped(), 5, 0.05)
+
+
 def main():
     if not os.path.exists(BUNDLE):
         check("lifetime.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (behaviour.sh builds it)")
@@ -388,6 +465,7 @@ def main():
         kept_cold = kept_on_sway(work)
         ends_on_sway(work)
         windowless_on_sway(work)
+        declared_on_sway(work)
         cycles_on_sway(work)
         refused(work)
         unchanged_on_sway(work, kept_cold)

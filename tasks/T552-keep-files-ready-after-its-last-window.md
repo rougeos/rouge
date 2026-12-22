@@ -1,12 +1,11 @@
 ---
 id: T552
 title: Keep Files ready after its last window closes
-status: in-progress
+status: done
 owner: Files lifetime agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T17:59Z
-blocked: Waiting for T486 step 2 on main for production Activate, repeated launch preserving the active view, ignored external Open and session end through the real session bus. In-process checks and first-frame comparison passed.
+updated: 2026-12-22T19:07Z
 parent: T117
 ---
 
@@ -20,7 +19,7 @@ Measure the first visible rows after a folder changes with no window open. Test 
 
 - [x] Windowless start and last close retain a live listing. A close retires only its own key, and quitting with a window preserves its view.
 - [x] A reopened window shows the changed listing on the first presented frame. Record median and p95, memory and watch counts, and keep a regression check.
-- [ ] Check a second launch through the Kit activation path after T486 step 2, including quit and session end.
+- [x] Check a second launch through the Kit activation path after T486 step 2, including quit and session end.
 
 ## Log
 
@@ -54,3 +53,34 @@ Measure the first visible rows after a folder changes with no window open. Test 
   - Home remained watched with two total watch lines. Private dirty memory was 53,848 KiB after the first close and 258,424 KiB after 60. Kit T541 owns the retained descendants. Only the public launch path remains, prepared separately until T486 step 2 lands.
 - 2026-12-22T17:59Z checked: A reopened window shows the changed listing on the first presented frame. Record median and p95, memory and watch counts, and keep a regression check.
 - 2026-12-22T17:59Z blocked: Waiting for T486 step 2 on main for production Activate, repeated launch preserving the active view, ignored external Open and session end through the real session bus. In-process checks and first-frame comparison passed.
+- 2026-12-22T18:09Z Kit T541 found retained descendants in its own 1,000-button test. With the reconciler change the JavaScript heap stayed at 6.5 MB across 30 cycles. This is a separate Kit test and the fix is not on main yet. Compare Files again after that lands.
+- 2026-12-22T18:21Z unblocked: Kit step 2 reached main at 8f26d575. Proceed with the real session bus activation, second launch, window and selection checks.
+- 2026-12-22T18:21Z Resumed with Kit step 2 from origin/main 9d0ab7df in signed merge 1d5154a2. No conflict. The T559 changes are separate. Checking the production session bus and generated launch files.
+- 2026-12-22T18:21Z Generated the three service-files locally. Identity, bundle, app.slice, restart and windowless arguments match. Both launch commands omit the app’s 980 by 600 size and hidden title bar. Kit defaults to 1000 by 760 with a title bar. Reported to the coordinators before image integration.
+- 2026-12-22T18:23Z Pushed signed 25a3298d with CI skipped. Linux proof 20261222-182253-52f3 uses a private session bus and the shipping bundle for ordinary and windowless starts, with 15 real second-launch reopens each. The clock starts before the second CLI process and stops on the first Kit drawn frame. Type check passed. Kit T561 tracks the manifest gap, so this check retains the existing explicit window flags.
+- 2026-12-22T18:24Z The shared Linux job is first in the queue. Prepared a second isolated session from the exact branch archive locally. Fresh offline install, Files type check and both production and benchmark bundles passed. A long temporary socket path blocked the initial native rebuild, so I shortened it under build and retried.
+- 2026-12-22T18:25Z The local headless Linux session passed all 17 lifetime checks. Following a rename the correct rows were visible on the first draw, 51.34 ms from the second CLI after an ordinary start and 49.28 ms after a windowless start, one sample each. Duplicate activation and Open left the selected view intact. Session end kept the new selection.
+  - A separate bus check confirmed the same owner PID before and after Open from three states, windowless, already open and explicitly closed. Sway focused Home. Each unsupported Open logged a count and no paths. Shared job has queued nearly three minutes. Repeating locally for a timing distribution.
+- 2026-12-22T18:26Z 30 out of 30 real second starts drew the exact two changed rows from the first frame, over the isolated session bus on Linux arm64 at 25a3298d. Median and p95 from spawning the second CLI through the first Kit drawn trace were 51.90 and 65.03 ms after ordinary startup, 57.06 and 63.37 ms after windowless startup. Each mode used 15 immediate rename-and-relaunch cycles, 16 unique keys. These numbers include process startup, not physical display latency. All 17 lifetime checks passed.
+- 2026-12-22T18:26Z checked: Check a second launch through the Kit activation path after T486 step 2, including quit and session end.
+- 2026-12-22T18:26Z The same local Linux branch archive passed all 28 Files unit and 26 ordinary real-window checks. Verified clean branch and diff. Ready for coordinator review and workflow approval. T562 owns the separate generated-launch defaults.
+- 2026-12-22T18:27Z Reviewed the Linux logs, changes and seven signatures. All 30 launches over the session bus showed the right first rows. The measured times include spawning a second command and stop at the first Kit draw. They exclude physical display latency.
+  - Started Kit run 51136055502 on 25a3298d at 18:27 UTC and requested x86_64 in addition to arm64. T562 separately tracks the window settings on image launches.
+- 2026-12-22T18:27Z blocked: Waiting for both architectures in Kit run 51136055502 and a check from main.
+- 2026-12-22T18:38Z At 18:37 UTC run 51136055502 matches 25a3298d including Kit T486 step 2. The arm64 build and compositor passed. Six arm64 test jobs are running. The requested x86_64 jobs follow them.
+- 2026-12-22T18:56Z All planned arm64 jobs passed at the 18:56 UTC check, including the four behavior shards and the aggregate. The x86_64 build passed and all six suites were still running. Checking merge timing with Kit.
+- 2026-12-22T18:58Z Independent Linux job 20261222-182253-52f3 passed in 64 seconds with all 28 units, 26 window and 17 lifetime checks. The first draw showed the changed rows for all 30 activations.
+  - From spawning the second command to the first Kit draw, median and p95 were 37.49 and 42.00 ms after an ordinary start, 36.03 and 39.48 ms after a windowless start. Each mode had 15 samples.
+- 2026-12-22T19:03Z At 19:03 UTC GitHub timed out during the status check. Last known result was green arm64 and an x86_64 build with the six suites in progress. Hold until every job can be read.
+- 2026-12-22T19:05Z Trial merge with T561 at main e72132b9 passed all 71 checks from a clean offline Linux install, including four actual second starts. The Files scripts still pass explicit window flags here. T562 will test their removal.
+- 2026-12-22T19:05Z unblocked: All 17 jobs that ran passed in 51136055502 on 25a3298d, including the x86_64 suites. Merged to main at 4aa9d227c. Checking the installed result.
+- 2026-12-22T19:06Z Verified 4aa9d227c from an offline install of the merged sources in a clean Linux session. All 28 unit, 26 window and 17 lifetime checks passed. Read both appearance snapshots and the first-draw traces.
+  - The 1,000-entry case showed 20 correct visible rows on the first draw 61 times. Across 30 immediate changes and 30 warmed reopens, median and p95 were 21.62 and 36.74 ms for immediate changes, 24.02 and 36.12 ms warm.
+  - The 30 separate CLI activations showed the updated two rows on the first draw. Median and p95 were 47.85 and 55.26 ms after ordinary start, 48.45 and 64.01 ms after windowless start. Includes the second command through the first Kit draw.
+  - Two watches remained. Private dirty memory grew from 56,324 to 260,868 KiB across 60 closes. Kit T541 has the measurements. Repeat after the fix lands.
+- 2026-12-22T19:07Z done
+
+## Result
+
+Merged in 4aa9d227c after all 17 jobs that ran passed on 51136055502. The installed Linux app retained its watches with no window and retired a closed window’s key. Quit and session end preserved the active view.
+The first draw showed the right rows on all 30 real second launches. T541 tracks memory growth over repeated closes.
