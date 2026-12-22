@@ -8,8 +8,9 @@
 //! becomes the control socket's test request for it (`test_scroll`,
 //! `test_motion`, `test_button`, `test_hold`), sent when its time comes on
 //! the wall clock, with its own time (`time_us`) moved to the compositor's
-//! clock by one offset, so that the compositor sees the recorded speeds and
-//! gaps. The test requests answer only on the headless backend started with
+//! clock by one offset (a whole number of milliseconds), so that the
+//! compositor sees the recorded speeds and gaps, and a client the same
+//! milliseconds in every replay. The test requests answer only on the headless backend started with
 //! `ROUGE_COMPOSITOR_TEST_INPUT=1`: this cannot move anything on a session
 //! in use. Pinches and swipes are counted and left out: the compositor does
 //! not take them from the library yet. The contacts themselves wait for the
@@ -166,9 +167,13 @@ fn main() -> ExitCode {
     let mut answers = BufReader::new(stream.try_clone().expect("a socket can be cloned"));
     let mut out = stream;
 
-    // A little ahead, so that the first event is not already late.
-    let lead = Duration::from_millis(20);
-    let (start, base) = (Instant::now() + lead, monotonic_us() + lead.as_micros() as u64);
+    // A little ahead, so that the first event is not already late, and on a
+    // whole millisecond: a client gets times in milliseconds, so the same
+    // gaps from the first event then come to the same milliseconds in every
+    // replay.
+    let now_us = monotonic_us();
+    let base = (now_us + 20_000).div_ceil(1000) * 1000;
+    let start = Instant::now() + Duration::from_micros(base - now_us);
     let (sent, skipped) = plan(&trace, base);
     let mut late_max = Duration::ZERO;
     for (at, r) in &sent {
