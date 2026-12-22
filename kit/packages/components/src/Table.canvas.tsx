@@ -3,7 +3,7 @@
 import { useMemo, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
-import { file, fileImage, fileMusic, fileSpreadsheet, fileText, folder, image, music, video, type Icon as IconData } from "@rouge-kit/icons";
+import { appWindow, file, fileImage, fileMusic, fileSpreadsheet, fileText, folder, image, music, video, type Icon as IconData } from "@rouge-kit/icons";
 import { Table, type TableColumn, type TableSort } from "./table.tsx";
 import type { ForcedState } from "./preview.tsx";
 import { List, type ListItem } from "./list.tsx";
@@ -18,7 +18,7 @@ import { Toolbar, ToolbarTitle } from "./toolbar.tsx";
 //
 
 type File = { id: string; name: string; kind: string; size: number; modified: string; stamp: number; locked?: boolean };
-type Item = { id: string; name: string; kind: string; size: string; icon: IconData };
+type Item = { id: string; name: string; kind: string; size: string; icon: IconData; tone: "primary" | "secondary" | "accent" };
 
 //
 // Constants.
@@ -98,22 +98,30 @@ const resizableColumns = (w: ResizeWidths): TableColumn<File>[] => [
 
 // The focus ring and the selection's look (T164; this was the compare entry "where the focus ring
 // goes", never put to the owner: the owner's rule answers it for the accent).
-// Filled icons (T521): folders and files whose glyphs have a filled twin, and three file kinds
-// whose glyphs have none (the image, the audio and the spreadsheet), which keep their outlines.
+// Filled icons (T521) and icon tones by row (T523): folders and files whose glyphs have a filled
+// twin, and three file kinds whose glyphs have none (the image, the audio and the spreadsheet),
+// which keep their outlines; with tones, the folders in the accent and the application in the
+// primary ink, the rest in the secondary (the default).
 const ITEMS: Item[] = [
-  { id: "projects", name: "Projects", kind: "Folder", size: "--", icon: folder },
-  { id: "receipts", name: "Receipts", kind: "Folder", size: "--", icon: folder },
-  { id: "notes", name: "Meeting Notes", kind: "Document", size: "14 KB", icon: fileText },
-  { id: "figures", name: "Quarterly Figures", kind: "Spreadsheet", size: "88 KB", icon: fileSpreadsheet },
-  { id: "harbor", name: "Harbor at Dusk", kind: "PNG Image", size: "2.4 MB", icon: fileImage },
-  { id: "theme", name: "Opening Theme", kind: "MP3 Audio", size: "6.1 MB", icon: fileMusic },
-  { id: "untitled", name: "Untitled", kind: "Plain Text", size: "1 KB", icon: file },
+  { id: "projects", name: "Projects", kind: "Folder", size: "--", icon: folder, tone: "accent" },
+  { id: "receipts", name: "Receipts", kind: "Folder", size: "--", icon: folder, tone: "accent" },
+  { id: "notes", name: "Meeting Notes", kind: "Document", size: "14 KB", icon: fileText, tone: "secondary" },
+  { id: "figures", name: "Quarterly Figures", kind: "Spreadsheet", size: "88 KB", icon: fileSpreadsheet, tone: "secondary" },
+  { id: "harbor", name: "Harbor at Dusk", kind: "PNG Image", size: "2.4 MB", icon: fileImage, tone: "secondary" },
+  { id: "theme", name: "Opening Theme", kind: "MP3 Audio", size: "6.1 MB", icon: fileMusic, tone: "secondary" },
+  { id: "sketch", name: "Sketchbook", kind: "Application", size: "48 MB", icon: appWindow, tone: "primary" },
+  { id: "untitled", name: "Untitled", kind: "Plain Text", size: "1 KB", icon: file, tone: "secondary" },
 ];
-const itemColumns = (isIconFilled: boolean): TableColumn<Item>[] => [
-  { id: "name", title: "Name", value: (f) => f.name, icon: (f) => f.icon, isIconFilled },
-  { id: "kind", title: "Kind", value: (f) => f.kind, width: 100, tone: "secondary" },
-  { id: "size", title: "Size", value: (f) => f.size, width: 70, isNumeric: true, tone: "secondary" },
+const itemColumns = (isIconFilled: boolean, hasTones: boolean): TableColumn<Item>[] => [
+  { id: "name", title: "Name", value: (f) => f.name, icon: (f) => f.icon, isIconFilled, iconTone: hasTones ? (f) => f.tone : undefined },
+  { id: "kind", title: "Kind", value: (f) => f.kind, width: 100 },
+  { id: "size", title: "Size", value: (f) => f.size, width: 70, isNumeric: true },
 ];
+const ICON_ROWS = [
+  { isIconFilled: true, hasTones: true, caption: "Filled, Tones by Row" },
+  { isIconFilled: true, hasTones: false, caption: "Filled" },
+  { isIconFilled: false, hasTones: false, caption: "Outline" },
+] as const;
 const ICON_CASES = [
   { look: "fill", isFocused: true, caption: "Fill, Focused" },
   { look: "accent", isFocused: true, caption: "Accent, Focused" },
@@ -141,11 +149,13 @@ interface FilesTableProps {
   readonly size?: "small" | "regular" | "large";
   readonly look?: "fill" | "accent" | "tint";
   readonly forceState?: ForcedState[];
+  readonly reveal?: string;
   readonly testID?: string;
 }
 
 interface IconTableProps {
   readonly isIconFilled: boolean;
+  readonly hasTones: boolean;
   readonly look: "fill" | "accent" | "tint";
   readonly isFocused: boolean;
   readonly testID: string;
@@ -350,11 +360,13 @@ const FramedBox = tiwi.view`
   h-[200px]
 `;
 
+// As tall as its rows with their inset (the header 28, 8 rows of 24, the inset 8 at each end, the
+// frame's hairline), so that the inset shows below the last row as above the first.
 const IconBox = tiwi.view`
   flex
   flex-col
   w-[340px]
-  h-[208px]
+  h-[237px]
 `;
 
 const IconNote = tiwi(Note)`
@@ -367,13 +379,13 @@ const IconNote = tiwi(Note)`
 
 /** A table that sorts its rows when a header asks. */
 const FilesTable: FC<FilesTableProps> = props => {
-  const { count, data, initialSort, isFramed, defaultSelected, size, look, forceState, testID } = props;
+  const { count, data, initialSort, isFramed, defaultSelected, size, look, forceState, reveal, testID } = props;
   const base = useMemo(() => data ?? files(count ?? 40), [data, count]);
   const [sort, setSort] = useState<TableSort | null>(initialSort === undefined ? { column: "name", direction: "ascending" } : initialSort);
   const rows = useMemo(() => sortFiles(base, sort), [base, sort]);
   return (
     <Table label="Files" rows={rows} rowKey={(f) => f.id} columns={COLUMNS} isDisabled={(f) => !!f.locked}
-      sort={sort ?? undefined} onSort={setSort} isFramed={isFramed} defaultSelected={defaultSelected} size={size} look={look} forceState={forceState} testID={testID} />
+      sort={sort ?? undefined} onSort={setSort} isFramed={isFramed} defaultSelected={defaultSelected} size={size} look={look} forceState={forceState} reveal={reveal} testID={testID} />
   );
 };
 
@@ -395,10 +407,10 @@ const ResizableTable: FC = () => {
   );
 };
 
-/** A small files table, its first column's icons filled or outlined. */
+/** A small files table, its first column's icons filled or outlined, toned by row or not. */
 const IconTable: FC<IconTableProps> = props => {
-  const { isIconFilled, look, isFocused, testID } = props;
-  const columns = useMemo(() => itemColumns(isIconFilled), [isIconFilled]);
+  const { isIconFilled, hasTones, look, isFocused, testID } = props;
+  const columns = useMemo(() => itemColumns(isIconFilled, hasTones), [isIconFilled, hasTones]);
   return (
     <Table label="Files" rows={ITEMS} rowKey={(f) => f.id} columns={columns} defaultSelected={["receipts", "notes"]} look={look}
       isFramed forceState={isFocused ? ["focus"] : undefined} testID={testID} />
@@ -545,17 +557,32 @@ export const TableEdges = entry("Table: edges", () => (
 export const TableFilledIcons = entry("Table: filled icons", () => (
   <Preview>
     <Stack3>
-      <IconNote>A column with isIconFilled draws its icons as their filled twins, in the outline's place, size and ink: secondary at rest, the selection's ink on a selected row. A glyph with no filled twin keeps its outline (the spreadsheet, the image and the audio file here). Above filled, below the same tables with outlines; focused from the keyboard, then the accent unfocused.</IconNote>
-      {[true, false].map((isIconFilled) => (
-        <Row4 key={String(isIconFilled)}>
+      <IconNote>A column with isIconFilled draws its icons as their filled twins, in the outline's place, size and ink; a glyph with no filled twin keeps its outline (the spreadsheet, the image and the audio file here). iconTone gives a row's icon its ink at rest: the accent (the folders), primary (the application) or secondary (the default). On a selected row the icon takes the selection's ink, whatever its tone. The rows' text is primary; the rows have an 8 pt inset above the first and below the last. Focused from the keyboard, then the accent unfocused.</IconNote>
+      {ICON_ROWS.map((row) => (
+        <Row4 key={row.caption}>
           {ICON_CASES.map((c) => (
             <Labeled key={c.caption}>
-              <Caption>{`${isIconFilled ? "Filled" : "Outline"}: ${c.caption}`}</Caption>
-              <IconBox><IconTable isIconFilled={isIconFilled} look={c.look} isFocused={c.isFocused} testID={`tfi-${isIconFilled ? "filled" : "outline"}-${c.look}${c.isFocused ? "" : "-rest"}`} /></IconBox>
+              <Caption>{`${row.caption}: ${c.caption}`}</Caption>
+              <IconBox><IconTable isIconFilled={row.isIconFilled} hasTones={row.hasTones} look={c.look} isFocused={c.isFocused} testID={`tfi-${row.isIconFilled ? "filled" : "outline"}${row.hasTones ? "-tones" : ""}-${c.look}${c.isFocused ? "" : "-rest"}`} /></IconBox>
             </Labeled>
           ))}
         </Row4>
       ))}
     </Stack3>
   </Preview>
-), { group: "Components/List and Table", size: [1480, 600] });
+), { group: "Components/List and Table", size: "content", padding: 24 });
+
+// The rows' inset (T523): at the start of a long table and at its end, where the last row is
+// shown with the inset below it, as the keyboard's move to it and End leave it.
+export const TableInset = entry("Table: the rows' inset", () => (
+  <Row4>
+    <Labeled>
+      <Caption>At Its Start</Caption>
+      <ShortBox><FilesTable isFramed count={40} initialSort={null} defaultSelected={["f0"]} testID="tin-start" /></ShortBox>
+    </Labeled>
+    <Labeled>
+      <Caption>At Its End</Caption>
+      <ShortBox><FilesTable isFramed count={40} initialSort={null} defaultSelected={["f39"]} reveal="f39" testID="tin-end" /></ShortBox>
+    </Labeled>
+  </Row4>
+), { group: "Components/List and Table", size: "content", padding: 24 });
