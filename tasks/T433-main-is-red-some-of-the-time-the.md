@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:22Z
+updated: 2026-12-22T06:31Z
 ---
 
 ## Goal
@@ -54,3 +54,6 @@ A check that fails main some of the time is a fault either way: it hides the nex
 - 2026-12-22T06:22Z The measurement is back. The blank digit left after the hand-over fix is not the control's: the leaving digit was made and drawn, and after a stall of 112 or 170 ms in the drawing it jumped to its end in one frame while the entering digit had moved a third of its way.
   - It showed 7 times in 70 repetitions while other jobs ran on the machine, and 0 in 110 without them.
   - It is its own task (T442). The coordinator's ruling: no more hunting here; the check tells a stalled repetition from the others, reports a blank in a stalled one as a known failure of T442 and never as a pass, and the hand-over fix lands on its next run.
+- 2026-12-22T06:31Z 488ad477: each stream is played 3 times; a repetition with the screen still over 100 ms inside the stream is told apart (KNOWN as T442 if it shows a blank, PASS if not); a blank in any other repetition is a FAIL; under half free of a stall is UNJUDGED.
+  - The threshold from the readings: repetitions that passed whole had stalls up to 95 ms; the unexplained blanks came after 105, 112 and 170 ms.
+  - Remote machine, the part once: at no load all PASS (stalls 28 to 44 ms); at 18 busy, never-blank UNJUDGED for both streams (stalls 107 to 189 ms), the rest PASS but per-place. Full run going.

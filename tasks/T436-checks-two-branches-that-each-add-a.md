@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:17Z
+updated: 2026-12-22T06:32Z
 ---
 
 ## Goal
@@ -61,3 +61,9 @@ What would lift it: a part declares itself (its name, its shard) in a file of it
   - Sums: 492, 469, 480 and 520 s, plus about 25 s of builds and session each.
   - ci.md has the table of every part's time.
   - Pushed at 06:17:40; its run is the exact-head check on both architectures.
+- 2026-12-22T06:32Z Run 50988846119 on 96a89310 [x86_64], the exact head: arm64 all green. Push at 06:17:40, last arm64 result at 06:32:12: 14.5 min.
+  - build 3m15s.
+  - Shards 8m36s, 8m49s, 8m59s and 9m36s (12m32s, 10m59s and 10m43s with three).
+  - unit-pictures 9m32s, conformance 10m54s. Conformance now ends the run, so the shards are no longer the bound.
+  - Shard guard PASS.
+  - build (x86_64, after arm64) started at 06:32:15, as T417 does. Its result is still to come.

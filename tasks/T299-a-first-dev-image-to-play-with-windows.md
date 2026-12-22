@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T06:27Z
+updated: 2026-12-22T06:31Z
 ---
 
 ## Goal
@@ -397,3 +397,11 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - T390 on the image: the strip's first commit holds its 33 points; READY went 1086 ms after start, where before it waited for the 2 s bound; no window was placed again.
   - The shadow ratio is 0.950, where at most 0.96 is asked.
   - Ready for the OS coordinator's merge of both pins.
+- 2026-12-22T06:30Z base/kit-pins merged to main as 4afb77d8 by the OS coordinator (06:29 UTC), with both pin moves (pins 8af969d2).
+  - The branch's wall time from its first push (2026-12-21 22:44 UTC) to the merge: about 7 h 45 min.
+- 2026-12-22T06:30Z The shadow's margin (0.943 then 0.950): the reading with Messages is the same in both runs (90.8). The reference moved.
+  - The spot lies inside Tasks' own shadow in G7-play, and that shadow was about 1 darker in the second run (Tasks 17 px higher).
+  - Proposed to the kit coordinator for later: a reference with Tasks closed, or the bare desktop beside the spot.
+- 2026-12-22T06:31Z For the next desktop pin (T244 stage 2's, named by the kit coordinator when it is on main):
+  - G7's shadow reference becomes the same spot with Tasks closed first, so the same pixels are read before and after (kit coordinator's choice, #1571).
+  - build/t257/ is kept until then.
