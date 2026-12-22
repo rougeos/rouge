@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:26Z
+updated: 2026-12-22T16:34Z
 ---
 
 ## Goal
@@ -63,3 +63,9 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - 8b4906ed: P1, kit/patches/rune/proposed/popup-parent-state.patch, with its note.
   - 12644bbb: the backend's feature overlay-surfaces (crates/backend-rune/src/popups.rs), behind KIT_OVERLAY_SURFACES=1; the test app test/app/overlaySurfaces.tsx and the check test/overlay_surfaces.py, which runs both paths under our compositor and measures press to first frame, 20 tries.
   - The remote build machine cannot be reached (16:5x UTC, two tries): the patched build waits for it.
+- 2026-12-22T16:34Z Observed in the macOS test VM (macOS 27.0.1), with a probe of our own (AppKit's public interface, real mouse and key events), a 360x240 window whose bottom is at y 370 of an 800-point visible frame:
+  - A pull-down at the window's bottom right: its menu opens below the button and ends 125 pt below the window's bottom. A pop-up button: its menu puts the chosen row over the button and also ends below the window. A context menu at 20 pt from the right edge: its top left at the pointer, past the window's right and bottom edges. Every menu leaves its window when the screen has the room.
+  - The menu's window: level 101 (pop-up menu), with a shadow, not opaque, never key; the parent window stays key while it is open.
+  - A press on the window's own button while a menu is open closes the menu and does not press the button. A press on another app's button closes the menu and does press that button. A press on the desktop closes it.
+  - While a menu is open the window's tracking areas get no enter or exit: nothing in the window lights under the pointer.
+  - Down, Down, Return picks the second row (Down first lights the first row). Escape, or a press outside, closes it about 210 ms after the release (its fade); a row chosen by Return closes about 370 ms after (the row's blink, then the fade).

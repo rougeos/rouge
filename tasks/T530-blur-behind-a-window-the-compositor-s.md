@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:22Z
+updated: 2026-12-22T16:34Z
 ---
 
 ## Goal
@@ -43,3 +43,4 @@ This task is the compositor's part and the framework's request for it (Q96): how
 - 2026-12-22T16:17Z First draft of the blur committed (7b02dd44, [skip ci]): material.rs (the protocol), blur.rs (dual filter + saturation on OpenGL ES, a CPU blur for pixman), materials placed behind their surfaces in the scene, a control request, the probe client's commands. Building on the remote machine.
 - 2026-12-22T16:22Z Ruling 8a answered and confirmed: the material stays per wl_surface; the renderer accessor is written as kit/patches/rune/proposed/wayland-surface.patch (rune::wayland_surface(), beside wayland_toplevel, against the pin cb0f6aa1).
   - Design doc updated with the rulings: stage 1 ours, stage 2 ext-background-effect; no version claims about other desktops; how 'seen' is computed; a transparent surface; pixman numbers first with the frozen-during-move alternative; the matching tolerance proposed; names proposed for the framework's half (isWindowMaterial, material:).
+- 2026-12-22T16:34Z First remote build (20261222-161659-0f56, after the machine's outage): one error, the scene's element macro takes no path in its bound; fixed. One batched job started (20261222-163351-d924): build, unit tests, then test/material-look.py for pictures and timings on both renderers at scale 1 and 2.

@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:12Z
+updated: 2026-12-22T16:33Z
 blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
 ---
 
@@ -267,3 +267,4 @@ The first step is a design, not code: what waits for what (presses and keys held
   - 4 CPUs, hold off: 0 of 6.
   - The bad pictures' figures match CI's exactly (70,348 and 192,802 pixels from the settled picture).
   - So the hold makes these two lines fail. These are the same two lines that failed in 51045342957, and the starvation was not their cause. What the in-between picture shows is being captured next.
+- 2026-12-22T16:33Z Measured by the agent on the remote machine (run 20261222-155629-7345): the settled part of the prototypes fails in 5 of 6 runs at 2 CPUs and 3 of 6 at 4 with the held input, and in 0 of 12 without it, with the same figures as the workflow's failures to the pixel. The in-between picture of files.open-folder, decoded and looked at, is the folder listing with the clicked row selected and '1 of 28 selected': the first click's own state, which a person sees between the two clicks of a double click. The coordinator's reading: the hold shows a true frame that the instant synthetic double click used to skip; the check's rule was the fault. The check is rewritten to click as a person and to accept in between only a picture the app answered with at a step, with a seeded flash that must fail. Still owed: the second in-between picture, the open-time figures with and without the hold, and ten runs at each CPU count.

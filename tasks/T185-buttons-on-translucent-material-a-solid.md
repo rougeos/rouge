@@ -5,8 +5,7 @@ status: in-progress
 owner: t185-material-buttons
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T16:24Z
-waiting: the owner
+updated: 2026-12-22T16:34Z
 preview: canvas kit/t185-dark-buttons: Buttons on a material: solid and raised (try)
 ---
 
@@ -88,6 +87,8 @@ Lean: 1
 - 2026-12-22T16:24Z agent, iteration 6: #e5e5e5 it is: the entry now opens on it.
   - What is on screen is the whole design: A in dark, white buttons with the 3D edge in light, the segmented control to match, on a #e5e5e5 chrome until the compositor blurs (then judged again).
   - your turn: if anything is off, say so; otherwise this is what goes on to the checks.
+- 2026-12-22T16:34Z owner: 3d edge in light is not visible at all. Look at it yourself and tweak
+- 2026-12-22T16:34Z agent, state: working on it: the light edge
 
 ## Done when
 
@@ -178,3 +179,4 @@ Lean: 1
   - Segmented: light today's track (fill-2), selected white with the 3D edge; dark track white 25% with A's edge, selected white 20% over it with the same edge, no ring.
   - Window chrome until T530: light #e5e5e5 opaque (interim), dark #181818; content #ffffff / #040404.
   - Waiting for the coordinator's word before any verification.
+- 2026-12-22T16:34Z The owner in the thread, 2026-12-22: "3d edge in light is not visible at all. Look at it yourself and tweak"

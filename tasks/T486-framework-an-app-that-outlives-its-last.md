@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:26Z
+updated: 2026-12-22T16:33Z
 ---
 
 ## Goal
@@ -233,3 +233,17 @@ Lean: 1
   - Queued and kept, not resubmitted: step 2's proof of the re-read's fixes (161241-7d58 at 633c5617).
   - Next, one job at a time: step 1's reproduction at the old check, then the proof at 7ac2df6b. That head has the check's fix (d6a4875a) and main merged in; pushed [skip ci].
   - Meanwhile: the re-read's docs are written (section 4's limits 7 to 12, and the comments softened).
+- 2026-12-22T16:33Z Second reading's re-read, worked at 633c5617. The checks were first seen to fail at 14f752ff (run 160241-8310); run 161241-7d58 passed:
+  - kit-core launch tests 24 of 24; the launcher's tests 23 of 23; addon and tsc fine.
+  - launches all pass, refused.zombie and none-reached included; lifetime and closing pass.
+  - Fates, taken:
+  - S2, the zombie: root opened first, any failure there Unreadable; root skipped when the group says Flatpak. launches.refused.zombie.
+  - S7: one-line group files only (a_group_is_its_one_line_exactly).
+  - Security 3: Questions, 100 a second for all callers (the_questions_about_callers_have_a_bound_for_all_of_them).
+  - Security 4: only Known is remembered (a_refusal_is_remembered_only_from_an_answer_about_the_caller).
+  - Security 5 and correctness 7: bounds per method, padding slack (each_method_has_its_body_bound_before_anything_is_decoded); the action found by its name first (an_action_is_found_by_its_name_before_its_input_is_read).
+  - 3: route refuses an unreadable own group (a_start_on_the_image...); a launcher test that every unit sets Slice=app.slice. Passes since it was already true.
+  - Small: printable's separators and direction controls (text_from_outside_is_written_on_one_line); the invalid id printed safely; MAX_CALLERS removed.
+  - Taken, not testable from outside: 1 (one lock for the gate and deliver), 2's cheap half (Ending before reconnect and question), 5 (an unreadable owner gets a second GetNameOwner), 8c (the owner looked at before StartUnit), 9 (another user before the root).
+  - 10: no change. rune-dbus's poll_until retries EINTR itself (src/poll.rs, line 241); said in a comment.
+  - Documented (section 4 limits 7 to 12, and the comments softened): Security 2, the in-flight question in 2, 4, 6, 8a, 8b, and section 3's items. Item 2 says only Flatpak is detected. Where Flatpak's proxy runs goes to T519 to observe, not taken on the reader's word.

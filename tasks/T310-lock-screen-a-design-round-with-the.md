@@ -5,8 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T16:29Z
-waiting: the owner
+updated: 2026-12-22T16:34Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -238,6 +237,9 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - New switch: Flakes at the end of locking (fade in slowly, the default; fade in; all at once, as before)
   - close the preview and open it again (the scene changed); sign in, then Lock again
   - waiting for: whether the end is soft enough now, or what else feels brutal
+- 2026-12-22T16:34Z owner: The problem is not the fade, the problem is the animation curve of the zoom. I want it to be way softer ending.
+- 2026-12-22T16:34Z agent, state: seen
+- 2026-12-22T16:34Z agent, state: working on it: a softer end for the zoom when locking
 
 ## Done when
 
