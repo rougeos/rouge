@@ -5,7 +5,7 @@ status: in-progress
 owner: bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:55Z
+updated: 2026-12-22T21:36Z
 ---
 
 ## Goal
@@ -34,3 +34,30 @@ The cause is not known. The agent's guess, not checked: the session's first shap
   - No disk reads or page faults; the compositor was idle.
   - Every round, on both painters, also has a 70 ms frame when the content first shows.
   - Next: V8 tick profile job 20261222-205526-e2ee.
+- 2026-12-22T21:01Z The V8 tick-profile job gave nothing: Node refuses --prof in NODE_OPTIONS.
+  - The 725 ms thread is node-MainThread, the launcher's isolate; the app's worker spent 5 ms.
+  - The replacement profile job (an in-process inspector preload) is ready. The remote machine refuses it: 14 GB free, 15 needed. Told the coordinator.
+- 2026-12-22T21:07Z Now blocks T555's landing: on the hosted runner the first pill was still not black 1.8 s after the change (run 51165580935). Asked for: the profile's result, and a diagnosis reading that says whether the runner's case is very late or never.
+- 2026-12-22T21:10Z Profile job 20261222-210240-3046 (in-process V8 profiler): the app's JS worker was idle during the late first pill (1193 of 1203 ms idle).
+  - The 699 ms is on a native thread spawned unnamed from the process's main thread, so it inherits the name node-MainThread. The drawing thread waits on it (no frame from 104 to 892 ms).
+  - Which library owns it is not known, nor why only the first bar of a session.
+  - Proposed to the coordinator: gdb stacks in the job's container, at 2 CPUs with the session's first bar.
+- 2026-12-22T21:11Z The profile: no JavaScript is busy (the app's isolate idle 1193 of 1203 ms). A native thread spends about 0.7 s while the drawing thread waits, only in the first bar of a session.
+  - The coordinator's guess, to be refuted in the next job: the software GL driver compiling a pipeline first used by the pill, cached on disk afterwards. Test: the driver's shader disk cache off (every round late) and kept from an earlier session (the first on time); then the threads' stacks.
+- 2026-12-22T21:20Z Cause found (remote job 20261222-211649-d81e): the software GL driver compiling a pipeline the bar first uses at the pill, kept in its on-disk shader cache.
+  - Cache off: every round late (809 to 840 ms). Empty cache: 803 then 229. Cache kept across sessions: 240.
+  - The GPU painter on llvmpipe pays the same.
+  - The stall starts at the content's batch, so the likely pipeline is the content's blur fade-in. Not yet confirmed.
+  - The cache key likely depends on the CPU set, so a hosted runner always starts cold.
+  - Sent to the coordinator; a blur-off job proposed to confirm.
+- 2026-12-22T21:21Z Cause found, by test (remote job, CPU painter, 2 CPUs; ms from the key to the black pill): the graphics driver's shader cache off: 829, 809, 840, every round late; an empty cache folder: 803 then 229; the same folder kept, new session: 240, 221. The driver compiles a pipeline first used by the pill's content, most likely the blur of its fade, and keeps it on disk.
+  - So a person pays the long compile once per machine and driver version, and the hosted runner at every run (its home is empty). What remains for everyone is about 70 ms with no frame the first time a blur fade shows in a process.
+  - The coordinator's lean, not built: the backend warms the library's filter pipelines once per process after the first frame, and a check that times a first effect waits for that. Asked first: the blur confirmed (a round with blur 0), and whether the fork needs a hook.
+- 2026-12-22T21:29Z Job 20261222-212418-63e2 (2 CPUs, CPU painter):
+  - Blur 0 removes the first pill's stall (round 0 at 240 ms) and the 70 ms gap in each later process. The blur pipeline is the cause of both.
+  - The renderer's prewarm_effects(LAYER_BLUR) did not help: the fork skips speculative prewarm on a software adapter (host_prewarm_effects, rune-host window/surface/setup.rs).
+  - With an empty cache, the bar's first frame takes about 0.9 s against 0.15 s warm, separately from the pill.
+  - Sent the coordinator the hook's shape: an opt-in to prewarm on software adapters. Stopped there, as asked.
+- 2026-12-22T21:32Z Confirmed by test: with the pill's blur off the first pill is on time with an empty cache (240 ms against 812), and the 70 ms gap in every later process goes too. The renderer's own warming of effects would cover it with one call, but it refuses to run on a software graphics adapter, which is what the hosted runner and any machine without a GPU use.
+  - Decided by the coordinator: the bar lands without waiting (T555): the check is split into 'the pill is drawn' (within 6 s, must pass) and 'on time' (1.5 s, unchanged, KNOWN on the runner with this task until fixed). Then here: the one call that turns the warming on for real GPUs; a small opt-in in the fork for software rendering, riding the next pin; and a stat that says the warming is done, which the on-time line waits for.
+- 2026-12-22T21:36Z Job 20261222-212418-63e2 also showed one unexplained 190 ms gap (750 to 940 ms) after the pill was black, in the blur-off first round. Noted on the coordinator's word; no chase now.

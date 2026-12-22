@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:55Z
+updated: 2026-12-22T21:39Z
 ---
 
 ## Goal
@@ -194,3 +194,38 @@ This task is the compositor's part and the framework's request for it (Q96): how
 - 2026-12-22T20:55Z The compositor half is green on the remote machine at b5a27d2ed: 19 unit tests (the scheduler's cases and its randomized invariants), the materials step 104 of 104 on both painters, clippy clean. The last failure was the check's own pointer over the sampled pixel, proved on both painters.
   - The coordinator read the protocol, its handler, the scheduler and the planning and prepass whole. The handler is clean. Three points to the agent: a search inside a loop that makes the change test quadratic in the surfaces behind a material; a blur that fails is tried and logged again every frame without end; a client stopped at half the budget stays stopped after the others have finished (safe, not work-conserving).
   - The one second look by the outside reader that gave the security reading is started, on the whole reworked source with the eight earlier findings and six new questions.
+- 2026-12-22T20:59Z The coordinator's three points of #3089, written in 5de497caa (not run yet):
+  - changed: one walk of the elements behind with a cursor (changed_in, pure); unit case what_changed_behind_is_one_walk_of_the_elements: 50 committing surfaces look at 50 ids, 500 at 500.
+  - A blur that fails: given up after 3 in a row until its size or the scale changes; the log line at most once a second with a count; headless 'failing' with set_material's fail (test input only).
+  - decide's half cap: not a two-line change; left, said in schedule.rs's header.
+  - The app job's first try failed at once: the container has no patch command; it uses git apply now (job 20261222-205618-4285 runs).
+- 2026-12-22T21:02Z App job 20261222-205618-4285 failed to compile: the patch was not in the copy. git apply run inside the repository's build/ folder skipped every path, without a word; it now runs from the repository's top with --directory, and the job checks the function is in the copy.
+  - The remote machine refused the next start: 14 GB free, a run needs 15. A loop retries every 2.5 minutes; I am waiting on the machine's disk.
+- 2026-12-22T21:06Z The second outside look is in and read whole by the coordinator: it does not merge as it is.
+  - Gone: the cpu painter's starvation, the area budget, the cost of many binds, overlapping rectangles' cost, the parts' order.
+  - Not gone: past 64 materials a static scene keeps the compositor drawing for ever (a material not chosen in a frame loses its picture, which is damage for those in front), and an honest window's blur can be denied for good (its claim is wiped each time the rotation leaves it out); many connections defeat the turns between clients.
+  - New: the change test is quadratic in the surfaces behind a material; a blur that fails is retried and logged every frame and can keep frames coming; what is kept of the elements behind is unbounded; the rounded outline is applied once for each overlapping part.
+  - Unchanged and already told to the owner: a client can tell from its frame timing when something behind it changes; the reader adds roughly where, and how much of it windows in front cover. No pixel reaches a client.
+  - The coordinator's ruling, since a second failed look questions the design: the scheduling gets smaller, not more fixes. No rotation (the shell's pieces, the focused window, then front to back, at most 64; the rest drawn without and costing nothing); no turns per client (oldest owed first); the whole per-frame transition a pure function, tested by simulating frames on random arrangements with the reader's as named cases. One limit is accepted and written down: an app with 64 material surfaces in front of a window denies that window its blur while they stay there, the shell and the focused window excepted.
+- 2026-12-22T21:11Z Second look (reader two) on the readers' round: do not merge as it is. S3 to S6 and C2 gone; S1, S2 not (past 64 materials: the rotation), N1 to N6 new. The coordinator changed the design to a smaller one (#3103): no rotation (taking part a pure function of the scene: shell, focused, front to back, 64), no turns by client, the whole frame's transition pure (step), simulated frames in the tests; N3, N4, N6, C1 fixed in it; README limits for N2 and N5. The app half parked.
+- 2026-12-22T21:16Z App job 20261222-210448-f3b2 (parked half, 6c0c2b65c, the renderer with the proposed patch): it built; backend unit tests 3 passed.
+  - Failed, to diagnose when the half is unparked: clippy on backend-rune exit 101; material resized-no-stale at scale 1 (229 at rest against 253 seen); divided occludes (the stats did not move between the two reads); jump declared (panel and content read the same colour) and a TypeError in the check itself.
+  - Passed: told, translucent, drawn, opaque-none, off-opaque, off-opaque-region, on-again, resized, divided two and opaque, at both scales; resized-no-stale at scale 2.
+  - The job grew slot 1's debug target by about 15 GB (path crates, incremental); the coordinator's rule since: CARGO_INCREMENTAL=0, release, own outputs removed, no such job without telling first.
+- 2026-12-22T21:17Z The agent corrected one point of the coordinator's smaller design before building it: within one claim the blurs go back to front, not front to back. Front to back blurs a front material before those behind it, which makes it stale again: 64 stacked full-output materials would ask for some 500 frames; back to front each is blurred once and the frames end after 32. The order between claims (oldest first) is unchanged.
+- 2026-12-22T21:31Z The smaller scheduler (#3103, #3122, #3134) written and pushed, 1dca96d86 [skip ci]:
+  - schedule.rs: taking_part (the shell, the focused window, then front to back, 64) and step(state, scene), pure; simulated frames over random scenes and the named cases.
+  - blur.rs: the prepass observes, calls step, carries out its actions back to front; a new picture per blur on OpenGL ES.
+  - C1 o·(1 − Π(1 − cᵢ)) on both painters, every part in one pass on OpenGL ES; N3, N4 (once a streak, failure everywhere told), N6 caps, AtomicBool.
+  - README security note: the 64-surface limit (N2) and the timing note (N5).
+  - Job 20261222-213114-c300 started (build, tests, the materials step, clippy).
+- 2026-12-22T21:35Z Job 20261222-213114-c300 on 1dca96d86: built; the materials step 108 passed, 0 failed, both painters (the new case of a failure everywhere included).
+  - Unit tests 20 of 21: the random scenes found a material owed whose backdrop went back to what its picture shows (a raise and back), blurred with nothing changed. The rule is now: such a one is kept and owed no more (header said so).
+  - clippy: four (an unused import, an unused field, an unused test helper, a type to name).
+  - Fixed in 940a38450; job 20261222-213455-c6b6 started.
+- 2026-12-22T21:36Z Job 20261222-213455-c6b6 at 940a38450 passed: unit tests 21 of 21, the materials step 108 passed 0 failed on both painters at 1, 2 and 1.5, clippy clean. The diff of schedule.rs and the prepass sent to the coordinator for the call on one more outside look.
+- 2026-12-22T21:39Z The smaller scheduler is built (two pure functions, frames simulated in its tests) and its remote job passed: 21 unit cases, the materials step 108 of 108 on both painters, clippy clean. The simulation found one fault of the rules before anyone else did (a surface blurred again after a raise and back, with nothing changed), now fixed.
+  - The coordinator read the scheduler and the prepass and found two things before the outside look:
+  - memory had no priority: pictures are kept up to four screens' worth, and once that is full (five or six large overlapping translucent windows, ordinary use) the next surface to need one, the window just opened or the bar, was drawn without for as long as the others stayed. Room is now given in the same order as taking part: the shell's, the focused window's, then front to back; the ones furthest back are drawn without.
+  - 'the blur fails everywhere' was for the compositor's life after 16 failures in a row; it now tries again after 10 s, doubling to 5 minutes.
+  - Then the outside look, once.

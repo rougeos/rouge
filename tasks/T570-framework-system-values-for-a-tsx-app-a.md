@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:44Z
+updated: 2026-12-22T21:35Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -80,3 +80,21 @@ What the study did not measure is measured here: a real app with a window, x86_6
 - 2026-12-22T20:40Z Waited about 8 minutes for a remote slot (place 5 in the line) for job 20261222-203221-4568; it runs now on slot 1.
 - 2026-12-22T20:44Z Remote job 20261222-203221-4568: the package's tests 50 times on 2 CPUs, 50 of 50 passed (11 tests each).
   - Merged main and pushed 9c97ebd3: run 51164936707. A run started by hand a minute earlier on a9a90e53, before the merge, is replaced by it.
+- 2026-12-22T21:06Z Run 51164936707 on 9c97ebd3 was to fail its typecheck: readHelper's state is narrowed by TypeScript after its early return, so 'state !== "refused"' is TS2367 twice. The node tests run with type stripping and checked no type.
+  - Fixed (the state read through a function) and pushed 5326f84c with the package's test command running its typecheck first: run 51168920128, the landing's.
+  - Sound, on a local branch over the overlay (remote 20261222-205101-dbdc): 17 unit tests pass; stand-ins 19 of 23; the real server (PipeWire 1.6.12, aarch64) 11 of 13, rest 0 wakeups in the helper (3 threads) and its monitor.
+  - The four failures are the checks' own: a write's answer and the value read back arrive in either order (the server's change can reach the monitor before wpctl exits), and the checks read them in one. Fixed to take either order; wpctl showed the volume set.
+  - Also seen there once: power's rest window with 2 wakeups in both Node processes (the app watching and the one watching nothing), helpers 0; it passed in the run before and in the same job's first round.
+  - The coordinator asked for leftovers to be removed: a job now removes my scratch on the slot it lands on (20261222-210340-c1db), and each later job removes what it wrote.
+- 2026-12-22T21:20Z Run 51168920128 at 5326f84c failed, read by the coordinator: one line, power.rest-0-wakeups: the watching app 2 wakeups, its helper 0, a helper alone 0, an app watching nothing 2. The package adds none; the control app itself woke twice in the window on that runner. The bound is not loosened on that: asked for the per-thread counts and 20 rounds at 2 CPUs, then the line split into what the package adds and what a resting app does.
+- 2026-12-22T21:28Z Run 51168920128 on 5326f84c: everything green but power.rest-0-wakeups in the system stage (26 PASS, 1 FAIL, 54 s): app 2, its helper 0, a helper alone 0, an app watching nothing 2.
+  - The coordinator asked for the thread and its cause before any change of the bound. The check now names each thread that wakes, with its switches before and after (34a77aff).
+  - 20 rounds at 2 CPUs on the remote (20261222-212135-a126): the control woke in 20 of 20, and so did the watching app, always the same threads: DelayedTaskScheduler +1 voluntary (and 0 or 2 others), one V8Worker +1 or +2. The helpers were 0 in all 20.
+  - The window begins 1.0 s after each app's ready line. A bare app measured each second for 20 s wakes in its first 3 s only and then not at all (20261222-211650-a91e).
+  - Now timing it at 100 ms and trying V8 flags that would name the task (20261222-212817-af9b).
+- 2026-12-22T21:34Z The rest window's wakeups, named (remote 20261222-212817-af9b): a bare app sampled every 100 ms for 15 s after its ready line, 13 rounds at 2 CPUs.
+  - Its start-up ends within 0.1 s, then one wake at 1.9 to 2.0 s (DelayedTaskScheduler, then one V8Worker) in 13 of 13, then nothing.
+  - Not a GC (--trace-gc is silent then), and not the memory reducer, bytecode flushing or concurrent Sparkplug: the flags that turn those off leave it.
+  - The window opened 1.0 s after the ready line, before that one-shot. Proposed to the coordinator: the window opens on a condition (that thread has run after start-up, then 0.5 s still), both lines absolute. Waiting for the choice.
+- 2026-12-22T21:35Z The wakeups line's failure explained, by 20 rounds at 2 CPUs and a bare Node process sampled for 15 s: the runtime itself posts one worker job about 2 s after start (13 of 13 rounds), on two of its own threads; nothing of ours, and a resting app is at 0 after it. The check's window opened 1 s after the ready line, before it. The helper was 0 in every round.
+  - Decided: the window opens once every thread has been still for 3 s in a row (a condition, at most 15 s), and both lines are then absolute: the watching app and its helper 0; the control 0. The bound is not loosened.

@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:53Z
+updated: 2026-12-22T21:36Z
 ---
 
 ## Goal
@@ -116,3 +116,38 @@ Two parts, the first small:
 - 2026-12-22T20:51Z From the apps side's early integration on main at 2eaf47ee: an app whose first commit at a visible start holds no window, then renders its window later, has it reopened even though the person closed the start window in between. The coordinator's rule: that close stays owed to the first window that claims it, whenever it comes; only a launch after the close shows a window. The agent reproduces it and fixes it as its own small commit ahead of this task's landing.
 - 2026-12-22T20:53Z The null first commit, read from the code by the agent: on main a visible start whose first commit holds no window hides the start window, and a window rendered later shows it again, so an app whose root returns nothing while it loads flashes at its start; the close the apps side saw reopened can only land in the short gap before that hide. The coordinator's earlier reading (a dropped close) is replaced by this one. Approved fix, its own commit ahead of this task's: at a visible start the start window waits for the first window claim; an app that wants none says so with a claim that is not shown.
   - The first part's remote job passed at 3fc653a2: the core's 34 unit cases, the launcher's 30, launches 41 PASS 0 FAIL.
+- 2026-12-22T20:58Z Null first commit (coordinator's #3086), its own branch kit/t569-null-first-commit, b4e2e8c5 [skip ci].
+  - At a visible start the start window waits for the first <Window>: a first render of nothing no longer hides it and shows it again, and a close made meanwhile is told to that <Window>.
+  - New: <Window isShown={false}> hides the start window for a start that wants none, and shows it when isShown turns true.
+  - Checks: 5 unit cases, and 3 lifetime lines on each compositor (no-flash, a close in the delay, hidden-start).
+  - The remote job 20261222-205837-e218 runs them on the fix and again on main's reconciler.
+- 2026-12-22T21:05Z Part 1 revised, ea0bda3a on kit/t558-opens [skip ci], after main merged (8bcf6688).
+  - Names: a name that is not UTF-8 is refused on the bus as NotText, with nothing of the call opened; a real U+FFFD is delivered. The command line still refuses U+FFFD; the doc and open-paths.mjs say so.
+  - Exec: the desktop entry's Exec ends with --files %F when kit.opens is not empty. The new launcher flag --files takes every argument after it as a path, none included.
+  - FIRST_CALL_WITHIN is 250 ms, with the four figures in its comment; the lifetime part's time in ci.md is 71 s.
+  - First launches, route by route, read from the code: none lacks one. New lines launches.first.open, first.new-instance and first.dev.
+  - New: launches.opens.name.*, launches.exec.* (none, one and two paths, refused cold and running, two paths cold).
+  - Docs: kit.opens in app-structure.md, the guarantee sentence, and an Act entry in changes.md.
+  - Files' reopen.py: its unsupported-open check now expects Kit's refusal.
+  - Its remote job waits for my slot (the null-first job is running).
+- 2026-12-22T21:08Z Null first commit: remote job 20261222-205837-e218 passed at b4e2e8c5.
+  - The fix: react 31 of 31; lifetime 53 PASS, 0 FAIL, two rounds.
+  - Main's reconciler with the same checks: the 5 new unit cases fail, and no-flash fails on sway (window=false then true; the window mapped in 33 of 83 samples).
+  - T558: the apps review's two points are done at 737d66fe.
+  - The Files check allows only the namespace advisory beside its one refusal.
+  - --open, --files and --app are made absolute once, before chdir; a kept app's start again gets those paths. New launches.first.relative lines.
+  - Remote job 20261222-210842-fa86 is queued.
+- 2026-12-22T21:16Z Apps review of part 1 closed: no remaining objections (#3129), verified on 6d39b1b0.
+  - Taken in this revision: the Files hunk's advisory, relative paths through the start again, U+FFFD in the starting folder's name, and --app not folded.
+  - The one remote job for the revision: 20261222-211557-b706 at 6d39b1b0.
+- 2026-12-22T21:22Z Part 1's remote jobs passed at cec67705.
+  - 20261222-211940-88f0: launches 64 PASS, 0 FAIL; files-home 49 PASS, 0 FAIL (both unsupported-open lines on native storage, FILES_TEST_ROOT=/tmp).
+  - 20261222-211557-b706: kit-core 34/34, launcher tests 33/33, typecheck OK; its 3 failures were the check's own, fixed in cec67705.
+  - The diff and the outside readers' prompt are with the coordinator.
+- 2026-12-22T21:23Z Part 1's revision passed its remote job at cec67705 (launches 64 PASS, Files' home part 49 PASS, core 34 of 34, launcher 33 of 33), after four review points from the apps side were taken in: the Files test's count, relative paths made absolute before the second start, a relative path refused from a folder whose name is not text, and the app's folder not folded through a link. The apps side has no objection left. Both outside readers were started by the coordinator on the launch refusal; no workflow run before their findings.
+- 2026-12-22T21:31Z Both outside readers read part 1; the coordinator read both answers whole. It does not land as it is.
+  - Reader one (correctness only; it declined the attack questions, which is not worked around): a name starting with '--' refused after --files; the JS side accepting more kinds than the Rust side; the database loaded only when a file is judged, so a folder's alias depends on the order of paths; one unreadable line losing a whole database file; which path a refusal names; eight tests that pass without proving their name.
+  - Reader two: the start by the bus. A first call whose body does not decode, or whose paths take long to judge, lets a timer start the app with a window; a valid call close behind a refused one is answered success and dropped as the process exits; refused calls to a stopped app spend the unit's start limit. Also: the glob order differs from the database's rule (archive.tar.Z), a test variable for the database's folder is honored in a shipped process, --app is not held to the names' rule, and options that take a value are read in four places four ways.
+  - Ruled by the coordinator: once a call has come only its outcome decides, never a timer; no caller is answered success for a launch not delivered; after a refusal the process stays as a quiet door for a stated time, so refusals cannot spend the start limit. A link's kind from the name given, and the swap between check and open, stay as designed and are written as limits.
+  - The start-by-the-bus part goes back to reader two once after the revision.
+- 2026-12-22T21:36Z The start by the bus, the design agreed before it is built: a guard notes a refusal on every way out of a call that has come, and no timer decides; the judging of paths runs on its own thread with a bound of 10 s (a disk that has spun down must get its folder; a mount that never answers is refused, under the bus's own 25 s), at most four stuck; after a refusal the start stays a quiet door for 30 s from the last call, takes a valid call as its first launch, and at the end still judges what was routed to it before its name was released. Two starts from refusals are at least 30 s apart, so they cannot spend a start limit of three a minute; a test reads both constants.
