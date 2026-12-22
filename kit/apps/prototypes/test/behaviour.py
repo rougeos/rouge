@@ -2093,28 +2093,39 @@ def notifications():
 # 38.9 ms after the one before, its speed read 1050 pt/s and the next 1330, a rise of 27% that the
 # motion did not have).
 #
-# So the verdict asks one question, in time and with no speed in it: is there a spring with no
-# bounce (any duration: the check does not hold CROP_MOTION's value) and a moment it starts, such
-# that every frame's position is the curve's at some moment within that frame's own window? It is
-# two numbers to find (the duration and the start), and the answer is exact: for a duration, each
-# frame bounds the start between two values, and the windows agree or they do not; how far they
-# disagree, in milliseconds, is convex in the duration, so it is searched by thirds. A frame drawn
-# late only widens its own window, so uneven pacing alone cannot fail the verdict (the frames of
-# run 51116698218 need no slack at all). What the motion itself does wrong cannot hide in a window:
-# a position held for frames while the windows move on, a jump, a second push after the peak, an
-# end that does not ease, each needs some frame tens of milliseconds outside its window (the
-# seeded cases below, with what each needs). SLACK is what the clock and float positions may
-# take; positions closer to rest than 0.05 pt are not read (a float's last digits at 1080 pt),
-# and the end is judged apart: at rest, its last step under a point.
+# So the verdict asks one question, in time and with no speed in it: is there a moment the design's
+# spring starts (CROP_MOTION's `edge`, read from desktop.tsx, the value the test app moves with)
+# such that every frame's position is the curve's at some moment within that frame's own window?
+# Each frame bounds the start between two values; the windows agree or they do not, and how far
+# they disagree is in milliseconds. The duration is not fitted: the renderer moves the edge with
+# ω = 2π / seconds exactly (its spring), so the design's value is the motion's, and what pacing
+# does is already in the windows. A duration fitted freely would let a motion twice as slow pass
+# (a seeded case below). A frame drawn late only widens its own window, so uneven pacing alone
+# cannot fail the verdict: run 51116698218's frames, as far as its line gives them, need no slack
+# at 0.45 s. What the motion itself does wrong cannot hide in a window: a position held for frames
+# while the windows move on, a jump, a second push after the peak, a spring of another length,
+# each needs some frame tens of milliseconds outside its window; an end that does not ease is
+# judged apart (at rest, the last step under a point). EDGE_SLACK, 2 ms, is the clock's and the
+# float positions' share, not pacing's; positions closer to rest than 0.05 pt are not read (a
+# float's last digits at 1080 pt). The duration a free fit would give is printed beside, for the
+# reader.
 #
 # Not a sleep, not a retry, not a looser bound: the frames are the same, read against time.
 EDGE_SLACK = 2.0
 
 
-def edge_verdict(widths, end):
+def crop_spring():
+    """CROP_MOTION's edge spring, [seconds, bounce], as desktop/desktop.tsx declares it."""
+    src = open(os.path.join(HERE, "..", "desktop", "desktop.tsx")).read()
+    m = re.search(r"export const CROP_MOTION\b[^=]*=\s*\{\s*edge:\s*\[\s*([0-9.]+)\s*,\s*([0-9.]+)\s*\]", src)
+    return float(m.group(1)), float(m.group(2))
+
+
+def edge_verdict(widths, end, seconds):
     """Whether an edge, seen as (time of the frame's record in ms, width) at each drawn frame,
-    moves on a spring with no bounce and comes to rest at `end` (the comment above). None when it
-    cannot be judged: fewer than eight frames moving (a runner too loaded to draw the motion)."""
+    moves on a spring of `seconds` with no bounce and comes to rest at `end` (the comment above).
+    None when it cannot be judged: fewer than eight frames moving (a runner too loaded to draw the
+    motion)."""
     moving = [i for i in range(1, len(widths)) if abs(widths[i][1] - widths[i - 1][1]) > 0.01]
     seen = {"frames moving": len(moving), "end width": widths[-1][1] if widths else None}
     if len(moving) < 8:
@@ -2153,13 +2164,14 @@ def edge_verdict(widths, end):
     for _ in range(200):
         m1, m2 = lo + (hi - lo) / 3, hi - (hi - lo) / 3
         lo, hi = (lo, m2) if disagree(m1) < disagree(m2) else (m1, hi)
-    k = (lo + hi) / 2
+    k = seconds * 1000 / (2 * math.pi)
     t0 = (max(a - x * k for a, b, x, _ in rows) + min(b - x * k for a, b, x, _ in rows)) / 2
     need = max(0.0, disagree(k) / 2)
-    seen["spring"] = {"duration (s)": round(2 * math.pi * k / 1000, 3), "starts (ms)": round(t0 - t_start, 1), "slack needed (ms)": round(need, 2)}
+    seen["spring"] = {"duration (s)": seconds, "starts (ms)": round(t0 - t_start, 1), "slack needed (ms)": round(need, 2),
+                      "a free fit's duration (s)": round(2 * math.pi * (lo + hi) / 2 / 1000, 3)}
     if need > EDGE_SLACK:
         off = sorted(((max(a - (t0 + x * k), (t0 + x * k) - b), i) for a, b, x, i in rows), reverse=True)[:3]
-        faults.append(f"no spring passes within {EDGE_SLACK} ms of every frame's own time; furthest off: "
+        faults.append(f"the {seconds} s spring passes no closer than {round(need, 1)} ms to every frame's own time; furthest off: "
                       + ", ".join(f"{round(abs(widths[i][1] - end), 1)} pt at {round(widths[i][0] - t_start)} ms, {round(o, 1)} ms out" for o, i in off))
     seen["faults"] = faults
     return not faults, seen
@@ -2167,9 +2179,9 @@ def edge_verdict(widths, end):
 
 def edge_verdict_checks():
     """The judgement itself, on frames made here as the renderer makes them (each computed when it
-    starts and recorded when drawn, some drawn slowly): a spring at uneven times passes, and so do
-    the frames of run 51116698218 rebuilt from its line; a stop, a jump, a second push and an end
-    that does not ease each fail."""
+    starts and recorded when drawn, some drawn slowly): the 0.45 s spring at uneven times passes,
+    and so do the frames of run 51116698218 as far as its line gives them; a stop, a jump, a second
+    push, an end that does not ease and the same motion on a spring twice as long each fail."""
     start, end = 1440.0, 1080.0
     dist = start - end
 
@@ -2192,21 +2204,23 @@ def edge_verdict_checks():
         return out + [(t + period, end)]
 
     def today():
-        # Run 51116698218's line: every speed, the first seven intervals (the line was cut there),
-        # the last steps; the other intervals even, so that the whole comes to the column's width.
-        speeds = [64, 76, 1189, 1201, 2050, 1694, 1050, 1330, 763, 571, 426, 318, 238, 173, 130, 96, 70, 51, 36,
-                  28, 20, 14, 10, 7, 5, 4, 2, 2, 1, 1, 1, 1, 1]
-        known, last = [35.3, 25.7, 25.6, 37.0, 32.7, 31.0, 38.9], [0.06, 0.03, 0.03, 0.02, 0.02, 0.03]
-        middle = speeds[len(known):len(speeds) - len(last)]
-        head = [s * i / 1000 for s, i in zip(speeds, known)]
-        even = (dist - sum(head) - sum(last)) / sum(middle) * 1000
-        steps = head + [s * even / 1000 for s in middle] + last
-        times = known + [even] * len(middle) + [d / s * 1000 for d, s in zip(last, speeds[-len(last):])]
+        # Run 51116698218's line as far as it goes: its first eight steps (each speed by its
+        # interval; the line was cut after the seventh interval, and the eighth, the 1330 pt/s
+        # step, is put at 28 ms, inside the 25.6 to 38.9 ms the run shows), then the design's
+        # spring drawn on from there every 28 ms, at the pace the rest of its line implies.
+        speeds, known = [64, 76, 1189, 1201, 2050, 1694, 1050, 1330], [35.3, 25.7, 25.6, 37.0, 32.7, 31.0, 38.9, 28.0]
         out, t, w = [(0.0, start)], 0.0, start
-        for d, i in zip(steps, times):
-            t, w = t + i, w - d
+        for s, i in zip(speeds, known):
+            t, w = t + i, w - s * i / 1000
             out.append((t, w))
-        return out + [(t + 30, end)]
+        # Where the 0.45 s spring is at that width, and on from there.
+        tau = next(i / 1e5 for i in range(1, 10 ** 6) if spring(i / 1e5) * dist <= w - end)
+        while True:
+            t, tau = t + 28.0, tau + 0.028
+            r = spring(tau)
+            out.append((t, end + (0.0 if r * dist < 0.01 else r * dist)))
+            if r * dist < 0.01:
+                return out + [(t + 30, end)]
 
     t60 = next(i / 10000 for i in range(1, 100000) if spring(i / 10000) <= 0.4)
     v60 = (2 * math.pi / 0.45) ** 2 * t60 * math.exp(-2 * math.pi / 0.45 * t60)
@@ -2217,10 +2231,12 @@ def edge_verdict_checks():
         "a 40 pt jump near the end": drawn(lambda tau: max(0.0, spring(tau) - 40 / dist) if spring(tau) * dist < 48 else spring(tau)),
         "a second push": drawn(lambda tau: 0.8 * spring(tau) + 0.2 * spring(tau - 0.2)),
         "straight to rest": drawn(lambda tau: spring(tau) if tau < t60 else max(0.0, 0.4 - v60 * (tau - t60))),
+        "a spring twice as long": drawn(lambda tau: spring(tau, 0.9)),
     }
-    results = {name: edge_verdict(frames, end) for name, frames in cases.items()}
+    results = {name: edge_verdict(frames, end, 0.45) for name, frames in cases.items()}
     want = {"a spring at uneven times": True, "run 51116698218": True, "held for three frames": False,
-            "a 40 pt jump near the end": False, "a second push": False, "straight to rest": False}
+            "a 40 pt jump near the end": False, "a second push": False, "straight to rest": False,
+            "a spring twice as long": False}
     check("onblack.edge-judgement-itself", {n: v for n, (v, _) in results.items()} == want,
           {n: [v, s.get("spring", {}).get("slack needed (ms)"), (s.get("faults") or [""])[0][:90]] for n, (v, s) in results.items()})
 
@@ -2336,7 +2352,8 @@ def on_black_checks(a):
     widths = [(t, n["ob-area"]["rect"][2]) for t, n in frames if (n.get("ob-area") or {}).get("rect")]
     reveal = [(t, n["ob-reveal"].get("opacity"), n["ob-reveal"].get("scale")) for t, n in frames if n.get("ob-reveal")]
     moves = [(t1, abs(w1 - w0), max(t1 - t0, 1)) for (t0, w0), (t1, w1) in zip(widths, widths[1:]) if abs(w1 - w0) > 0.01]
-    verdict, seen = edge_verdict(widths, 1440 - 360)
+    seconds, bounce = crop_spring()
+    verdict, seen = edge_verdict(widths, 1440 - 360, seconds) if bounce == 0 else (False, {"why": f"CROP_MOTION's edge has a bounce of {bounce}: this verdict judges a spring with none (T553)"})
     if verdict is None:
         not_judged("onblack.edge-eases-into-rest", seen["why"], seen)
     else:
