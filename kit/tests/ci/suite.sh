@@ -4,8 +4,8 @@
 # packages installed, nothing built); the exit status is non-zero when any stage failed.
 #   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures
 # unit-pictures is unit then pictures in one job (the workflow's; T152), with one setup.
-# behaviour runs every behaviour suite; behaviour-SHARD only the parts that tests/ci/behaviour-shards
-# gives that shard, in one session for the components' parts.
+# behaviour runs every behaviour suite; behaviour-SHARD only the parts that declare that shard
+# (tests/ci/shards.py parts SHARD), in one session for the components' parts.
 # The commands are the ones the full check runs on the build machine (kit/docs/ci.md).
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)

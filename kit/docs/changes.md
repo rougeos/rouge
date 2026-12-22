@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. A behaviour part is a file of its own** (T436). A part of
+  `packages/components/test/behaviour.sh` is now a file in `packages/components/test/parts/`,
+  `NNN-NAME.sh`, that declares its name and shard (`part NAME SHARD`), may build its test app
+  (`build`) and says how it runs (`run`). `tests/ci/behaviour-shards` is gone. Two branches that
+  each add a part add a file each and no longer conflict. An app's behaviour check is added the
+  same way ([making-an-app.md](making-an-app.md), "Checked in the workflow"). The parts are now in
+  four shards, one more job a run on each architecture, for about 3 minutes off a run's verdict.
 - **Note. The app's language reaches the text engine** (T371, D217). The renderer sends it before
   the first commit and on each change (`onLanguageChange` and `languageTag` in `@rouge-kit/intl`;
   the protocol's `language` request). Nothing to change: the interface is in English today, so
