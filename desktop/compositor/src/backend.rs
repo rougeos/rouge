@@ -150,10 +150,16 @@ impl Backend {
     }
 }
 
-/// A drawn frame's damage, in pixels (the sum of its rectangles; None: the
-/// frame drew nothing).
-fn damaged(d: Option<&Vec<smithay::utils::Rectangle<i32, Physical>>>) -> Option<u64> {
-    d.map(|d| d.iter().map(|r| r.size.w.max(0) as u64 * r.size.h.max(0) as u64).sum())
+/// The most damage rectangles of the last frame kept for the frame log.
+const DAMAGE_KEPT: usize = 32;
+
+/// A drawn frame's damage, in pixels (the sum of its rectangles), and its
+/// first rectangles (x, y, w, h); None: the frame drew nothing.
+fn damaged(d: Option<&Vec<smithay::utils::Rectangle<i32, Physical>>>) -> Option<(u64, Vec<[i32; 4]>)> {
+    d.map(|d| {
+        let px = d.iter().map(|r| r.size.w.max(0) as u64 * r.size.h.max(0) as u64).sum();
+        (px, d.iter().take(DAMAGE_KEPT).map(|r| [r.loc.x, r.loc.y, r.size.w, r.size.h]).collect())
+    })
 }
 
 // One value for the life of the process: boxing a variant buys nothing.
@@ -284,9 +290,11 @@ impl Comp {
         h.age = if result.is_ok() { 1 } else { 0 };
         self.frames.sharp = h.shrink.sharp_seen();
         h.last_frame = Some(Instant::now());
-        if let Ok((Some(px), _)) = &result {
+        if let Ok((Some((px, rects)), _)) = &result {
             h.seq += 1;
             self.frames.damaged_px += *px;
+            self.frames.last_damage = rects.clone();
+            self.frames.last_damage_px = *px;
         }
         let result = result.map(|(d, st)| (d.is_some(), st));
         let seq = h.seq;

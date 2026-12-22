@@ -21,6 +21,9 @@
 //!                       {"ok":true,"width":W,"height":H,"bytes":N}, then N bytes
 //!   {"cmd":"frames"}    the frame log: frames drawn since start, first-frame
 //!                       times, the last frames, the last frame's filters
+//!   {"cmd":"layers"}    each layer surface of the output: its namespace,
+//!                       layer, place and size, and the part it declared
+//!                       (drawn.rs: `drawn`, `changes`, `parts`)
 //!   {"cmd":"display_properties"}  each connector of the screen's device:
 //!                       its properties, its CRTC's and primary plane's,
 //!                       and its EDID's colour (display_props.rs); read
@@ -126,6 +129,8 @@ enum Request {
     Windows,
     Picture,
     Frames,
+    /// Each layer surface and the part it declared (drawn.rs).
+    Layers,
     /// Each output's scale, its default and why.
     Scale,
     /// The screen's connectors, their CRTC and primary plane: their
@@ -818,6 +823,22 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
+        Request::Layers => {
+            let map = smithay::desktop::layer_map_for_output(&state.output);
+            let layers: Vec<Value> = map
+                .layers()
+                .map(|l| {
+                    let geo = map.layer_geometry(l).unwrap_or_default();
+                    json!({
+                        "namespace": l.namespace(),
+                        "layer": format!("{:?}", l.layer()),
+                        "geometry": [geo.loc.x, geo.loc.y, geo.size.w, geo.size.h],
+                        "drawn": crate::drawn::report(l.wl_surface(), geo.size),
+                    })
+                })
+                .collect();
+            json!({"ok": true, "layers": layers})
+        }
         Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestMotion { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
             | Request::TestScroll { .. }
             | Request::TestAxis { .. }

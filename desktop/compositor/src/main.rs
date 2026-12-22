@@ -8,6 +8,7 @@ mod corners;
 mod cursor;
 mod decorations;
 mod display_props;
+mod drawn;
 mod feed;
 mod frames;
 mod grips;

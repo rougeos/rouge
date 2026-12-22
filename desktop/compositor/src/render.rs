@@ -1312,7 +1312,15 @@ where
     let layer = |r: &mut R, out: &mut Vec<OutElem<R>>, l: &LayerSurface| {
         if let Some(geo) = map.layer_geometry(l) {
             let loc = geo.loc.to_physical_precise_round(scale);
-            out.extend(l.render_elements::<WaylandSurfaceRenderElement<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface));
+            // Only the part a shell piece declared (drawn.rs); its popups
+            // whole, above it.
+            match crate::drawn::layer_elements(r, l, geo.size, loc, scale) {
+                crate::drawn::Drawn::Whole(all) => out.extend(all.into_iter().map(OutElems::Surface)),
+                crate::drawn::Drawn::Cut { popups, cut } => {
+                    out.extend(popups.into_iter().map(OutElems::Surface));
+                    out.extend(cut.into_iter().map(OutElems::Crop));
+                }
+            }
         }
     };
     for l in &overlay {
@@ -1553,6 +1561,10 @@ pub struct FrameLog {
     /// The pixels damaged in the frames drawn since start (headless: the
     /// sum of each frame's damage rectangles), for the checks (T377).
     pub damaged_px: u64,
+    /// The last frame drawn's damage (headless): its area in pixels, and its
+    /// first rectangles, x, y, w, h (T573's check).
+    pub last_damage_px: u64,
+    pub last_damage: Vec<[i32; 4]>,
     pub ready_ms: Option<f64>,
     pub first_frame_ms: Option<f64>,
     pub first_flip_ms: Option<f64>,

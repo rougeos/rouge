@@ -2365,6 +2365,126 @@ def server_frames(renderer, target, work):
     run_one(renderer + "-timing", 1, timing)
 
 
+def drawn(renderer, target, work):
+    """T573: rouge_shell_piece_v1, a shell piece's part drawn. The shell's
+    only; the cut as a full picture shows it; and, for each change of the
+    part with no new buffer and no damage, the frame's damage (its area and
+    rectangles), measured before the damage is cured or not (the readers
+    differ on what the tracker does by itself)."""
+    rt = os.path.join(work, renderer + "-drawn")
+    os.mkdir(rt, 0o700)
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.join(target, "examples", "probe-client")
+    RED = (0xcc, 0x33, 0x33)
+    W, H = SIZE
+    BAR = (0, 0, W, 28)
+    PILL = (W // 2 - 100, 28, 200, 70)
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_POINTER": "off"}
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-drawn", env, ("--shell", f"{probe} --connect {sock}"))
+    sh, o = None, None
+
+    def settle():
+        # Until no frame has been drawn for 150 ms.
+        last, since = frames(ctl), time.monotonic()
+        end = since + 3
+        while time.monotonic() < end:
+            time.sleep(0.03)
+            n = frames(ctl)
+            if n != last:
+                last, since = n, time.monotonic()
+            elif time.monotonic() - since > 0.15:
+                break
+        return ask(ctl, {"cmd": "frames"})["frames"]
+
+    def covered(rect, rects):
+        # The pixels of `rect` inside the union of `rects`.
+        x, y, w, h = rect
+        m = bytearray(w * h)
+        for rx, ry, rw, rh in rects:
+            for yy in range(max(y, ry), min(y + h, ry + rh)):
+                a, b = max(x, rx) - x, min(x + w, rx + rw) - x
+                if b > a:
+                    m[(yy - y) * w + a:(yy - y) * w + b] = b"\x01" * (b - a)
+        return sum(m)
+
+    def area(r):
+        return r[2] * r[3]
+
+    def declare(rects):
+        nums = " ".join(str(v) for r in rects for v in r) if rects is not None else ""
+        r = sh(f"piece drawn bar {nums}".strip())
+        assert r == "ok", r
+        before = settle()
+        sh("layer-commit bar")
+        after = settle()
+        return {"frames": after["drawn"] - before["drawn"], "px": after["damaged_px"] - before["damaged_px"],
+                "last": after["last_damage"], "last_px": after["last_damage_px"]}
+
+    try:
+        sh = ShellProbe(listener)
+        o = Probe(target, cenv)
+        check(o("has rouge_shell_piece_v1") == "no", f"{renderer}: an ordinary client is not offered rouge_shell_piece_v1 (drawn)")
+        check(sh("has rouge_shell_piece_v1") == "yes", f"{renderer}: the shell process is offered rouge_shell_piece_v1 (drawn)")
+        # A wallpaper and a window under the bar, as on a desktop: what is
+        # behind the piece is elements, not the clear colour.
+        sh("layer bg background 0 0 202020 anchor=tblr")
+        o("toplevel 300 200 3355aa")
+        r = sh(f"layer bar top 0 {H // 4} cc3333 anchor=tlr")
+        check(r.startswith("configured"), f"{renderer}: the bar's layer: {r} (drawn)")
+        settle()
+
+        def at(x, y):
+            return pixel(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2], x, y)
+
+        pill_in, under = (PILL[0] + 10, PILL[1] + 10), (20, H // 4 - 4)
+        check(close(at(*pill_in), RED) and close(at(*under), RED), f"{renderer}: before any set, the whole surface is drawn (drawn)")
+        seen = {}
+        steps = [("whole to the bar (1 part)", [BAR], None, (0, 28, W, H // 4 - 28)),
+                 ("1 part to 2", [BAR, PILL], PILL, None),
+                 ("2 parts to 1", [BAR], None, PILL),
+                 ("the same set again", [BAR], None, None),
+                 ("1 part to empty", [(W + 10, 0, 5, 5)], None, BAR),
+                 ("empty to whole", None, (0, 0, W, H // 4), None),
+                 ("whole to 2 parts", [BAR, PILL], None, None)]
+        for name, rects, shown, cut in steps:
+            d = declare(rects)
+            seen[name] = d
+            print(f"    seen: {renderer}: {name}: frames {d['frames']}, damage {d['px']} px; last frame {d['last_px']} px {d['last'][:6]}", flush=True)
+            if shown:
+                c = covered(shown, d["last"]) if d["frames"] == 1 else None
+                print(f"    seen: {renderer}: {name}: newly shown {area(shown)} px, of it damaged in the last frame {c}", flush=True)
+            if cut:
+                c = covered(cut, d["last"]) if d["frames"] == 1 else None
+                print(f"    seen: {renderer}: {name}: newly cut {area(cut)} px, of it damaged in the last frame {c}", flush=True)
+        layers = {l["namespace"]: l for l in ask(ctl, {"cmd": "layers"})["layers"]}
+        rep = layers.get("bar", {}).get("drawn")
+        print(f"    seen: {renderer}: the layers report: {rep}", flush=True)
+        check(rep and rep["drawn"] == [list(BAR), list(PILL)] and rep["parts"] == 2,
+              f"{renderer}: the layers report gives the set drawn and its parts: {rep} (drawn)")
+        check(close(at(*pill_in), RED) and not close(at(*under), RED), f"{renderer}: two parts: the pill's box drawn, the clear part under the bar not (drawn)")
+        declare([BAR])
+        check(not close(at(*pill_in), RED) and close(at(10, 10), RED), f"{renderer}: one part: only the bar (drawn)")
+        declare([(W + 10, 0, 5, 5)])
+        rep = {l["namespace"]: l for l in ask(ctl, {"cmd": "layers"})["layers"]}["bar"]["drawn"]
+        check(not close(at(10, 10), RED) and rep["drawn"] == [], f"{renderer}: a set with nothing inside the surface draws nothing, reported []: {rep} (drawn)")
+        declare(None)
+        rep = {l["namespace"]: l for l in ask(ctl, {"cmd": "layers"})["layers"]}["bar"]["drawn"]
+        check(close(at(*under), RED) and rep["drawn"] is None, f"{renderer}: an empty array is the whole surface again, reported null: {rep} (drawn)")
+        r = sh("piece raw bar 15")
+        check(r.startswith("dead"), f"{renderer}: an array that is not whole rectangles is a protocol error: {r} (drawn)")
+        text = open(os.path.join(rt, "wayland-drawn.log"), errors="replace").read()
+        check("protocol error bad_rects" in text, f"{renderer}: and one log line names it (drawn)")
+    finally:
+        for p in (sh, o):
+            if p:
+                p.close()
+        stop(comp, log)
+        listener.close()
+
+
 def shapes(renderer, target, work):
     """T120 stage 4, the compositor's half: rouge_window_shape_v1, with the
     styled test painter. Each check names its point."""
@@ -10399,7 +10519,8 @@ def touchpad_replay(renderer, target, work):
 # Steps run only when named with --only: their tools are built by a job of
 # their own (the workflow's touchpad job builds desktop/touchpad and runs
 # touchpad_replay), so the four parts do not count or run them.
-ASKED = [touchpad_replay]
+# drawn: T573's measurement, asked until the damage is settled.
+ASKED = [touchpad_replay, drawn]
 TOUCHPAD_TARGET = [os.path.join("..", "touchpad", "target", "checked")]
 
 

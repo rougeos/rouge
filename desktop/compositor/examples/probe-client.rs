@@ -110,6 +110,11 @@
 //!                                                from the last layer commit to the last of each, or -1)
 //!   layer-zone NAME N                            its exclusive zone set to N, committed
 //!   layer-destroy NAME                           destroy it
+//!   piece drawn NAME [X Y W H ...]               rouge_shell_piece_v1.set_drawn on layer NAME (the object
+//!                                                made on first use; nothing is committed): "ok" or "dead ..."
+//!   piece raw NAME BYTES                         set_drawn with an array of BYTES zero bytes
+//!   piece drawn-window X Y W H                   set_drawn on the window's surface (not a layer surface)
+//!   piece second | destroy                       a second object, used from then on; the object destroyed
 //!   keys                                         "keys K enter E releases R": key presses, keyboard enters and key releases seen
 //!   pings                                        "pings N closes C": pings and close requests seen
 //!   freeze / thaw                                stop reading the Wayland connection (a client that
@@ -200,6 +205,22 @@ use shape_proto::{rouge_window_shape_manager_v1::RougeWindowShapeManagerV1, roug
 
 /// The XML as an input of this file (see src/painter.rs).
 const _SHAPE_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-window-shape-v1.xml");
+
+#[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
+mod piece_proto {
+    use wayland_client;
+    use wayland_client::protocol::*;
+    pub mod __interfaces {
+        use wayland_client::backend as wayland_backend;
+        use wayland_client::protocol::__interfaces::*;
+        wayland_scanner::generate_interfaces!("protocols/rouge-shell-piece-v1.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("protocols/rouge-shell-piece-v1.xml");
+}
+use piece_proto::rouge_shell_piece_v1::RougeShellPieceV1;
+
+const _PIECE_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-shell-piece-v1.xml");
 
 use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::{self, ZwlrLayerShellV1},
@@ -506,6 +527,8 @@ fn main() {
     // Drags started (`drag`): their sources and devices, kept alive.
     let mut drags = Vec::new();
     let mut layers: std::collections::HashMap<String, (WlSurface, ZwlrLayerSurfaceV1)> = Default::default();
+    // rouge_shell_piece_v1, made on first use (`piece`).
+    let mut piece: Option<RougeShellPieceV1> = None;
     let args: Vec<String> = std::env::args().collect();
     let (input_fd, mut output): (OwnedFd, Box<dyn std::io::Write>) = match args.get(1).map(String::as_str) {
         Some("--connect") => {
@@ -1630,6 +1653,28 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
+            ["piece", rest @ ..] => {
+                if matches!(rest, ["second"]) || (piece.is_none() && !matches!(rest, ["destroy"])) {
+                    piece = Some(cx.globals.bind(&cx.qh, 1..=1, ()).expect("rouge_shell_piece_v1"));
+                }
+                let rects = |nums: &[&str]| -> Vec<u8> { nums.iter().flat_map(|v| v.parse::<i32>().unwrap().to_ne_bytes()).collect() };
+                match rest {
+                    ["drawn", name, nums @ ..] => piece.as_ref().unwrap().set_drawn(&layers[*name].0, rects(nums)),
+                    ["raw", name, n] => piece.as_ref().unwrap().set_drawn(&layers[*name].0, vec![0; n.parse().unwrap()]),
+                    ["drawn-window", nums @ ..] => piece.as_ref().unwrap().set_drawn(&win.as_ref().unwrap().surface, rects(nums)),
+                    ["second"] => {}
+                    ["destroy"] => {
+                        if let Some(p) = piece.take() {
+                            p.destroy();
+                        }
+                    }
+                    _ => panic!("bad piece command"),
+                }
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead {e}"),
+                }
+            }
             ["layer-destroy", name] => {
                 if let Some((s, l)) = layers.remove(*name) {
                     l.destroy();
@@ -2340,6 +2385,7 @@ impl Dispatch<XdgPopup, ()> for State {
 }
 
 delegate_noop!(State: RougeWindowShapeManagerV1);
+delegate_noop!(State: ignore RougeShellPieceV1);
 delegate_noop!(State: RougeWindowShapeV1);
 delegate_noop!(State: wayland_client::protocol::wl_region::WlRegion);
 delegate_noop!(State: ignore wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration_manager::OrgKdeKwinServerDecorationManager);

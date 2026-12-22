@@ -337,6 +337,8 @@ pub struct Comp {
     pub painter: crate::painter::Painter,
     /// rouge_window_shape_v1's global (shape.rs).
     pub shape_global: crate::shape::ShapeGlobal,
+    /// rouge_shell_piece_v1's global: what a shell piece draws (drawn.rs).
+    pub drawn_global: crate::drawn::DrawnGlobal,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
     /// The desktop's rounded corners (corners.rs): off until set.
@@ -396,6 +398,7 @@ impl Comp {
         // The painter's protocol: the shell's processes only (painter.rs).
         let painter = crate::painter::Painter::new(&dh);
         let shape_global = crate::shape::ShapeGlobal::new(&dh);
+        let drawn_global = crate::drawn::DrawnGlobal::new(&dh);
 
         let mut seat_state = SeatState::new();
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
@@ -500,6 +503,7 @@ impl Comp {
             failure: None,
             painter,
             shape_global,
+            drawn_global,
             frame_draws: Default::default(),
             desktop_corners: Default::default(),
             feed: Default::default(),
@@ -1817,6 +1821,11 @@ impl CompositorHandler for Comp {
             }
         }
         self.popups.commit(surface);
+        // A shell piece's part drawn changed (drawn.rs): drawn at the next
+        // frame, also when the commit brings no buffer and no damage.
+        if crate::drawn::commit(surface) {
+            self.schedule_redraw();
+        }
         // After an unmap the client commits again to ask for its initial
         // configure; it is not sent with the unmap.
         if !unmapped {
@@ -2379,6 +2388,8 @@ impl WlrLayerShellHandler for Comp {
     }
 
     fn layer_destroyed(&mut self, surface: WlrLayerSurface) {
+        // What it declared goes with it (drawn.rs).
+        crate::drawn::forget(surface.wl_surface());
         let mut map = layer_map_for_output(&self.output);
         let layer = map.layers().find(|l| l.layer_surface() == &surface).cloned();
         if let Some(layer) = layer {

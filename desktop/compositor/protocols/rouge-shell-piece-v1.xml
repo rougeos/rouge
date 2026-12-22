@@ -25,15 +25,19 @@
         near the limits of an int: each coordinate is brought into -65536 to
         65536 where it enters, empty and negative rectangles are dropped, and
         the rest is intersected with the surface's size each time it is drawn.
-      - Give many rectangles: more than 8 means the whole surface, as if
+      - Give many rectangles: more than 4 means the whole surface, as if
         none were given (the compositor's work stays bounded; a piece that
-        needs more draws the whole surface). An array whose length is not a
-        whole number of rectangles is a protocol error (bad_rects).
-      - Name a surface that is not one of its layer surfaces: a protocol
-        error (bad_surface).
+        needs more draws the whole surface). The 4 are counted before empty
+        ones are dropped. An array whose length is not a whole number of
+        rectangles is a protocol error (bad_rects).
+      - Name a surface that has never had the layer-shell role: a protocol
+        error (bad_surface). The test is the role, which a wl_surface keeps
+        for life, also once its layer surface object is destroyed.
       - Flood the request: each one only replaces the pending set; it is
         made current at the surface's next commit, and a commit that
         changes nothing recomputes nothing.
+      - Bind the global twice: harmless; the last set_drawn before a commit
+        wins, from whichever object.
     </description>
 
     <enum name="error">
@@ -42,24 +46,39 @@
     </enum>
 
     <request name="destroy" type="destructor">
-      <description summary="the object goes; what each surface declared stays with that surface"/>
+      <description summary="the object goes; what each surface declared stays with that surface">
+        What was declared stays with each surface, the set asked but not yet
+        committed included: it applies at that surface's next commit.
+      </description>
     </request>
 
     <request name="set_drawn">
       <description summary="the part of a layer surface the piece draws into">
         Rectangles in the surface's own coordinates, in logical points from
         its top-left corner: an array of int32 quadruples, x, y, width and
-        height, in the host's byte order, at most 8 of them (more: the whole
+        height, in the host's byte order, at most 4 of them (more: the whole
         surface). Their union is the part the compositor draws, for this
         surface and its subsurfaces (a subsurface is cut by the same
-        rectangles, in the parent surface's coordinates); popups are not
-        cut. An empty array is the whole surface again, the default. A
-        non-empty array none of whose rectangles has an area inside the
-        surface is an empty part: nothing of the surface is drawn.
+        rectangles, in the parent surface's coordinates, and the part of a
+        subsurface outside the layer surface's own size is cut once a set is
+        declared); popups are not cut.
 
-        Double-buffered: it applies with the surface's next commit, so the
-        part drawn never disagrees with what the buffer holds. It stays until
-        another set_drawn and commit, or until the surface is destroyed.
+        An empty array is the whole surface again, the default. A non-empty
+        array none of whose rectangles has an area inside the surface is an
+        empty part: nothing of the surface is drawn, so it is on no output
+        and its frame callbacks come at the compositor's slow pace for
+        surfaces not shown.
+
+        Each edge is rounded outward to whole pixels, so that a piece's own
+        edge is never cut: at a fractional scale, up to one pixel beyond a
+        declared edge may be drawn.
+
+        Double-buffered: it applies with the layer surface's own commit only,
+        whatever its subsurfaces commit, so the part drawn never disagrees
+        with what the buffer holds. It stays until another set_drawn and
+        commit, or until the layer surface object is destroyed: then the
+        declaration goes, the pending set included, and a new layer surface
+        on the same wl_surface starts whole.
       </description>
       <arg name="surface" type="object" interface="wl_surface"/>
       <arg name="rects" type="array"/>
