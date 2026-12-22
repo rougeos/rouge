@@ -129,6 +129,7 @@ def main():
         flick.replay(ctl, *FLICK, "paced")
         time.sleep(0.08)
         p0, _, p0_end = read(a)
+        time.sleep(0.05)  # a few frames: the tree changes once a frame
         p1, p1_start, _ = read(a)
         sent = time.monotonic()
         hold(ctl, phase="begin", fingers=2)
