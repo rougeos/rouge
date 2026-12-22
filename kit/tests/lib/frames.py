@@ -187,12 +187,16 @@ def watch(win, act, name, moving=(), scale=1.0, most=3.0, still=0.25, least=0.0,
     # With `through`, the action runs beside the sampling, so a click is sampled through.
     _watching.update(win=win, name=name, held=[])
     failed = []
+    # When the action ended: the sampling's bounds (`most`, `least`) count from there.
+    ended = []
 
     def acted():
         try:
             act()
         except BaseException as e:  # raised again below, on the caller's thread
             failed.append(e)
+        finally:
+            ended.append(time.monotonic())
     acting = threading.Thread(target=acted)
     acting.start()
     if not through:
@@ -202,7 +206,10 @@ def watch(win, act, name, moving=(), scale=1.0, most=3.0, still=0.25, least=0.0,
     calm_since = None
     # Where something declared was drawn while it moved: its pixels are not compared.
     ignore = []
-    while time.monotonic() - t0 < most or acting.is_alive():
+
+    def since():
+        return time.monotonic() - (ended[0] if ended else t0)
+    while acting.is_alive() or since() < most:
         n += 1
         f = win.call("frames")
         uns = []
@@ -217,7 +224,7 @@ def watch(win, act, name, moving=(), scale=1.0, most=3.0, still=0.25, least=0.0,
             calm_since = None
         elif calm_since is None:
             calm_since = time.monotonic()
-        elif time.monotonic() - calm_since >= still and n >= 3 and time.monotonic() - t0 >= least and not acting.is_alive():
+        elif time.monotonic() - calm_since >= still and n >= 3 and since() >= least and not acting.is_alive():
             break
     acting.join()
     held = _watching.pop("held", [])
