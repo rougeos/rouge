@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:05Z
+updated: 2026-12-22T19:51Z
 ---
 
 ## Goal
@@ -121,3 +121,21 @@ What is not known yet and comes first, as a short written design: where each val
   - README: a held key is in no enter at the Smithay pin; the headless check is the proof (93c5539d).
   - The second look's prompt for items 1, 2, 3 and 7 is prepared, scrubbed and scanned, and handed to the coordinator, who starts the reader.
   - Next: the pill in the running bar, on kit/t555-bar-regions.
+- 2026-12-22T19:12Z The security reader's second look, read whole by the coordinator: the four findings it was asked about are closed, each with its reason; the repeat, the feed's privacy and the callbacks came back clean. One new fault, opened by the fix that gives the keys back when the bar stops, and confirmed in the code by the coordinator: a kept key whose release never came (its keyboard unplugged while held) left a record that swallowed the release of a later press that went to a window, so the window saw a key stuck down. Ruled: one record of where each press went, written at every press and read at its release, so that a press and its release always go the same way; the ping to a window moves to forwarded keys only. Unit tests of the four cases and one headless case. No third outside round: the coordinator reads the diff.
+- 2026-12-22T19:16Z Second look: items 1, 2, 3 and 7 closed; one new finding, a stale kept record could swallow the release of a later forwarded press (a stuck key).
+  - The coordinator's ruling: one record of where each press went, written at every press, taken at its release.
+  - Done in 53dbbd1d: KeyFate (forwarded, VT, system key) in one map; release_decision stays pure over it; a kept key pings no window either.
+  - Unit tests (a) to (d), and a headless case of (a): a kept press never released, the feed closed, the key pressed again reaches the window with its release.
+  - Remote job 20261222-191629-9022 on b11b92d2 is running.
+  - Framework side, f229e3cf on kit/t555-bar-regions: the Caps Lock pill in the running bar (surface 126 pt, 28 reserved, pointer by regions), with a canvas entry; type check clean, rendered off-screen.
+- 2026-12-22T19:39Z The press record passed remote job 20261222-193400-cb84 at 1d37c235: build, 109 unit tests, clippy and the headless steps on both renderers.
+  - At our Smithay pin the seat absorbs a second press of a held key before our filter runs, so the reader's case (a) cannot arise there. The unit tests are what show the fix; the headless case checks what the seat does.
+  - Head 74dd2c5d sent to the coordinator.
+- 2026-12-22T19:39Z Correction: the compositor branch's head is 983b3aff.
+- 2026-12-22T19:40Z The second security reading's new fault (a stale record of a kept key swallowing a later release) is fixed by construction: one record of where each press went, written at every press and read at its release. The coordinator read the change in the key handling whole; four unit tests fail without it. At today's Smithay pin the seat itself absorbs the second press, so the fault could not occur through it; the record keeps that true if Smithay changes. Job passed: 109 unit tests, headless on both painters. The desktop workflow is started on 983b3aff for the landing.
+- 2026-12-22T19:42Z Framework side: the Caps Lock pill in the running bar, kit/t555-bar-regions at 76f9bf5a, main merged.
+  - Remote job 20261222-194032-f817 passed: npm ci, the addon, tsc, and the behaviour checks shell and menubar.
+  - New checks: menubar.passes-presses-under-the-bar and menubar.caps-lock-pill; menubar.shown reads the 126 pt surface.
+  - Not done: the frame-time measure of the taller surface, and the owner's look on the real desktop.
+- 2026-12-22T19:42Z The framework side is written: the Caps Lock pill shows in the running bar, centered under it, growing out of the bar as in the prototype the owner accepted; the bar's surface is taller with presses passing through under the bar. Its remote job passed (the pill shown, changed in place and gone; a button under the surface still pressed). Before its run the coordinator asked for the frame-time cost of the taller surface on both painters, and for the pill's place rounded to a whole point. Known limit: the bar cannot read Reduce Motion yet.
+- 2026-12-22T19:51Z The compositor's side is on main as 939fa83e, after the coordinator read the desktop run 51151782600 (109 unit tests, the key steps on both painters, 2,524 PASS, 0 FAIL). No piece on main takes the keys yet, so nothing changes for a person until the bar's half lands.

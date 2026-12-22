@@ -13,8 +13,17 @@ APP = Path(__file__).resolve().parents[1]
 KIT = APP.parents[1] / "kit"
 sys.path.insert(0, str(KIT / "tests/lib"))
 sys.path.insert(0, str(KIT / "packages/components/test"))
-from kitapp import App, centre, pointer
+from kitapp import App, centre, pointer, window_rect
 from behaviour import check, click, failures, node, typed, wait_for, walk
+
+
+MANIFEST = json.loads((APP / "package.json").read_text())
+SIZE = MANIFEST["kit"]["size"]
+
+
+def check_size(app, name):
+    rect = window_rect(app.p.pid)
+    check(name, rect and [rect["width"], rect["height"]] == SIZE, rect)
 
 
 def rows(app):
@@ -26,6 +35,7 @@ def exercise(app, home):
     app.wait_first_frame()
     app.wait_sockets()
     app.inspect.idle(5)
+    check_size(app, "files-home.window-size")
     ascending = ["Documents", "Music", "Pictures", ".profile", "A.txt", "Z.txt"]
     descending = ["Pictures", "Music", "Documents", "Z.txt", "A.txt", ".profile"]
     check("files-home.contents", rows(app) == ascending, rows(app))
@@ -136,8 +146,13 @@ def exercise(app, home):
 
 
 def main():
-    args = shlex.split(json.loads((APP / "package.json").read_text())["scripts"]["start"])
-    size = args[args.index("--size") + 1]
+    kit = MANIFEST["kit"]
+    scripts = MANIFEST["scripts"]
+    overrides = [flag for name in ("dev", "start") for flag in shlex.split(scripts[name])
+                 if flag in ("--size", "--title-bar")]
+    check("files-home.window-defaults", SIZE == [980, 600] and kit["titleBar"] == "hidden"
+          and kit["minSize"] == [680, 360] and not overrides, {"kit": kit, "overrides": overrides})
+    args = shlex.split(scripts["start"])
     # A Mac-backed Linux mount can transcode undecodable filenames.
     output = Path(os.environ.get("FILES_TEST_ROOT", KIT.parent / "build"))
     output.mkdir(exist_ok=True)
@@ -147,7 +162,7 @@ def main():
             (home / folder).mkdir(parents=True)
         for name in (".profile", "A.txt", "Z.txt", "Documents/.private", "Documents/Guide.md"):
             (home / name).touch()
-        app = App(bundle=str(APP / "dist/app.mjs"), cwd=APP, size=size,
+        app = App(bundle=str(APP / args[args.index("--bundle") + 1]), cwd=APP, size=None,
                   args=args[args.index("--bundle") + 2:],
                   env={"HOME": root, "KIT_WATCH_DRAWN": "files-table-*"})
         try:

@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:05Z
+updated: 2026-12-22T19:53Z
 ---
 
 ## Goal
@@ -67,3 +67,28 @@ Two parts, the first small:
 - 2026-12-22T19:05Z started
 - 2026-12-22T19:05Z Building, on the kit coordinator's word (#2838), on kit/t558-opens with main merged (2cc24f06).
   - Order: the proposal's build steps 1 to 6, one remote job a step, the wait bound for --from-bus measured before it is set.
+- 2026-12-22T19:16Z Step 1 committed: kit.opens read and checked (e631fd08); the launcher passes the kinds as KIT_OPENS.
+  - Remote run 20261222-190752-5d49: the declaration and service-files tests, 15 of 15 pass.
+  - Step 2 written, not yet built (5e5e1a20): kit_core::opens, the kind of a path and the check, with its unit tests.
+  - Paused for T569, which the kit coordinator put ahead of this task's code.
+- 2026-12-22T19:51Z Steps 4 and 5 written, pushed [skip ci] (b5352371, main merged in 37f3b1df); not built yet. T569 has the remote slot, so this waits for it.
+  - Step 4, --from-bus: a start by the bus waits, once its name is owned, for its first call, with no window and before the bundle is evaluated.
+  - Taken: the call is the app's first launch, and the only one: no activate before it.
+  - Refused: answered; the name is let go and the start ends 0 (the unit restarts on failure only).
+  - None within the bound: the start goes on as one with no call (an activate, or nothing for a windowless start).
+  - The bound is 2 s for now. It will be set from a measurement: 100 starts by the bus at 2 and at 4 CPUs, 50 loaded, and 50 through the unit's 20 ms polling. A trace line, KIT_TRACE_LAUNCH, gives when the call came after the name was owned.
+  - Checks in the launches part: from-bus.refused (the error answered, the start ends, no bundle evaluated), from-bus.accepted, from-bus.no-call.
+  - Step 5: MimeType= from kit.opens in the desktop entry; --from-bus on every unit's ExecStart; service-files tests.
+- 2026-12-22T19:53Z The apps coordinator's requirements for the second part (which app opens a kind of file), 2026-12-22, as a proposal; the Settings scope is the owner's, asked by the apps side in Tasks.
+  - One shared entry point: Files asks 'open this file with its default' and gets back distinct outcomes (no app, unsupported, unavailable, access refused, launch failed); it parses no desktop command.
+  - Open With lists the eligible installed apps and marks the default; a one-time choice changes nothing; 'Always open this kind with' is explicit, per user and reversible; nothing is reassigned silently at an install.
+  - Settings, Files and the desktop read one set of effective choices; web and mail links are apart from file kinds.
+  - With no handler: say which file and why, offer a chooser if there are candidates.
+  - Other toolkits' apps and Flatpaks count equally by what they declare; claiming a kind gives no access to a file.
+  - Cases to check: an app removed, disabled, a changed default, a stale handler.
+- 2026-12-22T19:53Z The OS coordinator's input for the second part, 2026-12-22 (read on the running image where it says so; the rest marked as its reading).
+  - The person's choice lives in the standard per-user file, inside the encrypted home, written only through the platform's own call and only by Settings or an 'always open with' answer; no file of our own.
+  - The image ships no defaults today; when two of our apps declare one kind, an element of the OS side's ships the list, proposed by the apps side, and the launch-files check verifies it.
+  - A sandboxed app can never set a default; the pick among several apps stays the person's, in a chooser that is the desktop's to build. The image has the portal's front part and no back part, so nothing implements a chooser today; what happens without one is not tried.
+  - From a sandbox a local file is opened only by a descriptor the app already holds; 'open' never runs anything; an address scheme of ours is untrusted text.
+  - Not tried by the OS side: the behavior without a back part, and whether a Flatpak can export a defaults file.
