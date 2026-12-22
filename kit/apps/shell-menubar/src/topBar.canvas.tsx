@@ -14,6 +14,7 @@ import { aperture, asterisk, circleDot, flower, hexagon, volume2, wifi } from "@
 import { Icon, IconContext, SegmentedControl } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import { BatteryStatus } from "./batteryStatus.tsx";
 import type { SystemMark } from "./systemMenu.tsx";
 import { TopBar } from "./topBar.tsx";
 import { useBattery, type Battery } from "./useBattery.ts";
@@ -79,6 +80,10 @@ const MARKS: Readonly<Record<Mark, { readonly label: string; readonly mark: Syst
 };
 
 const MARK_ORDER: readonly Mark[] = ["hexagon", "circleDot", "aperture", "flower", "asterisk"];
+
+/** The battery's levels shown side by side, each charging and not. */
+const LEVELS: readonly number[] = [0, 5, 20, 50, 100];
+const SIZES: readonly number[] = [16, 18, 20];
 
 const CASE_ORDER: readonly Case[] = ["tasks", "none", "long", "charging", "full", "low", "noBattery"];
 
@@ -152,6 +157,30 @@ const Area = tiwi.view`
       `,
     },
   }}
+`;
+
+const Levels = tiwi.view`
+  flex
+  flex-row
+  gap-2
+`;
+
+// One battery on the bar's black, in its ink.
+const Cell = tiwi.view`
+  flex
+  flex-col
+  items-center
+  justify-center
+  gap-1
+  w-[64px]
+  h-[48px]
+  bg-black
+  text-white/90
+`;
+
+const CellLabel = tiwi.text`
+  text-[10px]
+  text-white/60
 `;
 
 const Controls = tiwi.view`
@@ -303,3 +332,23 @@ export const States = entry("Menu bar: every case", () => (
     ])}
   </Page>
 ), { group: GROUP, size: [SCREEN[0] + 48, EVERY_CASE.length * (18 + 2 * 64 + 3 * 12) + 48], padding: 24, background: "sunken" });
+
+export const BatteryLevels = entry("Menu bar: battery levels", () => (
+  <Page>
+    {SIZES.flatMap((size) => [
+      <Label key={`${size}-label`}>{`${size} pt`}</Label>,
+      <Levels key={`${size}-levels`}>
+        {LEVELS.flatMap((level) => [false, true].map((isCharging) => (
+          <Cell key={`${level}-${isCharging}`}>
+            <Fakes fakes={[fake(useBattery, () => ({ battery: { level, state: isCharging ? "charging" : "discharging" } }))]}>
+              <IconContext.Provider value={{ size, stroke: 1.75 }}>
+                <BatteryStatus />
+              </IconContext.Provider>
+            </Fakes>
+            <CellLabel>{`${level}%${isCharging ? " +" : ""}`}</CellLabel>
+          </Cell>
+        )))}
+      </Levels>,
+    ])}
+  </Page>
+), { group: GROUP, size: [10 * 64 + 9 * 8 + 48, SIZES.length * (18 + 48 + 24) + 48], padding: 24, background: "sunken" });

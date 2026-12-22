@@ -35,8 +35,9 @@ const BAR = {
   r: 0.5,
 };
 
-/** The narrowest bar drawn for a level above zero, so that 1% still shows. */
-const MIN_BAR = 0.75;
+/** The narrowest bar drawn for a level above zero, so that 1% still shows: 1.5 units is one pixel
+ *  at 16 pt on a screen at 1x (a narrower one, 0.75, blurred into the empty body). */
+const MIN_BAR = 1.5;
 
 // The bolt, wound against the bar: where the two overlap the shape is a hole.
 const BOLT = "M11 7.5L6.5 12.6L9.6 12.6L9 16.5L13.5 11.4L10.4 11.4Z";
