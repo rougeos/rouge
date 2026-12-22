@@ -3327,9 +3327,11 @@ def t_play():
             return (w.get("app_id") == "io.rouge.prototypes.Messages"
                     and all(isinstance(w.get(k), int) for k in ("y", "height"))
                     and w["y"] >= 0 and w["y"] + w["height"] <= strip_top + 1 and w["height"] < 1400)
+        # The flag goes over the package's kit.size (980x640, kit T561); the
+        # title bar is the package's (kit.titleBar hidden).
         tall_unit = "app-io.rouge.prototypes.Messages@7a11.service"
         rc, out = rcrun(f"{mgr} systemd-run --user --quiet --collect --slice=app.slice --unit={tall_unit} "
-                        f"/usr/bin/kit-react start --app /usr/lib/rouge/apps/messages --size 980x1400 --title-bar hidden",
+                        f"/usr/bin/kit-react start --app /usr/lib/rouge/apps/messages --size 980x1400",
                         timeout=60, lines=3)
         found, ws = wait_windows({"tall": fitted}, seconds=60)
         checks["a window taller than the screen is fitted above the strip"] = rc == 0 and found["tall"]
@@ -3404,10 +3406,12 @@ def t_play():
                         {"type": "abs", "data": {"axis": "y", "value": round(y * 32767 / (ph - 1))}}]])
 
         sp_sock = f"/run/user/{uid}/g7-inspect.sock"
+        # Its size and title bar are its package's (kit.size 980x640,
+        # kit.titleBar hidden; kit T561).
         sp_unit = "app-io.rouge.prototypes.Messages@5be11.service"
         rc, out = rcrun(f"{mgr} systemd-run --user --quiet --collect --slice=app.slice --unit={sp_unit} "
                         f"--setenv=KIT_INSPECT={sp_sock} --setenv=LANG=en_US.UTF-8 --setenv=LANGUAGE=en_US "
-                        f"/usr/bin/kit-react start --app /usr/lib/rouge/apps/messages --size 980x640 --title-bar hidden",
+                        f"/usr/bin/kit-react start --app /usr/lib/rouge/apps/messages",
                         timeout=60, lines=3)
         found, _ = wait_windows({"messages": lambda w: w.get("app_id") == "io.rouge.prototypes.Messages"}, seconds=60)
         time.sleep(3)
