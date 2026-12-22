@@ -93,6 +93,7 @@ const Layout = tiwi(Row)`
 
 const Layer = tiwi(Row)`
   items-center
+  shrink
   exit-fade
   blur-trail-3
   ease-out
@@ -118,9 +119,13 @@ const Layer = tiwi(Row)`
   }}
 `;
 
-// A text shown: its size, ink and weight come from the text around it.
+// A text shown: its size, ink and weight come from the text around it. It and its layer shrink
+// with the box, so that a text longer than the box is cut with an ellipsis rather than drawn past
+// it (T545: a page's long title in a header).
 const Words = tiwi.text`
   truncate
+  min-w-0
+  shrink
 `;
 
 //

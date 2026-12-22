@@ -1,0 +1,48 @@
+// The bar at the top of a page's card (T545), which each of the header's patterns fills. It is
+// the Messages header's (messages.tsx, T128, T150, T163): from the card's top, as tall as puts its
+// centre on the line of the window's lights (twice the lights' centre less the card's inset, 28
+// pt with the 44 pt bar), the card's own surface at 80% over a 12 pt backdrop blur (frosted-1),
+// no line under it. So at rest it is the card's color exactly, and what scrolls under it shows
+// through, blurred. Its controls start 12 pt in, as the Settings design's header (T372).
+import type { FC, ReactNode } from "react";
+import { tiwi } from "@rouge-kit/style";
+import { barMetrics, Row, TOOLBAR_INSET, useMetrics } from "@rouge-kit/components";
+
+//
+// Props.
+//
+
+interface PageHeaderBarProps {
+  readonly testID: string;
+  readonly children: ReactNode;
+}
+
+//
+// Style.
+//
+
+const Bar = tiwi(Row)`
+  absolute
+  top-0
+  inset-x-0
+  items-center
+  gap-1
+  px-3
+  bg-frosted-1
+  backdrop-blur-[12px]
+`;
+
+//
+// Component.
+//
+
+export const PageHeaderBar: FC<PageHeaderBarProps> = props => {
+  const { testID, children } = props;
+  const bar = barMetrics(useMetrics("large").height);
+
+  return (
+    <Bar role="none" testID={testID} style={{ h: 2 * (bar.lightCentre - TOOLBAR_INSET) }}>
+      {children}
+    </Bar>
+  );
+};
