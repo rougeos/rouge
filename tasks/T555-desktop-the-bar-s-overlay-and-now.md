@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:26Z
+updated: 2026-12-22T20:30Z
 ---
 
 ## Goal
@@ -163,3 +163,6 @@ What is not known yet and comes first, as a short written design: where each val
   - The check now reads until the pill's black is there (up to 1.5 s) and reports where it read and the pill's bounds: cebfd573, [skip ci].
   - Waiting for the coordinator's word for another run.
 - 2026-12-22T20:26Z The bar's run 51157398396 failed on one line, the new Caps Lock pill check on arm64: the words were in the bar's tree, but 0.6 s later the screen at the pill's point was not yet black. It had passed on the remote machine. Asked by the coordinator before any new run: twenty rounds pinned at 2 and 4 CPUs with the time to black, and a picture of a failing round, to tell late from absent from misplaced; a bound only if argued from those.
+- 2026-12-22T20:30Z Coordinator: a remote job first, not a run. Started remote job 20261222-202958-4243 at 8f08a081.
+  - The Caps Lock pill's timing, ten fresh-bar rounds at 2 CPUs and ten at 4.
+  - Each round records the times from the feed line to the tree, the first drawn frame, the point covered and black on screen, plus the pill's box at the old 0.6 s reading.
