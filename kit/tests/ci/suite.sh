@@ -2,7 +2,7 @@
 # One CI job's work, as stages (tests/ci/stage.sh), in the container that tests/ci/box.sh started.
 # Every stage runs even when an earlier one failed, except where a later one cannot (no
 # packages installed, nothing built); the exit status is non-zero when any stage failed.
-#   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures
+#   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures|autocorrect
 # unit-pictures is unit then pictures in one job (the workflow's; T152), with one setup.
 # behaviour runs every behaviour suite; behaviour-SHARD only the parts that declare that shard
 # (tests/ci/shards.py parts SHARD), in one session for the components' parts.
@@ -40,7 +40,9 @@ unit)
   if [ -f "$here/../../target/cargo-offline.tar.zst" ]; then
     stage cargo-sources "bash tests/ci/cargo-offline.sh unpack target/cargo-offline.tar.zst" && offline="CARGO_NET_OFFLINE=true "
   fi
-  stage cargo-test "${offline}cargo test -p kit-core -p kit-style-resolve -p kit-macros" || failed=1
+  stage cargo-test "${offline}cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect" || failed=1
+  # The autocorrect lists are the files their generator wrote (crates/autocorrect/README.md).
+  stage autocorrect-data "cd crates/autocorrect/data && sha256sum -c SHA256SUMS" || failed=1
   stage npm-test "npm test" || failed=1
   # The two style resolvers agree (a class list and components); the task tool the Tasks app runs.
   stage style-conformance "${offline}bash tests/style-conformance/run.sh" || failed=1
@@ -76,11 +78,15 @@ pictures)
   # Labels centered by their cap height (a headless canvas of its own); checks.mjs leaves that to it.
   stage cap-centring "node packages/components/test/cap-centring.mjs" || failed=1
   ;;
+autocorrect)
+  # The rule's floors with a real dictionary (crates/autocorrect/tests/floors.sh); needs no npm.
+  stage autocorrect-floors "bash crates/autocorrect/tests/floors.sh" || failed=1
+  ;;
 conformance)
   setup
   stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh" || failed=1
   ;;
-*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures" >&2; exit 2 ;;
+*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures|autocorrect" >&2; exit 2 ;;
 esac
 }
 case "${1:-}" in

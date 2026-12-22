@@ -2,12 +2,12 @@
 id: T194
 title: Desktop: overlays for a system change (volume, brightness and the like)
 status: in-progress
-owner: overlays agent
+owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T07:31Z
-blocked: waiting for the owner's answer
+updated: 2026-12-22T14:02Z
 waiting: the owner
+preview: canvas kit/t194-unified-overlays: Desktop: overlays and now playing as one (try); Desktop: overlays and now playing as one, in stills (try); Desktop: overlays and now playing as one, every overlay (try)
 ---
 
 ## Goal
@@ -35,6 +35,21 @@ If yes, the next step is the real overlay as a piece of the desktop on our compo
 3. Not yet (I'll write what to change)
 
 Lean: 2
+
+## Answer
+
+- 2026-12-22T13:40Z option 2: Yes for volume and brightness; show me the other four in that form first; Also: we will need to build this as a unified system with the now playing, as they are mutually exclusive.
+
+## Thread
+
+- 2026-12-22T14:02Z agent, iteration 1: Iteration 1: the six overlays in your pill, and the overlays and now playing as one system in the middle of the bar.
+  - The middle holds one thing at a time: nothing, the indicator, or the pill. A change takes the middle for 1.5 s after the last change (2 s for words), then gives it back to what holds it by then.
+  - Recommended hand-over: the item becomes the pill (the panel's motion: the pill grows out of the item's box, the item fades into it). Switch: the item steps aside instead.
+  - Panel out (hover, or Panel: Held out): the change shows in the panel's lower row in place of the position. Switch: it waits for the panel to close.
+  - The four new ones: keyboard light (a level), Microphone On/Off, Caps Lock On/Off, the output device's name. Same pill, same width, icon in the same place.
+  - To try: Playing, then Volume Up, Hold Volume Up, Volume then Brightness, Caps Lock, Output; Panel: Held out, then Volume Up; Next or Nothing while the pill shows. Both screens, the notch included.
+  - Not verified: the live motion itself (I can only render held moments off-screen), and the reduced-motion switch live.
+  - your turn: is 'the item becomes the pill' the right hand-over, and do the four new overlays read as one family with volume and brightness?
 
 ## Done when
 
@@ -89,3 +104,14 @@ Lean: 2
   - Answer: yes, it is on main since 2026-12-21 (commit 1a4bb9a1, task T344). The code is kit/apps/prototypes/desktop/grownOverlay.canvas.tsx with nowPlayingGrowth.tsx beside it; the canvas entries are 'Desktop: overlay with the now-playing motion (compare)' and the same 'in stills'.
   - The owner's word on it in T344's thread: 'That's pretty good! Let's go with this for now.' The pill's longer, smoother ends asked for in the same message are T347, waiting on the owner.
 - 2026-12-22T07:31Z asked: The overlay that reuses the now-playing motion is on main since 2026-12-21 (task T344). In your canvas it is under Prototypes: 'Desktop: overlay with the now-playing motion (compare)'; T344's Open Preview shows it alone. You said of it then: 'That's pretty good! Let's go with this for now.' Is that also the answer here: every system overlay (volume, brightness, keyboard light, microphone, output device, caps lock) is that pill, growing out of the bar with the now-playing motion? If yes, the next step is the real overlay as a piece of the desktop on our compositor, with made-up values first. (1: Yes: that pill for every system overlay; build it as a piece of the desktop; 2: Yes for volume and brightness; show me the other four in that form first; 3: Not yet (I'll write what to change))
+- 2026-12-22T13:40Z answered: option 2 (Yes for volume and brightness; show me the other four in that form first); Also: we will need to build this as a unified system with the now playing, as they are mutually exclusive.
+- 2026-12-22T13:40Z The owner answered, 2026-12-22T13:40Z: option 2, "Yes for volume and brightness; show me the other four in that form first", and added: "Also: we will need to build this as a unified system with the now playing, as they are mutually exclusive."
+  - So: the pill that grows out of the bar with the now-playing motion is the overlay for volume and brightness. The other four (keyboard light, microphone, output device, caps lock) are shown in that form in a design round before they are accepted. And the overlay and the now-playing indicator become one system, one thing in the bar's center that is either the one or the other: that is designed in the same round, before the real piece is built.
+- 2026-12-22T13:47Z assigned: t194-overlays
+- 2026-12-22T13:47Z Design round started (overlays and now playing as one): branch kit/t194-unified-overlays from origin/main (b24ca6d9); a new entry in kit/apps/prototypes/desktop/.
+- 2026-12-22T14:02Z preview: canvas kit/t194-unified-overlays: Desktop: overlays and now playing as one (try); Desktop: overlays and now playing as one, in stills (try); Desktop: overlays and now playing as one, every overlay (try)
+- 2026-12-22T14:02Z Iteration 1 built on kit/t194-unified-overlays (a198bf80, pushed with [skip ci]):
+  - Three entries: 'Desktop: overlays and now playing as one (try)' (live, two screens), '..., in stills (try)', '..., every overlay (try)'.
+  - New: bar-center.ts (types and every value), useBarCenter.ts (the rules, a controller), barCenter.tsx, barOverlay.tsx, overlayContent.tsx, nowPlayingPosition.tsx (moved out of the panel).
+  - The indicator, the notch, the panel and the hover hook take an optional part for the system; their own entries and the T344 entries draw as before (pictures byte for byte, trees equal but for node ids).
+  - Type check clean; the three entries rendered off-screen at scale 1 and 2, light and dark, none failed.

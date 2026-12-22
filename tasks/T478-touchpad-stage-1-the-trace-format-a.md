@@ -1,0 +1,70 @@
+---
+id: T478
+title: Touchpad, stage 1: the trace format, a recorder, a replay and a probe app
+status: in-progress
+owner: t271-touchpad
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T14:14Z
+---
+
+## Goal
+
+Stage 1 of the touchpad pipeline (the design is desktop/compositor/docs/proposals/touchpad.md, sections 9 and 10; D222).
+
+The owner, 2026-12-22, on the design: "Go with all the stages."
+
+Nothing changes for a person in this stage. It builds what every later stage is measured with: a format for a recorded touchpad trace, a recorder as a development tool, a replay that feeds a trace back without hands, and a small probe app that shows what an app receives, on our desktop and on macOS.
+
+Clean room, the owner's word on T271 (2026-12-21): "we'll probably go for our own lib for max control. But we can take some inspiration from Google's and from the macOS timings in a cleanroom fashion." Values and behavior come from public documentation and from what can be observed from outside through public interfaces; no code or tables copied from another system or library.
+
+## Done when
+
+- [ ] desktop/touchpad/ exists as its own Cargo workspace (no build shared with the compositor or the renderer), MIT, with the trace format written down and versioned, and unit tests.
+- [ ] The recorder reads a touchpad's contacts on a development machine and writes a trace; the replay feeds a trace to the headless compositor at its recorded timing, and a check replays one trace twice and gets the same events both times.
+- [ ] The probe app shows and logs what an app receives for a scroll, a glide, a pointer move, a tap and a pinch: on our desktop as a kit app, and on macOS through public interfaces only; what it logs is one format on both.
+- [ ] A device's name, ids and per-device figures stay out of tracked files; a trace recorded on real hardware is kept untracked until the coordinator has said where such traces may live. Numbers measured on macOS stay out of tracked files until the owner has answered that question.
+- [ ] The desktop workflow runs the new workspace's checks, with their measured time in the check's table; read by the coordinator and on main.
+
+## Log
+
+- 2026-12-22T13:12Z started
+- 2026-12-22T13:16Z Started. Plan sent to the coordinator before any code:
+  - workspace desktop/touchpad/ with trace, record and replay crates
+  - trace format v1 (JSON lines, one whole state per kernel frame, the stock library's own events beside the contacts)
+  - the replay through the headless compositor's test requests
+  - a probe log format shared by a kit app on our desktop and a Swift AppKit probe on macOS
+  - Waiting for the coordinator's answer.
+- 2026-12-22T13:17Z The coordinator approved the plan with answers and conditions:
+  - the test requests' small changes (time_us, relative motion) behind the same gate
+  - both Linux writers, each log naming its writer and level
+  - the Swift probe at desktop/touchpad/probe/macos/
+  - the workspace's checks in a job of their own
+  - order: format, generator, reader; then replay and the twice-equal check; then the recorder; then the probes
+- 2026-12-22T13:30Z First pieces pushed to kit/t478-touchpad-stage1 (e4d4130f, [skip ci]):
+  - desktop/touchpad/, its own workspace (MIT), with the trace format v1 (docs/trace-format.md), its reader, writer and generator of synthetic traces on an invented pad
+  - rouge-touchpad-replay, which sends a trace's library events through the headless compositor's test requests at their recorded times
+  - test_motion (to a place, or by an amount) and test_button take time_us, behind the same test-input gate
+  - the probe client writes the probe log (docs/probe-log.md, protocol level)
+  - the check's step touchpad_replay, run by a new job of the desktop workflow, touchpad (arm64)
+  - A finding on the remote build machine: serde_json's default parser read some numbers back one unit off in the last place, so a trace did not round-trip; its float_roundtrip feature is now on.
+- 2026-12-22T13:32Z The remote build machine's two slots were busy for over ten minutes, so the check goes to the desktop workflow instead: pushed for a run.
+- 2026-12-22T13:35Z Pushed 1dc9e387 for a desktop workflow run:
+  - the recorder (desktop/touchpad/record/): a development tool, never in an image; reads one node, refuses keyboards and touchscreens, never grabs; its decoder follows the kernel's documented protocol and is unit-tested with events made by hand
+  - a fault of mine mended: the lock file pushed in e4d4130f had a stray line at its end
+  - Runners are busy: the run is queued.
+- 2026-12-22T13:40Z The macOS probe (desktop/touchpad/probe/macos/probe.swift, public AppKit interfaces only) built and smoke-tested on the macOS test VM with synthetic input: moves, a click, a finger scroll with its phases and a wheel's click came back in the probe log. Touches, pinches and real momentum need a trackpad. Pushed 1ef0946d [skip ci].
+- 2026-12-22T13:40Z Waiting: the desktop run 51071116951 (at 1dc9e387) has been queued for about 20 minutes at its first job; the organization's runners look full. Trying the remote build machine beside it.
+- 2026-12-22T13:42Z The coordinator, on the agent's question: the probe as an app of the framework (the kit half of item 3) is split out as T510-, to start after this task's first parts and the held input are on main, since it needs a renderer build and touches the backend files those change. This task's item 3 is met here by the macOS probe and the log format; the framework half is T510-'s.
+  - Reported by the agent at 1ef0946d: trace format v1 with reader, writer, generator and unit tests; the replay and its twice-equal check as a new job of the desktop workflow; the recorder; the macOS probe, built and smoke-tested on the macOS test VM. Not verified yet: its workflow run is waiting for an x86_64 runner; the compositor side, the recorder and the lint have not compiled anywhere.
+- 2026-12-22T13:44Z Remote build machine, at 1ef0946d: everything compiled.
+  - the touchpad workspace's 18 unit tests pass (trace 11, replay 2, recorder 5)
+  - the compositor and its probe build; its clippy is clean
+  - touchpad_replay passes on pixman and gles, 5.1 s each: the two replays gave the client the same 67 events
+  - the recorder had one lint, fixed in d936e883 (pushed; the queued run is replaced by one at that head)
+  - The coordinator moved the kit probe app (framework level) to its own task, after T444 lands. The macOS test VM's session t478-probe is ended; its folder ~/rouge-test/t478 is kept.
+- 2026-12-22T13:45Z Remote build machine at d936e883: the recorder's lint is clean; the 18 unit tests pass; the recorder refuses a node that is not an input device; the compositor steps that use the changed test requests (scrolling, holds, first_click, corner_grips) pass on pixman beside touchpad_replay. Waiting for the desktop workflow's run at d936e883, queued behind the organization's runner shortage.
+- 2026-12-22T14:00Z Report sent to the coordinator. The desktop run 51072780593 at d936e883 was still queued (runner shortage) when this session ended; its result is for the coordinator to read.
+- 2026-12-22T14:01Z The agent's session has ended with its report: everything compiles and passes on the remote build machine at d936e883 (18 unit tests; the replay check on both renderers, two replays giving the client the same 67 events; the compositor steps that use the changed test requests). The desktop workflow's run 51072780593 has not had a runner yet. The coordinator reads that run when it ends (the new job's time, the four existing parts as on main) and lands the work.
+  - Not verified by anyone yet: the recorder on a real touchpad; on macOS, touches, pinches and real momentum, which need a trackpad.
+- 2026-12-22T14:14Z Run 51072780593 at d936e883: its plan job passed (touchpad job and the four parts chosen); all five jobs still queued for a runner after about 30 minutes, past the run's usual length plus ten minutes. Left to the coordinator to read when the runners free.

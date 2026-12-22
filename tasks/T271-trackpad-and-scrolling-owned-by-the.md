@@ -1,13 +1,11 @@
 ---
 id: T271
 title: Trackpad and scrolling owned by the compositor: one feel for every app
-status: in-progress
+status: done
 owner: kit coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T02:32Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T13:11Z
 preview: page The design
 ---
 
@@ -59,10 +57,14 @@ The riskiest part is the glide for other toolkits: it holds back the protocol's 
 
 Lean: 1
 
+## Answer
+
+- 2026-12-22T13:08Z option 2: Go, with changes to the leans (say which); Go with all the stages. Also: we need solutions for the scroll distance differing per toolkit. Also: Tap to click on by default.
+
 ## Done when
 
 - [x] The owner confirms the direction and where it sits in the plan
-- [ ] A design with options: the stock input library with our own glide on top, the ChromeOS gesture library, or our own pipeline from raw contacts;
+- [x] A design with options: the stock input library with our own glide on top, the ChromeOS gesture library, or our own pipeline from raw contacts;
   - and how other toolkits are kept from adding their own glide
 - [ ] Measured against macOS on the same trackpad before any claim of parity
 
@@ -115,3 +117,25 @@ Lean: 1
   - A glide for other toolkits: the library gives none; the compositor could make one after the stop, at the risk of a double glide in toolkits that already glide. Awkward, not blocked.
   - Resting fingers to stop a glide: the library's hold gesture can serve. Awkward.
   - Speed curves: scroll is ours to shape now (T369); the pointer has the library's flat, adaptive and custom profiles. Not blocked.
+- 2026-12-22T13:08Z answered: option 2 (Go, with changes to the leans (say which)); Go with all the stages. Also: we need solutions for the scroll distance differing per toolkit. Also: Tap to click on by default.
+- 2026-12-22T13:10Z The owner answered, 2026-12-22T13:08Z: "Go, with changes to the leans (say which); Go with all the stages. Also: we need solutions for the scroll distance differing per toolkit. Also: Tap to click on by default."
+  - What that settles, read against the design's eight questions:
+  - our own library from raw contacts, in all eight stages, with the stock library kept per device as the way back;
+  - the scroll distance that differs between other toolkits is not accepted as it is: solutions are owed, and they are looked for in stage 2, on real windows of each toolkit;
+  - tap to click is on by default (it already is, since T370);
+  - the other leans stand as written: the ChromeOS library read for ideas and never linked or copied; the compositor's glide for other apps if the experiment holds; in our apps the compositor decides the glide and the framework draws it; reduced motion leaves the glide on, with its own switch; one set of settings for all touchpads.
+  - Not answered: whether curves measured on macOS through its public interfaces may be recorded as numbers in this public repository. Until the owner says, such numbers stay out of tracked files.
+- 2026-12-22T13:11Z checked: A design with options: the stock input library with our own glide on top, the ChromeOS gesture library, or our own pipeline from raw contacts;
+- 2026-12-22T13:11Z done
+
+## Result
+
+The touchpad's design is decided: our own library from raw contacts, in eight stages (D222).
+
+The owner, 2026-12-22: "Go with all the stages. Also: we need solutions for the scroll distance differing per toolkit. Also: Tap to click on by default."
+
+The design is desktop/compositor/docs/proposals/touchpad.md, on main. Its other leans stand. Stage 1 is T478 and stage 2 is T479; stages 3 to 8 get their tasks as each is reached.
+
+The third item here is left unticked on purpose: measuring against macOS on the same trackpad is the work of stage 1 (the probe app) and stage 8 (parity), and no claim of parity is made before it.
+
+Still the owner's to say: whether curves measured on macOS through its public interfaces may be recorded as numbers in this public repository. Until then they stay out of tracked files.

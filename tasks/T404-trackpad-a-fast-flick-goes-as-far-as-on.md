@@ -1,11 +1,11 @@
 ---
 id: T404
 title: Trackpad: a fast flick goes as far as on macOS (growth with speed, and the glide it launches)
-status: in-progress
+status: done
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T12:40Z
+updated: 2026-12-22T12:57Z
 ---
 
 ## Goal
@@ -29,8 +29,8 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
 
 - [x] Measured: for the owner's fast flicks, what our app receives and how far the list travels in all (stroke and glide), on the laptop with our compositor and on macOS; and where the difference comes from (speed growth, the glide's launch speed, the speed window).
 - [x] The compositor's mapping can grow above one with speed, with its parameters changeable on a running session; unit checks; slow strokes keep the feel the owner called good.
-- [ ] Tried by the owner on the laptop; their words recorded; the defaults set from what they settle on.
-- [ ] Checked by the coordinator and on main.
+- [x] Tried by the owner on the laptop; their words recorded; the defaults set from what they settle on.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -152,3 +152,27 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
 - 2026-12-22T12:40Z The default's second kit run (51055919986 on b46bd1c3): every arm64 job green with the new expected travels.
   - Main merged with T449 (d9978041): the hold's checks beside the new default. On the build machine: 95 of 95 unit tests, and the headless scrolling and holds steps 0 failed on both renderers.
   - Kit and desktop runs on d9978041 started; the hold check will run under the new default for the first time.
+- 2026-12-22T12:56Z The default on one head, d9978041: kit run 51059962281 green on every arm64 job; desktop run 51059962276 green on all four parts.
+  - Flick, paced travels 4,569.9, 3,178.1 and 842.9 pt, PASS against the new numbers.
+  - Hold under the new default, 6 of 6 PASS: the glide at 8,154 pt/s stopped 183 pt after the hold was sent (at most 355).
+  - Scroll-points PASS at 1x and 2x.
+  - Ready for the kit coordinator.
+- 2026-12-22T12:57Z checked: Tried by the owner on the laptop; their words recorded; the defaults set from what they settle on.
+- 2026-12-22T12:57Z checked: Checked by the coordinator and on main.
+- 2026-12-22T12:57Z done
+
+## Result
+
+The trackpad's scroll curve the owner tried on the laptop is the compositor's default, on main as a713353a.
+
+The owner, 2026-12-22, on the laptop with the curve applied live (relayed by the Mac hardware's coordinator): "Fast scrolling: yes better."
+
+The curve: slow strokes are damped and fast ones grow toward 2.5 times (gain 1, half of it at 130 units a second, half of the growth at 5000). Linear, the default before, is still one command away on a running session.
+
+Read by the coordinator in kit run 51059962281 and desktop run 51059962276 on d9978041:
+  - a fast flick now travels 3,178 pt where linear gave 1,650; a short hard one 4,570 against 2,099; a medium one 843 against 679;
+  - the hold gesture stops a glide under the new default (183 pt after it was sent, bound 355);
+  - a mouse wheel's click is untouched;
+  - the desktop's four parts with 0 failed, 95 unit tests.
+
+Not verified: the owner's words are about fast scrolling; nobody has said the slow end feels right. It is a default now, not a settled value: a change is one line and one command to try.

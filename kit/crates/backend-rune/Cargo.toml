@@ -8,6 +8,9 @@ publish.workspace = true
 
 [dependencies]
 kit-core.workspace = true
+# The correcting rule (D216, T343): ours, with no renderer in it; this crate asks the
+# renderer's checker for it (src/autocorrect.rs).
+kit-autocorrect.workspace = true
 rune.workspace = true
 # The renderer's default features that the workspace's `rune` line cannot name (kit/Cargo.toml).
 rune-core.workspace = true

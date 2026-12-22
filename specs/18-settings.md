@@ -8,7 +8,7 @@
 
 [D500](../decisions/D500-account-providers-and-protocol-adapters.md) adds a distinction between an account package and a reusable protocol adapter. Apple and Google each have an account package. Users can add several accounts from one provider where supported. Our own future services use the signed-in system account without a second setup. Mail reaches the protocol components selected for its accounts. See [how an account connects to several apps](19-adapters.md).
 
-Everything below is proposed.
+The owner chose a trial with native Kit rows and a separately updated test Flatpak on 2026-12-22 (T398). The production interface, placement of ordinary app preferences and service design are still proposals.
 
 ## Who owns the page
 
@@ -63,12 +63,22 @@ Installation alone starts nothing at sign-in. Start workers only for enabled fea
 
 An alternative is for the provider to draw its own pixels. Wayland's [xdg-foreign](https://wayland.app/protocols/xdg-foreign-unstable-v2) establishes parent relationships between top-level windows. It does not put a window inside a scrolling Settings page. Kit has a [surface API](../kit/crates/core/src/surface.rs) and a [web view prototype](../kit/docs/web-view.md). A Flatpak surface would need a transport for frames, input, focus, text composition, scaling and accessibility. Native rows avoid that work and keep keyboard navigation and search consistent. Their cost is maintaining a versioned set of controls.
 
+## Reusing React across processes
+
+The [React renderer](../kit/packages/react/src/reconciler.ts) already batches changes at a commit. A provider can keep its React root mounted across clicks and use hooks, keyed children and batching (T488). The [current messages](../kit/crates/core/src/protocol.rs) address a whole window, including focus and commands. Some controls, such as [Select](../kit/packages/components/src/select.tsx), also query geometry synchronously. Forwarding all of this would couple provider releases to Kit internals and make a stalled provider harder to isolate.
+
+For the trial, keep the renderer inside the provider. Send one bounded, versioned group of values per commit over private pipes. Return the requested change with the row identity and the revision the user saw. Settings keeps the actual controls, geometry, accessibility and keyboard focus. Give the provider the session locale on open. A refused change restores the last confirmed value and supplies a reason in the same update.
+
+T489 used Kit's test host to observe one React root inside a signed test Flatpak. On Fedora arm64 with Flatpak 1.18.6 and Node 24, a synthetic Mail switch and status traveled over ordinary pipes. T491 exercised install, a signed update, rollback and removal. The host held a pipe open across the update and discarded a reply from the old deployment.
+
+The probe controlled updates itself. It did not authenticate the running process. Calendar appeared in the installed description only. Native focus, accessibility, search and presentation in Settings still need a trial. On the x86_64 development image (T494), a shell peer completed 1,000 exchanges with the patched Flatpak. Pipe closure reported termination immediately. The instance list could lag for seconds. This test did not run React on the image.
+
 ## Smallest experiment
 
-Use one signed test Flatpak with fake data and no optional permissions. The [guest tests](../os/tests/flatpak-guest.py) cover launching a command and updating a package. The two-way page protocol and version checks still need a trial.
+Use one signed test Flatpak with fake data and no optional permissions. The [guest tests](../os/tests/flatpak-guest.py) cover launching a command and updating a package. Test the page inside Settings with a version change while it is open.
 
 1. Find Mail with the provider stopped. Open the account page, change one switch and verify pending, confirmation and refusal with a keyboard and a screen reader.
 2. Install a second version that adds Calendar with Settings open. Confirm the old process loses its session. Search for the new row and reopen it without restarting Settings or changing the OS.
 3. Try a timeout, a crash, an oversized reply, an incompatible protocol, removal and rollback. Check that the rest of Settings still works, stale events do nothing and the user can stop the integration.
 
-**Owner choice.** Start with the native rows experiment, or require a fully custom embedded view in the first trial. The placement of ordinary app preferences (Q208) and the architecture for adapters (Q209) remain open either way.
+Use the results to judge whether the row vocabulary is sufficient. Placement of ordinary app preferences (Q208) and the architecture for adapters (Q209) remain open.

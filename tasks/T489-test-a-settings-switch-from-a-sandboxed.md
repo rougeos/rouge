@@ -1,0 +1,49 @@
+---
+id: T489
+title: Test a Settings switch from a sandboxed React provider
+status: in-progress
+owner: Settings prototype agent
+area: apps
+created: 2026-12-22
+updated: 2026-12-22T14:48Z
+parent: T398
+---
+
+## Goal
+
+The owner chose the trial in T398. Start with a synthetic provider using native Kit rows. Keep credentials, network access and real accounts outside the trial.
+
+## Done when
+
+- [ ] Exercise one switch and related status with a stalled provider, confirmed change, refusal and retained focus.
+- [ ] Update a signed test package to add a row. Check search, old replies, unsupported versions and removal without restarting Settings.
+
+## Log
+
+- 2026-12-22T13:23Z assigned: apps coordinator
+- 2026-12-22T13:24Z First prove two-way communication from the host with no extra permissions on the image. Use a test deployment for one user. Keep the renderer trial separate from first-party credentials.
+- 2026-12-22T13:28Z started
+- 2026-12-22T13:28Z The existing Kit test host can capture real React commits without a native module. Agreed on a private single-switch snapshot and revision with the UI trial.
+- 2026-12-22T13:29Z The child loaded the workspace React renderer and emitted the initial Mail switch and status together. The fixture uses Kit’s existing test hook, with no window or native module.
+- 2026-12-22T13:30Z Eight Node checks passed in 1.67 seconds. One mounted root served two edits and repeated refusals.
+  - Crash, stall, invalid and oversized output, stale revision and closing during an edit all stayed local to the page. Native focus and Flatpak delivery remain separate checks.
+- 2026-12-22T13:30Z Signed local commit a3cc1a28 on kit/settings-provider-trial. The signature verified against the configured public key.
+  - All ten Node checks passed in 0.94 seconds after adding version mismatch and inconsistent snapshot cases. git diff --cached --check passed.
+  - The nonvisual fixture leaves both combined checklist items open for focus and package verification.
+- 2026-12-22T13:32Z Found an existing Linux arm64 Node 24 installation for the signed trial. Preparing a standalone bundle and checking the disposable T491 environment.
+- 2026-12-22T13:33Z Merged the T491 trial locally and ran its shell baseline on arm64 Fedora.
+  - The 559556-byte prebuilt React bundle then ran with Node 24 in Flatpak 1.18.6 under --sandbox. Mail changed from off to on after install, update and rollback. Removal passed.
+  - Next hold one session across a deployment change and check an old reply.
+- 2026-12-22T13:34Z Signed local commit 2a3a11c1 on kit/settings-provider-trial. Verified both signatures including the merge.
+  - React and shell peers each passed the signed deployment trial. The old pipe stayed open during update. Its valid reply was discarded after the installed commit changed. Reopening, rollback and removal passed.
+  - Ten Node checks passed again. Calendar is installation metadata only. The probe controls updates and cannot authenticate the running deployment. Native focus and search remain open.
+- 2026-12-22T13:34Z Checking that the optional bundle can run with a system Flatpak and without binding a tools directory. The Kit workflow includes apps test paths.
+- 2026-12-22T13:35Z Confirmed the signed trial results in spec 18 (5cda4bd6) on main. OS T494 checks its image separately. Kit owns T372 for Settings design.
+- 2026-12-22T13:36Z The no-tools invocation passed for shell and React in an isolated Fedora namespace with Flatpak under /usr/bin. No packages installed on the machine.
+  - Ten Node tests passed again. The optional --bundle flag accepts a file without binding the working directory.
+- 2026-12-22T13:36Z Pushed the signed trial branch at 17ead84e. git diff --check passed for the whole branch. The first status check had no Kit run yet. Checking again at the two-minute interval.
+- 2026-12-22T13:37Z OS confirmed the two-way pipe on the x86_64 development image in T494. The shell fixture completed 1,000 exchanges. Use pipe closure to detect exit because the instance list can lag.
+- 2026-12-22T13:38Z The bounded asynchronous check found Kit push run 51071191695 queued for 17ead84e. Verified all five commit signatures. Reported the run to the coordinator for follow-up.
+- 2026-12-22T13:40Z The coordinator took over the bounded workflow wait. T494 checked the image’s private channel. Native focus and search still depend on the page design in Kit T372.
+- 2026-12-22T14:46Z Kit run 51071191695 was still queued after 69 minutes at 14:45 UTC. Its arm64 build passed in 4m27s. The remaining jobs have not run. Asked Kit about the current queue policy. No rerun or new push.
+- 2026-12-22T14:48Z Keeping the existing run for the planned T491 test landing. Kit estimates about two hours total in the current queue. No rerun or replacement. The previous timed wait is over.

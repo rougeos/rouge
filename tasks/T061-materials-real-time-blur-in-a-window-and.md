@@ -5,7 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T08:43Z
+updated: 2026-12-22T14:48Z
 waiting: the owner
 preview: canvas kit/t061-frost: Materials: frost, choose
 ---
@@ -55,6 +55,12 @@ Lean: 1
   - Today: white frost at 80%, no saturation, reads flat. A: macOS's menu as measured, grayer and heavier. B: today's white with macOS's blur and saturation. C: 60% tint, the most see-through.
   - My pick: B for all four. It keeps today's light, clean look, carries the backdrop's color that Today lacks, and the secondary labels stay readable; A reads gray over color, C loses the sidebar's labels over busy spots.
   - your turn: which one, for which surfaces, and any slider changes (or ask for menus and bars split)
+- 2026-12-22T14:46Z owner: This is not enough to decide. I need the windows example too.
+- 2026-12-22T14:46Z agent, state: seen; working on it: the windows example with the same switch
+- 2026-12-22T14:48Z agent, iteration 2: New: a Show switch at the top end, Surfaces or Windows. Windows is the desktop example: two windows you can drag over each other, their whole frame, the menu bar and the dock in the selected look; Today is today's opaque windows.
+  - The same Today/A/B/C switch and sliders drive both views, so you can tune on the windows and flip back to the menu. Try light and dark, and drag Messages over Files.
+  - Frame time per look on the windows is being measured now (drag bench, Linux CPU painter); I'll post the numbers here.
+  - your turn: which look for the windows, and does it change your pick for menus and bars?
 
 ## Done when
 
@@ -136,3 +142,7 @@ Lean: 1
 - 2026-12-22T08:09Z Iteration 1 looked at by the coordinator in the agent's off-screen render (candidate B, light): one switch paints a menu over a picture, a toolbar over scrolling rows, a sidebar over content and the menu bar with the dock; three sliders for tint, blur and saturation with their numbers.
 - 2026-12-22T08:43Z Iteration 1 in the thread; no answer from the owner after about 35 minutes of waiting.
   - The agent stops waiting and hands back to the coordinator, who resumes it when the owner writes; the branch and worktree stay as they are.
+- 2026-12-22T14:46Z The owner in the thread, 2026-12-22T14:46Z: "This is not enough to decide. I need the windows example too."
+  - Adding the desktop with windows (their frames in the material) under the same Today/A/B/C switch.
+- 2026-12-22T14:48Z Iteration 2 (db0ef2a4, pushed with [skip ci]): a Surfaces/Windows switch in the round; Windows is the Materials desktop with its frames, menu bar and dock in the selected look, Today opaque.
+  - Looked at off screen on the Mac (snapshot-mac, scale 1): windows under Today, A, B, C, light and dark; type check clean.
