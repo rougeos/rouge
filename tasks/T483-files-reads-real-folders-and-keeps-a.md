@@ -5,7 +5,7 @@ status: in-progress
 owner: Files cache agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T13:28Z
+updated: 2026-12-22T13:31Z
 parent: T117
 ---
 
@@ -31,3 +31,7 @@ Build the nonvisual folder reader and watched cache for the first read-only File
 - 2026-12-22T13:28Z Continue with the Linux directory reader and watcher checks while the owner considers the window layout. This work uses only generated data.
 - 2026-12-22T13:28Z Checking Linux watch behavior with simultaneous warm listings, idle readers and a moved parent on the local test machine.
 - 2026-12-22T13:28Z All seven tests passed on Linux. Eight idle watches stayed distinct while descriptors were reused. A new test reproduced stale child content when its watched parent moved and Home was absent from the cache.
+- 2026-12-22T13:30Z The moved-parent test now passes on Linux and macOS. Immediate updates across eight watches sometimes drop events on macOS. Checking a metadata fallback and a reader handoff for oversized Home.
+- 2026-12-22T13:31Z Signed 4754a78f. Nine tests pass on Linux arm64 and macOS, strict TypeScript passes. On macOS the cache rechecks watched folder metadata every two seconds after occasional missed change events. Linux uses events. Moving a watched parent now invalidates its subtree.
+  - A generated Home with 20,001 real entries retained the same snapshot while handing a startup subscription to the window, then evicted on last unsubscribe. Read and handoff took 8.65 ms on macOS.
+  - 100 Linux runs on the shared project mount, median and p95 in microseconds. Cold Home 1384 and 2288. Child hint to ready 1501 and 2384. Preloaded lookup 0.33 and 0.79. Reopen after no readers 1.75 and 5.54. Cold Home median reached 5577 in another run. Cache only, no UI timing.

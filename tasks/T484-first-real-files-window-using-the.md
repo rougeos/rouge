@@ -5,7 +5,7 @@ status: in-progress
 owner: Files window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T13:24Z
+updated: 2026-12-22T13:32Z
 waiting: the owner
 parent: T117
 preview: canvas kit/files-window: Browse Home
@@ -37,3 +37,7 @@ Begin the real app in apps/files using Kit. Reuse the Files design for browsing 
 - 2026-12-22T13:23Z Correction to the task link above. T483 implements the cache, T485 investigates warm starts.
 - 2026-12-22T13:24Z Fast-forwarded kit/files-window to 60506ff0. Read the folder cache interface alongside the controller. Both use Home-relative keys, async hints, synchronous snapshots and change subscriptions.
 - 2026-12-22T13:24Z Signed local commit 8fa2654e contains the app and its fixture preview over the cache commit. The design remains open for owner feedback. No window, build or workflow started.
+- 2026-12-22T13:31Z Merged 4754a78f from T483. A Home above the idle cache budget can disappear between startup and the first window subscription. Keeping a reader through that handoff protects the first snapshot.
+- 2026-12-22T13:32Z Home remains subscribed during preload until the first real subscriber registers. The app closes its cache on startup or mount failure. Kit schedules the first render after the initial call returns.
+  - The spec still maps Home to the user directory beneath the Linux home. Its examples use lowercase XDG folder names, while the preview uses capitalized names.
+- 2026-12-22T13:32Z Signed merge 64f42c5d and startup handoff a477b022 on kit/files-window. No changes to the fixture or visual design. Source review only while the design remains open.

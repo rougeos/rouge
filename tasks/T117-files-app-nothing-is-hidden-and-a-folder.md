@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-22T13:22Z
+updated: 2026-12-22T13:32Z
 ---
 
 ## Goal
@@ -40,3 +40,6 @@ When the app is built: a design for each (Q205, Q206), with the OS coordinator w
 - 2026-12-22T13:19Z The owner, 2026-12-22, answering T118
   - “Yes for files. Remember the design goal: speed, speed, speed. We should have heuristics and other techniques to preload subfolders or other likely folders (maybe based on first click of double click, or cursor position) so that it feels instant in most cases. Same for new window open. We can even watch for directory changes so that our temporary cache is up to date.”
 - 2026-12-22T13:22Z T485 found that Kit exits when the last window closes. Measuring a second open in a warm process would miss this cost. Separate the time to get the first directory listing from time to the first frame that contains the right rows.
+- 2026-12-22T13:32Z Proposal for the first window in spec 16 (eff878b8). Show every entry in Home, including dotfiles. Keep Home and recent listings warm, with first-click preloading for ordinary folders.
+  - Start at three reads, 16 watches and 20,000 idle entries. Measure to the first frame with the right rows after a change while all windows are closed. Kit T486 covers keeping the process alive.
+  - The Linux checks caught a stale child after a parent move. T483 fixed it. T484 now holds oversized Home through the first subscription.
