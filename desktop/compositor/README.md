@@ -1112,7 +1112,10 @@ What a client can and cannot do today:
     the blur off for every window, even when others were drawn earlier in it. A blur fails only
     on the renderer's side: a picture that cannot be allocated (at most the output's size plus
     the blur's reach), a draw, a read-back or an upload the renderer refuses, or (OpenGL ES) its
-    programs missing.
+    programs missing. No value a client sets reaches those but through the region, cut to the
+    output. One way is open: on pixman, drawing what is behind reads the other clients' shm
+    buffers at that moment, as the frame itself does, and a buffer that cannot be read then
+    fails the draw, the frame's and the blur's alike (Smithay's pixman texture accessor).
   - Every rectangle list made from a client's (its pieces seen, its inside, its edges, the
     cpu blur's) stops past 64 pieces; what is behind a material is recorded as its first 256
     elements and a fingerprint of the rest, where a change past the cap is a change.
