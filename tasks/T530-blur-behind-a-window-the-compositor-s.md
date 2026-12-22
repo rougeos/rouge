@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:16Z
+updated: 2026-12-22T20:25Z
 ---
 
 ## Goal
@@ -161,3 +161,18 @@ This task is the compositor's part and the framework's request for it (Q96): how
 - 2026-12-22T20:16Z Found by the agent: the framework's material check passed without proving anything, because the renderer opens windows opaque, so the compositor correctly hid the material behind the window's own surface. Its first fix made every window without a title bar transparent to the compositor, which is every app of ours.
   - Ruled by the coordinator: not that. The window still declares what is opaque, and our backend declares it: the whole window when it has no translucent material (nothing changes, with a check), the window less the material's rects when it has, set in the same commit as the material. A fork patch only if the renderer overrides it.
   - The compositor half's rework for the readers' findings is committed, each finding with its named failing case; not compiled yet.
+- 2026-12-22T20:18Z Compositor job 20261222-201141-37c2: it compiled, and the 19 unit tests pass: the scheduler's cases, the randomized invariants and the coverage rule. The materials step: 99 passes and 3 failures, which take 34 s.
+  - The managers case (both renderers): the probe never answered, because it bound thousands of managers without reading the compositor's answers. It now does a roundtrip every 256.
+  - The popup case, OpenGL ES only: (158, 155, 123), not yet understood. The case now prints what it saw.
+  - Clippy: two findings in the tests, fixed.
+  - Job 20261222-201832-c7ea runs it all again.
+  - Coordinator #3035: no transparency on every window. The window says what is opaque: the whole window without material, the window less its material's rects with material.
+- 2026-12-22T20:25Z The opaque region (coordinator #3035). A finding: at pin m the renderer sets the window's opaque region itself, from its event loop. It does so at creation, at every configure and resize, and at a change of the corner radius. That overrides the backend's. Asked the coordinator whether to propose a fork patch (the host owns the region).
+  - Written meanwhile (10b4a5ca1), on the app branch:
+  - The backend says what is opaque after every drawn frame: all of the window but its corners in the opaque form, and less the material's rects when translucent and still.
+  - None while the rects change, and none for a frame before the translucent form is painted.
+  - Unit tests for the region.
+  - The check reads the region from the compositor (a new 'opaque' field in its windows report).
+  - New cases: a divided-layout window occluding a material window, and a resize with no stale pixels.
+  - The compositor branch is merged into the app branch (8b0da11fa).
+- 2026-12-22T20:25Z The renderer pin with this task's patches (pin-2026-12-22m) is on main as 9fe20931, from run 51151275230 read by the coordinator: every job green on both architectures, the same counts as main, no failure, and its 808 pictures identical to main's byte for byte. Nothing on main uses the new calls yet.

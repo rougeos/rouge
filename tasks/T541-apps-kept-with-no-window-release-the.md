@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:15Z
+updated: 2026-12-22T20:23Z
 ---
 
 ## Goal
@@ -191,3 +191,10 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - behaviour-2 (x86_64) has 12 UNJUDGED, all 'no compositor' (the compositor job runs on arm64 only). The lines went to the coordinator.
   - The coordinator decided the second landing (#3021, #3024): one last-resort collection in the worker 50 ms after a kept app's tree is released. It is cancelled by a launch when it arrives, by a window being claimed, and at quit.
 - 2026-12-22T20:15Z The native fix is on main as 88012e40, from c2c040ae on run 51154861522, read by the coordinator: every job green on both architectures; the 1,000-button case's late growth 0.3 and 0.2 MB (room 8), the list case 0.7 MB (room 4); no failure; the 24 unjudged lines on x86_64 are the twelve names that need our compositor. The apps side is told the commit for its Files repeat. Next: the collection at the last close.
+- 2026-12-22T20:18Z The apps side's own Files repeat on main at 88012e40 (one run): 21 of 21 checks; private memory grows by 79 MB over 60 closes against 194 MB before the fix (59% less); all 61 first draws correct; warm open 29 ms median, 38 ms at the 95th percentile. The worker's heap still grows from 15 to 49 MB, which the next landing addresses.
+- 2026-12-22T20:23Z Second landing, the collection at rest (#3021, #3024), committed on the branch as 84ddd54f ([skip ci]), after the merge of main adadc805:
+  - kit/packages/react/src/release.ts: one last-resort collection 50 ms after a kept app's window tree is released. It is taken privately (the flag is put back) and falls back to a full collection where refused, said once.
+  - It is held by a launch's arrival, a window's claim and the process's end.
+  - Checks: unit cases (release.test.mjs), launches.kept-release (bus Activates just before and after the wait, no gc in sight), and lifetime.sway.rest (60 closes read with no collection of the check's own; provisional 8 MB room).
+  - The doc line and the changes entry are written.
+  - Job 16 (remote run 20261222-202324-8428): unit and types; kept-release at 4 and 2 CPUs; lifetime 5+2 runs; seeded with the collection off; Files memory and opens before and after the timer.

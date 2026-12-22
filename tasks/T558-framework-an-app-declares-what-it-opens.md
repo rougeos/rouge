@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:18Z
+updated: 2026-12-22T20:20Z
 ---
 
 ## Goal
@@ -105,3 +105,4 @@ Two parts, the first small:
 - 2026-12-22T20:18Z checked: A short design for defaults by kind of file, with the apps and OS coordinators' needs, read by the coordinator
 - 2026-12-22T20:18Z Correction: I ticked the third Done-when item too early. The design has both reviews in it, but the kit coordinator has not yet said it has read the third draft. The tool has no way to untick.
 - 2026-12-22T20:18Z The second part's design (kit/docs/proposals/default-apps.md, third draft) is read whole by the coordinator and accepted by the three coordinators as the design to build from; what the OS side has not yet tried on an image stays marked untried. Decided by the coordinator, from the owner's earlier rule that behaviour follows the classic macOS guidelines: opening a file from Files asks no extra confirmation. The way back to the system's choice is T575. Nothing of it is built before the first part is on main and the owner has answered T572.
+- 2026-12-22T20:20Z Part 2 accepted by the kit coordinator as the design to build from (#3040), at aa17e74d. 3e821bfa records the acceptance and the coordinator's decision: no confirmation for our own apps' opens (D63). The way back is T575. Nothing of part 2 is built before part 1 is on main and T572 is answered.
