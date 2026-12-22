@@ -13,14 +13,18 @@ Decided elsewhere and binding here: the file manager shows a user's `user` folde
 
 ## First window and cache trial
 
-The owner put speed first for both opening a folder and opening a new window. These are the experiments for T117. The cache budget and the process that keeps it alive remain open.
+The owner put speed first for both opening a folder and opening a new window. These are the experiments for T117. Files will keep its own process alive after the last window closes ([D225](../decisions/D225-an-app-may-outlive-its-last-window.md)). The cache budget remains open.
 
 - **Browse Home (T484).** Show every entry in `~/user`, including dotfiles. Open ordinary subdirectories and follow changes without writing files. Use a made-up Home in the design preview. Keep any question about exposing `apps` or `config` separate (Q31).
 - **Read ahead (T483).** Keep Home and recent listings, and start reading a directory on the first click of a double click. A warm lookup returns the current snapshot synchronously. Prioritize visible folders. Avoid speculative traversal of links. Test a pointer-based hint only if it improves readiness enough to justify the extra work.
 - **Keep listings current.** Start watching before listing, and read again if the directory changes while a read is in progress. Exercise moved parents, failed watches and changes after the last reader leaves. The trial starts with three concurrent reads, 16 watches and 20,000 retained entries. Keep large visible listings complete, including during the handoff to the first window. Measure memory, idle activity and missed predictions before choosing limits.
-- **Reopen (T485, Kit T486).** Today closing the last window ends the Kit process. Compare keeping Files alive with a separate session watcher. Include the cost of keeping the runtime in memory and passing the listing to a new window.
+- **Reopen (T485, Kit T486).** Adopt the Kit lifetime interface when it lands. Measure memory and activity while idle, and how long a new window takes to draw from the retained cache.
 
 Measure from activation or the open action to presentation of the first frame containing the right entries. Record startup, directory access and drawing separately. Compare cold, predicted and warm opens at the median and 95th percentile. Close every window, modify the fixture, then ask for a new window. Check its first visible rows against the changed directory. A render callback alone cannot establish that the right rows were visible.
+
+### Image thumbnails on the roadmap
+
+The owner requested image thumbnails in the Files list on 2026-12-22 (T484, T524). Start with an ordinary file icon so the directory can open immediately. Prioritize visible images. Replacing a file or navigating to another folder must prevent an older result from appearing on the wrong row. The decoder, cache budget and sharing with Quick Look are open.
 
 ### Window state
 
