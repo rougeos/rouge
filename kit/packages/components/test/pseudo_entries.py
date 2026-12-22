@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """The component library's words in the pseudo-language (@rouge-kit/intl, KIT_LANG=pseudo-long):
 every canvas entry of the library and of the Tasks app is drawn with the language set, and the
-tree of each is read for a word the library writes by itself left in English. The words are the
-ones its table of strings held before they became messages (T170, stage 2), the keys' names and
-the standard commands' titles. An entry's own text is its own and stays English; a library word
-an entry passes itself is in OWN below.
+tree of each is read for a word the library writes by itself left in English: the words its table
+of strings held before they became messages (T170, stage 2), and the keys' names in a shortcut.
+An entry's own text is its own and stays English (a button the entry labels "Cancel" is the
+entry's), so a word is looked for only where the library writes it: on the element it makes for
+it (a window's Close, a dialog's default Cancel, a list's No Items), by the element's id.
 
     python3 packages/components/test/pseudo_entries.py     # a session already started
 
@@ -17,17 +18,33 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 from behaviour import check, failures  # noqa: E402
 
-# What the library wrote by itself in English before stage 2: its table of strings, `{name}`
-# standing for any text, and the words of keys and of the standard commands.
-LIBRARY = ["Window Controls", "Close", "Minimize", "Zoom", "Expand {name}", "Collapse {name}", "Search",
-           "No Items", "{name} Width", "Clear", "OK", "Cancel", "Copy", "Copied"]
+# Where the library writes a word by itself: the end of the element's id, and the word ({name}
+# for any text). The element may carry an entry's own text instead (a dialog's confirmLabel), and
+# then it is another word, not this one.
+ELEMENTS = [("-close", "Close"), ("-minimize", "Minimize"), ("-zoom", "Zoom"), ("-controls", "Window Controls"),
+            ("-clear", "Clear"), ("-confirm", "OK"), ("-cancel", "Cancel"), ("-empty", "No Items"),
+            ("-copy", "Copy"), ("-copy", "Copied"), (re.compile(r"-resize-[^-]+$"), "{name} Width")]
+# Words the library writes wherever they are: a row's disclosure button, a search field's
+# placeholder, a key's name in a shortcut ("Ctrl+Shift+P").
+ANYWHERE = ["Expand {name}", "Collapse {name}"]
+PLACEHOLDER = ["Search"]
 KEYS = ["Space", "Ctrl", "Alt", "Shift", "Super", "Esc", "Enter", "Backspace", "Delete", "Tab", "Page Up", "Page Down", "Insert"]
-COMMANDS = ["Undo", "Redo", "Cut", "Paste", "Select All", "Settings…", "Hide", "Quit", "Close Window"]
-WORDS = [re.compile("^" + re.escape(w).replace(re.escape("{name}"), ".+") + "$") for w in LIBRARY + KEYS + COMMANDS]
 PSEUDO = re.compile(r"⟦[^⟦⟧]*⟧")
 
-# An entry that gives a control one of these words itself, as its own text: [entry file prefix, text].
-OWN = []
+
+def pattern(word):
+    return re.compile("^" + re.escape(word).replace(re.escape("{name}"), ".+") + "$")
+
+
+def library_words(id, key, text):
+    """The library's own words this text could be, from where it is."""
+    words = [w for end, w in ELEMENTS if id and (re.search(end, id) if isinstance(end, re.Pattern) else id.endswith(end))]
+    words += ANYWHERE
+    if key == "placeholder":
+        words += PLACEHOLDER
+    if "+" in text:
+        words += KEYS
+    return [pattern(w) for w in words]
 
 
 def english(text):
@@ -68,8 +85,9 @@ def main():
                         if not isinstance(v, str) or not v:
                             continue
                         bracketed += "⟦" in v
+                        words = library_words(n.get("id") or "", k, v)
                         for piece in english(v):
-                            if any(w.match(piece) for w in WORDS) and not any(entry.startswith(e) and piece == t for e, t in OWN):
+                            if any(w.match(piece) for w in words):
                                 found.append([entry, n.get("id"), k, piece])
             for e in found[:30]:
                 print(f"  English: {e}", flush=True)
