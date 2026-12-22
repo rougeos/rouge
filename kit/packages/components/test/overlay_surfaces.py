@@ -222,8 +222,10 @@ def submenu(a, ctl, w, surfaces, offsets):
     seen = {}
     before = set(opened_ids(a))
     x, y = w["x"] + w["width"] - 30, w["y"] + w["height"] - 60
-    for state in ("pressed", "released"):
-        ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": state, "button": 273})
+    for state in ("press", "release"):
+        r = ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": state, "button": 273})
+        if not r.get("ok", True):
+            raise RuntimeError(f"test_button: {r}")
     wait_for(lambda: is_open(a, CONTEXT), 3)
     settle(a)
 
