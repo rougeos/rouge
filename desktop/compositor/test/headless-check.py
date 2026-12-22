@@ -2547,9 +2547,31 @@ def shapes(renderer, target, work):
         stop(comp, log)
 
 
+# T448: the corner radius of a server frame (decorations.rs, FRAME_RADIUS)
+# and of the checks' shaped windows, the one place each is said here; what
+# follows from a radius is computed (corner_cross, corner_reach).
+FRAME_RADIUS = 10
+SHAPE_RADIUS = 10
+
+
+def corner_cross(r):
+    """How far from the rectangle's corner, on each axis, the continuous
+    corner of radius r crosses the diagonal: a superellipse of 1.25 r, of
+    exponent 2^1.5 (corners.rs, `sd_continuous`; a window large enough that
+    its corner is no pill's)."""
+    return 1.25 * r * (1 - 2 ** (-1 / 2 ** 1.5))
+
+
+def corner_reach(r):
+    """How far along an edge, from the rectangle's corner, a corner's
+    diagonal grip reaches (grips.rs): max(1.25 r, 8) + 8."""
+    return max(1.25 * r, 8) + 8
+
+
 def corner_grips(renderer, target, work):
     """T448: a window's grips follow its rounded outline (src/grips.rs). On a
-    shaped window of radius 10 and on a server frame: a diagonal resize from
+    shaped window (SHAPE_RADIUS) and on a server frame (FRAME_RADIUS, the
+    values that follow from it computed): a diagonal resize from
     the notch between the curve and the rectangle's corner, and from beside
     each corner along each of its two edges; a press 1 point inside the curve
     on the corner's diagonal reaches the client; the band and notch of a
@@ -2562,10 +2584,18 @@ def corner_grips(renderer, target, work):
     name = renderer
     comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-grips", env)
     probes = []
-    # The continuous corner of radius 10 crosses the diagonal this far from
-    # the rectangle's corner on each axis (a superellipse of 1.25 r, exponent
-    # 2^1.5): 2.72 points. One point inside the curve along the diagonal:
-    deep = 12.5 * (1 - 2 ** (-1 / 2 ** 1.5)) + 1 / math.sqrt(2)
+    # From a radius: a point of the notch (half way to where the curve
+    # crosses the diagonal), one point inside the curve on the diagonal, and
+    # how far along an edge a point beside the corner is (2 points short of
+    # the diagonal's reach).
+    def notch(r):
+        return corner_cross(r) / 2
+
+    def deep(r):
+        return corner_cross(r) + 1 / math.sqrt(2)
+
+    def along(r):
+        return corner_reach(r) - 2
 
     def windows():
         return ask(ctl, {"cmd": "windows"})["windows"]
@@ -2612,7 +2642,7 @@ def corner_grips(renderer, target, work):
               f"{buttons(pr) - b0} button events to the client (T448)")
 
     try:
-        for kind, cmds in (("shaped", ["shape radius 10", "shape commit"]), ("framed", ["decoration server", "frame 500"])):
+        for kind, r, cmds in (("shaped", SHAPE_RADIUS, [f"shape radius {SHAPE_RADIUS}", "shape commit"]), ("framed", FRAME_RADIUS, ["decoration server", "frame 500"])):
             pr, i = new(cmds)
             check(kind != "framed" or byid(i).get("decorated"), f"{name}: the {kind} window has its frame: {byid(i)} (T448)")
             for k in range(4):
@@ -2620,22 +2650,22 @@ def corner_grips(renderer, target, work):
                 (cx, cy), (sx, sy), corner = corners_of(x, y, w, h)[k]
                 # The notch: inside the rectangle (a far side's last point is
                 # under it), outside the curve.
-                diagonal(pr, i, cx + sx * 1.0, cy + sy * 1.0, sx, sy, f"{kind}, the {corner} notch")
+                diagonal(pr, i, cx + sx * notch(r), cy + sy * notch(r), sx, sy, f"{kind}, the {corner} notch")
                 x, y, w, h = outline(i)
                 (cx, cy), _, _ = corners_of(x, y, w, h)[k]
-                # Beside the corner, 3 points out of the vertical edge and 15
-                # along it; then out of the horizontal edge and along it.
-                diagonal(pr, i, cx - sx * 3, cy + sy * 15, sx, sy, f"{kind}, beside the {corner} corner along its side edge")
+                # Beside the corner, 3 points out of the vertical edge and
+                # `along` along it; then out of the horizontal edge and along it.
+                diagonal(pr, i, cx - sx * 3, cy + sy * along(r), sx, sy, f"{kind}, beside the {corner} corner along its side edge")
                 x, y, w, h = outline(i)
                 (cx, cy), _, _ = corners_of(x, y, w, h)[k]
-                diagonal(pr, i, cx + sx * 15, cy - sy * 3, sx, sy, f"{kind}, beside the {corner} corner along its {'top' if sy > 0 else 'bottom'} edge")
+                diagonal(pr, i, cx + sx * along(r), cy - sy * 3, sx, sy, f"{kind}, beside the {corner} corner along its {'top' if sy > 0 else 'bottom'} edge")
             # 1 point inside the curve, on the diagonal of a corner of the
             # content: the client's (a framed window's top corners are its
             # bar's, so its bottom ones).
             x, y, w, h = outline(i)
             for (cx, cy), (sx, sy), corner in corners_of(x, y, w, h)[(2 if kind == "framed" else 0):]:
                 b0 = buttons(pr)
-                px, py = cx + sx * deep, cy + sy * deep
+                px, py = cx + sx * deep(r), cy + sy * deep(r)
                 ask(ctl, {"cmd": "test_click", "x": px, "y": py})
                 b1 = buttons(pr)
                 check(b1 > b0 and outline(i) == (x, y, w, h),
@@ -2645,8 +2675,8 @@ def corner_grips(renderer, target, work):
             probes.remove(pr)
 
         # A window in front wins over the band and the notch of one behind.
-        pa, a = new(["shape radius 10", "shape commit"], "aa5533")
-        pb, b = new(["shape radius 10", "shape commit"], "33aa55")
+        pa, a = new([f"shape radius {SHAPE_RADIUS}", "shape commit"], "aa5533")
+        pb, b = new([f"shape radius {SHAPE_RADIUS}", "shape commit"], "33aa55")
         ax, ay, aw, ah = outline(a)
         bx, by, bw, bh = outline(b)
         # B moved (Control and Command held) so that its content covers A's
@@ -2660,7 +2690,8 @@ def corner_grips(renderer, target, work):
         bx, by, bw, bh = outline(b)
         front = [w["id"] for w in windows()]
         check((bx, by) == (ax - 60, ay - 60), f"{name}: the front window over the corner of the one behind: {bx},{by}, the other at {ax},{ay}, order {front} (T448)")
-        for px, py, what in ((ax + 1, ay + 1, "notch"), (ax - 3, ay + 15, "band beside the corner"), (ax + 15, ay - 3, "band above, beside the corner")):
+        n, l = notch(SHAPE_RADIUS), along(SHAPE_RADIUS)
+        for px, py, what in ((ax + n, ay + n, "notch"), (ax - 3, ay + l, "band beside the corner"), (ax + l, ay - 3, "band above, beside the corner")):
             ba, bb = buttons(pa), buttons(pb)
             ask(ctl, {"cmd": "test_drag", "x": px, "y": py, "to_x": px - 10, "to_y": py - 10})
             pa("frame 300")
@@ -7112,13 +7143,15 @@ def cursors(renderer, target, work):
                 check(ok, f"{at}: over our frame's bottom-left corner: nesw-resize: {shows('nesw-resize', cx, cy, False)[1]}")
                 # T448: the grips follow the rounded outline, and the cursor
                 # with them: the notch, beside a corner along each edge, and
-                # past the corner's reach (20.5 points) the plain edge.
+                # past the corner's reach the plain edge (all from the
+                # frame's radius, FRAME_RADIUS).
                 fw = f["width"]
-                for px, py, want, what in ((f["x"] + 1, f["y"] + 1, "nwse-resize", "the top-left notch"),
-                                           (f["x"] + 18, f["y"] - 3, "nwse-resize", "beside the top-left corner along the top"),
-                                           (f["x"] + fw - 18, f["y"] - 3, "nesw-resize", "beside the top-right corner along the top"),
-                                           (f["x"] - 3, f["y"] + f["height"] - 18, "nesw-resize", "beside the bottom-left corner along the left"),
-                                           (f["x"] + 30, f["y"] - 3, "ns-resize", "past the top-left corner's reach along the top")):
+                n, l, past = corner_cross(FRAME_RADIUS) / 2, corner_reach(FRAME_RADIUS) - 2.5, corner_reach(FRAME_RADIUS) + 4
+                for px, py, want, what in ((f["x"] + n, f["y"] + n, "nwse-resize", "the top-left notch"),
+                                           (f["x"] + l, f["y"] - 3, "nwse-resize", "beside the top-left corner along the top"),
+                                           (f["x"] + fw - l, f["y"] - 3, "nesw-resize", "beside the top-right corner along the top"),
+                                           (f["x"] - 3, f["y"] + f["height"] - l, "nesw-resize", "beside the bottom-left corner along the left"),
+                                           (f["x"] + past, f["y"] - 3, "ns-resize", "past the top-left corner's reach along the top")):
                     move(px, py)
                     ok = wait_for(lambda: shows(want, px, py)[0], 3)
                     check(ok, f"{at}: over our frame, {what} ({px},{py}): {want}: {shows(want, px, py, False)[1]} (T448)")
