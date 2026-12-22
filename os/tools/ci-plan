@@ -10,6 +10,7 @@ jobs a push wants").
     os/tools/ci-plan show REF EVENT [MESSAGE]
         The same plan, printed only: to see what a message would run before
         pushing it (MESSAGE "-" reads it from stdin; none: an empty one).
+        VARIANT and VARIANT_ONLY in the environment as the inputs below.
     os/tools/ci-plan self-test   (or --self-test)
         The decisions on each case, and that base.yml reads what this tool
         writes and nothing else.
@@ -36,7 +37,10 @@ green run that tested less. [dev] keeps its meaning (base.yml: the dev
 image's jobs, rehearsed on a branch) and needs both images and both lints,
 so with other words it adds them; alone it names nothing, and everything
 runs. On main, on pull requests and on runs started by hand the words do
-nothing: everything runs, as the inputs say. A word this tool does not know
+nothing: everything runs, as the inputs say. A run started by hand with
+the input variant-only (and a variant: VARIANT_ONLY and VARIANT in the plan
+job's environment) runs the variant job alone: every job here is skipped,
+and the x86_64 image too (its own condition in base.yml). A word this tool does not know
 changes nothing and is reported. An integrity test or group that does not
 exist stops the plan with an error (the run fails at once).
 
@@ -125,12 +129,20 @@ def read_words(message):
     return list(dict.fromkeys(ours)), only, list(dict.fromkeys(unknown)), dev
 
 
-def plan(ref, event, message):
+def plan(ref, event, message, variant="none", variant_only=False):
     """The plan: {"selective", "headline", "jobs": {name: (runs, why)},
     "integrity_only", "unknown"}."""
     ours, only, unknown, dev = read_words(message)
     branch_push = event == "push" and ref.startswith("refs/heads/") and ref != "refs/heads/main"
     p = {"selective": False, "unknown": unknown if branch_push else [], "integrity_only": ""}
+    if event == "workflow_dispatch" and variant_only:
+        if variant in ("", "none"):
+            raise PlanError("variant-only asks for the variant job alone, and no variant is chosen")
+        why = f"a run by hand for the variant {variant} alone (variant-only)"
+        p["selective"] = True
+        p["headline"] = f"a variant run: {why}; nothing but the variant job runs"
+        p["jobs"] = {n: (False, "skipped: " + why) for n, _, _ in JOBS}
+        return p
     if not branch_push:
         if ref == "refs/heads/main":
             why = "on main every job runs"
@@ -188,6 +200,8 @@ def plan(ref, event, message):
 
 def table(p, markdown):
     rows = [("image (x86_64)", True, "always: every other job needs it (the TEST image)")]
+    if p["headline"].startswith("a variant run"):
+        rows = [("image (x86_64)", False, "skipped: a variant run (its own condition in base.yml)")]
     rows += [(shown, *p["jobs"][n]) for n, shown, _ in JOBS]
     other = ("The lab, the lab tag, the dev jobs ([dev]), the variant and the cache housekeeping "
              "keep their own conditions (base.yml).")
@@ -218,10 +232,17 @@ def outputs(p):
     return o
 
 
+def dispatch_inputs():
+    """The inputs of a run by hand that change the plan, from the plan job's
+    environment (empty on any other event)."""
+    return {"variant": os.environ.get("VARIANT", "") or "none",
+            "variant_only": os.environ.get("VARIANT_ONLY", "") == "true"}
+
+
 def run_plan():
     ref, event = os.environ.get("GITHUB_REF", ""), os.environ.get("GITHUB_EVENT_NAME", "")
     try:
-        p = plan(ref, event, os.environ.get("MESSAGE", ""))
+        p = plan(ref, event, os.environ.get("MESSAGE", ""), **dispatch_inputs())
     except PlanError as e:
         print(f"::error title=ci-plan::{e}")
         return 1
@@ -251,10 +272,10 @@ def self_test():
     def runs(**on):
         return {n: on.get(n.replace("-", "_"), False) for n, _, _ in JOBS}
 
-    def expect(name, ref, event, message, want, only="", selective=None):
+    def expect(name, ref, event, message, want, only="", selective=None, **inputs):
         nonlocal fails
         try:
-            p = plan(ref, event, message)
+            p = plan(ref, event, message, **inputs)
             got = {n: r for n, (r, _) in p["jobs"].items()}
             ok = got == want and p["integrity_only"] == only
             if selective is not None:
@@ -265,10 +286,10 @@ def self_test():
         fails += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {name}: {detail}{' only ' + p['integrity_only'] if ok and only else ''}")
 
-    def expect_error(name, ref, event, message):
+    def expect_error(name, ref, event, message, **inputs):
         nonlocal fails
         try:
-            plan(ref, event, message)
+            plan(ref, event, message, **inputs)
             ok, detail = False, "no error"
         except PlanError as e:
             ok, detail = True, str(e)
@@ -282,6 +303,15 @@ def self_test():
     expect("a branch, by hand, with a word", B, "workflow_dispatch", "x [integrity]", every, selective=False)
     expect("a pull request with a word", "refs/pull/7/merge", "pull_request", "x [integrity]", every, selective=False)
     expect("a pull request with no message", "refs/pull/7/merge", "pull_request", "", every, selective=False)
+    # A variant alone, by hand only (task T320): nothing else runs.
+    expect("a branch, by hand, variant-only", B, "workflow_dispatch", "x", runs(), selective=True,
+           variant="apple", variant_only=True)
+    expect("main, by hand, variant-only", M, "workflow_dispatch", "x", runs(), selective=True,
+           variant="pages16k", variant_only=True)
+    expect("a branch, by hand, a variant with everything else", B, "workflow_dispatch", "x", every, selective=False,
+           variant="apple")
+    expect("a push ignores variant-only", B, "push", "x", every, selective=False, variant="apple", variant_only=True)
+    expect_error("variant-only with no variant", B, "workflow_dispatch", "x", variant="none", variant_only=True)
     # On a work branch: no word, [all], or only words of others is a full run.
     expect("a branch, no word", B, "push", "os: fix a thing", every, selective=False)
     expect("a branch, an empty message", B, "push", "", every, selective=False)
@@ -374,7 +404,7 @@ def main():
         if message == "-":
             message = sys.stdin.read()
         try:
-            sys.stdout.write(table(plan(args[1], args[2], message), markdown=False))
+            sys.stdout.write(table(plan(args[1], args[2], message, **dispatch_inputs()), markdown=False))
         except PlanError as e:
             print(f"error: {e}", file=sys.stderr)
             return 1

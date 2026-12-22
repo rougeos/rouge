@@ -71,6 +71,10 @@ on:
         type: choice
         options: [none, pages16k, apple]
         default: none
+      variant-only:
+        description: 'With a variant: run its job alone (and the plan), no other image, lint or test (task T320)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -142,6 +146,8 @@ jobs:
       id: plan
       env:
         MESSAGE: ${{ github.event.head_commit.message }}
+        VARIANT: ${{ inputs.variant }}
+        VARIANT_ONLY: ${{ inputs.variant-only }}
       run: python3 -I os/tools/ci-plan plan
 
   # One job per architecture, so that the x86_64 tests start as soon as the
@@ -149,6 +155,8 @@ jobs:
   # steps are written once (the anchor image-steps) and shared by both.
   image-x86_64:
     name: image (${{ matrix.arch }}, kernel ${{ inputs.kernel || 'rouge' }})
+    # Skipped only by hand, for a variant alone (the input variant-only).
+    if: github.event_name != 'workflow_dispatch' || !inputs.variant-only
     strategy:
       matrix:
         include:
