@@ -1,8 +1,8 @@
 ---
 id: T560
 title: An open menu closes when its window loses the focus
-status: queued
-owner: coordinator
+status: in-progress
+owner: resize corners agent
 area: kit
 created: 2026-12-22
 updated: 2026-12-22T18:11Z
@@ -27,3 +27,5 @@ It is fixed in the library, for every overlay that closes on an outside press, a
 - 2026-12-22T18:11Z The failing step, from the agent that found it: our compositor headless at 1200 by 800, an app with a small window and a menu at its bottom right, on the in-window menu of today. A click on the menu's trigger opens it; a click at 10, 10, on the desktop where no window is; three seconds later the menu is still in the tree.
   - The check is in the overlay surfaces' test script on the branch kit/t535-overlay-surfaces (the step named os.window.desktop).
   - Not known: whether the window lost the keyboard focus on that press. The in-window menu closes on a press outside its own box and on its window losing the focus; on our compositor a press on the desktop may change no focus at all.
+- 2026-12-22T18:11Z assigned: resize corners agent
+- 2026-12-22T18:11Z started
