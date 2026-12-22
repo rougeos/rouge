@@ -1,6 +1,6 @@
 import { Component, type ReactNode } from "react";
 import type { LiveDb } from "@rouge-kit/live-query";
-import { isWindowlessStart, onClosing, render, Window, type ClosingReason } from "@rouge-kit/react";
+import { isWindowlessStart, log, onClosing, onLaunch, render, Window, type ClosingReason } from "@rouge-kit/react";
 import { Files } from "./files.tsx";
 import { FolderCache } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
@@ -13,12 +13,14 @@ export async function startFiles(home: string, db: LiveDb, key?: string) {
   const cache = new FolderCache(home);
   let active: ReturnType<FilesWindows["open"]> | undefined;
   let dispose = () => {};
+  let stopLaunches = () => {};
   let finished = false;
   const finish = (reason: ClosingReason) => {
     if (finished) {
       return;
     }
     finished = true;
+    stopLaunches();
     dispose();
     cache.close();
     try {
@@ -110,6 +112,21 @@ export async function startFiles(home: string, db: LiveDb, key?: string) {
       await cache.preload("");
     } else {
       await open(key);
+    }
+    if (!finished) {
+      // Kit delivers the initial launch too. Repeated activation while the
+      // window is open brings it forward without changing its saved view.
+      stopLaunches = onLaunch(launch => {
+        if (launch.kind === "action") {
+          return;
+        }
+        if (launch.kind === "open") {
+          // Until Files handles external folders, activate without touching
+          // the supplied paths or printing them in a diagnostic.
+          log(`[Files] Open unsupported, path count ${launch.paths.length}`);
+        }
+        void open().catch(() => log("[Files] Unable to open a window"));
+      });
     }
     return { cache, open };
   } catch (error) {

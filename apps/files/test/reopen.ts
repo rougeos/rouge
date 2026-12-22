@@ -1,4 +1,4 @@
-// Test entry only. T486 step 1 has no second-launch handler. Wait for each
+// Test entry only. Isolate in-process timing from the CLI. Wait for each
 // marker to reach the idle cache or rename it synchronously before opening.
 import { appendFileSync, existsSync, renameSync } from "node:fs";
 import { createRequire } from "node:module";

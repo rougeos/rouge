@@ -5,13 +5,15 @@ import math
 import os
 from pathlib import Path
 import sqlite3
+import subprocess
+from unittest.mock import patch
 import sys
 from statistics import median
 import tempfile
 import time
 
-from check import APP, KIT, App, rows, click, check, failures
-from kitapp import window_rect
+from check import APP, KIT, App, rows, click, check, failures, node
+from kitapp import CLI, NODE, window_rect
 from lifetime import sway_close
 from painter import wait_for
 
@@ -75,6 +77,105 @@ def shipping_entry(root, home):
     check("files-lifetime.session-end", app.p.returncode == 0 and len(saved) == 1
           and json.loads(saved[0][2]) == ["File-0001"] and opened(root) == saved, saved)
     return saved
+
+
+# The shipping bundle on the session bus, including the second CLI process.
+# Remove the harness's opt-out of single-instance dispatch for this test only.
+def activate(root, windowless):
+    mode = "windowless" if windowless else "ordinary"
+    home = root / "user"
+    home.mkdir()
+    marker = "first"
+    (home / marker).touch()
+    (home / "Z.txt").touch()
+    bundle = str(APP / "dist/app.mjs")
+    args = ["--title-bar", "hidden"]
+    with patch.dict(os.environ, HOME=str(root)):
+        os.environ.pop("KIT_NEW_INSTANCE", None)
+        app = App(bundle=bundle, cwd=APP, size="980x600",
+                  args=args + (["--windowless"] if windowless else []),
+                  env={"KIT_WATCH_DRAWN": "files-table-*"})
+        pid = app.p.pid
+
+        def launch(*extra):
+            start = time.time_ns() / 1e6
+            result = subprocess.run([NODE, CLI, "start", "--bundle", bundle, "--size", "980x600",
+                                     *args, *extra], cwd=APP, capture_output=True, text=True, timeout=10)
+            assert result.returncode == 0, result.stderr
+            assert wait_for(lambda: window_rect(pid), 8, .02)
+            app.inspect.idle(5)
+            app.inspect.present()
+            return start
+
+        try:
+            app.wait_sockets()
+            assert wait_for(lambda: usage(pid, home)["home"], 8, .05)
+            if windowless:
+                assert not opened(root) and window_rect(pid) is None
+                launch()
+            else:
+                app.wait_first_frame()
+                app.inspect.idle(5)
+            click(app, "files-table-first")
+            assert wait_for(lambda: json.loads(opened(root)[0][2]) == ["first"])
+            original = opened(root)
+            assert len(original) == 1 and rows(app) == ["first", "Z.txt"]
+            launch()
+
+            def unchanged():
+                return (opened(root) == original and rows(app) == ["first", "Z.txt"]
+                        and "selected" in node(app, "files-table-first").get("states", []))
+
+            check(f"files-lifetime.{mode}.activate-visible", unchanged(), original)
+            # Until Kit refuses unsupported Open requests, activate without
+            # using the path, logging it, or disturbing the current selection.
+            outside = root / "external-folder"
+            outside.mkdir()
+            (outside / "external-item").touch()
+            launch("--open", str(outside))
+            warning = "[Files] Open unsupported, path count 1"
+            assert wait_for(lambda: warning in Path(app.err_path).read_text(errors="replace"), 5, .02)
+            diagnostic = Path(app.err_path).read_text(errors="replace")
+            check(f"files-lifetime.{mode}.unsupported-open", unchanged() and diagnostic.count(warning) == 1
+                  and outside.name not in diagnostic, rows(app))
+
+            times = []
+            keys = {original[0][0]}
+            for i in range(int(os.environ.get("FILES_ACTIVATIONS", "1"))):
+                sway_close(pid)
+                assert wait_for(lambda: window_rect(pid) is None and not opened(root), 8, .02)
+                # Stay below the bus caller's rate limit in repeated benchmarks.
+                # The rename and launch themselves are adjacent.
+                if i:
+                    time.sleep(.12)
+                app.inspect.call("lists", record=True)
+                previous, marker = marker, f"revision-{i}"
+                (home / previous).rename(home / marker)
+                start = launch()
+                trace = app.inspect.call("lists", record=False)["drawn"]
+                expected = [marker, "Z.txt"]
+                assert rows(app) == expected and trace
+                for frame in trace:
+                    painted = sorted((n["rect"][1], name) for name in [previous, *expected]
+                                     if (n := frame["nodes"].get("files-table-" + name))
+                                     and n["opacity"] >= .99 and not n["exiting"])
+                    assert [name for _, name in painted] == expected, painted
+                # The Kit drawn trace uses wall-clock milliseconds. Includes
+                # starting the second CLI, excludes waiting for inspect.idle.
+                times.append(trace[0]["at"] - start)
+                current = opened(root)
+                assert len(current) == 1 and current[0][0] not in keys and current[0][1:] == ("", "[]")
+                keys.add(current[0][0])
+            check(f"files-lifetime.{mode}.activate-closed", min(times) >= 0, {
+                "n": len(times), "keys": len(keys), "rows": expected,
+                "median_ms": round(median(times), 2),
+                "p95_ms": round(sorted(times)[math.ceil(.95 * len(times)) - 1], 2)})
+            click(app, "files-table-" + marker)
+            assert wait_for(lambda: json.loads(opened(root)[0][2]) == [marker])
+            selected = opened(root)
+        finally:
+            app.stop()
+        check(f"files-lifetime.{mode}.activate-ended", app.p.returncode == 0 and opened(root) == selected, selected)
 
 
 def run(root):
@@ -187,4 +288,7 @@ def run(root):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(dir=os.environ.get("FILES_TEST_ROOT", KIT.parent / "build")) as name:
         run(Path(name).resolve())
+    for windowless in (False, True):
+        with tempfile.TemporaryDirectory(dir=os.environ.get("FILES_TEST_ROOT", KIT.parent / "build")) as name:
+            activate(Path(name).resolve(), windowless)
     raise SystemExit(len(failures))
