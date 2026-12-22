@@ -119,6 +119,7 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q501 | How should a person enable hosted or self-hosted services on the signed-in system account without a second account setup (D500)? | later | Service authorization and provisioning under Q148 | Owner choice before the first service. Apps owns the adapter experience and OS owns local sign-in. See [the proposal](19-adapters.md) and T409. |
 | Q502 | Which setup steps belong in Onboarding, and when does it run relative to account creation and sign-in? | later | Onboarding (T461), the session and Settings | D501 covers resuming from saved answers. If any steps precede the first account, agree with OS on where to store those answers before a user folder exists. |
 | Q503 | What should Task Manager show and let the user do? | later | Task Manager (T464) | The [Apps plan](apps-plan.md) proposes a first view of running apps and resource use. Background visibility (D85) and the low-memory dialog (D197) remain desktop responsibilities. |
+| Q504 | Should Settings offer a searchable list of default apps by file type alongside common choices, or leave those choices to Files? | owner | Default Apps in Settings and Files (T572) | The Settings prototype has Web Browser, Mail and PDF Documents. Kit’s T558 proposal will cover the shared behavior. See the [Apps plan](apps-plan.md). |
 
 ## Resolved without a decision
 
