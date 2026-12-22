@@ -40,6 +40,21 @@ class Lines:
         line, self.buf = self.buf.split(b"\n", 1)
         return json.loads(line)
 
+    def write(self, id, timeout=5.0):
+        """A write's answer and the value read back, which come in either order: the stand-in's
+        monitor can write the change before the tool's stand-in has exited."""
+        answer, value = None, None
+        end = time.monotonic() + timeout
+        while (answer is None or value is None) and (left := end - time.monotonic()) > 0:
+            line = self.next(left)
+            if line is None:
+                break
+            if line.get("write") == id:
+                answer = line
+            elif line.get("state") == "value":
+                value = line["value"]
+        return answer, value
+
 
 def wakeups(pid):
     out = {}
@@ -104,14 +119,14 @@ try:
     # A write: the tool is called with the output's id and the value, and the value shown is the
     # one read back from the monitor.
     send(helper, {"write": "sound.output", "id": 1, "value": {"volume": 0.4}})
-    answer = out.next()
+    answer, v = out.write(1)
     log = open(os.path.join(state, "wpctl.log")).read().splitlines()
     report(answer == {"result": "done", "source": "sound.output", "write": 1} and log[-1:] == ["set-volume 29 0.400"],
            "set-volume", f"{answer}, wpctl {log[-1:]}")
-    v = output(out.next())
     report(v and v["volume"] == 0.4, "volume-read-back", json.dumps(v))
     send(helper, {"write": "sound.output", "id": 2, "value": {"isMuted": True}})
-    answer, v = out.next(), output(out.next())
+    answer, v = out.write(2)
+    answer = answer or {}
     report(answer.get("result") == "done" and v and v["isMuted"] is True and v["volume"] == 0.4, "set-mute", json.dumps(v))
 
     # Changed elsewhere: another output made the default; then the first one back, amplified.
@@ -121,10 +136,12 @@ try:
     control("default-back")
     v = output(out.next())
     report(v and v["name"] == "Speakers" and v["isMuted"] is True, "default-back", json.dumps(v))
-    lines = []
+    # The recording's speakers are at 2.0 by then; the stand-in may write that in the same line
+    # as the default's change or in a later one.
+    lines = [v]
     while (line := out.next(0.5)) is not None:
         lines.append(output(line))
-    report(lines and lines[-1]["volume"] == 2.0, "amplified-above-1", json.dumps(lines[-1:]))
+    report(lines[-1] and lines[-1]["volume"] == 2.0, "amplified-above-1", json.dumps(lines[-1:]))
 
     # A refusal: the tool's own words, without the server's log lines; the value stays the one
     # read back.

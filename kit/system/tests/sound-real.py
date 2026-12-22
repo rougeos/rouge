@@ -41,6 +41,19 @@ class Lines:
                 return line
         return None
 
+    def both(self, first, second, timeout=5.0):
+        """A write's answer and the value read back come in either order: the server's change can
+        reach the monitor before the tool has exited."""
+        end, found = time.monotonic() + timeout, [None, None]
+        while None in found and (left := end - time.monotonic()) > 0:
+            line = self.next(left)
+            if line is None:
+                break
+            for i, predicate in enumerate((first, second)):
+                if found[i] is None and predicate(line):
+                    found[i] = line
+        return found
+
 
 def wakeups(pid):
     out = {}
@@ -100,14 +113,12 @@ try:
     report(line is not None, "changed-elsewhere", json.dumps(line))
 
     send({"write": "sound.output", "id": 1, "value": {"volume": 0.55}})
-    answer = out.until(lambda l: "write" in l)
-    line = out.until(is_value(lambda v: v["volume"] == 0.55))
+    answer, line = out.both(lambda l: "write" in l, is_value(lambda v: v["volume"] == 0.55))
     shown = wpctl("get-volume", "@DEFAULT_AUDIO_SINK@").stdout.strip()
     report(answer and answer["result"] == "done" and line is not None and shown.startswith("Volume: 0.55"), "set-volume",
            f"{answer}, wpctl says {shown!r}")
     send({"write": "sound.output", "id": 2, "value": {"isMuted": True}})
-    answer = out.until(lambda l: "write" in l)
-    line = out.until(is_value(lambda v: v["isMuted"] is True))
+    answer, line = out.both(lambda l: "write" in l, is_value(lambda v: v["isMuted"] is True))
     report(answer and answer["result"] == "done" and line is not None, "set-mute", json.dumps(line))
 
     # At rest: the helper and its monitor, 10 s.
