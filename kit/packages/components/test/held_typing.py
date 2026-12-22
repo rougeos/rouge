@@ -86,6 +86,19 @@ def summary(es):
     return out
 
 
+def reveal(a, file):
+    """Scrolls the task list (a virtual list: rows off its view are not in the tree) until the
+    task's row is in the tree, for key_delay.select to press it."""
+    y = 0
+    for _ in range(60):
+        if find(a.tree(), f"tasks-list-{file}"):
+            return
+        y += 300
+        a.inspect.call("scroll", id="tasks-list-list", y=y)
+        time.sleep(0.15)
+    raise RuntimeError(f"the task list has no row for {file}")
+
+
 class Load:
     """Every core busy: one loop a core, at our own priority."""
 
@@ -139,6 +152,7 @@ def main():
         pointer("move", int(x), int(y))
         pointer("click")
         time.sleep(0.5)
+        reveal(a, short)
         select(a, short)
         failed += not case(a, "tasks-idle", False, True)
         failed += not case(a, "tasks-loaded", True, False)
