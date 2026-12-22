@@ -3428,7 +3428,11 @@ def t_play():
                         timeout=60, lines=3)
         ja_win, field, ja_value, end = None, None, None, time.time() + 60
         while time.time() < end and not (ja_win and field):
-            ja_win = next((w for w in windows() if w.get("app_id") == "io.rouge.Demo" and w.get("id") not in before), None)
+            # A placed window only: listed before its first commit, it has no
+            # place yet (x None, width 0; run 50995311478), and the clicks
+            # would have nowhere to go.
+            ja_win = next((w for w in windows() if w.get("app_id") == "io.rouge.Demo" and w.get("id") not in before
+                           and isinstance(w.get("x"), int) and isinstance(w.get("y"), int) and (w.get("width") or 0) > 0), None)
             _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {ja_sock} node ja-field 2>&1 | tail -1", timeout=60)
             try:
                 field = (json.loads(t.strip().splitlines()[-1]) or [None])[0]
