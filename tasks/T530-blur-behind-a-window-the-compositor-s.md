@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:38Z
+updated: 2026-12-22T19:43Z
 ---
 
 ## Goal
@@ -129,3 +129,20 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - Drawing faults both found: a part near a window's corner bleeds outside the rounded outline; overlapping rounded parts depend on their order; opaque regions can disagree with what is drawn.
   - Ruled: it does not land as it is. Each finding gets a fix and a check that fails without it; the scheduling becomes one pure function with a test of its invariants and the readers' arrangements as named cases; clients are served in turn; then one second look by the reader that gave the security reading. A trial image from the branch may show the blur to the owner meanwhile.
 - 2026-12-22T19:38Z The renderer pin that the app half needs is made (pin-2026-12-22m: the surface accessor and the three popup patches, each read whole by the coordinator) and is in its own full run on kit/pin-m, 51151275230.
+- 2026-12-22T19:40Z Both outside readers' answers read whole (via the coordinator, #2895): the compositor half does not land as it is.
+  - Reader two: bounds 2 and 3 fail (S1 to S6), and the per-client timing channel (S7).
+  - Reader one: the outline clip (F2), overlapping parts and reused cpu pictures (F1, F3), the state event's wording, the radius range, stats.kept.
+  - The coordinator's ruling: the scheduling becomes one pure function (plan all, then decide, then draw), with unit cases for each arrangement and a randomized test of the stated invariants; owed served oldest first across clients in turn; one job, then one second look by reader two.
+- 2026-12-22T19:40Z Plan of the fixes, as read in blur.rs:
+  - schedule::decide(items, idle, caps): a pure function. Each item has its client, area, bytes, wants, owed since, picture, and whether the picture is reusable or frozen. It returns a decision for each (keep, blur, defer, without), the evictions with whom they serve, and whether to ask another frame.
+  - Any one region is at most one output, which is half the budget, so the escape for a blur larger than the budget goes, and S4 with it.
+  - Planning is capped: at most 64 materials a frame, chosen in turn across clients. Blurs done are capped at 32.
+  - pixman freezes only a window under the compositor's grab, never on a client's set_rects. A frozen material is never owed and asks for no frame. Releasing the grab asks for one frame.
+  - Coverage is one rule in both painters, the parts' union times the outline's own coverage. The opaque region comes from the same rule. A cpu picture is reused only when its mask is unchanged.
+  - The material.rs managers are kept by id; the XML wording is fixed.
+- 2026-12-22T19:42Z Framework behaviour check, job 20261222-193348-2cb1 (app branch at 7c6198be8): shape and windows pass, material 9 PASS 4 FAIL.
+  - Pass: told, translucent, off-opaque, resized, elsewhere.
+  - Fail: drawn. The compositor ran no prepass with a material, so the rects told never reached its scene.
+  - Fail: on-again. The app did not hear that state went back to 1.
+  - Diagnosis job 20261222-194238-e645 runs the material part again with the app's Wayland requests logged.
+- 2026-12-22T19:43Z The agent read both readings and gave its plan and estimate: about 4 to 5 hours of writing, then one remote job, then the coordinator's reading and one second outside look. The scheduling becomes one pure function (plan all, decide, then draw), clients served in turns, at most half a frame's budget to one client while another waits; stated bounds: an owed material served within 64 frames, a static scene asks no frame after at most 64. Accepted by the coordinator with four additions (the turn's start moves each frame; no seam between parts side by side; the one-frame lag of a material over another said plainly; each finding's failing case named).

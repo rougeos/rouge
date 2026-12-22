@@ -5,7 +5,7 @@ status: in-progress
 owner: app-launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:31Z
+updated: 2026-12-22T19:48Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ Their guess, not confirmed: the window's close reaches the reconciler before the
 
 - [x] The cause is named from a trace, not from the guess
 - [x] A check in the lifetime part closes the first surface before the first content and starts the app again: a window appears; it fails on main as it is today
-- [ ] The fix, with the kept window state consistent after such a close
+- [x] The fix, with the kept window state consistent after such a close
 
 ## Log
 
@@ -51,3 +51,19 @@ Their guess, not confirmed: the window's close reaches the reconciler before the
   - reconciler: a close with no <Window> claimed goes to the first one mounted (its onClose, once);
   - a waiting show launch from before a close is dropped at that close.
   - Remote run 20261222-193131-3d7f: the lifetime part twice, launches and closing, and the lifetime part on main's sources for the lines beside.
+- 2026-12-22T19:40Z Remote run 20261222-193131-3d7f passed at e66a0918.
+  - At the fix, two rounds: lifetime 37 PASS, 0 FAIL each; launches and closing 39 PASS, 0 FAIL; type check OK; react unit tests 12 of 12.
+  - On main's sources with the same checks: all 16 new lines fail (8 on each compositor), the other 21 pass.
+  - Follow-up 7b3bd823, not yet run: the close waits for the app's window key first, so that a key left on main shows; one trace field renamed.
+  - Head and lines sent to the kit coordinator.
+- 2026-12-22T19:40Z checked: The fix, with the kept window state consistent after such a close
+- 2026-12-22T19:41Z The fix passed its remote job with every case the coordinator asked for: eight new lines on each compositor that fail on main and pass at the fix, among them a close and a second start both before the first render (one window, shown at the render) and an app that is not kept, which is now told of its close. The word for the workflow run is given.
+- 2026-12-22T19:42Z Workflow run 51152090826 started at b357b800 (main merged, ecc6c8b1; the lifetime part's 39 s in kit/docs/ci.md). The head was sent to the apps coordinator, for early.py to be tried before the landing.
+- 2026-12-22T19:44Z The apps coordinator's review found two things in the fix, both accepted by the coordinator: a launch that is only an action cleared a close no window had claimed, and a second start before the first render let a close go untold. Ruled: an action that shows nothing leaves the close standing; every close is told once, with no exception. Both get cases by both routes; the run in flight no longer decides the landing.
+- 2026-12-22T19:48Z The two points of the apps coordinator's review (#2925), as the kit coordinator settled them (#2926):
+  - an action held with an early close no longer clears it; an activate held after the close no longer skips its onClose.
+  - Change 2bff8452 (pushed [skip ci], so the run in flight is not cancelled):
+  - launches after an early close are held until the first <Window> has been told (onClose, once) and that render committed, then reach onLaunch in order;
+  - the window is never asked for in between, so nothing flashes: it is mapped once, when a launch shows it.
+  - Checks: held-start and held-bus now assert onClose exactly once and before every launch; new held-echo and held-show, by the launcher's start and the bus's (an action has only the bus's route); a react unit test of the four held orders against a fake host.
+  - Remote job 20261222-194834-5665.
