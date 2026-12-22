@@ -211,11 +211,11 @@ impl Dispatch2<RougeMaterialManagerV1, Comp> for MaterialManagerData {
 /// The rectangles of a `set_rects` array, or why not.
 fn parse(rects: &[u8]) -> Result<Vec<Part>, (u32, &'static str, &'static str)> {
     const REC: usize = 5 * 4;
-    if rects.len() % REC != 0 || rects.len() / REC > RECTS_MAX {
+    if !rects.len().is_multiple_of(REC) || rects.len() / REC > RECTS_MAX {
         return Err((mat::Error::TooMany as u32, "too_many", "an array that is not whole rectangles, or more than 16"));
     }
     let mut out = Vec::with_capacity(rects.len() / REC);
-    for rec in rects.chunks_exact(REC) {
+    for rec in rects.as_chunks::<REC>().0 {
         let v = |i: usize| i32::from_ne_bytes([rec[4 * i], rec[4 * i + 1], rec[4 * i + 2], rec[4 * i + 3]]);
         let r = v(4);
         if !(0..=RADIUS_MAX).contains(&r) {

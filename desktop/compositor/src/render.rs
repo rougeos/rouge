@@ -1476,6 +1476,7 @@ fn desktop_corners(s: &SceneInput<'_>, scale: f64) -> Vec<crate::corners::Piece>
 /// A framed window, front to back: its popups, its bar, a stuck window's
 /// spinner, its corners, a stuck window's dark layer, its surfaces cut to
 /// its body (or whole), its shadow.
+#[allow(clippy::too_many_arguments)]
 fn window_framed<R>(
     r: &mut R,
     out: &mut Vec<OutElem<R>>,
