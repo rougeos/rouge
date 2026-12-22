@@ -366,6 +366,10 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_ASK_MS").ok().and_then(|v| v.parse().ok()) {
             state.painter.ask_timeout = std::time::Duration::from_millis(ms);
         }
+        // The bound on a held system key's repeat (state.rs, REPEAT_LIMIT), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_REPEAT_LIMIT_MS").ok().and_then(|v| v.parse().ok()) {
+            state.repeat_limit = std::time::Duration::from_millis(ms);
+        }
     }
     let center = state.output_rect().size.to_f64().downscale(2.0).to_point();
     let pointer = state.seat.get_pointer().unwrap();

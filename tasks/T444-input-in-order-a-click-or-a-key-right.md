@@ -1,12 +1,11 @@
 ---
 id: T444
 title: Input in order: a click or a key right after another waits for the app's answer to the first
-status: in-progress
+status: done
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:13Z
-blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
+updated: 2026-12-22T19:29Z
 ---
 
 ## Goal
@@ -29,7 +28,7 @@ The first step is a design, not code: what waits for what (presses and keys held
 - [x] A written proposal to the coordinator: the options, what each costs in input delay, what the bound is and what happens when it runs out, and whether it is a change on our renderer fork.
 - [x] After the coordinator's word: discrete input is handled in order with the app's answers; T440's reproduction, kept as a check, passes with both inputs in one burst, for the pointer and for the keyboard.
 - [x] Pointer motion and scrolling are no slower: measured.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -321,3 +320,21 @@ The first step is a design, not code: what waits for what (presses and keys held
 - 2026-12-22T18:12Z The landing run 51132063199 went red in the debug check: the lock file had lost vinput's two dependencies when the first merge today took main's lock whole.
   - Put back exactly those entries (96ed4283) and pushed again for the landing run.
 - 2026-12-22T18:13Z The first landing run went red in a minute, in the debug check that landed today: a merge had taken main's Cargo.lock whole and dropped two entries of the branch's own, and the remote proofs build without --locked, so they repaired it quietly. The agent put the two entries back and pushed again; no settled line was involved. The remote machine's doc now says a cargo command there carries --locked.
+- 2026-12-22T18:32Z Its run was cancelled while it waited in the queue (about 20 jobs at once for the whole repository, eight runs waiting). It is checked with three other landings in one run on a combined branch (kit/train-1222a, run 51137026675), which the coordinator reads and lands from.
+- 2026-12-22T18:35Z The coordinator put T444 (at 96ed4283) on a merge train with three other landings, kit/train-1222a, and reads its one run (51137026675) for all four. Our own run was cancelled by the coordinator.
+  - Nothing more to push. My files on the remote machine are removed once T444 is on main.
+- 2026-12-22T19:02Z Removed my files from one slot of the remote machine (248 KB: the probe scripts and logs; remote 20261222-184859-232c). The renderer clone and any files in the other slot are not reached yet: a job cannot choose its slot.
+  - My work on T444 is finished. It waits on the coordinator's train run to land.
+- 2026-12-22T19:09Z Landed on main as b6e85e44 from the combined run 51137026675, read by the coordinator: the three back-to-back lines that were KNOWN now pass on both architectures (15 tries each, none lost), 39 settled lines on each, the seeded cases among them, held-bar judged on arm64 (unjudged on x86_64 by design, no compositor there). Main's run 51144959754 is the last reading.
+- 2026-12-22T19:29Z checked: Checked by the coordinator and on main.
+- 2026-12-22T19:29Z done
+
+## Result
+
+The settled checks now click as a person does and are sampled through the click, and the three back-to-back cases that were listed as known failures pass.
+
+Every sample of a watched change must be the picture before or the settled one; the before picture coming back after the settled one is a failure. A pressed look is allowed only inside the clicked control, before the settled picture first shows. Four seeded cases must fail (a 150 ms flash among them) and two must pass.
+
+On main as b6e85e44. Read by the coordinator in the combined run 51137026675 and again in main's run 51144959754: 39 settled lines on each architecture, the three back-to-back lines passing with 15 tries each and none lost, 0 FAIL in any job.
+
+Known limits, stated in the check: a flash shorter than the sampling period can be missed; a snapshot is not the frame the display presented (T546); a wrong frame inside the pressed control is not judged.

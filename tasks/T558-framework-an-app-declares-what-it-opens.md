@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:21Z
+updated: 2026-12-22T20:20Z
 ---
 
 ## Goal
@@ -23,7 +23,7 @@ Two parts, the first small:
 
 - [ ] The declaration and the refusal, with checks: an app that declares nothing refuses an open launch with a named error and is not started; one that declares folders takes a folder and refuses a file
 - [ ] kit/docs/changes.md says it, and the apps coordinator is told
-- [ ] A short design for defaults by kind of file, with the apps and OS coordinators' needs, read by the coordinator
+- [x] A short design for defaults by kind of file, with the apps and OS coordinators' needs, read by the coordinator
 
 ## Log
 
@@ -31,3 +31,78 @@ Two parts, the first small:
 - 2026-12-22T18:21Z assigned: app lifetime agent
 - 2026-12-22T18:21Z started
 - 2026-12-22T18:21Z Given to the agent that built the launch. Its plan: a short reading first, since a refusal before the app is started must sit where the start happens (the launcher and the service file the bus starts the app from), not only in the running app; the options and a recommendation come to the coordinator before any code.
+- 2026-12-22T18:24Z Read: service-files.mjs, launch.mjs (claimInstance), bus.rs and app-structure.md 'Launches', on main.
+  - The bus starts an app on any call to its name, Open included, so the app's own check cannot keep it from starting.
+  - Options sent to the coordinator:
+  - A: the app's check only.
+  - B: A plus MimeType= in the desktop entry, which standard callers read first.
+  - C: B plus a start by the bus that shows nothing until its first launch.
+  - D: a broker, refused.
+  - Recommended C, with kit.opens as a list of MIME types (inode/directory for folders).
+  - Not read: whether rune-dbus can answer a call later (a way back for a refusal after the check). Not verified on the image: the MIME database and the desktop entries' cache.
+- 2026-12-22T18:25Z The reading, from the agent: the bus starts an app that is not running on any call to its name, an open included, and a plain app shows its window at start before it sees the call. So a check in the running app alone cannot keep it from starting.
+  - Ruled by the coordinator, the agent's third option: the declaration (kit.opens, a list of MIME types, inode/directory for folders) is also written into the desktop entry as MimeType=, so a caller that follows the standard never asks the wrong app; the app's own check stays as the backstop; and an app started by the bus shows nothing until its first launch, and ends without a window when that launch is a refused open. 'Not started' means: nothing seen, and none of the app's own code run; the check is in the launcher and the native side before the app's bundle is evaluated. The wait for the bus's held call is set from a measurement, not two seconds by guess. The change goes to both outside readers before it merges.
+- 2026-12-22T18:25Z The coordinator chose C (#2770).
+  - 'Not started': nothing is seen and none of the app's own code has run. So the refusal sits in the launcher and the native side, from the declaration, before the bundle is evaluated.
+  - The bound for a start by the bus is to be measured: the latest arrival of the held call over a hundred starts, at 2 and 4 CPUs and one loaded. A start by hand acts as activate after about a quarter second.
+  - Where the MIME database is missing, the kind is application/octet-stream and the start says so once.
+  - The deferred reply is named as open, not built. The change goes to both outside readers before it merges.
+  - Next: the proposal's section, then T561's build first.
+- 2026-12-22T18:26Z The base's answers, from the OS coordinator, tried on its test machine: the image has the MIME database, so a file's kind can be read from its name. The desktop entries' MIME cache is missing from the image, and standard callers see an app's kinds only through it; the OS coordinator filed that as T564. Our own launcher reads the declarations itself and does not depend on that cache.
+- 2026-12-22T18:33Z The proposal is written: kit/docs/proposals/opens.md on kit/t558-opens (f0352552, [skip ci]), indexed in kit/docs/README.md.
+  - It names the code of ours that runs before a refusal: Node, the launcher's modules, the native module and the bus connection. The app's bundle is not evaluated.
+  - A kept app started with no call stays a windowless start, as at sign-in.
+  - The bound for a start by the bus is to be measured before step 4.
+  - Open: the refusal after the check (a deferred reply), and defaults by kind of file.
+  - Building after T561.
+- 2026-12-22T18:38Z From the apps coordinator: Files' reopen check expects today's temporary behaviour (an undeclared folder is delivered and ignored) and will fail once the launcher refuses first. Its update lands with this task, in the same commit, written here and read by the apps coordinator before the landing.
+- 2026-12-22T18:38Z From the apps coordinator (#2798): apps/files/test/reopen.py, lines 130–140, expects today's delivery of an open to Files.
+  - T558's branch must change it with the refusal: a named refusal, no Files callback, the same view, while Files declares nothing.
+  - Files' own declaration stays the apps' task.
+- 2026-12-22T18:57Z From the apps side's review: the launcher's --open folded a path's components before the filesystem saw it (a folder reached through a link and '..' could become another folder), while the bus path keeps it as written. Ruled: paths are passed as written by both routes, with a check through a link; an empty value is refused by name; a name that is not valid UTF-8 is carried whole or refused by name, never cut; and a refused open does not bring the app's window forward.
+- 2026-12-22T18:58Z The proposal took the review of the apps side (#2819, #2822) and the coordinator's rulings (#2821, #2825); head ab5c6509, then the last.
+  - The launcher's --open paths as the bus's: verbatim, nothing folded. This is a fault on main since step 2, with its own check.
+  - Empty and missing values are refused. A name holding U+FFFD is refused, as a known limit of the command line.
+  - A refusal by kind raises nothing. A refusal by the app after the check still raises the window: a documented limit until the way back.
+- 2026-12-22T19:05Z started
+- 2026-12-22T19:05Z Building, on the kit coordinator's word (#2838), on kit/t558-opens with main merged (2cc24f06).
+  - Order: the proposal's build steps 1 to 6, one remote job a step, the wait bound for --from-bus measured before it is set.
+- 2026-12-22T19:16Z Step 1 committed: kit.opens read and checked (e631fd08); the launcher passes the kinds as KIT_OPENS.
+  - Remote run 20261222-190752-5d49: the declaration and service-files tests, 15 of 15 pass.
+  - Step 2 written, not yet built (5e5e1a20): kit_core::opens, the kind of a path and the check, with its unit tests.
+  - Paused for T569, which the kit coordinator put ahead of this task's code.
+- 2026-12-22T19:51Z Steps 4 and 5 written, pushed [skip ci] (b5352371, main merged in 37f3b1df); not built yet. T569 has the remote slot, so this waits for it.
+  - Step 4, --from-bus: a start by the bus waits, once its name is owned, for its first call, with no window and before the bundle is evaluated.
+  - Taken: the call is the app's first launch, and the only one: no activate before it.
+  - Refused: answered; the name is let go and the start ends 0 (the unit restarts on failure only).
+  - None within the bound: the start goes on as one with no call (an activate, or nothing for a windowless start).
+  - The bound is 2 s for now. It will be set from a measurement: 100 starts by the bus at 2 and at 4 CPUs, 50 loaded, and 50 through the unit's 20 ms polling. A trace line, KIT_TRACE_LAUNCH, gives when the call came after the name was owned.
+  - Checks in the launches part: from-bus.refused (the error answered, the start ends, no bundle evaluated), from-bus.accepted, from-bus.no-call.
+  - Step 5: MimeType= from kit.opens in the desktop entry; --from-bus on every unit's ExecStart; service-files tests.
+- 2026-12-22T19:53Z The apps coordinator's requirements for the second part (which app opens a kind of file), 2026-12-22, as a proposal; the Settings scope is the owner's, asked by the apps side in Tasks.
+  - One shared entry point: Files asks 'open this file with its default' and gets back distinct outcomes (no app, unsupported, unavailable, access refused, launch failed); it parses no desktop command.
+  - Open With lists the eligible installed apps and marks the default; a one-time choice changes nothing; 'Always open this kind with' is explicit, per user and reversible; nothing is reassigned silently at an install.
+  - Settings, Files and the desktop read one set of effective choices; web and mail links are apart from file kinds.
+  - With no handler: say which file and why, offer a chooser if there are candidates.
+  - Other toolkits' apps and Flatpaks count equally by what they declare; claiming a kind gives no access to a file.
+  - Cases to check: an app removed, disabled, a changed default, a stale handler.
+- 2026-12-22T19:53Z The OS coordinator's input for the second part, 2026-12-22 (read on the running image where it says so; the rest marked as its reading).
+  - The person's choice lives in the standard per-user file, inside the encrypted home, written only through the platform's own call and only by Settings or an 'always open with' answer; no file of our own.
+  - The image ships no defaults today; when two of our apps declare one kind, an element of the OS side's ships the list, proposed by the apps side, and the launch-files check verifies it.
+  - A sandboxed app can never set a default; the pick among several apps stays the person's, in a chooser that is the desktop's to build. The image has the portal's front part and no back part, so nothing implements a chooser today; what happens without one is not tried.
+  - From a sandbox a local file is opened only by a descriptor the app already holds; 'open' never runs anything; an address scheme of ours is untrusted text.
+  - Not tried by the OS side: the behavior without a back part, and whether a Flatpak can export a defaults file.
+- 2026-12-22T19:55Z Part 2: proposal kit/docs/proposals/default-apps.md (b71a08f7), written from the apps coordinator's needs (#2955) and the OS coordinator's (#2956).
+  - Sent to the kit coordinator to read, and to the apps coordinator for review.
+  - One choice for the kit coordinator: how the person's choice is written (GIO in the writing process only, or our own writer); I lean GIO.
+- 2026-12-22T19:55Z A first draft of the second part's design is written (kit/docs/proposals/default-apps.md on the branch): the standard files only, one entry point for opening a file with seven named outcomes, an Open With chooser where a one-time choice changes nothing. Ruled by the coordinator: the person's choice is written by starting the platform's own tool with validated arguments, not by linking its library (LGPL, the owner's call) and not by a writer of our own. It goes to the apps and OS coordinators for review; the early-close fix stays first.
+- 2026-12-22T20:18Z Part 2: the proposal is in its third draft (aa17e74d), with the apps coordinator's review and the OS coordinator's in it.
+  - no reset in the first build; gio on the image is the writer;
+  - an unavailable saved choice asks first;
+  - three kinds refused, not five;
+  - the portal's chooser asks by upstream's rule.
+  - Remote job 20261222-201435-66ac is running: steps 2 to 5 and the bound.
+- 2026-12-22T20:18Z checked: A short design for defaults by kind of file, with the apps and OS coordinators' needs, read by the coordinator
+- 2026-12-22T20:18Z Correction: I ticked the third Done-when item too early. The design has both reviews in it, but the kit coordinator has not yet said it has read the third draft. The tool has no way to untick.
+- 2026-12-22T20:18Z The second part's design (kit/docs/proposals/default-apps.md, third draft) is read whole by the coordinator and accepted by the three coordinators as the design to build from; what the OS side has not yet tried on an image stays marked untried. Decided by the coordinator, from the owner's earlier rule that behaviour follows the classic macOS guidelines: opening a file from Files asks no extra confirmation. The way back to the system's choice is T575. Nothing of it is built before the first part is on main and the owner has answered T572.
+- 2026-12-22T20:20Z Part 2 accepted by the kit coordinator as the design to build from (#3040), at aa17e74d. 3e821bfa records the acceptance and the coordinator's decision: no confirmation for our own apps' opens (D63). The way back is T575. Nothing of part 2 is built before part 1 is on main and T572 is answered.

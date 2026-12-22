@@ -8,7 +8,12 @@
   "kit": {
     "id": "io.rouge.Tasks",
     "name": "Tasks",
-    "hasWindow": true
+    "hasWindow": true,
+    "size": [
+      1100,
+      720
+    ],
+    "titleBar": "hidden"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",

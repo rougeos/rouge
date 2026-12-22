@@ -58,3 +58,8 @@ test("every unit runs in app.slice, the group the owner check names (kit_core::l
     assert.match(unit, /^Slice=app\.slice$/m);
   }
 });
+
+test("the files carry no window flag: the started app reads its size and title bar from its declaration (T561)", () => {
+  const f = serviceFiles({ id: "com.rougeos.Files", name: "Files", runsWithoutWindow: true, size: [980, 600], titleBar: "hidden" }, { installed: "/usr/lib/rouge/apps/files" });
+  for (const text of Object.values(f)) assert.doesNotMatch(text, /--size|--title-bar|KIT_TITLE_BAR/);
+});

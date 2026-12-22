@@ -1,11 +1,11 @@
 ---
 id: T519
 title: Image: ship the launch files of an app that runs without a window, the system apps' list, and their test (D225)
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T14:45Z
+updated: 2026-12-22T20:15Z
 ---
 
 ## Goal
@@ -29,3 +29,43 @@ It waits for the framework's launch step; the desktop's coordinator says when th
 ## Log
 
 - 2026-12-22T14:45Z Coordinator: from the desktop coordinator (its measurement in T486's first step), for the unit of an app that runs without a window: Environment=MALLOC_ARENA_MAX=2. Without it the launcher starts itself once more to set it (about 14 ms of each cold start); with it a kept process holds about 33 MB of private memory, not 88. Since the framework's command writes the unit, this is a line of the generated unit; the image only installs it. A wider form (the same setting for every app of ours) is the desktop's T522, to come with measurements
+- 2026-12-22T18:21Z Coordinator: the framework's launch step is on main (8f26d575: the launch interface and the command that writes the three files, as the apps coordinator verified). Still to come before this can be built: Files' own declaration and activation (apps T552, in work), the fix that lets the image's resolver read the apps folder (apps T559, with the desktop's check T257), and a desktop pin that holds all three. Then the image agent prepares the element's change and I read it
+- 2026-12-22T19:09Z Coordinator: what Files in the image waited for is nearly all on main now, as the apps and desktop coordinators report: the offline build fix (apps T559, ecfa615d), Files staying ready after its last window (apps T552), and an app's window size and title bar from its package file (kit T561, 266e8305). Still to come: apps T562 (Files moved to the declared window), then a pin of the desktop's elements that holds them, and the element itself. The pin in the combined run (base/next) is older than all three
+- 2026-12-22T19:48Z started
+- 2026-12-22T19:48Z Coordinator: started. Everything it waited for is on main (apps T552, T559 and T562 at 9b431d41; kit T561 at 266e8305). One agent builds it on base/files, on top of base/next: the desktop's elements pinned to a commit that holds them, the Files element with its three generated launch files, the list of system apps, the start at sign-in (T518's second item), and the tests. Nothing is pushed before the combined run is green
+- 2026-12-22T19:49Z started
+- 2026-12-22T19:55Z Worktree base/files made from origin/base/next (upstream unset, nothing pushed). Read: apps/files/README.md, app-lifetime.md sections 4, 6 and 8, changes.md since 3f948386, the generator (kit/packages/cli/node/service-files.mjs at 9b431d41), play.bst, launcher.bst, G7.
+  - The pin stays 9b431d41 (main's later commits are task files only).
+  - The generated unit has no ordering on the session: the image adds a wants link and a drop-in (After= and PartOf=graphical-session.target, as spec 34 asks of the desktop's units), the generated file unchanged.
+  - Node is not in any local BuildStream cache, so the Files element cannot be built here without building Node from source: the build commands will be run outside BuildStream on the pinned tree instead, and the element itself only in CI.
+- 2026-12-22T19:58Z Commit e369b245 (signed, not pushed): the desktop's five elements pinned to 9b431d41. node-host's vendored crates follow (rune-dbus and wayland-protocols-misc added to the lock): digest ed163ac7, read from a bst source fetch on rouge-base (aarch64); the compositor's lock and tree unchanged. apps.list and G7 drop --size/--title-bar where the package files declare the same; the tall Messages keeps --size 980x1400.
+- 2026-12-22T20:03Z Elements written: os/elements/apps/files.bst (the app, the three generated files, the start at sign-in) and os/elements/apps/system-apps.bst (/usr/lib/rouge/system-apps.list, Files alone, each id checked against the image's apps). The play set's Files is now the real one; the prototype is no longer built.
+  - bst show loads both on rouge-base (aarch64); product-absent check of oci/image.bst passes (11 listed); own-elements check passes (54 listed).
+  - Node is not in the local cache (rouge/nodejs.bst buildable), so the element was not built by BuildStream here. Its build steps were run outside BuildStream on a git archive of 9b431d41, with the tools from the main checkout's node_modules: they pass; the bundle is the same on a second build (sha256 ddaac96d...); the generator wrote the three expected files.
+  - Finding for the desktop coordinator: kit-react build and service-files both print 'kit.id com.rougeos.Files is outside io.rouge, our apps' namespace' (T533 not landed), so every start of Files on the image will log it too.
+- 2026-12-22T20:03Z checked: The three files installed for Files from its declaration
+- 2026-12-22T20:03Z checked: The list of system apps in the image, with Files alone
+- 2026-12-22T20:03Z unchecked: The three files installed for Files from its declaration
+- 2026-12-22T20:03Z unchecked: The list of system apps in the image, with Files alone
+- 2026-12-22T20:03Z Items 1 and 2 unticked again: written and checked outside BuildStream only; they are true once a CI build of the image holds them.
+- 2026-12-22T20:11Z Commit ce50614f (signed, not pushed): Files in the image.
+  - apps/files.bst: the app at /usr/lib/rouge/apps/files; the three generated files at /usr/share/applications/com.rougeos.Files.desktop, /usr/share/dbus-1/services/com.rougeos.Files.service, /usr/lib/systemd/user/app-com.rougeos.Files.service, unchanged; a wants link from graphical-session.target and a drop-in (After=, PartOf=) for the start at sign-in.
+  - apps/system-apps.bst: /usr/lib/rouge/system-apps.list, Files alone, checked at build time (its check run against a stand-in root: passes, and fails on an unknown id). Nothing reads it yet.
+  - G8 in t_play (graphics group, x86_64): the files byte for byte against the image's own generator, at sign-in with no window owning its name, two Activate calls and the strip's opener reaching the same process, the data folder 700, stopped with the session. Its static script was run against a stand-in root on rouge-base.
+  - Docs: os/docs/apps.md, os/README.md, os/docs/ci.md, spec 34 section 3.
+  - Not done: the Flatpak Activate and the sandboxed caller's refusal (app-lifetime.md section 8, base system items 3 and 4); the accounts suite's test app is not D-Bus activatable, so it is not small.
+  - Self-tests pass: ci-plan, test_harness (40), lab-tag, own-elements (54), service-check-test (110), test_node_modules, the integrity groups' plan; bst show of the new elements on both architectures; product-absent on oci/image.bst.
+- 2026-12-22T20:12Z Coordinator: read the agent's two commits on base/files (e369b245 the pin of the desktop's elements to 9b431d41, ce50614f Files in the image; 19 files, +547 -33; signed, not pushed).
+  - Files is built offline by its own element (os/elements/apps/files.bst) from the same commit as the framework's module, and installed under /usr/lib/rouge/apps/files with the three launch files exactly as the framework's command writes them.
+  - Start at sign-in: a link from the session's target and a drop-in of ours that orders the unit after the target and stops it with it; the generated unit is untouched.
+  - The list of system apps: /usr/lib/rouge/system-apps.list, Files alone, an element of its own; nothing reads it yet.
+  - TEST and dev images only, as the framework itself.
+  - A new check, G8 (integrity, graphics, x86_64): the files byte for byte, the unit active in app.slice with no window after sign-in and owning its bus name, an Activate opening one window in that same process, a second one reaching it, the data folder, and nothing left after the session stops.
+  - Not built: Node is in no local cache, so the element was not built by BuildStream here; its build steps were run by hand outside it and gave the three files. Nothing has started on an image.
+  - Left out: a Flatpak app's Activate and the refusal of a sandboxed caller (the accounts test app is not bus-activatable).
+  - Confirmed by me: elements under os/elements/apps, the list's place and form, sign-in wired in the app's own element, TEST and dev only.
+  - Waits for: the desktop's early-close fix (kit T569) on main, then one more pin move; and main's x86_64 cache entries, before its run
+- 2026-12-22T20:13Z Coordinator: a hole in the new check, found by the apps coordinator's review of ce50614f and confirmed in the code: the helper that lists windows returns an empty list when its reading fails, so G8's two 'no window of Files' assertions could pass without having seen anything. Sent back to the agent: the reading must be known to have succeeded, with a known window of the session in the same reading; G7 is checked for the same hole
+- 2026-12-22T20:14Z Commit 5 of the review fix (signed, not pushed): G8's window readings come from windows.py's new 'checked' form ({ok, error, windows}); a failed reading fails the check, and each 'no Files window' needs another session window in the same reading. G7's windows() is unchanged: no G7 assertion passes on a failed reading (its empty-list cases fail or get stricter). Python parse, test_harness (40) and the stand-in run of G8's static script pass; windows.py run against stand-in sockets: no socket, a good reply and a refusal give ok false, true, false, and the plain form still prints the list or [].
+- 2026-12-22T20:14Z The review fix above is commit 433a19d1 on base/files (the previous entry's 'Commit 5' should read that).
+- 2026-12-22T20:15Z Coordinator: read the fix commit 433a19d1 (the test file only, +66 -25, signed): G8's window readings go through a checked reading that is true only when the compositor answered ok with its list; the two no-window assertions also need another window of the session in the same reading; the comparisons after the launches need good readings and exactly one Files window. I checked the one thing that could make it always fail: the compositor at the pinned commit does answer the windows command with ok true (control.rs). G7 did not have the hole, by the agent's reading

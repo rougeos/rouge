@@ -5,7 +5,7 @@ status: in-progress
 owner: resize corners agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:15Z
+updated: 2026-12-22T20:10Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ It is fixed in the library, for every overlay that closes on an outside press, a
 
 ## Done when
 
-- [ ] The cause is named: whether the window is told it lost the focus and the overlay ignores it, or the compositor does not say so on a press on the desktop
-- [ ] A check that fails on main today: a menu open, a press on the desktop, the menu is closed and nothing else was pressed; the same for a popover and a select, and for focus taken by another window
+- [x] The cause is named: whether the window is told it lost the focus and the overlay ignores it, or the compositor does not say so on a press on the desktop
+- [x] A check that fails on main today: a menu open, a press on the desktop, the menu is closed and nothing else was pressed; the same for a popover and a select, and for focus taken by another window
 - [ ] Proven at 2 and 4 CPUs; kit/docs/changes.md if an author can see it; landed on a run the coordinator read
 
 ## Log
@@ -41,3 +41,45 @@ It is fixed in the library, for every overlay that closes on an outside press, a
   - the compositor: a press where there is no window and no piece that takes the keyboard changes no focus, so the window keeps the keyboard and stays active;
   - the library: when a window does lose the focus (another window, a key), nothing closes: the window's focus change only sets the inactive look, and the shared layer of Menu, Popover and Select closes on an outside press, a wheel, a secondary press and Escape, never on the focus leaving.
   - Ruled by the coordinator: both are fixed where they are. A press on the desktop takes the keyboard from the windows and makes them inactive, the window order unchanged; a press on a piece that never takes the keyboard (the bar) is not the desktop. An overlay with an outside dismissal closes when its window goes from focused to not focused; a dialog stays; a window that never had the focus is untouched.
+- 2026-12-22T18:26Z Coordinator's word to go ahead, with conditions (focus order unchanged, bar leaves focus, dismiss only on a change from focused, dialog stays).
+  - Branch kit/t560-menu-focus: 9dd1a56c the checks alone, 5529c9b7 the fix (both [skip ci]).
+  - Compositor: desktop_press in state.rs; a new headless step desktop_press.
+  - Library: overlay::window_left from the root's on_window_focus, only after the window had the focus.
+  - Kit part focus-dismiss (shard 2): test/focus_dismiss.py and test/app/focusDismiss.tsx.
+  - One remote job started (20261222-182622-013c): the checks on main's code, then on the fix, three rounds at 2 CPUs and three at 4, and main, menus, dialogs, menubar once at 2.
+- 2026-12-22T18:41Z First remote job (20261222-182622-013c), read.
+  - The overlay parts on the fix at 2 CPUs (main, menus, dialogs, menubar): 198 PASS, 0 FAIL, 0 UNJUDGED, 278 s.
+  - Compositor unit tests 97 of 97; clippy clean.
+  - Headless desktop_press on main's code: 5 FAIL (no keyboard leave, no deactivation, feed unchanged). On the fix: all pass but the feed line.
+  - Found: Smithay at our pin calls focus_changed only when a focus is set, never when it is unset, so the feed kept the last window. Fixed in 78173e0d.
+  - The kit check focus-dismiss was not steady: it read the tree before the app had answered. Made to wait for each node in 3591ad2d; a short job checks it (20261222-184118-1012).
+- 2026-12-22T18:51Z Waiting on the remote machine's line: the short job (20261222-184118-1012) has been queued about 12 minutes, first in line behind two running kit jobs.
+  - Meanwhile: docs/overlays.md states the focus-loss rule (9496672e).
+- 2026-12-22T19:15Z checked: The cause is named: whether the window is told it lost the focus and the overlay ignores it, or the compositor does not say so on a press on the desktop
+- 2026-12-22T19:15Z checked: A check that fails on main today: a menu open, a press on the desktop, the menu is closed and nothing else was pressed; the same for a popover and a select, and for focus taken by another window
+- 2026-12-22T19:15Z Evidence job (20261222-185947-6949) on head 90f26f5b, read.
+  - On main's code (the fix's sources taken back to 9dd1a56c): headless desktop_press 5 FAIL; kit focus-dismiss 8 failures (menu, popover, select and context menu stay open after a press on the desktop, the window stays active).
+  - On the fix: headless desktop_press, first_click, focus_feed, focus_after_menu, popup_grabs, shell: 113 PASS, 0 FAIL, 0 UNJUDGED.
+  - On the fix: focus-dismiss 10 of 10 in each of six rounds, three at 2 CPUs and three at 4 (taskset), 4 to 5 s a round.
+  - Compositor unit tests 97 of 97; clippy clean; --locked on every cargo command.
+  - The overlay parts (main, menus, dialogs, menubar) at 2 CPUs on 5529c9b7: 198 PASS, 0 FAIL; the library's code is unchanged since.
+  - Waiting on the coordinator's word for the workflow run.
+- 2026-12-22T19:16Z The agent's evidence, accepted: on main's code the new checks fail (5 headless lines, 8 in the library's part); on the fix, 113 headless lines pass, and the library's part passes 10 of 10 in six pinned rounds (three at 2 CPUs, three at 4). A second fault found on the way: at our pin the compositor's library reports a focus only when one is set, never when it is unset, so after a press on the desktop the bar's feed kept the last window's name; fixed. Word given for the workflow run, on main merged.
+- 2026-12-22T19:17Z The coordinator accepted the evidence and gave its word for the workflow run, after a merge of main and one more remote check at 2 CPUs.
+  - Merged origin/main (dba28cf0); the README says why desktop_press calls focus_changed (Smithay's pin), overlays.md that the switching-key case is unchecked until that key exists.
+  - Remote job 20261222-191654-5c30: main, menus, dialogs, menubar and focus-dismiss at 2 CPUs on the merged head.
+- 2026-12-22T19:35Z Merged head 1ddd05ab: remote check at 2 CPUs, 208 PASS, 0 FAIL, 0 UNJUDGED (main, menus, dialogs, menubar, focus-dismiss).
+  - The push with [x86_64-now] started no run: the paths filter saw an empty push, since earlier pushes were [skip ci].
+  - Started by hand: kit 51150791385 (x86_64 and macOS asked), desktop 51150798927.
+- 2026-12-22T19:47Z The compositor's workflow run on the merged head failed one line on each painter: a maximized frame's top corners read as an inactive frame's right after a double press on its bar. Every other step passed. Read by the coordinator and sent back whole; the likely cause (a press on a frame's own bar unsetting the focus) is to be checked, and the whole headless check run before the next push.
+- 2026-12-22T19:50Z Desktop run 51150798927 failed one line on each painter, server_frames: "a maximized frame is square, with no shadow" reads the inactive bar (160,168,176) after a double press on the bar.
+  - Remote 20261222-194638-439f: the step fails at the head and passes with state.rs as on main, so the cause is in my change.
+  - Remote 20261222-195031-38a4: traces who calls desktop_press in that step.
+- 2026-12-22T19:59Z Merged origin/main again (the system keys, T555) as 0a9f504c, not pushed. Only conflict: the headless check's step list and times; kept both. desktop_press measured 2.1 s on each painter.
+  - The trace job (20261222-195031-38a4) failed on the broken remote slot 2 (exit 125), not on the check. Waiting for the coordinator's word that the machine is repaired.
+  - Kit run 51150791385: every arm64 job green; x86_64 in progress.
+- 2026-12-22T20:10Z Cause of the server_frames failure found, by a trace of desktop_press's callers on the remote (20261222-200534-aa21): one call, at (356, 210), with the window zoomed at (0, 28) but still 340x220.
+  - A bar drag 0.4 s before the double press set the double press's clock, so the double press's FIRST press zoomed; the zoom moved the window before its app drew the new size, and the second press fell on the desktop where the bar had been.
+  - Fix at the cause (2e44ecee): a press on the bar that became a move is no first press of a double press. server_frames now checks the first press does not zoom and the frame stays active through the drag.
+  - Merged main again (0a9f504c, the system keys). The whole headless check, both painters, runs on the remote: 20261222-201012-951b.
+- 2026-12-22T20:10Z The failed compositor run's cause is found: a drag on a window's bar followed within half a second by a press was taken as a double press, so the window zoomed and the next press landed on the desktop. That fault was there before this task; this task's change made it visible (a press on the desktop now takes the focus from the window). Fixed where it is: a press that turned into a move is not the first press of a double press. The check now holds that exact case. The whole headless check is running on the remote before a new workflow run.

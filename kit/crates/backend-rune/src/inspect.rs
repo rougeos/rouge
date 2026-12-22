@@ -151,6 +151,27 @@ fn our_role(rune: &str) -> String {
     }
 }
 
+/// Waits, until `until`, for the app to have answered the last input it was sent and the batches
+/// it sent with that answer to be applied, and for no input to wait in the renderer's hold;
+/// returns what is still outstanding (busy.rs, `input_outstanding`: not the streams a list or a
+/// drag sends, which may never pause). The app is asked itself, so that the wait is its answer
+/// time (a few ms), not the watchdog's pace: a check's presses in a row keep their own pace.
+fn answers(until: Instant) -> (u64, u64) {
+    let mut o = crate::busy::input_outstanding();
+    let mut asked: Option<Instant> = None;
+    // Input the renderer holds for the app's answer came before what waits here, as a person's
+    // click before the next: it goes first.
+    while (o != (0, 0) || crate::busy::input_waiting()) && Instant::now() < until {
+        if o.0 > 0 && asked.is_none_or(|t| t.elapsed() >= Duration::from_millis(50)) {
+            crate::busy::ask();
+            asked = Some(Instant::now());
+        }
+        std::thread::sleep(Duration::from_millis(2));
+        o = crate::busy::input_outstanding();
+    }
+    o
+}
+
 fn convert(v: &Value) -> InspectNode {
     let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
     let b = v.get("bounds").and_then(Value::as_array);
@@ -209,7 +230,7 @@ impl Inspector for RuneInspector {
             Action::Press => "click",
             Action::Focus => "focus",
         };
-        // An act names the node as it is once the app has answered every event sent before it,
+        // An act names the node as it is once the app has answered the input sent before it,
         // as a person sees it before aiming (T440). The renderer only queues a press and hands
         // it to the app; until the app's answer is applied its tree is the one from before, and
         // a press on a control that answer enables is refused: two acts back to back, the first
@@ -224,21 +245,7 @@ impl Inspector for RuneInspector {
         const ANSWER_WAIT: Duration = Duration::from_secs(2);
         const REFUSED_FOR: Duration = Duration::from_millis(200);
         let start = Instant::now();
-        let waited = || {
-            let mut o = crate::busy::outstanding();
-            let mut asked: Option<Instant> = None;
-            while o != (0, 0) && start.elapsed() < ANSWER_WAIT {
-                // The app is asked itself, so that the wait is the app's answer time (a few ms),
-                // not the watchdog's pace: a check's presses in a row keep their own pace.
-                if o.0 > 0 && asked.is_none_or(|t| t.elapsed() >= Duration::from_millis(50)) {
-                    crate::busy::ask();
-                    asked = Some(Instant::now());
-                }
-                std::thread::sleep(Duration::from_millis(2));
-                o = crate::busy::outstanding();
-            }
-            o
-        };
+        let waited = || answers(start + ANSWER_WAIT);
         let mut o = waited();
         // A shell surface: the renderer's `action` takes windows only, so a press is a pointer
         // press at the node, through the renderer's own input path (its hit test, as a person's
@@ -254,8 +261,9 @@ impl Inspector for RuneInspector {
         }
         let mut answered_at = (o == (0, 0)).then(Instant::now);
         // Rune acts on a node of a given tree revision; ours acts by id on the current tree. When
-        // the tree changes between reading the revision and acting (an animation, a commit),
-        // Rune refuses the stale revision and we try again with the new one.
+        // the tree changes between reading the revision and acting (an animation, a commit), or
+        // the window still has a commit or input queued, Rune refuses the stale revision and we
+        // try again with the new one, a few ms later, for at least 20 tries and `ANSWER_WAIT`.
         let mut stale = 0;
         loop {
             let rev = self.call("tree", json!({}), Duration::from_secs(20))?.get("revision").cloned().unwrap_or(json!(0));
@@ -264,10 +272,12 @@ impl Inspector for RuneInspector {
                 Err(e) => e,
             };
             if e.contains("stale tree revision") {
+                // A commit or input the window has queued: it is gone by its next frame.
                 stale += 1;
-                if stale >= 20 {
+                if stale >= 20 && start.elapsed() >= ANSWER_WAIT {
                     return Err(e);
                 }
+                std::thread::sleep(Duration::from_millis(5));
                 continue;
             }
             if !e.contains("declined action") {
@@ -276,8 +286,8 @@ impl Inspector for RuneInspector {
             let quiet = answered_at.map(|t| t.elapsed()).unwrap_or_default();
             if start.elapsed() >= ANSWER_WAIT || (o == (0, 0) && quiet >= REFUSED_FOR) {
                 return Err(match o {
-                    (0, 0) => format!("{e} (still refused {} ms after the app had answered every earlier event)", quiet.as_millis()),
-                    (ev, b) => format!("{e} (the app had not answered after {} ms: {ev} events unanswered, {b} batches not applied)", start.elapsed().as_millis()),
+                    (0, 0) => format!("{e} (still refused {} ms after the app had answered the input before it)", quiet.as_millis()),
+                    (ev, b) => format!("{e} (the app had not answered after {} ms: the last input {}, {b} batches not applied)", start.elapsed().as_millis(), if ev > 0 { "unanswered" } else { "answered" }),
                 });
             }
             std::thread::sleep(Duration::from_millis(10));
@@ -318,6 +328,27 @@ impl Inspector for RuneInspector {
 
     fn busy(&self) -> Result<Value, String> {
         Ok(crate::busy::report())
+    }
+
+    fn memory(&self, trim: bool) -> Result<Value, String> {
+        // The tree is the interface thread's: asked there, which runs with no window too.
+        let h = crate::HANDLE.get().ok_or("not running")?;
+        let (send, recv) = std::sync::mpsc::channel();
+        h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
+            let mut c = s.tree.counts();
+            c["editors"] = json!(s.editors.len());
+            c["template"] = crate::template::counts();
+            c["rows"] = crate::rows::counts();
+            let sh = crate::live::shared();
+            c["shared"] = json!({ "values": sh.values.len(), "targets": sh.targets.len(), "offsets": sh.offsets.len(), "rects": sh.rects.len(),
+                "scrolls": sh.scrolls.len(), "at_end": sh.at_end.len(), "ranges": sh.ranges.len() });
+            let _ = send.send(c);
+            false
+        });
+        let tree = recv.recv_timeout(Duration::from_secs(10)).map_err(|_| "the interface thread did not answer in 10 s")?;
+        let st = *crate::STATS.lock().unwrap();
+        let forget = json!({ "times": st.forgets, "nodes": st.forgot_nodes, "us": st.forget_us, "max_us": st.max_forget_us });
+        Ok(json!({ "tree": tree, "malloc": malloc(trim), "forget": forget }))
     }
 
     fn drags(&self) -> Result<Value, String> {
@@ -366,9 +397,20 @@ impl Inspector for RuneInspector {
             return self.wait_overlay_idle(o, timeout_s);
         }
         // Idle includes pictures: none still loading (decoded off the frame's path, so the
-        // renderer's own idle does not see them), then the frames their arrival asked for.
+        // renderer's own idle does not see them), then the frames their arrival asked for. And
+        // it includes the app: every event it was sent answered, every batch applied, and no
+        // input held for that answer (busy.rs, the input hold), within the timeout: the
+        // renderer's own idle sees none of them, and a held click is still to come.
         let end = std::time::Instant::now() + Duration::from_secs_f64(timeout_s);
-        self.call("wait", json!({"idle": true, "timeout": timeout_s}), Duration::from_secs_f64(timeout_s + 5.0))?;
+        // A held input let go sends the app its event: then the app is waited for again.
+        for _ in 0..3 {
+            answers(end);
+            let left = end.saturating_duration_since(std::time::Instant::now()).as_secs_f64().max(0.5);
+            self.call("wait", json!({"idle": true, "timeout": left}), Duration::from_secs_f64(left + 5.0))?;
+            if (crate::busy::input_outstanding() == (0, 0) && !crate::busy::input_waiting()) || std::time::Instant::now() >= end {
+                break;
+            }
+        }
         if !crate::image::loading() {
             return Ok(());
         }
@@ -561,4 +603,25 @@ fn drawn_of(e: &Value) -> Drawn {
         exiting: flag("exiting"),
         following: None,
     }
+}
+
+/// glibc's allocator: the bytes in use (its arenas' and its own mappings') against those it holds
+/// free, so a growth of private memory can be told from memory still in use (T541).
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn malloc(trim: bool) -> Value {
+    let t = Instant::now();
+    if trim {
+        // SAFETY: malloc_trim gives free pages back to the system; it frees nothing in use.
+        unsafe { libc::malloc_trim(0) };
+    }
+    let trim_ms = trim.then(|| t.elapsed().as_secs_f64() * 1000.0);
+    // SAFETY: mallinfo2 reads the allocator's counters; it takes no argument and has no effect.
+    let m = unsafe { libc::mallinfo2() };
+    json!({ "in_use": m.uordblks + m.hblkhd, "free_held": m.fordblks, "arena": m.arena, "mmapped": m.hblkhd, "releasable": m.keepcost, "trim_ms": trim_ms,
+            "last_release_ms": *crate::closing::LAST_RELEASE_MS.lock().unwrap() })
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+fn malloc(_trim: bool) -> Value {
+    Value::Null
 }

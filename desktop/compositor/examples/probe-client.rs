@@ -114,7 +114,7 @@
 //!                                                from the last layer commit to the last of each, or -1)
 //!   layer-zone NAME N                            its exclusive zone set to N, committed
 //!   layer-destroy NAME                           destroy it
-//!   keys                                         "keys K enter E": key presses and keyboard enters seen
+//!   keys                                         "keys K enter E releases R": key presses, keyboard enters and key releases seen
 //!   pings                                        "pings N closes C": pings and close requests seen
 //!   freeze / thaw                                stop reading the Wayland connection (a client that
 //!                                                has stopped answering) / read it again
@@ -335,6 +335,9 @@ struct State {
     release_serial: u32,
     keys: u32,
     kb_enters: u32,
+    key_releases: u32,
+    /// The keys the last keyboard enter said were held (T555).
+    enter_held: Vec<u32>,
     /// Drags this client started that were cancelled (`drag`).
     drag_cancelled: u32,
     /// The surface the keyboard is on (its last enter, none after a leave).
@@ -520,7 +523,7 @@ fn main() {
     let mut frozen = false;
     // The focused window's feed, when started as a piece of the shell
     // (the compositor's feed.rs): read only when asked (`feed`).
-    let feed: Option<std::fs::File> = std::env::var("ROUGE_SHELL_FEED").ok().and_then(|v| v.parse::<i32>().ok()).map(|fd| {
+    let mut feed: Option<std::fs::File> = std::env::var("ROUGE_SHELL_FEED").ok().and_then(|v| v.parse::<i32>().ok()).map(|fd| {
         // SAFETY: the descriptor the compositor handed us, ours from now on.
         let f = unsafe { std::fs::File::from_raw_fd(fd) };
         // SAFETY: fcntl on that descriptor.
@@ -1695,7 +1698,13 @@ fn main() {
             }
             ["keys"] => {
                 cx.dispatch_for(Duration::from_millis(100));
-                format!("keys {} enter {}", cx.state.keys, cx.state.kb_enters)
+                format!("keys {} enter {} releases {}", cx.state.keys, cx.state.kb_enters, cx.state.key_releases)
+            }
+            // The keys the last keyboard enter listed as held, as evdev codes.
+            ["enter-keys"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let held: Vec<String> = cx.state.enter_held.iter().map(u32::to_string).collect();
+                format!("held {}", held.join(","))
             }
             ["pid"] => format!("pid {}", std::process::id()),
             // The probe log (T478): every pointer event from now, written to
@@ -1744,6 +1753,14 @@ fn main() {
                         feed_lines.push(String::from_utf8_lossy(&line[..line.len() - 1]).into_owned());
                     }
                     serde_json::json!({"lines": feed_lines, "partial": feed_buf.len(), "eof": feed_eof}).to_string()
+                }
+            },
+            // The piece closes its end of the feed and lives on (T555).
+            ["feed-close"] => match feed.take() {
+                None => "feed none".into(),
+                Some(f) => {
+                    drop(f);
+                    "closed".into()
                 }
             },
             ["feed-write"] => match &feed {
@@ -2164,11 +2181,14 @@ impl Dispatch<WlKeyboard, ()> for State {
                     st.keys += 1;
                     st.input_serial = serial;
                 } else {
+                    st.key_releases += 1;
                     st.release_serial = serial;
                 }
             }
-            wl_keyboard::Event::Enter { surface, .. } => {
+            wl_keyboard::Event::Enter { surface, keys, .. } => {
                 st.kb_enters += 1;
+                // An array of u32 evdev codes, in the host's byte order.
+                st.enter_held = keys.as_chunks::<4>().0.iter().map(|c| u32::from_ne_bytes(*c)).collect();
                 st.note("kenter");
                 st.kb_on = Some(wayland_client::Proxy::id(&surface));
             }

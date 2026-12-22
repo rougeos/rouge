@@ -1,11 +1,11 @@
 ---
 id: T547
 title: CrossFade: a text longer than its box is cut with an ellipsis
-status: in-progress
+status: done
 owner: cross-fade agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:02Z
+updated: 2026-12-22T19:29Z
 ---
 
 ## Goal
@@ -73,3 +73,24 @@ The round's branch carries a two-line fix (the layer may shrink; the words may s
   - A seeded row with the cross-fade's box kept from shrinking (shrink-0) must break that bound.
   - The README and changes.md say what a row's author does: where a row clips, give it a point of room or do not clip it.
   - Confirming job 20261222-180243-77ac: the full cross-fade part once, then the truncation part 10 rounds at 2 and 4 CPUs.
+- 2026-12-22T18:23Z Confirming job 20261222-180243-77ac (271bbd99) has finished: no fail.
+  - The full cross-fade part: 36 checks pass, the new ones included.
+  - The truncation part, 10 rounds each at 2 and 4 CPUs, plus once in the full part (21 rounds): every truncate check passes every round.
+  - The tail passes the row's end by 0.81 to 0.83 pt against a bound of 1.07 (0.63% of 130.8 pt, plus 0.25).
+  - The box passes it by 0.95 to 0.97 pt against 1.22 (154.8 pt of travel).
+  - The seeded row (box shrink-0) passes it by 160.28 pt against 0.73, so it fails as it must, every round.
+  - At rest the ellipsis matches a plain truncated text: 7 of 5600 pixels differ, every round.
+- 2026-12-22T18:25Z Workflow run 51135438241, on the coordinator's word, at ae513af9 ([x86_64-now]): a merge of main, so the lock matches main's. The diff against main is 5 files under kit/: the component, the test app, the check, the README and changes.md.
+- 2026-12-22T18:32Z Its run was cancelled while it waited in the queue (about 20 jobs at once for the whole repository, eight runs waiting). It is checked with three other landings in one run on a combined branch (kit/train-1222a, run 51137026675), which the coordinator reads and lands from.
+- 2026-12-22T18:32Z Coordinator, 18:32Z: run 51135438241 was cancelled. The branch's head ae513af9 rides one run with three other landings, on kit/train-1222a (run 51137026675, both architectures), which the coordinator reads and lands from. Nothing more is pushed to this branch unless the coordinator is told first.
+- 2026-12-22T19:09Z Landed on main as dd4a38a6 from the combined run: nine cross-fade.truncate lines pass on each architecture, the two seeded ones among them; no picture of the 808 changed.
+- 2026-12-22T19:09Z Landed by the coordinator as dd4a38a6, from the combined run 51137026675; main's run is 51144959754. The agent's scratch files (logs and shots under its worktree's build folder, 229 MB) are removed.
+- 2026-12-22T19:29Z done
+
+## Result
+
+A text longer than its box in a CrossFade ends in an ellipsis, with no class from its author; the resize spring is unchanged.
+
+On main as dd4a38a6. Read by the coordinator in the combined run 51137026675 and in main's run 51144959754: nine cross-fade.truncate lines pass on each architecture, the two seeded ones among them; none of the 808 pictures changed.
+
+The check judges the texts drawn and bounds the box by the spring's own overshoot, read from the theme.

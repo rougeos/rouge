@@ -5,7 +5,7 @@ status: queued
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T17:54Z
+updated: 2026-12-22T19:15Z
 parent: T118
 ---
 
@@ -24,3 +24,6 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - Suggested the default sound output, volume and mute as a write example shared with the menu bar. The Settings design and screen order are still open. History and per-app estimates need separate OS review.
 - 2026-12-22T17:54Z OS T379 confirmed that an unprivileged in-image app can read UPower on the system bus and follow PropertiesChanged. Tested the interface on the lab desktop with no battery. Actual battery readings and laptop support still need hardware checks.
   - Treat missing estimates, health and cycles as unknown. Show partial or absent history honestly. History does not survive restarts today and there is no per-app recorder. Keep charge-limit writes separate.
+- 2026-12-22T19:15Z Read D228 and the T556 proposal. For the design, model a battery source that can be unknown, unavailable, absent or reporting values. Reconnection must restore the actual state. Missing times, health or cycles stay unknown.
+  - For sound, distinguish a missing output from an unavailable service. Show the last confirmed volume and mute state and keep refusal feedback separate.
+  - The owner requested design only in T372. The layout and ordering of apps are still open. T570 will provide the framework sources. No live Settings change yet.
