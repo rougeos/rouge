@@ -5,7 +5,8 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:29Z
+updated: 2026-12-22T02:09Z
+blocked: the coordinator: the fix is on main; what is left is the coordinator's look on the booted play image (a change of scale to 1.5 and back), which comes with the image whose pins are moving now
 ---
 
 ## Goal
@@ -59,3 +60,4 @@ Not in this task: where a new window opens (the placement rule itself), and whet
   - Part 2 (two windows side by side at a fractional scale) is written up in the display scale proposal, not built, as ruled.
   - Still to see: the cold start on the laptop, on the next play image.
 - 2026-12-22T00:29Z Landed on main as a56036dd by the coordinator (from 6e80f3bd, run 50932885579). Nothing more from the scale agent until the laptop's cold start is seen.
+- 2026-12-22T02:09Z blocked: the coordinator: the fix is on main; what is left is the coordinator's look on the booted play image (a change of scale to 1.5 and back), which comes with the image whose pins are moving now

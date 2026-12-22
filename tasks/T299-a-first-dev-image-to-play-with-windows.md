@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:55Z
+updated: 2026-12-22T02:09Z
 ---
 
 ## Goal
@@ -323,3 +323,7 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - components/wayland.bst, libxkbcommon.bst, xorg-data-xkeyboard-config.bst, vulkan-icd-loader.bst, fontconfig.bst and icu.bst (already a depend of rouge/nodejs.bst).
   - Linked libraries unchanged: libc, libm, libgcc_s. libEGL and libwayland-egl are no longer loaded; libglvnd stays for the compositor.
   - fontconfig and libxkbcommon move from build-depends to depends; wayland and pkg-config stay; no MPL crate.
+- 2026-12-22T02:09Z Pushed base/kit-pins 52e3d798 with no job named: full run 50951162474, waiter bounded at 150 minutes.
+  - The five pins to 80e6e928 (T361's re-placement, T369's scroll fix, the renderer at 8a60ba7f).
+  - node-host's cargo-vendor ref regenerated: 4345484d...
+  - Main merged in (07c2224e); the cursor theme installed and checked (T106); G7 waits for the strip's zone before reading the first windows.

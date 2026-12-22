@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T01:59Z
+updated: 2026-12-22T02:07Z
 ---
 
 ## Goal
@@ -98,3 +98,4 @@ It is the look of every window on the first machine the owner tries.
   - FAIL unit test round_squares_at_the_extremes: attempt to add with overflow in squares().
   - PASS already: the three geometry triggers (grown with no new buffer, shrunk over a subsurface, grown over an opaque subsurface): the root's crop changes size with the geometry, so the damage tracker redraws its old and new area. The fix is made all the same (the cut's damage follows the cut).
   - PASS: an ARGB buffer through a viewport is cut like an XRGB one (1 of 255); wp_single_pixel_buffer is not offered.
+- 2026-12-22T02:07Z The desktop run on the pushed head 120d6ac3 (run 50948491629): success, all four parts.

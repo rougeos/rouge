@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T01:42Z
+updated: 2026-12-22T02:09Z
 ---
 
 ## Goal
@@ -457,3 +457,10 @@ Lean: 1
   - Workflow run 50943624123: more than 20 s on both architectures (the part's start and its traceback are 20.1 s apart); nothing in the app's log but the drawn-on line.
   - Remote machine, same container: 1.0 s on 18 processors with 1.1 s of processor time; 0.9 s on four (taskset) with 1.0 s, then 0.1 s with Mesa's cache warm.
   - So the processor count does not explain the runners' 20 s. e8aeb576 prints the app's processor time second by second beside the wait; run 50947067333 (dispatch, x86_64 + macOS + painter, on e8aeb576) will say whether it is work or a wait.
+- 2026-12-22T02:06Z Run 50947067333 (e8aeb576): everything green but drawn-on.gpu on both architectures, which this time waited the whole 90 s with no first frame. So on the runners it is not slow work: the GPU-first window never presents there, while on the remote machine it presents in about 1 s.
+  - The processor reading was only printed on success, so that run gave no profile. 46c56cea prints it on failure, with each thread's state and wait channel and the compositor's windows.
+  - Merged origin/main (80e6e928, the scroll fix as landed) into the branch: ea1352d5. Conflicts kept the port's pin and lock, main's compositor check, and the port's README rows.
+  - Remote run 20261222-020623-4f9a runs shard 3's parts in order up to drawn-on, on four processors, to find whether a part before it causes this.
+- 2026-12-22T02:06Z The port's second full run (50947067333) is green on everything but the new check that a window was drawn by the GPU, on both architectures: with the GPU forced on (software Vulkan), the window never presents a first frame on the workflow's runners, in 90 seconds; on the remote build machine, in the same container, it presents in one second. So it is a wait, not slow work. The coordinator's ruling: this is the port's first question and can stop the landing. What decides it is whether an app can reach that state by itself (default settings, a window handed over to the GPU while animating under a software adapter); if it can, the port does not land until such a window falls back instead of hanging.
+- 2026-12-22T02:09Z From the port agent, 02:09Z, read from the renderer's source: with default settings under a software adapter a window stays on the CPU at idle and moves to the software GPU only for a need the CPU path cannot draw (a list of eight kinds of drawing: among them element shaders, layer masks, effects, native surfaces); blurs and shadows stay on the CPU, degraded. And: our test app's default painter is the CPU one, so almost none of our checks runs the GPU path at all. A diagnostics run on the workflow's arm64 runner is started (the environment, each thread's wait, the last protocol messages).
+  - The coordinator's note: whatever the cause, a suite in which nothing draws on the GPU path cannot vouch for the path every app uses on real hardware. A check that draws a set of entries on the GPU path (software Vulkan) and compares them with the CPU pictures is owed with this update, not after it.

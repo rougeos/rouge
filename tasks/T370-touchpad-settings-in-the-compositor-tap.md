@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T01:39Z
+updated: 2026-12-22T02:07Z
 ---
 
 ## Goal
@@ -35,3 +35,4 @@ Part of T271 (D200: the compositor owns trackpad feel).
   - Checked on a build machine: 5 unit checks of the mapping from settings to the library's calls (against a stand-in device), clippy clean, the headless check's touchpad step passes.
   - Proposed defaults, the owner's to settle: tap to click on (the owner asked for it; the library has it off); tap and drag, natural scrolling and disable while typing on, as the library already had them on the laptop's touchpad.
 - 2026-12-22T01:39Z Merged the scroll branch's head (debf9f44, which brings main) into kit/t370-touchpad-settings: 062e9166, local, not pushed (it would meet the same check split fault as the scroll branch until that is fixed on main). Build, 41 unit tests, clippy and the headless touchpad and scrolling steps pass on a build machine.
+- 2026-12-22T02:07Z The agent's design, agreed by the coordinator: four values held in the compositor (tap to click, tap and drag, natural scrolling, disable while typing), applied through the input library's own settings to every touchpad at start and when one is plugged in, read and set on a running session over the control socket (touchpad, set_touchpad). Proposed defaults: all four on; tap to click on is what the owner asked for (relayed by the Mac coordinator). Nothing is stored yet: a place to change and keep them comes with Settings (T372). Built locally; it merges main and takes one compositor run next.

@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T01:54Z
+updated: 2026-12-22T02:07Z
 parent: T101
 ---
 
@@ -138,3 +138,4 @@ Lean: 1
 - 2026-12-22T01:54Z Merged main with the warm-up fix (T380) and pushed kit/t106-recognize fa1f2719, no job named, for the four-part run.
   - STEP_SECONDS gets cursor_pictures (43, 44), scaled from local times against cursors'.
   - On the merge: layer_first, cursors and cursor_pictures pass on both renderers; clippy is clean; 32 unit tests pass.
+- 2026-12-22T02:07Z kit/t106-recognize fa1f2719 green on the four-part desktop run 50948877156; reported to the coordinator for landing.
