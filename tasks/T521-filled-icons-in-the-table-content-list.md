@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:50Z
+updated: 2026-12-22T14:53Z
 parent: T484
 ---
 
@@ -29,3 +29,4 @@ Support the filled variant for a column without changing existing rows or the si
   - The icon element takes filled as a constant of the row's template; false sends nothing on the wire, so tables without it are unchanged.
   - Commit a736918a on kit/t521-table-filled-icon, pushed with [skip ci]. Checks on the remote machine next.
 - 2026-12-22T14:50Z Remote run 20261222-145047-5bf4 started: type check, the components' unit tests, and every components, prototypes and examples picture rendered before and after the change, compared by hash.
+- 2026-12-22T14:53Z First remote run failed on my script (an output folder not made), not on the change; type check and the components' unit tests passed there. Second run 20261222-145315-bc37 started.

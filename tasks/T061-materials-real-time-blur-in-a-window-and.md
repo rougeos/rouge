@@ -5,7 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T14:48Z
+updated: 2026-12-22T14:51Z
 waiting: the owner
 preview: canvas kit/t061-frost: Materials: frost, choose
 ---
@@ -61,6 +61,11 @@ Lean: 1
   - The same Today/A/B/C switch and sliders drive both views, so you can tune on the windows and flip back to the menu. Try light and dark, and drag Messages over Files.
   - Frame time per look on the windows is being measured now (drag bench, Linux CPU painter); I'll post the numbers here.
   - your turn: which look for the windows, and does it change your pick for menus and bars?
+- 2026-12-22T14:51Z agent: Frame time on the windows, measured: dragging the Files window, 1200x760, Linux CPU painter (no GPU), median drawing time per frame and input-to-screen delay.
+  - Today (opaque windows): 11 ms light, 10 ms dark; delay 21 / 19 ms.
+  - A: 23 / 23 ms; delay 32 / 38 ms. B: 23 / 23 ms; delay 33 / 32 ms. C: 23 / 25 ms; delay 33 / 39 ms.
+  - So any translucent window roughly doubles the frame's cost on the CPU painter (about +12 ms); A, B and C cost about the same, C a little more in dark (30 pt blur). The Mac's GPU path is not measured (no off-screen frame loop yet).
+  - your turn: your pick for the windows and for menus and bars
 
 ## Done when
 
@@ -146,3 +151,7 @@ Lean: 1
   - Adding the desktop with windows (their frames in the material) under the same Today/A/B/C switch.
 - 2026-12-22T14:48Z Iteration 2 (db0ef2a4, pushed with [skip ci]): a Surfaces/Windows switch in the round; Windows is the Materials desktop with its frames, menu bar and dock in the selected look, Today opaque.
   - Looked at off screen on the Mac (snapshot-mac, scale 1): windows under Today, A, B, C, light and dark; type check clean.
+- 2026-12-22T14:51Z Frame cost on the windows (remote run 20261222-144845-e596, tests/bench/window_drag.py --chrome, Linux CPU painter, scale 1, 1200x760, Files dragged, median).
+  - Encode, light / dark: opaque 11.0 / 9.6 ms; A 23.2 / 22.7; B 22.8 / 22.8; C 23.1 / 25.2.
+  - Input-to-frame delay: opaque 21.3 / 18.8 ms; A 32.1 / 37.6; B 32.5 / 32.2; C 33.3 / 39.3.
+  - Any translucent window about doubles the frame's encode; the three candidates cost about the same. Mac GPU not measured. Posted in the thread.

@@ -1,0 +1,33 @@
+---
+id: T523
+title: Table body text contrast and vertical padding
+status: in-progress
+owner: table agent (t521-table)
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T14:54Z
+parent: T484
+---
+
+## Goal
+
+The owner, 2026-12-22, on Files T484
+
+“Let's have the table content text be white, not grey (change base component).”
+
+“The table should have a little bit of y padding (change base component).”
+
+## Done when
+
+- [ ] Apply the agreed text contrast and a small vertical inset to the base Table, preserving selection readability in both appearances.
+- [ ] Coordinate the final values with Files T484 and check alignment, scrolling and row hit testing.
+
+## Log
+
+- 2026-12-22T14:53Z started
+- 2026-12-22T14:53Z Taken by the kit coordinator and given to the agent already in the table's file (T521), on the same branch, so that one run checks both.
+  - The coordinator's reading of the owner's two remarks, for the base table:
+  - (1) Content text: every cell's text is the primary text color (white in dark, black in light). The column's lighter tone, added on 2026-12-18 at the owner's earlier request for Files, goes: the owner's newer word replaces it, and it fits 'fewer grays'. A selected row keeps its ink; a disabled row keeps its dimmed text.
+  - (2) A small inset above the first row and below the last, inside the scrolling content, so rows scroll under the header as today; the value is settled with the Files preview.
+  - The same answer in the Files thread also says: "The folders should be a different colors than the files." That needs the base table to let a column give its icon a tone by row; taken here too, as a fixed set of named tones (primary, secondary, accent), never a free color.
+- 2026-12-22T14:54Z assigned: table agent (t521-table)

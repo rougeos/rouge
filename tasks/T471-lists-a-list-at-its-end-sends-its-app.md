@@ -5,7 +5,7 @@ status: in-progress
 owner: t042-rebase
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:50Z
+updated: 2026-12-22T14:52Z
 ---
 
 ## Goal
@@ -78,3 +78,7 @@ Measured by the held-input agent in Messages with its thread at the end: 9,164 R
 - 2026-12-22T14:50Z Run 51063511027 on d8a76d3a read by the coordinator: every job passed on arm64, x86_64 (second attempt, after the mass cancel) and macOS; the range part's own lines read on both architectures: 12 PASS each, no Range event told at rest in the middle or at the end, none while typing, idle CPU 0.3 to 0.7% under its bound of 2.0.
   - Not landed as it is: main gained the autocorrect work after the branch's base, the changes file conflicts, and one source file is merged from both sides, so the landing tree is one no run has seen. A new run is about two hours at today's runner cap (T492).
   - An exception, argued: the agent merges main, proves the merged head on the remote machine at CI speed (the build, the core tests, the range and autocorrect parts and the list parts that share that file), and the coordinator lands that head; main's own run is then the full check of the combination, read by the coordinator.
+- 2026-12-22T14:52Z The coordinator's argued exception (14:50Z): main gained the autocorrect work (T343) after this branch's base, so the tree to land is one no workflow run has seen, and a new run is two hours at today's queue.
+  - Merged origin/main (b11b4ff7) into the branch: bfe59dc8, pushed with [skip ci]. changes.md keeps both 2026-12-22 entries; ci.md's range row now says 32 s on arm64.
+  - view.rs merged by git from both sides: the same function, build_inner, in hunks about 70 lines apart (ours in the virtual list's branch and the imports, main's in the field's spelling and its focus handler), sharing no variable.
+  - Checks of the merged head on the remote machine, run 20261222-145118-d64f: the build as the workflow's, the type check, kit-core's and kit-autocorrect's tests, and the behaviour parts range, autocorrect, spelling, lists and template.
