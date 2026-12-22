@@ -33,11 +33,12 @@ SPEED = 5000.0  # the fingers' speed in the scripted flick (points per second)
 
 
 def flick():
-    """May-begin, began, six movements of 40 points 8 ms apart, the lift; then the system's
-    momentum 5 ms later, from about the lift's speed, decaying, 600 points in all."""
+    """May-begin, began, three movements of 80 points 16 ms apart (one a frame: closer ones are
+    merged by the system, which makes the speed it reports uneven), the lift; then the system's
+    momentum 5 ms later, decaying, 559 points in all."""
     ev = [{"t": 0.0, "dy": 0, "phase": 128, "momentum": 0}, {"t": 0.010, "dy": 0, "phase": 1, "momentum": 0}]
-    ev += [{"t": 0.010 + 0.008 * (i + 1), "dy": -40, "phase": 2, "momentum": 0} for i in range(6)]
-    lift = 0.010 + 0.008 * 6 + 0.002
+    ev += [{"t": 0.010 + 0.016 * (i + 1), "dy": -80, "phase": 2, "momentum": 0} for i in range(3)]
+    lift = 0.010 + 0.016 * 3 + 0.002
     ev.append({"t": lift, "dy": 0, "phase": 4, "momentum": 0})
     d, t, m = 40.0, lift + 0.005, []
     while d >= 1:
@@ -125,6 +126,8 @@ def post(exe, tmp, gesture, pid):
     covered = [t for t in out.get("top", []) if int(t.split(" ", 1)[0]) != pid]
     if covered:
         raise Covered(f"another window was over ours where the events went: {covered[0].split(' ', 1)[1]}")
+    if out.get("foreign"):
+        raise Covered(f"another program used the pointer meanwhile ({', '.join(out['foreign'])})")
     return out
 
 
@@ -153,7 +156,7 @@ def attempt(binary, tmp, exe):
             posted = post(exe, tmp, gesture, w.pid)
         except Covered as e:
             return "unjudged", f"flick: {e}"
-        time.sleep(2.5)  # the glide lasts about 1.1 s
+        time.sleep(1.0)  # with post_scroll's 1.5 s watch after the last event, past the glide
         lift = posted["first"] + 0.06
         troubles = w.troubles(posted["first"], lift + 1.5)
         y1 = w.y()

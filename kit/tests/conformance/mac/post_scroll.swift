@@ -7,9 +7,12 @@
 // GESTURE.json: {"events": [{"t", "dy", "phase", "momentum"}]}: t in seconds from the start; dy in
 // points (> 0 moves the content down, towards its top); phase (the fingers', CGScrollPhase) 128
 // may-begin, 1 began, 2 changed, 4 ended, 8 cancelled, 0 none; momentum (CGMomentumScrollPhase)
-// 0 none, 1 begin, 2 continue, 3 end. Prints {"posted", "first", "last", "top"}: times in seconds of
-// the system's uptime, and the owners of the front window under the point, read before the first
-// event and after the last (another window over ours takes the events).
+// 0 none, 1 begin, 2 continue, 3 end. Prints {"posted", "first", "last", "top", "foreign"}: times in
+// seconds of the system's uptime; the owners of the front window under the point, read before the
+// first event and after the last (another window over ours takes the events); and what another
+// program did to the pointer from the first event to WATCH seconds after the last (a move away
+// from the point, a button pressed), which would take the events elsewhere or stop a glide. On a
+// shared machine another session's checks post input too.
 import AppKit
 
 setvbuf(stdout, nil, _IOLBF, 0)
@@ -54,6 +57,16 @@ func top(at p: CGPoint) -> String {
     return "0 none"
 }
 let source = CGEventSource(stateID: .hidSystemState)
+let watch = Double(ProcessInfo.processInfo.environment["WATCH"] ?? "1.5") ?? 1.5
+var foreign: [String] = []
+func look() {
+    let p = CGEvent(source: nil)?.location ?? at
+    if abs(p.x - at.x) > 1 || abs(p.y - at.y) > 1, !foreign.contains("pointer moved") { foreign.append("pointer moved") }
+    for (b, name) in [(CGMouseButton.left, "left"), (.right, "right"), (.center, "middle")]
+    where CGEventSource.buttonState(.combinedSessionState, button: b) && !foreign.contains("\(name) button down") {
+        foreign.append("\(name) button down")
+    }
+}
 func uptime() -> Double { ProcessInfo.processInfo.systemUptime }
 func number(_ e: [String: Any], _ k: String) -> Double { (e[k] as? Double) ?? Double((e[k] as? Int) ?? 0) }
 
@@ -65,6 +78,7 @@ var posted: [Double] = []
 for e in events {
     let wait = start + number(e, "t") - uptime()
     if wait > 0 { usleep(useconds_t(wait * 1e6)) }
+    look()
     let dy = number(e, "dy")
     guard let ev = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 1, wheel1: Int32(dy.rounded()), wheel2: 0, wheel3: 0) else { continue }
     ev.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
@@ -78,5 +92,7 @@ for e in events {
     ev.post(tap: .cghidEventTap)
     posted.append(uptime())
 }
+let until = uptime() + watch
+while uptime() < until { look(); usleep(10_000) }
 let after = top(at: at)
-print("{\"posted\": \(posted.count), \"first\": \(posted.first ?? 0), \"last\": \(posted.last ?? 0), \"top\": [\"\(before)\", \"\(after)\"]}")
+print("{\"posted\": \(posted.count), \"first\": \(posted.first ?? 0), \"last\": \(posted.last ?? 0), \"top\": [\"\(before)\", \"\(after)\"], \"foreign\": [\(foreign.map { "\"\($0)\"" }.joined(separator: ", "))]}")
