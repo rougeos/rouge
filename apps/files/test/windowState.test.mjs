@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -201,10 +201,13 @@ test("the first read inside a failed transaction cannot seed a stale snapshot", 
 
 test("a fresh launch never claims another key, including after quit or session end", async () => {
   const home = join(dir, "generated-home");
+  const { kit } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  assert.equal(kit.id, "com.rougeos.Files");
+  const data = join(home, "apps", kit.id, "data");
   let db = await openFilesDb(home);
-  const data = join(home, "apps", "io.rouge.Files", "data");
   assert.equal((await stat(data)).mode & 0o777, 0o700);
-  assert.ok((await stat(join(data, "windows.sqlite"))).isFile());
+  const file = await realpath(join(data, "windows.sqlite"));
+  assert.equal(await realpath(db.raw.get("PRAGMA database_list").file), file);
   const first = new FilesWindows(db).open();
   first.update(left);
   first.finish("quit");
@@ -222,6 +225,7 @@ test("a fresh launch never claims another key, including after quit or session e
   db.raw.close();
 
   db = await openFilesDb(home);
+  assert.equal(await realpath(db.raw.get("PRAGMA database_list").file), file);
   const restored = new FilesWindows(db);
   const b = restored.open(second.key);
   const a = restored.open(first.key);
@@ -234,6 +238,7 @@ test("a fresh launch never claims another key, including after quit or session e
   db = await openFilesDb(home);
   assert.deepEqual(new FilesWindows(db).keys(), [second.key]);
   db.raw.close();
+  assert.deepEqual(await readdir(join(home, "apps")), [kit.id]);
 });
 
 test("controller reads a stable live snapshot without SQL on render", async t => {

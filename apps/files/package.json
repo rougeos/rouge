@@ -6,7 +6,7 @@
   "license": "MIT",
   "description": "Browse folders in Home",
   "kit": {
-    "id": "io.rouge.Files",
+    "id": "com.rougeos.Files",
     "name": "Files",
     "hasWindow": true,
     "minSize": [
