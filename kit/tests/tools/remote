@@ -503,9 +503,13 @@ def sweep(cfg):
     """Closes windows left in the session, which has room for WINDOWS_MAX:
     - this tool's (labelled kit-remote) older than 15 minutes, left by a caller that was killed (no
       call lasts more than a few);
-    - any window older than a day whose every block's program has ended (T540: 56 windows of a
-      finished task's agent filled the session on 2026-12-22 and every call was refused). A block
-      whose program still runs answers `process` with its child; such a window is left.
+    - any window older than a day whose every block reports its program's exit (T540: 56 windows
+      of a finished task's agent filled the session on 2026-12-22 and every call was refused).
+      A block counts as ended only when `process` answers with a `last_exit` and no `child`: so
+      did those 56 (`{"last_exit":{"exit_code":0},"home":…}`). The session's interactive 'shell'
+      block answered `ancestors`, `child`, `foreground`, `home` and `"last_exit":null` that day:
+      it is left, and so is any block whose answer cannot be read.
+    Each window closed that is not this tool's own is named on stderr, with its label and age.
     A window's age is in its id, a UUIDv7, whose first 48 bits are its creation time in ms."""
     rex = ["rex", "-S", cfg["KIT_REMOTE_HOST"]]
     now = time.time() * 1000
@@ -519,19 +523,23 @@ def sweep(cfg):
         if not (ours and age > 15 * 60 * 1000) and age <= 24 * 3600 * 1000:
             continue
         if not ours:
-            ended = True
+            ended = bool(blocks)
             for b in blocks:
                 p = subprocess.run(rex + ["block", "call", "-s", cfg["KIT_REMOTE_SESSION"], "-b", b.get("block_id", ""), "process"],
                                    capture_output=True, text=True)
                 try:
-                    ended = ended and p.returncode == 0 and "child" not in json.loads(p.stdout)
-                except ValueError:
+                    d = json.loads(p.stdout)
+                    ended = p.returncode == 0 and isinstance(d.get("last_exit"), dict) and not d.get("child")
+                except (ValueError, AttributeError):
                     ended = False
                 if not ended:
                     break
             if not ended:
                 continue
-        subprocess.run(rex + ["window", "close", "-s", cfg["KIT_REMOTE_SESSION"], w["window_id"]], capture_output=True)
+        c = subprocess.run(rex + ["window", "close", "-s", cfg["KIT_REMOTE_SESSION"], w["window_id"]], capture_output=True)
+        if not ours:
+            print(f"remote: closed an ended window of the session, {blocks[0].get('label') or 'unlabelled'}, "
+                  f"{age / 3600000:.0f} h old" + ("" if c.returncode == 0 else " (the close failed)"), file=sys.stderr)
 
 
 def split_end(out):
