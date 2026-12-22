@@ -5,7 +5,7 @@ status: in-progress
 owner: reports agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:36Z
+updated: 2026-12-22T16:44Z
 preview: canvas kit/t447-reports: Tasks: reports; Tasks: reports, an area missing; Tasks: reports, a long report; Tasks: reports, fields that are wrong; Tasks: reports, none yet
 ---
 
@@ -85,3 +85,5 @@ The section is a visual change, so it is designed with the owner first in the fo
 - 2026-12-22T16:36Z Run 51104472352 (92eb82e7): behaviour-3 red with 7 reports and pseudo lines of mine; every other arm64 job green; x86_64 not run.
   - Cause: the app found its reports (the days, areas, summary, a report written and removed all passed). My helpers looked up ids of elements with role none, which are not in the inspected tree. pseudo: the empty state's status label, made of its two texts, is cut at 400 bytes, so its last message loses its closing bracket.
   - Fixed in be723d17 ([skip ci]); one batched job on the remote machine (build, type check, unit with failures first, the tasks part whole) is 20261222-163601-cf8f. The next workflow run is the coordinator's to start.
+- 2026-12-22T16:44Z Empty states: the status is labeled with its title alone (No Reports Yet, and the same for No Tasks), and its sentence stays a text of its own. The coordinator agreed (the 400-byte cut of a label made of an element's texts is the renderer's; the missing description is T544). The cut allowance has been taken out of the pseudo check.
+  - Head a6d11347 ([skip ci]); the batched remote job is now 20261222-164444-1dc6.
