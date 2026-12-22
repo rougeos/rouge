@@ -206,7 +206,7 @@ mod tests {
     ];
 
     /// Each edge's middle: a point on it, the way into the window, its bit.
-    const MIDDLES: [((f64, f64), (f64, f64), u32); 4] = [
+    const MIDDLES: [Corner; 4] = [
         ((X0, Y0 + H / 2.0), (1.0, 0.0), LEFT),
         ((X1, Y0 + H / 2.0), (-1.0, 0.0), RIGHT),
         ((X0 + W / 2.0, Y0), (0.0, 1.0), TOP),
