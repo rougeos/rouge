@@ -97,7 +97,9 @@ launch to the app once its name is owned (step 2). A process started with `--fro
 3. Waits for the first launch, with no window and without evaluating the app's bundle. The bus
    hands the held call as soon as the name is owned.
 4. Then, depending on that first launch:
-   - **A refused open:** the error goes to the caller. A plain app ends, having shown nothing and
+   - **A refused open:** the error goes to the caller. A refusal never brings a window
+     forward: that happens only when a launch is delivered (`launches.rs`, `deliver`), which a
+     refused call never reaches; this holds for a running app too. A plain app ends, having shown nothing and
      run none of its code. A kept app ends too, since it was started only for that call.
    - **An accepted launch:** the bundle is evaluated, and the launch is the app's first, as its
      own start's is today.
@@ -121,7 +123,22 @@ C also removes a double launch that plain apps get today. A plain app started by
 ### `kit-react start --open PATH`
 
 The launcher refuses before any start, with the same rules, and its line names the kinds the app
-does declare. The rules are written once, in Rust (`kit_core::launch`). The launcher reaches them
+does declare.
+
+Its paths must be the bus's paths (a reading by the apps coordinator, 2026-12-22). Today
+`cli.mjs` passes each through Node's `path.resolve`, which folds `..` by its text: `/a/link/../x`
+becomes `/a/x`, another file than the file system's when `link` is a link. The bus passes the
+same path as given. So, in this build:
+
+- An absolute path is passed verbatim, trailing slash included.
+- A relative one is the start's folder, a `/`, and the path as written, with nothing folded.
+- An empty `--open ""`, and an `--open` with no value, are refused with a line saying so.
+- A name that is not valid UTF-8 cannot reach Node's arguments intact: Node decodes them and puts
+  U+FFFD where a byte does not decode. A path holding U+FFFD is refused, with a line saying the
+  name may not have been decodable. That refuses the rare real U+FFFD in a name, which is the
+  cost of never opening a mangled path. The bus, whose URIs escape every byte, takes such names.
+- A check opens the same folder through a link by both routes, and the kind is read from the same
+  path text on both. The rules are written once, in Rust (`kit_core::launch`). The launcher reaches them
 through the native module, which it loads before it claims the name anyway; loading it starts
 nothing.
 
