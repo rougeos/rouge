@@ -592,9 +592,21 @@ shares no build with the renderer.
   what is behind the surface, 30 points of deviation with the saturation raised 2.4 times, cut to
   the rectangles' corners and to a shaped window's outline; the client draws its own translucent
   tint over it. The deviation and the saturation are the compositor's: a client asks for no size
-  or strength. The manager's `state` event tells whether the blur is drawn, so that a client can
+  or strength. The manager's `state` event tells whether the blur is offered, so that a client can
   paint the material's opaque form when it is not (`set_material` on the control socket turns it
-  off).
+  off, and a renderer that cannot make the blur's programs turns it off itself). Offered is not
+  drawn in every frame: past the bounds below, a part is the tint over what is behind, for a time.
+  - Where several parts or the window's outline meet, each pixel is covered once: its share is
+    1 − Π(1 − cᵢ·o), each part's coverage cᵢ cut by the outline's o, on both painters. The
+    straight edges sit on whole pixels (the one rule of `frames::edge`), so two parts side by side
+    meet with no seam at any scale; only the curves are anti-aliased.
+  - A material in front of another blurs the other's picture of the frame before: when the one
+    behind changes, the one in front is a frame late, and that frame is asked for. A material in
+    front does not hide what is behind it from the one behind (C3): its opaque part is known only
+    once it is decided, so the one behind is blurred whole, a cost bounded like any other.
+  - The scheduling is one pure function (`src/schedule.rs`): every frame's materials are planned
+    first, then decided (kept, blurred, put off or drawn without), then drawn; nothing is stamped
+    during the walk.
   - OpenGL ES: a dual filter (down then up by halves, as many levels as the deviation needs),
     then the saturation, drawn live, also while a window moves.
   - pixman: the same blur on the CPU. As a move starts, a window's material is chosen live or
@@ -959,13 +971,26 @@ What a client can and cannot do today:
     output's size in points rounded up.
 - **The material** (T530, `rouge_material_v1`; for the two outside readers, the design's
   section 8). A client can make the compositor read and blur what is behind its own surfaces, and
-  learns one bit: whether the blur is drawn. Nothing of the pixels behind comes back to it. Its
-  cost is bounded over all clients together: at most 32 blurs a frame (`BLURS_MAX`), at most two
-  outputs' worth of area read and blurred a frame (`AREA_OUTPUTS`), with the blurs put off then
-  served oldest first. The kept pictures hold at most four outputs' worth of pixels
-  (`KEPT_OUTPUTS`); past that, a material is drawn without its blur and asks for no frame until a
-  picture can give way. 16 rectangles a surface and a radius of at most 32 points are checked
-  where they enter, as protocol errors.
+  learns one bit: whether the blur is offered.
+  - Nothing of the pixels behind comes back to it (S7). What remains is timing: a client could
+    time its own frames against the blurs others cause. It is larger on the cpu painter, where a
+    blur takes milliseconds, and limited by the per-client turn below.
+  - Its cost is bounded over all clients together, for each output: at most 64 materials planned
+    a frame (`PLANNED_MAX`, the longest unplanned first, in turns by client), at most 32 blurs
+    done (`BLURS_MAX`), at most two outputs' worth of area read and blurred (`AREA_OUTPUTS`; one
+    region is never more than one output, so the oldest always fits).
+  - The owed blurs are served oldest first across clients, one client at a time in turn, and no
+    client takes more than half a frame's area while another is owed.
+  - The kept pictures and the passes' scratch together hold at most four outputs' worth of pixels
+    (`KEPT_OUTPUTS`). An idle picture gives way only to a blur that is then done; otherwise the
+    material is drawn without its blur and asks for no frame. The scratch is freed when no
+    material is left.
+  - 16 rectangles a surface and a radius from 0 to 32 points are checked where they enter, as
+    protocol errors.
+  - The managers bound are kept by id: binding many costs each the same (S5).
+  - Frozen is only for a move by the compositor's own grab: a client that moves its own
+    rectangles is blurred again, within the same bounds (S3). A frozen drag held still asks for
+    no frame, and its end asks for one (C4).
 - **The pixman picture's `unsafe`** (`render.rs`, `compose_pixman`). Smithay at our pin has no
   pixman picture that can be both the target of a pass and a texture, so the shrink way keeps its
   pixels as an allocation of its own, reached only through a raw pointer, and makes an image over
@@ -1235,8 +1260,14 @@ tint (recorded, not judged, on pixman at any scale but 1, T563). A popup's mater
 protocol errors (not whole rectangles, 17 of them, a radius of 33 and of -1, a second object, a
 request after the surface is gone). A client gone leaves no picture kept, and a second at rest
 draws no frame and no blur. Eight materials of about an output each are blurred at most twice a
-frame, within the pictures' bound, and then rest. On pixman, a move let go and taken again within
-a frame is judged by its own choice. pixman's one blur at scale 2 is printed, not judged.
+frame, within four outputs held, and then rest. Two parts side by side show no seam (scale 1 and
+1.5), a material over another settles to the blur of the other's tint, a part one point from the
+window's corner is cut by its outline, sixteen copies of a rectangle cost about one (judged on
+pixman, printed on OpenGL ES), and many managers bound cost each the same. On pixman, a client
+moving its own rectangle is never frozen; a move let go and taken again within a frame is judged
+by its own choice, and a frozen drag held still draws no frame. pixman's one blur at scale 2 is
+printed, not judged. The scheduler's own cases, each reader's arrangement by name and a randomized
+test of its invariants, are unit tests (`cargo test`, `schedule.rs` and `blur.rs`).
 
 Then the outside reviews' round on the shape (`shape_review`, each check naming its point), each
 part on a compositor of its own: `set_controls` and a window geometry at the limits of an int, the

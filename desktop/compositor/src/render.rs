@@ -120,6 +120,9 @@ pub struct SceneInput<'a> {
     pub grip_tints: &'a crate::grips_show::Tints,
     /// Whether surfaces' materials are blurred (material.rs, blur.rs).
     pub material: bool,
+    /// The window the compositor's own grab moves or resizes (blur.rs, the
+    /// move rule).
+    pub grabbed: Option<&'a Window>,
 }
 
 /// A `SceneInput` from `Comp`'s fields, so that its backend (which holds
@@ -146,6 +149,7 @@ macro_rules! scene_input {
             corners_top: $c.corners_top(),
             grip_tints: &$c.grip_tints,
             material: $c.material_global.drawn,
+            grabbed: $c.grab_window.as_ref(),
         }
     }};
 }
@@ -1374,7 +1378,7 @@ where
             out.extend(l.render_elements::<WaylandSurfaceRenderElement<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface));
             // A layer's material behind it (its popups' are not drawn yet).
             if s.material
-                && let Some(m) = crate::blur::MaterialElement::new(l.wl_surface(), crate::blur::parts_px(l.wl_surface(), loc, scale, None))
+                && let Some(m) = crate::blur::MaterialElement::new(l.wl_surface(), crate::blur::parts_px(l.wl_surface(), loc, scale), None)
             {
                 out.push(OutElems::Material(m));
             }
@@ -1440,7 +1444,7 @@ where
         };
         match frame {
             None => out.extend(w.render_elements::<WaylandSurfaceRenderElement<R>>(r, render_loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface)),
-            Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale, s.material),
+            Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale, s.material, s.grabbed == Some(w)),
         }
     }
     if front_full {
@@ -1486,6 +1490,7 @@ fn window_framed<R>(
     origin: Point<i32, Logical>,
     scale: f64,
     material: bool,
+    grabbed: bool,
 ) where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
@@ -1507,7 +1512,8 @@ fn window_framed<R>(
         );
         // A popup's material behind it: what is behind it may be its
         // window, another window or the desktop (blur.rs).
-        if material && let Some(m) = crate::blur::MaterialElement::new(popup.wl_surface(), crate::blur::parts_px(popup.wl_surface(), at, scale, None)) {
+        if material && let Some(mut m) = crate::blur::MaterialElement::new(popup.wl_surface(), crate::blur::parts_px(popup.wl_surface(), at, scale), None) {
+            m.grabbed = grabbed;
             out.push(OutElems::Material(m));
         }
     }
@@ -1524,9 +1530,11 @@ fn window_framed<R>(
         }
         let outline = f.outline.map(|(rect, radius, bottom_only)| {
             let r = (radius as f64 * scale) as f32;
-            (placed(rect), if bottom_only { [0.0, 0.0, r, r] } else { [r; 4] })
+            crate::blur::PxPart::new(placed(rect), if bottom_only { [0.0, 0.0, r, r] } else { [r; 4] })
         });
-        crate::blur::MaterialElement::new(surface, crate::blur::parts_px(surface, render_loc, scale, outline))
+        let mut m = crate::blur::MaterialElement::new(surface, crate::blur::parts_px(surface, render_loc, scale), outline)?;
+        m.grabbed = grabbed;
+        Some(m)
     };
     let memory = |r: &mut R, out: &mut Vec<OutElem<R>>, slices: &[crate::frames::Slice]| {
         for (buf, src, at) in slices {
@@ -1766,12 +1774,15 @@ impl Comp {
             crate::backend::Backend::Headless(_) => self.render_headless(),
             crate::backend::Backend::Udev(_) => self.render_udev(),
         }
-        // A material drawn frozen while it moved (blur.rs): a frame soon,
-        // which makes it again once the move has ended (a move by a grab:
-        // the frame its end schedules, grabs.rs).
+        // The materials want another frame (blur.rs: a blur owed, a picture
+        // behind one that changed, a grab's end): the next refresh.
         if self.backend.material_refresh() {
             self.dirty = true;
-            self.render_after(Duration::from_millis(150));
+            self.render_after(frame);
+        }
+        // The blur's programs could not be made: the clients are told.
+        if self.material_global.drawn && self.backend.material_failed() {
+            self.material_global.set_drawn(false);
         }
     }
 

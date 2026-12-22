@@ -10143,8 +10143,107 @@ def materials(renderer, target, work):
                 probes.remove(p)
                 kept = wait_for(lambda: stats()["kept"] == 0, 3)
                 check(kept, f"{name}: {look}: the client gone, no picture kept: {stats()['kept']} (gone)")
+            # Two parts side by side meet with no seam (the coverage rule:
+            # straight edges on whole pixels), at 1 and 1.5.
+            on = over(LIGHT, saturate(BG))
+            if scale in (1, 1.5):
+                p, wid = new(f"toplevel 240 160 {LIGHT}")
+                for c in ("shape radius 18", "shape commit", "material win rects 0 0 121 160 0 121 0 119 160 0", "material win commit"):
+                    p(c)
+                w = byid(wid)
+                becomes(w["x"] + 60, w["y"] + 80, on)
+                rows = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+                y = round((w["y"] + 80) * scale)
+                row = [pixel(rows, X, y) for X in range(round((w["x"] + 117) * scale), round((w["x"] + 125) * scale))]
+                check(all(close(c, on, 4) for c in row), f"{name}: two parts side by side, no seam: {row} (seam)")
+                p.close()
+                probes.remove(p)
             if scale != 1:
                 return
+            # One material over another, settled: the front one blurs the
+            # back one's tint over its blur (a frame after the back one's
+            # picture changes, README).
+            pb, wb = new(f"toplevel 360 260 {LIGHT}")
+            pb("material win rects 0 0 360 260 0")
+            pb("material win commit")
+            back = byid(wb)
+            becomes(back["x"] + 180, back["y"] + 130, over(LIGHT, saturate(BG)))
+            pf, wf = new(f"toplevel 120 80 {DARK}")
+            for c in ("shape drag 0 0 120 40", "shape commit"):
+                pf(c)
+            front = byid(wf)
+            ask(ctl, {"cmd": "test_drag", "x": front["x"] + 60, "y": front["y"] + 15, "to_x": back["x"] + 180, "to_y": back["y"] + 115})
+            wait_for(lambda: byid(wf)["x"] == back["x"] + 120, 5)
+            pf("material win rects 0 0 120 80 0")
+            pf("material win commit")
+            front = byid(wf)
+            want = over(DARK, saturate(over(LIGHT, saturate(BG))))
+            ok, got = becomes(front["x"] + 60, front["y"] + 40, want)
+            check(ok, f"{name}: a material over another, settled: {got}, want {want} (stacked)")
+            for pr in (pf, pb):
+                pr.close()
+                probes.remove(pr)
+            # Reader one's F2: a part near the window's corner, not on it, is
+            # cut by the window's outline; none of the blur past the corner.
+            p, wid = new(f"toplevel 240 160 {DARK}")
+            for c in ("shape radius 18", "shape commit", "material win rects 1 0 120 120 0", "material win commit"):
+                p(c)
+            w = byid(wid)
+            becomes(w["x"] + 60, w["y"] + 60, over(DARK, saturate(BG)))
+            rows = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+            blue = max(rows[y][x * 4 + 2] for y in range(w["y"], w["y"] + 4) for x in range(w["x"], w["x"] + 4))
+            check(blue <= BG[2] + 6, f"{name}: a part one point from the window's corner is cut by its outline: the corner's bluest {blue}, the background's {BG[2]} (outline)")
+            p.close()
+            probes.remove(p)
+            # Reader two's S6: sixteen copies of one rectangle cost about one.
+            p, wid = new(f"toplevel 240 160 {LIGHT}")
+            times = []
+            for rects in ("0 0 240 160 0", " ".join(["0 0 240 160 32"] * 16)):
+                p(f"material win rects {rects}")
+                p("material win commit")
+                wait_for(lambda: stats()["kept"] >= 1, 3)
+                ask(ctl, {"cmd": "bench", "frames": 6, "reblur": True}, timeout=120)
+                times.append(stats()["last_blur_ms"])
+            seen = f"{name}: one rectangle's blur {times[0]:.2f} ms, sixteen copies of it {times[1]:.2f} ms (overlap)"
+            if renderer == "pixman":
+                check(times[1] <= 2.5 * times[0] + 1.0, seen)
+            else:
+                print(f"    NOTE {seen}, recorded", flush=True)
+            p.close()
+            probes.remove(p)
+            # Reader two's S5: many managers bound by one client cost each the
+            # same (four times as many, about four times as long).
+            pm, _ = new("toplevel 100 80 777777")
+            few, many = pm("material managers 5000"), pm("material managers 20000")
+            t_few, t_many = (float(a.split()[1]) if a.startswith("ok") else None for a in (few, many))
+            pm.close()
+            probes.remove(pm)
+            t0 = time.monotonic()
+            ask(ctl, {"cmd": "windows"})
+            gone = time.monotonic() - t0
+            check(t_few is not None and t_many is not None and t_many <= 8 * t_few + 50 and gone < 1.0,
+                  f"{name}: 5000 managers bound in {t_few} ms, 20000 in {t_many} ms; the client gone, the compositor answered in {gone:.2f} s (managers)")
+            if renderer == "pixman":
+                # Reader two's S3: a client moving its own rectangle by a
+                # point a frame is not a move: never frozen, blurred live.
+                p, wid = new(f"toplevel 240 160 {LIGHT}")
+                p("material win rects 0 0 200 160 0")
+                p("material win commit")
+                wait_for(lambda: stats()["kept"] >= 1, 3)
+                ask(ctl, {"cmd": "set_material", "on": True, "freeze": "on"})
+                s0 = stats()
+                for k in range(1, 6):
+                    f = frames(ctl)
+                    p(f"material win rects {k} 0 200 160 0")
+                    p("material win commit")
+                    wait_for(lambda: frames(ctl) > f, 2)
+                time.sleep(0.2)
+                s1 = stats()
+                ask(ctl, {"cmd": "set_material", "on": True, "freeze": "auto"})
+                check(s1["moves_frozen"] == s0["moves_frozen"] and s1["blurs"] > s0["blurs"],
+                      f"{name}: a client moving its own rectangle: {s1['moves_frozen'] - s0['moves_frozen']} frozen moves, {s1['blurs'] - s0['blurs']} blurs (client move)")
+                p.close()
+                probes.remove(p)
             if renderer == "pixman":
                 # Two moves back to back within one frame (a grab let go
                 # and taken again): the second is judged by its own choice,
@@ -10178,12 +10277,20 @@ def materials(renderer, target, work):
                 ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "release-press"})
                 moves(4, 10)
                 s1 = stats()
+                # Reader two's C4: held still, the frozen drag asks for no frame.
+                time.sleep(0.2)
+                fa = frames(ctl)
+                time.sleep(1.0)
+                still = frames(ctl) - fa
                 ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "release"})
+                # Let go: the picture made again in the frame the release asks for.
+                remade = wait_for(lambda: stats()["blurs"] > s1["blurs"], 2)
                 ask(ctl, {"cmd": "set_material", "on": True, "freeze": "auto"})
                 moved = byid(wid)["x"] - w["x"]
                 check(s1["moves_frozen"] - s0["moves_frozen"] == 1 and s1["blurs"] - s0["blurs"] == 0 and moved == 10,
                       f"{name}: a move let go and taken again within a frame: the second chose frozen "
                       f"({s1['moves_frozen'] - s0['moves_frozen']} frozen moves, {s1['blurs'] - s0['blurs']} blurs, moved {moved}) (move)")
+                check(still == 0 and remade, f"{name}: a frozen drag held still: {still} frames in a second; let go, made again: {bool(remade)} (held)")
                 p.close()
                 probes.remove(p)
             # A popup's material, over an opaque window of the background's colour.
@@ -10232,10 +10339,10 @@ def materials(renderer, target, work):
             s1, f1 = stats(), frames(ctl)
             out_bytes = SIZE[0] * SIZE[1] * 4
             blurs, drawn = s1["blurs"] - s0["blurs"], 10 + (f1 - f0)
-            check(s1["materials"] == n and blurs <= 2 * drawn and s1["deferred"] > s0["deferred"] and s1["bytes"] <= 5.5 * out_bytes,
+            check(s1["materials"] == n and blurs <= 2 * drawn and s1["deferred"] > s0["deferred"] and s1["bytes"] <= 4 * out_bytes,
                   f"{name}: {n} materials of about an output each: {blurs} blurs in {drawn} frames (at most 2 a frame), "
                   f"{s1['deferred'] - s0['deferred']} put off, {s1['without'] - s0['without']} drawn without, "
-                  f"{s1['bytes'] / out_bytes:.2f} outputs of pictures held (at most 4 kept and the passes') (bound)")
+                  f"{s1['bytes'] / out_bytes:.2f} outputs held, pictures and the passes' together (at most 4) (bound)")
             quiet = wait_for(lambda: (lambda a: (time.sleep(1.0), frames(ctl) == a)[1])(frames(ctl)), 6, 0)
             check(quiet, f"{name}: those {n} materials at rest: a second with no frame (bound)")
         finally:

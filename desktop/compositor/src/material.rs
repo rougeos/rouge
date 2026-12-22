@@ -18,12 +18,12 @@
 //! - **The state event**: whether the compositor draws the blur (`drawn`),
 //!   sent at bind and at every change (`set_drawn`).
 
-use std::sync::Mutex;
+use std::{collections::HashMap, sync::Mutex};
 
 use smithay::{
     reexports::wayland_server::{
         Client, DataInit, DisplayHandle, New, Resource, Weak,
-        backend::{ClientId, GlobalId},
+        backend::{ClientId, GlobalId, ObjectId},
         protocol::wl_surface::WlSurface,
     },
     wayland::{
@@ -125,26 +125,26 @@ pub fn rects_of(surface: &WlSurface) -> Option<Vec<Part>> {
 
 pub struct MaterialGlobal {
     _global: GlobalId,
-    /// The managers bound, to tell each of a change of state.
-    managers: Vec<RougeMaterialManagerV1>,
+    /// The managers bound, by id, to tell each of a change of state: one
+    /// added at its bind, removed at its destruction (the client's too).
+    managers: HashMap<ObjectId, RougeMaterialManagerV1>,
     /// Whether the blur is drawn (the state event).
     pub drawn: bool,
 }
 
 impl MaterialGlobal {
     pub fn new(dh: &DisplayHandle, drawn: bool) -> MaterialGlobal {
-        MaterialGlobal { _global: dh.create_global::<Comp, RougeMaterialManagerV1, _>(1, MaterialManagerGlobal), managers: Vec::new(), drawn }
+        MaterialGlobal { _global: dh.create_global::<Comp, RougeMaterialManagerV1, _>(1, MaterialManagerGlobal), managers: HashMap::new(), drawn }
     }
 
     /// The blur is drawn, or no longer: every manager is told (once a
     /// change).
     pub fn set_drawn(&mut self, drawn: bool) {
-        self.managers.retain(|m| m.is_alive());
         if self.drawn == drawn {
             return;
         }
         self.drawn = drawn;
-        for m in &self.managers {
+        for m in self.managers.values() {
             m.state(u32::from(drawn));
         }
     }
@@ -159,8 +159,7 @@ impl GlobalDispatch2<RougeMaterialManagerV1, Comp> for MaterialManagerGlobal {
     fn bind(&self, state: &mut Comp, _: &DisplayHandle, _: &Client, res: New<RougeMaterialManagerV1>, init: &mut DataInit<'_, Comp>) {
         let m = init.init(res, MaterialManagerData);
         m.state(u32::from(state.material_global.drawn));
-        state.material_global.managers.retain(|m| m.is_alive());
-        state.material_global.managers.push(m);
+        state.material_global.managers.insert(m.id(), m);
     }
 
     fn can_view(&self, _: &Client) -> bool {
@@ -203,8 +202,8 @@ impl Dispatch2<RougeMaterialManagerV1, Comp> for MaterialManagerData {
         }
     }
 
-    fn destroyed(&self, state: &mut Comp, _: ClientId, _: &RougeMaterialManagerV1) {
-        state.material_global.managers.retain(|m| m.is_alive());
+    fn destroyed(&self, state: &mut Comp, _: ClientId, m: &RougeMaterialManagerV1) {
+        state.material_global.managers.remove(&m.id());
     }
 }
 
@@ -232,11 +231,8 @@ impl Dispatch2<RougeMaterialV1, Comp> for MaterialObject {
     fn request(&self, _: &mut Comp, _: &Client, res: &RougeMaterialV1, req: mat::Request, _: &DisplayHandle, _: &mut DataInit<'_, Comp>) {
         let surface = self.0.as_ref().and_then(|w| w.upgrade().ok());
         match req {
-            mat::Request::Destroy => {
-                if let Some(s) = surface {
-                    forget(&s);
-                }
-            }
+            // A destructor: `destroyed` follows at once and forgets it, once.
+            mat::Request::Destroy => {}
             mat::Request::SetRects { rects } => {
                 let Some(surface) = surface else {
                     violation(res, mat::Error::Gone as u32, "gone", "the surface is gone");

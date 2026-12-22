@@ -1046,6 +1046,18 @@ fn main() {
                     Err(e) => format!("dead {e}"),
                 }
             }
+            ["material", "managers", n] => {
+                // Many managers bound by one client (reader two's S5): how
+                // long the compositor takes to answer them all, in ms.
+                let t = std::time::Instant::now();
+                for _ in 0..n.parse::<usize>().unwrap() {
+                    let _: RougeMaterialManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("material manager");
+                }
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => format!("ok {:.1}", t.elapsed().as_secs_f64() * 1000.0),
+                    Err(e) => format!("dead {e}"),
+                }
+            }
             ["material", which @ ("win" | "popup"), rest @ ..] => {
                 if cx.state.material_mgr.is_none() {
                     cx.state.material_mgr = Some(cx.globals.bind(&cx.qh, 1..=1, ()).expect("material manager"));

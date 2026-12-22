@@ -146,8 +146,16 @@ impl Backend {
             Backend::Headless(h) => &mut h.shrink,
             Backend::Udev(u) => &mut u.shrink,
         };
-        shrink.blur_pixman.held = held;
-        shrink.blur_pixman.move_no = move_no;
+        shrink.blur_pixman.set_held(held, move_no);
+    }
+
+    /// Whether the blur's programs could not be made (blur.rs, `Cache::failed`):
+    /// the clients are then told it is not drawn.
+    pub fn material_failed(&self) -> bool {
+        match self {
+            Backend::Headless(h) => h.shrink.blur_gles.failed,
+            Backend::Udev(u) => u.shrink.blur_gles.failed,
+        }
     }
 
     /// Whether a frozen material was drawn since last asked.

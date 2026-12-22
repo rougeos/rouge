@@ -32,11 +32,16 @@
     </enum>
     <event name="state">
       <description summary="whether the compositor draws the material's blur">
-        Sent when the manager is bound and whenever it changes. 1: the blur is
-        drawn behind every part a surface marks. 0: it is not (no blur on this
-        machine, or the desktop turned it off), and a client draws the
-        material's opaque form instead; what it marked is kept, and drawn
-        again when the state comes back to 1.
+        Sent when the manager is bound and whenever it changes. It tells
+        whether the compositor offers the blur, not that every part is
+        blurred in every frame. 1: the blur is offered, and a client draws the
+        material's translucent form; a part may still be drawn for a time
+        without its blur (past the compositor's bounds on work and memory, or
+        while its picture is made again), and is then the tint over what is
+        behind. 0: it is not offered (no blur on this machine, the desktop
+        turned it off, or the compositor could not make it), and a client
+        draws the material's opaque form instead; what it marked is kept, and
+        drawn again when the state comes back to 1.
       </description>
       <arg name="drawn" type="uint"/>
     </event>
@@ -62,7 +67,7 @@
     </description>
     <enum name="error">
       <entry name="too_many" value="0" summary="an array that is not whole rectangles, or more than 16 of them"/>
-      <entry name="bad_radius" value="1" summary="a radius above 32 points"/>
+      <entry name="bad_radius" value="1" summary="a radius outside 0 to 32 points"/>
       <entry name="gone" value="2" summary="a request after the surface was destroyed"/>
     </enum>
     <request name="destroy" type="destructor">
@@ -72,8 +77,8 @@
       <description summary="the parts of the surface that are the material">
         Replaces the whole set. Five signed 32-bit integers a rectangle, in the
         surface's local coordinates (points): x, y, width, height and the
-        corner radius, drawn as the design's continuous corner, bounded by half
-        the rectangle's smaller side. At most 16 rectangles; an empty array is
+        corner radius, from 0 to 32 (else bad_radius), drawn as the design's
+        continuous corner, bounded by half the rectangle's smaller side. At most 16 rectangles; an empty array is
         none (the default). Rectangles with no area are dropped. Where they
         overlap, the material is drawn once. On a toplevel with a rounded shape
         (rouge_window_shape_v1), the rectangles are also cut by the window's
