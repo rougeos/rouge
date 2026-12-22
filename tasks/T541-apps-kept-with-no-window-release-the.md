@@ -5,7 +5,7 @@ status: done
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:09Z
+updated: 2026-12-22T22:22Z
 ---
 
 ## Goal
@@ -281,6 +281,13 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - One remote job on main: 10 interleaved rounds, the collection off and on, ordinary and windowless start, at 2 and 4 CPUs, 20 opens a run.
   - With it on, the closes alternate between a collection that runs before the open and one the launch holds off (an open soon after a close).
   - Started because the T552 repeat on f4c3e3f5 showed CLI medians up 7.45 and 4.93 ms, against the 3 ms the docs state.
+- 2026-12-22T22:22Z Measurement after closing, the price of the next open: none found (job 21, main at 408ae7d4, 486 s).
+  - Files' command-line open, 20 a run, 10 interleaved rounds off and on, at 2 and 4 CPUs, ordinary and windowless start.
+  - After a collection: 51.0 to 52.9 ms median, against 54.7 to 56.2 with none; 2.3 to 3.9 ms faster (p95 4.2 to 6.1 ms faster).
+  - Held by an open soon after a close: 55.1 to 57.8 ms median; -0.1 to +2.5 ms against none (p95 -0.2 to +0.7).
+  - Within the coordinator's 3 ms rule, so nothing changes. The T552 rise (+7.45 and +4.93 ms) was between two separate runs.
+  - The docs' wording is on kit/t541-price (b5df7ed9, [skip ci]): release.ts's header and app-structure.md now state the measured figures.
+  - Session at scale 2, so the window-size checks of reopen.py fail on the 960x540 logical output; the timings compare arms within one session.
 
 ## Result
 
