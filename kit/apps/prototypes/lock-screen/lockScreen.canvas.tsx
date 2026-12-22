@@ -446,6 +446,16 @@ const Live: FC = () => {
     setPhase("locking");
     setHasArrived(false);
   };
+  // Locking: once the screen's own move is done (the flakes glide on), the desktop behind it is
+  // removed. It is covered by then, and while it is there it keeps the keyboard focus, so the
+  // password field could not take it (T310, 16:43Z: "don't wait so long to focus the password
+  // again. It should be as soon as the UI animation is done, not the full animation.").
+  const [isLockScreenIn, setIsLockScreenIn] = useState(false);
+  useEffect(() => {
+    if (phase !== "locking") { setIsLockScreenIn(false); return; }
+    const t = setTimeout(() => setIsLockScreenIn(true), lockLength * 1000 + 100);
+    return () => clearTimeout(t);
+  }, [phase, lockLength]);
   useEffect(() => {
     if (phase !== "locking") return;
     // A second after the flakes' move, so that a move whose first frames came late is never cut
@@ -504,7 +514,7 @@ const Live: FC = () => {
   const corner = k.corners === 16 ? "r16" : k.corners === 22 ? "r22" : "square";
   const stage = (
     <Stage style={{ w: W, h: H }}>
-      {phase === "locked" ? null : (
+      {phase === "locked" || isLockScreenIn ? null : (
         <Behind role="none" spring={curve ? undefined : [length, 0]} style={{ abs: [0, 0], w: W, h: H, scale: desktopScale, ...(curve ? { motion: { d: length, e: [...curve] } } : {}) }} bind={desktopBlur > 0 ? [{ p: "blur", src: "lock-leave", i: [0, 1], o: [desktopBlur, 0] }] : undefined}>
           <Desktop layout="bar-and-dock" barFrame={barFrame(corner, "black", DESKTOP_BAR)} wallpaper={isOwn ? <PersonWallpaper user={person} w={W} h={H} /> : undefined} isBarHidden={isOwn && holdAt === undefined && !hasArrived && !k.reduceMotion} windowsScale={isOwn ? windowsScale : 1} barMotion={curve ? { d: length, e: curve } : undefined} testID="lock-desktop" />
         </Behind>

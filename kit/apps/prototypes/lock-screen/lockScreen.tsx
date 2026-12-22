@@ -369,19 +369,8 @@ export const LockScreen: FC<LockScreenProps> = props => {
     const t = setTimeout(() => setHasArrivalStarted(true), 30);
     return () => clearTimeout(t);
   }, [isArriving]);
-  // Once the screen's own move has ended (the flakes may glide on longer), the motion is dropped:
-  // that change is a commit, and the field, which waits to be drawn in full before it takes the
-  // focus, takes it then (T310, 16:43Z: "don't wait so long to focus the password again. It should
-  // be as soon as the UI animation is done, not the full animation.").
-  const [hasArrived, setHasArrived] = useState(false);
-  const arrivalLength = leaving?.length ?? 0;
-  useEffect(() => {
-    if (!hasArrivalStarted) { setHasArrived(false); return; }
-    const t = setTimeout(() => setHasArrived(true), arrivalLength * 1000 + 100);
-    return () => clearTimeout(t);
-  }, [hasArrivalStarted, arrivalLength]);
   const gone = !leaving ? 0 : leaving.at !== undefined ? leaving.at : isArriving ? (hasArrivalStarted ? 0 : 1) : 1;
-  const isMoving = !!leaving && leaving.at === undefined && (!isArriving || (hasArrivalStarted && !hasArrived));
+  const isMoving = !!leaving && leaving.at === undefined && (!isArriving || hasArrivalStarted);
   // On the move's curve, played exactly, or else a spring of its length.
   const curve = leaving?.curve;
   const motion = isMoving && curve ? { motion: { d: leaving!.length, e: [...curve] } } : {};
