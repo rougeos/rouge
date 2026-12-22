@@ -29,6 +29,23 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **New. A text area corrects a typing slip on Linux** (T343; D216, D221;
+  `crates/autocorrect/README.md`).
+  - By default a `TextArea` corrects (`spelling="correct"`), a `TextInput` only marks misspelled
+    words (`"check"`), and a `SearchField` does nothing (`"off"`). A secure field is always off,
+    whatever it is given.
+  - What correcting does: when a word ends (a space, Return or punctuation), a slip is replaced
+    only when one correction is near certain ("becasue" becomes "because"). Backspace or Undo
+    right after gives back what was typed, and that word is then left alone in that place.
+  - To turn it off in a field: `spelling="check"` to mark only, or `spelling="off"` for nothing.
+    Do so for a field whose text is not prose, even in a text area (code, a list of names or
+    identifiers). The Rust interface takes the same value.
+  - Where: on our OS (and any Linux with the checker's dictionaries). On macOS nothing is
+    corrected yet: the system's own correction is not built. The canvas entry "Text fields:
+    autocorrect" stands a word list in for the dictionary there, as a dev setting.
+  - In the apps today: the Tasks app's text areas (a new task's goal, the thread's message, a
+    choice's text) and the Messages prototype's draft now correct on Linux; nothing changes for
+    them on a Mac. The fields that already set `spelling="off"` are unchanged.
 - **Note. The request `{"op":"lift-return"}` is gone** (T331). It set, for a whole process, how
   far a list springs on after fingers lift past its end; its earlier, deeper value was a switch in
   the canvas's "Glide and stretch" entry, which the owner removed (2026-12-22: "The native setting

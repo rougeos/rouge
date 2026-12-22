@@ -6,7 +6,7 @@ date: 2026-12-21
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D503]
 refines: [D92, D149]
 specs:
   - specs/17-first-party-apps.md
@@ -18,7 +18,7 @@ specs:
 
 Mail reaches reusable OS components for different protocols according to the accounts the user has configured. Apple and Google each have their own account integration package, with multiple accounts per provider wherever possible, and our future services use the signed-in system account without a second account setup.
 
-**Status.** Decided as a direction on 2026-12-21 by the owner (T405). The delivery of the shared protocol components and the interfaces remain open.
+**Status.** Decided as a direction on 2026-12-21 by the owner (T405). On 2026-12-22 [D503](D503-offline-protocol-adapters.md) settled delivery of the shared protocol components. The interfaces remain open.
 
 ## Context
 
@@ -36,7 +36,7 @@ The owner also described the identity to use for our services and the scope of m
 
 ## Options and rationale
 
-The owner wanted to update integrations independently of the OS and to let Mail work with different protocols according to the configured accounts. The owner did not choose between shipping shared protocol code in the image and delivering it separately. Both can expose the same interface to Mail.
+The owner wanted to update integrations independently of the OS and to let Mail work with different protocols according to the configured accounts. The initial decision left open how shared protocol code would reach the machine. Both can expose the same interface to Mail.
 
 ## Consequences
 

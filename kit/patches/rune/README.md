@@ -260,9 +260,9 @@ Patches added after this base, with the checks their authors named (not reverted
 | A soft clip's inset and bands, a clamp that fades its last line (`c1e61dbb`) | behaviour `edge-fade` (`ef.*`), `truncate-fade` (`tf.*.clamp`) | T315 |
 | A lift past an end carries its own share of the speed; only while pulling away (`7a0aeb0b`, `d4eb1a3f`) | conformance `mac-list`: `scroll.edge.lifts` (seen to fail without it). At the port (`patched-2026-12-21`): `d3c6b3cc`, `43560130` | T331 |
 | A presence blur can trail the opacity (`fa381538`) | behaviour: `animated-number.trail`, `cross-fade.blur.trail`; `blur-fade.in`, `.out` for the default | T283 |
-| Whether a language's loaded dictionaries accept words (`87c72d6d`) | its proving check is written with its first user, the correction rule (T343); at the port it is `abdd0afa`, applied clean | T343 |
-| A spelling corrector for typed words, and a Backspace that gives the typed word back (`6e15acfd`) | its checks are written with its first user (T343); at the port it is `9f58fe70`, applied clean | T343 |
-| The spelling corrector forgets with its field; an undone correction is not made again (`4aa22e07`) | with its first user (T343); at the port it is `525c3242`, applied clean | T343 |
+| Spelling: whether loaded dictionaries accept a list of words (`87c72d6d`) | behaviour `autocorrect` (`autocorrect.*.corrects`: the rule corrects only with the dictionary's answer); at the port it is `abdd0afa`, applied clean | T343 |
+| Text editing: a spelling corrector for typed words, Backspace gives the word back (`6e15acfd`) | behaviour `autocorrect` (`autocorrect.*`), seen to fail before the pin carried it; at the port it is `9f58fe70`, applied clean | T343 |
+| Text editing: the corrector forgets with its field, an undone correction is not made again (`4aa22e07`) | behaviour `autocorrect.input-undo.not-again-after-undo`, seen to fail before the pin carried it; at the port it is `525c3242`, applied clean | T343 |
 | Fallback fonts loaded before drawing (`922c13dc`) | behaviour `fallback-fonts.first-frame` (51 of 60 starts failed without it, 0 of 60 with it); at the port it is `ceb4dedd`, from the patch written for the split crates | T356 |
 | An instant scroll to the end commits the rows its passes mount at once (`8f5f1541`, written at the port: upstream's head animated them) | conformance `first-frame.entries`, the entry "Desktop: menus in the window and a taskbar (compare)": seen to fail without it at the port (every run of 4 to 8 tries, both architectures in the workflow), and to pass 4 of 4 with it (remote run 20261221-172546-a8ed) | T042 |
 | A finger scroll in surface points, one for one (at today's pin the tag `pin-2026-12-22a`, `8a60ba7f`; at the port `1ae1efae`, the same constant set to one in `rune-window`'s Wayland seat and in `rune-host`'s layer-shell machine): a finger or continuous Wayland scroll moves a view by the points the compositor sent, and the compositor decides how far a finger's travel scrolls (D200). Upstream multiplied it by 12 (a browser's wheel units), about 126 points per millimeter of finger travel on a laptop's trackpad | behaviour `scroll-points`: `scroll.points.1x.finger`, `scroll.points.2x.finger` (12 times the points sent without it); revert: the check failed at the pin before it; at the port, the same factor of 12 was read in both places before `1ae1efae` | T369 |
@@ -302,6 +302,8 @@ This is the renderer's part of the running list of patches that their own projec
 | A layer surface or nothing (`ec0203aa`) | yes | an option any shell built on the renderer needs |
 | A view tree painted off screen on the CPU; a scope for a windowless runtime (`e997ebc3`, `51400f37`) | yes, if upstream's head has nothing like it | general for tests and thumbnails |
 | The window's Wayland toplevel (`65c4b770`) | yes | exposes a handle any Wayland protocol on a window needs |
+| Whether loaded dictionaries accept a list of words (`87c72d6d`) | maybe, with the corrector it serves | a small read-only question any correction rule outside the renderer needs; alone it is of little use |
+| A spelling corrector for typed words (`6e15acfd`, `4aa22e07`) | maybe | general (any app with its own autocorrect), but it sets a process-wide hook, which upstream may want per field |
 | Free pan, its edges, one scroll path (`5132c7ee`, `ecae9f02`, `65f15ce8`) | no | AppKit's model of panning |
 | Edge fade that grows with the scroll; the soft clip's inset and bands (`94b58ee9`, `c1e61dbb`) | no | our look |
 | Selection over several lines as one shape (`64c5dbfc`) | no | AppKit's look |
@@ -1328,6 +1330,64 @@ This is the renderer's part of the running list of patches that their own projec
 - **Upstream**: ours.
 - **In the pin** since 2026-12-21: b928a1ff (tag pin-2026-12-21j), on fa381538 (tag
   pin-2026-12-21i). Written against fa381538; it applied to d4eb1a3f as well.
+
+### Spelling: whether loaded dictionaries accept a list of words
+
+- **What**: `rune::spell::accepted_in(language, words) -> Option<Vec<bool>>`, beside `suggest`
+  (`lib.rs`), and its Linux part (`linux.rs`). On Linux with the `hunspell` feature it reads the
+  dictionaries the checker has already loaded for that language (a tag, `en-US`, or a bare
+  language, `en`, which matches every regional one), learned words included. It never loads or
+  parses a dictionary and takes no lock it would wait for (`try_lock`, `try_read`): `None` when
+  none is loaded, when one is busy, and on every other platform. About 40 lines, additive. The
+  file is `spell-accepted-in.patch`.
+- **Why**: T343. Kit's autocorrect rule (`crates/autocorrect`, D216) is ours and names no
+  dictionary; it asks which of its candidates the user's dictionary accepts. Only the renderer
+  holds the loaded dictionaries.
+- **Used by**: `kit-backend-rune`, for the field's corrections (T343, stage 3).
+- **Ports**: it names neither dictionary crate (`spellbook` here, `rune-hunspell` on
+  `patched-2026-12-21`), and its context is common to both: `git apply --check` passed on
+  b928a1ff and on 43560130.
+- **Tests**: none in the renderer. Its body was type-checked against `spellbook` 0.4.2 in a
+  stand-in with the same types before it was pushed; kit's build compiles it on every platform.
+- **Upstream**: ours, with the corrector it serves.
+- **In the pin** since 2026-12-21: 87c72d6d (tag pin-2026-12-21k), on b928a1ff (tag
+  pin-2026-12-21j). At the port to upstream's head it is `abdd0afa`, applied clean, in every pin
+  since.
+
+### Text editing: a spelling corrector for typed words
+
+- **What**: `rune::edit::set_spelling_corrector(Option<SpellingCorrector>)`, a process-wide hook
+  (`substitutions.rs`). When a word ends (a space, Return or closing punctuation typed right after
+  it; not an apostrophe, and not a quote while smart quotes are on) the edit model asks the
+  corrector with the field's `model_id()` and the word, and puts the answer in as its own undo
+  step, after the text replacements and before the smart dashes. Never in a secure field, with
+  several carets, in code, or while a composition is open; a composition's own text is never
+  asked about, a space committed after it is. Only a run of letters that starts the text or
+  follows a space or opening punctuation is asked. Backspace right after a correction gives the
+  typed word back, keeping what ended it (`input.rs`), and the word is then not corrected again in
+  that place. With no corrector installed nothing changes. About 130 lines. The file is
+  `edit-spelling-corrector.patch`.
+- **Why**: T343. Kit's correcting rule (`crates/autocorrect`, D216) lives outside the renderer;
+  only the edit model sees a word end as it is typed.
+- **Used by**: `kit-backend-rune` (`src/autocorrect.rs`), for fields set to `correct`.
+- **Ports**: its context is common to both tips: `git apply --check` passed on 87c72d6d and on
+  43560130.
+- **Tests**: none in the renderer. Driven before it was pushed by a stand-in program through the
+  edit model's public interface (typing, Undo, Backspace, Return, a secure field, an apostrophe,
+  an input method's commits, smart quotes); in kit, the behaviour part `autocorrect`.
+- **The follow-up** (`edit-spelling-corrector-2.patch`, 4aa22e07): Undo right after a correction
+  counts as giving the word back, as Backspace does; what is remembered about a field (the last
+  correction, the words given back) is forgotten when the model's last copy is dropped, by a
+  `Drop` on its identity; and the lock on what is remembered is never held across a call into a
+  model, since that drop takes it.
+- **Known limits**: the words given back (the last 64) are process-wide and kept by byte offset,
+  so an edit earlier in the text leaves an entry stale (at worst the word is corrected again
+  there; `autocorrect.input-stale` shows it). A quote typed while smart quotes are on ends no
+  word (kit does not turn them on).
+- **Upstream**: maybe; see the table.
+- **In the pin** since 2026-12-21: 6e15acfd (tag pin-2026-12-21l), on 87c72d6d; with the
+  follow-up, 4aa22e07 (tag pin-2026-12-21m). At the port to upstream's head they are `9f58fe70`
+  and `525c3242`, applied clean, in every pin since.
 
 ### Text: fallback fonts loaded before drawing
 

@@ -1,0 +1,67 @@
+---
+id: T484
+title: First real Files window using the existing prototype design
+status: in-progress
+owner: Files window agent
+area: apps
+created: 2026-12-22
+updated: 2026-12-22T14:48Z
+waiting: the owner
+parent: T117
+preview: canvas kit/files-window: Browse Home
+---
+
+## Goal
+
+Begin the real app in apps/files using Kit. Reuse the Files design for browsing Home without writes. Give the owner a focused preview with fixture data before visual verification.
+
+## Thread
+
+- 2026-12-22T13:23Z agent, iteration 1: Files opens on a made-up Home folder with dotfiles, joined Back and Forward buttons, and a searchable Name and Kind list.
+  - Double-click Projects, then Atlas. Try Back, or open Documents and its empty Receipts folder. This preview reads no personal files.
+  - your turn: Does this layout work for the first read-only window? What would you change?
+- 2026-12-22T14:07Z owner: Let's try with filled icons in the full content list maybe?
+  - Also, no need for Pictures/Music folders for now. It's getting rarer that people manage these by hand.
+- 2026-12-22T14:44Z agent, state: Trying filled icons in the file list and removing Pictures and Music from Favorites and the sample Home folder.
+- 2026-12-22T14:45Z agent, state: The list currently draws only outlines. I’m working on a filled option for the table. The sidebar keeps its outlines.
+- 2026-12-22T14:45Z agent, iteration 2: The file list now uses filled icons. The sidebar keeps outlines. Pictures and Music are gone from Favorites and the sample folder.
+  - Compare Desktop in the sidebar and in Home. Existing folders will still appear in a real directory.
+  - your turn: Does this weight look right for the list?
+
+## Done when
+
+- [ ] A focused preview is available with Home, all entries and opening subfolders. The owner approves the design.
+- [ ] A real read-only listing uses the folder cache. Verify the window from the workspace after design approval.
+
+## Log
+
+- 2026-12-22T13:20Z started: Reviewing the prototype, design round and app structure before making the focused Files entry.
+- 2026-12-22T13:21Z The focused window keeps the unified layout, joined navigation and table. The cache supplies names and kinds without a separate metadata read for each row.
+- 2026-12-22T13:22Z Scaffolded io.rouge.Files with the Kit template. The window uses a cache subscription, hints on first selection, keeps search and selection per visit and limits the Mac preview to fixtures.
+- 2026-12-22T13:23Z preview: canvas kit/files-window: Browse Home
+- 2026-12-22T13:23Z Posted Browse Home in Apps/Files on kit/files-window. The fixture entry is independent of the real cache implementation in T485.
+  - No windows opened, tests run or timing claims made. Waiting for design feedback.
+- 2026-12-22T13:23Z Correction to the task link above. T483 implements the cache, T485 investigates warm starts.
+- 2026-12-22T13:24Z Fast-forwarded kit/files-window to 60506ff0. Read the folder cache interface alongside the controller. Both use Home-relative keys, async hints, synchronous snapshots and change subscriptions.
+- 2026-12-22T13:24Z Signed local commit 8fa2654e contains the app and its fixture preview over the cache commit. The design remains open for owner feedback. No window, build or workflow started.
+- 2026-12-22T13:31Z Merged 4754a78f from T483. A Home above the idle cache budget can disappear between startup and the first window subscription. Keeping a reader through that handoff protects the first snapshot.
+- 2026-12-22T13:32Z Home remains subscribed during preload until the first real subscriber registers. The app closes its cache on startup or mount failure. Kit schedules the first render after the initial call returns.
+  - The spec still maps Home to the user directory beneath the Linux home. Its examples use lowercase XDG folder names, while the preview uses capitalized names.
+- 2026-12-22T13:32Z Signed merge 64f42c5d and startup handoff a477b022 on kit/files-window. No changes to the fixture or visual design. Source review only while the design remains open.
+- 2026-12-22T13:33Z The phase-one off-screen render found two plural counts that need named variables. The app type check also found Promise.withResolvers outside Kit’s ES2023 target.
+- 2026-12-22T13:33Z Signed 23c9c7cb fixes both preview blockers. The app type check passed and one Browse Home entry rendered off screen with the existing native module.
+  - The light image shows Home and all 14 fixture entries, including .archive and .profile. No window opened or interaction tested.
+- 2026-12-22T13:34Z Coordinator reviewed the off-screen fixture from 23c9c7cb. All 14 entries are visible, including .archive and .profile. The real OS standard folders are tracked in T493. Design feedback is still open.
+- 2026-12-22T13:42Z Fast-forwarded kit/files-window to 2c9dc334 from T495. Checking the single Browse Home fixture off screen with the new controller fake.
+- 2026-12-22T13:42Z Browse Home drew successfully off screen at 2c9dc334. The light fixture still shows all 14 entries. No preview fixes needed. The design round remains open.
+- 2026-12-22T13:43Z Compared the two focused snapshots before and after connecting window state. They are byte-for-byte identical. T484 still needs the owner’s design feedback before UI checks.
+- 2026-12-22T14:44Z The owner, 2026-12-22
+  - “Let's try with filled icons in the full content list maybe?”
+  - “Also, no need for Pictures/Music folders for now. It's getting rarer that people manage these by hand.”
+- 2026-12-22T14:45Z Removed Pictures and Music from the fixture and the list of default Favorites. The real directory listing keeps every entry.
+  - Table draws outlines only. Requested a Kit change for filled icons in the first column.
+- 2026-12-22T14:45Z The focused off-screen Home fixture shows 12 rows with filled icons and an outline sidebar. Files type checking passed. The Kit preview change is isolated in 80c57e9b for T521 review.
+- 2026-12-22T14:45Z Signed the Files iteration as ce6a3687. Waiting for feedback on iteration 2.
+- 2026-12-22T14:47Z Aligning the temporary table option with Kit’s agreed T521 isIconFilled prop. The illustrated icon choices stay the same.
+- 2026-12-22T14:47Z Signed the T521 preview API adjustment 36dc641f and Files adoption 02b55ae3. The app type check passed and off-screen light and dark images both match iteration 2 byte for byte.
+- 2026-12-22T14:48Z Coordinator reviewed the filled-icon preview and the change to Kit’s planned API. OS has updated the separate default-folder question in T493. No real files are filtered.

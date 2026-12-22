@@ -13,6 +13,7 @@
 // default limit of 128.
 #![recursion_limit = "256"]
 
+mod autocorrect;
 mod busy;
 mod closing;
 mod drags;

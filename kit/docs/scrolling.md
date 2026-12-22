@@ -442,8 +442,9 @@ travel, the same at every speed, and a finger's `wl_pointer.axis` is in surface 
 renderer multiplied it by 12 until the pin of 2026-12-22 (pin-2026-12-22a), so our apps moved about
 126 points a millimeter, which is what the owner felt as far too sensitive; they now move by the
 points the compositor sends. The compositor owns the mapping from finger travel to points (D200):
-`desktop/compositor/src/scroll.rs`, linear by default, its gain and a damping of slow strokes
-changed on a running session (the compositor's README, "Scrolling"). The checks that drive two
+`desktop/compositor/src/scroll.rs`, by default T404's curve (slow strokes damped, half the gain
+at 130 units a second; fast ones growing toward 2.5 times, half of that at 5000), linear before
+it, its values changed on a running session (the compositor's README, "Scrolling"). The checks that drive two
 fingers through a session's virtual pointer send 12 times what they sent before, so that the
 content travels what it did when they were written.
 
