@@ -15,7 +15,7 @@
 // session "Adopt the new look of macOS" and WWDC 2018 session "Introducing Dark Mode", a
 // browser engine's public bug report on macOS 11's toolbar buttons, and a public dump of AppKit's
 // system colors on macOS 12. Nothing of Apple's (no picture, no code) is copied here.
-import { useState, type FC } from "react";
+import { Fragment, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { chevronLeft, chevronRight, share, folderPlus } from "@rouge-kit/icons";
@@ -54,6 +54,16 @@ const CANDIDATES: { value: ButtonSurface; name: string; line: string }[] = [
 // content area in dark at #040404. Values copied from kit/t061-frost until its tokens land.
 const MATERIAL = material({ l: "#ffffff", d: "#1e1e1e" }, { l: 0.8, d: 0.76 }, 30, 2.4);
 const CONTENT = { fill: { l: "#ffffff", d: "#040404" } };
+// What a real window's chrome draws until the compositor blurs behind windows (T530): the material
+// made opaque over the content (owner, 2026-12-22, T061: "The material, opaque."), white in light
+// and #181818 in dark (#1e1e1e at 76% over #040404).
+const OPAQUE = { fill: { l: "#ffffff", d: "#181818" } };
+
+type Behind = "opaque" | "blurred";
+const BEHIND: { value: Behind; label: string }[] = [
+  { value: "opaque", label: "The material, opaque (until the blur)" },
+  { value: "blurred", label: "Blurred (after T530)" },
+];
 
 const SIZES: ControlSize[] = ["small", "regular", "large"];
 
@@ -203,6 +213,10 @@ const StateName = tiwi.text`
 
 export const ButtonsOnMaterial: FC = () => {
   const [surface, setSurface] = useState<ButtonSurface>("macos");
+  const [behind, setBehind] = useState<Behind>("opaque");
+  const chrome = behind === "opaque" ? OPAQUE : MATERIAL;
+  // Over the opaque chrome nothing of the wallpaper shows, so one row a candidate is enough.
+  const parts = behind === "opaque" ? [false] : [false, true];
 
   const scene = (isDark: boolean) => (
     <Column className="gap-1.5">
@@ -211,7 +225,7 @@ export const ButtonsOnMaterial: FC = () => {
         <Poster w={SCENE_W} h={SCENE_H} seed={isDark ? 6 : 8} label="" />
         {isDark ? <Veil style={{ abs: [0, 0], w: SCENE_W, h: SCENE_H }} /> : null}
         <view style={{ abs: [40, 30] }}>
-          <WindowChromeContext.Provider value={{ material: MATERIAL, contentFill: CONTENT }}>
+          <WindowChromeContext.Provider value={{ material: chrome, contentFill: CONTENT }}>
             <Files width={820} height={320} testID={isDark ? "bom-files-dark" : "bom-files-light"} />
           </WindowChromeContext.Provider>
         </view>
@@ -224,7 +238,7 @@ export const ButtonsOnMaterial: FC = () => {
     <Strip style={{ w: ROW_W, h: ROW_H }}>
       <Poster w={ROW_W} h={ROW_H} seed={isDark ? 6 : 8} label="" />
       {isDark ? <Veil style={{ abs: [0, 0], w: ROW_W, h: ROW_H }} /> : null}
-      <view style={{ abs: [0, 0], w: ROW_W, h: ROW_H, fill: MATERIAL.fill, bblur: MATERIAL.bblur, bsat: MATERIAL.bsat }}>
+      <view style={{ abs: [0, 0], w: ROW_W, h: ROW_H, fill: chrome.fill, bblur: behind === "blurred" ? MATERIAL.bblur : 0, bsat: behind === "blurred" ? MATERIAL.bsat : 1 }}>
         <ButtonSurfaceContext.Provider value={value}>
           <Preview>
             <StateRow>
@@ -252,8 +266,9 @@ export const ButtonsOnMaterial: FC = () => {
     <ButtonSurfaceContext.Provider value={surface}>
       <Layout>
         <Note>How macOS drew this before its glass redesign (public sources only; what is documented, observed or our reading is said). Big Sur to Sequoia (11 to 15): toolbar buttons show no bezel at rest, it comes back under the pointer, and a control with text keeps a stroke border; the toolbar has no material behind its items, it is the window's own tone (documented: Apple, WWDC 2020, "Adopt the new look of macOS"). Each state is "a different degree of semi-transparent gray fill", with no border (observed on macOS 11 in a browser engine's public bug report). Mojave and Catalina (10.14, 10.15) drew a bezel at rest. In dark, from 10.14 on: controls are slightly translucent, so the desktop's tint shows through them, and a press brightens instead of darkening, "generally true of all of the controls"; the dark outline and the light rim are the window's, not a control's (documented: Apple, WWDC 2018, "Introducing Dark Mode"). AppKit's color for "the flat surfaces of a control" is opaque white in light and white at 24.7% in dark (measured by a third party: a public dump of the system colors on macOS 12). So: in light an opaque white surface, as the raised look; in dark a translucent white one, never an opaque gray, and no dark ring round a control. Our reading, not measured: a faint lighter top edge and a soft short shadow under a 10.14 or 10.15 bezel; a toggle on in a toolbar keeps the pressed fill.</Note>
-        <Note>The background changed since iteration 1: every button here now sits on the material you settled today (T061): white at 80% in light, #1e1e1e at 76% in dark, over a 30 pt blur with the backdrop's colors raised 2.4 times, and the window's content in dark at #040404, so that the candidates are judged on the material they will live on, not on the one going away.</Note>
-        <Note>Where the outline came from: shadow-xs in dark is a 0.5 pt ring of black at 60% just outside the edge plus a 0 1 2 shadow of black at 30% (theme.css, T142, on the model of macOS's window outline). The trial took the segmented control's selected segment, which has the same ring in dark today. Every candidate below is the liked raised look in light; they differ only in dark. Pressed, open and on are a step brighter in dark, at once, with nothing on hover; disabled fades the whole control; the ring is keyboard focus. The switch sets the Files windows and the strip of every size; the rows show each candidate's states at the regular size over both parts of the wallpaper.</Note>
+        <Note>The background is the window chrome you chose today (T061). Opens on what a real window will draw until the compositor blurs behind windows: the material made opaque, white in light and #181818 in dark, with the content at #040404 in dark. "Blurred" shows the material as it will be after T530: white at 80% in light, #1e1e1e at 76% in dark, over a 30 pt blur with the backdrop's colors raised 2.4 times. The switch below sets the background of everything on this page.</Note>
+        <SegmentedControl label="Behind the window" options={BEHIND} value={behind} testID="bom-behind" onChange={setBehind} />
+        <Note>Where the outline came from: shadow-xs in dark is a 0.5 pt ring of black at 60% just outside the edge plus a 0 1 2 shadow of black at 30% (theme.css, T142, on the model of macOS's window outline). The trial took the segmented control's selected segment, which has the same ring in dark today. Every candidate below is the liked raised look in light; they differ only in dark. Pressed, open and on are a step brighter in dark, at once, with nothing on hover; disabled fades the whole control; the ring is keyboard focus. The switch sets the Files windows and the strip of every size; the rows show each candidate's states at the regular size, over both parts of the wallpaper when blurred.</Note>
         <StateNames>
           {STATES.map(state => <StateName key={state.name}>{state.name}</StateName>)}
         </StateNames>
@@ -265,8 +280,7 @@ export const ButtonsOnMaterial: FC = () => {
                 <CandidateLine>{c.line}</CandidateLine>
               </CandidateText>
               <CandidateRows>
-                {states(c.value, false)}
-                {states(c.value, true)}
+                {parts.map(isDark => <Fragment key={String(isDark)}>{states(c.value, isDark)}</Fragment>)}
               </CandidateRows>
             </Candidate>
           ))}
@@ -279,7 +293,7 @@ export const ButtonsOnMaterial: FC = () => {
         <Caption>Every size and state, on the same material over the light part</Caption>
         <Strip style={{ w: STRIP_W, h: STRIP_H }}>
           <Poster w={STRIP_W} h={STRIP_H} seed={3} label="" />
-          <StripContent style={{ abs: [0, 0], w: STRIP_W, h: STRIP_H, fill: MATERIAL.fill, bblur: MATERIAL.bblur, bsat: MATERIAL.bsat }}>
+          <StripContent style={{ abs: [0, 0], w: STRIP_W, h: STRIP_H, fill: chrome.fill, bblur: behind === "blurred" ? MATERIAL.bblur : 0, bsat: behind === "blurred" ? MATERIAL.bsat : 1 }}>
             <Preview>
               <Column className="gap-4">
                 {SIZES.map(size => (
