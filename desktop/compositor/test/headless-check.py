@@ -8595,6 +8595,116 @@ def desktop_corners(renderer, target, work):
             stop(comp, log)
 
 
+def focus_after_menu(renderer, target, work):
+    """T441: when an app goes, or its window is unmapped, with one of its
+    menus open (a popup grab), the keyboard goes to the window left on top;
+    a layer surface that holds the keyboard keeps it. Two windows, B on
+    screen throughout; each case ends with a key that reaches B."""
+    rt = os.path.join(work, renderer + "-focus-menu")
+    os.mkdir(rt, 0o700)
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.join(target, "examples", "probe-client")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-focus-menu", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                 ("--shell", f"{probe} --connect {sock}"))
+    probes, sh = [], None
+    focused = lambda: [w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
+    count = lambda p: int(p("keys").split()[1])
+    try:
+        sh = ShellProbe(listener)
+        b = Probe(target, cenv)
+        probes.append(b)
+        b("toplevel 500 60 aa5533")
+        wb = [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]][-1]
+
+        def opened():
+            """A, focused by a click, with a menu open; the keyboard on it."""
+            a = Probe(target, cenv)
+            probes.append(a)
+            a("toplevel 300 200 3355aa")
+            wa = [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"] and w["id"] != wb["id"]][-1]
+            inside = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]
+            pt = next((x, y) for y in range(wa["y"] + 2, wa["y"] + wa["height"], 4)
+                      for x in range(wa["x"] + 2, wa["x"] + wa["width"], 4) if not inside(wb, x, y))
+            ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
+            r = a(f"popup 40 40 ff0000 grab {a('serial').split()[-1]}")
+            return a, r
+
+        def gone(a):
+            a.close()
+            probes.remove(a)
+            time.sleep(0.2)
+
+        def reaches_b(what):
+            k0 = count(b)
+            ask(ctl, {"cmd": "test_key", "code": 30})
+            k1 = count(b)
+            check(focused() == [wb["id"]] and k1 == k0 + 1,
+                  f"{renderer}: {what}: the keyboard is on B and a key reaches it: focused {focused()}, B's keys {k0}->{k1} (T441)")
+
+        # 1. Unmapped with its menu open, then the menu ends, then it closes.
+        a, r = opened()
+        check(r == "ok done 0", f"{renderer}: A's menu has the grab: {r} (T441)")
+        a("unmap")
+        a("popup-destroy")
+        time.sleep(0.2)
+        reaches_b("A unmapped with its menu open, the menu ended")
+        gone(a)
+        reaches_b("then A closed")
+
+        # 2. The app goes with its menu open.
+        a, r = opened()
+        gone(a)
+        reaches_b("A's app went with its menu open")
+
+        # 3. The same with a submenu open (a popup of the popup, grabbing).
+        a, r = opened()
+        r2 = a("submenu 30 30 00ff00 grab last")
+        check(r2 == "ok done 0", f"{renderer}: A's submenu has the grab: {r2} (T441)")
+        gone(a)
+        reaches_b("A's app went with a submenu open")
+        a, r = opened()
+        a("submenu 30 30 00ff00 grab last")
+        a("unmap")
+        time.sleep(0.2)
+        reaches_b("A unmapped with a submenu open")
+        gone(a)
+
+        # 4. A menu open when an exclusive layer surface takes the keyboard:
+        # A going leaves the keyboard on the layer; when the layer goes, B.
+        a, r = opened()
+        sh("layer kb overlay 100 100 00ff00 keyboard=exclusive")
+        s0 = int(sh("keys").split()[1])
+        gone(a)
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        s1 = int(sh("keys").split()[1])
+        check(s1 == s0 + 1 and focused() == [], f"{renderer}: A's app gone under an exclusive layer surface: the key still goes to the layer: {s0}->{s1}, focused {focused()} (T441)")
+        sh("layer-destroy kb")
+        time.sleep(0.2)
+        reaches_b("the layer gone")
+        a, r = opened()
+        sh("layer kb overlay 100 100 00ff00 keyboard=exclusive")
+        s0 = int(sh("keys").split()[1])
+        a("unmap")
+        time.sleep(0.2)
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        s1 = int(sh("keys").split()[1])
+        check(s1 == s0 + 1 and focused() == [], f"{renderer}: A unmapped under an exclusive layer surface: the key still goes to the layer: {s0}->{s1}, focused {focused()} (T441)")
+        sh("layer-destroy kb")
+        time.sleep(0.2)
+        reaches_b("the layer gone, A unmapped")
+        gone(a)
+    finally:
+        for pr in probes:
+            pr.close()
+        if sh:
+            sh.close()
+        stop(comp, log)
+        listener.close()
+
+
 def focus_feed(renderer, target, work):
     """T431: the focused window, for the shell's pieces that ask for it only
     (feed.rs). A piece whose file says `feed = yes` gets an inherited
@@ -8872,6 +8982,7 @@ STEP_SECONDS = {
     # T431: not yet measured on a runner.
     "desktop_corners": (8, 10),
     "focus_feed": (8, 8),
+    "focus_after_menu": (8, 8),
 }
 DEFAULT_SECONDS = 15
 SHARD_TOTAL = [0]
@@ -8960,7 +9071,7 @@ def main():
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, touchpad, desktop_corners, focus_feed, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, touchpad, desktop_corners, focus_feed, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     renderers = ["pixman", "gles"] if a.renderer == "all" else [a.renderer]

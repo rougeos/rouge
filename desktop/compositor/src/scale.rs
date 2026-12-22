@@ -583,11 +583,15 @@ impl Comp {
         let keyboard = self.seat.get_keyboard().unwrap();
         if keyboard.with_grab(|_, g| g.is::<PopupKeyboardGrab<Comp>>()).unwrap_or(false) {
             keyboard.unset_grab(self);
-            let root = self.client_grab.as_ref().and_then(|g| g.popup_root.clone()).filter(|r| r.alive());
-            if let Some(root) = root
-                && keyboard.current_focus().as_ref() != Some(&root)
-            {
-                keyboard.set_focus(self, Some(root), smithay::utils::SERIAL_COUNTER.next_serial());
+            // Back to the popup's window if it is one on screen, else on
+            // (T441).
+            let root = self.client_grab.as_ref().and_then(|g| g.popup_root.clone());
+            match root.filter(|r| r.alive() && self.window_of(r).is_some()) {
+                Some(root) if keyboard.current_focus().as_ref() != Some(&root) => {
+                    keyboard.set_focus(self, Some(root), smithay::utils::SERIAL_COUNTER.next_serial());
+                }
+                Some(_) => {}
+                None => self.keyboard_to_top(),
             }
         }
         if self.client_grab.as_ref().is_some_and(|g| g.popup_root.is_some()) {
