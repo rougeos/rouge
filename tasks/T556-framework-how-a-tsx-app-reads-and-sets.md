@@ -5,7 +5,7 @@ status: in-progress
 owner: painter agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:14Z
+updated: 2026-12-22T18:22Z
 ---
 
 ## Goal
@@ -42,3 +42,4 @@ What is not known: what Settings needs first (the apps coordinator's list), what
   - One outside crate is added, for the prototypes only: zbus 5 (MIT), a D-Bus library in Rust with no C library under it. The licences of everything it brings are listed from cargo's metadata in the job's output before any number is used.
   - Both prototypes make the same read (the power service's display device, its percentage now and at each change signal) against a stand-in service on a private bus in the container, since the container has no system bus and no battery.
   - Measured for four modes of one Node process: nothing, the package imported and nothing asked, the module, the helper; then a PipeWire monitor at rest, for the volume.
+- 2026-12-22T18:22Z First prototype job (20261222-181413-6624) built nothing: the prototype's folder had no toolchain file, so cargo had none to choose. It did show the container: dbus-daemon is there; PipeWire, WirePlumber and their tools are not, and were fetched into the job's own scratch (37 packages). PipeWire with a null output ran; WirePlumber did not find its configuration. Both fixed; second job 20261222-182247-bad0 started.
