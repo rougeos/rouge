@@ -433,7 +433,15 @@ chooses the system's momentum over its own glide, and with that momentum dropped
 where the fingers left it, which is what the owner met on 2026-12-22 after the move to upstream's
 head (T457). `scroll.mac-flick.glides` (`tests/conformance/mac_flick.py`, in the macOS job)
 posts a flick through the system with its momentum after the lift and fails if the list does not
-go on by our glide's distance.
+go on by our glide's distance for the launch the window measured (within 5%), or if any momentum
+event is not dropped; where the machine's session does not take posted input it says UNJUDGED,
+and the fork's gate runs it in the macOS test VM instead (`patches/rune/README.md`, step 5).
+
+Replayed through a real window in the macOS test VM, the owner's recorded strokes (16 lifts at
+200 to 12,000 pt/s) glide 250 to 1,650 pt past the fingers at the fixed pin, about half the sum
+of the system's momentum for each, and the older pin did the same with the same events (its
+lifts at 2,000 to 6,600 pt/s went on 150 to 700 pt). At the port's pin, without the patch, every
+one stops at 0.
 
 ## The system's glide events (history)
 
