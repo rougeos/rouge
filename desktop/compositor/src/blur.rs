@@ -786,8 +786,10 @@ pub struct Cache<T> {
     health: Health,
     /// The check's: every blur fails (`set_fail`).
     fail: bool,
-    /// The failures in a row the log has said (one line a streak, with its count).
+    /// The failures in a row the log has said (one line a streak, with its count); whether it
+    /// said that what is behind could not be drawn (once until a blur is drawn).
     fails_said: u64,
+    behind_said: bool,
     /// When the cache began: `Scene::ms`.
     born: Instant,
     pub stats: Stats,
@@ -809,6 +811,7 @@ impl<T> Default for Cache<T> {
             health: Health::default(),
             fail: false,
             fails_said: 0,
+            behind_said: false,
             born: Instant::now(),
             stats: Stats::default(),
         }
@@ -841,8 +844,10 @@ pub struct Stats {
     /// Blurs put off (owed), and materials drawn without for the pictures' bound, since start.
     pub deferred: u64,
     pub without: u64,
-    /// Blurs that failed, and materials given up after `schedule::FAILS_MAX` of them, since start.
+    /// Blurs that failed, and materials given up after `schedule::FAILS_MAX` of them, since start;
+    /// blurs not made because what is behind could not be drawn (counted apart, `Fail`).
     pub failed: u64,
+    pub behind_failed: u64,
     pub given_up: u64,
     #[serde(skip)]
     told_over: bool,
@@ -919,6 +924,37 @@ impl<T> Cache<T> {
         self.stats.kept = self.entries.values().filter(|e| e.tex.is_some()).count();
         self.stats.bytes = self.entries.values().fold(self.scratch.bytes(), |s, e| s.saturating_add(e.bytes));
         self.stats.last_prepass_ms = t0.elapsed().as_secs_f64() * 1000.0;
+    }
+}
+
+/// Why a blur was not made. `Behind`: drawing what is behind it (other clients' content, which
+/// one client's unreadable buffer can fail) failed; it says nothing of whether this renderer can
+/// blur, so it is counted neither toward turning the blur off (`Health`) nor toward giving the
+/// material up. `Own`: the blur's own steps (its pictures' allocation, the passes, the read-back
+/// and upload of its own pictures, its programs).
+pub enum Fail {
+    Behind(String),
+    Own(String),
+}
+
+impl From<String> for Fail {
+    fn from(e: String) -> Fail {
+        Fail::Own(e)
+    }
+}
+
+impl From<&str> for Fail {
+    fn from(e: &str) -> Fail {
+        Fail::Own(e.to_string())
+    }
+}
+
+impl std::fmt::Display for Fail {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Fail::Behind(e) => write!(f, "drawing what is behind: {e}"),
+            Fail::Own(e) => f.write_str(e),
+        }
     }
 }
 
@@ -1156,7 +1192,7 @@ fn prepass<R, F>(r: &mut R, elems: &mut [OutElem<R>], scale: f64, out: Size<i32,
 where
     R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
-    F: FnMut(&mut R, &mut Scratch, &[OutElem<R>], &Job<'_>) -> Result<R::TextureId, String>,
+    F: FnMut(&mut R, &mut Scratch, &[OutElem<R>], &Job<'_>) -> Result<R::TextureId, Fail>,
 {
     let t0 = Instant::now();
     cache.frame_no += 1;
@@ -1184,7 +1220,13 @@ where
                 let job = Job { region: p.region, at: p.at, seen: &p.seen, parts: &parts, outline: outline.as_ref(), inside: ins.as_deref(), scale };
                 Some(if cache.fail { Err("made to fail by the check".into()) } else { blur(r, &mut cache.scratch, &elems[start(elems, i)..], &job).map(|_| ()) })
             });
-            cache.health.tried(now, res.as_ref().map(|r| r.is_ok()));
+            // What is behind not drawn says nothing of the blur: as if nothing was tried.
+            let outcome = match &res {
+                Some(Ok(())) => Some(true),
+                Some(Err(Fail::Own(_))) => Some(false),
+                Some(Err(Fail::Behind(_))) | None => None,
+            };
+            cache.health.tried(now, outcome);
             match res {
                 Some(Ok(())) => {
                     cache.refresh = true;
@@ -1330,7 +1372,7 @@ where
         }
     }
     // 4. The blurs, back to front, and each element given its picture.
-    let Cache { entries, scratch, stats, fail, health, fails_said, refresh, .. } = cache;
+    let Cache { entries, scratch, stats, fail, health, fails_said, behind_said, refresh, .. } = cache;
     let mut failed_any = false;
     for t in (0..taking.len()).rev() {
         let i = taking[t].0;
@@ -1346,7 +1388,12 @@ where
                 let job = Job { region: p.region, at: p.at, seen: &p.seen, parts: &parts, outline: outline.as_ref(), inside: ins.as_deref(), scale };
                 let tm = Instant::now();
                 let res = if *fail { Err("made to fail by the check".into()) } else { blur(r, scratch, &elems[start(elems, i)..], &job) };
-                health.blur(res.is_ok());
+                // Only the blur's own steps say whether this renderer can blur (`Fail`).
+                match &res {
+                    Ok(_) => health.blur(true),
+                    Err(Fail::Own(_)) => health.blur(false),
+                    Err(Fail::Behind(_)) => {}
+                }
                 match res {
                     Ok(tex) => {
                         // The new picture made beside the old, which goes now.
@@ -1370,15 +1417,28 @@ where
                             tracing::warn!("material: {fails_said} blurs had failed in a row; one is drawn again");
                         }
                         *fails_said = 0;
+                        *behind_said = false;
                     }
                     Err(e) => {
-                        entry.last = Some(false);
                         failed_any = true;
-                        stats.failed = stats.failed.saturating_add(1);
-                        if *fails_said == 0 {
-                            tracing::warn!("material: a blur could not be drawn ({e}); the failures that follow are counted");
+                        if let Fail::Own(_) = e {
+                            entry.last = Some(false);
+                            stats.failed = stats.failed.saturating_add(1);
+                            if *fails_said == 0 {
+                                tracing::warn!("material: a blur could not be drawn ({e}); the failures that follow are counted");
+                            }
+                            *fails_said = fails_said.saturating_add(1);
+                        } else {
+                            // Another client's content could not be drawn: not counted, neither
+                            // here nor for this material; not blurred this frame, and wanted
+                            // again in the next, within the frame's bounds as any other.
+                            entry.last = None;
+                            stats.behind_failed = stats.behind_failed.saturating_add(1);
+                            if !*behind_said {
+                                *behind_said = true;
+                                tracing::warn!("material: what is behind a material could not be drawn ({e}); not counted as the blur failing, and tried again in the next frame");
+                            }
                         }
-                        *fails_said = fails_said.saturating_add(1);
                         // What it drew before, if it still has it (moved with it); else
                         // nothing.
                         let keeps = entry.tex.is_some() && entry.scale == scale && entry.at.size == p.at.size && (!masked || entry.mask == masks[t]);
@@ -1690,7 +1750,7 @@ fn blur_gles(
     behind: &[OutElem<GlesRenderer>],
     job: &Job<'_>,
     chain: &mut Option<(Size<i32, Physical>, Vec<GlesTexture>)>,
-) -> Result<GlesTexture, String> {
+) -> Result<GlesTexture, Fail> {
     let (region, at, scale) = (job.region, job.at, job.scale);
     let p = r.egl_context().user_data().get::<Programs>().cloned().ok_or("no programs")?;
     let (n, o) = levels(sigma_px(scale));
@@ -1707,7 +1767,7 @@ fn blur_gles(
     let levels = &mut chain.as_mut().ok_or("no chain")?.1;
     {
         let mut target = r.bind(&mut levels[0]).map_err(|e| format!("{e:?}"))?;
-        draw_behind::<GlesRenderer>(r, &mut target, behind, region, scale)?;
+        draw_behind::<GlesRenderer>(r, &mut target, behind, region, scale).map_err(Fail::Behind)?;
     }
     let whole = |t: &GlesTexture| Rectangle::<f64, BufferCoords>::from_size((t.size().w as f64, t.size().h as f64).into());
     let off = |t: &GlesTexture, o: f32| [o / t.size().w as f32, o / t.size().h as f32];
@@ -1741,7 +1801,7 @@ fn blur_pixman(
     behind: &[OutElem<PixmanRenderer>],
     job: &Job<'_>,
     scratch: &mut Option<(Size<i32, Physical>, smithay::reexports::pixman::Image<'static, 'static>)>,
-) -> Result<PixmanTexture, String> {
+) -> Result<PixmanTexture, Fail> {
     let (region, at) = (job.region, job.at);
     let size = region.size;
     if scratch.as_ref().is_none_or(|(s, _)| *s != size) {
@@ -1753,7 +1813,7 @@ fn blur_pixman(
     let img = &mut scratch.as_mut().ok_or("no scratch")?.1;
     let px = {
         let mut target = r.bind(img).map_err(|e| format!("{e:?}"))?;
-        draw_behind::<PixmanRenderer>(r, &mut target, behind, region, job.scale)?;
+        draw_behind::<PixmanRenderer>(r, &mut target, behind, region, job.scale).map_err(Fail::Behind)?;
         crate::render::read_back(r, &target, size)?
     };
     let back = Point::<i32, Physical>::from((region.loc.x.saturating_neg(), region.loc.y.saturating_neg()));
@@ -1763,7 +1823,7 @@ fn blur_pixman(
     let inside = job.inside.map(rel);
     let cover = cpu::Cover { parts: &parts, outline: outline.as_ref(), inside: inside.as_deref() };
     let pic = cpu::blur(&px, size.w as usize, size.h as usize, sigma_px(job.scale), SATURATION, shift(at, back), &rel(job.seen), &cover);
-    r.import_memory(&pic, Fourcc::Abgr8888, (at.size.w, at.size.h).into(), false).map_err(|e| format!("{e:?}"))
+    r.import_memory(&pic, Fourcc::Abgr8888, (at.size.w, at.size.h).into(), false).map_err(|e| Fail::Own(format!("{e:?}")))
 }
 
 /// The blur on the CPU, for pixman: plain functions over RGBA8 rows.

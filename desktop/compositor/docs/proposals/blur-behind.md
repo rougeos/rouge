@@ -261,7 +261,10 @@ slower CPU than the build machine's for pixman.
   - Once off, one blur of a material taking part is tried again after 10 s, the wait doubling at
     each failure up to 5 minutes. One that is drawn turns the blur on; the clients are told after
     a whole frame with none failing. The wait goes back to 10 s only after the blur has stayed
-    on as long as the wait it served, so what clients are told changes at most once a wait.
+    on as long as the wait it served, so each of on and off is told at most once a wait.
+  - Drawing what is behind (other clients' content, which an unreadable shm buffer can fail on
+    pixman) failing is not the blur's failure: it counts toward neither. The material is not
+    blurred that frame and is wanted again in the next, inside the same bounds.
   - Every rectangle list made from a client's stops past 64 pieces; what is behind a material
     is recorded as its first 256 elements and a fingerprint of the rest. A material's place may
     lie past the output; the damage it adds is clipped to the output.

@@ -10672,6 +10672,53 @@ def materials(renderer, target, work):
                   f"back by itself {bool(back)}, the try said {again() - a0} times, the clients told {told_on() - o0} times (failing)")
             p.close()
             probes.remove(p)
+            # The coordinator's ruling on 4cc861c23: a client's buffer that
+            # imported cleanly is made unreadable (its pool's file cut under
+            # it) while a material sits over it. What happens to the main
+            # frame, to that client and to the blur is printed; judged: the
+            # compositor lives on, and the blur is neither turned off nor
+            # given up for it (drawing what is behind is not the blur's
+            # failure, blur.rs `Fail`).
+            pa, wa = new("toplevel 360 260 01336699")
+            pf, wf = new(f"toplevel 120 80 {LIGHT}")
+            for c in ("shape drag 0 0 120 40", "shape commit"):
+                pf(c)
+            back, front = byid(wa), byid(wf)
+            ask(ctl, {"cmd": "test_drag", "x": front["x"] + 60, "y": front["y"] + 15, "to_x": back["x"] + 180, "to_y": back["y"] + 115})
+            wait_for(lambda: byid(wf)["x"] == back["x"] + 120, 5)
+            pf("material win rects 0 0 120 80 0")
+            pf("material win commit")
+            wait_for(lambda: stats()["kept"] >= 1, 3)
+            count = lambda what: sum(what in l for l in open(logname, errors="replace"))
+            s0, nd0, bd0 = stats(), count("frame not drawn"), count("what is behind a material could not be drawn")
+            cut = pa("pool-cut")
+            # A frame of the output (the pointer moved over the back window),
+            # then frames where the material is blurred again.
+            ask(ctl, {"cmd": "test_motion", "x": back["x"] + 20, "y": back["y"] + 200})
+            time.sleep(0.3)
+            bench = ask(ctl, {"cmd": "bench", "frames": 5, "reblur": True}, timeout=60)
+            time.sleep(0.5)
+            pic = ask(ctl, {"cmd": "picture"}, timeout=30)
+            s1, drawn = stats(), ask(ctl, {"cmd": "material"})["drawn"]
+            try:
+                a_said = pa("binds compositor 1 end", timeout=10)
+            except Exception as e:  # the probe itself gone
+                a_said = f"no answer ({type(e).__name__})"
+            print(f"    NOTE {name}: a buffer made unreadable under a material: pool-cut {cut!r}; frames not drawn "
+                  f"{count('frame not drawn') - nd0}; bench {'ok' if bench.get('ok') else bench.get('error')}; a picture "
+                  f"{'ok' if pic.get('ok') else pic.get('error')}; its client then answers {a_said!r}; the blur: "
+                  f"{s1['blurs'] - s0['blurs']} made, {s1['behind_failed'] - s0['behind_failed']} not made for what is behind "
+                  f"(said {count('what is behind a material could not be drawn') - bd0} times), {s1['failed'] - s0['failed']} own failures, "
+                  f"{s1['given_up'] - s0['given_up']} given up, drawn {drawn} (unreadable)", flush=True)
+            check(comp.poll() is None and drawn and s1["failed"] == s0["failed"] and s1["given_up"] == s0["given_up"],
+                  f"{name}: a buffer made unreadable under a material: the compositor lives on {comp.poll() is None}, the blur "
+                  f"drawn {drawn}, own failures {s1['failed'] - s0['failed']}, given up {s1['given_up'] - s0['given_up']} (unreadable)")
+            for pr in (pf, pa):
+                try:
+                    pr.close()
+                except Exception:
+                    pass
+                probes.remove(pr)
             # The bounds where they enter, as protocol errors.
             for cmds, word in ((["material win ints 1 2 3"], "too_many"),
                                (["material win rects " + " ".join(["0 0 10 10 0"] * 17)], "too_many"),

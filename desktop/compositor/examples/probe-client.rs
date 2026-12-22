@@ -194,6 +194,9 @@ use std::{
 
 use std::io::Write as _;
 
+/// The last pool file `buffer` made, for `pool-cut`.
+static LAST_POOL: std::sync::Mutex<Option<std::fs::File>> = std::sync::Mutex::new(None);
+
 #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
 mod shape_proto {
     use wayland_client;
@@ -1065,6 +1068,18 @@ fn main() {
                 match res.and_then(|_| cx.queue.roundtrip(&mut cx.state)) {
                     Ok(_) => format!("ok {:.1}", t.elapsed().as_secs_f64() * 1000.0),
                     Err(e) => format!("dead {e}"),
+                }
+            }
+            ["pool-cut"] => {
+                // The last buffer's pool file cut to nothing after the buffer was attached and
+                // read (T530): the compositor's next read of it faults. Not committed.
+                let file = LAST_POOL.lock().unwrap().take();
+                match file {
+                    Some(f) => {
+                        f.set_len(0).expect("cut");
+                        "ok".into()
+                    }
+                    None => "no buffer".into(),
                 }
             }
             ["binds", what @ ("material" | "compositor"), n, when @ ("every" | "end")] => {
@@ -2112,6 +2127,7 @@ impl Ctx {
         }
         std::io::Write::write_all(&mut &file, &data).expect("fill");
         let pool = self.shm.create_pool(file.as_fd(), len as i32, &self.qh, ());
+        *LAST_POOL.lock().unwrap() = file.try_clone().ok();
         let format = if a <= 2 { wl_shm::Format::Xrgb8888 } else { wl_shm::Format::Argb8888 };
         pool.create_buffer(0, w, h, stride, format, &self.qh, ())
     }

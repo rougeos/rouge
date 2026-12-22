@@ -706,8 +706,10 @@ mod tests {
         covered: bool,
         /// What is behind it but materials changes every frame (a video, a typing window).
         changing: bool,
-        /// Its first blurs that fail (u32::MAX: all of them).
+        /// Its first blurs that fail (u32::MAX: all of them); its next blurs whose drawing of
+        /// what is behind fails (blur.rs, `Fail::Behind`: not counted).
         fail_first: u32,
+        behind_fails: u32,
         // The renderer's side.
         pic: usize,
         pic_size: f64,
@@ -730,6 +732,7 @@ mod tests {
                 covered: false,
                 changing: false,
                 fail_first: 0,
+                behind_fails: 0,
                 pic: 0,
                 pic_size: 0.0,
                 at: 0,
@@ -782,6 +785,9 @@ mod tests {
         peak: usize,
         decisions: Vec<(usize, Decision)>,
         kept_out: Vec<usize>,
+        /// The blurs' outcomes for `Health`, in the order made: the blur's own (None: what is
+        /// behind could not be drawn, which says nothing of it).
+        outcomes: Vec<Option<bool>>,
     }
 
     impl World {
@@ -924,7 +930,23 @@ mod tests {
                         // The new picture beside the old.
                         live += s.bytes();
                         seen.peak = seen.peak.max(live);
-                        if s.tries <= s.fail_first {
+                        let behind_failed = s.behind_fails > 0;
+                        if behind_failed {
+                            s.behind_fails -= 1;
+                        }
+                        seen.outcomes.push(if behind_failed { None } else { Some(s.tries > s.fail_first) });
+                        if behind_failed {
+                            // Not counted: not blurred this frame, wanted again in the next.
+                            live -= s.bytes();
+                            s.last = None;
+                            failed = true;
+                            if s.reusable() {
+                                bump = drew != s.drew;
+                            } else {
+                                drew = 0;
+                                bump = s.drew != 0;
+                            }
+                        } else if s.tries <= s.fail_first {
                             live -= s.bytes();
                             s.last = Some(false);
                             failed = true;
@@ -1450,6 +1472,35 @@ mod tests {
         // Its entry gone too (past `KEEP`): its state goes, and it is tried afresh.
         let (state, _) = one(state, &[], &[], KEPT, 32);
         assert!(!state.mats.contains_key(&0));
+    }
+
+    /// The coordinator's ruling on 4cc861c23: what is behind not drawn (another client's buffer)
+    /// for 100 frames in a row turns nothing off and gives nothing up; it is tried at most once a
+    /// frame, inside the frame's bounds, and blurred once it can be drawn.
+    #[test]
+    fn what_is_behind_not_drawn_turns_nothing_off() {
+        let mut w = World::new(vec![Sim::new(0.5), Sim::new(0.5)], vec![vec![false; 2]; 2]);
+        w.settle(4);
+        w.sims[0].behind_fails = 100;
+        w.sims[0].pos = 10;
+        let mut h = Health::default();
+        let t0 = Instant::now();
+        for f in 0..100 {
+            let s = w.frame();
+            check(&s, w.kept_max);
+            let mine: Vec<Decision> = s.decisions.iter().filter(|(id, _)| *id == 0).map(|(_, d)| *d).collect();
+            assert_eq!(mine, vec![Decision::Blur], "frame {f}: one try a frame, never given up");
+            assert!(s.asked, "frame {f}: the next frame is asked");
+            for o in s.outcomes.iter().flatten() {
+                h.blur(*o);
+            }
+            assert_eq!(h.end_frame(t0), Told::Same);
+            assert!(!h.off() && h.told_on());
+        }
+        assert_eq!(w.sims[0].behind_fails, 0);
+        w.settle(4);
+        assert_eq!(w.sims[0].at, 10, "blurred where it is once it can be drawn");
+        assert!(w.state.mats[&0].given_up.is_none() && w.state.mats[&0].fails == 0);
     }
 
     /// A change of what a material draws (its look) is one bump, then none.

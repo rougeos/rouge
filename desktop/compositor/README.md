@@ -1113,9 +1113,14 @@ What a client can and cannot do today:
     on the renderer's side: a picture that cannot be allocated (at most the output's size plus
     the blur's reach), a draw, a read-back or an upload the renderer refuses, or (OpenGL ES) its
     programs missing. No value a client sets reaches those but through the region, cut to the
-    output. One way is open: on pixman, drawing what is behind reads the other clients' shm
-    buffers at that moment, as the frame itself does, and a buffer that cannot be read then
-    fails the draw, the frame's and the blur's alike (Smithay's pixman texture accessor).
+    output.
+  - Drawing what is behind draws other clients' content: on pixman it reads their shm buffers
+    at that moment (Smithay's pixman texture accessor), and a buffer that cannot be read then
+    fails that draw. Such a failure is not the blur's: it counts neither toward turning the
+    blur off nor toward giving the material up (`blur::Fail`). The material keeps its picture,
+    if it has one, and is drawn without otherwise; it is wanted again in the next frame. What
+    bounds the asking is what bounds any blur: one try a frame for that material, inside
+    `BLURS_MAX` and the area budget, the oldest claims first.
   - Every rectangle list made from a client's (its pieces seen, its inside, its edges, the
     cpu blur's) stops past 64 pieces; what is behind a material is recorded as its first 256
     elements and a fingerprint of the rest, where a change past the cap is a change.
