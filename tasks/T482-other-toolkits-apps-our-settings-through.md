@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:17Z
+updated: 2026-12-22T13:19Z
 ---
 
 ## Goal
@@ -25,3 +25,12 @@ Queued behind the size study, whose answer may change how settings such as the f
 - [ ] The recoloring stylesheet is generated from kit/design's tokens, installed where libadwaita reads it only when the switch is on, off by default and off under high contrast.
 - [ ] What the image must ship, as a task of area os or elements of our own, agreed with the base system's coordinator; read by both outside readers if any part can be reached by another local process.
 - [ ] Checked by the coordinator on the image; on main.
+
+## Log
+
+- 2026-12-22T13:19Z From the base system's coordinator, 2026-12-22, read on the development image:
+  - The portal's frontend is in the image, with no backend and no configuration, so every interface that needs one (Settings among them) is absent.
+  - Nothing is in the way of a backend of ours as an element: a binary, a user unit activated on the session bus, a .portal file naming its interfaces, and one portals configuration matched by the desktop's name, which the session must then export.
+  - It is on the session bus and not privileged, so the two outside readers are not required by the rule unless it talks to a system service.
+  - A Settings backend serves sandboxed apps too, and what it returns is readable by every app: nothing private goes through it.
+  - Where a file generated at run time may live (the person's folder, never /usr) is settled with that coordinator when this task starts.
