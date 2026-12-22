@@ -23,9 +23,9 @@ Dark mode is not an inversion. Lines and text keep their opacity steps in white;
 | `surface-1` | `#ffffff` | `#121212` (Oklch 18% grey) | Main content; tooltips in light; dialogs in light; the drop target's veil (at 85%) |
 | `surface-2` | `#fafafa` | `#262626` | Text fields; dialogs and tooltips in dark |
 | `surface-3` | `#f5f5f5` | `#2b2b2b` | Wells cut into a surface (code blocks, inset cards) |
-| `chrome` | `#ececec` | `#262626` | The unified window's toolbar and sidebar, round its content card (surface-1); stands in for the translucent gray material the reference app has there |
-| `frosted-1` | white at 80% | `#121212` at 80% | Bars that content scrolls under (toolbars, tab bars, headers) |
-| `frosted-2` | white at 80% | `#262626` at 80% | Popups (menus, selects) |
+| `chrome` | `#e5e5e5` | `#181818` | The unified window's toolbar and sidebar, round its content card (window-content): the material made opaque over the content's colour in dark, a gray in light so that the white buttons on it stand out (T185), until the compositor can blur behind a window (T530; T061) |
+| `window-content` | `#ffffff` | `#040404` | A window's content card (`WindowContent`, unified layout) only; its 80% form is a bar over that content (Messages' header) |
+| `material` | white at 80% | `#1e1e1e` at 76% | The material, always with `backdrop-material` (below): menus and popups, the shell's menu bar and dock, panels and plates of the shell, bars and sidebars with something of their own behind them |
 
 ### Fills (translucent; interaction ladder)
 
@@ -335,12 +335,14 @@ The light values (2026-12-22) cost less than light's before: one layer instead o
 
 The build machine was loaded during these runs (load 3 to 7), so read each before/after pair together rather than the absolute numbers.
 
-Elevation is carried by three things together: the hairline, the shadow, and (for popups) the frosted material.
+Elevation is carried by three things together: the hairline, the shadow, and (for popups) the material.
 
 ## Blur and materials
 
-- **Popup material:** `frosted-2` (80% surface) over a backdrop blur. The reference uses a heavy custom blur (standard deviation 30 px, with the blurred backdrop's alpha boosted 1.8 times near the edges) because the web engine's own backdrop blur misbehaves over a translucent window; the intended look is a strong, smooth frost. Token `blur-popup` = 30 px.
-- **Bars:** `frosted-1` over content that scrolls beneath them.
+- **The material** (T061, the owner's choice on 2026-12-22, candidate G with its dark tone at `#1e1e1e`): `bg-material` (white at 80%, `#1e1e1e` at 76%) over `backdrop-material`, a 30 pt blur of what is behind with its saturation raised 2.4 times, so that a busy backdrop shows through as colour and not as gray. One token and one utility for every surface that uses it; the blur and the saturation are never set apart. It replaces `frosted-1` and `frosted-2` (and `blur-popup`).
+- **Bars over a window's content** (Messages' header): the content's own colour at 80%, `bg-window-content/80`, over a 12 px blur, so that at rest the bar is the content.
+- **What a material needs behind it:** the blur is of the window's own drawing. Menus, popups, a bar over scrolling content and the shell's menu bar and dock have something of their own behind them. A window's chrome does not: until the compositor can blur behind a window (T530), a real window's chrome is opaque (`chrome`), and only the canvas's desktop example, which draws its wallpaper itself, shows windows on the material.
+- **Cost:** on the CPU painter a window whose chrome is the material draws in about 20 to 24 ms a frame against 10 to 12 opaque (1200 by 760, scale 1, `tests/bench/window_drag.py --chrome`).
 - **Veils:** the drop target uses `surface-1` at 85% with a 12 px blur (`blur-md`).
 - **Window:** on macOS the whole window sits on the system's "under window" vibrancy, so the window background is transparent and the sidebar shows the desktop through it. Bars and popups are tuned to read over that.
 

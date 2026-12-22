@@ -35,7 +35,9 @@ fn decls(body: &str) -> Vec<(String, String)> {
     for d in split_top(body, ';') {
         if let Some(i) = d.find(':') {
             let (k, v) = (d[..i].trim(), d[i + 1..].trim());
-            if k.starts_with("--") {
+            // Custom properties, and the one CSS property a utility of ours sets: the
+            // material's backdrop (design/theme.css).
+            if k.starts_with("--") || k == "backdrop-filter" {
                 out.push((k.to_string(), v.split_whitespace().collect::<Vec<_>>().join(" ")));
             }
         }

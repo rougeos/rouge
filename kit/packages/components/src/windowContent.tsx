@@ -1,12 +1,13 @@
 // The window's content area (windowFrame.tsx). Divided, the rest of the window; unified, a
-// rounded card inset 8 px at the right and the bottom (and at the left without a sidebar), its
-// corner concentric with the window's: the window radius less the inset, 10
+// rounded card inset 8 px at the right and the bottom (and at the left without a sidebar), on
+// the window-content colour (white, #040404 in dark; T061; divided keeps the frame's surface-1),
+// its corner concentric with the window's: the window radius less the inset, 10
 // (`rounded-window-card`), with a 0.5 px line-1 hairline (a ring, taking no room) unless a
 // preview leaves it out.
 import { tiwi } from "@rouge-kit/style";
 import { useContext, type FC, type ReactNode } from "react";
 import { OnMaterial } from "./material-context.ts";
-import { useWindowLayout, WindowCardContext, WindowChromeContext, WindowChromePreviewContext } from "./window-context.ts";
+import { useWindowLayout, WindowCardContext, WindowChromePreviewContext } from "./window-context.ts";
 
 //
 // Props.
@@ -38,7 +39,7 @@ const Content = tiwi.view`
         mb-2
         rounded-window-card
         corner-continuous
-        bg-surface-1
+        bg-window-content
         overflow-hidden
       `,
     },
@@ -61,10 +62,9 @@ export const WindowContent: FC<WindowContentProps> = props => {
   const { isAlone = false, testID, children } = props;
   const layout = useWindowLayout();
   const preview = useContext(WindowChromePreviewContext);
-  const { contentFill } = useContext(WindowChromeContext);
   const isUnified = layout === "unified";
   return (
-    <Content role="none" $layout={layout} $line={isUnified && preview !== "no-card-line"} $alone={isAlone && isUnified} testID={testID} style={contentFill}>
+    <Content role="none" $layout={layout} $line={isUnified && preview !== "no-card-line"} $alone={isAlone && isUnified} testID={testID}>
       <WindowCardContext.Provider value={isUnified}>
         <OnMaterial.Provider value={false}>{children}</OnMaterial.Provider>
       </WindowCardContext.Provider>

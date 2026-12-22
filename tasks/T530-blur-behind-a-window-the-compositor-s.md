@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:42Z
+updated: 2026-12-22T17:53Z
 ---
 
 ## Goal
@@ -45,3 +45,24 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - Design doc updated with the rulings: stage 1 ours, stage 2 ext-background-effect; no version claims about other desktops; how 'seen' is computed; a transparent surface; pixman numbers first with the frozen-during-move alternative; the matching tolerance proposed; names proposed for the framework's half (isWindowMaterial, material:).
 - 2026-12-22T16:34Z First remote build (20261222-161659-0f56, after the machine's outage): one error, the scene's element macro takes no path in its bound; fixed. One batched job started (20261222-163351-d924): build, unit tests, then test/material-look.py for pictures and timings on both renderers at scale 1 and 2.
 - 2026-12-22T16:42Z Waiting on the remote machine's queue since 16:34Z for one batched job (20261222-163351-d924: build, unit tests, pictures and timings); the queue holds about ten jobs. Nothing else of B to do without its result.
+- 2026-12-22T16:54Z Batched job 20261222-163351-d924 failed to compile: five errors (Smithay's GLES frame takes its program as an argument at our pin; an empty Weak has no default). Fixed; next job 20261222-165423-a3fe. Added a mode where a material is kept frozen while it moves and made again 150 ms after (set_material freeze), for the pixman pictures the coordinator asked to compare.
+- 2026-12-22T17:08Z The blur works on both renderers (job 20261222-165423-a3fe: build clean, 4 unit tests pass, pictures drawn).
+  - Measured on the remote build machine (software renderers; one 560x380 pt window of material over a busy window; 1280x800 pt):
+  - OpenGL ES on llvmpipe, scale 1: full frame 2.6 ms without the material, 3.0 with it kept, 7.4 when blurred again; frames while dragging 8.4 median, 11.7 p95; one blur 3.0 to 3.5 ms; 3.0 MB held.
+  - llvmpipe, scale 2: 5.5 / 6.0 / 17.2 ms; drag 15.0 median, 18.9 p95; one blur 8.6 to 8.9 ms; 12.2 MB.
+  - pixman, scale 1: 0.5 / 0.5 / 3.8 ms; drag 3.7 median; one blur 3.2 ms; 2.5 MB.
+  - pixman, scale 2: 2.8 / 2.7 / 15.2 ms; drag 14.7 median, 14.8 p95; one blur 12.1 ms; 10.0 MB.
+  - Idle 1 s: no frame, no blur, on all four.
+  - The background layer failed in that run (layer-shell is for shell processes only) and the test painter's shadows are flat black; fixed in the script, pictures again in 20261222-170820-e6cd.
+- 2026-12-22T17:33Z Pictures of job 20261222-170820-e6cd showed a band inside the material window's edge: the window's shadow slices reach under its edge by its radius and were drawn over the material. Fixed: the material is drawn in front of its own shadow, and the shadow is left out of what it blurs. Measured again in that job (frozen mode too): pixman scale 2 drag 18.0 ms median while blurring, 3.4 ms frozen; llvmpipe scale 2 drag 15.4, frozen 10.5. Pictures again in 20261222-173344-32ba.
+- 2026-12-22T17:43Z Job 20261222-173344-32ba: the band at the window's edge is gone (OpenGL ES, scale 1 and 2, light and dark, a drag, the frozen drag). The pixman scenes there had square corners: that job ran before the commit that gives them the painter's corner masks. Pictures again on the merge with main: 20261222-174257-449c.
+- 2026-12-22T17:52Z Pictures ready for the coordinator (job 20261222-174728-ee54, 38 pictures from the compositor's own renderer): OpenGL ES and pixman, scale 1 and 2, light, dark and material off, a window over the background and over another window, a drag of six frames live and six frozen.
+  - Build clean, 4 unit tests pass.
+  - Measurements in the proposal, section 7:
+  - pixman holds 60 Hz live at scale 1 (drag 4.3 ms median); at scale 2 not live (16.4 median, 17.0 p95), frozen while moving 4.4.
+  - Proposal: pixman live at scale 1, frozen while moving when a blur took more than 4 ms.
+  - A real GPU is not measured.
+- 2026-12-22T17:53Z The compositor's blur behind a window draws, 2026-12-22: 38 pictures from the compositor's own renderer, on both painters (gpu and cpu), at scale 1 and 2, light and dark, with the material off for comparison, and frames of a window being dragged. The coordinator looked at five of them: a material window over a busy window and a busy background shows them as a soft wash, with clean rounded corners and its shadow behind it.
+  - Measured by the agent on the shared remote machine (figures moved by up to a quarter between jobs): one blur 3 to 5 ms at scale 1 and 9 to 15 ms at scale 2; a blur that is kept costs about nothing; one second at rest draws no frame and blurs nothing; 2.5 to 3.1 MB a window at scale 1, 10 to 12 MB at scale 2. Dragging on the cpu painter: 4.3 ms a frame at scale 1, 16.4 ms at scale 2 live and 4.4 ms with the blur frozen while moving.
+  - Ruled by the coordinator: on the cpu painter the blur is frozen during a move when a blur costs over 4 ms, chosen once when the move starts; the blur reaches what is beside the window, and the match with the in-window material is judged inside the blur's reach from the edge; the test window gets the product's frame shadow before the owner is shown a picture; the per-surface request goes to both outside readers.
+  - Not verified: a real GPU, a slower processor, fractional scales.

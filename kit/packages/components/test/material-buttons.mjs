@@ -1,5 +1,5 @@
 // Controls on a window's material (T185; src/material-context.ts), from the prototypes' snapshot
-// of "Buttons on a material: solid and raised (try)" (apps/prototypes/materials):
+// of "Buttons on a material" (apps/prototypes/materials):
 //
 //   node packages/components/test/material-buttons.mjs <prototypes snapshot folder> [scale]
 //
@@ -36,7 +36,7 @@ const scale = Number(scaleArg);
 let failed = 0;
 const check = (name, ok, detail) => { if (!ok) failed++; console.log(`${ok ? "PASS" : "FAIL"} ${name}: ${detail}`); };
 
-const file = readdirSync(dir).find((f) => /buttons-on-a-material-solid-and-raised-try\.tree\.json$/.test(f));
+const file = readdirSync(dir).find((f) => /buttons-on-a-material\.tree\.json$/.test(f));
 if (!file) { console.log(`FAIL material-buttons.found: no "Buttons on a material" entry in ${dir}`); process.exit(1); }
 const tree = JSON.parse(readFileSync(join(dir, file), "utf8"));
 const [ox, oy] = tree.bounds;
