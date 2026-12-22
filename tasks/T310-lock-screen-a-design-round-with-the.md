@@ -5,7 +5,8 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T08:08Z
+updated: 2026-12-22T08:11Z
+waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -211,6 +212,13 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-22T08:08Z owner: The animated numbers still crop and don't blur. Can we have a version with the updated animated numbers?
 - 2026-12-22T08:08Z agent, state: seen
 - 2026-12-22T08:08Z agent, state: looking into it: the time over the gold is drawn by the scene from a mask of the clock, which may be what crops it and drops the blur
+- 2026-12-22T08:11Z agent, iteration 22: Iteration 22: the time with the new animated number. Close the preview and open it again, to be sure it runs the rebuilt module.
+  - Why it still cropped: over the gold, the time is not drawn as text. The scene draws it, lit by the light, from a picture of the time's box: anything outside that box (a digit rolling past the line) was cut, and the digits' own blur is not in that picture.
+  - So there is now a switch 'The time over the gold':
+  - 'Text: rolls and blurs' (now the default): the time is the animated number itself, as on main, white text over the gold; digits roll past the line and blur as they go. It is no longer lit by the shafts.
+  - 'Lit by the gold' (as before): the box the scene draws from now reaches a line above and below, so a rolling digit is no longer cut; the digits still roll without their blur there.
+  - Wait for the next minute to see the roll.
+  - your turn: which time, and how the roll reads
 
 ## Done when
 
@@ -287,3 +295,6 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - The animated number (T283) is not on main yet; on the coordinator's word, its branch kit/t283-round3 is merged into this round's branch (renderer pin moved), and the time is unclipped by the component's default. One rebuild for both.
 - 2026-12-21T12:29Z Iteration 21 posted: commit 80650885 plus the merge 8adc30e3 of kit/t283-round3 (the coordinator's word: for the round only). Rebuild 419 s (renderer pin moved). Checked on a render: all four corners black over the gold; the wallpaper entry's desktops have their windows at the same place at the start and the end of the bar's move.
 - 2026-12-21T13:51Z Merged origin/main (4c329684, T283 landed as 03880564) in place of the preview-only merge of kit/t283-round3, on the coordinator's word, while the round was quiet. Conflicts were only in T283's own files; main's side taken. Against main the branch now differs only in the lock screen's files, the desktop prototype and the gold scene. Rebuilding the module at main's renderer pin.
+- 2026-12-22T08:11Z Owner, 2026-12-22 08:08Z, in the thread: 'The animated numbers still crop and don't blur. Can we have a version with the updated animated numbers?'
+  - Cause: over the gold the time is drawn by the scene from a picture of the time's box (the shape's mask), which cut a digit rolling past the line and carries no per-digit blur.
+  - Iteration 22 (commit bf54e95c): switch 'The time over the gold', default 'Text: rolls and blurs' (no shape given to the gold, the animated number draws itself); 'Lit by the gold' keeps the scene's drawing, its box now a line taller above and below (padding taken back by negative margins) so the roll is not cut. TSX only.

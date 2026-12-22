@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:08Z
+updated: 2026-12-22T08:12Z
 ---
 
 ## Goal
@@ -61,3 +61,7 @@ Wanted: fingers resting on the trackpad stop a glide at once on our desktop, thr
   - With the patch: 0.0 points after the hold, the stretch held while the fingers rest and home after the lift, and a one-finger hold leaves the flick at 1650.2 of 1650. The flick part still passes.
   - One check read the glide's speed from two reads within a frame (speed 0); fixed and run again.
   - Desktop run 51004957604 on 52f2522b: green on all four parts. The compositor scope was sent to the coordinator for the outside readers.
+- 2026-12-22T08:12Z Outside review of the compositor side (head 52f2522b), first reader: no security finding, no way around the test gate.
+  - Accepted, to fix: holds from two touchpads can overlap (an end from the first ends the second's hold); the README's paragraph on what a client learns is corrected (delivery follows the pointer's focus, which a grab can keep; a hold tells resting fingers, which scrolling does not); the probe client's hold subscription made idempotent.
+  - Also asked of the agent: a hold in progress when a grab starts or the session is paused must end or be cancelled.
+  - The prompt sent had every empty pair of parentheses removed by my own cleaning step; the reader noticed and read around it. The second reader is still running.

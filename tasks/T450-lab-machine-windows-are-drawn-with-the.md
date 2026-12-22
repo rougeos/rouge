@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:01Z
+updated: 2026-12-22T08:11Z
 ---
 
 ## Goal
@@ -46,3 +46,7 @@ First the facts, from the lab machine's journal (asked of the OS coordinator): w
   - Asked the OS coordinator for the windows and scale answers and the renderer lines, to confirm from the session.
 - 2026-12-22T08:01Z Confirmed from the live session (the OS coordinator's readings, 08:00Z): Tasks' shape radius is 18 and its radius drawn 18; Demo is framed with the server's frame; the output's scale is 1; the renderer is OpenGL ES on the vendor's driver; no line says the rounding shader failed or that a window's corners stay square.
   - So the cause is the frame's radius, 10 where the design's window radius is 18. The fix: FRAME_RADIUS 18, and the bar's start and end pieces at least as wide as the corner (they are 12 points, the mask would be cut at 12).
+- 2026-12-22T08:11Z The check first, seen failing: on branch kit/t450-framed-corners, 9db12044 adds to the server frames' step a check that a framed window's four corners are at radius 18 (pixels outside the corner at 18 and inside it at 10, one inside both, and the top row's edge where the bar's end pieces meet the middle).
+  - Run 51006024258: FAIL on pixman and on OpenGL ES, the only two failures; every sample drawn as at radius 10.
+  - The remote build machine cannot build the compositor: its container has no development files for libseat, libinput, libudev or gbm. Checked with pkg-config there; the compositor's checks are run on the desktop workflow only.
+  - The fix, 9e7d2d70: FRAME_RADIUS 18, the bar's start and end pieces as wide as the corner (they were 12 points, so the middle piece would have drawn the rest of the corner uncut), the old corner check's inside samples moved past the larger corner, the README and window-frames.md. decorations.rs is touched in its two constants only, not in the hit test.

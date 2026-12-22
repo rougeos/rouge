@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:06Z
+updated: 2026-12-22T08:10Z
 ---
 
 ## Goal
@@ -52,3 +52,6 @@ The values (how far along an edge the diagonal reaches, how far inside the outli
 - 2026-12-22T08:06Z The coordinator accepted the design as sent (the band's outer side stays the rectangle grown by 8, zero inside the outline), with four points: a press 1 point inside the curve reaches the client, a window in front wins, the maximized bar's fix gets its own check, the three values in one place.
   - Wired in (head df95fd7e and on): frame_part calls grips::grip; in window_hit a grip is hit after popups and buttons and before the client's surface; inside the outline, the client's as before.
   - New headless step corner_grips, and four cursor checks in cursors. On the build machine, pixman: the 38 corner_grips lines pass (the notch and beside each corner along each edge on a shaped and a framed window, 1 point inside the curve, the window in front, the maximized bar); one cursor point at 2x was off the output and is moved.
+- 2026-12-22T08:10Z On the build machine at e1163a2a: corner_grips and cursors pass on pixman and gles (104 T448 lines, 0 failed), clippy clean.
+  - The unit tests: 79 of 80 passed; the one failure was feed::tests::a_hang_up_drops_the_end_even_with_nothing_to_write, the known intermittent one (T446), not this change.
+  - Pushed d802fd75 (README and window-frames.md say the rule and its values; the step's time); desktop run 51007547152 started.
