@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. The framework's checks draw less of the same thing** (T418). The pictures job draws
+  the prototypes (`apps/prototypes`) at scale 2 only; the components, the Tasks app and the
+  examples are still drawn at both scales. The conformance group `clean-install` loads every
+  entry file after a clean `npm ci` and draws the first entry of each, through a new snapshot
+  option, `kit-canvas snapshot --one-per-file`. Two behaviour parts changed shard (`settled` to
+  shard 2, `switch` to shard 3). Nothing changes for an app; a check of a prototype that only
+  scale 1 would show is now seen on the Mac or in the canvas, not in CI.
+
 - **Act. A shell surface that reserves space declares its thickness** (T390): `thickness`, its
   size across its edge in points, beside `isSpaceReserved`
   (`<ShellSurface edge="bottom" isSpaceReserved thickness={33}>`). Its space then reaches the
