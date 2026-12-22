@@ -2,10 +2,10 @@
 id: T390
 title: Shell surfaces: a reserving piece declares its thickness, and its space is reserved at its first commit
 status: in-progress
-owner: compositor agent
+owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:42Z
+updated: 2026-12-22T06:22Z
 ---
 
 ## Goal
@@ -58,3 +58,5 @@ The coordinator's design (an interface change in the framework, not the owner's 
   - The trace variable: closed. On the image's run the strip had it set and still reserved its space; it was only slow, because main's design waited for its first frame. No further run for it.
   - Still owed after this task: the fallback that places a window again moves it to the top left instead of the least (seen on the image).
 - 2026-12-22T04:42Z checked: The strip uses it; its docs (kit/docs/shell-surfaces.md) and an entry in kit/docs/changes.md say so.
+- 2026-12-22T06:22Z assigned: coordinator
+- 2026-12-22T06:22Z On main since d9a02b7a's landing; the compositor's agent has no more work on it. What is left is the reading on the image: the second pin's image run (50980325407, on base/kit-pins) is the first to hold this change, and the image's agent reads the strip's reservation time in its graphics check when it ends. The coordinator closes the task on that reading.

@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:14Z
+updated: 2026-12-22T06:22Z
 ---
 
 ## Goal
@@ -63,3 +63,14 @@ With apps keeping their working state in the database (D501), an app must have o
   - The reason is a closed set of three strings.
   - The rule goes in app-structure.md with a controller template; first, in bold: an app correct only with the event is not correct.
   - The macOS quit paths are checked where the test VM can show them.
+- 2026-12-22T06:22Z Built on kit/t432-last-window (86bbaef1, [skip ci]): onClosing in @rouge-kit/react, bounded at 200 ms.
+  - The backend takes the renderer's quit-cleanup step: the event goes to the app, and the process ends at the app's answer or at the bound.
+  - SIGTERM, SIGINT and SIGHUP are caught once each and become a quit with the reason ended; a second signal ends the process at once.
+  - The canvas control server removes its socket and record in the same event.
+  - Remote run on the branch, under sway: every check passes.
+  - closed: write on disk, 42 ms, status 0.
+  - ended, by SIGTERM, SIGINT and SIGHUP: 37 to 74 ms, status 0.
+  - A handler that never settles, and one that never returns: ended at 236 and 239 ms, with the log line.
+  - A second SIGTERM: status -15 in 54 ms.
+  - canvas-control close.socket-gone: socket and record gone, 24 ms.
+  - Next: the same checks with main's backend, seen to fail; the interface-thread model; our compositor; macOS.

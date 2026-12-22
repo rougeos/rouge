@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:16Z
+updated: 2026-12-22T06:24Z
 ---
 
 ## Goal
@@ -30,3 +30,11 @@ Cause, from the code: when a window goes, the keyboard is moved only if it was o
 ## Log
 
 - 2026-12-22T06:16Z started
+- 2026-12-22T06:24Z Started on kit/T441-focus-after-menu, from main at 95adad44 (T431 landed).
+  - New step focus_after_menu: B is on screen, A has a menu open, and each case ends with a key that must reach B. On main's compositor it fails 6 checks on each renderer:
+  - A unmapped with its menu open, then the menu ended: the keyboard was on the unmapped A;
+  - then A closed: on no window;
+  - A's app went with its menu open: on no window;
+  - an exclusive layer surface opened over A's open menu, then A went or unmapped: the layer never had the keyboard (the menu's grab kept it), and afterwards it was on no window.
+  - The submenu cases (a popup of the popup) already passed on main; they are kept as guards.
+  - The probe gains submenu.
