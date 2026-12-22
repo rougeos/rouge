@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """The prototypes' interactions draw no frame between the action and the settled picture (D70;
 docs/backend.md, "Motion"): no element enters, leaves or moves on its way, and every sampled
-picture is the one before the action or the one after (tests/lib/frames.py, `watch`). Real
-pointer and keyboard input in the headless session, on the test apps (test/app/*.tsx).
+picture is the one before the action or the one after (tests/lib/frames.py, `watch`), or for a
+click the picture it rests on at a step, once the app has answered it (the row a double click's
+first click selects; `click`). Real pointer and keyboard input in the headless session, a click
+as a person makes it (the button held 100 ms), on the test apps (test/app/*.tsx).
 
     apps/prototypes/test/behaviour.sh     # builds the apps, starts a session, runs this after behaviour.py
 
@@ -25,7 +27,7 @@ def double_click(a, id):
 
 def flow(win, name, act, moving=(), scrolling=False, least=0.0, known=None):
     # A scroll moves content on purpose; then only what fades (rows entering) counts.
-    r = watch(win, act, name, moving, least=least, most=max(3.0, least + 1.5), scrolling=scrolling)
+    r = watch(win, act, name, moving, least=least, most=max(3.0, least + 1.5), through=True, scrolling=scrolling)
     if known and not r["ok"]:
         # A defect that is known and being fixed (T009): reported, not counted, and a pass is
         # reported loudly so the mark is removed when the fix lands.

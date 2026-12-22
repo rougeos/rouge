@@ -137,6 +137,18 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
     what rebuilds the tree, before the input is fed. A rebuild at the wake made every list on
     screen send its range again, an event that the next verdict then waited for, about once a
     millisecond (T444's log). `held-wait-sleeps` bounds the view's builds over a held wait (6).
+  - A press is answered before its release is given to the app, so the press's own state (a row
+    selected, the focus moved to a list) is drawn until the release's answer, as a person sees it
+    for as long as the button is down. A press and a release sent with no time between them,
+    which no pointer produces, used to show only the result; the settled checks now click as a
+    person does and accept the click's own states, and nothing else (`tests/lib/frames.py`,
+    `click`; `settled.seeded.*`). The hold makes no result later: on 2 CPUs a folder opened
+    34 and 46 ms (medians) after a double click's last release with it, 49 and 47 ms without;
+    after a fast double click, 49 and 48 ms with it, 44 and 49 ms without (T444's log).
+  - Considered and not done: drawing a press and its waiting release as one picture. The
+    renderer would hold back each frame while input waits, so a burst of keys typed ahead would
+    show nothing until the last was answered, and it needs a patch to how the renderer presents;
+    a person's click shows the pressed state anyway.
   - Motion behind a held input is kept to its last position, and a key's repeats to one; motion,
     scrolling and gestures never start a hold, wait only behind a held pointer input (a click
     fed after the view scrolled would land on what is there now), and pass held keys. A release

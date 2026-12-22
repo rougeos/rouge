@@ -21,7 +21,7 @@ from behaviour import check, failures  # noqa: E402
 
 
 def flow(win, name, act, moving=(), least=0.0, known=None):
-    r = watch(win, act, name, moving, least=least, most=max(3.0, least + 1.5))
+    r = watch(win, act, name, moving, least=least, most=max(3.0, least + 1.5), through=True)
     if known and not r["ok"]:
         # A defect that is known and being fixed (T009): reported, not counted, and a pass is
         # reported loudly so the mark is removed when the fix lands.
@@ -32,7 +32,27 @@ def flow(win, name, act, moving=(), least=0.0, known=None):
     check(f"settled.{name}", r["ok"], r)
 
 
+def seeded():
+    """The rule can fail: a click that shows a block for 150 ms on its way (test/app/clickFlash.tsx)
+    breaks it, while the box's pressed look, held for the click's 100 ms, does not."""
+    a = App(bundle=os.path.join(HERE, "app", "dist", "clickFlash.mjs"), size="400x300")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        win = Window(a.inspect.path, os.path.join(RUN, "settled", "seeded"))
+        r = watch(win, lambda: click(a, "flash-target"), "seeded.flash", through=True)
+        between = [b for b in r["bad"] if b.get("between")]
+        check("settled.seeded.flash-fails", not r["ok"] and bool(between), r)
+        r = watch(win, lambda: click(a, "plain-target"), "seeded.plain", through=True)
+        check("settled.seeded.pressed-look-passes", r["ok"], r)
+    finally:
+        a.stop()
+
+
 def main():
+    seeded()
     a = App(bundle=os.path.join(HERE, "app", "dist", "app.mjs"), size="720x960")
     try:
         a.wait_first_frame()
@@ -94,8 +114,8 @@ def main():
         pointer("move", int(x), int(y))
         a.inspect.idle(5)
         time.sleep(0.5)
-        flow(win, "sidebar.expands", lambda: pointer("click"))
-        flow(win, "sidebar.collapses", lambda: pointer("click"))
+        flow(win, "sidebar.expands", lambda: click(a))
+        flow(win, "sidebar.collapses", lambda: click(a))
         # Frame by frame: the rows after the group are at their final place in the first frame
         # that shows the change, both ways.
         for name in ("expands", "collapses"):
