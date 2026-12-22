@@ -581,13 +581,15 @@ fn drawn_of(e: &Value) -> Drawn {
 /// free, so a growth of private memory can be told from memory still in use (T541).
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 fn malloc(trim: bool) -> Value {
+    let t = Instant::now();
     if trim {
         // SAFETY: malloc_trim gives free pages back to the system; it frees nothing in use.
         unsafe { libc::malloc_trim(0) };
     }
+    let trim_ms = trim.then(|| t.elapsed().as_secs_f64() * 1000.0);
     // SAFETY: mallinfo2 reads the allocator's counters; it takes no argument and has no effect.
     let m = unsafe { libc::mallinfo2() };
-    json!({ "in_use": m.uordblks + m.hblkhd, "free_held": m.fordblks, "arena": m.arena, "mmapped": m.hblkhd, "releasable": m.keepcost })
+    json!({ "in_use": m.uordblks + m.hblkhd, "free_held": m.fordblks, "arena": m.arena, "mmapped": m.hblkhd, "releasable": m.keepcost, "trim_ms": trim_ms })
 }
 
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
