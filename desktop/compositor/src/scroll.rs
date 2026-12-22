@@ -61,10 +61,14 @@ pub struct Feel {
 }
 
 impl Feel {
-    /// The built-in default until the owner settles it on the hardware
-    /// (T369, T404): linear, exactly the protocol's scale. Its `v_grow` is
-    /// the one a `top` set alone grows with.
-    pub const DEFAULT: Feel = Feel { gain: 1.0, v_half: 0.0, top: 1.0, v_grow: 1300.0 };
+    /// The built-in default (T404): slow strokes damped (half the gain at
+    /// 130 units a second, about 12 mm/s of a trackpad's travel), fast ones
+    /// growing toward 2.5 times, half of that at 5000 units a second. The
+    /// owner tried it on the laptop and found fast scrolling better (relayed,
+    /// 2026-12-22: "Fast scrolling: yes better."); before it the default was
+    /// linear (gain 1, v_half 0, top 1), which the control socket still
+    /// sets. Its `v_grow` is the one a `top` set alone grows with.
+    pub const DEFAULT: Feel = Feel { gain: 1.0, v_half: 130.0, top: 2.5, v_grow: 5000.0 };
     pub const GAIN_MAX: f64 = 10.0;
     pub const V_HALF_MAX: f64 = 10_000.0;
     pub const TOP_MAX: f64 = 5.0;
@@ -273,9 +277,22 @@ mod tests {
     }
 
     #[test]
-    fn the_default_is_linear() {
-        for v in [0.0, 10.0, 200.0, 1e5] {
-            assert_eq!(Feel::DEFAULT.factor(v), 1.0);
+    fn the_default_is_t404s_curve() {
+        assert_eq!(Feel::DEFAULT, Feel::new(1.0, 130.0, 2.5, 5000.0).unwrap());
+        let f = Feel::DEFAULT;
+        // Half the gain, near enough, at 130 a second (the growth adds under 0.2%).
+        assert!((f.factor(130.0) - 0.5).abs() < 0.001, "{}", f.factor(130.0));
+        // Damped below the gain at an ordinary stroke's speed (750 a second,
+        // about 70 mm/s), above it from a brisk one (2000), toward 2.5.
+        assert!((f.factor(750.0) - 0.8804).abs() < 0.0001, "{}", f.factor(750.0));
+        assert!(f.factor(2000.0) > 1.0);
+        assert!((f.factor(5000.0) - 1.7057).abs() < 0.0001, "{}", f.factor(5000.0));
+        assert!(f.factor(1e7) < 2.5 && f.factor(1e7) > 2.49);
+        let mut last = 0.0;
+        for v in [1.0, 10.0, 105.0, 315.0, 1000.0, 3000.0, 10_000.0, 50_000.0] {
+            let k = f.factor(v);
+            assert!(k > last, "{v}: {k} after {last}");
+            last = k;
         }
     }
 
