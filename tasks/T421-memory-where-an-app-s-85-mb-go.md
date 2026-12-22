@@ -2,10 +2,10 @@
 id: T421
 title: Memory: where an app's 85 MB go
 status: queued
-owner: unassigned agent
+owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:16Z
+updated: 2026-12-22T04:58Z
 ---
 
 ## Goal
@@ -21,3 +21,7 @@ A measurement first: one app's memory by mapping (the JavaScript runtime, the re
 - [ ] A table of one app's and one shell piece's memory by what holds it, measured on the image's own build, in kit/docs.
 - [ ] The cuts it shows, each with what it would save and cost, placed in the plan or left with a reason.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-22T04:58Z assigned: unassigned

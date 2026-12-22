@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:40Z
+updated: 2026-12-22T04:53Z
 ---
 
 ## Goal
@@ -38,3 +38,9 @@ And one thing a bar needs: which window has the focus (its app and its title), g
   - Known limit, accepted for now: a menu of a window that opens under a corner is cut like its window.
   - The focused window for the shell's pieces: a descriptor handed only to the processes the compositor itself starts as pieces, lines of JSON (a version line, then the focused window's app id and title at each change). No socket on disk; an app gets nothing. The limit written down: another process of the same person that can inspect a piece could read through it, as with the piece's own display connection.
 - 2026-12-22T04:40Z started
+- 2026-12-22T04:53Z Step 1 pushed: kit/t431-desktop-corners, cd06a4cc (the checks alone) and 00183563 (the corners); desktop run 50976000370.
+  - The checks were seen failing on the base: no desktop_corners on the control socket, nothing drawn.
+  - On the build machine, the new step passes on both renderers at 1, 1.75 and 2 and the shrink way. The corners are within 1 of 255 of the curve (exact ways), and off is the picture before, byte for byte.
+  - Frame drawn in full at 1: pixman 0.62 ms on against 0.29-0.36 ms off; gles 1.18-1.36 on against 0.99-1.21 off.
+  - Unit checks: the Rust coverage agrees with the shader's formula to under half a level; clippy is clean.
+  - Found on the way, not mine: in the shrink way on pixman, the right and bottom edges land up to a pixel and a half from where gles puts them; noted in the README.

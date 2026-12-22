@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:47Z
+updated: 2026-12-22T04:56Z
 ---
 
 ## Goal
@@ -109,3 +109,11 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
   - After the fix, G would go further than what the owner called better.
   - Weaknesses: strokes matched by duration, not finger travel; the macOS lists were short, so their median mixes in flicks that hit the end; few strokes of each kind (6, 3, 3, 5).
   - A step down, named only if the owner says flicks go too far: top 2, v_grow 4000 (a flick about 2950).
+- 2026-12-22T04:54Z The pin moved again on kit/t404-flick, by the coordinator's ruling, to save a second move: de03c1af (tag pin-2026-12-22d) carries T404's commit and T410's floating-configure fix on top.
+  - Head ea3e109e; its tree was checked to be d86d455f plus T410's patch exactly.
+  - Full kit run 50976026007.
+  - At d86d455f on the remote, the flick part passes all twelve checks (2098.8, 1650.1 and 679.2 points, each reading within 0.1 of the others).
+- 2026-12-22T04:56Z The step down, measured as the coordinator asked: top 2, v_grow 4000 (gain 1, v_half 130), the laptop's 17 strokes through the rig (remote run 20261222-045251-448a; within 0.6% of the model on every stroke).
+  - A nudge 167; an ordinary scroll 432; a brisk one 484; a flick 2949.
+  - Beside the curve to try (167, 432, 485, 3255): the same on everything but a flick, which goes 9% less far.
+  - To be named only if the owner says flicks go too far.

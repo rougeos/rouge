@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:49Z
+updated: 2026-12-22T04:52Z
 ---
 
 ## Goal
@@ -71,3 +71,6 @@ Who pays: every agent canvas request that changes the stage, a design round's pr
   - The landing head is 4a3566b8, without grow-after-shrink; it comes back with the pin's move. Workflow run 50975304072 (arm64, macOS, compositor).
 - 2026-12-22T04:49Z checked: The cause named: which change of the renderer's port makes a growth or a small height not take, in the headless session and (checked, not assumed) on our compositor for an app that sets its window's size.
 - 2026-12-22T04:49Z checked: The stage fit no longer fails silently: a fit that does not take is an error in the control interface's answer, and the conformance group asserts the fitted size.
+- 2026-12-22T04:52Z The patch is on the fork (commit de03c1af, tag pin-2026-12-22d, on T404's d86d455f); the pin moves with kit/t404-flick.
+  - The note and the two table rows went to t369-scroll for that branch. The bound is written as argued.
+  - The fit error was seen on the remote machine (run 20261222-044924), with the canvas's stated minimum taken out: each small fit answers 'kit-canvas: the stage's window did not take 248x148 points within 2000 ms: it is 420x400; the window was given 420x400 (its minimum size …)', and conformance names it per check.

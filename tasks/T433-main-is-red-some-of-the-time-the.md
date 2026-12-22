@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:42Z
+updated: 2026-12-22T04:59Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ A check that fails main some of the time is a fault either way: it hides the nex
 ## Log
 
 - 2026-12-22T04:42Z started
+- 2026-12-22T04:59Z The likely cause was already written down: T349, from the animated number's own design round. The queue counts its wait in app time; on a machine that draws late each roll has barely begun when the next replaces it. The check's stand-aside rule for a loaded machine was the stopgap, and the two failures fell just inside its bound. The framework agent confirms it with one measurement and fixes it as T349 (the wait counted from the drawn frame), or sends a stopgap on the bound first if that is more than a day.

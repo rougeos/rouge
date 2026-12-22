@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:46Z
+updated: 2026-12-22T04:56Z
 waiting: the owner
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
@@ -62,3 +62,9 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
 - 2026-12-22T04:46Z Iteration 1 is in the task's preview: the bar on a screen of the laptop's size, and every case side by side. The coordinator looked at its pictures before telling the owner: the prototype's black bar, the focused app's name at its start, the battery and the clock at its end.
   - Accepted for the early version: our own apps' names come from a small table in the piece; any other app shows the id its window gives.
   - Known limits: a plug-in or unplug shows within a minute; after a sleep the clock may show the old minute for up to a minute.
+- 2026-12-22T04:56Z The piece started on Linux, on the remote build machine: its bundle built from kit/t430-menubar (255 KiB, no warning), started as the only shell piece of our compositor, headless at 2560x400 pixels and scale 1.75 (the laptop's), pixman.
+  - The bar is drawn: 49 pixels of black (28 pt at 1.75) along the top, the clock at its end in the container's zone ('Tue Dec 22 4:55 AM'); no name (no feed yet) and no battery (none in the container), as expected.
+  - First frame 1118 ms after its start, drawn on llvmpipe.
+  - The compositor was a binary already on that machine (built 2026-12-21 14:51 UTC), older than main: it has no 'scale' request, so the usable area was not read; the reservation is for the behaviour check after the design.
+- 2026-12-22T04:56Z The piece starts on Linux: built on the remote build machine from the branch and started as the only shell piece of our compositor, headless, at the laptop's scale. The coordinator looked at its picture: 49 pixels of black along the top (28 points at 1.75) with the clock at its end; no name (no feed yet) and no battery (none on that machine), as expected. First frame 1.1 s after its start, on the software GPU.
+  - Not read there: the space it reserves (the compositor on that machine is an older build); that goes in the behaviour check after the owner's word.

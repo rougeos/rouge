@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:45Z
+updated: 2026-12-22T04:55Z
 ---
 
 ## Goal
@@ -36,3 +36,8 @@ The workflow file is announced to the OS coordinator before the push.
   - kit/tests/tools/ci reads either build and says when a failed arm64 test is why x86_64 did not run.
   - agents/ci.md and kit/docs/ci.md updated.
   - Probe branch kit/t417-probe 9caa9e20 on top: every test job fails at once, on purpose, to show that no x86_64 job starts. It is for the coordinator to delete after.
+- 2026-12-22T04:55Z Probe run 50974740589 on kit/t417-probe 9caa9e20, made to fail: it failed as meant.
+  - The plan said x86_64 yes (the branch changes kit.yml), at once no.
+  - Every arm64 test job failed on purpose: conformance, unit-pictures, behaviour-1/2/3, and the shard guard.
+  - build (x86_64, after arm64) was skipped, and so was every x86_64 test and image job of both paths. Not one x86_64 runner was used.
+  - The branch stays until the coordinator says.

@@ -1,11 +1,11 @@
 ---
 id: T386
 title: How the task board and agentcom coordinate work across areas
-status: in-progress
+status: done
 owner: workflow review agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:18Z
+updated: 2026-12-22T04:58Z
 ---
 
 ## Goal
@@ -28,3 +28,8 @@ Explain how the repository is organized and how the owner, coordinators and agen
   - The two commands have independent listeners. Board events are tracked per name, while agentcom keeps messages and delivery state per recipient.
 - 2026-12-22T03:18Z checked: Report the workflow and any gaps to the owner.
 - 2026-12-22T03:18Z Workflow review complete. The owner has the routing finding. T118 records the Apps handoff, and the area now has its own listeners. The board tool remains Kit's to review and close.
+- 2026-12-22T04:58Z done
+
+## Result
+
+The review of how the board and the local messages carry work across areas is complete, and its one finding for this area is acted on: twelve queued tasks carried an owner that the board's listener read as a person ("unassigned agent"), so it never reported them as given to nobody. They now carry the routing value the listener knows. Each of them is queued on purpose and has its place in the area's plan.
