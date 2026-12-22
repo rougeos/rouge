@@ -62,11 +62,16 @@ shares no build with the renderer.
       until its own gestures are designed. Swipes and pinches are not forwarded.
     - One hold at a time: a client gets a begin, then exactly one end for it. Smithay keeps each
       client's hold paired as the focus moves (a cancel when the pointer leaves the surface, and
-      no end with no begin). The compositor keeps which touchpad's hold is in progress: another
-      touchpad's hold meanwhile is not forwarded, nor its end. A second begin from the same
-      touchpad ends the first, cancelled. The hold in progress ends cancelled when a grab starts
-      (a move, a resize, a menu, a drag), when its touchpad goes away and when the session is
-      paused; the touchpad's own end after that is dropped.
+      no end with no begin). The compositor keeps which touchpad's hold is in progress, and the
+      latest begin wins: any begin, from that touchpad or another, ends the hold in progress
+      (cancelled) and starts its own, so nothing waits on an end that never comes. An end is
+      forwarded only from the touchpad whose hold is in progress. The hold in progress also ends
+      cancelled when a grab starts (a move, a resize, a menu, a drag), when its touchpad goes
+      away and when the session is paused; the touchpad's own end after that is dropped.
+    - While a client's menu holds the pointer, a begin is not forwarded if the pointer's focus is
+      another client's surface: a menu opened from the keyboard keeps the focus where the pointer
+      rested, until it moves. Over the menu's own client, holds go on, so a long menu that glides
+      still stops under resting fingers.
   - Touchpads (T370; `src/touchpad.rs`): tap to click, tap and drag, natural scrolling and
     disable while typing are applied through libinput to every touchpad (a device libinput can
     tap on): at start, and to one plugged in later with the values in force then. All four are
@@ -1285,13 +1290,18 @@ under the pointer as they came; none reaches it with the pointer elsewhere; a ma
 refused. The touchpad step checks that `test_hold` is refused without the test input.
 
 Then holds in progress (T449, `holds`), with probes that count what they get and say when a begin
-is still open or an event came out of order: two begins in a row and an end with none in
-progress; the pointer leaving mid-hold and coming back before the end; a hold begun over no
-surface with a window mapped under the pointer before its end; a window mapped on top mid-hold;
-the surface destroyed mid-hold; a move grab and a menu's grab starting mid-hold; two touchpads'
-holds overlapping; three and four fingers; a time of 2^64 - 1 microseconds. In each, no client
-is left with a begin open and none gets an end with no begin or another surface's hold. A pause
-of the session cannot be made headless: the unit tests of `Holds` cover what it does.
+is still open or an event came out of order: two begins in a row (the first cancelled at the
+second) and an end with none in progress; the pointer leaving mid-hold and coming back before the
+end; a hold begun over no surface with a window mapped under the pointer before its end; a window
+mapped on top mid-hold; the surface destroyed mid-hold and a move grab and a menu's grab starting
+mid-hold, each read before the touchpad's end (the cancel has come, and the end adds nothing); a
+menu opened from the keyboard while the pointer rests on another client's window (neither gets
+the hold; that window gets them again once the menu is gone and the pointer has moved); two
+touchpads' holds overlapping (the latest begin wins); three and four fingers; a time of 2^64 - 1
+microseconds. In each, no client is left with a begin open and none gets an end with no begin or
+another surface's hold. Seen to fail: without the menu's `cancel_hold` its check had a begin left
+open, and without the menu rule the other window got the hold. A pause of the session cannot be
+made headless: the unit tests of `Holds` cover what it does.
 
 Then the touchpads' settings (T370, `touchpad`): read back, all on by default and no device
 headless; one or two set keep the others; wrong values refused, changing nothing; `default` puts

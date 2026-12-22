@@ -8368,12 +8368,14 @@ def holds(renderer, target, work):
     an end with no begin, and reaches no other client. With `test_hold` (each from one of the
     check's touchpads, `device`), probes holding a pointer-gestures hold object, each counting what
     it gets ("open": a begin with no end yet; "wrong": a begin while one is open, or an end with none
-    open). The cases: two begins in a row and an end with none in progress; a hold whose pointer
-    focus leaves by motion and comes back before the end; one begun over no surface, a window
-    mapped under the pointer before its end; one whose surface a window mapped on top takes; one
-    whose surface is destroyed; one when a move grab and a popup grab start; two touchpads' holds
-    overlapping; three fingers (not forwarded); a time of 2^64 - 1 microseconds. A pause of the
-    session cannot be made headless: it is unit-checked (scroll.rs)."""
+    open). The cases: two begins in a row (the latest wins) and an end with none in progress; a
+    hold whose pointer focus leaves by motion and comes back before the end; one begun over no
+    surface, a window mapped under the pointer before its end; one whose surface a window mapped on
+    top takes; one whose surface is destroyed; one when a move grab and a popup grab start (the
+    cancel read before the touchpad's end); one begun while a client's menu, opened from the
+    keyboard, keeps the pointer's focus on another client; two touchpads' holds overlapping (the
+    latest wins); three and four fingers (not forwarded); a time of 2^64 - 1 microseconds. A pause
+    of the session cannot be made headless: it is unit-checked (scroll.rs)."""
     rt = os.path.join(work, renderer + "-holds")
     os.mkdir(rt, 0o700)
     name = f"{renderer}: holds"
@@ -8401,12 +8403,17 @@ def holds(renderer, target, work):
         ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
 
     mid = lambda w: (w["x"] + w["width"] / 2, w["y"] + w["height"] / 2)
+    # The windows by id: the list is in stacking order, not in the order they came.
+    wins = lambda: [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w.get("mapped")]
+    by_id = lambda i: next((w for w in wins() if w["id"] == i), None)
+    newest = lambda old: next((w for w in wins() if w["id"] not in old), None)
     closed = lambda g: g["open"] == 0 and g["wrong"] == 0
     nothing = lambda g: g["begins"] == 0 and g["ends"] == 0 and g["wrong"] == 0
     try:
         a = probe("toplevel 300 200 3355aa")
         check(a("hold") == "ok" and a("hold") == "ok", f"{name}: a hold object, asked for twice, is one")
         wa = window(ctl)
+        a_id = wa["id"]
         at(*mid(wa))
 
         h0 = held(a)
@@ -8415,7 +8422,8 @@ def holds(renderer, target, work):
         hold(phase="end")
         hold(phase="end")
         g = gained(h0, held(a))
-        check(closed(g) and g["begins"] == g["ends"], f"{name}: two begins in a row, then two ends: never a begin while one is open, nor an end with none: {g}")
+        check(g == {"begins": 2, "ends": 2, "cancelled": 1, "open": 0, "wrong": 0},
+              f"{name}: two begins in a row, then two ends: the first is cancelled at the second, the second ends, the last end is dropped: {g}")
 
         h0 = held(a)
         hold(phase="begin", fingers=2)
@@ -8431,7 +8439,7 @@ def holds(renderer, target, work):
         at(2, 2)
         hold(phase="begin", fingers=2)
         b = probe("toplevel 800 600 aa5533 maximized", "hold")
-        wb = window(ctl, nth=1)
+        wb = newest({a_id})
         hold(phase="end")
         gb = held(b)
         g = gained(h0, held(a))
@@ -8439,7 +8447,7 @@ def holds(renderer, target, work):
               f"{name}: a hold begun over no surface, a window mapped under the pointer before its end: neither gets anything: {g}, the new one {gb}")
         b.close()
         probes.remove(b)
-        wait_for(lambda: window(ctl, nth=1) is None, 3)
+        wait_for(lambda: len(wins()) == 1, 3)
 
         at(*mid(wa))
         h0 = held(a)
@@ -8452,21 +8460,23 @@ def holds(renderer, target, work):
               f"{name}: a window mapped on top mid-hold: the first gets its end or a cancel, the new one nothing: {g}, the new one {gb}")
         b.close()
         probes.remove(b)
-        wait_for(lambda: window(ctl, nth=1) is None, 3)
+        wait_for(lambda: len(wins()) == 1, 3)
 
         d = probe("toplevel 200 150 33aa55", "hold")
-        wd = window(ctl, nth=1)
+        wd = newest({a_id})
         at(*mid(wd))
         h0, d0 = held(a), held(d)
         hold(phase="begin", fingers=2)
         d("drop-main")
+        gd1 = gained(d0, held(d))
         hold(phase="end")
         g, gd = gained(h0, held(a)), gained(d0, held(d))
-        check(gd["begins"] == 1 and closed(gd) and nothing(g),
-              f"{name}: its surface destroyed mid-hold: that client is left with no begin open, and the window under it gets nothing: {gd}, under it {g}")
+        check(gd1 == {"begins": 1, "ends": 1, "cancelled": 1, "open": 0, "wrong": 0} and gd == gd1 and nothing(g),
+              f"{name}: its surface destroyed mid-hold: that client gets a cancel then, nothing at the end, and the window under it nothing: "
+              f"{gd1} then {gd}, under it {g}")
         d.close()
         probes.remove(d)
-        wait_for(lambda: window(ctl, nth=1) is None, 3)
+        wait_for(lambda: len(wins()) == 1, 3)
 
         for grab in ("move", "popup"):
             at(*mid(wa))
@@ -8475,25 +8485,73 @@ def holds(renderer, target, work):
             hold(phase="begin", fingers=2)
             if grab == "move":
                 r = a("move-serial " + a("serial").split()[1])
+                # The grab is on: the window follows the pointer.
+                x0 = by_id(a_id)["x"]
+                at(mid(wa)[0] + 30, mid(wa)[1])
+                started = by_id(a_id)["x"] == x0 + 30
             else:
                 r = a("popup 60 40 22aa22 grab last")
+                started = r == "ok done 0"
+            g1 = gained(h0, held(a))
             hold(phase="end")
             g = gained(h0, held(a))
             if grab == "popup":
                 a("popup-destroy")
             ask(ctl, {"cmd": "test_button", "x": 0, "y": 0, "still": True, "state": "release"})
-            check(g["begins"] == 1 and closed(g), f"{name}: a {grab} grab started mid-hold ({r}): the holder gets an end or a cancel: {g}")
+            check(started and g1 == {"begins": 1, "ends": 1, "cancelled": 1, "open": 0, "wrong": 0} and g == g1,
+                  f"{name}: a {grab} grab started mid-hold ({r}, started {started}): the holder gets a cancel as it starts, and nothing at the "
+                  f"touchpad's end: {g1} then {g}")
+            wa = by_id(a_id)
 
         at(*mid(wa))
-        wait_for(lambda: window(ctl) and window(ctl)["mapped"], 3)
+        wait_for(lambda: by_id(a_id) is not None, 3)
         h0 = held(a)
         hold(phase="begin", fingers=2, device=0)
         hold(phase="begin", fingers=2, device=1)
         hold(phase="end", cancelled=False, device=0)
-        hold(phase="end", cancelled=True, device=1)
+        g1 = gained(h0, held(a))
+        hold(phase="end", cancelled=False, device=1)
         g = gained(h0, held(a))
-        check(g == {"begins": 1, "ends": 1, "cancelled": 0, "open": 0, "wrong": 0},
-              f"{name}: two touchpads' holds overlapping (A begins, B begins, A ends, B ends): the client gets A's begin and A's own end only: {g}")
+        check(g1 == {"begins": 2, "ends": 1, "cancelled": 1, "open": 1, "wrong": 0}
+              and g == {"begins": 2, "ends": 2, "cancelled": 1, "open": 0, "wrong": 0},
+              f"{name}: two touchpads' holds overlapping (A begins, B begins, A ends, B ends): A's is cancelled at B's begin, A's end is dropped, "
+              f"B's ends it: {g1} then {g}")
+
+        # A menu opened from the keyboard while the pointer rests on another client's window.
+        b = probe("toplevel 200 150 aa5533", "hold")
+        wb = newest({a_id})
+        # The keyboard on the first window (a click where the second does not cover it), the pointer then on the second.
+        inside = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]
+        spot = next(((x, y) for x in range(wa["x"] + 5, wa["x"] + wa["width"], 10) for y in range(wa["y"] + 5, wa["y"] + wa["height"], 10)
+                     if not inside(wb, x, y)), None)
+        ask(ctl, {"cmd": "test_click", "x": (spot or mid(wa))[0], "y": (spot or mid(wa))[1]})
+        wa, wb = by_id(a_id), by_id(wb["id"])
+        on_b = next(((x, y) for x in range(wb["x"] + 5, wb["x"] + wb["width"], 10) for y in range(wb["y"] + 5, wb["y"] + wb["height"], 10)
+                     if not inside(wa, x, y)), None)
+        at(*(on_b or mid(wb)))
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        r = a("popup 60 40 22aa22 grab last")
+        h0, b0 = held(a), held(b)
+        hold(phase="begin", fingers=2)
+        hold(phase="end")
+        g, gb = gained(h0, held(a)), gained(b0, held(b))
+        kf = a("kfocus")
+        a("popup-destroy")
+        check(spot is not None and on_b is not None and r == "ok done 0" and nothing(g) and nothing(gb),
+              f"{name}: a menu opened from the keyboard, the pointer resting on another client's window ({on_b}, menu {r}, {kf}): "
+              f"a hold then reaches neither: the menu's client {g}, the other {gb}")
+        # The pointer's focus comes back at its next move (Smithay's, after a grab).
+        at(on_b[0] + 1, on_b[1])
+        h0, b0 = held(a), held(b)
+        hold(phase="begin", fingers=2)
+        hold(phase="end")
+        gb = gained(b0, held(b))
+        check(gb == {"begins": 1, "ends": 1, "cancelled": 0, "open": 0, "wrong": 0},
+              f"{name}: once the menu is gone and the pointer has moved, that window gets its holds again: {gb}")
+        b.close()
+        probes.remove(b)
+        wait_for(lambda: len(wins()) == 1, 3)
+        at(*mid(wa))
 
         h0 = held(a)
         hold(phase="begin", fingers=3)
@@ -9164,8 +9222,8 @@ STEP_SECONDS = {
     "scrolling": (3, 3),
     # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.
     "touchpad": (1, 1),
-    # T449: not yet measured on a runner.
-    "holds": (4, 4),
+    # T449: not yet measured on a runner; 5.0 s on an arm64 build machine.
+    "holds": (6, 6),
     # T431: not yet measured on a runner.
     "desktop_corners": (8, 10),
     "focus_feed": (8, 8),

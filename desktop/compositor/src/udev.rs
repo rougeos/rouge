@@ -717,11 +717,12 @@ impl Comp {
                     });
                 }
                 self.vt_keys.clear();
-                // A hold in progress too: its end would never come (scroll.rs).
-                self.cancel_hold();
                 kb.unset_grab(self);
                 let pointer = self.seat.get_pointer().unwrap();
                 pointer.unset_grab(self, SERIAL_COUNTER.next_serial(), time);
+                // A hold in progress too, its end would never come
+                // (scroll.rs): after the grab, through the default one.
+                self.cancel_hold();
                 let Backend::Udev(u) = &mut self.backend else { return };
                 u.active = false;
                 u.resume_tries = 0;

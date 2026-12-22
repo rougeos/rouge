@@ -25,9 +25,13 @@
 //! sent (`Holds`): a client gets a begin, then exactly one end for it.
 //! Smithay keeps each client's hold object paired as the focus moves (a
 //! cancel when the pointer leaves the surface, no end with no begin); we
-//! keep which touchpad's hold is in progress, so that a second touchpad's
-//! hold cannot end or start one, and end it ourselves (cancelled) when a
-//! grab starts, the touchpad goes away or the session is paused.
+//! keep which touchpad's hold is in progress. The latest begin wins: any
+//! begin ends the hold in progress (cancelled) and starts its own, so that
+//! nothing waits on an end that never comes; an end is sent only from the
+//! touchpad whose hold is in progress. We also end it ourselves (cancelled)
+//! when a grab starts, the touchpad goes away or the session is paused. A
+//! begin is not sent while a client's menu holds the pointer and the
+//! pointer's focus is another client's surface.
 
 use std::collections::VecDeque;
 
@@ -36,6 +40,8 @@ use smithay::{
     input::pointer::{AxisFrame, GestureHoldBeginEvent, GestureHoldEndEvent},
     utils::SERIAL_COUNTER,
 };
+
+use smithay::reexports::wayland_server::Resource;
 
 use crate::state::Comp;
 
@@ -54,24 +60,26 @@ pub struct Holds {
 }
 
 impl Holds {
-    /// What to send for a touchpad's hold, if anything.
-    pub fn on(&mut self, device: &str, hold: Hold) -> Option<Hold> {
-        match (hold, self.device.as_deref()) {
-            // Two begins in a row from one touchpad: the first ends there,
-            // and the second's end, when it comes, is no one's.
-            (Hold::Begin { .. }, Some(d)) if d == device => self.cancel(),
-            // Another touchpad's, while one is in progress: not sent, nor its end.
-            (Hold::Begin { .. }, Some(_)) => None,
-            (Hold::Begin { fingers: fingers @ 1..=2 }, None) => {
-                self.device = Some(device.to_owned());
-                Some(Hold::Begin { fingers })
+    /// What to send for a touchpad's hold, in order. A begin ends the hold
+    /// in progress, from any touchpad, and is itself sent if it has one or
+    /// two fingers and `may_begin`; an end is sent if its touchpad's hold is
+    /// in progress.
+    pub fn on(&mut self, device: &str, hold: Hold, may_begin: bool) -> [Option<Hold>; 2] {
+        match hold {
+            Hold::Begin { fingers } => {
+                let ended = self.cancel();
+                if may_begin && (1..=2).contains(&fingers) {
+                    self.device = Some(device.to_owned());
+                    [ended, Some(Hold::Begin { fingers })]
+                } else {
+                    [ended, None]
+                }
             }
-            (Hold::Begin { .. }, None) => None,
-            (Hold::End { cancelled }, Some(d)) if d == device => {
+            Hold::End { cancelled } if self.device.as_deref() == Some(device) => {
                 self.device = None;
-                Some(Hold::End { cancelled })
+                [Some(Hold::End { cancelled }), None]
             }
-            (Hold::End { .. }, _) => None,
+            Hold::End { .. } => [None, None],
         }
     }
 
@@ -251,8 +259,23 @@ impl Comp {
     /// A touchpad's hold, from the seat or the check's test input: sent to
     /// the pointer's focus (Smithay keeps it to that surface's client).
     pub fn hold_input(&mut self, device: &str, hold: Hold, time: InputTime) {
-        let sent = self.holds.on(device, hold);
-        self.send_hold(sent, time);
+        // A client's menu keeps the pointer's focus where it was when it
+        // opened (from the keyboard, another client's surface): a hold
+        // begun then is not that other client's to have.
+        // (`client_grab` outlives its grab: the pointer's grab says whether
+        // that menu's is the one held now.)
+        let pointer = self.seat.get_pointer();
+        let focus_client = pointer.as_ref().and_then(|p| p.current_focus()).and_then(|s| s.client()).map(|c| c.id());
+        let held = pointer.as_ref().and_then(|p| p.with_grab(|serial, g| (serial, g.is::<smithay::desktop::PopupPointerGrab<Comp>>())));
+        let menu_client = self
+            .client_grab
+            .as_ref()
+            .filter(|g| g.popup_root.is_some() && held == Some((g.serial, true)))
+            .map(|g| g.client.clone());
+        let may_begin = menu_client.is_none() || menu_client == focus_client;
+        for sent in self.holds.on(device, hold, may_begin) {
+            self.send_hold(sent, time);
+        }
     }
 
     /// The hold in progress, if any, ends now, cancelled: before a grab
@@ -306,48 +329,59 @@ mod tests {
         }
     }
 
+    /// What the client is sent for a sequence, in order.
+    fn run(h: &mut Holds, events: &[(&str, Hold)]) -> Vec<String> {
+        events.iter().flat_map(|&(d, e)| h.on(d, e, true)).flatten().map(|e| sent(Some(e))).collect()
+    }
+
     #[test]
-    fn two_touchpads_holds_overlapping_send_the_first_only() {
+    fn two_touchpads_holds_overlapping_the_latest_begin_wins() {
         let mut h = Holds::default();
-        let got: Vec<_> = [("a", begin(2)), ("b", begin(2)), ("a", end(false)), ("b", end(true))]
-            .into_iter()
-            .map(|(d, e)| sent(h.on(d, e)))
-            .collect();
-        assert_eq!(got, ["begin 2", "-", "end false", "-"]);
-        // And the other way round: B's hold is its own once A's is over.
-        assert_eq!(sent(h.on("b", begin(1))), "begin 1");
-        assert_eq!(sent(h.on("a", end(false))), "-");
-        assert_eq!(sent(h.on("b", end(true))), "end true");
+        let got = run(&mut h, &[("a", begin(2)), ("b", begin(2)), ("a", end(false)), ("b", end(false))]);
+        assert_eq!(got, ["begin 2", "end true", "begin 2", "end false"]);
+    }
+
+    #[test]
+    fn a_begin_never_ended_ends_at_the_next() {
+        let mut h = Holds::default();
+        let got = run(&mut h, &[("a", begin(2)), ("a", begin(2)), ("a", end(false))]);
+        assert_eq!(got, ["begin 2", "end true", "begin 2", "end false"]);
+        // And another touchpad's, after one that never ended.
+        let got = run(&mut h, &[("a", begin(2)), ("b", begin(1)), ("b", end(true))]);
+        assert_eq!(got, ["begin 2", "end true", "begin 1", "end true"]);
     }
 
     #[test]
     fn a_begin_has_exactly_one_end() {
         let mut h = Holds::default();
-        assert_eq!(sent(h.on("a", end(false))), "-", "an end with none in progress");
-        assert_eq!(sent(h.on("a", begin(2))), "begin 2");
-        assert_eq!(sent(h.on("a", begin(2))), "end true", "a second begin ends the first");
-        assert_eq!(sent(h.on("a", end(false))), "-", "and its end is no one's");
-        assert_eq!(sent(h.on("a", begin(2))), "begin 2");
+        assert!(run(&mut h, &[("a", end(false))]).is_empty(), "an end with none in progress");
+        assert_eq!(run(&mut h, &[("a", begin(2))]), ["begin 2"]);
         assert_eq!(sent(h.cancel()), "end true", "a grab or a pause");
         assert_eq!(sent(h.cancel()), "-");
-        assert_eq!(sent(h.on("a", end(false))), "-", "the touchpad's own end after it");
-        assert_eq!(sent(h.on("a", begin(1))), "begin 1");
+        assert!(run(&mut h, &[("a", end(false))]).is_empty(), "the touchpad's own end after it");
+        assert_eq!(run(&mut h, &[("a", begin(1))]), ["begin 1"]);
         assert_eq!(sent(h.removed("b")), "-", "another touchpad gone");
         assert_eq!(sent(h.removed("a")), "end true", "its own touchpad gone");
-        assert_eq!(sent(h.on("a", end(false))), "-");
+        assert!(run(&mut h, &[("a", end(false))]).is_empty());
     }
 
     #[test]
     fn three_fingers_and_more_are_not_sent() {
         let mut h = Holds::default();
         for n in [0, 3, 4, 5] {
-            assert_eq!(sent(h.on("a", begin(n))), "-");
-            assert_eq!(sent(h.on("a", end(false))), "-");
+            assert!(run(&mut h, &[("a", begin(n)), ("a", end(false))]).is_empty());
         }
-        // A three-finger hold during a two-finger one changes nothing.
-        assert_eq!(sent(h.on("a", begin(2))), "begin 2");
-        assert_eq!(sent(h.on("b", begin(3))), "-");
-        assert_eq!(sent(h.on("a", end(false))), "end false");
+        // A three-finger begin is the latest: the hold in progress ends.
+        assert_eq!(run(&mut h, &[("a", begin(2)), ("b", begin(3)), ("a", end(false))]), ["begin 2", "end true"]);
+    }
+
+    #[test]
+    fn a_begin_that_may_not_be_sent_still_ends_the_one_in_progress() {
+        let mut h = Holds::default();
+        assert_eq!(run(&mut h, &[("a", begin(2))]), ["begin 2"]);
+        let got: Vec<_> = h.on("a", begin(2), false).into_iter().map(sent).collect();
+        assert_eq!(got, ["end true", "-"]);
+        assert!(run(&mut h, &[("a", end(false))]).is_empty());
     }
 
     #[test]
