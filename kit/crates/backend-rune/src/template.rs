@@ -26,7 +26,7 @@ use crate::view::{Host, build};
 use crate::now_ms;
 
 /// Node ids of template rows start here; the interface allocates upward from 1.
-const BASE: NodeId = 0xC000_0000;
+pub(crate) const BASE: NodeId = 0xC000_0000;
 static NEXT: AtomicU32 = AtomicU32::new(BASE);
 
 /// Template row node -> (list, record key, action): what a press on it reports.
@@ -69,6 +69,14 @@ impl Scratch {
 
 thread_local! {
     static SCRATCH: RefCell<HashMap<NodeId, Scratch>> = RefCell::new(HashMap::new());
+}
+
+/// Lists no longer in the tree take their scratch trees and row actions with them (host.rs).
+pub(crate) fn forget_deleted(live: &dyn Fn(NodeId) -> bool) {
+    SCRATCH.with(|s| s.borrow_mut().retain(|list, _| live(*list)));
+    if let Some(a) = ACTIONS.lock().unwrap().as_mut() {
+        a.retain(|_, (list, _, _)| live(*list));
+    }
 }
 
 /// The template lists' tables, for the inspect interface's `memory` (T541): the scratch trees

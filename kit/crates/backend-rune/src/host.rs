@@ -33,16 +33,41 @@ pub struct Host {
 }
 
 impl Host {
+    /// The backend's tables kept by node id let go of the nodes the batch deleted: a template
+    /// list's scratch tree and row actions, a list's scroll state and range, a scroll view's
+    /// offset. Without it, each window of a kept app left about 1.9 MB behind for its two template
+    /// lists (Files: 1,000 entries; T541). Swept once per batch that deleted anything; each table
+    /// holds a few entries a live list.
+    fn forget_deleted(&self) {
+        let live = |id: NodeId| self.tree.nodes.contains_key(&id);
+        crate::template::forget_deleted(&live);
+        crate::rows::forget_deleted(&live);
+        let mut sh = shared();
+        // A template row's own nodes are not in this tree (template.rs keeps them); they go with
+        // their list's scratch tree.
+        let kept = |id: NodeId| id >= crate::template::BASE || live(id);
+        sh.scrolls.retain(|id, _| kept(*id));
+        sh.at_end.retain(|id, _| kept(*id));
+        sh.ranges.retain(|id, _| kept(*id));
+        sh.rects.retain(|id, _| kept(*id));
+        sh.offsets.retain(|id, _| kept(*id));
+        sh.targets.retain(|(id, _), _| kept(*id));
+    }
+
     pub fn apply_batch(&mut self, b: Batch, tx: &mut Tx) -> bool {
         let t0 = Instant::now();
         let n = b.ops.len() as u64;
         let mut changed = false;
         let had_nodes = !self.tree.nodes.is_empty();
+        let deleted = self.tree.deleted;
         for op in b.ops {
             match self.tree.apply(op) {
                 Ok(c) => changed |= c,
                 Err(message) => emit(Event::Error { message }),
             }
+        }
+        if self.tree.deleted != deleted {
+            self.forget_deleted();
         }
         if had_nodes && self.tree.nodes.is_empty() && !crate::closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed) {
             crate::closing::tree_emptied();

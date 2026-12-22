@@ -100,6 +100,12 @@ thread_local! {
     static BUSY: RefCell<HashMap<NodeId, u64>> = RefCell::new(HashMap::new());
 }
 
+/// Lists no longer in the tree take their scroll state with them (host.rs).
+pub(crate) fn forget_deleted(live: &dyn Fn(NodeId) -> bool) {
+    LISTS.with(|l| l.borrow_mut().retain(|id, _| live(*id)));
+    BUSY.with(|b| b.borrow_mut().retain(|id, _| live(*id)));
+}
+
 /// The rows' tables, for the inspect interface's `memory` (T541).
 pub(crate) fn counts() -> serde_json::Value {
     let late = LATE.with(|l| l.borrow().as_ref().map(|l| (l.host.tree.nodes.len(), l.rows.len())));

@@ -80,6 +80,9 @@ pub struct Tree {
     pub inputs: HashMap<NodeId, InputState>,
     /// Bumped on every change.
     pub rev: u64,
+    /// Bumped each time a node is deleted: a backend that keeps tables by node id sweeps them
+    /// when it moves (T541).
+    pub deleted: u64,
     effects: Vec<Effect>,
     /// Per virtual list: (its version, row index -> child id).
     rows: RefCell<HashMap<NodeId, (u64, HashMap<usize, NodeId>)>>,
@@ -154,6 +157,7 @@ impl Tree {
 
     fn delete(&mut self, id: NodeId) {
         if let Some(n) = self.nodes.remove(&id) {
+            self.deleted += 1;
             if self.inputs.remove(&id).is_some() {
                 self.effects.push(Effect::InputRemoved(id));
             }
