@@ -129,6 +129,13 @@ pub enum Refusal {
     UnknownAction,
     /// An action's input that is not the one its declaration gives.
     BadInput,
+    /// An open, to an app that declares no kind it opens (`kit.opens`; crate::opens).
+    OpensNothing,
+    /// An open of a path not of a kind the app declares: the first such path, its kind (None: a
+    /// file, for an app that opens no kind of file), and the kinds the app declares.
+    KindNotOpened { path: String, kind: Option<String>, opens: Vec<String> },
+    /// An open of a path that could not be read (`stat`).
+    Unreadable { path: String },
 }
 
 impl Refusal {
@@ -145,6 +152,9 @@ impl Refusal {
             Refusal::BadPath => "com.rougeos.Launch.BadPath",
             Refusal::UnknownAction => "com.rougeos.Launch.UnknownAction",
             Refusal::BadInput => "com.rougeos.Launch.BadInput",
+            Refusal::OpensNothing => "com.rougeos.Launch.OpensNothing",
+            Refusal::KindNotOpened { .. } => "com.rougeos.Launch.KindNotOpened",
+            Refusal::Unreadable { .. } => "com.rougeos.Launch.Unreadable",
         }
     }
 
@@ -161,6 +171,14 @@ impl Refusal {
             Refusal::BadPath => "a file: URI whose path is not absolute, or has a bad escape, an escaped slash, a NUL, a raw character it must escape, or bytes that are not UTF-8".into(),
             Refusal::UnknownAction => "the app exports no such action".into(),
             Refusal::BadInput => "the action's input is not the one it takes".into(),
+            Refusal::OpensNothing => "this app opens no file or folder (it declares none in kit.opens)".into(),
+            Refusal::KindNotOpened { path, kind, opens } => format!(
+                "{} is {}, which this app does not open; it opens {}",
+                printable(path),
+                kind.as_deref().map(printable).unwrap_or_else(|| "a file".into()),
+                opens.join(", ")
+            ),
+            Refusal::Unreadable { path } => format!("{} could not be read", printable(path)),
         }
     }
 }
