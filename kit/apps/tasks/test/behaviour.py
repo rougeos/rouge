@@ -870,7 +870,14 @@ def days(a):
 
 
 def texts_of(a, id):
-    return [n.get("label") for n in walk(node(a, id)) if n.get("label")]
+    """The labels in the nodes whose id is `id` or starts with `id-`, and in what they hold (an
+    element with no role is not in the tree, but its parts with one are)."""
+    out = []
+    for n in walk(a.tree()):
+        i = n.get("id") or ""
+        if i == id or i.startswith(id + "-"):
+            out += [k.get("label") for k in walk(n) if k.get("label")]
+    return out
 
 
 def reports_checks(root):
@@ -911,15 +918,16 @@ def reports_checks(root):
         click(a, "tasks-report-areas-os")
         check("reports.area-with-none", "No report from OS for this day." in texts_of(a, "tasks-report-os"), texts_of(a, "tasks-report-os"))
         click(a, "tasks-report-areas-apps")
-        note = texts_of(a, "tasks-report-apps-problem")
-        check("reports.wrong-fields-noted", any("2026-12-19" in t for t in note) and "Nothing new." in texts_of(a, "tasks-report-apps-body"), note)
+        note = node(a, "tasks-report-apps-problem").get("label") or ""
+        check("reports.wrong-fields-noted", "Its date, 2026-12-19, is not the day of its folder." in note
+              and "Nothing new." in texts_of(a, "tasks-report-apps-body"), [note, texts_of(a, "tasks-report-apps-body")])
         # The area picked stays when another day is selected.
         click(a, "tasks-days-2026-12-20")
         check("reports.area-kept-across-days", days(a)[1][2] and "No report from Apps for this day." in texts_of(a, "tasks-report-apps"),
               [days(a), texts_of(a, "tasks-report-apps")])
         click(a, "tasks-days-2026-12-21")
         click(a, "tasks-report-areas-kit")
-        links = [n for n in walk(node(a, "tasks-report-kit-body")) if (n.get("id") or "").endswith(("-T004", "-T999"))]
+        links = [n for n in walk(a.tree()) if (n.get("id") or "").startswith("tasks-report-kit-body-") and (n.get("id") or "").endswith(("-T004", "-T999"))]
         check("reports.task-ids-linked", [n["id"].rsplit("-", 1)[1] for n in links] == ["T004"] and links[0].get("role") == "link",
               [[n.get("id"), n.get("role")] for n in links])
         if links:
@@ -970,6 +978,10 @@ def unbracketed(text, corpus):
         if rest == text:
             break
         text = rest
+    # A label made of its element's texts is cut at 400 bytes (seen 2026-12-22, T447): a message
+    # still open at the cut is a message.
+    if len(text.encode()) >= 400 and text.rfind("⟦") > text.rfind("⟧"):
+        text = text[:text.rfind("⟦")] + "\0"
     out = []
     for piece in re.split(r"\0| · |, ", text):
         piece = " ".join(piece.split()).strip(" ,·:;()")
