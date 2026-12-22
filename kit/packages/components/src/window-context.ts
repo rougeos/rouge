@@ -21,6 +21,9 @@ export type WindowChromePreview = "surface-3" | "no-card-line";
  *  until release, to move the window by. Nothing by default. */
 export interface WindowChrome {
   readonly material?: Record<string, unknown>;
+  /** Previews only (the frost's design round, T061): a fill for the content area in place of
+   *  surface-1, to try a darker content beside a material. */
+  readonly contentFill?: Record<string, unknown>;
   readonly onBarTrack?: (e: TrackEvent) => void;
 }
 
