@@ -1,9 +1,12 @@
 # The compositor's checks (desktop/compositor/; T236): build, clippy with warnings as errors, and
 # the headless check with both renderers (pixman, and OpenGL ES on Mesa's llvmpipe), and the cursor
-# theme's check against its sources (desktop/cursor-theme/; T106). Two arm64 jobs
-# side by side on standard hosted runners, one a renderer (T365): each builds for itself (about a
-# minute, no slower than fetching a shared build), and the unit tests, clippy and the theme's
-# check run in the pixman job only. No x86_64 job yet. It saves nothing to the Actions cache.
+# theme's check against its sources (desktop/cursor-theme/; T106). Four arm64 jobs side by side on
+# standard hosted runners (T365), each running one part of the check's steps: the check itself
+# shares its (renderer, step) pairs out by their measured times (`--shard K/N`, K the job's place
+# in the matrix and N the matrix's size, so that every step runs in exactly one job whatever the
+# matrix holds). Each job builds for itself (about a minute, no slower than fetching a shared
+# build); the unit tests, clippy and the theme's check run in the first, whose part is the
+# shortest. No x86_64 job yet. It saves nothing to the Actions cache.
 #
 # Named `desktop`, never `base`: the OS tools look for "the latest base run" by name.
 name: desktop
@@ -34,13 +37,13 @@ concurrency:
 
 jobs:
   compositor-arm64:
-    name: compositor (arm64, ${{ matrix.renderer }})
+    name: compositor (arm64, part ${{ matrix.part }})
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        renderer: [pixman, gles]
+        part: [1, 2, 3, 4]
     defaults:
       run:
         working-directory: desktop/compositor
@@ -49,7 +52,7 @@ jobs:
       with:
         persist-credentials: false
     - name: The cursor theme matches its sources
-      if: matrix.renderer == 'pixman'
+      if: strategy.job-index == 0
       # Renders nothing: the sources' hashes and the committed files against the manifest
       # (desktop/cursor-theme/theme.mjs). First, as it takes a second.
       working-directory: .
@@ -75,23 +78,27 @@ jobs:
       # The release profile with overflow checks on (Cargo.toml's [profile.checked]).
       run: cargo build --locked --profile checked --bins --examples
     - name: Unit tests
-      if: matrix.renderer == 'pixman'
+      if: strategy.job-index == 0
       run: cargo test --locked --profile checked --bins
     - name: Clippy
-      if: matrix.renderer == 'pixman'
+      if: strategy.job-index == 0
       run: cargo clippy --locked --release --all-targets -- -D warnings
-    - name: Headless check (${{ matrix.renderer }}${{ matrix.renderer == 'gles' && ' on llvmpipe' || '' }})
+    - name: Headless check, part ${{ matrix.part }} (pixman, and OpenGL ES on llvmpipe)
       env:
-        RENDERER: ${{ matrix.renderer }}
+        PART: ${{ matrix.part }}
+        INDEX: ${{ strategy.job-index }}
+        TOTAL: ${{ strategy.job-total }}
       run: |
+        # The part is the job's place in the matrix: the job's name must say the same.
+        [ "$PART" = "$((INDEX + 1))" ] || { echo "matrix.part $PART is not the job's place $((INDEX + 1))"; exit 1; }
         mkdir -p ../../build
-        python3 -I test/headless-check.py --renderer "$RENDERER" --target target/checked 2>&1 | tee ../../build/headless-check.log
+        python3 -I test/headless-check.py --renderer all --shard "$PART/$TOTAL" --target target/checked 2>&1 | tee ../../build/headless-check.log
         exit "${PIPESTATUS[0]}"
     - name: Keep the check's log
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        name: desktop-headless-check-arm64-${{ matrix.renderer }}
+        name: desktop-headless-check-arm64-part${{ matrix.part }}
         path: build/headless-check.log
         retention-days: 14
         if-no-files-found: ignore
