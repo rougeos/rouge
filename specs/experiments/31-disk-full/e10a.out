@@ -1,0 +1,10 @@
+=== e10a
+[00:16:41] E10 part a []; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:16:43] outer: 17179869184 on /dev/loop3, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:16:47] a buffered: limit 1024.0 MiB; write accepted 1023.8 MiB, then: No space left on device; fsync after the error returned 0 (0.00 s); syncfs 0 (2.52 s); read-only False; quota usage 1023.8 MiB; after remount the file is 1023.8 MiB, of which 1023.8 MiB as written; image allocated 1032.1 MiB; kernel lines []
+[00:17:00] a fsync-each: limit 1024.0 MiB; write accepted 1023.8 MiB, then: No space left on device; fsync after the error returned 0 (0.00 s); syncfs 0 (1.16 s); read-only False; quota usage 1023.8 MiB; after remount the file is 1023.8 MiB, of which 1023.8 MiB as written; image allocated 1165.1 MiB; kernel lines []
+[00:17:03] a odirect: limit 1024.0 MiB; write accepted 1023.8 MiB, then: No space left on device; ; syncfs 0 (1.67 s); read-only False; quota usage 1023.8 MiB; after remount the file is 1023.8 MiB, of which 1023.8 MiB as written; image allocated 1035.6 MiB; kernel lines []
+[00:17:16] a mmap: limit 1024.0 MiB; write accepted 1023.0 MiB, then: killed by signal 7 (SIGBUS); ; syncfs 0 (9.43 s); read-only False; quota usage 1023.8 MiB; after remount the file is 2048.0 MiB, of which 1023.0 MiB as written; image allocated 1031.6 MiB; kernel lines []
+[00:17:22] a buffered-compressible: limit 1024.0 MiB; write accepted 2048.0 MiB, then: None; fsync after the error returned 0 (0.11 s); syncfs 0 (0.18 s); read-only False; quota usage 65.5 MiB; after remount the file is 2048.0 MiB, of which 0.0 MiB as written; image allocated 77.0 MiB; kernel lines []
+[00:17:23] teardown done; loops left: 0, maps left: 0
+

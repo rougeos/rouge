@@ -5,7 +5,7 @@ status: in-progress
 owner: accounts agent
 area: os
 created: 2026-12-17
-updated: 2026-12-22T08:01Z
+updated: 2026-12-22T09:41Z
 ---
 
 ## Goal
@@ -251,3 +251,4 @@ Lean: 1. It matters only on machines shared by several people, so it can wait be
 - 2026-12-22T08:01Z Coordinator: the owner, 2026-12-21, after asking how the resizing works and what it costs: 'Ok. Let's wait to see what the research shows then. Mark the task in progress for now and put it back in my inbox when you have more info.'
   - So the question on the trim is withdrawn from the inbox until T452 has its measurements (what resizing costs on an aged folder; whether a limit by quota could replace it; whether the 5-second loop can go). It is asked again then, with the numbers
 - 2026-12-22T08:01Z answered: Ok. Let's wait to see what the research shows then. Mark the task in progress for now and put it back in my inbox when you have more info.
+- 2026-12-22T09:41Z Coordinator: not stalled. Nobody works on this task now: it waits for the research of T452 (in progress, three experiments), and goes back to the owner's inbox with its numbers, as the owner asked
