@@ -59,7 +59,6 @@ pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
     }
     crate::busy::closing();
     *PENDING.lock().unwrap() = Some((token, Instant::now()));
-    crate::emit(Event::Closing { reason });
     // The bound is ours to keep whatever the renderer's own timeout does: the token goes back at
     // the bound, which ends the wait, and the app's lateness is said once. With the app on the
     // interface thread, a handler that never returns holds the very thread that would end the
@@ -80,6 +79,9 @@ pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
         // threads still running.
         unsafe { libc::_exit(0) }
     });
+    // After the bound's thread is started: on the interface thread the app's handlers run inside
+    // this call.
+    crate::emit(Event::Closing { reason });
 }
 
 /// The app has finished closing: the wait ends, and with it the process.
