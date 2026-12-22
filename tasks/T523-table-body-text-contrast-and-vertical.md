@@ -5,7 +5,9 @@ status: in-progress
 owner: table agent (t521-table)
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:16Z
+updated: 2026-12-22T15:18Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T484
 ---
 
@@ -16,6 +18,22 @@ The owner, 2026-12-22, on Files T484
 “Let's have the table content text be white, not grey (change base component).”
 
 “The table should have a little bit of y padding (change base component).”
+
+## Choice
+
+The table's text: which white (and black)?
+
+You approved the Files preview, where the table's text is pure white in dark and pure black in light (100%).
+
+The component library has one primary text color, at 90%: the sidebar's rows, titles and labels all use it. It was set when you asked for white and black sidebar rows instead of grays.
+
+So in a Files window the table would be the one place a little brighter than the sidebar next to it. The base table is being built with the library's primary for now; your answer flips one value.
+
+1. The table uses the library's primary text color, like the sidebar (90%)
+2. Make the library's primary text pure black and white everywhere (100%), tables included
+3. Only the table's text is pure black and white
+
+Lean: 1
 
 ## Done when
 
@@ -57,3 +75,4 @@ The owner, 2026-12-22, on Files T484
   - pictures: 630 before, 638 after; changed are the 9 table entries of the components (both scales), 35 prototypes pictures (the Files windows and the desktops that show them), and the code examples' Table page; nothing else;
   - checks.mjs at scale 2 failed on the new entry only: a filled icon (and an outline one on the accent) counted in the row's text band. Fixed in the check (1b9aa137): a table row's leading icon is left out as a list row's is.
   - Next run 20261222-151633-38e1: the workflow's whole pictures stage, the tables tree re-recorded, and the nested scrolling measurement the coordinator asked for.
+- 2026-12-22T15:18Z asked: The table's text: which white (and black)? You approved the Files preview, where the table's text is pure white in dark and pure black in light (100%). The component library has one primary text color, at 90%: the sidebar's rows, titles and labels all use it. It was set when you asked for white and black sidebar rows instead of grays. So in a Files window the table would be the one place a little brighter than the sidebar next to it. The base table is being built with the library's primary for now; your answer flips one value. (1: The table uses the library's primary text color, like the sidebar (90%); 2: Make the library's primary text pure black and white everywhere (100%), tables included; 3: Only the table's text is pure black and white)
