@@ -5,7 +5,6 @@
 // system's in one place: the ones taken from the accepted prototypes, named after where they come
 // from, and the ones that are new in this round, marked as proposals.
 import type { ReactNode } from "react";
-import { LIQUID_MOTION } from "./liquid-motion.ts";
 import { NOW_PLAYING_GROW, type NowPlayingGrow } from "./nowPlaying.ts";
 
 //
@@ -60,9 +59,10 @@ export interface NowPlayingInCenter {
 /** The keys' steps for a level: 16, as the classic overlay's segments (T194, first round). */
 export const BAR_STEPS = 16;
 
-/** The overlay's pill at rest: the liquid pill's size and place, 232 by 44, 8 pt under the bar
- *  (T226, kept by T344). */
-export const BAR_PILL = { w: LIQUID_MOTION.width, h: LIQUID_MOTION.height, gap: LIQUID_MOTION.gap } as const;
+/** The overlay's pill at rest: 232 by 44, 8 pt under the bar. The settled design's own values
+ *  (first drawn for the liquid pill, T226, kept by T344 and here), written here rather than read
+ *  from that exploration, which may go (T536). */
+export const BAR_PILL = { w: 232, h: 44, gap: 8 } as const;
 
 /** The bar's height (the desktop's, T133). */
 export const BAR_H = 28;
