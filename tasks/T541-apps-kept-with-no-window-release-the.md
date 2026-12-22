@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:59Z
+updated: 2026-12-22T21:09Z
 ---
 
 ## Goal
@@ -241,3 +241,9 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - a cap on the worker's young generation at its start.
   - Committed 569616c9 ([skip ci]): the last-resort release with its refused-flavor fallback and unit case, the rest case's 16 MB room, and the doc, changes and CI-doc text.
   - Job 19 (remote run 20261222-205947-e827) confirms the head as it will land.
+- 2026-12-22T21:09Z Job 19 (run 20261222-205947-e827, at 569616c9) passed every check.
+  - Unit 9/9; types clean; kept-release PASS at 4 and 2 CPUs (worst pause 10.0 ms).
+  - lifetime.sway.rest PASS 7/7: +2.9 to +9.2 MB against the 16 MB room; worst pause 12.2 ms.
+  - cycles and list-cycles PASS.
+  - Files 37.8/39.6/43.2/47.2 MB at closes 1/10/30/60, 0 failures, next open 22.6/30.9 ms (median/p95).
+  - The head went to the coordinator for the reconciler review and the run's word.

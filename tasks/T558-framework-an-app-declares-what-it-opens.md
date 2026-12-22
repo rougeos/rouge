@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:05Z
+updated: 2026-12-22T21:08Z
 ---
 
 ## Goal
@@ -130,3 +130,10 @@ Two parts, the first small:
   - Docs: kit.opens in app-structure.md, the guarantee sentence, and an Act entry in changes.md.
   - Files' reopen.py: its unsupported-open check now expects Kit's refusal.
   - Its remote job waits for my slot (the null-first job is running).
+- 2026-12-22T21:08Z Null first commit: remote job 20261222-205837-e218 passed at b4e2e8c5.
+  - The fix: react 31 of 31; lifetime 53 PASS, 0 FAIL, two rounds.
+  - Main's reconciler with the same checks: the 5 new unit cases fail, and no-flash fails on sway (window=false then true; the window mapped in 33 of 83 samples).
+  - T558: the apps review's two points are done at 737d66fe.
+  - The Files check allows only the namespace advisory beside its one refusal.
+  - --open, --files and --app are made absolute once, before chdir; a kept app's start again gets those paths. New launches.first.relative lines.
+  - Remote job 20261222-210842-fa86 is queued.
