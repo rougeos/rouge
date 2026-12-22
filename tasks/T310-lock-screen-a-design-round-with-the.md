@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T16:45Z
+updated: 2026-12-22T16:46Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -264,6 +264,7 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - waiting for: whether the field is ready soon enough
 - 2026-12-22T16:45Z owner: Doesn't work, still waits for the full end of the animation.
 - 2026-12-22T16:45Z agent, state: seen
+- 2026-12-22T16:46Z agent, state: looking into it: finding what really holds the focus back
 
 ## Done when
 

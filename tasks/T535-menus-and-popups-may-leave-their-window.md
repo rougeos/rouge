@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:36Z
+updated: 2026-12-22T16:47Z
 ---
 
 ## Goal
@@ -70,3 +70,4 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - While a menu is open the window's tracking areas get no enter or exit: nothing in the window lights under the pointer.
   - Down, Down, Return picks the second row (Down first lights the first row). Escape, or a press outside, closes it about 210 ms after the release (its fade); a row chosen by Return closes about 370 ms after (the row's blink, then the fade).
 - 2026-12-22T16:36Z P4 agreed with t530-blur (#2402): one patch file, theirs (kit/patches/rune/proposed/wayland-surface.patch on kit/t530-blur-behind). I send them my hunk as a diff after the spike: the popup host's wl_surface of a popup (rune-shell, popup/wayland), with its own check. For the popup path: the menu's area is never marked opaque in the surface's opaque region, and the material's rects are set before the popup's first commit with a buffer, so the first frame is already blurred.
+- 2026-12-22T16:47Z Remote run 20261222-164737-c988 submitted (one batched job: the native module with P1 and the feature overlay-surfaces, the compositor with its shell step, the type check, the spike on both paths). main's renderer pin moved to pin-2026-12-22l; P1 applies on it unchanged (69ac9b9d).

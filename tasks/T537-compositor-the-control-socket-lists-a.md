@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:18Z
+updated: 2026-12-22T16:47Z
 ---
 
 ## Goal
@@ -31,3 +31,5 @@ It reads and changes nothing. It is for the control socket only, which is a deve
   - No crate added: the EDID's colour fields are decoded in our own code, with unit tests on an EDID made in the test (not a screen's).
   - A step of the headless check, display_props.
 - 2026-12-22T16:18Z The first remote job failed to build (a partly moved value in the property reading; fixed). One batched job now waits for a slot on the remote machine (build, clippy, the unit tests, the step on both renderers): the queue is long today, and T537 is among the work that waits last.
+- 2026-12-22T16:46Z Merged main (the remote tool's first-come queue, T540) and started one batched job on the remote machine with the new tool: run 20261222-164618-0d1b, waiting in line. (My earlier attempts never reached the machine: it was unreachable.)
+- 2026-12-22T16:47Z Two duplicate jobs of mine were waiting on the remote machine: the old copy of the tool said the machine could not be reached while it had queued them, and my retry loop submitted again. Both stopped at the coordinator's word; one job remains (20261222-164618-0d1b).

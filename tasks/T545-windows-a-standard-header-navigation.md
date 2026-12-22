@@ -5,7 +5,7 @@ status: in-progress
 owner: header navigation agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:45Z
+updated: 2026-12-22T16:47Z
 ---
 
 ## Goal
@@ -28,3 +28,7 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
 - [ ] Options shown to the owner in the focused canvas over a Settings-like window, and the owner's choice recorded in their words
 - [ ] The pattern in the library after the owner says the design is right: component(s), controller hook, keys, checks, kit/docs/changes.md
 - [ ] The Settings design (T372) uses it
+
+## Log
+
+- 2026-12-22T16:47Z started

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:37Z
+updated: 2026-12-22T16:46Z
 ---
 
 ## Goal
@@ -252,3 +252,8 @@ Lean: 1
   - A flood of calls known to be refused uses up the 100 questions a second, as a limit in section 4 (item 7).
   - A question is counted even once closing has begun: said in caller()'s comment.
   - No code change in behaviour.
+- 2026-12-22T16:46Z Merged main into kit/t486-launch (41b2b51a [skip ci]) for the remote tool's new line (T540).
+  - Conflicts: kit/Cargo.toml, where main moved the renderer's pin to 0642cfaf (T469). rune-dbus now sits at the same revision, the one the bus code was read against; the lock already had it.
+  - kit/docs/changes.md: both sides' entries kept.
+  - The build at the new pin is not proven yet: it goes in step 2's next job, after step 1's.
+  - Step 1's reproduction (163256-585e) was started by the older tool and waits outside the line. It is left as it is, not resubmitted.
