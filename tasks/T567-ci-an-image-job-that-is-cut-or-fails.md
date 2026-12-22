@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T19:05Z
+updated: 2026-12-22T19:19Z
 ---
 
 ## Goal
@@ -18,8 +18,32 @@ A cut or a late failure of that job must lose minutes, not hours: what the build
 
 ## Done when
 
-- [ ] The image job's main build step has a time limit of its own, below the job's, so that a build that runs too long ends as a failed step with time left for the saves The saves of the kernel, of our own elements and of the freedesktop-sdk pieces built here run after a build step that failed or ran out of time, and a save of part of the pieces never stops the rest from being saved by a later run What a step's own time limit does to the steps after it is read in GitHub's documentation, not assumed, and written in os/docs/ci.md with the limits chosen and why Seen in a run: a build step that fails late still saves (the first real failure after this lands is read for it)
+- [x] The image job's main build step has a time limit of its own, below the job's, so that a build that runs too long ends as a failed step with time left for the saves
+- [x] The saves of the kernel, of our own elements and of the freedesktop-sdk pieces built here run after a build step that failed or ran out of time, and a save of part of the pieces never stops the rest from being saved by a later run
+- [x] What a step's own time limit does to the steps after it is read in GitHub's documentation, not assumed, and written in os/docs/ci.md with the limits chosen and why
+- [ ] Seen in a run: a build step that fails late still saves (the first real failure after this lands is read for it)
 
 ## Log
 
 - 2026-12-22T19:05Z started
+- 2026-12-22T19:13Z Read: base.yml's image steps, own-cache and own-cache.py, gh-cache, the products and variant jobs, kernel.yml; GitHub's pages on workflow syntax, cancellation, contexts, expressions and dependency caching, and the runner's StepsRunner.cs.
+  - Found: the save of our elements (save-own) has no status function, so GitHub adds success(): it never ran after a failed build, though its export did.
+  - Found: a step cut by its own limit is marked failed by the runner (source; the docs do not say). The bst container runs as root under sudo and may outlive the runner's signals.
+  - Measured (run 50741342183, x86_64): the steps after Build took about 5 min with an fdsdk-all export; run 51089909796: 134 min before Build in a cold x86_64 job.
+- 2026-12-22T19:17Z Committed 94090075 on base/cut-saves (from origin/base/next b4c94e60), signed, not pushed. Changes in base.yml and os/docs/ci.md:
+  - The build step's own limit: the job's (now matrix.minutes: 360 x86_64, 300 aarch64) less the minutes since the job began, less 25 for the saves; 201 min for a cold x86_64 job at 134 min. The variant job the same against its 300.
+  - After a build step that failed or ran out of time, a BuildStream container still running is stopped, then the kernel, our elements and the fdsdk pieces are saved; never in a cancelled job. save-own had no status function and never ran after a failed build.
+  - Our elements and the kernel: an entry missing any element of its list is saved as KEY-partial-RUN-ATTEMPT, so no later run takes it for the whole. The fdsdk entry is cumulative and run-named, so safe as it is. fdsdk-all stays success-only.
+  - The products job fails when the image job's build step did not succeed, instead of building for hours.
+  - Checks: YAML parse ok; actionlint (container, no shellcheck) clean before and after; ci-plan self-test, test_harness (40 tests), lab-tag self-test all pass.
+  - Not ticked: the four Done-when items are one line in the file; the first three are true, the last (seen in a run) is not.
+- 2026-12-22T19:19Z checked: The image job's main build step has a time limit of its own, below the job's, so that a build that runs too long ends as a failed step with time left for the saves
+- 2026-12-22T19:19Z checked: The saves of the kernel, of our own elements and of the freedesktop-sdk pieces built here run after a build step that failed or ran out of time, and a save of part of the pieces never stops the rest from being saved by a later run
+- 2026-12-22T19:19Z checked: What a step's own time limit does to the steps after it is read in GitHub's documentation, not assumed, and written in os/docs/ci.md with the limits chosen and why
+- 2026-12-22T19:19Z Coordinator: read the agent's commit 94090075 on base/cut-saves (workflow +125 -37, the CI notes +60; signed, not pushed). Accepted as built, larger than asked for reasons I agree with:
+  - the build step's limit is what is left of the job's time less 25 minutes, not a fixed number, since the time before it varies from 5 to 134 minutes;
+  - a save after a build that did not succeed goes under KEY-partial-RUN when an element of its list is missing, so a part is never taken for the whole;
+  - a real fault found on the way: the save of our own elements had no status condition and so never ran after a failed build, though its export did;
+  - the products job no longer goes on building for hours after an image job whose build step failed;
+  - a finding: a fully cold x86_64 job cannot finish inside the six hours a hosted runner allows at all (the build step alone was 197 minutes before Node was added), so from empty it takes two runs, the first cut in its build step with its work saved.
+  - Not seen in any run: the outcome a cut step really gets, the expression for the step's limit at run time, the partial keys restoring. So it does not go to main untested: once the combined run has saved its x86_64 entries, one warm run of this branch naming only the image jobs, with the aarch64 job's limit set to 30 minutes for that run only, so that its build step is cut after a minute and the cut path is read, while x86_64 takes the normal path

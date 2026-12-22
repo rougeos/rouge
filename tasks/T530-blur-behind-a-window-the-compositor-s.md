@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:52Z
+updated: 2026-12-22T20:33Z
 ---
 
 ## Goal
@@ -150,3 +150,38 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - drawn: the test raced. The app told its rects and committed them, and the compositor applied them, but the check read the compositor before its next frame. It now waits up to 5 s for the compositor to plan the material.
   - on-again: a real fault. The app read the compositor's answer only after a frame, so an idle window never heard state 1. A thread of ours (kit-material) now reads the queue alongside the renderer's own reads and hands each change to the view at once.
   - Committed on the app branch at 6c6d7ba2a. Job 20261222-195223-ae57 runs the check again.
+- 2026-12-22T19:59Z Remote machine: slot 2 broken since 19:49Z (coordinator, #2974); no new remote job until it is repaired.
+  - My jobs ran 'git fetch' inside the slot, to read two patch files from the t535 branch. A fetch can start gc --auto, which prunes worktrees, so my fetch is a possible cause. I told the coordinator.
+  - My scripts no longer run any git command against the slot's repository.
+- 2026-12-22T20:00Z App branch: kit/pin-m merged in (ff29bd9bf), as the coordinator's rule allows ('merge it into your branch first'). The temporary [patch] block and the proposed/ copy of the accessor are gone; the lock and Cargo.toml equal pin-m's. Job 20261222-200027-55b2 runs the framework check on the pinned renderer.
+- 2026-12-22T20:11Z Readers' round: the compositor's fixes are committed (76cb7dafe): the scheduler as one pure function (schedule.rs), the coverage rule with the outline kept apart, managers by id, the protocol's state as availability, and the new checks. Job 20261222-201141-37c2 builds them and runs the unit tests, the materials step and clippy.
+  - App half, a finding: job 20261222-200027-55b2 passed, but the compositor's stats in it show the window's material never seen (seen 0, blurs 0). The renderer's window is opaque by default (an opaque region over the whole window, an opaque buffer format), so the compositor rightly hid the material behind it.
+  - Fix (ba692ab5c): a bare window on our compositor opens transparent.
+  - The check now asks for a blur seen (seen 1, blurs at least 1), so it would have failed before the fix.
+- 2026-12-22T20:16Z Found by the agent: the framework's material check passed without proving anything, because the renderer opens windows opaque, so the compositor correctly hid the material behind the window's own surface. Its first fix made every window without a title bar transparent to the compositor, which is every app of ours.
+  - Ruled by the coordinator: not that. The window still declares what is opaque, and our backend declares it: the whole window when it has no translucent material (nothing changes, with a check), the window less the material's rects when it has, set in the same commit as the material. A fork patch only if the renderer overrides it.
+  - The compositor half's rework for the readers' findings is committed, each finding with its named failing case; not compiled yet.
+- 2026-12-22T20:18Z Compositor job 20261222-201141-37c2: it compiled, and the 19 unit tests pass: the scheduler's cases, the randomized invariants and the coverage rule. The materials step: 99 passes and 3 failures, which take 34 s.
+  - The managers case (both renderers): the probe never answered, because it bound thousands of managers without reading the compositor's answers. It now does a roundtrip every 256.
+  - The popup case, OpenGL ES only: (158, 155, 123), not yet understood. The case now prints what it saw.
+  - Clippy: two findings in the tests, fixed.
+  - Job 20261222-201832-c7ea runs it all again.
+  - Coordinator #3035: no transparency on every window. The window says what is opaque: the whole window without material, the window less its material's rects with material.
+- 2026-12-22T20:25Z The opaque region (coordinator #3035). A finding: at pin m the renderer sets the window's opaque region itself, from its event loop. It does so at creation, at every configure and resize, and at a change of the corner radius. That overrides the backend's. Asked the coordinator whether to propose a fork patch (the host owns the region).
+  - Written meanwhile (10b4a5ca1), on the app branch:
+  - The backend says what is opaque after every drawn frame: all of the window but its corners in the opaque form, and less the material's rects when translucent and still.
+  - None while the rects change, and none for a frame before the translucent form is painted.
+  - Unit tests for the region.
+  - The check reads the region from the compositor (a new 'opaque' field in its windows report).
+  - New cases: a divided-layout window occluding a material window, and a resize with no stale pixels.
+  - The compositor branch is merged into the app branch (8b0da11fa).
+- 2026-12-22T20:25Z The renderer pin with this task's patches (pin-2026-12-22m) is on main as 9fe20931, from run 51151275230 read by the coordinator: every job green on both architectures, the same counts as main, no failure, and its 808 pictures identical to main's byte for byte. Nothing on main uses the new calls yet.
+- 2026-12-22T20:26Z The renderer resets a window's opaque region from its own event loop, so the backend's declaration is overridden at every activation and resize. Approved by the coordinator: a small patch to our fork by which the host owns the opaque region of a window opened with alpha; it goes into the next pin. The one-frame lag when a material's area changes is to be decided on evidence: a cheap conservative rule first, and a check with a material that jumps 200 pt in one frame.
+  - The compositor half compiled at its first try: 19 unit tests pass, the scheduler's cases and randomized invariants among them; the materials step 99 of 102, the three being fixed or traced.
+- 2026-12-22T20:33Z Coordinator #3048: the fork patch is approved. Written as kit/patches/rune/proposed/host-opaque-region.patch (43 lines, 6 files in rune-window and rune-host), with its row in the patches README.
+  - A window opened transparent can be told that the host owns its opaque region; the renderer then never sets or clears it. Unset, nothing changes.
+  - App branch 5dfa2e864: the backend takes the region at open and tells it only when it changes.
+  - It clears the region when a batch of the app's is applied or the size changes, before that frame is drawn.
+  - A new check: a panel of material that jumps 200 pt, with sampled pictures of the strip (the compositor's picture request now takes a rect).
+  - The app job builds against the patched renderer: a copy of cargo's checkout of the pin, and a [patch] block added for that job only. The committed lock is checked whole first.
+  - Compositor job 20261222-201832-c7ea: 102 passes, 1 failure (the popup on OpenGL ES), clippy clean. Job 20261222-203031-ee7f runs OpenGL ES alone, with a grid of what it sees.

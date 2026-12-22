@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T19:02Z
+updated: 2026-12-22T20:05Z
 ---
 
 ## Goal
@@ -72,3 +72,7 @@ Not known: what GitHub bills for a GB above 10 on this plan; your earlier budget
   - Done: the integration branch is pushed and its full run started (base/next b4c94e60, run 51143501673), with the image job's limit raised to 360 minutes, the most a hosted runner allows. Its x86_64 job has Node from the cache, so about three hours.
   - Main's run is left alone: if it does finish, its entries are saved and nothing is lost.
   - To fix so that it cannot happen again (not done): the kernel and the freedesktop-sdk elements built here get their own early steps with a save each, as Node has, so that a cut or a failure late in the job loses minutes and not hours
+- 2026-12-22T20:05Z Coordinator, 20:05Z: main's x86_64 image job was cut at 300.6 minutes, as foreseen, with nothing saved after Node and the framework's two entries; the products job failed with it. Main's head (65d8a8a5) has no verdict on x86_64 and its tags did not move.
+  - A second finding, which corrects my plan: GitHub gives a branch its own cache entries and the default branch's, never another branch's. So the entries the combined run (base/next) saves warm nothing but base/next. Only an x86_64 job on main that reaches its saves makes every branch warm again.
+  - Done: main's cut jobs started again (run 51089909796, attempt 2). Node and the framework's entries are in main's cache now, so the build step starts within minutes and has about 200 minutes of the 300; it should save near 23:30Z and then give main's head its verdict.
+  - Until then every other branch's x86_64 job is cold: no branch run is started before main's entries exist, but base/next's, which is already two hours in

@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:52Z
+updated: 2026-12-22T20:32Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -58,3 +58,22 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - Binary 1.71 MB on aarch64; built in 11 s cold.
   - The first job had found a third thread, Tokio's pool thread from the connection's start, ending inside the 10 s window (its 10 s keep-alive); the pool's threads now end at once.
 - 2026-12-22T19:52Z Power is done on the branch: every case passes on aarch64, with 0 wakeups at rest in the helper and in the app. Sound, ruled by the coordinator: the helper starts the sound server's own tools to follow the default output and to set volume and mute; no new crate and no C library in the helper. Each tool is started by path with validated arguments, never through a shell. Power lands first and alone.
+- 2026-12-22T19:58Z Remote job 20261222-194844-fd4c (aarch64), with an app's side: Node with the package watching the battery through its own helper.
+  - App and helper: 0 wakeups in 10 s at rest (app 7 threads, helper 2). The app's end ends its helper. An app that imports the package and watches nothing: no child, 0 wakeups.
+  - One case failed in the check itself, not in the code: the app's first value came while the stand-in said no battery, so a change of its level made no line. The check now sets the battery back first, and measures the app, its helper, a helper alone and an app watching nothing in one 10 s window (the stage was 58.6 s with three windows).
+  - The reworked check has not run yet: job 4 failed twice at its start, as every job on slot 2 since 19:49Z (the slot's git record was removed; the coordinator is repairing it).
+  - Head a27f3352: changes.md has the package as New.
+- 2026-12-22T20:11Z Remote job 20261222-200431-3a70 (aarch64): the system stage as the unit job runs it, 27 PASS, 0 FAIL.
+  - In one 10 s window at rest: the app 0 wakeups (7 threads), its helper 0 (2 threads), a helper alone 0 (2 threads), an app watching nothing 0 (7 threads, no child).
+  - The stage: 29.5 s from an empty cargo home, 12.7 s warm. Locks and licences from the lock alone: 26 ms.
+  - Merged main, and pushed cbe379c7 with the stages in kit/docs/ci.md's table, on the coordinator's word: workflow run 51157979079. The x86_64 jobs follow the arm64 tests (the branch changes the workflow).
+- 2026-12-22T20:13Z Sound, on the coordinator's word (option 1): the helper starts the sound server's own tools by path, pw-dump --monitor to follow the default output and wpctl to set it; no new crate. Remote job 20261222-201311-b482 records their real output (PipeWire and WirePlumber fetched into the job's scratch, nothing installed) for the stand-ins the unit job will use. The sound code waits aside until power has landed.
+- 2026-12-22T20:30Z The first workflow run (51157979079) failed on one line, read by the coordinator: one of the package's seven unit tests, 'a first line that is not the protocol's is refused too', received a value where it must refuse. It passes on the remote machine, so it depends on timing; the agent is to feed the same bytes split at every position, fix the reader, and keep the test strict. Every other arm64 job passed.
+- 2026-12-22T20:32Z Run 51157979079 on cbe379c7: every arm64 job passed but unit-pictures, which failed in the package's own tests: 'a first line that is not the protocol's is refused too' saw a value where it expects unknown.
+  - The cause, read in the code: after a refused first line, the reader marked the first line as seen and went on handing later lines up, so the refused helper's value was set until its exit cleared it. Whether the test saw it depended on whether the check ran before the exit event.
+  - The fix: the helper's output is read by readHelper, a state machine over chunks: whole lines only, the first one deciding, nothing read after a refusal, a line over 1 MB a refusal if first and skipped otherwise.
+  - A new test feeds the same bytes in one chunk, split at every position and a byte at a time, for an accepted first line and five refused ones. 11 of 11 pass locally.
+  - The system stage's own lines in the failed run: 29 PASS, 0 FAIL (locks, licences, build 20 s, cargo test, the 19 power cases, the app's side, 0 wakeups in all four processes); about 37 s.
+  - Remote job 20261222-203221-4568 runs the package's tests 50 times on 2 CPUs.
+- 2026-12-22T20:32Z The failed test's cause, found by the agent: after a refused first line the reader went on handing later lines up, so a refused helper's value was stored until its exit cleared it, and the test raced that exit. Not the chunking the coordinator guessed. Fixed with a reader that takes whole lines, lets the first line decide and reads nothing after a refusal; a new test feeds the same bytes whole, split at every position and a byte at a time, for one accepted first line and five refused ones.
+  - The rest of the failed run's system stage, as the agent counts it: 29 PASS, 0 FAIL (locks, licences, the 19 power cases with the reconnects, 0 wakeups in the four idle cases), about 37 s on the runner.
