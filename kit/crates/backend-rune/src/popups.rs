@@ -131,6 +131,9 @@ thread_local! {
     static WINDOW: RefCell<Option<WindowHandle>> = const { RefCell::new(None) };
     /// Whether the window holds the keyboard itself (not one of its popups), as it last said.
     static WINDOW_FOCUSED: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+    /// When the window last took the keyboard (KIT_OVERLAY_TRACE): the frames drawn soon after
+    /// are traced, to see what a press that gives the focus waits for.
+    static FOCUSED_AT: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
 }
 
 /// The window's loop runs its poll again soon (`poll`, which then follows what was reported).
@@ -355,6 +358,14 @@ pub(crate) fn note_in_window(id: NodeId) {
 pub(crate) fn frame_drawn() {
     if !tracing() {
         return;
+    }
+    if let Some(t) = FOCUSED_AT.get() {
+        let ms = t.elapsed().as_secs_f64() * 1e3;
+        if ms < 100.0 {
+            eprintln!("kit: overlay-window-frame after-focus ms={ms:.2} wall={:.1}", crate::now_ms());
+        } else {
+            FOCUSED_AT.set(None);
+        }
     }
     ST.with(|s| {
         let s = &mut *s.borrow_mut();
@@ -762,6 +773,9 @@ pub(crate) fn parent_focus(focused: bool) {
         eprintln!("kit: overlay-window-focus focused={focused} wall={:.1}", crate::now_ms());
     }
     WINDOW_FOCUSED.set(focused);
+    if focused && tracing() {
+        FOCUSED_AT.set(Some(Instant::now()));
+    }
     ST.with(|s| {
         if let Some(host) = s.borrow_mut().host.as_mut() {
             host.handle_parent_focus_changed(focused)
