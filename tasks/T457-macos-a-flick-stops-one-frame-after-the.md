@@ -1,11 +1,11 @@
 ---
 id: T457
 title: macOS: a flick stops one frame after the fingers lift
-status: in-progress
+status: done
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T11:56Z
+updated: 2026-12-22T12:00Z
 ---
 
 ## Goal
@@ -25,7 +25,7 @@ Find which change did it (the renderer's move to upstream's head, T042, and the 
 - [x] The cause is named: the commit, and what in it ends the glide.
 - [x] A check on macOS that fails before the fix: a lift followed by the system's momentum events, as a trackpad sends them, glides as far as the model says.
 - [x] Fixed; the owner's recording replayed through the fixed build glides after every lift.
-- [ ] Checked by the coordinator, on main, and the owner's canvas and Tasks app rebuilt from it.
+- [x] Checked by the coordinator, on main, and the owner's canvas and Tasks app rebuilt from it.
 
 ## Log
 
@@ -98,3 +98,19 @@ Find which change did it (the renderer's move to upstream's head, T042, and the 
 - 2026-12-22T11:56Z On main as bd766ff2, from run 51044365550 on 64c1db2c read by the coordinator: 19 jobs green on both architectures; on the macOS job the flick check passes (glide 1820.2 against a want of 1820.2, 25 of 25 momentum events dropped).
   - The cause: upstream's commit that brought in host trackpad momentum made the macOS host leave the glide to the system's momentum, which we drop by design. The fix is the fork's own-glide setting, which kit turns on for every platform.
   - Next: the owner's canvas and Tasks app rebuilt from main.
+- 2026-12-22T12:00Z checked: Checked by the coordinator, on main, and the owner's canvas and Tasks app rebuilt from it.
+- 2026-12-22T12:00Z done
+
+## Result
+
+On macOS a flick glides again after the lift, on main as bd766ff2; the owner's canvas and Tasks app are rebuilt from it and running.
+
+The owner, 2026-12-22: "The scrolling was improved on Linux, and is now terrible on mac."
+
+The cause: the renderer's newer base made its macOS host leave the glide after a lift to the system's momentum, which we drop by design, so a list stopped where the fingers left it. The physics now keeps its own glide on every platform (a setting on our fork, turned on by kit).
+
+Read by the coordinator in the landing run: 19 jobs green on both architectures, and on the macOS job a flick posted through the system glides 1820.2 pt against a want of 1820.2, with every one of the system's momentum events dropped. By the agent's runs, the same check fails without the fix (glide 0), and the owner's 13 recorded lifts replayed through a real window glide 250 to 1,650 pt with it and 0 without.
+
+The fork's gate now names this check, so a later move of the renderer cannot lose the glide unseen.
+
+Not verified: nobody has flicked a real trackpad on the new build yet; that is the owner's to feel. With Reduce Motion on, a list still stops at the lift (T469, the owner's question).
