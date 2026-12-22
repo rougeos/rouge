@@ -847,7 +847,7 @@ fn main() {
                     wn.many.push((s, ss));
                     // A round trip now and then: the socket's buffer is not
                     // filled faster than the compositor reads it.
-                    if wn.many.len() % 100 == 0 && cx.queue.roundtrip(&mut cx.state).is_err() {
+                    if wn.many.len().is_multiple_of(100) && cx.queue.roundtrip(&mut cx.state).is_err() {
                         break;
                     }
                 }
