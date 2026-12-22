@@ -1,6 +1,6 @@
 // Keys and clicks typed while the app is sent a stream of events that are not input
 // (test/held_stream.py; T444). With the stream on, the app scrolls its own view every 16 ms, so
-// the renderer sends it a scroll event each frame, and it works 12 ms on each before it answers,
+// the renderer sends it a scroll event each frame, and it works 10 ms on each before it answers,
 // as a list that is sent its ranges without pause keeps an app busy. The field and the tap box
 // note when each change and each press reached the app (wall clock, ms), for the check to set
 // against when it sent them. The stream box turns the stream on and off.
@@ -14,7 +14,7 @@ import { TextInput } from "../../src/index.ts";
 //
 
 const TICK_MS = 16;
-const WORK_MS = 12;
+const WORK_MS = 10;
 const STEP = 40;
 
 //

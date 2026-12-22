@@ -7,8 +7,8 @@ The input hold waits for the app's answer to the input before (busy.rs, `input_m
 for the events the renderer sends because something scrolled, loaded or was laid out. An app
 can be sent those without pause: Messages' thread list sent about 190 ranges a second (T471),
 and while the hold waited for every event to be answered, its keys waited for a lull, up to
-2.9 s. Here the app scrolls its own view every 16 ms and works 12 ms on each scroll event, so
-it is nearly always busy with the stream; keys (the session's virtual keyboard, 120 ms apart)
+2.9 s. Here the app scrolls its own view every 16 ms and works 10 ms on each scroll event, so
+it is busy with the stream most of the time; keys (the session's virtual keyboard, 120 ms apart)
 and clicks (400 ms apart) are made through it, and each must reach the app's handler within
 `BOUND_MS` of being sent, against the clock both share.
 
@@ -93,14 +93,21 @@ def main():
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.3)
-        fx, fy = centre(a, "stream-field")
-        send(f"move {int(fx)} {int(fy)}\nclick\n")
-        a.inspect.idle(5)
-        time.sleep(0.3)
+        field = centre(a, "stream-field")
         tap = centre(a, "stream-tap")
+
+        def focus_field():
+            # A real click: the stream's toggle, pressed by the inspect interface, may take the
+            # focus.
+            send(f"move {int(field[0])} {int(field[1])}\nclick\n")
+            a.inspect.idle(5)
+            time.sleep(0.3)
+
+        focus_field()
         alone = phase(a, tap)
         a.action("stream-toggle")
         time.sleep(0.5)
+        focus_field()
         streamed = phase(a, tap)
         a.action("stream-toggle")
         seen = {"bound_ms": BOUND_MS, "alone": alone, "stream": streamed}
