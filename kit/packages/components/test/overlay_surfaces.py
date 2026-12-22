@@ -27,7 +27,8 @@ What it reports, for each path:
   the display server), the pointer straight from the item to the submenu's last row, across the
   rows below the item: the submenu stays open and takes the press; `os.<path>.triangle-out`: the
   pointer straight down to another row, away from it: the submenu closes;
-- `os.<path>.wider`: the submenu's labels grow while it is open: it widens to show them;
+- `os.<path>.wider`: the submenu's labels grow while it is open: it widens to show them (in the
+  window, only to the room the window leaves beside its menu);
 - `os.<path>.follows`: the window made larger with the menu open: the menu stays beside its
   trigger, which moved;
 - `os.<path>.closing`: the window closed with the menu open: the app ends cleanly;
@@ -592,7 +593,9 @@ def run(work, surfaces, offsets):
         wait_for(lambda: (rect_of(a, w, surfaces, sid, f"{CONTEXT}-transform-menu") or [0, 0, 0, 0])[2] > w0 + 20, 4, 0.2)
         settle(a)
         w1 = (rect_of(a, w, surfaces, sid, f"{CONTEXT}-transform-menu") or [0, 0, 0, 0])[2]
-        check(f"os.{path}.wider", bool(sub) and w1 > w0 + 20 and sub_open(a, sid, surfaces), dict(seen, width=[w0, w1]))
+        # In the window, the submenu has only the window's room beside its menu: it grows to it.
+        grew = w1 > w0 + 20 if surfaces else w1 > w0 + 2
+        check(f"os.{path}.wider", bool(sub) and grew and sub_open(a, sid, surfaces), dict(seen, submenu=sub, width=[w0, w1]))
         close_all(a, ctl)
 
         # The anchor followed: the window made larger with the menu open, the trigger moves with

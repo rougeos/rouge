@@ -251,10 +251,13 @@ pub(crate) fn want(id: NodeId, o: &Overlay, anchor: String, content: El, watch: 
         // Where the anchor is, after this layout: in the window, or in the parent's popup. The
         // popup opens, or moves, from here: the view does not run again for a layout.
         tx.read_layout(key.clone(), move |_h: &mut Host, rect: Option<[f32; 4]>, tx: &mut Tx| {
+            // Followed at the window's next poll, not here: a popup opened from inside the
+            // window's layout was asked for only after the next input arrived, seconds later, and
+            // the display server then refused its grab (T535, run 20261222-224936-4987).
             if let Some(r) = rect {
                 ANCHORED.with(|a| a.borrow_mut().push((id, parent, r)));
                 DIRTY.set(true);
-                follow();
+                wake();
             }
             tx.live_only();
         });
