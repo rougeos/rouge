@@ -24,7 +24,7 @@ The cases:
 
 Linux, in the headless session (tests/lib/session.sh), after behaviour.sh has built the test app.
   python3 start_failures.py"""
-import os, shutil, subprocess, sys, time
+import os, re, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -34,12 +34,13 @@ from kitapp import CLI, NODE, PAINTER_ENV, RUN  # noqa: E402
 from behaviour import check, failures  # noqa: E402
 
 TEST_APP = os.path.join(KIT, "packages", "components", "test", "app")
-BUILT = os.path.join(TEST_APP, "dist", "main.mjs")
+BUILT = os.path.join(TEST_APP, "dist", "app.mjs")
 WORK = os.path.join(RUN, "start-failures")
 # A start that has not ended by then hangs, as T384's did: it is stopped and the case fails.
 HANG_S = 20
 LIMIT_S = 1.0
-FAILURE_LINE = "kit-react:"
+# The launcher's line that ends a start (packages/cli/node/start-failure.mjs).
+FAILURE_LINE = re.compile(r"kit-react (start|dev): ")
 
 
 def start(name, args, cwd=WORK):
@@ -55,7 +56,7 @@ def start(name, args, cwd=WORK):
                              stdout=subprocess.DEVNULL, stderr=err, start_new_session=True)
         failed_at = None
         while p.poll() is None and time.monotonic() - t0 < HANG_S:
-            if failed_at is None and FAILURE_LINE in open(err_path, errors="replace").read():
+            if failed_at is None and FAILURE_LINE.search(open(err_path, errors="replace").read()):
                 failed_at = time.monotonic()
             time.sleep(0.005)
         ended = p.poll() is not None
@@ -64,7 +65,7 @@ def start(name, args, cwd=WORK):
             os.killpg(p.pid, 9)
             p.wait()
     text = open(err_path, errors="replace").read()
-    if failed_at is None and FAILURE_LINE in text:
+    if failed_at is None and FAILURE_LINE.search(text):
         failed_at = t1
     return {"code": p.returncode if ended else "hung", "s": round(t1 - t0, 2),
             "after_error_s": round(t1 - failed_at, 2) if failed_at else None, "stderr": text[-600:]}
@@ -141,7 +142,7 @@ def main():
             os.killpg(p.pid, 9)
             p.wait()
     seen = {"running_after_4s": running, "stderr": open(os.path.join(WORK, "starts.err"), errors="replace").read()[-400:]}
-    check("start-failures.starts", running and FAILURE_LINE not in seen["stderr"], seen)
+    check("start-failures.starts", running and not FAILURE_LINE.search(seen["stderr"]), seen)
 
 
 main()
