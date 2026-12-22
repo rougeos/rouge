@@ -128,6 +128,19 @@ pub struct Udev {
     pub shrink: ShrinkCache,
 }
 
+impl Udev {
+    /// Every connector's display properties, with the CRTC and plane we
+    /// drive named (display_props.rs). Queries only.
+    pub fn display_properties(&self) -> serde_json::Value {
+        on_screen!(&self.screen, |m, o| {
+            let ours = (o.crtc(), o.with_compositor(|c| c.plane()));
+            let mut v = crate::display_props::report(m.device(), Some(ours));
+            v["active"] = serde_json::json!(self.active);
+            v
+        })
+    }
+}
+
 /// How long a queued frame's page flip may take before it is given up.
 const FLIP_TIMEOUT: Duration = Duration::from_secs(1);
 

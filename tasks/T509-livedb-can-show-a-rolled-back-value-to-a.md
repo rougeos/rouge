@@ -5,7 +5,7 @@ status: done
 owner: t509-livedb
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:28Z
+updated: 2026-12-22T16:58Z
 parent: T495
 ---
 
@@ -53,6 +53,7 @@ SQLite rolls back, but the new entry still reports the tentative value. This can
 - 2026-12-22T16:26Z checked: Reject such reads explicitly or make the next synchronous read match SQLite. Preserve the existing commit and deduplication behavior.
 - 2026-12-22T16:26Z Run 51076562639 on 36b8764b passed on both architectures. The live-query package's tests in the unit job: 33 of 33 on arm64 and 33 of 33 on x86_64. The coordinator landed it on main as 1f3eed42. My work on T509 is finished; marking it done is the coordinator's.
 - 2026-12-22T16:28Z done
+- 2026-12-22T16:58Z Main's run 51111452443 is green with its four live-query lines passing (rollback, unrelated, one render, one frame).
 
 ## Result
 

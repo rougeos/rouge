@@ -849,11 +849,16 @@ def files():
 
 
 def files_ink():
-    """T191: in the Files window, Date Modified, Size and Kind are drawn in a lighter ink than the
-    name (the secondary text token), in a row at rest and in a selected row, light and dark; the
-    lighter ink still reads. Read from the window's pixels: a column's ink is its strongest
-    difference from the row's ground (the row's own pixel before the first cell's text), the name
-    measured after its icon."""
+    """T523: in the Files window every column's text is the primary text token, the name's ink
+    and Date Modified's, Size's and Kind's alike, in a row at rest and in a selected row, light and
+    dark (owner, 2026-12-22: "Let's have the table content text be white, not grey (change base
+    component)."; until then, T191, the other columns were in the lighter secondary ink, which
+    this check held, and which run 51096458417 saw fail on the new table: every column 214 in
+    dark at rest). Read from the window's pixels: a column's ink is its strongest difference from
+    the row's ground (the row's own pixel before the first cell's text), the name measured after
+    its icon. The columns are equal within 4% of the name, and the name within 10% of the token's
+    own ink over that ground (black or white at 90%, design/theme.css; a glyph's strongest pixel
+    is the token's color, give or take the text's rendering)."""
     import tempfile
     d = tempfile.mkdtemp(prefix="kit-t191-")
     a = App(bundle=os.path.join(HERE, "app", "dist", "files.mjs"), size="1000x600")
@@ -874,7 +879,9 @@ def files_ink():
             im = Image.open(path).convert("RGB")
             sx = im.width / int(b[2])
             ground = im.getpixel((int(4 * sx), im.height // 2))
-            out = {}
+            # The primary token over this ground: black at 90% in light, white at 90% in dark.
+            ink = 255 if dark else 0
+            out = {"token": round(max(abs(0.9 * (ink - g)) for g in ground[:3]))}
             for c, h in heads.items():
                 x0 = h[0] + (18 + 26 if c == "name" else 8) - int(b[0])
                 x1 = min(h[0] + h[2] - 8 - int(b[0]), int(b[2]) - 1)
@@ -882,6 +889,8 @@ def files_ink():
                              for x in range(max(0, int(x0)), int(x1)) for y in range(2, int(b[3]) - 2))
             return out
 
+        primary = lambda v: (all(abs(v[c] - v["name"]) <= 0.04 * v["name"] for c in ("modified", "size", "kind"))
+                             and abs(v["name"] - v["token"]) <= 0.1 * v["token"])
         rows = [n["id"] for n in walk(node(a, "files-table-list")) if n.get("role") == "row"]
         row = rows[3]
         for dark in (False, True):
@@ -889,11 +898,10 @@ def files_ink():
             a.inspect.call("appearance", dark=dark)
             time.sleep(0.3)
             rest = inks(row, f"{mode}-rest")
-            lighter = lambda v: all(0.45 * v["name"] <= v[c] <= 0.8 * v["name"] for c in ("modified", "size", "kind"))
-            check(f"files.secondary-columns.{mode}.rest", lighter(rest), rest)
+            check(f"files.primary-columns.{mode}.rest", primary(rest), rest)
             click(a, row)
             sel = inks(row, f"{mode}-selected")
-            check(f"files.secondary-columns.{mode}.selected", "selected" in (node(a, row).get("states") or []) and lighter(sel), sel)
+            check(f"files.primary-columns.{mode}.selected", "selected" in (node(a, row).get("states") or []) and primary(sel), sel)
             modclick(a, row, "ctrl")
     finally:
         a.stop()

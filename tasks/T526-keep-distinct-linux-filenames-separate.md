@@ -5,7 +5,8 @@ status: in-progress
 owner: Files cache agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T15:26Z
+updated: 2026-12-22T16:59Z
+blocked: The byte-name fixes are included in d2165f81. Waiting for the T484 workflow and landing on main.
 parent: T117
 ---
 
@@ -36,3 +37,4 @@ Preserve every directory entry and its identity through display, selection, open
 - 2026-12-22T15:24Z The combined Linux check hit EEXIST creating a second generated name on a shared FUSE mount. The Files agent confirmed that Python and Node both read back the replacement character for a raw byte there.
   - Retesting that fixture on a native in-memory Linux filesystem. The first standalone Linux test already passed there.
 - 2026-12-22T15:26Z Verified the native Linux window run on a4099354. All four names had distinct labels and keys. Each opened its own marker, and Back preserved the selected entry. The app branch still awaits shared Table integration and workflow verification.
+- 2026-12-22T16:59Z blocked: The byte-name fixes are included in d2165f81. Waiting for the T484 workflow and landing on main.

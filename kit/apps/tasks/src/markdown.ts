@@ -13,6 +13,31 @@ export interface Run {
   code?: boolean;
   /** Secondary text: the time at the start of a log line (withLogTimes). */
   muted?: boolean;
+  /** A task's id that opens the task (withTaskLinks). */
+  task?: string;
+}
+
+const TASK_ID = /\bT\d{3,}\b/g;
+
+/** The blocks with each id of a task the board has (`T123`, as `isKnown` says) in a run of its
+ *  own that names the task, outside code and headings; an id the board does not have stays
+ *  text. The source is not changed. */
+export function withTaskLinks(blocks: readonly Block[], isKnown: (tid: string) => boolean): Block[] {
+  const split = (runs: readonly Run[]): Run[] => runs.flatMap((r) => {
+    if (r.code || r.muted || r.task) return [r];
+    const out: Run[] = [];
+    let at = 0;
+    for (const m of r.text.matchAll(TASK_ID)) {
+      if (!isKnown(m[0])) continue;
+      if (m.index > at) out.push({ ...r, text: r.text.slice(at, m.index) });
+      out.push({ ...r, text: m[0], task: m[0] });
+      at = m.index + m[0].length;
+    }
+    if (!out.length) return [r];
+    if (at < r.text.length) out.push({ ...r, text: r.text.slice(at) });
+    return out;
+  });
+  return blocks.map((b) => (b.kind === "paragraph" || b.kind === "item" ? { ...b, runs: split(b.runs) } : b));
 }
 
 const LOG_STAMP = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z)\s+/;
