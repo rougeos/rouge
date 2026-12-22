@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:06Z
+updated: 2026-12-22T06:13Z
 ---
 
 ## Goal
@@ -44,3 +44,9 @@ With apps keeping their working state in the database (D501), an app must have o
   - Interface-thread model: the close is the same as the worker's (212 ms, nothing runs). On SIGTERM the app's listener and exit handler run, status 0.
   - The renderer's own devtools 'quit' request did not end the process within 10 s, in either model; that is a side note, not a path an app uses.
   - So on both platforms, in the default model, an app gets no moment at all at exit today.
+- 2026-12-22T06:13Z Proposal sent to the kit and apps coordinators. In short:
+  - An app relies on nothing at exit: it writes as the user works.
+  - The framework still gives one last event, onClosing(reason), bounded at 200 ms. It comes on a closed last window, on an app quit and on SIGTERM, with the reason closed, quit or ended (D501 needs the difference).
+  - SIGTERM is caught by the framework in every thread model.
+  - The canvas control server's clean-up runs in the same event.
+  - Waiting on both coordinators' answers; the apps coordinator was asked what its apps hold between writes.
