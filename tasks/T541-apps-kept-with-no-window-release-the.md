@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:53Z
+updated: 2026-12-22T20:59Z
 ---
 
 ## Goal
@@ -226,3 +226,12 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - The coordinator's reading, as written in the doc and the comments: the 95th-percentile leg does not discriminate (with 15 opens it is the largest value, and the arms differ by up to 12 ms where none collects).
   - The 2 s medians (+3.2 and +3.7 ms for last-resort, -4.5 in round 1) are a weak signal. Major rests on that signal, its cause (the young generation shrunk to 256 kB against 12 MB kept) and half the pause (4.1 against 8 ms), at about 15 MB more at rest.
   - Committed 91d7da19 ([skip ci]). Job 18 (remote run 20261222-205313-f58d) is for the rest case's room with the full collection, the worst pause, and one Files run.
+- 2026-12-22T20:58Z Job 18 (run 20261222-205313-f58d, at 91d7da19):
+  - Unit 8/8; types clean; kept-release PASS at 4 and 2 CPUs; worst pause 11.8 ms, median about 3.8.
+  - Files with the full collection: 45.7/52.5/53.3/59.6 MB at closes 1/10/30/60, 0 failures, next open 36.5/41.0 ms median/p95.
+  - The full collection does not keep lifetime.sway.rest flat (FAIL 7/7): close 10 to 60 +25.5 to +61.2 MB, the same as with the collection off (+30.9 to +62.3).
+  - The heap's pages, close 10 to 60: 43.7-62.1 to 74.4-84.6 MB, where last-resort gave 7.7-8.5 MB. The young generation keeps its high-water size through a full collection.
+  - Proposed to the coordinator: full, then last-resort when the young space is over about 16 MB; or a cap on the young generation; or accept the full collection and say so. The choice is the coordinator's.
+- 2026-12-22T20:59Z The coordinator's choice of the plain full collection was wrong for the general case, shown by the agent's next job before anything landed: a full collection empties the young generation but keeps its size, so an app used hard between rests keeps all of it. The rest case grew 25 to 61 MB with it, the same as with no collection, against 2.4 to 4.5 MB with the last-resort one (heap pages 74 to 85 MB against 8 MB).
+  - Decided, and the measuring ends here (four rounds): the landing is the last-resort collection alone, the only arm flat in every case measured. Its price as measured, no stronger: perhaps 3 ms on the first open after a rest, and a pause of about 8 ms that runs only with no window open.
+  - Not built, kept as options if that open cost is ever shown real: a full collection first and the last resort only past a bound; a cap on the worker's young generation.

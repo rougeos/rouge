@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:53Z
+updated: 2026-12-22T20:58Z
 ---
 
 ## Goal
@@ -116,3 +116,8 @@ Two parts, the first small:
 - 2026-12-22T20:51Z From the apps side's early integration on main at 2eaf47ee: an app whose first commit at a visible start holds no window, then renders its window later, has it reopened even though the person closed the start window in between. The coordinator's rule: that close stays owed to the first window that claims it, whenever it comes; only a launch after the close shows a window. The agent reproduces it and fixes it as its own small commit ahead of this task's landing.
 - 2026-12-22T20:53Z The null first commit, read from the code by the agent: on main a visible start whose first commit holds no window hides the start window, and a window rendered later shows it again, so an app whose root returns nothing while it loads flashes at its start; the close the apps side saw reopened can only land in the short gap before that hide. The coordinator's earlier reading (a dropped close) is replaced by this one. Approved fix, its own commit ahead of this task's: at a visible start the start window waits for the first window claim; an app that wants none says so with a claim that is not shown.
   - The first part's remote job passed at 3fc653a2: the core's 34 unit cases, the launcher's 30, launches 41 PASS 0 FAIL.
+- 2026-12-22T20:58Z Null first commit (coordinator's #3086), its own branch kit/t569-null-first-commit, b4e2e8c5 [skip ci].
+  - At a visible start the start window waits for the first <Window>: a first render of nothing no longer hides it and shows it again, and a close made meanwhile is told to that <Window>.
+  - New: <Window isShown={false}> hides the start window for a start that wants none, and shows it when isShown turns true.
+  - Checks: 5 unit cases, and 3 lifetime lines on each compositor (no-flash, a close in the delay, hidden-start).
+  - The remote job 20261222-205837-e218 runs them on the fix and again on main's reconciler.
