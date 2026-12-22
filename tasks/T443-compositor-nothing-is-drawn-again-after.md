@@ -5,7 +5,7 @@ status: in-progress
 owner: resume agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:49Z
+updated: 2026-12-22T06:52Z
 ---
 
 ## Goal
@@ -46,3 +46,13 @@ Why it matters: after closing and opening a lid, or any sleep, a person would se
 - 2026-12-22T06:49Z OS coordinator: the desktop agent's probe on the lab PC. The frame counters answer before the switch and during the pause (drawn 60, flips 60) and the control socket does not answer at all after the resume: the compositor's event loop is blocked. Its two threads sleep in a futex wait with no timeout, 0% CPU: a lock or a condition in user space, not a driver call. With the test compositor (Smithay's example at the same pin) the same switch brings the picture back, so the fault is in what ours does on the resume. No backtrace: the dev image has no debugger
 - 2026-12-22T06:49Z The probe was run on the test PC by the OS coordinator: after the resume the compositor's control socket no longer answers, and its main thread waits for ever on a lock in its own process, not in the driver. The library's own example compositor resumes correctly on the same machine. So the fault is ours.
   - The coordinator's hypothesis, given to the agent to prove or refute: in the resume, the lock on the screens' manager is still held when the output's buffers are reset, which takes the same lock again; one thread waiting on itself. If so, no resume of ours has ever worked on any machine, and no check switches console to show it.
+- 2026-12-22T06:51Z Resume agent: the cause is found, and it is ours, on every driver.
+  - The OS coordinator's probe: frame counters unchanged through the pause (no flip in flight), then no answer from the control socket after the return. The main thread waits for ever on a lock in user space. Anvil at the same Smithay pin comes back on the same PC.
+  - Our resume() matched on the result of the output manager's lock() and called reset_buffers() on the output inside that match. lock() holds the write side of the lock that every output call takes for reading (read in Smithay's source at our pin), so the compositor blocked itself at every return of the session.
+  - The fix is on kit/t443-resume (00b742ec, merged with main): the lock ends before any output call, and udev.rs states the rule.
+  - In the same change: a frame in flight is dropped with the pause, in Smithay too; the flip watchdog is armed at each queue, not only at the next frame asked for; and one line at the return saying what was done and whether the kernel's state of the screen still matches ours, then one when the first frame is queued and one when it is on the screen.
+  - Unit tests cover the state kept across a pause. The deadlock itself cannot be checked without a DRM device: the CI containers and the remote build machine have none, and the remote has no KVM for a VM. The session test's console switch in the VM would catch it.
+- 2026-12-22T06:52Z Confirmed from the library's source: at the session's return the compositor holds the lock on the screens' manager while it resets the output's buffers, which takes the same lock again. The main thread waits on itself for ever.
+  - It depends on no driver: every return of the session (a console switch and back, a sleep and wake) blocks the compositor on any machine, the laptop included, until the session is restarted. No resume of ours has ever worked.
+  - The fix is on the branch (head 62d9c31e): the lock is released before the reset; a frame on its way when the pause comes is dropped with the pause; the return and its first frame are each said in the log. A rule is written in the file: no call on an output while the manager's lock is held.
+  - What cannot be checked without a real display device: the deadlock itself. The check that catches it is a console switch in the image's session test, proposed to the OS coordinator; it should fail on main's build as it stands.
