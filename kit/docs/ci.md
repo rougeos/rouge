@@ -299,8 +299,10 @@ shards the last jobs of a run: shard 1 was 12m04s and ended runs, against 10m10s
 (run 50971817578). `switch` (28 s) went to shard 3 and `settled` (33 s) to shard 2; moving
 `tasks` (1m29s) to shard 2 instead overshot (shard 2 12m16s, run 50975446325). After it: 12m20s,
 10m56s and 10m54s (run 50980006574), on a runner about 1.2 times slower than the first; shard 1
-stays the longest by about a minute, and no part of it is small enough to move without
-overshooting another shard. A new part goes in shard 3, or in 2 if it needs the compositor.
+stays the longest by about a minute. Of its parts only `worker` (23 s) moves without
+overshooting another shard, for about 20 s; the rest is `main`, `menus` and `tables` in one
+process (behaviour.py), `prototypes`, `prototypes-settled` and `tasks` (1m29s). A new part goes
+in shard 3, or in 2 if it needs the compositor.
 
 T359 also cut the caret checks' time without changing what they check. They had sent their
 keys one call a key, each followed by a fixed 0.25 s: 408 keys in the selection's shape alone.
