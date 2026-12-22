@@ -14,8 +14,9 @@ export interface Report {
   area: string;
   /** The `coordinator` field, or null. */
   coordinator: string | null;
-  /** The Markdown after the block of fields (the whole file when it has none), its first heading
-   *  left out when it only names the area and the day (the app draws those itself). */
+  /** The Markdown after the block of fields (the whole file when it has none), without a
+   *  level-one heading on its first line (`# Kit, 2026-12-21`: the app draws the area and the
+   *  day itself). */
   body: string;
   /** What is wrong with the fields, in a sentence, or null. */
   problem: string | null;
