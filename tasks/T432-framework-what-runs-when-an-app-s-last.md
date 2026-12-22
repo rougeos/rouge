@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:37Z
+updated: 2026-12-22T06:43Z
 ---
 
 ## Goal
@@ -90,3 +90,8 @@ With apps keeping their working state in the database (D501), an app must have o
   - The close-as-quit fix (b7c28201) checked on the macOS test VM: every path writes in both models: close 208/241 ms, Command-Q 226/151 ms, the three signals 74 to 79 ms, reason right in each.
   - Remote run at ec94beec: all 11 closing checks and canvas-control pass.
   - Full workflow started on ec94beec with macOS and the painter's job: run 50991951164.
+- 2026-12-22T06:43Z macOS test VM at ec94beec, from the click, Command-Q or signal to the end of the process (status, ms, reason):
+  - worker: close 0/202/closed, Command-Q 0/205/quit, SIGTERM 0/77, SIGINT 0/82, SIGHUP 0/78, all ended.
+  - interface: close 0/208/closed, Command-Q 0/120/quit, the three signals 0/76 to 78/ended.
+  - A handler that never settles: 401 ms (worker) and 405 ms (interface); one that never returns: 397 ms (worker) and 914 ms (interface, ended from the bound's thread).
+  - Not shown there: a logout, restart or shutdown asked by macOS. The renderer skips its cleanup step on a session end, so such an exit gives no event today.
