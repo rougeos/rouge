@@ -29,6 +29,16 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. Fix: a virtual list that does not move no longer tells its app its range again** (T471;
+  `crates/backend-rune/src/rows.rs`, `report_range`). Nothing to change.
+  - Before, a `VirtualList` or a `TemplateList` sent `onRange`'s event again at every build of
+    its element: one per commit anywhere in the app, and one per key while typing. Measured on
+    600 rows with a commit every 50 ms: 18 events a second, all the same range. Now the range is
+    sent only when it changes.
+  - At a list's end, the range is the last rows a viewport holds, ending at the row count. Its
+    first row is never past its last: a list whose rows are taller than their estimate told
+    `[627, 600]` before. The range is empty only for an empty list (`0, 0`).
+  - Checked by the behaviour part `range` (`packages/components/test/range.py`).
 - **Note. A text selection's highlight has square corners** (T207; docs/caret.md, "Selection").
   Nothing to change.
   - The owner, 2026-12-22: "Let's not round text selection."

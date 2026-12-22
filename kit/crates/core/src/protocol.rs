@@ -382,7 +382,8 @@ pub enum Event {
     /// `wheel` says it came from a wheel rather than a pinch.
     #[serde(rename = "zoom")]
     Zoom { id: NodeId, scale: f32, x: f32, y: f32, phase: &'static str, wheel: bool },
-    /// The rows a virtual list shows, from `first` up to `last` (exclusive).
+    /// The rows a virtual list shows, from `first` up to `last` (exclusive). Sent when they
+    /// change; `first <= last <= count`, empty only for an empty list (T471).
     #[serde(rename = "range")]
     Range { id: NodeId, first: usize, last: usize },
     /// A frame being drawn needs rows of a virtual list that the core does not have, and waits
