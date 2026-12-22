@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""A start that cannot load its app ends at once, loudly (`start-failures`; T384).
+
+An app started on a bundle that does not exist used to open a window, draw nothing, print nothing
+and never exit: in the worker model the launcher's thread is held in the drawing loop, so the
+worker's error never reached it. Each case here starts the app as `kit-react start` (or `dev`)
+does and wants:
+- an exit with a failing code,
+- the path of the bundle (or the entry) in what it printed,
+- the exit within a second of the failure: of the start for a file that cannot be read (no window
+  is opened for it), of the error's line for a module that throws while loading (the window is
+  open by then, and closed again).
+
+The cases:
+- `missing`: a bundle that does not exist; also through `--app DIR`, as an installed app starts;
+- `unreadable`: a folder where the bundle should be, and a file with no read permission (not when
+  the check runs as root, who reads it anyway);
+- `throws`: a bundle that throws at its top level, in the worker model (the default) and on the
+  interface thread;
+- `throws-after-render`: a bundle whose app is already drawn when its module throws (the renderer
+  loaded and connected first);
+- `dev`: a missing entry, and an entry that throws while loading, in dev mode.
+- `starts`: a bundle that loads starts, and is still running after the others' second.
+
+Linux, in the headless session (tests/lib/session.sh), after behaviour.sh has built the test app.
+  python3 start_failures.py"""
+import os, shutil, subprocess, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
+from kitapp import CLI, NODE, PAINTER_ENV, RUN  # noqa: E402
+from behaviour import check, failures  # noqa: E402
+
+TEST_APP = os.path.join(KIT, "packages", "components", "test", "app")
+BUILT = os.path.join(TEST_APP, "dist", "main.mjs")
+WORK = os.path.join(RUN, "start-failures")
+# A start that has not ended by then hangs, as T384's did: it is stopped and the case fails.
+HANG_S = 20
+LIMIT_S = 1.0
+FAILURE_LINE = "kit-react:"
+
+
+def start(name, args, cwd=WORK):
+    """Runs the launcher with `args` until it ends (or HANG_S). Returns what was seen: its exit
+    code, its standard error, the seconds to its exit from the start, and from the first line of
+    the launcher's failure."""
+    err_path = os.path.join(WORK, f"{name}.err")
+    env = dict(os.environ, **PAINTER_ENV["cpu"])
+    env.pop("KIT_INSPECT", None)
+    with open(err_path, "w") as err:
+        t0 = time.monotonic()
+        p = subprocess.Popen([NODE, CLI, *args, "--size", "400x300"], cwd=cwd, env=env,
+                             stdout=subprocess.DEVNULL, stderr=err, start_new_session=True)
+        failed_at = None
+        while p.poll() is None and time.monotonic() - t0 < HANG_S:
+            if failed_at is None and FAILURE_LINE in open(err_path, errors="replace").read():
+                failed_at = time.monotonic()
+            time.sleep(0.005)
+        ended = p.poll() is not None
+        t1 = time.monotonic()
+        if not ended:
+            os.killpg(p.pid, 9)
+            p.wait()
+    text = open(err_path, errors="replace").read()
+    if failed_at is None and FAILURE_LINE in text:
+        failed_at = t1
+    return {"code": p.returncode if ended else "hung", "s": round(t1 - t0, 2),
+            "after_error_s": round(t1 - failed_at, 2) if failed_at else None, "stderr": text[-600:]}
+
+
+def failed_loudly(name, args, path, window, cwd=WORK):
+    """The case ends with a failing code, names `path`, and ends within the limit: of the start
+    (no window) or of its error line (a window had opened)."""
+    seen = start(name, args, cwd)
+    seen["path"] = path
+    in_time = seen["s"] <= LIMIT_S if not window else seen["after_error_s"] is not None and seen["after_error_s"] <= LIMIT_S
+    check(f"start-failures.{name}", isinstance(seen["code"], int) and seen["code"] != 0
+          and path in seen["stderr"] and in_time, seen)
+
+
+def write(path, text):
+    with open(path, "w") as f:
+        f.write(text)
+
+
+def main():
+    shutil.rmtree(WORK, ignore_errors=True)
+    os.makedirs(WORK)
+    if not os.path.exists(BUILT):
+        check("start-failures.built", False, {"missing": BUILT, "hint": "behaviour.sh builds the test app first"})
+        return
+
+    missing = os.path.join(WORK, "dist", "nowhere.mjs")
+    failed_loudly("missing", ["start", "--bundle", missing], missing, window=False)
+    app = os.path.join(WORK, "installed")
+    os.makedirs(app)
+    write(os.path.join(app, "package.json"), '{"name": "installed", "kit": {"id": "io.rouge.StartFailures", "name": "Start failures"}}\n')
+    failed_loudly("missing-installed", ["start", "--app", app], os.path.join(app, "dist", "app.mjs"), window=False)
+
+    folder = os.path.join(WORK, "folder.mjs")
+    os.makedirs(folder)
+    failed_loudly("unreadable-folder", ["start", "--bundle", folder], folder, window=False)
+    if os.geteuid() != 0:
+        closed = os.path.join(WORK, "closed.mjs")
+        write(closed, "export {};\n")
+        os.chmod(closed, 0)
+        failed_loudly("unreadable-file", ["start", "--bundle", closed], closed, window=False)
+    else:
+        print("UNJUDGED start-failures.unreadable-file: run as root, who reads a file with no read permission", flush=True)
+
+    throws = os.path.join(WORK, "throws.mjs")
+    write(throws, 'throw new Error("thrown while loading");\n')
+    failed_loudly("throws", ["start", "--bundle", throws], throws, window=True)
+    failed_loudly("throws-interface", ["start", "--bundle", throws, "--interface"], throws, window=True)
+    after = os.path.join(WORK, "after-render.mjs")
+    write(after, f'import {BUILT!r};\nthrow new Error("thrown after the app was drawn");\n')
+    failed_loudly("throws-after-render", ["start", "--bundle", after], after, window=True)
+
+    css = os.path.join(TEST_APP, "app.css")
+    no_entry = os.path.join(WORK, "nowhere.tsx")
+    failed_loudly("dev-missing", ["dev", "--entry", no_entry, "--css", css], no_entry, window=False)
+    dev_throws = os.path.join(WORK, "devThrows.tsx")
+    write(dev_throws, 'throw new Error("thrown while loading");\n')
+    failed_loudly("dev-throws", ["dev", "--entry", dev_throws, "--css", css], dev_throws, window=True)
+
+    # A bundle that loads is not ended by any of this: still running well after the second.
+    env = dict(os.environ, **PAINTER_ENV["cpu"])
+    env.pop("KIT_INSPECT", None)
+    with open(os.path.join(WORK, "starts.err"), "w") as err:
+        p = subprocess.Popen([NODE, CLI, "start", "--bundle", BUILT, "--size", "400x300"], cwd=TEST_APP, env=env,
+                             stdout=subprocess.DEVNULL, stderr=err, start_new_session=True)
+        time.sleep(4)
+        running = p.poll() is None
+        if running:
+            os.killpg(p.pid, 15)
+        try:
+            p.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, 9)
+            p.wait()
+    seen = {"running_after_4s": running, "stderr": open(os.path.join(WORK, "starts.err"), errors="replace").read()[-400:]}
+    check("start-failures.starts", running and FAILURE_LINE not in seen["stderr"], seen)
+
+
+main()
+shutil.rmtree(WORK, ignore_errors=True)
+sys.exit(len(failures))
