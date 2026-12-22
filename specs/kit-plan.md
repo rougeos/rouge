@@ -115,6 +115,8 @@ Placed on 2026-12-21, in this order after what is already in work:
 
 - **Scrolling with Reduce Motion on (T469), queued 2026-12-22, from T457:** the owner's question first; the change is small either way and goes behind the landings in flight.
 
+- **Lists: a list at its end sends Range about 190 times a second (T471), started 2026-12-22, from T444:** now, by a free agent: it costs CPU in every app with a list at its end, and the held input (T444) cannot be judged cleanly while an app is sent a stream it should not get.
+
 ## Waiting
 
 - **Type-ahead across a window opening (T455):** keys typed after the key that opens a window go to that window. The compositor's half of T444; design first, both outside readers. After T444 is on main.

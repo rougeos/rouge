@@ -5,8 +5,8 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T11:47Z
-blocked: Waiting for the coordinator to push the input-hold patch to the renderer fork as tag j; then the pin moves on the branch for the CI run.
+updated: 2026-12-22T12:30Z
+blocked: Waiting for the coordinator's word on the narrower verdict (wait only for the answer to events that came of input).
 ---
 
 ## Goal
@@ -199,3 +199,28 @@ The first step is a design, not code: what waits for what (presses and keys held
 - 2026-12-22T11:47Z The landing run 51045342957 on a4a5e595 (pin j) is red on arm64, read by the coordinator: two settled checks (a frame between two states in Files and Messages) and seven Messages checks (sending, searching, the field growing, Return, the caret past the fifth line). The remote run before the fork push had passed these parts.
   - Not landable. This is the third return of the piece (a release dropped at the cap, a loop that would spin, now this), so it is questioned before another round: one cause or several, the checks or the product, and whether to cut the hold to pointer presses and Tab only. The macOS scrolling fix lands first.
   - The fork's commit j stays where it is, unused by main.
+- 2026-12-22T12:16Z The landing run 51045342957 (pin j) was red on arm64: seven messages lines (behaviour-3) and two settled lines (behaviour-1).
+  - Cause, measured on the remote machine with a diagnostic that logs each event sent, each pong and each verdict:
+  - The hold lets an input go only when nothing at all is outstanding. Messages is sent about 190 Range events a second from its thread list, so a held key waits for a lull: worst 2.9 s.
+  - With the hold trace on, every event is pinged, which hid this in the earlier remote runs.
+  - A person typing in Messages would see it: the rule is wrong, not the check.
+  - Separately, on main too: the thread list and the app loop on Range while the list is at its end (view.rs, the range is compared with a Cell made at each build).
+  - Proposed to the coordinator: wait only for the answer to the events that came of input. Waiting for the coordinator's word before code.
+- 2026-12-22T12:16Z blocked: Waiting for the coordinator's word on the narrower verdict (wait only for the answer to events that came of input).
+- 2026-12-22T12:17Z The failed run explained, 12:16Z (the agent's measurements on the remote machine; both of the coordinator's guesses refuted):
+  - One cause, and it is the product: the hold let an input go only when nothing at all was outstanding, and an app that is sent a steady stream of events that are not input almost never gets there. In Messages 257 inputs were held, most for 6 ms, the worst for 2.9 s: a person typing would have seen their keys arrive seconds late. The earlier remote runs passed because the trace itself pinged the app after every event and hid it.
+  - Decided by the coordinator: the hold waits only for the app's answer to the events that came of input; streams do not count. A check first, which fails on today's code: keys and clicks typed through a stream must arrive within 50 ms. The narrower rule (pointer presses and Tab only) is dropped: it would not have fixed this.
+  - Found on the way, true on main: a list at its end sends its app the same Range event about 190 times a second (T471).
+  - Main's lost first click (run 51043655057): by the agent's reading the check's own timing, a read racing the app's 150 ms answer; one probe run is to prove it.
+- 2026-12-22T12:18Z started
+- 2026-12-22T12:18Z The coordinator's word: the hold will wait only for the app's answer to the events that came of input (the streams do not count).
+  - Order:
+  - first a stream check, seen to fail on j as it is;
+  - then the prototypes parts on the remote machine without the trace;
+  - then the landing run.
+  - The Range loop is T471, another agent's. A probe on main's tree for the first_lost line.
+- 2026-12-22T12:30Z New part held-stream (shard 2), commit 54fe7f67:
+  - The app scrolls its own view every 16 ms and works 12 ms on each scroll event.
+  - Keys and clicks are made through that stream; each must reach the app within 50 ms.
+  - With j's verdict, on remote run 20261222-122405-1da0: FAIL. Not one of 10 keys or 10 clicks reached the app during the phase (stream at 45 events a second). With the stream off, all arrived within 0 to 24 ms.
+  - The fix is 82398a89: the verdict, act and idle wait only for the answer to the last input (busy.rs, input_made). The run with it is in progress.

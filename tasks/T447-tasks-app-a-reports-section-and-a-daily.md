@@ -5,7 +5,7 @@ status: in-progress
 owner: reports agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T11:10Z
+updated: 2026-12-22T12:02Z
 waiting: the owner
 preview: canvas kit/t447-reports: Tasks: reports; Tasks: reports, an area missing; Tasks: reports, a long report; Tasks: reports, fields that are wrong; Tasks: reports, none yet
 ---
@@ -55,3 +55,4 @@ The section is a visual change, so it is designed with the owner first in the fo
   - The first real report exists: reports/2026-12-21/kit.md.
 - 2026-12-22T11:10Z Waiting on the owner's answer to iteration 1 since it was posted (about 3.5 hours); the design round cannot go on without it.
   - Nothing of this task runs on the Mac meanwhile; tools/task day is on main.
+- 2026-12-22T12:02Z Branch kit/t447-reports pushed to origin, head 7e60adc9 ([skip ci]: the design round's work, no run wanted yet).
