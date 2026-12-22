@@ -61,6 +61,40 @@ kit/tests/tools/remote stop "$id"
   error; 3 when the machine cannot be reached; for `status`, 0 passed, 1 failed or lost, 4 still
   going.
 
+## Building the compositor there
+
+The container's image has only the framework's own libraries, not the development files of the
+session and input libraries the compositor links (libseat, libinput, libudev, GBM, libdrm). These
+lines download those packages into the slot, unpack them, and point pkg-config and the linker at
+them; then cargo builds in `desktop/compositor`. Put them at the start of the command (they hold
+no single quote, so they go inside `remote run BRANCH -- '...'` as they are):
+
+```sh
+set -e; T=$(git rev-parse --show-toplevel); D=$T/build/compositor-libs
+mkdir -p "$D/rpms" "$D/root"
+[ -n "$(ls "$D/rpms")" ] || dnf download -q --setopt=cachedir="$D/cache" --destdir "$D/rpms" \
+  libseat-devel libseat systemd-devel libinput-devel libinput mesa-libgbm-devel mesa-libgbm \
+  libdrm-devel libevdev mtdev libwacom libgudev >/dev/null
+if [ ! -e "$D/root/done" ]; then
+  cd "$D/root"
+  for r in "$D"/rpms/*.rpm; do rpm2archive - <"$r" | tar xzf -; done
+  # A library link the packages leave dangling points at the copy in the image.
+  for l in usr/lib64/*.so*; do
+    if [ -L "$l" ] && [ ! -e "$l" ]; then t=$(readlink "$l"); [ -e "/usr/lib64/$t" ] && ln -sf "/usr/lib64/$t" "$l"; fi
+  done
+  sed -i "s|^prefix=/usr|prefix=$D/root/usr|; s|^libdir=/usr/lib64|libdir=$D/root/usr/lib64|; s|^includedir=/usr/include|includedir=$D/root/usr/include|" \
+    usr/lib64/pkgconfig/*.pc usr/share/pkgconfig/*.pc 2>/dev/null || true
+  touch done; cd "$T"
+fi
+export PKG_CONFIG_PATH=$D/root/usr/lib64/pkgconfig:$D/root/usr/share/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig
+export LIBRARY_PATH=$D/root/usr/lib64 LD_LIBRARY_PATH=$D/root/usr/lib64
+cd "$T/desktop/compositor"   # then: cargo build --release, or its checks
+```
+
+`build/compositor-libs` is a slot's leftover like any other (below, "Limits"): it goes after
+3 days unwritten, or sooner when the slot holds more than 5 GB of them, and the lines make it
+again in under a minute. The compositor's own `target` there is bounded the same way.
+
 ## When to use it, and when the workflow
 
 - Use it for the quick loop: build what you changed, run the one suite or the one check your
