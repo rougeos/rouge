@@ -1,4 +1,4 @@
-"""Focus scopes (T094, D220): the Commands page's two-panel example (examples/tsx/panelCommands.tsx)
+"""Focus scopes (T094, D220): the canvas's Focus scopes example (examples/tsx/panelCommands.tsx)
 in a window of its own (test/app/panelCommands.tsx), driven with real pointer and keyboard input
 and read through the inspect interface (the tree, and the `commands` document the window
 publishes). Two lists side by side, Drafts and Archive, each a focus scope with its own handlers of

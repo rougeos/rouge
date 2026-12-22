@@ -964,7 +964,9 @@ def desktop_checks(a):
     check("desktop.bar.menu-new-folder", disabled and n_after != n_before and any("untitled folder" in str(n.get("label", "")).lower()
           for n in walk(node(a, f"{D}-files-table-list"))), [disabled, n_before, n_after])
     # Edit > Select All runs in the panel that has the focus: the table, after a press on a row.
-    first = next((n.get("id") for n in walk(node(a, f"{D}-files-table-list")) if n.get("role") == "row"), None)
+    # A row in view: the list draws rows above and below its viewport too.
+    first = next((n.get("id") for n in walk(node(a, f"{D}-files-table-list")) if n.get("role") == "row"
+                  and in_view(a, f"{D}-files-table-list", n.get("id"))[0]), None)
     if first:
         click(a, first)
         settle()

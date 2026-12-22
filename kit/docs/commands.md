@@ -216,9 +216,9 @@ panels.
   behind another, without the keyboard, takes the focus in itself all the same, so its panel is
   current and its menu is right when it becomes the key window (`commands.inactive-window-panel-current`).
   In the canvas an entry is a preview and its list does not take the focus by itself: the
-  Commands page's two-panel example acts on no panel until a click.
-- **The proof.** The registry's rules in `test/registry.test.mjs`; the Commands page's second
-  example (`apps/canvas/examples/tsx/panelCommands.tsx`) driven with real keys and the menu bar by
+  Focus scopes page's example acts on no panel until a click.
+- **The proof.** The registry's rules in `test/registry.test.mjs`; the canvas's Focus scopes
+  page (`apps/canvas/examples/tsx/panelCommands.tsx`) driven with real keys and the menu bar by
   `apps/canvas/test/commands.py` (part `commands`).
 
 ## Resolution

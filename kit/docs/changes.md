@@ -59,7 +59,7 @@ Each entry says what changed, and one of:
   it, or was in it last; a button or a context menu inside it runs its command whatever the
   focus. It draws one element (a column) around its children; `className` is that element's one
   adjustment in its parent's layout. The inspect document's new `focus` names the current panels.
-  The Commands page of the canvas has a second example, two lists side by side. Note for the
+  The canvas has a page for them, Focus scopes: two lists side by side. Note for the
   lock file: `@rouge-kit/commands` now depends on `@rouge-kit/style` (one line of
   `package-lock.json`).
 - **New. A list or a table can take the focus at start: `shouldAutoFocus`** (T094), with a

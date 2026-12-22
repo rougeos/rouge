@@ -68,7 +68,12 @@ export const PAGES: PageInfo[] = [
       id: "commands", title: "Commands, their shortcuts, a menu bar and a context menu",
       says: "Three commands declared once, with a shortcut table, a scope with its handlers, a command button and icon button, a menu, a menu bar and a context menu all built from them (kit/docs/commands.md).",
       tsx: "noteCommands.tsx", rust: "proposed", rustFile: "commands.rs.txt", needs: "the commands interface (command, the shortcut table as a macro, scopes, handlers as hooks), the command controls; menus and overlays",
-    }, {
+    }],
+  },
+  {
+    // A page of its own, not a second example on Commands: a page shows each example's whole
+    // TSX and Rust, and the two on one page took 7.6 frames to switch to (canvas.switch, budget 6).
+    id: "focus-scopes", title: "Focus scopes", examples: [{
       id: "focus-scopes", title: "Two panels, each with its own Delete and Select All",
       says: "Two lists side by side, each a focus scope with its own handlers of one Delete and one Select All; a key or the menu bar above runs the panel that has the focus, or had it last, and the first panel takes the focus as the window opens (D220, kit/docs/commands.md, \"Focus scopes\").",
       aside: "Click a row of either list, then press Delete (Command-Delete on a Mac) or choose Edit > Select All: only that list changes. In the canvas the first list does not take the focus by itself (an entry is a preview), so the menu acts on no panel until a click.",

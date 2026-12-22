@@ -274,6 +274,7 @@ export const TextField = entry("Text field", () => <Page id="text-field" />, set
 export const Select = entry("Select", () => <Page id="select" />, settings);
 export const Menus = entry("Menus", () => <Page id="menus" />, settings);
 export const Commands = entry("Commands", () => <Page id="commands" />, settings);
+export const FocusScopes = entry("Focus scopes", () => <Page id="focus-scopes" />, settings);
 export const SwitchAndCheckbox = entry("Switch and checkbox", () => <Page id="toggles" />, settings);
 export const SegmentedControl = entry("Segmented control", () => <Page id="segmented" />, settings);
 export const Table = entry("Table", () => <Page id="table" />, settings);
