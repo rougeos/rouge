@@ -434,3 +434,32 @@ test("Home hints only the first visible favorite directories after commit", asyn
   assert.deepEqual(hints, ["Documents"]);
   await act(() => { root.unmount(); });
 });
+
+test("favorite hints run one at a time and stop when Home closes", async t => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  t.after(() => { delete globalThis.IS_REACT_ACT_ENVIRONMENT; });
+  const names = ["Desktop", "Documents", "Downloads"];
+  let snapshot = { entries: names.map(name => ({ name, kind: "directory" })) };
+  const hints = [];
+  let finish;
+  const cache = {
+    get: () => snapshot,
+    subscribe: () => () => {},
+    preload: path => new Promise(resolve => { hints.push(path); finish = resolve; }),
+  };
+  function Sidebar() {
+    useFolder("", names);
+    return null;
+  }
+  let root;
+  await act(() => {
+    root = create(createElement(FolderCacheContext.Provider, { value: cache }, createElement(Sidebar)));
+  });
+  assert.deepEqual(hints, ["Desktop"]);
+  await act(() => { finish(); });
+  assert.deepEqual(hints, ["Desktop", "Documents"]);
+  snapshot = undefined;
+  await act(() => { finish(); });
+  assert.deepEqual(hints, ["Desktop", "Documents"]);
+  await act(() => { root.unmount(); });
+});

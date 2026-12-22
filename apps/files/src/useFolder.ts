@@ -32,11 +32,21 @@ export const useFolder = controller(function useFolder(path: string, favorites?:
       return;
     }
     hinted.current = true;
-    for (const name of favorites) {
-      if (snapshot.entries.some(entry => entry.kind === "directory" && entry.name === name)) {
-        void cache.preload(name);
+    // Keep two reader slots free for navigation and refresh. Closing the
+    // cache also resolves pending reads, so check Home again before each hint.
+    let active = true;
+    const warm = async () => {
+      for (const name of favorites) {
+        if (!active || cache.get("") !== snapshot) {
+          return;
+        }
+        if (snapshot.entries.some(entry => entry.kind === "directory" && entry.name === name)) {
+          await cache.preload(name);
+        }
       }
-    }
+    };
+    void warm();
+    return () => { active = false; };
   }, [cache, path, favorites, snapshot]);
 
   // A restored byte name may have no cached parent. Opening it should
