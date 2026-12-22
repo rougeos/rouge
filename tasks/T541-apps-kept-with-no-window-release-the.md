@@ -5,7 +5,7 @@ status: queued
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:27Z
+updated: 2026-12-22T16:59Z
 ---
 
 ## Goal
@@ -21,3 +21,7 @@ An app that is kept for hours with no window (Files, by design) should hold what
 - [ ] What the renderer and the framework keep after the last window closes, by size, read with the memory tools we have
 - [ ] What is released, and what the next window's opening time then costs, measured both ways
 - [ ] The lifetime check's memory bound lowered to what is measured, with its argument
+
+## Log
+
+- 2026-12-22T16:59Z Found while proving T486's first step (2026-12-22): asked for idle, a window the app has closed times out in 3 of 5 rounds at 4 CPUs, never at 2 CPUs, and not when the app's last batch is delayed 300 ms after the close. The agent's reading, not proven: a batch that lands while the window is being torn down leaves its host marked as having work that no frame will ever do. To measure with this task: whether a kept app in that state is at rest (no CPU, no frames).

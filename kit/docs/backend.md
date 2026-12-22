@@ -111,6 +111,28 @@ given in `KIT_INSPECT`, answered with `{"ok": …}` or `{"error": "…"}`.
 | `{"op":"window"}` | The window as the platform has it: `titleBar`, `shown` or `hidden` as the app asked; `frameless`, whether that changed the window here (macOS; false elsewhere for now); `controls`, the frames of the window's own controls over the content, `[x, y, width, height]` in window points from the start (macOS's three buttons; none under a title bar of the platform's, in full screen or elsewhere), read from the platform itself; `fullScreen`. |
 | `{"op":"unsettled"}` | Every element drawn in the last frame that is not at rest: entering, leaving, or with any change playing (one drawn invisible or of no size is left out: it shows nothing). Each with `id` (else the backend's key), `path`, `opacity` as drawn, `bounds`, and `target` when it differs. The first-frame checks sample it (`tests/lib/frames.py`). |
 
+**In an app of shell surfaces** ([shell-surfaces.md](shell-surfaces.md), T543), the requests
+that take a window take a surface: `act`, `snapshot`, `idle` and `drawn` take `"surface"`, the
+surface's name. Without one they take the one surface asked to be shown (opening or shown), and
+answer an error when none is or several are; in an app with a window, a `surface` is an error.
+`tree` answers every surface, each with its content (below). What the renderer gives a surface
+is not all it gives a window, so:
+
+- `tree`: each `shellSurface` node holds the surface's content as the renderer describes it, with
+  the same roles, ids, labels and states as a window's, its bounds in the surface's points.
+  Nothing while the surface is hidden.
+- `idle`: the renderer's own wait takes windows only. The backend reads the overlay's idle and
+  frame count in the renderer's `windows` answer, every 16 ms, until two reads in a row say idle
+  with the same frame, the app has answered every event and every batch it sent is applied, and
+  no picture is loading (`wait_overlay_idle` says why two reads).
+- `act`: the renderer takes actions on windows only. A press is sent as a pointer press at the
+  node, through the renderer's input path (its hit test, as a person's press goes); `focus`
+  answers an error that says so.
+- `snapshot`: the renderer draws no picture of a surface, and the request answers an error. A
+  surface's picture is what the display shows there: `kitapp.surface_picture(app, surface, rect,
+  path)` takes it from the display (grim), at the place the caller gave the surface, checked
+  against the surface's size in the tree. It is not the app's own render.
+
 **Review requests** (`crates/core/src/review.rs`), for tools that look at, measure and adjust an
 interface precisely (the canvas's control API, [canvas-control.md](canvas-control.md)). The core
 answers them; a backend only gives, through three more `Inspector` methods, where elements were

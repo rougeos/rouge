@@ -21,6 +21,10 @@ on Linux, and on macOS it does not draw a real window's first frame (below, "Not
 The conformance suite runs in the default model; one run in the interface model on Linux is an
 optional job (`KIT_THREAD=interface tests/conformance/run.sh`).
 
+An app that runs without a window (`kit.runsWithoutWindow`, docs/app-structure.md) runs in a
+worker only: the interface-thread model runs Node's loop through the window's state, which such
+an app gives up while it has no window, and the launcher refuses the other two for it (T486).
+
 ## The interface-thread model
 
 `crates/node-host/src/here.rs`, `packages/cli/node/launch.mjs`.

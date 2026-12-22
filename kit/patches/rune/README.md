@@ -59,7 +59,9 @@ the current base. Each move comes with a dated reading of upstream's direction i
 
    It also checks three things an assistive client does over AT-SPI: invoking a button's action,
    setting a slider's value, and hearing a focus move by Tab. Its trees are sorted and recorded
-   the same way (`KIT_A11Y_RECORD=1 python3 packages/components/test/assistive.py`).
+   through behaviour.sh, whose session is at scale 1 (`KIT_A11Y_RECORD=1 bash
+   packages/components/test/behaviour.sh --only assistive`; at scale 2 the output cuts the windows
+   off, and the check refuses it).
 5. The macOS checks, which no Linux job can run:
    - **A flick through the system** (`17e0db91`, the own glide; T457): `scroll.mac-flick.glides`
      runs in the workflow's macOS job; read its line in the run. Where it says UNJUDGED there (the
@@ -1740,3 +1742,4 @@ This is the renderer's part of the running list of patches that their own projec
 ## Open
 
 - A window on the CPU painter whose frame first needs the GPU (an effect slot, a shader) paints that frame once on the CPU without it, then moves to the GPU (seen in T226 on a software adapter). Our scenes avoid it by staying plain without a real GPU (docs/scenes.md, "Without a GPU"); a later use on a machine that has a GPU but opens a window on the CPU painter may meet it: the fix would keep the previous picture until the GPU draws.
+- A candidate to ride with the next pin that moves for another reason, not a proposed patch (T543): the renderer's inspect socket reaches an overlay by its name for `tree` and `input`, but not for `action`, `snap` or `wait` (they answer window-not-found for anything but a window). So on a shell surface our backend sends a press as pointer input, reads idle from the `windows` answer, and takes no picture of the app's own render: a surface's picture is what the display shows there (docs/backend.md, "The inspect interface"). If a check comes to need a piece's own off-screen render, or an accessibility action other than a press, those three methods would fall back to an overlay as `tree` and `input` already do.
