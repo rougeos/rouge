@@ -5,7 +5,7 @@ status: done
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T08:52Z
+updated: 2026-12-22T08:55Z
 ---
 
 ## Goal
@@ -449,6 +449,11 @@ Lean: 1
 - 2026-12-21T09:05Z checked: The desktop's background installed as a piece with its generated declaration;
 - 2026-12-21T09:05Z done
 - 2026-12-22T08:52Z t257-image: the root-workspace pin is named (main at 152a5462, T244 stage 2). Preparing the element changes for the new layout, the resolver, and G7's lower-corner check; no push before the kit coordinator's 'pin: go'.
+- 2026-12-22T08:55Z t257-image: the root-workspace pin (152a5462) is prepared on base/kit-root and committed locally, waiting for the kit coordinator's 'pin: go'.
+  - The resolver lays out the workspace from the repository's root and takes one trailing /*. Its 7 unit tests pass, and 9 fail against the old resolver.
+  - The three elements run it on the root.
+  - The lock's 127 outside packages are unchanged, so the npm sources stand.
+  - G7 judges a framed window's lower corners against 18.
 
 ## Result
 
