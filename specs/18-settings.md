@@ -69,7 +69,9 @@ The [React renderer](../kit/packages/react/src/reconciler.ts) already batches ch
 
 For the trial, keep the renderer inside the provider. Send one bounded, versioned group of values per commit over private pipes. Return the requested change with the row identity and the revision the user saw. Settings keeps the actual controls, geometry, accessibility and keyboard focus. Give the provider the session locale on open. A refused change restores the last confirmed value and supplies a reason in the same update.
 
-T489 uses Kit's test host to observe commits in a separate process with a synthetic Mail switch and status. T491 tests the two-way channel and a signed update with a stand-in provider. These checks are independent. The full trial still needs the React provider inside the package and a native page in Settings.
+T489 used Kit's test host to observe one React root inside a signed test Flatpak. On Fedora arm64 with Flatpak 1.18.6 and Node 24, a synthetic Mail switch and status traveled over ordinary pipes. T491 exercised install, a signed update, rollback and removal. The host held a pipe open across the update and discarded a reply from the old deployment.
+
+The probe controlled updates itself. It did not authenticate the running process. Calendar appeared in the installed description only. Native focus, accessibility, search and presentation in Settings still need a trial. OS T494 covers the image's patched Flatpak.
 
 ## Smallest experiment
 
