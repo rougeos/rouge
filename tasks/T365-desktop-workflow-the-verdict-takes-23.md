@@ -1,0 +1,43 @@
+---
+id: T365
+title: Desktop workflow: the verdict takes 23 minutes (the two renderers one after the other)
+status: in-progress
+owner: desktop checks agent
+area: kit
+created: 2026-12-21
+updated: 2026-12-22T00:01Z
+---
+
+## Goal
+
+The desktop workflow's one job has grown from 16 minutes to 23 in a day (green runs on 2026-12-21: 16 at 13:07Z, 19 at 15:19Z, 23 at 22:37Z), and it is now slower than the framework's verdict (18 minutes).
+
+Read from main's run on 7f96703e: 21 of its 23 minutes are one step, the headless check, which runs every step on pixman and then again on OpenGL ES, one after the other. The build, unit tests and lint are 2 minutes together.
+
+Two agents work in the compositor and each waits those 23 minutes on every push.
+
+The cut: the two renderers run as two jobs side by side, and the check's own steps are read for time that is waiting and not checking (fixed sleeps, timeouts met on every run).
+
+## Done when
+
+- [x] The time of each step of the headless check on a workflow runner, for each renderer, as a table: the ten slowest, and for each whether its time is work or waiting
+- [ ] The two renderers run as two jobs; no step is lost (the list of steps run on each renderer printed and compared with today's); a failure in one renderer still names its step
+- [ ] The waits found are removed where a condition can be waited for instead; none by weakening a check
+- [ ] The arm64 verdict of the desktop workflow in minutes, before and after, on three runs; AGENTS.md's and the compositor README's lines on the workflow corrected
+- [ ] Run read by the coordinator; landed on main
+
+## Log
+
+- 2026-12-21T23:42Z started
+- 2026-12-21T23:46Z Measured from main's run 50921910956 (job log timestamps): pixman 10m22s, gles 10m25s of the 21-minute check step; build 69 s, clippy 24 s, unit tests 3 s.
+  - The two renderers take the same time almost step for step, so the time is not the renderers' drawing: the largest gaps are steps that take many pictures (12 s for each scale of scale_follow's moved-window check).
+  - A synthetic 1200x900 picture takes 0.5 s to decode in the script's pure-Python PNG decoder on this Mac; likely 1 to 1.5 s on the runner.
+  - Pushed a30baf45 to kit/t365-desktop-time: the check prints each step's time (fixed sleeps, polling pauses, pictures decoded and decoding time) with a sorted summary, and the workflow runs the two renderers as a matrix (unit tests and clippy in the pixman leg). Its run gives the table.
+- 2026-12-22T00:00Z Step times measured on a runner (run 50928386798, each step's time now printed by the check). Per renderer, pixman / gles, seconds:
+  - modes 139 / 142 (75 fixed sleeps); scale_follow 54 / 69 (35 / 50 decoding pictures); stuck 53 / 56 (15 fixed, 13 polling, 200 windows made); painter 42 / 44 (12 fixed, 22 polling on restarts); scale_follow_review 38 / 47 (20 / 28 decoding); scale_ways 31 / 39 (17 / 25 decoding); cursors 27 / 33 (13 / 19 decoding, 12 fixed); scale_review 26 / 31; shape_review 18 / 19 (11 fixed); scale_cost 15 / 13 (real work, 4K benches).
+  - Totals: 563 / 627 s; fixed sleeps 179 / 183; polling 80 / 80; 357 pictures decoded in 131 / 186 s by the script's pure-Python PNG decoder.
+  - Two jobs side by side: that run's verdict was 12.5 min (23:46:12 to 23:58:45) against 23 on main. The checks per renderer are the same 580 lines as main's --renderer all run (573 / 572 PASS, same messages; only a temporary path differs). The 30 steps run on each renderer are listed in each log.
+- 2026-12-22T00:00Z checked: The time of each step of the headless check on a workflow runner, for each renderer, as a table: the ten slowest, and for each whether its time is work or waiting
+- 2026-12-22T00:01Z Stage 1 on main: the two renderers run as two jobs side by side. Read by the coordinator on run 50928386798 (a30baf45): both jobs green, pixman 11m05s and gles 12m27s, where main's last run took 23 minutes in one job. The OS coordinator was given notice of the workflow change.
+  - Ruled on the agent's plan: yes to the faster picture decoder with the same bytes (cross-checked on every real picture of one run) and to reusing a decoding; the sleeps that prove something does not happen stay; yes to two shards a renderer, with the step list partitioned by the tool so that no step can be lost and a line in the log saying how many steps each shard ran of how many.
+- 2026-12-22T00:01Z A fault of the coordinator's at the landing, corrected within minutes: the landing took the branch's head, which had moved on by two commits since it was read (a new picture decoder, and a temporary double decoding to compare it, neither with a finished run). A second commit on main (c0b83dbb) took exactly those two out again; what is on main is what was read and run (the two-job workflow and the step times). The landing script now refuses a branch whose head is not the commit named as read.

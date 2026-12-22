@@ -1,11 +1,11 @@
 ---
 id: T304
 title: Prototypes as windows: Files and Messages startable on their own, for the first image
-status: in-progress
+status: done
 owner: prototype windows agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T06:25Z
+updated: 2026-12-21T23:29Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ They stay prototypes: nothing is added to what they do, their canvas entries sta
 
 ## Done when
 
-- [ ] kit-react build and start open the Files prototype and the Messages prototype each as a window of its own, on Linux under our compositor and on macOS; the canvas entries unchanged (pictures identical)
+- [x] kit-react build and start open the Files prototype and the Messages prototype each as a window of its own, on Linux under our compositor and on macOS; the canvas entries unchanged (pictures identical)
 - [x] A behaviour check opens each and reads its tree; resizing the window re-lays out without a fault
-- [ ] What the image needs to install them stated for the image agent (T299); landed on main on a run the coordinator has read
+- [x] What the image needs to install them stated for the image agent (T299); landed on main on a run the coordinator has read
 
 ## Log
 
@@ -49,3 +49,10 @@ They stay prototypes: nothing is added to what they do, their canvas entries sta
   - Not yet seen under our compositor: the image agent's VM is the first place (T299), asked for pictures.
   - The list fault in the Messages thread (width and height changed in one step) is its own task.
   - The two prototypes are not yet on controller hooks; they move when next changed, as the app structure doc says.
+- 2026-12-21T23:29Z checked: kit-react build and start open the Files prototype and the Messages prototype each as a window of its own, on Linux under our compositor and on macOS; the canvas entries unchanged (pictures identical)
+- 2026-12-21T23:29Z checked: What the image needs to install them stated for the image agent (T299); landed on main on a run the coordinator has read
+- 2026-12-21T23:29Z done
+
+## Result
+
+Landed on main as 7908d920 (2026-12-21); Files and Messages are windows of their own on the play image, seen there by the coordinator (Messages opened from the strip, focused, with its shadow, dragged by its bar).
