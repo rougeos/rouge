@@ -100,6 +100,17 @@ thread_local! {
     static BUSY: RefCell<HashMap<NodeId, u64>> = RefCell::new(HashMap::new());
 }
 
+/// The rows' tables, for the inspect interface's `memory` (T541).
+pub(crate) fn counts() -> serde_json::Value {
+    let late = LATE.with(|l| l.borrow().as_ref().map(|l| (l.host.tree.nodes.len(), l.rows.len())));
+    serde_json::json!({
+        "lists": LISTS.with(|l| l.borrow().len()),
+        "busy": BUSY.with(|b| b.borrow().len()),
+        "late_nodes": late.map(|l| l.0),
+        "late_rows": late.map(|l| l.1),
+    })
+}
+
 /// Applies the pending batches the late tree has not seen. `lists` tells which parents are
 /// virtual lists in the real tree, so an insert into one records a row instead of failing.
 fn catch_up(real: &Host) {

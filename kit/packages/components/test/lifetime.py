@@ -295,8 +295,9 @@ def cycles_on_sway(work):
         check("lifetime.sway.cycles", last_kb - first_kb <= CYCLES_ROOM_KB and first_kb - start_kb <= FIRST_ROOM_KB,
               {"start_kb": start_kb, "first_close_kb": first_kb, "last_close_kb": last_kb, "growth_kb": last_kb - first_kb,
                "room_kb": CYCLES_ROOM_KB, "kept_by_first_kb": first_kb - start_kb, "first_room_kb": FIRST_ROOM_KB,
-               "cycles": CYCLES, "buttons": CYCLES_ROWS, "median_open_ms": median([m for m in opens if m is not None]), "s": secs,
-               "start": start, "first": first, "last": last})
+               "cycles": CYCLES, "median_open_ms": median([m for m in opens if m is not None]), "s": secs})
+        # Whole, past the verdict line's length: the collection's and the native side's figures.
+        print("  lifetime.sway.cycles " + json.dumps({"start": start, "first": first, "last": last}), flush=True)
     finally:
         s.stop()
 

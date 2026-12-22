@@ -337,6 +337,11 @@ impl Inspector for RuneInspector {
         h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
             let mut c = s.tree.counts();
             c["editors"] = json!(s.editors.len());
+            c["template"] = crate::template::counts();
+            c["rows"] = crate::rows::counts();
+            let sh = crate::live::shared();
+            c["shared"] = json!({ "values": sh.values.len(), "targets": sh.targets.len(), "offsets": sh.offsets.len(), "rects": sh.rects.len(),
+                "scrolls": sh.scrolls.len(), "at_end": sh.at_end.len(), "ranges": sh.ranges.len() });
             let _ = send.send(c);
             false
         });
