@@ -5,7 +5,8 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T15:41Z
+updated: 2026-12-22T18:41Z
+blocked: Stage B waits for T325 (versions) to merge: it changes the same command and brings the helper that orders versions
 ---
 
 ## Goal
@@ -152,3 +153,5 @@ Lean: 1
   - 'rouge-update --again' brought it back with nothing downloaded; after the restart the machine ran it, nothing set aside.
   - Two things a person would trip on, both for later stages: every version reads '0.1', so only the digest tells them apart (the version scheme, T325), and after '--again' the status line says 'the version kept to go back to' for a version one is going forward to
 - 2026-12-22T15:41Z Coordinator: nothing runs on this task now. Stage A is on main and was tried on the lab PC. Stage B (the going-back rules that need an order between versions, Q129 and Q172 b, and the status wording after --again) waits for T325 to merge: that branch changes the same command (versions shown, the same-files rule) and adds the helper that orders versions, which stage B builds on. T325's run is on its last job
+- 2026-12-22T18:41Z blocked: Stage B waits for T325 (versions) to merge: it changes the same command and brings the helper that orders versions. T325 is green on its named jobs and waits for one full run, which waits for main's x86_64 job to refill the cache (T538)
+- 2026-12-22T18:41Z blocked: Stage B waits for T325 (versions) to merge: it changes the same command and brings the helper that orders versions
