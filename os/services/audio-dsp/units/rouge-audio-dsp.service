@@ -1,44 +1,34 @@
-# Hardware-agnostic speaker thermal and excursion protection service
-# (os/docs/service.md). No [Install] section: started only by variant
-# enablement or on demand; exits 0 cleanly on machines with no profile.
+# Hardware-agnostic speaker protection lease and ceiling service (Stage C1a).
+# No [Install]: enabled only by hardware variants; exits 0 when no profile matches.
 [Unit]
 Description=Rouge speaker protection service
 After=sound.target
-StartLimitIntervalSec=60
-StartLimitBurst=5
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/libexec/rouge-audio-dsp/rouge-audio-dsp
-# Dedicated fixed-UID system user (UID 853 in os/files/services/users).
-# No SupplementaryGroups=audio: hardware variants grant group access to only
-# the matched card's control and sense PCM nodes via udev.
+# Fixed UID 853 (os/files/services/users). No SupplementaryGroups=audio;
+# hardware variants grant DAC access to only the matched card's control node.
 User=rouge-audio-dsp
 Group=rouge-audio-dsp
 UMask=0077
-# Zero capabilities.
 CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=yes
-# Read-only filesystem; no user homes; private /tmp.
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-# DeviceAllow=char-alsa rw allows the ALSA character device class at the cgroup
-# layer; udev and DAC permissions restrict the service to only the matched
-# card's control and sense PCM nodes. PrivateDevices=no is required so those
-# /dev/snd nodes remain visible.
+InaccessiblePaths=-/dev/shm -/dev/mqueue
+# PrivateDevices=no keeps /dev/snd visible; DeviceAllow scopes cgroup class.
 PrivateDevices=no
 DevicePolicy=closed
 DeviceAllow=char-alsa rw
-# No network or sockets; isolated SysV IPC namespace; private kernel keyring.
 PrivateNetwork=yes
 IPAddressDeny=any
 RestrictAddressFamilies=none
 PrivateIPC=yes
 RemoveIPC=yes
 KeyringMode=private
-# Protect kernel state; read-only /sys stays available for DT/DMI profile
-# detection, ALSA card ID matching, and optional hwmon ambient temperature.
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
@@ -54,13 +44,15 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
-SystemCallFilter=~@privileged @resources
+SystemCallFilter=~@privileged @resources @ipc @network-io @mount @module @raw-io @reboot @swap @clock @cpu-emulation @debug @obsolete
+# glibc on aarch64 uses prlimit64 for getrlimit() at process start.
+SystemCallFilter=prlimit64
 SystemCallErrorNumber=EPERM
 LimitCORE=0
-# Single-process pure-Rust protection loop: tiny footprint, no thread pool.
-# Elevated nice priority reduces capture XRUN risk under CPU load without RT.
 Nice=-10
 MemoryMax=32M
 TasksMax=2
 Restart=on-failure
-RestartSec=1
+RestartSec=1s
+RestartSteps=5
+RestartMaxDelaySec=30s

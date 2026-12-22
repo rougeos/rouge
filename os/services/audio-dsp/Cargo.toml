@@ -3,7 +3,7 @@ name = "rouge-audio-dsp"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Hardware-agnostic speaker thermal and cone-excursion protection service for Rouge"
+description = "Hardware-agnostic speaker protection lease and ceiling service for Rouge"
 publish = false
 
 [lib]

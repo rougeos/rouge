@@ -107,6 +107,7 @@ def read_machine_id():
 def make_synthetic_profile(
     machine_id,
     *,
+    profile_id="synthetic-vm",
     guard_kind="alsa_volume_lock",
     ping_interval_ms=80,
     lease_timeout_ms=250,
@@ -116,16 +117,13 @@ def make_synthetic_profile(
     extra=None,
 ):
     prof = {
-        "id": "synthetic-vm",
+        "id": profile_id,
         "compatibles": [machine_id],
         "model_name": "Synthetic Generic VM",
-        "sample_rate": 48000,
-        "sense_channels": 4,
-        "sense_pcm_device": 2,
         "card_id_match": "NonExistentSynthCard",
         "kernel_guard": {
             "kind": guard_kind,
-            "unlock_control": "Synthetic Guard Unlock",
+            "unlock_control": "Synth Guard Unlock",
             "activity_control": None,
             "unlock_magic": 1515897795,
             "ping_interval_ms": ping_interval_ms,
@@ -134,34 +132,10 @@ def make_synthetic_profile(
         },
         "safe_gain_db": safe_gain_db,
         "amp_step_db": 0.5,
-        "amp_hwmon_name": None,
         "drivers": [
             {
                 "name": "left",
-                "mixer_volume_control": "Left Speaker Volume",
-                "sense_v_slot": 0,
-                "sense_i_slot": 1,
-                "thermal": {
-                    "v_scale": 16.0,
-                    "i_scale": 4.0,
-                    "r_dc_25c": 6.0,
-                    "tempco_alpha": 0.00393,
-                    "r_th_coil_to_mag": 14.0,
-                    "c_th_coil": 0.08,
-                    "r_th_mag_to_amb": 12.0,
-                    "c_th_mag": 3.5,
-                    "warn_coil_temp_c": 80.0,
-                    "max_coil_temp_c": 95.0,
-                    "emergency_coil_temp_c": 105.0,
-                    "ambient_temp_c": 25.0,
-                },
-                "excursion": {
-                    "f0_hz": 110.0,
-                    "q_ts": 0.9,
-                    "bl_over_kms_mm_per_v": 0.14,
-                    "x_warn_mm": 0.40,
-                    "x_max_mm": 0.55,
-                },
+                "mixer_volume_control": "Synth Speaker Playback Volume",
             }
         ],
     }
@@ -209,7 +183,7 @@ def check_ad1(V):
     except OSError as e:
         V.note("AD1", "group", False, e)
 
-    # systemctl show hardening properties (including empty SupplementaryGroups and bounded restarts).
+    # systemctl show hardening properties (I7 backoff restart + I8 narrowed syscalls + prlimit64).
     want_props = {
         "User": USER,
         "Group": USER,
@@ -222,9 +196,13 @@ def check_ad1(V):
         "ProtectSystem": "strict",
         "MemoryDenyWriteExecute": "yes",
         "LimitCORE": "0",
-        "StartLimitBurst": "5",
+        "Restart": "on-failure",
+        "RestartUSec": "1s",
+        "RestartSteps": "5",
+        "RestartMaxDelayUSec": "30s",
+        "StartLimitIntervalUSec": "0",
     }
-    cmd = ["systemctl", "show", UNIT]
+    cmd = ["systemctl", "show", UNIT, "-p", "SystemCallFilter"]
     for k in want_props:
         cmd.extend(["-p", k])
     rc, out, err = run_cmd(cmd)
@@ -235,9 +213,16 @@ def check_ad1(V):
             if sep:
                 got[k] = v
     mismatches = {k: (got.get(k), v) for k, v in want_props.items() if got.get(k) != v}
-    V.note("AD1", "props", rc == 0 and not mismatches, f"rc={rc} mismatches={mismatches} {err}")
+    sc_words = set(got.get("SystemCallFilter", "").split())
+    prlimit_ok = "prlimit64" in sc_words
+    V.note(
+        "AD1",
+        "props",
+        rc == 0 and not mismatches and prlimit_ok,
+        f"rc={rc} mismatches={mismatches} prlimit64={prlimit_ok} {err}",
+    )
 
-    # systemd-analyze security exposure score <= 1.0 (measured 0.9 SAFE on RougeOS).
+    # systemd-analyze security exposure score <= 1.0.
     rc, sec, err = run_cmd(["systemd-analyze", "security", UNIT, "--no-pager"])
     m = re.search(r"exposure level for \S+: ([0-9.]+)", sec)
     score_line = (sec.splitlines() or [err])[-1]
@@ -282,7 +267,6 @@ def check_ad1(V):
         if st.get("ActiveState") == "inactive":
             break
         time.sleep(0.2)
-    # Wait 2 s after reaching inactive to prove systemd does not restart it.
     time.sleep(2.0)
     rc_show, show_out, show_err = run_cmd([
         "systemctl", "show", UNIT,
@@ -320,10 +304,10 @@ def check_ad2(V, tmp_root):
     os.makedirs(tmp_root, mode=0o755, exist_ok=True)
     os.chmod(tmp_root, 0o755)
 
-    def write_case(name, obj):
+    def write_case(name, obj, filename="synthetic.json"):
         d = os.path.join(tmp_root, name)
         os.makedirs(d, mode=0o755, exist_ok=True)
-        p = os.path.join(d, "synthetic.json")
+        p = os.path.join(d, filename)
         with open(p, "w", encoding="utf-8") as f:
             json.dump(obj, f)
         os.chmod(p, 0o644)
@@ -357,7 +341,7 @@ def check_ad2(V, tmp_root):
         f"rc={rc} out={out!r} err_lines={err_lines!r}",
     )
 
-    # Negative control 1: kernel_guard.kind = "none" -> refused (unguarded hardware refused).
+    # Negative control 1: kernel_guard.kind = "none" -> refused.
     d_none, _ = write_case(
         "kind-none",
         make_synthetic_profile(machine_id, guard_kind="none"),
@@ -365,14 +349,14 @@ def check_ad2(V, tmp_root):
     rc, out, err = run_cmd([BIN, "--profiles-dir", d_none, "--check-profile"])
     V.note("AD2", "kind-none", rc != 0, f"rc={rc} out={out!r} err={err[-200:]!r}")
 
-    # Negative control 2: ping_interval_ms >= lease_timeout_ms -> refused.
+    # Negative control 2: ping_interval_ms + poll_timeout_ms >= lease_timeout_ms -> refused (I6).
     d_lease, _ = write_case(
         "bad-lease-timing",
         make_synthetic_profile(
             machine_id,
-            ping_interval_ms=250,
-            lease_timeout_ms=250,
-            poll_timeout_ms=250,
+            ping_interval_ms=80,
+            lease_timeout_ms=100,
+            poll_timeout_ms=90,
         ),
     )
     rc, out, err = run_cmd([BIN, "--profiles-dir", d_lease, "--check-profile"])
@@ -417,6 +401,17 @@ def check_ad2(V, tmp_root):
     rc, out, err = run_cmd([BIN, "--profiles-dir", d_shallow, "--check-profile"])
     V.note("AD2", "shallow-safe-gain", rc != 0, f"rc={rc} out={out!r} err={err[-200:]!r}")
 
+    # Negative control 8: two profiles claiming the same machine ID -> refused (I8).
+    d_dup, _ = write_case("dup-machine", make_synthetic_profile(machine_id, profile_id="synth-a"), "a.json")
+    write_case("dup-machine", make_synthetic_profile(machine_id, profile_id="synth-b"), "b.json")
+    rc, out, err = run_cmd([BIN, "--profiles-dir", d_dup, "--check-profile"])
+    V.note(
+        "AD2",
+        "duplicate-machine-profile",
+        rc != 0 and "ambiguous" in err.lower(),
+        f"rc={rc} out={out!r} err={err[-200:]!r}",
+    )
+
 
 def check_ad3(V, tmp_root):
     # Installed binary: regular file (not symlink), 0755, owned by 0:0, record byte size.
@@ -460,6 +455,7 @@ def main():
             "symlink-profile",
             "missing-max-gain",
             "shallow-safe-gain",
+            "duplicate-machine-profile",
         ],
         "AD3": ["binary", "no-profiles", "cleanup"],
     })

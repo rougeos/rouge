@@ -1,5 +1,5 @@
-# rouge-audio-dsp: hardware-agnostic speaker thermal and cone-excursion
-# protection service (T316, T324 stage C1a; os/docs/service.md).
+# rouge-audio-dsp: hardware-agnostic speaker protection lease and continuous-safe
+# ceiling service (T316, T324 stage C1a; os/docs/service.md).
 #
 # Zero external crate dependencies (pure Rust std), so no cargo-vendor source
 # is required. No maker profiles are embedded or installed by this element;
@@ -43,8 +43,9 @@ variables:
 
 config:
   build-commands:
+  - cargo test --frozen --offline --manifest-path services/audio-dsp/Cargo.toml --all-targets --jobs "${MAXJOBS}"
+  - cargo test --release --frozen --offline --manifest-path services/audio-dsp/Cargo.toml --all-targets --jobs "${MAXJOBS}"
   - cargo build --release --frozen --offline --manifest-path services/audio-dsp/Cargo.toml --jobs "${MAXJOBS}"
-  - cargo test --release --frozen --offline --manifest-path services/audio-dsp/Cargo.toml --jobs "${MAXJOBS}"
   install-commands:
   - install -Dm755 services/audio-dsp/target/release/rouge-audio-dsp "%{install-root}%{libexecdir}/%{name}/rouge-audio-dsp"
   - install -Dm644 services/audio-dsp/units/rouge-audio-dsp.service "%{install-root}%{unitdir}/rouge-audio-dsp.service"

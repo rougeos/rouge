@@ -1418,12 +1418,14 @@ AD_IDS = ["AD1", "AD2", "AD3"]
 AD_TITLES = {
     "AD1": ("No-profile clean no-op and service hardening", "rouge-audio-dsp user/group 853 with no home, nologin shell, "
             "no other group membership in /etc/group, and empty SupplementaryGroups in systemctl show; systemd hardening "
-            "properties set; systemd-analyze security <= 1.0; exits 0 with no-profile log under "
+            "properties set (including RestartSteps=5, RestartMaxDelayUSec=30s, StartLimitIntervalUSec=0, and prlimit64 "
+            "in SystemCallFilter); systemd-analyze security <= 1.0; exits 0 with no-profile log under "
             "PrivateDevices=yes + DevicePolicy=closed; real unit exits 0 without restart or leftover processes"),
     "AD2": ("Synthetic profile validation and fail-closed kernel_guard checks", "valid synthetic alsa_volume_lock "
             "profile matches this VM with --check-profile and fails cleanly (exit 1, single clear error line) when run "
-            "against a missing ALSA card; kernel_guard.kind=none, ping_interval_ms >= lease_timeout_ms, positive "
-            "safe_gain_db, unknown JSON field, and symlinked profile are all refused"),
+            "against a missing ALSA card; kernel_guard.kind=none, invalid lease timing, positive safe_gain_db, unknown "
+            "JSON field, symlinked profile, missing max_gain_db, shallow safe_gain_db, and duplicate machine profiles "
+            "are all refused"),
     "AD3": ("Installed footprint and clean state", "binary at /usr/libexec/rouge-audio-dsp/rouge-audio-dsp is 0755 root:root "
             "(exact size recorded); no maker profiles exist under /usr/share/rouge-audio-dsp/ or "
             "/usr/share/rouge/variants/*/audio-dsp/; temporary test directory removed"),
