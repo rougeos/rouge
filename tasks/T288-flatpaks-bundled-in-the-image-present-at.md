@@ -1,7 +1,7 @@
 ---
 id: T288
 title: Flatpaks bundled in the image: present at first start, not removable, across update and rollback
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-21
@@ -171,3 +171,5 @@ Not tried yet either way: a real update between two images with different app ve
 - 2026-12-22T14:03Z checked: Proposed, with what was tried: where they are installed (per account or for the machine) and what that costs in disk and in D34
 - 2026-12-22T14:03Z checked: Proposed, with what was tried: what keeps a person from getting stuck when such an app is removed or broken
 - 2026-12-22T14:03Z checked: The proposal put to the desktop coordinator and, where it is a product choice, to the owner
+- 2026-12-22T14:03Z Coordinator: closed. What is left of D191 has its own tasks: building the installation and the sign-in step (T515), and the store's permission trial (T516)
+- 2026-12-22T14:03Z done
