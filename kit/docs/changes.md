@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. `notifyOnNextCommit` answers every caller waiting for the same commit** (T349, T433).
+  Before, only the last caller in a commit was answered and the earlier promises never settled.
+  Nothing to change. `AnimatedNumber` now waits for this notice, so its queue counts from when a
+  roll is on screen and not from the commit. A place's rolls are drawn at least 120 ms apart
+  even on a loaded machine. A frame that the screen never shows (T442) is still not covered.
+
 - **Act. One npm workspace, at the repository's root; our apps in `apps/`** (T244). The
   repository's `package.json` and its one `package-lock.json` hold the framework's packages and
   every folder of `apps/` (the pattern `apps/*`); `kit/package.json` and `kit/package-lock.json`
