@@ -4,9 +4,8 @@
 Under our compositor, headless at scale 1 with its test input, the app of
 test/app/overlaySurfaces.tsx in a 360x240 window, with a menu at the window's bottom right. Run
 twice, on the same painter: once with the menu in the window as today, once with it in a popup of
-its own (KIT_OVERLAY_SURFACES=1; the backend built with its `overlay-surfaces` feature and the
-renderer's proposed patch popup-parent-state). Both with KIT_OVERLAY_TRACE=1, which prints when
-each overlay's first frame is out.
+its own (KIT_OVERLAY_SURFACES=1, with the backend's `overlay-surfaces` feature).
+Both with KIT_OVERLAY_TRACE=1, which prints when each overlay's first frame is out.
 
 What it reports, for each path:
 
@@ -32,11 +31,14 @@ What it reports, for each path:
 - `os.<path>.follows`: the window made larger with the menu open: the menu stays beside its
   trigger, which moved;
 - `os.<path>.closing`: the window closed with the menu open: the app ends cleanly;
+- `os.surface.tree`: with the menu open in its popup, none of its items is in the window's tree
+  (neither twice nor with the popup's own points).
 
 Whether a popup's menu is open is read from the backend's trace (KIT_OVERLAY_TRACE: opened, then
-not closed or dismissed since), never from the inspect tree: the window keeps a copy of the menu
-to measure it, which takes no input and so is not in the tree. Read from the tree, every "it
-closed" step of the popup path passed whatever the menu did (T535, 2026-12-22).
+not closed or dismissed since), never from the inspect tree. With the switch on, a popup menu's
+items are in no inspect or accessibility tree, so a screen reader cannot read a menu; P2 brings
+them in, once, in window points, before the switch can ever be the default. Read from the tree,
+every "it closed" step of the popup path passed whatever the menu did (T535, 2026-12-22).
 - MEASURE lines: from the press to the menu's first frame (TRIES tries), and the app's resident
   memory before and with the menu open.
 
@@ -78,9 +80,8 @@ def fields(line):
 
 
 def is_open(a, node=MENU):
-    """In the window: the menu is in the tree. In a popup: the window's copy of the menu takes no
-    input and is not in the tree, so the backend's trace says it: a popup opened and not closed
-    or dismissed since."""
+    """In the window: the menu is in the tree. In a popup: its items are in no tree (P2), so the
+    backend's trace says it: a popup opened and not closed or dismissed since."""
     if not getattr(a, "surfaces", False):
         return find(a.tree(), node) is not None
     state = {}
@@ -407,6 +408,9 @@ def run(work, surfaces, offsets):
         right = w["x"] + w["width"]
         if surfaces:
             check(f"os.{path}.leaves", bool(r) and r[1] + r[3] > bottom + 1, {"menu": r, "window": [w["x"], w["y"], w["width"], w["height"]]})
+            t = a.tree()
+            items = [n for n in (find(t, MENU), *(find(t, f"{MENU}-{v}") for v in ("alpha", "bravo", "charlie"))) if n]
+            check(f"os.{path}.tree", is_open(a) and not items, {"in the window's tree": [n.get("id") for n in items]})
         else:
             if not offsets:
                 offsets.update(row_offsets(a))

@@ -321,3 +321,19 @@ A part `overlay-surfaces` on our desktop (its time in `kit/docs/ci.md`), the sam
 macOS in the VM: a menu, a select, a context menu and a tooltip at the window's right and bottom
 edges, past the edge and `placed`; the keys; each dismissal, the window closed included; a
 submenu past the edge with its safe triangle; the held press released on an item in the popup.
+
+## 16. What the default waits for
+
+The backend's `overlay-surfaces` feature is built by default; the popup path runs only with
+`KIT_OVERLAY_SURFACES=1`. It becomes the default only once all of these hold (the coordinator,
+2026-12-22):
+
+- **Screen readers (P2).** With the switch on, a popup menu's items are in no inspect or
+  accessibility tree, so a screen reader cannot read a menu. P2 brings them in, once, in window
+  points, before the switch can ever be the default.
+- **The material behind a popup (T530).** On our desktop, the compositor's blur behind a popup's
+  region. On macOS the material stays opaque until the owner rules (section 14, item 5).
+- **The safe triangle across surfaces,** with a check that moves through it and one that leaves
+  it (`os.<path>.triangle`, `triangle-out`).
+- **The cost:** one frame at 60 Hz at most over the in-window menu, from the press to the first
+  frame, on the laptop's GPU (measured at its trial).

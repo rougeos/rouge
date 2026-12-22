@@ -17,7 +17,8 @@ the desktop, the window under the point is checked, and the check stops UNJUDGED
 
     KIT_ADDON=… python3 packages/components/test/overlay_surfaces_mac.py   # after building the bundle
 
-Exit status: the number of failures, or 2 with UNJUDGED when the session took no input."""
+Exit status: 1 with any failure, 2 with UNJUDGED when the session took no input, else 0. The
+workflow's macOS job runs it after `npm ci` and the bundle's build, and takes 2 as a warning."""
 import json, os, statistics, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -348,7 +349,7 @@ def main():
                         if f.endswith(".err"):
                             with open(os.path.join(work, f), errors="replace") as src, open(os.path.join(out, f), "w") as dst:
                                 dst.write(src.read())
-    return len(failures)
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":

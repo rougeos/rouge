@@ -48,8 +48,8 @@ What to know:
 - The config file goes to that one build with `--config FILE`. Never write it into
   `kit/.cargo/config.toml`: a later plain build in that slot would still use the patched fork.
 - The tests load the native module from `target/addon`: copy it there after the build.
-- A feature of ours that needs the patch (the backend's `overlay-surfaces`, T535) is named on the
-  same build: `--features kit-backend-rune/overlay-surfaces`.
+- A feature of ours that is off by default and needs the patch is named on the same build:
+  `--features kit-backend-rune/NAME`.
 
 ## Moving to a newer upstream
 
