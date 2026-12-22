@@ -5,7 +5,7 @@ status: in-progress
 owner: selection agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T09:43Z
+updated: 2026-12-22T10:50Z
 blocked: waiting for the coordinator's word that main's renderer pin holds the patch (T457 first)
 ---
 
@@ -201,3 +201,7 @@ Lean: 1
 - 2026-12-22T09:32Z blocked: waiting for the coordinator's word that main's renderer pin holds the patch (T457 first)
 - 2026-12-22T09:43Z Handed back to the coordinator before the landing run: branch kit/t207-square-selection at 150c30e5
   - Left: after main's pin holds 9944ebd3, merge main, move the patch out of proposed/ (note 'In the pin'), one unmarked commit, push with [x86_64], read the run
+- 2026-12-22T10:43Z Merged kit/t347-pill-ends (cd6f209e; renderer pin-2026-12-22i, which holds the patch as 9944ebd3, tag g) and pushed 3ab3d6e6 with [x86_64]
+  - Patch file moved out of proposed/, note 'In the pin'; selection_shape.py runs in part caret (parts/060-caret.sh), shard 4
+- 2026-12-22T10:50Z Remote 20261222-104359-b3f4 on 3ab3d6e6 (pinned renderer i): selection_shape 16 PASS, 0 FAIL at scale 1 and at scale 2
+  - Each picture's sha1 the same as in the override run before (20261222-091729-f37c): the pinned build draws exactly what was checked

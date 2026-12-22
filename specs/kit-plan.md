@@ -109,6 +109,10 @@ Placed on 2026-12-21, in this order after what is already in work:
 
 - **Fonts: a check that a language picks the Han forms (T466), queued 2026-12-22, from T371:** waits for the first of Japanese, Chinese or Korean in the intl package, or a test hook. It makes an existing brick better and loses nothing today, so it is behind everything that unblocks someone.
 
+- **macOS: input held in order (T467), queued 2026-12-22, split from T444:** T444 lands for our desktop only; on macOS a held key or press must carry what the system keeps beside it (composition, the current event). It waits until T444 has run on our desktop for a while; it improves a brick and blocks nobody.
+
+- **Commands: Messages, the desktop prototype's menus and the Tasks app moved onto the command system (T468), queued 2026-12-22, from T094:** before the menu bar on our desktop is shown for real (T430), since the bar draws an app's menus from its commands; behind the landings in flight.
+
 ## Waiting
 
 - **Type-ahead across a window opening (T455):** keys typed after the key that opens a window go to that window. The compositor's half of T444; design first, both outside readers. After T444 is on main.

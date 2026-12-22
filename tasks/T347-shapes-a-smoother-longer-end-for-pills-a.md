@@ -5,7 +5,7 @@ status: in-progress
 owner: pill shape agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T09:52Z
+updated: 2026-12-22T10:42Z
 preview: canvas kit/t347-pill-ends: Pill ends (compare)
 ---
 
@@ -131,3 +131,14 @@ It needs a change to the renderer, as a commit on our fork. The liquid pill's ow
   - Commit e94a1a08, local. Building the native module from the pin on the Mac.
 - 2026-12-22T09:50Z From the pin on the Mac: pill-ends.mjs 18 of 18 PASS at scale 1 and at scale 2 (the pills light and dark, and the hand-over). Branch pushed (head e94a1a08) for an early verdict; not the landing run.
 - 2026-12-22T09:52Z Owner's pause (relayed by the kit coordinator, 09:51Z): nothing of mine runs on the Mac; the only job left is the branch's run on GitHub Actions (51026641174), read every few minutes.
+- 2026-12-22T10:39Z Early run 51026641174 on e94a1a08 (not the landing run): passed, every job on arm64 and x86_64.
+  - Pictures, byte for byte against main's run 51008686063 (4cb50a0c, the same kit sources as the branch's base): per unit-pictures job, arm64 and x86_64 alike, 10 differ and 6 are new, all of them this change's; nothing else differs.
+  - The 10 that differ are at scale 2, light and dark: now-playing every state, overlay from the black bar, its motion in stills, overlay with the now-playing motion, and its stills.
+  - The 6 new are Pill ends (compare) at scale 1 and 2, plus the stills at scale 1, light and dark.
+  - pill-ends.mjs in the pictures job: 36 PASS lines on each architecture, no FAIL. I looked at the x86_64 Pill ends at 2x, dark: correct.
+  - Nothing run on the Mac for this (the owner's pause holds).
+- 2026-12-22T10:39Z blocked: Waiting on the kit coordinator's word to merge main (after T457 moves main's pin to h) and push the landing run with [x86_64].
+- 2026-12-22T10:40Z The early run on the fork's pin with the patch (51026641174 on e94a1a08) passed every job on both architectures, as reported: 10 pictures differ and 6 are new, all this change's; nothing else differs; 36 lines of the pill-ends check pass on each.
+  - Order changed by the coordinator: this no longer waits for the macOS scrolling fix. The fork commits it carries along (a selection setting, the macOS glide) do nothing until the framework sets them, and that run was green with them. It merges the command system's head and runs once more; that is the landing run.
+- 2026-12-22T10:40Z unblocked
+- 2026-12-22T10:42Z Merged origin/kit/t094-choices (23f13ca4) on the coordinator's word: T347 now lands before T457 and moves main's pin from e to i. Conflicts in Cargo.toml/lock (kept i), changes.md (every entry kept), the renderer patches' README (both notes kept; the pin line lists e, f, g, h, i). Pushed cd6f209e with [x86_64]: the landing run.

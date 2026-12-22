@@ -137,7 +137,11 @@ def switch_run(suffix=""):
               f"  view {v['viewMs'] if v['viewMs'] is not None else '?':>6}  built {v['built'] if v['built'] is not None else '?':>5}  {v['entry']}", flush=True)
     free = None if o.cores is None else round(o.cpus - o.cores, 2)
     wait = None if o.waited_ms is None or not s.get("switches") else round(o.waited_ms / s["switches"], 1)
-    seen = {"speed_ratio": speed.get("ratio"), "react_ms": speed.get("reactMs"), "switches": s.get("switches"), "median_frames": s.get("median_frames"), "worst_frames": s.get("worst_frames"),
+    # Panning's render over its morning's, beside the gauge's ratios: every job a data point (T438).
+    pan = next((v["renderMs"] for v in firsts if v["entry"].endswith("#Panning") and v["renderMs"]), None)
+    pan_ref = (speed.get("reference") or {}).get("panningMs")
+    seen = {"speed_ratio": speed.get("ratio"), "speed_ratios": speed.get("ratios"), "panning_ratio": round(pan / pan_ref, 2) if pan and pan_ref else None,
+            "react_ms": speed.get("reactMs"), "switches": s.get("switches"), "median_frames": s.get("median_frames"), "worst_frames": s.get("worst_frames"),
             "late": s.get("late"), "own_budgets": s.get("own_budgets"), "missing": s.get("missing"), "others_cores": o.cores, "free_cores": free, "cores": o.cpus,
             "own_cores": o.own_cores, "wait_ms_per_switch": wait, "load": loadavg(),
             "slowest_first_visits": firsts[:5], "stderr": m["stderr"][-300:]}

@@ -1420,6 +1420,10 @@ jobs:
         python3 -I os/tests/test_machine_secret.py
         # Where a variant's keeper may be (os/tools/variant-check, rule 4).
         python3 -I os/tests/test_variant_check.py
+        # The node_modules the desktop's elements lay out in the build sandbox
+        # from the repository's npm workspace (os/files/kit-launcher/
+        # node-modules.mjs; T257, T244): folders, one trailing /*, refusals.
+        python3 -I os/tests/test_node_modules.py
         for v in $products rouge-test; do
           sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c '/usr/bin/python3 -I -c "import hmac, hashlib" && test -x /usr/libexec/rouge/machine-secret && test -x /usr/libexec/rouge/machine-secret.d/tpm2 && cat /usr/lib/rouge/machine-secret/backends' | tee -a out/image-${{ matrix.arch }}.txt
         done

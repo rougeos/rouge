@@ -1,11 +1,11 @@
 ---
 id: T436
 title: Checks: two branches that each add a behaviour part no longer conflict
-status: in-progress
+status: done
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T10:13Z
+updated: 2026-12-22T10:46Z
 ---
 
 ## Goal
@@ -19,8 +19,8 @@ What would lift it: a part declares itself (its name, its shard) in a file of it
 ## Done when
 
 - [x] Adding a behaviour part touches no line that another new part touches; shown by merging two branches that each add one.
-- [ ] The shard check still holds that every part is in exactly one shard, and the three shards' measured times are unchanged.
-- [ ] Checked by the coordinator and on main; kit/docs/ci.md says how a part is added.
+- [x] The shard check still holds that every part is in exactly one shard, and the three shards' measured times are unchanged.
+- [x] Checked by the coordinator and on main; kit/docs/ci.md says how a part is added.
 
 ## Log
 
@@ -95,3 +95,15 @@ What would lift it: a part declares itself (its name, its shard) in a file of it
   - image-fonts is a part file, 225-image-fonts.sh, in shard 2 (the shortest: 9m09s arm64, 8m03s x86_64).
   - kit.yml's fonts step now reads its shard from that file, so moving the part moves the fetch; a missing declaration fails the job.
   - Head given to t094-commands before the run.
+- 2026-12-22T10:46Z Landed on main as 50ee45c4 with T438, from run 51031106516 on e82ee46e, read by the coordinator on both architectures: four shards, no FAIL, no part stopped early; the fonts part and its fetch in the second shard; back-to-back and closing passing in their shards. Time to an arm64 verdict about 16 minutes from the push.
+- 2026-12-22T10:46Z checked: The shard check still holds that every part is in exactly one shard, and the three shards' measured times are unchanged.
+- 2026-12-22T10:46Z checked: Checked by the coordinator and on main; kit/docs/ci.md says how a part is added.
+- 2026-12-22T10:46Z done
+
+## Result
+
+Each behaviour part is its own file that names its shard, on main as 50ee45c4.
+
+Two branches that each add a part no longer touch the same lines: the command system's branch added one on top of this with no conflict in the checks' files. The workflow runs four shards (the task said three; a fourth was added so that none runs past the conformance job) and its own check holds that every part is in exactly one.
+
+Read by the coordinator in the landing run on both architectures: no FAIL, no part stopped early, an arm64 verdict about 16 minutes after the push. kit/docs/ci.md says how a part is added.

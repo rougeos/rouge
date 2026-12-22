@@ -1,16 +1,28 @@
 // The runner's speed (T252, docs/ci.md "Unjudged by speed"): a fixed workload of ours, timed the
 // same way on every machine, so that a timing check can tell a slow runner from slow code. Two
-// parts, each the median of seven runs after two to warm up: a pure-JavaScript loop (`jsMs`), and
-// one render of a fixed React tree of 1,500 elements through React's own test renderer
-// (`reactMs`), the kind of work an entry's first visit spends most of its time in. Prints one
-// JSON line: {"jsMs", "reactMs", "node", "arch"}.
+// parts: a pure-JavaScript loop (`jsMs`), and one render of a fixed React tree of 1,500 elements
+// through React's own test renderer (`reactMs`), the kind of work an entry's first visit spends
+// most of its time in. Each is the median of fifteen runs after sixteen to warm up. The render
+// also gives a cold figure (`reactColdMs`): the median of its runs 3 to 9, while the engine is
+// still compiling it, as the gauge read before T438. Prints one JSON line:
+// {"jsMs", "reactMs", "reactColdMs", "node", "arch"}.
+//
+// Sixteen, not two (T438): the render takes about twelve runs to reach its steady time, each run
+// faster as the engine compiles it (on the remote build machine: 14, 8, 7.5, 7, 6.3, 4.6, 3.3 ms,
+// and then about 2.7, with one slower run near the twelfth), so seven runs after two sat on that
+// slope, and their median was wherever the compiler happened to be. On arm64 runners that read as
+// two kinds of runner (12 to 13 ms, or 18 to 20) for the same real speed. The loop is at its
+// steady time from its second run. The steady figure judges arm64. On x86_64 it read a slow
+// runner as faster than a first visit there found it (1.60 against Panning's 1.89), so the cold
+// figure is kept beside it, and conformance judges x86_64 by the larger of the two ratios
+// (tests/conformance/speed.py).
 //
 //   node tests/lib/speed.mjs        (from kit/, so that React resolves)
 import { act, createElement as h } from "react";
 import TestRenderer from "react-test-renderer";
 
-const RUNS = 7;
-const WARM = 2;
+const RUNS = 15;
+const WARM = 16;
 
 function loop() {
   // Integer hashing and array traffic: no allocation the collector would time instead.
@@ -38,17 +50,25 @@ function render() {
   act(() => r.unmount());
 }
 
-function median(f) {
+// Every run's time, the first ones included.
+function times(f) {
   const t = [];
   for (let i = 0; i < WARM + RUNS; i++) {
     const t0 = performance.now();
     f();
-    if (i >= WARM) t.push(performance.now() - t0);
+    t.push(performance.now() - t0);
   }
-  t.sort((p, q) => p - q);
-  return Math.round(t[RUNS >> 1] * 100) / 100;
+  return t;
 }
 
-const jsMs = median(loop);
-const reactMs = median(render);
-console.log(JSON.stringify({ jsMs, reactMs, node: process.version, arch: process.arch }));
+function median(t) {
+  const s = [...t].sort((p, q) => p - q);
+  return Math.round(s[s.length >> 1] * 100) / 100;
+}
+
+const jsMs = median(times(loop).slice(WARM));
+const renders = times(render);
+// The cold figure is the first gauge's window: seven runs after two (T252).
+const reactColdMs = median(renders.slice(2, 9));
+const reactMs = median(renders.slice(WARM));
+console.log(JSON.stringify({ jsMs, reactMs, reactColdMs, node: process.version, arch: process.arch }));

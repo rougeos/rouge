@@ -7,11 +7,14 @@
 //          check focuses fs-other first, and fs-field must leave it there
 //   scoped a field that asks (fs-inside) in a container that ignores focus at start, first in the
 //          tree, and fs-field after it outside: fs-field takes the focus, fs-inside does not
+//   list   a list that asks (fs-list, List's shouldAutoFocus; T094): the panel a window starts in
+//   list-scoped  that list inside a container that ignores focus at start, first in the tree,
+//          and fs-field after it outside: fs-field takes the focus, the list does not
 // Each field prints what is typed in it ("fs-typed: TEXT", "fs-other-typed: TEXT" on standard
 // error).
 import { useEffect, useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
-import { TextInput } from "@rouge-kit/components";
+import { List, TextInput } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -19,6 +22,8 @@ import { tiwi } from "@rouge-kit/style";
 //
 
 const MODE = process.env.FOCUS_TEST_MODE ?? "first";
+
+const ITEMS = [{ id: "1", title: "One" }, { id: "2", title: "Two" }];
 
 //
 // Style.
@@ -40,7 +45,7 @@ const Preview = tiwi.view`
 //
 
 const App: FC = () => {
-  const [isLoaded, setIsLoaded] = useState(MODE === "first");
+  const [isLoaded, setIsLoaded] = useState(MODE === "first" || MODE === "list-scoped");
 
   useEffect(() => {
     if (isLoaded) return;
@@ -55,10 +60,16 @@ const App: FC = () => {
           <TextInput label="Inside" shouldAutoFocus testID="fs-inside" onChange={text => console.error(`fs-inside-typed: ${text}`)} />
         </Preview>
       ) : null}
+      {MODE === "list" ? <List label="Panel" items={ITEMS} shouldAutoFocus testID="fs-list" /> : null}
+      {MODE === "list-scoped" ? (
+        <Preview ignoresAutoFocus testID="fs-preview">
+          <List label="Inside" items={ITEMS} shouldAutoFocus testID="fs-inside-list" />
+        </Preview>
+      ) : null}
       {MODE === "taken" ? (
         <TextInput label="Other" testID="fs-other" onChange={text => console.error(`fs-other-typed: ${text}`)} />
       ) : null}
-      {isLoaded ? (
+      {isLoaded && MODE !== "list" ? (
         <TextInput label="Message" shouldAutoFocus testID="fs-field" onChange={text => console.error(`fs-typed: ${text}`)} />
       ) : null}
     </Page>

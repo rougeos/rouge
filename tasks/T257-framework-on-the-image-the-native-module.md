@@ -5,7 +5,7 @@ status: done
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T10:08Z
+updated: 2026-12-22T10:47Z
 ---
 
 ## Goal
@@ -460,6 +460,10 @@ Lean: 1
   - Fixed in b668f3b9: the session's demo is closed, and a framed demo is opened and kept.
   - Full run 51029963631.
   - The resolver's unit test runs in both lint jobs, about 0.3 to 0.6 s.
+- 2026-12-22T10:44Z t257-image: run 51029963631 on base/kit-root (pin 152a5462, the root workspace) is green, every job. Ready for the OS coordinator's merge.
+  - G7 passes every check: the lower corners read 18.25 and 18.0 against 18, and the console switch passes.
+- 2026-12-22T10:45Z t257-image: base/kit-root merged to main as 2d1085a0 by the OS coordinator (desktop at 152a5462; the npm workspace at the root). Main's run is 51037532333.
+- 2026-12-22T10:47Z t257-image: build/t257/ cleaned on the kit coordinator's word: 5.2 GB deleted. Only the last run's report remains (run-51029963631, 7 MB), kept until the lab machine's look at the corners is logged.
 
 ## Result
 

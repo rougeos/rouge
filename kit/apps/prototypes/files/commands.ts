@@ -19,20 +19,20 @@ export type FilesPlace = "home" | "desktop" | "documents" | "downloads" | "pictu
 // Constants.
 //
 
-export const NewWindow = command("file.new-window", { title: "New Window" });
-export const NewFolder = command("file.new-folder", { title: "New Folder" });
+export const NewWindow = command("file.newWindow", { title: "New Window" });
+export const NewFolder = command("file.newFolder", { title: "New Folder" });
 export const Open = command("file.open", { title: "Open" });
-export const AsIcons = command("view.as-icons", { title: "As Icons" });
-export const AsList = command("view.as-list", { title: "As List" });
-export const AsColumns = command("view.as-columns", { title: "As Columns" });
-export const AsGallery = command("view.as-gallery", { title: "As Gallery" });
-export const ShowPathBar = command("view.path-bar", { title: "Show Path Bar" });
-export const ShowStatusBar = command("view.status-bar", { title: "Show Status Bar" });
+export const AsIcons = command("view.asIcons", { title: "As Icons" });
+export const AsList = command("view.asList", { title: "As List" });
+export const AsColumns = command("view.asColumns", { title: "As Columns" });
+export const AsGallery = command("view.asGallery", { title: "As Gallery" });
+export const ShowPathBar = command("view.pathBar", { title: "Show Path Bar" });
+export const ShowStatusBar = command("view.statusBar", { title: "Show Status Bar" });
 export const Back = command("go.back", { title: "Back" });
 export const Forward = command("go.forward", { title: "Forward" });
-export const EnclosingFolder = command("go.enclosing-folder", { title: "Enclosing Folder" });
+export const EnclosingFolder = command("go.enclosingFolder", { title: "Enclosing Folder" });
 export const GoToPlace = command("go.place", { title: "Go to Place", input: input<{ readonly place: FilesPlace }>() });
-export const BringAllToFront = command("window.bring-all-to-front", { title: "Bring All to Front" });
+export const BringAllToFront = command("window.bringAllToFront", { title: "Bring All to Front" });
 export const FilesHelp = command("help.files", { title: "Files Help" });
 
 export const FILES_COMMANDS = [
@@ -43,20 +43,20 @@ export const FILES_COMMANDS = [
 /** Every command has an entry: the types say which one is missing. */
 export const FILES_KEYMAP = defineShortcuts(FILES_COMMANDS, {
   ...STANDARD_SHORTCUTS,
-  "file.new-window": "Mod+N",
-  "file.new-folder": "Mod+Shift+N",
+  "file.newWindow": "Mod+N",
+  "file.newFolder": "Mod+Shift+N",
   "file.open": "Mod+O",
-  "view.as-icons": "Mod+1",
-  "view.as-list": "Mod+2",
-  "view.as-columns": "Mod+3",
-  "view.as-gallery": "Mod+4",
-  "view.path-bar": "none",
-  "view.status-bar": "none",
+  "view.asIcons": "Mod+1",
+  "view.asList": "Mod+2",
+  "view.asColumns": "Mod+3",
+  "view.asGallery": "Mod+4",
+  "view.pathBar": "none",
+  "view.statusBar": "none",
   "go.back": "Mod+[",
   "go.forward": "Mod+]",
-  "go.enclosing-folder": "Mod+Up",
+  "go.enclosingFolder": "Mod+Up",
   "go.place": "none",
-  "window.bring-all-to-front": "none",
+  "window.bringAllToFront": "none",
   "help.files": "none",
 }, {
   ...STANDARD_ALTERNATES,
@@ -83,7 +83,7 @@ export const FILES_MENUS: readonly MenuBarMenu[] = [
       role("cut"),
       role("copy"),
       role("paste"),
-      role("select-all"),
+      role("selectAll"),
     ],
   },
   {

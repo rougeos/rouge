@@ -10,7 +10,8 @@
   },
   "dependencies": {
     "@rouge-kit/intl": "*",
-    "@rouge-kit/react": "*"
+    "@rouge-kit/react": "*",
+    "@rouge-kit/style": "*"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"
