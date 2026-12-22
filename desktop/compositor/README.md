@@ -729,7 +729,8 @@ shares no build with the renderer.
   the compositor lay out and draw everything again as often as it asks: that is accepted, as it
   is the same user, the socket is mode 0600, and the product session never passes `--control`
   (the test image's session does). The check's `test_click`, `test_key`, `test_motion`,
-  `test_scroll`, `test_hold` and `test_focus` (the keyboard on a window by its id, mapped or not) answer only on
+  `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
+  `test/toolkits/`, docs/toolkits.md), `test_hold` and `test_focus` (the keyboard on a window by its id, mapped or not) answer only on
   the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`.
 
   | Request | Answer |
