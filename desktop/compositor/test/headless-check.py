@@ -7077,7 +7077,9 @@ def corners_review(renderer, target, work):
             rows = settled(ctl)
             err = corner_error(rows, byid(ctl, i), 1, "tr", dark)
             print(f"MEASURE gles: a stopped window's corner against the curve over the background, largest difference {err} (T377 overlap, dark layer)", flush=True)
-            check(stuck and err <= 4, f"gles: a stopped window's dark layer is cut with it, once: largest difference {err} of 255 (4 allowed) (T377 overlap)")
+            w = byid(ctl, i)
+            check(stuck and err <= 4, f"gles: a stopped window's dark layer is cut with it, once: largest difference {err} of 255 (4 allowed); "
+                  f"marked and dark {stuck}, inside {pixel(rows, w['x'] + 150, w['y'] + 40)}, near the corner {pixel(rows, w['x'] + w['width'] - 3, w['y'] + 3)} (T377 overlap)")
             pr("thaw")
         finally:
             finish(comp, log, probes)
