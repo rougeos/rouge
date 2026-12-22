@@ -60,6 +60,13 @@ Once anything is held for a window, every input event of that window queues behi
 The order is what makes it right: a press replayed after motion that went on would land where the
 pointer is now, not where it was pressed.
 
+One exception, made while building (the coordinator asked whether scrolling should pass the
+hold at all): the pointer's own movement (motion, entering and leaving, scrolling, gestures, a
+touch's move) waits only behind a held pointer input, and passes held keys. Behind a held click it
+must wait, because a click fed after the view scrolled or the pointer moved on would land on what
+is there now. A key does not depend on where the pointer is. Scrolling never starts a hold: in
+twenty fling launches with the hook set, the hook was never asked **(M)**, T444's log.
+
 - Motion in the queue is coalesced to its last position. The position just before a held press or
   release is kept, so the press lands where it was made.
 - Repeats of a held key coalesce: at most one repeat of a key waits in the queue. Under Wayland
@@ -127,6 +134,9 @@ When the window turns busy:
   through a stall, as macOS and Windows keep it.
 - Pointer presses that were held, or that arrive while the window is drawn busy, are dropped, as the
   busy layer takes them today. The person sees the window dimmed.
+- A release is never dropped (found while building): a drag whose release came during a stall
+  would otherwise stay held after it. Once the window is drawn busy, a held release goes at once.
+  So the worst delay of a drag's release is the busy limit.
 - The queue is capped at 256 events, or 10 s after the window turned busy. Past the cap it is
   dropped, with a line in the log. An app whose worker has ended drops it at once.
 

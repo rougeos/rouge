@@ -191,13 +191,15 @@ pub fn outstanding() -> (u64, u64) {
 // key, input-method text), whether it must wait; a held input waits with everything after it, in
 // order, and is judged once the app has answered every event sent before it and the tree is
 // rebuilt from that answer. Nothing waits while nothing is outstanding. The bound is the busy
-// limit: once the window is drawn busy, presses are dropped (the busy layer took them before),
-// and keys wait for the answer (type-ahead through a stall), for at most `TYPE_AHEAD` more.
+// limit: once the window is drawn busy, presses are dropped (the busy layer took them before;
+// the renderer never drops a release, which then goes at once), and keys wait for the answer
+// (type-ahead through a stall), for at most `TYPE_AHEAD_MS` more.
 
 /// How long keys wait through a stall, past the moment the window was drawn busy.
 const TYPE_AHEAD_MS: u64 = 10_000;
 
-/// The hold is on: always, but with `KIT_INPUT_HOLD=0` (to measure without it).
+/// The hold is on: always, but with `KIT_INPUT_HOLD=0`, a diagnostic to measure without it (not
+/// a setting).
 pub fn hold_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var("KIT_INPUT_HOLD").map_or(true, |v| v != "0"))

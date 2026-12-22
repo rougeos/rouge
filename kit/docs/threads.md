@@ -127,9 +127,12 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
     before) and a key waits up to 10 s more (type-ahead through a stall); otherwise wait, and the
     app is pinged at once, so the wait is its answer time.
   - Motion behind a held input is kept to its last position, and a key's repeats to one; motion,
-    scrolling and gestures never start a hold. Lifecycle, focus, geometry and close never wait,
+    scrolling and gestures never start a hold, wait only behind a held pointer input (a click
+    fed after the view scrolled would land on what is there now), and pass held keys. A release
+    is never dropped, so nothing stays pressed; once the window is drawn busy it goes at once. Lifecycle, focus, geometry and close never wait,
     nor does what the compositor does with a press before any client sees it.
-  - `KIT_INPUT_HOLD=0` turns it off, to measure without it. The renderer's side is the patch
+  - `KIT_INPUT_HOLD=0` turns it off: a diagnostic, to measure without it, not a setting for an
+    app or a person. The renderer's side is the patch
     `patches/rune/proposed/input-hold.patch` until it is carried on the fork.
 
 **When the app's worker ends** (T062). In the worker model the launcher's thread is held in the
