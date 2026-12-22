@@ -20,6 +20,12 @@
 //!
 //! Every read of the EDID is bounds-checked: a short or broken blob gives
 //! what can be read and says what could not.
+//!
+//! A rule of this answer: nothing in it names a screen. No serial number,
+//! maker, model, product code, date or monitor name is decoded or passed
+//! on, and the EDID itself is given by its size only, because answers are
+//! pasted into task logs, which are public. A field added here keeps to
+//! colour and to what the driver offers.
 
 use serde_json::{Value, json};
 use smithay::reexports::drm::control::{Device as ControlDevice, ResourceHandle, crtc, plane, property};
