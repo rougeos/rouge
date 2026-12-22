@@ -1,11 +1,11 @@
 ---
 id: T352
 title: Display scale: the seams of the exact way, the filter, and a way for the owner to switch
-status: in-progress
+status: done
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T17:19Z
+updated: 2026-12-21T23:29Z
 ---
 
 ## Goal
@@ -86,3 +86,8 @@ What the outside review of the display scale work (T292) left, and what the owne
 - 2026-12-21T17:19Z checked: Each of the four faults has a check, written first and seen to fail on both renderers, then its fix
 - 2026-12-21T17:19Z checked: On the play image, the scale and the way are switched with one short command or from the strip, and the docs say how
 - 2026-12-21T17:19Z checked: The owner has what is needed to compare the two ways on a real screen (T292's last item)
+- 2026-12-21T23:29Z done
+
+## Result
+
+Landed on main as 572bc223 (2026-12-21) with every item checked; the owner's own comparison on a real screen is T292's last item.

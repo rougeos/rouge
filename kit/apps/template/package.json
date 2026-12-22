@@ -1,0 +1,29 @@
+{
+  "name": "@rouge-kit/template",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "The template app: the smallest app that follows kit/docs/app-structure.md, which kit-react create copies (kit/docs/making-an-app.md)",
+  "kit": {
+    "id": "io.rouge.Template",
+    "name": "Template",
+    "hasWindow": true,
+    "minSize": [360, 280]
+  },
+  "scripts": {
+    "dev": "kit-react dev --size 480x560 --title-bar hidden",
+    "build": "kit-react build",
+    "start": "kit-react start --bundle dist/app.mjs --size 480x560 --title-bar hidden"
+  },
+  "dependencies": {
+    "@rouge-kit/canvas": "*",
+    "@rouge-kit/components": "*",
+    "@rouge-kit/live-query": "*",
+    "@rouge-kit/react": "*",
+    "@rouge-kit/style": "*"
+  },
+  "devDependencies": {
+    "@rouge-kit/cli": "*"
+  }
+}

@@ -14,7 +14,7 @@ kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
   canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling shell-appearance patches blur min-size focus-at-start assistive session-start
-  fallback-fonts)
+  fallback-fonts template)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -150,6 +150,9 @@ if want dialogs; then timeout 300 python3 packages/components/test/dialogs.py ||
 # The Files and Messages prototypes as windows of their own: started as they ship, made their
 # minimum size, a middle size and full screen, re-laid out without a fault (T304).
 if want prototype-windows; then timeout 300 python3 apps/prototypes/test/windows.py || failed=$((failed + $?)); fi
+# The template app, then an app made from it by kit-react create, built by its own npm run build,
+# started as it ships and driven: it opens, adds notes and removes one (T244).
+if want template; then timeout 600 bash packages/cli/test/template.sh || failed=$((failed + $?)); fi
 # Spell checking: a prose field marks a misspelled word and only it; a password, a search field,
 # a token field and a field turned off mark none; turned off and on again (T317).
 if want spelling; then timeout 300 python3 packages/components/test/spelling.py || failed=$((failed + $?)); fi

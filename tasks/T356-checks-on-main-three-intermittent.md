@@ -1,11 +1,11 @@
 ---
 id: T356
 title: Checks on main: three intermittent failures in two runs, one perhaps a real first-frame fault
-status: in-progress
+status: done
 owner: checks agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T22:59Z
+updated: 2026-12-21T23:21Z
 ---
 
 ## Goal
@@ -21,9 +21,9 @@ Three checks failed once each in main's two kit runs of 2026-12-21 afternoon (50
 ## Done when
 
 - [x] For each: how often it has failed in the last three days of runs, on which architecture
-- [ ] The fade truncation entry: whether its first frame can be drawn without the fade (seen by sampling many starts), and if so the fix in the product with a check that fails without it
-- [ ] canvas.switch: a rule that does not fail by a hair on a slow runner (the limit scaled by the measured speed, or the not-judged band widened, with the numbers that justify it), and no real regression hidden by it
-- [ ] inline-text.mjs: why it can take 60 s (a hang or a slow step), with a fix or a reasoned limit
+- [x] The fade truncation entry: whether its first frame can be drawn without the fade (seen by sampling many starts), and if so the fix in the product with a check that fails without it
+- [x] canvas.switch: a rule that does not fail by a hair on a slow runner (the limit scaled by the measured speed, or the not-judged band widened, with the numbers that justify it), and no real regression hidden by it
+- [x] inline-text.mjs: why it can take 60 s (a hang or a slow step), with a fix or a reasoned limit
 
 ## Log
 
@@ -143,3 +143,15 @@ Three checks failed once each in main's two kit runs of 2026-12-21 afternoon (50
   - docs/ci.md, Unjudged by speed, has one line on why.
   - Why 8: the worst judged CI revisits seen (6.72 and 6.88) pass with a frame to spare, and a two-frame regression fails.
   - For the record, run 50915978380's green Panning: arm64 3.77 to 4.57 frames at ratio 0.96; x86_64 4.61 to 5.46 at 1.58.
+- 2026-12-21T23:21Z Item 2's run 50920180640 on 69c09266 is green on arm64. canvas.switch PASS: Panning 3.78 and 3.70 frames against its own budget of 8, ratio 0.93; the assistive pass 4.50 and 4.73. Offered for landing.
+- 2026-12-21T23:21Z checked: For each: how often it has failed in the last three days of runs, on which architecture
+- 2026-12-21T23:21Z checked: The fade truncation entry: whether its first frame can be drawn without the fade (seen by sampling many starts), and if so the fix in the product with a check that fails without it
+- 2026-12-21T23:21Z checked: canvas.switch: a rule that does not fail by a hair on a slow runner (the limit scaled by the measured speed, or the not-judged band widened, with the numbers that justify it), and no real regression hidden by it
+- 2026-12-21T23:21Z checked: inline-text.mjs: why it can take 60 s (a hang or a slow step), with a fix or a reasoned limit
+- 2026-12-21T23:21Z done
+
+## Result
+
+All three items are on main.
+Fallback fonts and the Node exit stall: 9c9e3d48. The Panning entry's own switch budget: 8d27c111 (branch 69c09266, run 50920180640 green on arm64): 8 frames on both visits, both printed in every log; every other entry keeps 6.
+The figures behind each are in the log above: 51 of 60 starts with a frame of boxes before the font fix and none after; 9 stalls in 1,000 runs of process.exit inside Node's teardown and none without it; Panning's first visit at 4.9 to 5.5 frames on a CI runner and its revisit up to 6.9 with a longer young-generation pause.

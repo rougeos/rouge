@@ -347,7 +347,9 @@ shares no build with the renderer.
 - **The pointer's cursors** (task T312, D83, [docs/cursors.md](docs/cursors.md)): our set, drawn by
   the painter at the output's scale and asked by name, placed by its hot spot; a shape a client
   names, or a near one of ours (the table there), or the arrow; over our frame's edges their resize
-  shape, and over no client's surface the arrow; a resize grab's edge and a move's arrow; the spinner cursors turning from the painter's spinner sheet; a client's own surface
+  shape, and over no client's surface the arrow; a resize grab's edge and a move's arrow; the
+  spinner cursors turning at the display's rate from the painter's spinner sheet; at scale 1, 1.5
+  and 2, each checked; a client's own surface
   cursor as it is; and without a painter, the built-in arrow.
 - **A window handled without its app** (task T120, D202, [docs/window-frames.md](docs/window-frames.md)).
   A window is moved from its frame, and from the drag region its app declared, which the
@@ -466,11 +468,12 @@ shares no build with the renderer.
   presentation feedback is `presented` in the frame that first shows its commit, `discarded` when a
   later commit replaces it first or a flip is lost; a commit without damage, or one under other
   windows, draws nothing, so its feedback waits for the next frame drawn or the next commit.
-- **The pointer.** A plain built-in arrow (`src/cursor.rs`), drawn for every shape a client names
-  through cursor-shape. A client's own cursor surface is drawn instead when it sets one, if it is
-  no larger than 256 logical pixels a side, made of at most 32 surfaces, and still alive; otherwise
-  the arrow is drawn. The
-  image has no cursor theme; the vector cursors are task T106.
+- **The pointer.** Our vector set when there is a painter (above, and
+  [docs/cursors.md](docs/cursors.md)); without one, a plain built-in arrow (`src/cursor.rs`) for
+  every shape a client names. A client's own cursor surface is drawn instead when it sets one, if
+  it is no larger than 256 logical pixels a side, made of at most 32 surfaces, and still alive;
+  otherwise the arrow is drawn. The image has no cursor theme, so a program without cursor-shape
+  draws its toolkit's fallback (task T106).
 - **The session's side.**
   - When `NOTIFY_SOCKET` is set (a `Type=notify` unit) to an absolute path or an abstract name,
     the compositor first listens on its socket. Then it runs `systemctl --user set-environment

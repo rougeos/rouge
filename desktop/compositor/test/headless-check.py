@@ -51,6 +51,8 @@ WIN_SIZE = (300, 200)
 FRAME_P95_BOUND_MS = {"pixman": 5.0, "gles": 16.7}
 
 failures = []
+SLEPT = {"fixed": 0.0, "poll": 0.0}  # per step, for its time (main)
+DECODED = {"n": 0, "s": 0.0}
 
 
 def check(ok, what):
@@ -90,6 +92,7 @@ def ask(path, req, timeout=10):
 
 def png_rgba(data):
     """Decode the compositor's own PNGs: 8-bit RGBA, not interlaced."""
+    t0 = time.monotonic()
     assert data[:8] == b"\x89PNG\r\n\x1a\n"
     pos, idat, w, h = 8, b"", 0, 0
     while pos < len(data):
@@ -123,6 +126,8 @@ def png_rgba(data):
                 line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
         rows.append(bytes(line))
         prev = line
+    DECODED["n"] += 1
+    DECODED["s"] += time.monotonic() - t0
     return w, h, rows
 
 
@@ -6544,7 +6549,7 @@ def cursors(renderer, target, work):
     resize grab and the arrow of a move, the spinner cursors turning; and
     with no painter, still a pointer (the built-in arrow). Against the test
     painter's stand-ins: a box in the name's color, its hot spot a quarter of
-    the way in, marked by one white pixel."""
+    the way in, marked by one white pixel. At scale 1, 2 and 1.5 (T106)."""
     rt = os.path.join(work, renderer + "-cursors")
     os.mkdir(rt, 0o700)
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
@@ -6557,13 +6562,18 @@ def cursors(renderer, target, work):
     def near(a, b, tol=3):
         return all(abs(x - y) <= tol for x, y in zip(a[:3], b[:3]))
 
-    for scale in (1, 2):
+    def at_px(v, scale):
+        """A point in pixels as the compositor places the cursor: rounded,
+        halves up (Rust's round), not Python's round to even."""
+        return math.floor(v * scale + 0.5)
+
+    for scale in (1, 2, 1.5):
         tag = f"{renderer}-cursors{scale}"
-        more = ("--no-shell-folders", "--shell", f"{tp} --set s") + (("--scale", "2") if scale == 2 else ())
+        more = ("--no-shell-folders", "--shell", f"{tp} --set s") + (("--scale", str(scale)) if scale != 1 else ())
         comp, ctl, cenv, log = start(renderer, target, rt, tag, env, more)
         probes = []
         at = f"{name} at {scale}x"
-        lw, lh = SIZE[0] // scale, SIZE[1] // scale
+        lw, lh = int(SIZE[0] / scale), int(SIZE[1] / scale)
 
         def pic():
             return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
@@ -6580,8 +6590,8 @@ def cursors(renderer, target, work):
             if settle:
                 time.sleep(0.25)
             rows = pic()
-            px, py = int(x * scale), int(y * scale)
-            bw = BOX.get(cursor, (24, 24))[0] * scale
+            px, py = at_px(x, scale), at_px(y, scale)
+            bw = round(BOX.get(cursor, (24, 24))[0] * scale)
             hx = bw // 4
             c = cursor_color(cursor)
             got = [pixel(rows, px, py), pixel(rows, px + 1, py), pixel(rows, px - hx + bw - 1, py), pixel(rows, px - 1, py), pixel(rows, px - hx + bw, py)]
@@ -6633,7 +6643,7 @@ def cursors(renderer, target, work):
             # turns once the cursor is another.
             pr("cursor-shape wait")
             time.sleep(0.4)
-            px, py = int(mx * scale), int(my * scale)
+            px, py = at_px(mx, scale), at_px(my, scale)
             # Round the middle of the arc's band (the test painter's arc is
             # from a fifth of the cell's side to its edge: 5.6 to 14 points).
             ring = lambda rows: [pixel(rows, px + int(10 * scale * math.cos(k * math.tau / 24)), py + int(10 * scale * math.sin(k * math.tau / 24))) for k in range(24)]
@@ -6647,14 +6657,20 @@ def cursors(renderer, target, work):
             time.sleep(0.5)
             n1 = frames(ctl)
             centre = pixel(pic(), px, py)
-            check(len(set(rings)) > 1 and n1 - n0 >= 10 and near(centre, (0x20, 0x20, 0x20)),
-                  f"{at}: wait: the painter's spinner centered on the pointer, turning ({len(set(rings))} different of 4 pictures, {n1 - n0} frames in 0.5 s, the centre {centre})")
+            # At the display's rate: a frame for each of the display's
+            # (the headless output is 60 Hz, so 30 in half a second; two
+            # thirds of that leaves room for a loaded runner). Each frame
+            # takes its phase from the clock, and the sheet's 116 phases a
+            # 960 ms turn are finer than a frame up to 120 Hz, so each
+            # frame shows a new angle.
+            check(len(set(rings)) > 1 and n1 - n0 >= 20 and near(centre, (0x20, 0x20, 0x20)),
+                  f"{at}: wait: the painter's spinner centered on the pointer, turning at the display's rate ({len(set(rings))} different of 4 pictures, {n1 - n0} frames in 0.5 s at 60 Hz, at least 20 wanted; the centre {centre})")
             pr("cursor-shape progress")
             time.sleep(0.3)
             ok, got = shows("progress", mx, my, False)
             rows = pic()
-            hx, hy = 28 * scale // 4, 40 * scale // 4
-            disc = pixel(rows, px - hx + 15 * scale, py - hy + 25 * scale)
+            hx, hy = round(28 * scale) // 4, round(40 * scale) // 4
+            disc = pixel(rows, px - hx + round(15 * scale), py - hy + round(25 * scale))
             check(ok and near(disc, (0x20, 0x20, 0x20)), f"{at}: progress: its picture, and the spinner over its disc: {got}, the disc's centre {disc}")
             pr("cursor-shape text")
             time.sleep(0.3)
@@ -7552,10 +7568,35 @@ def main():
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     else:
         bad_options(a.target)
+    # Where each step's time goes (T365): its sleeps (fixed ones, and the
+    # pauses of wait_for's polling) and the decoding of pictures, counted
+    # here and printed with the step; a sorted summary at the end.
+    real_sleep, times, failed_in = time.sleep, [], []
+
+    def counted_sleep(s):
+        SLEPT["poll" if sys._getframe(1).f_code.co_name == "wait_for" else "fixed"] += s
+        real_sleep(s)
+    time.sleep = counted_sleep
     with tempfile.TemporaryDirectory(prefix="rouge-compositor-check-") as work:
         for r in (["pixman", "gles"] if a.renderer == "all" else [a.renderer]):
             for step in steps:
+                print(f"--- step {r} {step.__name__}", flush=True)
+                SLEPT.update(fixed=0.0, poll=0.0)
+                DECODED.update(n=0, s=0.0)
+                n0, t0 = len(failures), time.monotonic()
                 step(r, a.target, work)
+                t = (time.monotonic() - t0, r, step.__name__, SLEPT["fixed"], SLEPT["poll"], DECODED["n"], DECODED["s"])
+                times.append(t)
+                if len(failures) > n0:
+                    failed_in.append(f"{r} {step.__name__} ({len(failures) - n0})")
+                print(f"--- step {r} {step.__name__}: {t[0]:.1f} s (fixed sleeps {t[3]:.1f} s, polling pauses {t[4]:.1f} s, "
+                      f"{t[5]} pictures decoded in {t[6]:.1f} s), {len(failures) - n0} failed", flush=True)
+    time.sleep = real_sleep
+    print("--- step times, slowest first (seconds: total, fixed sleeps, polling pauses, pictures decoded, decoding)", flush=True)
+    for t in sorted(times, reverse=True):
+        print(f"    {t[0]:6.1f} {t[3]:6.1f} {t[4]:6.1f} {t[5]:5d} {t[6]:6.1f}  {t[1]} {t[2]}", flush=True)
+    if failed_in:
+        print("--- failed in: " + ", ".join(failed_in), flush=True)
     print(f"{'FAIL' if failures else 'PASS'}: {len(failures)} failed", flush=True)
     sys.exit(1 if failures else 0)
 
