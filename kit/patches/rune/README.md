@@ -1364,7 +1364,7 @@ This is the renderer's part of the running list of patches that their own projec
 
 ### Input: a discrete input held in order while the app has an answer outstanding (proposed)
 
-- **What**: `proposed/input-hold.patch`, against `pin-2026-12-22f` (28df50bc). About 250 lines in
+- **What**: `proposed/input-hold.patch`, made on `pin-2026-12-22f` (28df50bc); it applies unchanged on the fork's head `pin-2026-12-22i` (cb0f6aa1). About 250 lines in
   six files, most of it one new module, `rune-host/src/input/hold.rs`:
   - `set_input_hold(fn(HoldInput) -> InputHold)`, unset by default: a process-wide hook the
     window host asks, for each discrete input (a pointer button, a key, input-method text, a
