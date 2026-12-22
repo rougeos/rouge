@@ -7,7 +7,6 @@ import { Column, Row } from "@rouge-kit/components";
 import type { Setting, Thing } from "./catalog.ts";
 import { useSystem } from "./useSystem.ts";
 import type { SettingValue } from "./useSettingValues.ts";
-import { AreaTile } from "./areaTile.tsx";
 import { FormGroup } from "./formGroup.tsx";
 import { ItemRows } from "./itemRows.tsx";
 import { SettingRow } from "./settingRow.tsx";
@@ -38,9 +37,10 @@ const Layout = tiwi(Column)`
   w-full
 `;
 
+// A section's name alone: the area's tile is in the sidebar already, and a tile on every section
+// made the page busy.
 const Heading = tiwi(Row)`
   items-center
-  gap-2
   pt-2
 `;
 
@@ -68,7 +68,6 @@ export const ThingSection: FC<ThingSectionProps> = props => {
     <Layout role="group" aria-label={title} testID={testID}>
       {hasHeading ? (
         <Heading role="none">
-          <AreaTile icon={thing.icon} hue={thing.hue} size="small" />
           <HeadingText role="heading">{title}</HeadingText>
         </Heading>
       ) : null}

@@ -1,13 +1,12 @@
-// An area's page: its tile and name at the top, then each thing it holds (whole, or its most used
+// An area's page (its name is in the window's header): each thing it holds (whole, or its most used
 // groups first), then the rows that go to the things it only links to. A thing opened from a room
 // is drawn by the same page, as an area of that one thing.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Column, Row } from "@rouge-kit/components";
+import { Column } from "@rouge-kit/components";
 import { thingOf } from "./catalog.ts";
 import type { Area } from "./structures.ts";
 import type { SettingValue } from "./useSettingValues.ts";
-import { AreaTile } from "./areaTile.tsx";
 import { FormGroup } from "./formGroup.tsx";
 import { ItemRows } from "./itemRows.tsx";
 import { ThingSection } from "./thingSection.tsx";
@@ -36,19 +35,8 @@ const Layout = tiwi(Column)`
   max-w-[620px]
   self-center
   px-6
-  pt-5
+  pt-2
   pb-8
-`;
-
-const Header = tiwi(Row)`
-  items-center
-  gap-3
-`;
-
-const Title = tiwi.text`
-  text-xl
-  font-semibold
-  text-primary
 `;
 
 //
@@ -62,10 +50,6 @@ export const RoomPage: FC<RoomPageProps> = props => {
 
   return (
     <Layout role="group" aria-label={area.title} testID={testID}>
-      <Header role="none">
-        <AreaTile icon={area.icon} hue={area.hue} size="large" />
-        <Title role="heading">{area.title}</Title>
-      </Header>
       {shown.map((block) => (
         <ThingSection
           key={block.thing}

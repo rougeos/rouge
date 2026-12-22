@@ -78,7 +78,6 @@ export const strings = {
   appBackground: "Keep Running in the Background",
   appNotifications: "Notifications",
   appMicrophone: "Microphone",
-  appSize: "Size",
   appStart: "Starting",
   appReset: "Reset App…",
   uses: (what: string) => what,

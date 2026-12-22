@@ -30,6 +30,9 @@ export interface Area {
   readonly icon: Icon;
   readonly hue: Hue;
   readonly blocks: readonly Block[];
+  /** The row's second line, written by hand to fit one line: what is inside that the title does
+   *  not already say (owner, T372: "No item should have a subtitle that takes two lines."). */
+  readonly line?: string;
 }
 
 export interface AreaGroup {
@@ -65,16 +68,16 @@ const single = (thing: ThingId, title?: string): Area => {
 
 // A: ten rooms, named in plain words, each opening on its most used controls.
 const ROOMS: readonly Area[] = [
-  { id: "wifi-bluetooth", title: "Wi-Fi & Bluetooth", icon: wifiGlyph, hue: "blue", blocks: [most("wifi"), full("bluetooth"), link("network"), link("printers")] },
-  { id: "screen", title: "Screen & Look", icon: displayGlyph, hue: "blue", blocks: [most("display"), most("appearance"), most("wallpaper"), link("desktop")] },
-  { id: "sound", title: "Sound & Notifications", icon: volume2, hue: "pink", blocks: [most("sound"), most("notifications")] },
-  { id: "input", title: "Keyboard & Mouse", icon: keyboardGlyph, hue: "graphite", blocks: [most("trackpad"), most("keyboard")] },
-  { id: "language", title: "Language & Time", icon: globe, hue: "sea", blocks: [full("language")] },
-  { id: "apps", title: "Apps, Agents & Privacy", icon: layoutGrid, hue: "indigo", blocks: [most("apps"), most("privacy"), most("agents"), link("you", "Password & Screen Lock")] },
-  { id: "you", title: "You & Accounts", icon: user, hue: "silver", blocks: [most("you"), most("accounts"), most("people")] },
-  { id: "updates", title: "Updates & Backup", icon: updateGlyph, hue: "cyan", blocks: [most("updates"), most("backup"), link("about")] },
-  { id: "battery", title: "Battery & Storage", icon: powerGlyph, hue: "green", blocks: [most("battery"), most("storage")] },
-  { id: "accessibility", title: "Accessibility", icon: accessibilityGlyph, hue: "blue", blocks: [full("accessibility")] },
+  { id: "wifi-bluetooth", title: "Wi-Fi & Bluetooth", icon: wifiGlyph, hue: "blue", blocks: [most("wifi"), full("bluetooth"), link("network"), link("printers")], line: "VPN, Sharing, Printers" },
+  { id: "screen", title: "Screen & Look", icon: displayGlyph, hue: "blue", blocks: [most("display"), most("appearance"), most("wallpaper"), link("desktop")], line: "Display, Wallpaper, Dock" },
+  { id: "sound", title: "Sound & Notifications", icon: volume2, hue: "pink", blocks: [most("sound"), most("notifications")], line: "Volume, Do Not Disturb" },
+  { id: "input", title: "Keyboard & Mouse", icon: keyboardGlyph, hue: "graphite", blocks: [most("trackpad"), most("keyboard")], line: "Trackpad, Shortcut Key" },
+  { id: "language", title: "Language & Time", icon: globe, hue: "sea", blocks: [full("language")], line: "Region, Formats, Clock" },
+  { id: "apps", title: "Apps, Agents & Privacy", icon: layoutGrid, hue: "indigo", blocks: [most("apps"), most("privacy"), most("agents"), link("you", "Password & Screen Lock")], line: "Permissions, Screen Lock" },
+  { id: "you", title: "You & Accounts", icon: user, hue: "silver", blocks: [most("you"), most("accounts"), most("people")], line: "Password, Other People" },
+  { id: "updates", title: "Updates & Backup", icon: updateGlyph, hue: "cyan", blocks: [most("updates"), most("backup"), link("about")], line: "About This Computer" },
+  { id: "battery", title: "Battery & Storage", icon: powerGlyph, hue: "green", blocks: [most("battery"), most("storage")], line: "Power, Sleep, Disk Space" },
+  { id: "accessibility", title: "Accessibility", icon: accessibilityGlyph, hue: "blue", blocks: [full("accessibility")], line: "Seeing, Hearing, Moving" },
 ];
 
 export const STRUCTURES: Record<StructureId, Structure> = {
@@ -93,15 +96,15 @@ export const STRUCTURES: Record<StructureId, Structure> = {
   intents: {
     id: "intents", name: "By what you want to do", nav: "sidebar", showsContents: true,
     groups: [{ areas: [
-      { id: "connect", title: "Connect", icon: plug, hue: "blue", blocks: [most("wifi"), full("bluetooth"), most("network"), most("printers"), link("display")] },
-      { id: "see-hear", title: "See & Hear", icon: appearanceGlyph, hue: "indigo", blocks: [most("display"), most("appearance"), most("sound"), link("wallpaper"), link("desktop")] },
-      { id: "type-point", title: "Type & Point", icon: keyboardGlyph, hue: "graphite", blocks: [most("keyboard"), most("trackpad"), link("language")] },
-      { id: "notifications", title: "Notifications", icon: bell, hue: "red", blocks: [full("notifications")] },
-      { id: "safe", title: "Keep Safe", icon: handGlyph, hue: "green", blocks: [most("backup"), most("updates"), most("privacy"), link("you", "Password & Screen Lock"), link("about")] },
-      { id: "apps-agents", title: "Apps & Agents", icon: layoutGrid, hue: "indigo", blocks: [most("apps"), most("agents")] },
-      { id: "people", title: "Accounts & People", icon: user, hue: "silver", blocks: [most("you"), most("accounts"), most("people")] },
-      { id: "power", title: "Battery & Storage", icon: powerGlyph, hue: "green", blocks: [most("battery"), most("storage")] },
-      { id: "accessibility", title: "Accessibility", icon: accessibilityGlyph, hue: "blue", blocks: [full("accessibility")] },
+      { id: "connect", title: "Connect", icon: plug, hue: "blue", blocks: [most("wifi"), full("bluetooth"), most("network"), most("printers"), link("display")], line: "Wi-Fi, Bluetooth, Printers" },
+      { id: "see-hear", title: "See & Hear", icon: appearanceGlyph, hue: "indigo", blocks: [most("display"), most("appearance"), most("sound"), link("wallpaper"), link("desktop")], line: "Display, Sound, Wallpaper" },
+      { id: "type-point", title: "Type & Point", icon: keyboardGlyph, hue: "graphite", blocks: [most("keyboard"), most("trackpad"), link("language")], line: "Keyboard, Trackpad, Language" },
+      { id: "notifications", title: "Notifications", icon: bell, hue: "red", blocks: [full("notifications")], line: "Do Not Disturb, Each App" },
+      { id: "safe", title: "Keep Safe", icon: handGlyph, hue: "green", blocks: [most("backup"), most("updates"), most("privacy"), link("you", "Password & Screen Lock"), link("about")], line: "Backup, Updates, Privacy" },
+      { id: "apps-agents", title: "Apps & Agents", icon: layoutGrid, hue: "indigo", blocks: [most("apps"), most("agents")], line: "Permissions, Each App" },
+      { id: "people", title: "Accounts & People", icon: user, hue: "silver", blocks: [most("you"), most("accounts"), most("people")], line: "You, Online Accounts" },
+      { id: "power", title: "Battery & Storage", icon: powerGlyph, hue: "green", blocks: [most("battery"), most("storage")], line: "Power, Sleep, Disk Space" },
+      { id: "accessibility", title: "Accessibility", icon: accessibilityGlyph, hue: "blue", blocks: [full("accessibility")], line: "Seeing, Hearing, Moving" },
     ] }],
   },
   // The reference: macOS's own organization (its pane names and where it puts things), filled
@@ -128,6 +131,9 @@ export const STRUCTURES: Record<StructureId, Structure> = {
 
 /** What an area's row says under its title: the things inside it. */
 export const contentsOf = (area: Area): string => {
+  if (area.line != null) {
+    return area.line;
+  }
   // An area of one thing lists what is in it: its groups' titles, or its first settings.
   if (area.blocks.length === 1) {
     const t = thingOf(area.blocks[0]!.thing);

@@ -16,7 +16,7 @@ import { useEffect, useMemo, useRef, useState, type FC } from "react";
 import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { chevronLeft } from "@rouge-kit/icons";
-import { IconButton, SearchField, Toolbar, ToolbarSpace, WindowContent, WindowFrame } from "@rouge-kit/components";
+import { barMetrics, Row, IconButton, SearchField, Toolbar, ToolbarSpace, ToolbarTitle, TOOLBAR_INSET, useMetrics, WindowContent, WindowFrame } from "@rouge-kit/components";
 import { placedOf, thingOf, type ThingId } from "./catalog.ts";
 import { searchSettings, searchThings } from "./search.ts";
 import { areasOf, contentsOf, STRUCTURES, type Area, type StructureId } from "./structures.ts";
@@ -81,9 +81,11 @@ const SidePane = tiwi.view`
   gap-1
 `;
 
+// Under the window's lights, as in Messages: the field starts at the side pane's top.
 const SearchBox = tiwi.view`
   shrink-0
   px-2.5
+  pt-0.5
   pb-2
 `;
 
@@ -112,6 +114,39 @@ const Group = tiwi.view`
   }}
 `;
 
+// The content runs to the window's top, as in Messages (owner, T372: "Content should be full
+// height, like the messages app."): the window keeps its bar for the lights, over the sidebar,
+// and the content's column is drawn over the bar's place (a negative top margin of the bar's
+// height, set in the component), so the card starts at the toolbar inset below the window's top.
+const FullHeight = tiwi.view`
+  flex
+  flex-col
+  grow
+  min-w-0
+  pt-2
+`;
+
+// The card's header, on the line of the window's lights: Back when there is a way back, then the
+// page's name (the page itself no longer repeats it). Its height puts its centre on the lights'
+// centre line (set in the component), the card's own surface, no line under it.
+const Header = tiwi(Row)`
+  items-center
+  gap-1
+  shrink-0
+  w-full
+  px-3
+`;
+
+const HeaderTitle = tiwi.text`
+  text-xs
+  font-semibold
+  text-primary
+  truncate
+  min-w-0
+  px-1
+  inactive:text-tertiary
+`;
+
 const PageScroll = tiwi.scroll`
   grow
   min-h-0
@@ -138,7 +173,8 @@ export const Settings: FC<SettingsProps> = props => {
   const { structure: structureId, initialPlace, initialQuery = "", initialMark, initialValues, width = 980, height = 680, isAppWindow, testID = "settings" } = props;
   const structure = STRUCTURES[structureId];
   // Without a battery (a desktop), the battery's room is named for what is left in it: power.
-  const hasBattery = useSystem().battery != null;
+  const system = useSystem();
+  const hasBattery = system.battery != null;
   const named = (a: Area): Area => hasBattery ? a : { ...a, title: a.title === "Battery" ? strings.noBattery : a.title.replace("Battery & Storage", strings.noBatteryRoom) };
   const contentsLine = (a: Area) => hasBattery ? contentsOf(a) : contentsOf(a).replace("Battery & Power", strings.noBattery);
   const areas = areasOf(structure).map(named);
@@ -165,10 +201,12 @@ export const Settings: FC<SettingsProps> = props => {
     setHistory((h) => [...h, place]);
     setPlace(to);
   };
+  // Back goes where the person came from; a page opened directly (a search result, a canvas
+  // entry) goes back to the page that holds it: the app's list, the room, home.
   const back = () => {
     const last = history[history.length - 1];
     setHistory((h) => h.slice(0, -1));
-    setPlace(last ?? { area: isHome ? undefined : areas[0]!.id });
+    setPlace(last ?? (place.app != null ? { area: place.area, thing: place.thing } : place.thing != null ? { area: place.area } : { area: undefined }));
     setMark(undefined);
   };
 
@@ -225,14 +263,22 @@ export const Settings: FC<SettingsProps> = props => {
   const page: Area | undefined = place.thing != null
     ? { id: place.thing, title: thingOf(place.thing).title, icon: thingOf(place.thing).icon, hue: thingOf(place.thing).hue, blocks: [{ thing: place.thing, show: "full" }] }
     : area;
-  const hasBack = history.length > 0 && (place.thing != null || place.app != null || (isHome && place.area != null));
+  const hasBack = place.thing != null || place.app != null || (isHome && place.area != null);
 
-  const toolbar = (
+  const backButton = hasBack ? <IconButton icon={chevronLeft} label={strings.back} testID={`${testID}-back`} onPress={back} /> : null;
+  const title = isSearching ? strings.search : place.app != null ? (system.apps.find((a) => a.id === place.app)?.name ?? strings.appName) : (page?.title ?? strings.appName);
+  const bar = barMetrics(useMetrics("large").height);
+
+  // With a sidebar, the bar holds the window's lights only (an empty toolbar keeps it a toolbar's
+  // height), and Back and the page's name are in the card's header. Home first has no sidebar
+  // for the lights to sit over, so its card stays under the bar, which holds Back and the name.
+  const toolbar = isHome ? (
     <Toolbar label={strings.appName} testID={`${testID}-toolbar`}>
-      {hasBack ? <IconButton icon={chevronLeft} label={strings.back} testID={`${testID}-back`} onPress={back} /> : null}
+      {backButton}
+      {place.area != null && !isSearching ? <ToolbarTitle title={title} subtitle={undefined} testID={`${testID}-title`} /> : null}
       <ToolbarSpace />
     </Toolbar>
-  );
+  ) : <view role="none" />;
 
   const search = (
     <SearchField value={query} placeholder={strings.searchPlaceholder} label={strings.search} size="large" testID={`${testID}-search`}
@@ -271,12 +317,26 @@ export const Settings: FC<SettingsProps> = props => {
             </Keys>
           </SidePane>
         ) : null}
-        <WindowContent isAlone={isHome} testID={`${testID}-content`}>
-          {isHome && (place.area == null || isSearching) ? <HomeSearch role="none">{search}</HomeSearch> : null}
-          <Keys ref={isHome ? keysRef : undefined} role="none" focusable keys={KEYS} onKeyDown={onKey}>
-            <PageScroll role="none" testID={`${testID}-scroll`}>{content}</PageScroll>
-          </Keys>
-        </WindowContent>
+        {isHome ? (
+          <WindowContent isAlone testID={`${testID}-content`}>
+            {place.area == null || isSearching ? <HomeSearch role="none">{search}</HomeSearch> : null}
+            <Keys ref={keysRef} role="none" focusable keys={KEYS} onKeyDown={onKey}>
+              <PageScroll role="none" testID={`${testID}-scroll`}>{content}</PageScroll>
+            </Keys>
+          </WindowContent>
+        ) : (
+          <FullHeight role="none" style={{ mt: -bar.height }}>
+            <WindowContent testID={`${testID}-content`}>
+              <Header role="none" testID={`${testID}-header`} style={{ h: 2 * (bar.lightCentre - TOOLBAR_INSET) }}>
+                {backButton}
+                <HeaderTitle role="heading" testID={`${testID}-header-title`}>{title}</HeaderTitle>
+              </Header>
+              <Keys role="none" focusable keys={KEYS} onKeyDown={onKey}>
+                <PageScroll role="none" testID={`${testID}-scroll`}>{content}</PageScroll>
+              </Keys>
+            </WindowContent>
+          </FullHeight>
+        )}
       </Body>
     </WindowFrame>
   );

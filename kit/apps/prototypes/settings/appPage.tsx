@@ -1,7 +1,7 @@
 // One app's page, one step in from the list of apps: everything about that app in one place (D143:
 // "one obvious place to change their mind"). What it can use (camera, microphone, your files,
 // notifications), whether it opens at sign-in or keeps running (D85, D173: never unseen), its
-// size, and at the bottom, apart, the actions that remove something. The same switches are
+// size under its name, and at the bottom, apart, the actions that remove something. The same switches are
 // shown by kind in Privacy & Security: one truth, two ways in.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
@@ -68,7 +68,6 @@ export const AppPage: FC<AppPageProps> = props => {
       { id: own("app.background"), title: strings.appBackground, control: { kind: "switch", value: false } },
     ] },
     { title: undefined, items: [
-      { id: own("app.size"), title: strings.appSize, control: { kind: "info", value: app.size } },
       { id: own("app.reset"), title: "Reset", description: "Its data goes back to new. Your own files stay.", control: { kind: "button", label: strings.appReset } },
       { id: own("app.uninstall"), title: "Uninstall", control: { kind: "button", label: "Uninstall…", isDestructive: true } },
     ] },

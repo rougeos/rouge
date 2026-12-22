@@ -165,7 +165,7 @@ From public descriptions of current releases, not re-checked on each system:
 | Arrange two monitors | 1 | 1 | 1 | 1 |
 | Warmer colors at night | 2 | 2 | 2 | 1 |
 | Change the screen's brightness | 1 | 0 | 1 | 1 |
-| Change the accent color | 1 | 1 | 1 | 1 |
+| Change the accent color | 1 | 1 | 1, no obvious place | 1 |
 | Tap to click | 1 | 1 | 1 | 1 |
 | Reverse the scroll direction | 1 | 1 | 1 | 1 |
 | Make the pointer faster | 1 | 1 | 1 | 1 |
@@ -175,7 +175,7 @@ From public descriptions of current releases, not re-checked on each system:
 | Change a keyboard shortcut | 2 | 2 | 2 | 2 |
 | Change the system language | 1 | 1 | 2 | 2, no obvious place |
 | Use a 24-hour clock | 1 | 1 | 2 | 2, no obvious place |
-| Set the time zone | 1 | 1 | 2 | 2, no obvious place |
+| Set the time zone | 1 | 1 | 2, no obvious place | 2, no obvious place |
 | Stop an app's notifications | 1 | 1 | 1 | 1 |
 | Do not disturb for an hour | 1 | 0 | 1 | 1 |
 | Add a Google account | 1 | 1 | 1 | 1, no obvious place |
@@ -204,24 +204,24 @@ From public descriptions of current releases, not re-checked on each system:
 | Which version is this? | 2 | 2 | 2 | 2, no obvious place |
 | Turn on the screen reader | 1 | 1 | 1 | 1 |
 | Reduce motion | 1 | 1 | 1 | 1 |
-| Connect to a shared folder on a NAS | 2 | 2 | 2 | 1 |
+| Connect to a shared folder on a NAS | 2 | 2 | 2, no obvious place | 1 |
 | Add a printer | 2 | 2 | 1 | 1 |
-| Make the dock smaller | 2 | 2 | 2 | 1 |
-| Connect to a VPN | 3 | 3 | 2 | 2 |
+| Make the dock smaller | 2 | 2 | 2, no obvious place | 1 |
+| Connect to a VPN | 3 | 3 | 2, no obvious place | 2 |
 | Erase the computer to sell it | 2 | 2 | 2 | 2, wrong first (Privacy & Security) |
 | Save battery | 1 | 0 | 1 | 1 |
 | **Steps in all (mean)** | **79 (1.36)** | **73 (1.26)** | **81 (1.40)** | **81 (1.40)** |
 | **Within one step** | **39 of 58** | **39 of 58** | **36 of 58** | **38 of 58** |
 | **Wrong first look** | **0** | **0** | **6** | **6** |
-| **No obvious place** | **0** | **0** | **0** | **14** |
+| **No obvious place** | **0** | **0** | **5** | **14** |
 
 **The caveat.** The look-words and the rooms were written by the same agent, so the zeros are partly by construction. The test needs a hallway test with people who have not seen it: give them the 58 sentences and watch where they click first. The reference's steps are understated: our panes are flatter than macOS's, which put many of these behind tabs, sheets and "Options…" buttons.
 
-What the test changed on the way: "Ask for the password after sleep" first went to Apps & Privacy, so You's password row is linked there; "Which version is this?" moved About into Updates & Backup; "Turn the screen off sooner" moved that setting from Battery to Display; dock, printer, VPN and shared folders had no obvious place until each room's row said what is inside it (the second line in the sidebar).
+What the test changed on the way: "Ask for the password after sleep" first went to Apps & Privacy, so You's password row is linked there; "Which version is this?" moved About into Updates & Backup; "Turn the screen off sooner" moved that setting from Battery to Display; dock, printer, VPN and shared folders had no obvious place until each room's row said what is inside it (the second line in the sidebar). That line is now written by hand to fit one line, naming what the room's title does not already say (owner, 2026-12-22: "Sidebar is too messy. No item should have a subtitle that takes two lines."): the ten rooms' count did not move; By what you want to do lost five of its places, its shorter lines naming less.
 
 ### The candidates
 
-- **A. Ten rooms** (the lead): a sidebar of ten areas, each row with a second line saying what is inside; search at the sidebar's top.
+- **A. Ten rooms** (the lead): a sidebar of ten areas, each row with one line under its name saying what else is inside; search at the sidebar's top; the page beside it runs the window's full height, as in Messages, with Back and the page's name on the line of the window's lights.
 - **B. Home first**: the same ten rooms, but the window opens on a home page that is also the search page: what is used every day, live (Wi-Fi, Bluetooth, volume, where sound goes, brightness, Do Not Disturb, power mode), then what needs a look (the update, the last backup), then the ten rooms to go into, with Back. Fewest steps; one more step to move between rooms.
 - **C. By what you want to do**: areas named by the goal (Connect, See & Hear, Type & Point, Keep Safe, Apps & Agents...). Six wrong first looks: goals overlap (is the alert sound "See & Hear" or "Notifications"?).
 - **Reference: as macOS does it**: macOS's organization filled with our settings, so the comparison is of organizations, not contents.
@@ -257,10 +257,9 @@ For the owner, with the lean:
 
 1. **The organization**: Ten rooms (lean), Home first, or By what you want to do. Lean: Ten rooms, with B's "every day" group considered as the first screen when no room is chosen.
 2. **The rooms' names**: "Apps, Agents & Privacy" and "You & Accounts" are the longest; "Screen & Look" is the least usual. Lean: keep, pending the hallway test.
-3. **The second line in the sidebar** (what a room holds, wrapped to two lines and never cut): it is what took "no obvious place" to zero, at the cost of a taller sidebar. Lean: keep.
-4. **The pane's layout**: panels (lean) or the classic form.
-5. **The area icons**: A (lean), B or C.
-6. **Where the notices go**: (a) a row of About This Computer inside Settings, reached from the system's About window too (lean: one page, two ways in, and search finds it); or (b) only in the system's About window, outside Settings. Placed, not designed, until the owner picks.
+3. **The pane's layout**: panels (lean) or the classic form.
+4. **The area icons**: A (lean), B or C.
+5. **Where the notices go**: (a) a row of About This Computer inside Settings, reached from the system's About window too (lean: one page, two ways in, and search finds it); or (b) only in the system's About window, outside Settings. Placed, not designed, until the owner picks.
 
 Open, not for this round (the coordinators take it up once the organization is chosen):
 
