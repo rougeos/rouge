@@ -492,7 +492,8 @@ fn first_call(shared: &Shared, owned_at: Instant, otherwise: Option<Launch>) -> 
     shared.wakeup.wake();
     let (lock, cv) = &shared.first;
     let within = ENDED_WITHIN + hold();
-    let (_, waited) = cv.wait_timeout_while(lock.lock().unwrap(), within, |_| !shared.gone.load(Ordering::Acquire)).unwrap();
+    let (held, waited) = cv.wait_timeout_while(lock.lock().unwrap(), within, |_| !shared.gone.load(Ordering::Acquire)).unwrap();
+    drop(held);
     if waited.timed_out() {
         eprintln!(
             "kit: the start by the bus had not let its name go and read what was sent to it {} ms after its end was decided: it ends all the same",
