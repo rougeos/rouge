@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:11Z
+updated: 2026-12-22T08:29Z
 ---
 
 ## Goal
@@ -63,3 +63,6 @@ What would lift it: a gauge that tracks the checks' real work. Measure several w
   - All within 15%. When it errs, it reads the runner a little faster than the render does, so a check on a slow runner is judged where it might have been UNJUDGED.
   - Item 1 wants ten of each, from main's runs once this lands.
 - 2026-12-22T08:11Z Merged main (the workspace move a23c79a5 and the feed af6b2bfe) at 8d7250d0 [x86_64], pushed at 08:11. Its run checks the references on a tree with both.
+- 2026-12-22T08:29Z Merged run 51007787226 on 8d7250d0, the tree with the workspace move and the feed. arm64 is green, with no FAIL and no UNJUDGED in conformance.
+  - Gauge 9.72 ms, ratio 1.65 against 5.9. Panning's render 45.79 ms, 1.69 times the morning's: within 3%. The reference holds.
+  - x86_64 is in progress, after arm64.

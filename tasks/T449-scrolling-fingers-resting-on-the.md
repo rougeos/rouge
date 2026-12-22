@@ -5,7 +5,8 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:28Z
+updated: 2026-12-22T08:31Z
+blocked: Waiting for T371 to land on main; then merge main into kit/t449-hold and push for the landing run.
 ---
 
 ## Goal
@@ -84,3 +85,11 @@ Wanted: fingers resting on the trackpad stop a glide at once on our desktop, thr
   - It lands after T371, whose patch is under it on the fork, and after the outside readers' points on the compositor side are settled.
 - 2026-12-22T08:28Z Pin moved on kit/t449-hold to 28df50bc (the fork's tag pin-2026-12-22f, the seat patch on top of T371's pin e), commit 3595983d (pushed with [skip ci]). The patch file moved out of proposed/, its note and table row are in the patch README, and changes.md has a Note.
   - Remote run 20261222-082438-5eb1 at the new pin: the behaviour parts hold, flick, scroll-points and window-size all pass (hold 6 of 6: 0.0 points after the hold, bound 112.7).
+- 2026-12-22T08:31Z Desktop run 51009638041 on 6910cc5c: green on all four parts. The fixes, the reading of Smithay and the checks' results were sent to the coordinator. Waiting for T371 to land on main before the landing run (the coordinator's order): merge main, then a push with [x86_64].
+- 2026-12-22T08:31Z blocked: Waiting for T371 to land on main; then merge main into kit/t449-hold and push for the landing run.
+- 2026-12-22T08:31Z The compositor side after both readers (head 6910cc5c, desktop run 51009638041 green as reported).
+  - Read from the library's source at our pin: it remembers a hold per client object, cancels on a second begin to the same client and when the pointer leaves the surface, and never sends an end with no begin. Both readers were half right: nothing is kept per device, which is why two touchpads crossed.
+  - Checks written first (a new headless step, holds): focus leaving and returning, a window mapped on top, no surface under the pointer, the surface destroyed, a move and a popup grab mid-hold, two begins, a stray end, a time at the top of its range all passed on the first version. Two touchpads overlapping, and three- and four-finger holds reaching a client, failed.
+  - The fix: the compositor keeps the touchpad whose hold is in progress; another's begin and end are not forwarded; the hold is cancelled before each grab, on a session pause and on the touchpad's removal; only one- and two-finger holds are told to a client; no unwrap. 11 of 11 on both renderers after it, and three unit tests.
+  - A session pause cannot be made in the headless check; it is covered by unit tests of the rule only.
+  - The delta is with both outside readers once more, since it is a new rule.

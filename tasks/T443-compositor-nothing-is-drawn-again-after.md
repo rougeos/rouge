@@ -5,7 +5,7 @@ status: in-progress
 owner: resume agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:39Z
+updated: 2026-12-22T08:32Z
 ---
 
 ## Goal
@@ -79,3 +79,12 @@ Why it matters: after closing and opening a lid, or any sleep, a person would se
   - The scanout dump is 99.2% near black: the console.
   - The journal has 'session active again' and no 'session taken back'.
   - So the VM with virtio-gpu shows the same fault as the Nvidia PC. The full run with the fix's pin (aa58988a) is 51002066856, in progress.
+- 2026-12-22T08:31Z t257-image: the console-switch step passes in the VM with the fix's pin aa58988a. Run 51002066856, every job green, G7 all checks.
+  - The control socket answered in 0.3 s after the switch; the scanout matched G7-opened exactly (mean difference 0.0, 0% near black).
+  - The journal has 'session taken back' and 'the first frame after the session's return is on the screen, 14 ms after it', and no page flip lost.
+  - The step adds 13 s to G7, written in os/docs/ci.md. Ready for the OS coordinator's merge.
+- 2026-12-22T08:32Z OS coordinator: the image branch's full run is read (51002066856 on 1460afb8: every job green, 52.4 min; G7 passes with the five console-switch checks true in the job's own log; the earlier run on the old pin failed on the graphics job, as it had to). Merged to main with the pin aa58988a. Next: main's run, then a console switch and a real sleep on the lab PC
+- 2026-12-22T08:32Z The image's full run with the resume fix's pin passed: run 51002066856 on base/kit-resume 1460afb8, 37 jobs, none not green (read by the coordinator).
+  - G7's console switch on the fixed pin, as the image agent reports and the kept results show: the control socket answers 0.3 s after the return; the frame count grows; the picture before and after is the same; what is on screen is the desktop, 0% near black (99% on the old pin); the journal says 'session taken back' and 'the first frame after the session's return is on the screen, 14 ms after it', with no page flip lost.
+  - The coordinator looked at G7's picture after the return: the desktop whole, five windows and the strip.
+  - Told to the OS coordinator as checked and ready to merge. Still not verified: a real display. The lab machine (a console switch, then sleep) and the laptop are next; the task stays open until one of them has shown it.
