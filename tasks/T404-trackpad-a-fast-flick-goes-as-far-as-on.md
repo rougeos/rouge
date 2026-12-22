@@ -135,3 +135,4 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
   - In the same run the x86_64 shard behaviour-1 failed on one check of the canvas's prototypes, a click declined right after another. The same tree passed it forty minutes earlier and passes it on arm64; read as a race in the check, followed in T440.
 - 2026-12-22T07:06Z assigned: coordinator
 - 2026-12-22T07:06Z blocked: the laptop's image holding a desktop pin with the scroll-time fix; then the owner's trial of the curve
+- 2026-12-22T07:06Z blocked: the laptop's image holding a desktop pin with the scroll-time fix; then the owner's trial of the curve

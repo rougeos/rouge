@@ -109,3 +109,4 @@ This stage: measure what a finger's travel gives on each system, then give the c
   - What is left is the owner's trial on the laptop: the scroll curve and its one command are ready (in T404's log), and are sent to the owner when the laptop's image holds a desktop pin with the scroll-time fix (8af969d2 or later; the next one is the pin with the resume fix, aa58988a).
   - Nothing is being worked on here until then.
 - 2026-12-22T07:06Z blocked: the laptop's image holding a desktop pin with the scroll-time fix; then the owner's trial of the curve
+- 2026-12-22T07:06Z blocked: the laptop's image holding a desktop pin with the scroll-time fix; then the owner's trial of the curve
