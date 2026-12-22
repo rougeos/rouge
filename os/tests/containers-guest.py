@@ -26,7 +26,9 @@ import traceback
 
 FE = "/usr/bin/rouge-accounts"
 WORK = "/run/ct"
-BASE, COUNT, FIRST = 0x70000000, 65536, 1000
+# Rule version 1 (os/accounts/src/subid.rs): 65536 IDs from 0x70000000 +
+# (ID - 1000) x 0x40000, for account IDs 1000 to 2022.
+BASE, COUNT, STRIDE, FIRST, LAST = 0x70000000, 65536, 0x40000, 1000, 2022
 # The rootfs of the test image: the image's own programs and their libraries.
 BINS = ["/usr/bin/sh", "/usr/bin/id", "/usr/bin/chown", "/usr/bin/stat", "/usr/bin/sleep", "/usr/bin/cat",
         "/usr/bin/touch", "/usr/bin/mkdir", "/usr/bin/ls", "/usr/bin/setpriv"]
@@ -52,7 +54,7 @@ def uid_of(user):
 
 
 def rule(i):
-    return BASE + (i - FIRST) * COUNT
+    return BASE + (i - FIRST) * STRIDE
 
 
 def as_user(user, cmd, timeout=600):
@@ -234,6 +236,7 @@ def before(u1, pw1, u2, pw2, u3, pw3):
     guard("CT5", lambda: ct5(u1, ids[u1], roots_before[u1], built))
     guard("CT6", lambda: ct6(u1, ids[u1]))
     guard("CT7", lambda: ct7(u2, ids[u2], u3, pw3))
+    guard("CT9", ct9)
     CARRY["ids"] = {u: list(v) for u, v in ids.items()}
 
 
@@ -256,8 +259,29 @@ def ct1(u1, u2, ids):
     ev["getcap"] = caps
     checks["newuidmap cap_setuid"] = re.search(r"/usr/bin/newuidmap\s+cap_setuid[=+]e?p", caps) is not None
     checks["newgidmap cap_setgid"] = re.search(r"/usr/bin/newgidmap\s+cap_setgid[=+]e?p", caps) is not None
+    # The ranges systemd was built with (the image ships no systemd.pc; its
+    # userdbctl prints the compiled boundaries) leave the block alone.
+    named = systemd_ranges()
+    ev["systemd's ranges"] = named
+    block = (BASE, rule(LAST) + COUNT - 1)
+    ev["our block"] = block
+    checks["systemd's container and foreign ranges read"] = "container" in named and "foreign" in named
+    checks["systemd's ranges leave our block alone"] = bool(named) and all(
+        b < block[0] or a > rule(LAST) + 4 * COUNT - 1 for a, b in named.values())
     CARRY["subuid"], CARRY["subgid"] = open("/etc/subuid").read(), open("/etc/subgid").read()
     result("CT1", checks, ev)
+
+
+def systemd_ranges():
+    """{kind: (first, last)} from userdbctl's boundary lines ("begin
+    container users ... 524288")."""
+    rc, out = sh("userdbctl user --output=table --no-pager --no-legend --boundaries=yes")
+    found = {}
+    for l in out.splitlines():
+        m = re.search(r"(begin|end) (.+?) users .*?\s(\d+)\s", l)
+        if m:
+            found.setdefault(m.group(2), {})[m.group(1)] = int(m.group(3))
+    return {k: (v["begin"], v["end"]) for k, v in found.items() if set(v) == {"begin", "end"}}
 
 
 def ct2(u1, ids):
@@ -416,6 +440,9 @@ def ct7(u2, uid_gid, u3, pw3):
     su, sg = sub_lines("/etc/subuid"), sub_lines("/etc/subgid")
     ev["subuid after"], ev["subgid after"] = su, sg
     checks["its lines gone"] = u2 not in su and u2 not in sg
+    # The list of given IDs outlives a restart of the service.
+    ev["restart"] = restart_service()
+    checks["the service restarted"] = ev["restart"] is True
     ok, reply = fe("create", u3, "--size", "1G", env={"NEWPASSWORD": pw3})
     ev["create u3"] = {k: reply.get(k) for k in ("uid", "error")}
     uid3 = reply.get("uid")
@@ -427,6 +454,115 @@ def ct7(u2, uid_gid, u3, pw3):
                                                                   and rule(uid3) != rule(uid))
     CARRY["u3"] = su.get(u3)
     result("CT7", checks, ev)
+
+
+def restart_service():
+    rc, out = sh("systemctl restart rouge-accounts.service", 120)
+    if rc != 0:
+        return out[-500:]
+    for _ in range(120):
+        if fe("list")[0]:
+            return True
+        time.sleep(0.5)
+    return "the service did not answer after its restart"
+
+
+PAUSE, PAUSED = "/run/rouge/accounts/test-pause", "/run/rouge/accounts/test-paused"
+GIVEN = "/run/rouge/accounts/ids-given"
+
+
+def blocked(path):
+    """Bind a copy of `path` over it: it still reads, but a rename onto it
+    fails (EBUSY), as a write of the service's does. Returns an undo."""
+    copy = f"{WORK}/blocked-{os.path.basename(path)}"
+    shutil.copyfile(path, copy)
+    rc, out = sh(["mount", "--bind", copy, path])
+    if rc != 0:
+        raise RuntimeError(f"bind over {path}: {out}")
+    return lambda: sh(["umount", path])
+
+
+def exists(user):
+    try:
+        pwd.getpwnam(user)
+        return True
+    except KeyError:
+        return False
+
+
+def ct9():
+    """The service fails closed: an account's ID is on the list of given
+    IDs, and its lines in the two files, before the account exists; no
+    account is created while the list or the files cannot be written; the
+    files' mode is repaired."""
+    ev, checks = {}, {}
+    pw = "ct-pw-9"
+    # The order, seen at the first step of a creation (the test hook stops
+    # the service there: the intent written, no image yet).
+    with open(PAUSE, "w") as f:
+        f.write("create ct6 1\n")
+    proc = subprocess.Popen([FE, "create", "ct6", "--size", "1G"], env={**os.environ, "NEWPASSWORD": pw},
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    for _ in range(600):
+        if os.path.exists(PAUSED):
+            break
+        time.sleep(0.1)
+    ev["paused"] = os.path.exists(PAUSED)
+    given = open(GIVEN).read().split() if os.path.exists(GIVEN) else []
+    su, sg = sub_lines("/etc/subuid"), sub_lines("/etc/subgid")
+    ev["at step 1"] = {"given": given, "subuid": su.get("ct6"), "subgid": sg.get("ct6")}
+    for p in (PAUSE, PAUSED):
+        if os.path.exists(p):
+            os.unlink(p)
+    out = proc.communicate(timeout=300)[0]
+    ev["create ct6"] = out[-500:]
+    uid6 = uid_of("ct6") if exists("ct6") else None
+    checks["paused at the creation's first step"] = ev["paused"]
+    checks["its ID on the list before the account exists"] = uid6 is not None and str(uid6) in given
+    checks["its lines in both files before the account exists"] = (uid6 is not None and su.get("ct6") == [(rule(uid6), COUNT)]
+                                                                  and sg.get("ct6") == [(rule(uid6), COUNT)])
+    # The list cannot be written: no account.
+    undo = blocked(GIVEN)
+    try:
+        ok, reply = fe("create", "ct7", "--size", "1G", env={"NEWPASSWORD": pw})
+    finally:
+        undo()
+    ev["create ct7, list blocked"] = reply
+    checks["no account while the list cannot be written"] = not ok and not exists("ct7")
+    ok, reply = fe("create", "ct7", "--size", "1G", env={"NEWPASSWORD": pw})
+    ev["create ct7 after"] = reply
+    checks["created once the list can be written (control)"] = ok and exists("ct7") and str(uid_of("ct7")) in open(GIVEN).read().split()
+    # The files cannot be written: no account; a wipe goes on, and its line
+    # goes at the next refresh.
+    undo = blocked("/etc/subuid")
+    try:
+        ok8, reply8 = fe("create", "ct8", "--size", "1G", env={"NEWPASSWORD": pw})
+        okw, replyw = fe("wipe", "ct7")
+        ok9, reply9 = fe("create", "ct9", "--size", "1G", env={"NEWPASSWORD": pw})
+    finally:
+        undo()
+    ev["files blocked"] = {"create ct8": reply8, "wipe ct7": replyw, "create ct9": reply9}
+    checks["no account while the files cannot be written"] = not ok8 and not exists("ct8")
+    checks["a wipe still goes through"] = okw and not exists("ct7")
+    checks["still no account after a failed write"] = not ok9 and not exists("ct9")
+    ok, reply = fe("reconcile")
+    ev["reconcile"] = reply
+    su = sub_lines("/etc/subuid")
+    checks["the wiped account's line gone at the next refresh"] = ok and "ct7" not in su
+    ok, reply = fe("create", "ct8", "--size", "1G", env={"NEWPASSWORD": pw})
+    ev["create ct8 after"] = reply
+    checks["created once the files can be written (control)"] = ok and sub_lines("/etc/subuid").get("ct8") == [(rule(uid_of("ct8")), COUNT)]
+    # The mode is repaired even when the text is right.
+    os.chmod("/etc/subuid", 0o600)
+    os.chmod("/etc/subgid", 0o600)
+    fe("reconcile")
+    modes = {p: oct(os.stat(p).st_mode & 0o7777) for p in ("/etc/subuid", "/etc/subgid")}
+    ev["modes after"] = modes
+    checks["the files' mode repaired"] = set(modes.values()) == {"0o644"}
+    for u in ("ct6", "ct7", "ct8", "ct9"):
+        if exists(u):
+            fe("wipe", u)
+    result("CT9", checks, ev)
 
 
 # --- after the restart --------------------------------------------------------------

@@ -35,7 +35,6 @@ const AREA: &str = "/var/lib/rouge/area/accounts";
 const PAUSE: &str = "/run/rouge/accounts/test-pause";
 #[cfg(feature = "test-hook")]
 const PAUSED: &str = "/run/rouge/accounts/test-paused";
-use crate::record::{UID_MAX, UID_MIN};
 
 type R = Result<Value, String>;
 
@@ -130,21 +129,29 @@ fn record(name: &str) -> Result<Record, String> {
 /// IDs given this boot, and the subordinate ID files (task T215). One at a
 /// time, so the last to run writes what it read last.
 fn refresh() {
-    static L: Mutex<()> = Mutex::new(());
-    let _l = L.lock().unwrap_or_else(|e| e.into_inner());
+    let _l = refresh_lock().lock().unwrap_or_else(|e| e.into_inner());
     match svc().area.records() {
         Ok(v) => {
+            // A failure here holds back every creation (op_create checks
+            // both) until a later refresh succeeds; it is logged. A wipe's
+            // stale line is safe meanwhile: its name goes to no new account
+            // (no creation) and its range to no one (its ID is listed).
             if let Err(e) = subid::note_given(&v) {
-                eprintln!("subordinate IDs: {e}");
+                eprintln!("subordinate IDs: the list of given IDs: {e}; no account is created until it is written");
             }
             match subid::write(&v) {
                 Ok(notes) => notes.iter().for_each(|n| eprintln!("subordinate IDs: {n}")),
-                Err(e) => eprintln!("subordinate IDs: {e}"),
+                Err(e) => eprintln!("subordinate IDs: {e}; no account is created until they are written"),
             }
             *svc().snap.write().unwrap_or_else(|e| e.into_inner()) = v;
         }
         Err(e) => eprintln!("records: {e}"),
     }
+}
+
+fn refresh_lock() -> &'static Mutex<()> {
+    static L: Mutex<()> = Mutex::new(());
+    &L
 }
 
 /// Finish or undo the user's unfinished change. The caller holds the
@@ -282,14 +289,26 @@ fn op_create(req: &Value) -> R {
     }
     with_user(name, || {
         let t0 = Instant::now();
-        let mut used: Vec<u32> = svc().area.records()?.iter().map(|r| r.uid).collect();
+        // Subordinate IDs (task T215): no account without its range, so
+        // IDs only from the block's; none given to an account since this
+        // boot (its subordinate IDs go with it, and a wiped account's files
+        // outside its folder, in memory only, last until the next start);
+        // and the ID on that list, and the two files written with the new
+        // account's lines, before anything of the account exists.
+        subid::files_ok()?;
+        let records = svc().area.records()?;
+        let mut used: Vec<u32> = records.iter().flat_map(|r| [r.uid, r.gid]).collect();
         used.extend(unreadable_ids.iter().copied());
         used.extend(sys_ids.iter().copied());
-        // Nor an ID given to an account since this boot: its subordinate
-        // IDs go with it, and a wiped account's files outside its folder
-        // (in memory only) last until the next start (task T215).
-        used.extend(subid::given()?);
-        let uid = (UID_MIN..=UID_MAX).find(|u| !used.contains(u)).ok_or("no free user ID")?;
+        let uid = subid::take(&used)?;
+        {
+            let _l = refresh_lock().lock().unwrap_or_else(|e| e.into_inner());
+            let mut with_new = svc().area.records()?;
+            with_new.push(Record { user_name: name.to_string(), uid, gid: uid, real_name: String::new(), admin: false,
+                                   luks_uuid: String::new(), vk_check: String::new(), keys: Vec::new(), generation: 0,
+                                   provisional: false });
+            subid::write(&with_new).map_err(|e| format!("{} and {} could not be written ({e}); no account was created", subid::SUBUID, subid::SUBGID))?;
+        }
         let mut made = steps::create(&ctx(), &NewAccount {
             user: name,
             uid,

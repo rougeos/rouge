@@ -10,7 +10,17 @@ use crate::util;
 use std::time::{Duration, Instant};
 
 fn uids_of(pid: &str) -> Option<Vec<u32>> {
-    let s = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+    uids_in(std::path::Path::new("/proc"), pid)
+}
+
+/// A process's four user IDs; none for a zombie or a dead process (State Z
+/// or X), which holds no file and is not waited for.
+fn uids_in(root: &std::path::Path, pid: &str) -> Option<Vec<u32>> {
+    let s = std::fs::read_to_string(root.join(pid).join("status")).ok()?;
+    let state = s.lines().find_map(|l| l.strip_prefix("State:")).map(str::trim_start).unwrap_or("");
+    if state.starts_with('Z') || state.starts_with('X') {
+        return None;
+    }
     let line = s.lines().find(|l| l.starts_with("Uid:"))?;
     Some(line.split_whitespace().skip(1).filter_map(|x| x.parse().ok()).collect())
 }
@@ -34,17 +44,27 @@ fn is_users(ids: Ids, pid: i32) -> bool {
     uids_of(&pid.to_string()).map(|u| ids.holds(&u)).unwrap_or(false)
 }
 
-pub fn pids_of(ids: Ids) -> Vec<i32> {
+/// The user's processes. An error if /proc cannot be listed: never "none".
+/// The service itself is never listed (its own process is left out, and
+/// the thread that takes a user's file identity, session.rs, is a thread
+/// of it: /proc lists processes, and shows the main thread's IDs).
+pub fn pids_of(ids: Ids) -> Result<Vec<i32>, String> {
+    pids_in(std::path::Path::new("/proc"), ids)
+}
+
+fn pids_in(root: &std::path::Path, ids: Ids) -> Result<Vec<i32>, String> {
     let me = std::process::id() as i32;
-    std::fs::read_dir("/proc")
-        .map(|rd| {
-            rd.filter_map(|e| e.ok())
-                .filter_map(|e| e.file_name().to_str().and_then(|n| n.parse::<i32>().ok()))
-                .filter(|p| *p != me && *p != 1)
-                .filter(|p| is_users(ids, *p))
-                .collect()
-        })
-        .unwrap_or_default()
+    let rd = std::fs::read_dir(root).map_err(|e| format!("{}: {e}", root.display()))?;
+    let mut out = Vec::new();
+    for e in rd {
+        let e = e.map_err(|e| format!("{}: {e}", root.display()))?;
+        let Some(p) = e.file_name().to_str().and_then(|n| n.parse::<i32>().ok()) else { continue };
+        // A process that ended meanwhile is not the user's any more.
+        if p != me && p != 1 && uids_in(root, &p.to_string()).map(|u| ids.holds(&u)).unwrap_or(false) {
+            out.push(p);
+        }
+    }
+    Ok(out)
 }
 
 // pidfd_open and pidfd_send_signal: the same number on every architecture.
@@ -84,30 +104,38 @@ fn systemctl(args: &[&str]) {
 pub fn end_programs(ids: Ids) -> Result<usize, String> {
     let uid = ids.uid;
     let slice = format!("user-{uid}.slice");
-    let start = Instant::now();
-    let first = pids_of(ids);
+    let first = pids_of(ids)?;
     systemctl(&["kill", "--kill-whom=all", "--signal=SIGTERM", &slice]);
     signal(ids, &first, libc::SIGTERM);
+    // The grace and the limit are counted from here, after the first
+    // systemctl call (which may take up to 10 s); the limit is only met
+    // after a listing that followed the SIGKILL.
+    let start = Instant::now();
     let mut killed = false;
     loop {
-        let pids = pids_of(ids);
+        let pids = pids_of(ids)?;
         if pids.is_empty() {
             break;
         }
+        if killed && start.elapsed() > Duration::from_secs(15) {
+            return Err(format!("processes of uid {uid} or its subordinate IDs still running after 15 s: {pids:?}"));
+        }
         if !killed && start.elapsed() > Duration::from_secs(5) {
             systemctl(&["kill", "--kill-whom=all", "--signal=SIGKILL", &slice]);
-            signal(ids, &pids, libc::SIGKILL);
             killed = true;
-        } else if killed {
-            signal(ids, &pids, libc::SIGKILL);
         }
-        if start.elapsed() > Duration::from_secs(15) {
-            return Err(format!("processes of uid {uid} or its subordinate IDs still running after 15 s: {pids:?}"));
+        if killed {
+            signal(ids, &pids, libc::SIGKILL);
         }
         std::thread::sleep(Duration::from_millis(50));
     }
     // Nothing is left in it, so this returns at once.
     systemctl(&["stop", &format!("user@{uid}.service"), &slice]);
+    // Anything started meanwhile (a socket's or a timer's activation).
+    let left = pids_of(ids)?;
+    if !left.is_empty() {
+        return Err(format!("processes of uid {uid} or its subordinate IDs started during the sign-out: {left:?}"));
+    }
     Ok(first.len())
 }
 
@@ -126,5 +154,33 @@ mod tests {
         let none = Ids { uid: 1000, sub: None };
         assert!(!none.holds(&[0x7000_0000; 4]));
         assert!(none.holds(&[0, 1000, 0, 0]));
+    }
+
+    fn fake_proc(entries: &[(&str, &str, u32)]) -> std::path::PathBuf {
+        let root = std::env::temp_dir().join(format!("procs-test-{}-{}", std::process::id(), entries.len()));
+        let _ = std::fs::remove_dir_all(&root);
+        for (pid, state, uid) in entries {
+            std::fs::create_dir_all(root.join(pid)).unwrap();
+            std::fs::write(root.join(pid).join("status"),
+                           format!("Name:\tx\nState:\t{state}\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\n")).unwrap();
+        }
+        root
+    }
+
+    #[test]
+    fn a_zombie_is_not_waited_for() {
+        let ids = Ids { uid: 1000, sub: Some((0x7000_0000, 0x7000_FFFF)) };
+        let root = fake_proc(&[("10", "S (sleeping)", 1000), ("11", "Z (zombie)", 1000), ("12", "X (dead)", 0x7000_0001),
+                               ("13", "R (running)", 0x7000_0001), ("14", "S (sleeping)", 1001)]);
+        let mut got = pids_in(&root, ids).unwrap();
+        got.sort();
+        assert_eq!(got, vec![10, 13]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_proc_that_cannot_be_read_is_an_error() {
+        let ids = Ids { uid: 1000, sub: None };
+        assert!(pids_in(std::path::Path::new("/nonexistent-proc-for-test"), ids).is_err());
     }
 }

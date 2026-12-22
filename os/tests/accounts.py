@@ -1415,13 +1415,14 @@ def part_sv():
 # --- Containers (task T215) --------------------------------------------------------
 
 CG = os.path.join(HERE, "containers-guest.py")
-CT_BEFORE = ["CT1", "CT2", "CT3", "CT5", "CT6", "CT7"]
+CT_BEFORE = ["CT1", "CT2", "CT3", "CT5", "CT6", "CT7", "CT9"]
 CT_AFTER = ["CT4", "CT8"]
 CT_TITLES = {
     "CT1": ("Each account has its own subordinate IDs", "/etc/subuid and /etc/subgid, root's and 0644, give each of "
-            "two signed-in accounts exactly one range of 65536 IDs, of the fixed rule (0x70000000 + (ID - 1000) x "
-            "65536); podman unshare's uid_map and gid_map are the account's own ID and that range; newuidmap and "
-            "newgidmap carry cap_setuid and cap_setgid"),
+            "two signed-in accounts exactly one range of 65536 IDs, of the fixed rule, version 1 (0x70000000 + (ID - "
+            "1000) x 0x40000); podman unshare's uid_map and gid_map are the account's own ID and that range; "
+            "newuidmap and newgidmap carry cap_setuid and cap_setgid; the ranges the image's systemd was built with "
+            "(userdbctl's boundaries) leave the block 0x70000000 to the last range's empty slots alone"),
     "CT2": ("A container with several users inside, made and run with no network", "an image imported from the "
             "image's own programs and built (a RUN step gives files to 1000:1000 and 2000:3000) as the account; "
             "inside, it runs as 1000 and the three files have their three owners; a chown at run time works; from "
@@ -1441,9 +1442,13 @@ CT_TITLES = {
             "ID or range is left, the folder is closed"),
     "CT7": ("An account with container storage is wiped, and its range given to no one this boot", "with an image "
             "and a running container, the wipe succeeds and leaves no process of its ID or range; its lines leave "
-            "both files; an account created after gets neither its ID nor its range"),
+            "both files; after a restart of the service, an account created gets neither its ID nor its range"),
     "CT8": ("The service's own operations on a folder holding subordinate IDs' files", "a sign-out (its shrink) and a "
             "sign-in (its space steps) succeed; the layer's file keeps its IDs; the image still runs"),
+    "CT9": ("The service fails closed on its two files and its list of given IDs", "at a creation's first step "
+            "(the test hook), the new ID is on the list and its lines in both files; while the list, or /etc/subuid, "
+            "cannot be written (a copy bound over it), no account is created, a wipe still goes through and its "
+            "line goes at the next refresh; the mode of both files is repaired when only it was wrong"),
 }
 
 
