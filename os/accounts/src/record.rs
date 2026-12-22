@@ -444,6 +444,7 @@ mod tests {
     // someone else (another system booted on the machine) cannot name a
     // system account or an ID outside the accounts' range.
     #[test]
+    #[ignore = "needs root in the system's user list; the image build's sandbox has an /etc/passwd without it"]
     fn a_record_cannot_name_a_system_account() {
         let key = [7u8; 32];
         let mut cases = Vec::new();

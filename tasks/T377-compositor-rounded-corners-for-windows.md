@@ -2,10 +2,10 @@
 id: T377
 title: Compositor: rounded corners for windows drawn by the GPU and at fractional scales
 status: in-progress
-owner: display scale agent
+owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:54Z
+updated: 2026-12-22T06:28Z
 ---
 
 ## Goal
@@ -141,3 +141,6 @@ It is the look of every window on the first machine the owner tries.
 - 2026-12-22T03:54Z Confirmed on the laptop by the Mac hardware coordinator, trial compositor at 6aec579e, scale 1.75, real GPU, our apps handing their buffers from the GPU: every corner round and smooth on light and dark windows, no fringe, no square corner behind, the shadow following the curve; radius_drawn equal to the declared radius. About 1.1 ms a frame at 60 Hz with six GPU windows and another client animating; no slowdown. A plain GPU client that declares no radius keeps square corners, as it should.
   - Item 1 checked by the coordinator on that and on the workflow's check at 1 and 1.5.
   - Still to see: a maximized or tiled window, a popup and a menu over a corner on the real GPU (asked for when convenient), and the coordinator's own look on the image in the GPU VM at the next pin.
+- 2026-12-22T05:34Z The agent's work is finished and on main; what is left is the coordinator's own look on the image, and the task waits for that, not for the agent. The image's first pin (3c5ef172) is older than this change, so its pictures show the older mask path only. The second pin (8af969d2) holds it: its image run is in progress, and the coordinator looks at a window drawn by the GPU in that image's virtual machine when it is green.
+- 2026-12-22T05:34Z assigned: coordinator
+- 2026-12-22T06:28Z The image at the second pin (run 50980325407) holds the compositor with the GPU-drawn window corners; its desktop gate passed 18 of 18 and the coordinator looked at its picture: four windows with round corners, the strip, the pointer. That run draws on a software GPU. The last item, a look on a real GPU in the GPU virtual machine, waits for the image to be on main.

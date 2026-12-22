@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T04:36Z
+updated: 2026-12-22T06:25Z
 ---
 
 ## Goal
@@ -86,3 +86,5 @@ If 7.4 is stopped by something outside our hands (the Nvidia modules, say), the 
   - Still open: the 16K-pages variant built on 7.4 (the variant job is by hand; started on main after this run), and the lab PC's graphics, sleep and update
 - 2026-12-22T04:26Z Coordinator: the 16K-pages variant's build on 7.4 is started alone (run 50971991548, by hand on the branch, the input variant-only for the first time), so that it does not wait behind main's run. The agent's report is read: three faults fixed on the way (the two options, vub300 in the initramfs lists, the update test sealing main's older image with the branch's tools); every one of our kernel options keeps its value; Nvidia 620.85.02 builds against 7.4. The sealing tool's silent skip when the kit is missing is T397
 - 2026-12-22T04:36Z Coordinator: the desktop image's branch (kit-pins) ran on 7.3.8 and is told to merge main before its last run, and to push only once main's run has saved the 7.4 kernel, so that no branch builds it cold
+- 2026-12-22T05:59Z Coordinator: the 16K-pages variant builds and passes its own checks on 7.4 (run 50971991548, started alone: success, 90.5 min with the kernel built cold for that page size). main's run on the merge (50971688714) saved both kernels at 05:38Z and is in its tests. Left: that run's verdict, then the lab PC
+- 2026-12-22T06:25Z Coordinator: main's run on the 7.4 merge is read: every job green (50971688714, 120.4 min with both kernels built cold: 76 min x86_64, 63 min aarch64), the lab's tag and the dev image's tag moved, so the published dev image now carries 7.4. base/kernel-74 is deleted with its cache entries. Left: the lab PC

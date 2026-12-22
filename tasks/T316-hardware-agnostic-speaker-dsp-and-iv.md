@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T04:53Z
+updated: 2026-12-22T05:18Z
 ---
 
 ## Goal
@@ -103,3 +103,4 @@ Fail-safe on crash/exit (`panic = "abort"`): on Apple Silicon `snd-soc-macaudio`
   - a rate fallback must not change the calibrated model;
   - the raw value proven at or below the ceiling in real dB from the control's own dB information, integer arithmetic, ranges re-read at every lock transition, no write cache;
   - clamp and revoke first at start; the first unlock as a transaction; stop and failure end safe; lease timing validated; a transient fault never silences the machine
+- 2026-12-22T05:18Z Selective [accounts] CI run 50973943305 on parked base/audio-dsp (f45e8b8f) finished 100% green in 37.6 min (image x86_64 11.8 min, accounts short-2 with AD 21.9 min, verdict green). Branch remains parked per OS coordinator ruling (#1464) pending T434 and future full-headroom IV-sense stage.

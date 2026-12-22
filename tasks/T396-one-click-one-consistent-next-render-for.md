@@ -1,11 +1,11 @@
 ---
 id: T396
 title: One click, one consistent next render for live SQLite queries
-status: in-progress
+status: done
 owner: live-query agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:43Z
+updated: 2026-12-22T05:05Z
 parent: T391
 ---
 
@@ -58,3 +58,9 @@ A small check can mount two controllers reading the same ordered list and anothe
 - 2026-12-22T04:43Z Proposal, not built (the coordinator: the render's side is the app's to measure when a real draft field exists):
   - a helper in the package for coalesced writes: the last value wins inside one tick, flushed on a bound (a time or a count) and on SIGTERM, which gives a program 5 seconds at sign-out.
   - the measurement says the database does not need it (0.05 to 0.9 ms a write); it would save renders, about 30 lines.
+- 2026-12-22T05:04Z Run 50974460153 of the kit workflow on 613aabf6 (main merged at that time): green on every arm64 job. Shard jobs: behaviour-1 12m32s, -2 10m52s, -3 10m49s. For the coordinator to land.
+- 2026-12-22T05:05Z done
+
+## Result
+
+One write is one frame: the first frame after a click shows the whole new state in every list that reads it, held by a check that reads every drawn frame. Two faults beside it are fixed (an entry from a render that never subscribes was re-run on every write for good; a subscription that came after its entry was dropped was never refreshed). A draft written ten times a second costs 0.05 to 0.9 ms a write with a list live, so the database needs no coalescing; a helper to save renders is proposed in the log, not built. On main at 2744505b.

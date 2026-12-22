@@ -39,7 +39,10 @@ def t_clean_install():
     """A clean install loads every entry: a copy of the workspace without node_modules, `npm ci`
     from the lock file, then a canvas snapshot of all of kit/ with no entry file failing to load
     and no entry failing. (The lock file once did not know two workspace packages: a clean
-    install did not link them and every component entry failed to load, silently.)"""
+    install did not link them and every component entry failed to load, silently.) Every entry
+    file is loaded, and the first entry of each is drawn (`--one-per-file`, T418): the pictures
+    job draws them all, and drawing all 291 here in light and dark took 118 to 158 s of the job
+    that most often ends a run last."""
     import shutil
     kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     work = os.path.join(RESULTS, "clean-install")
@@ -56,7 +59,7 @@ def t_clean_install():
         return
     out = os.path.join(work, "out")
     t = time.time()
-    p = subprocess.run([NODE, os.path.join(copy, "packages", "canvas", "node", "cli.mjs"), "snapshot", copy, "--out", out, "--scale", "1"],
+    p = subprocess.run([NODE, os.path.join(copy, "packages", "canvas", "node", "cli.mjs"), "snapshot", copy, "--out", out, "--scale", "1", "--one-per-file"],
                        cwd=copy, capture_output=True, text=True, timeout=420)
     idx = json.load(open(os.path.join(out, "index.json"))) if os.path.exists(os.path.join(out, "index.json")) else {}
     check("clean-install", p.returncode == 0 and idx.get("entries", 0) >= 20 and not idx.get("fileErrors") and idx.get("failed") == 0,

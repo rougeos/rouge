@@ -1,11 +1,11 @@
 ---
 id: T394
 title: LiveDb transactions recover after a failed begin and distinguish a failed refresh from a failed write
-status: in-progress
+status: done
 owner: live-query agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:43Z
+updated: 2026-12-22T05:05Z
 parent: T392
 ---
 
@@ -41,3 +41,9 @@ A small test can fail the first begin, then write and throw in the next transact
 - 2026-12-22T04:19Z Run 50967422303: every arm64 job green but unit-pictures, where the controller rule failed on the new test app (two controllers in one file). Fixed (28ac4130: useItems.ts, useItemCount.ts); on the remote machine the whole npm test, the typecheck and the live-query part pass. A new kit run started by hand on 28ac4130.
 - 2026-12-22T04:40Z Run 50970907845 of the kit workflow on 28ac4130: green on every arm64 job (x86_64 and macOS not needed by the change). In it: live-query's 17 unit tests in npm test, and the live-query part's 4 PASS in behaviour-3. The branch's head 679fae77 adds only the bench script, [skip ci]. Done on my side; for the coordinator to read and land.
 - 2026-12-22T04:43Z Merged main again (613aabf6; conflicts in behaviour.sh, behaviour-shards, changes.md and ci.md, both sides kept: start-failures and live-query in shard 3). Shard check on the remote machine: PASS, 47 parts in 3 shards. Shard 3 stays the short one (jobs of run 50970907845: behaviour-1 12m42s, -2 11m03s, -3 10m00s). Full run 50974460153 started by hand.
+- 2026-12-22T05:04Z Run 50974460153 of the kit workflow on 613aabf6 (main merged at that time): green on every arm64 job. Shard jobs: behaviour-1 12m32s, -2 10m52s, -3 10m49s. For the coordinator to land.
+- 2026-12-22T05:05Z done
+
+## Result
+
+A transaction whose start fails no longer lets the next one keep a write it should have rolled back, and a refresh that fails after a saved write no longer reports the write as failed: the caller gets its value, the failing query gives its error to its own readers, and the others draw the write. Each fault had a test that failed on main first. On main at 2744505b.

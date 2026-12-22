@@ -7,7 +7,9 @@
 # behaviour checks in three shards (tests/ci/behaviour-shards), then a check that the shards ran every
 # behaviour part once (tests/ci/shards.py). arm64 is the reference; x86_64 reports but does not
 # fail the run until it is proven, and runs on main always but on a kit/ branch only when asked or
-# when the branch touches what differs between architectures (the plan job below; T152). Beside them, from the start, a macOS job compiles the native
+# when the branch touches what differs between architectures (the plan job below; T152), and
+# there only after every arm64 test has passed, unless the head commit asks for it at once with
+# [x86_64-now] (T417). Beside them, from the start, a macOS job compiles the native
 # module for macOS (nothing is run there; on a kit/ branch only when Rust or its build changed). The compiled renderer is carried between runs as a workflow artifact keyed
 # by its pinned commit, the toolchain and the architecture (kit/tests/ci/renderer.sh), not in the
 # Actions cache, which the OS builds need; this workflow saves nothing to that cache.
@@ -39,15 +41,11 @@ on:
         type: boolean
         default: false
       x86_64:
-        description: Run the x86_64 jobs too (a kit/ branch runs them only when it touches architecture-specific files)
+        description: Run the x86_64 jobs too, after the arm64 tests have passed (a kit/ branch runs them only when it touches architecture-specific files)
         type: boolean
         default: false
       macos:
         description: Run the macOS job too (a kit/ branch runs it only when it touches Rust or the native module's build)
-        type: boolean
-        default: false
-      painter:
-        description: Build our compositor for the painter's and the shape's checks (a kit/ branch does only when it touches them)
         type: boolean
         default: false
 
@@ -192,15 +190,14 @@ jobs:
     outputs:
       kit: ${{ steps.plan.outputs.kit }}
       x86_64: ${{ steps.plan.outputs.x86_64 }}
+      x86_64_now: ${{ steps.plan.outputs.x86_64_now }}
       macos: ${{ steps.plan.outputs.macos }}
-      painter: ${{ steps.plan.outputs.painter }}
     steps:
     - id: plan
       env:
         GH_TOKEN: ${{ github.token }}
         ASK_X86_64: ${{ inputs.x86_64 || false }}
         ASK_MACOS: ${{ inputs.macos || false }}
-        ASK_PAINTER: ${{ inputs.painter || false }}
         EVENT: ${{ github.event_name }}
         MESSAGE: ${{ github.event.head_commit.message }}
         # What the branch is compared with (three dots: from the merge base).
@@ -219,7 +216,7 @@ jobs:
         }
         kit_why=
         if [ "$EVENT" = workflow_dispatch ]; then kit_why="started by hand"
-        elif [[ "$MESSAGE" =~ \[(x86_64|macos|painter)\] ]]; then kit_why="the head commit asks for ${BASH_REMATCH[0]}"
+        elif [[ "$MESSAGE" =~ \[(x86_64|x86_64-now|macos)\] ]]; then kit_why="the head commit asks for ${BASH_REMATCH[0]}"
         elif [ "$n" = error ]; then kit_why="the branch's changes against $BASE could not be read"
         elif [ "$n" -ge 300 ]; then kit_why="300 files or more changed: the list is cut"
         else
@@ -249,26 +246,12 @@ jobs:
           esac
           return 1
         }
-        painter() {
-          case "$1" in
-            kit/crates/backend-rune/src/painter.rs|kit/crates/backend-rune/src/picture.rs|kit/crates/core/src/painter.rs|\
-            kit/packages/react/src/painter.ts|kit/packages/components/test/painter.py|kit/packages/components/test/app/painter.tsx|\
-            kit/apps/shell-painter/*|kit/packages/components/src/windowControl.tsx|kit/packages/components/src/windowTitle.tsx|\
-            desktop/compositor/protocols/rouge-painter-v1.xml|.github/workflows/kit.yml|\
-            kit/crates/backend-rune/src/shape.rs|kit/crates/backend-rune/src/window.rs|kit/packages/components/test/shape.py|\
-            kit/packages/components/test/app/appWindow.tsx|kit/packages/components/src/windowFrame.tsx|\
-            kit/packages/components/test/focus_at_start.py|kit/packages/components/test/app/focusAtStart.tsx|\
-            kit/packages/components/test/session_start.py|kit/apps/dev-strip/*|kit/packages/components/test/scroll_points.py|\
-            desktop/compositor/protocols/rouge-window-shape-v1.xml) return 0 ;;
-          esac
-          return 1
-        }
         decide() { # decide KIND ASKED: KIND is also the name of its file matcher above
           local why= f
           # Nothing of kit's runs: neither do these (a list may hold a file the paths leave out).
           if [ -z "$kit_why" ]; then echo "$1=false" >> "$GITHUB_OUTPUT"; return; fi
           if [ "$2" = true ]; then why="asked for when the run was started"
-          elif [[ "$MESSAGE" == *"[$1]"* ]]; then why="the head commit asks for them"
+          elif [[ "$MESSAGE" == *"[$1]"* || ( "$1" = x86_64 && "$MESSAGE" == *"[x86_64-now]"* ) ]]; then why="the head commit asks for them"
           elif [ "$n" = error ]; then why="the branch's changes against $BASE could not be read"
           elif [ "$n" -ge 300 ]; then why="300 files or more changed: the list is cut"
           else
@@ -284,18 +267,25 @@ jobs:
           fi | tee -a "$GITHUB_STEP_SUMMARY"
         }
         decide x86_64 "$ASK_X86_64"
+        # x86_64 on a branch waits for the arm64 tests (T417) unless the head commit asks for it
+        # at once.
+        if [ -n "$kit_why" ] && [[ "$MESSAGE" == *"[x86_64-now]"* ]]; then
+          echo "x86_64_now=true" >> "$GITHUB_OUTPUT"; echo "x86_64 at once: yes (the head commit asks with [x86_64-now])"
+        else
+          echo "x86_64_now=false" >> "$GITHUB_OUTPUT"; echo "x86_64 at once: no (after the arm64 tests have passed, if it runs)"
+        fi | tee -a "$GITHUB_STEP_SUMMARY"
         decide macos "$ASK_MACOS"
-        decide painter "$ASK_PAINTER"
 
-  # Our compositor (desktop/compositor), for the painter's and the window shape's checks
-  # (kit/packages/components/test/painter.py and shape.py; T258): built beside the build job on the hosted image (as the desktop workflow
-  # does; about two minutes) and handed to behaviour-2 as an artifact, whose container has its
-  # libraries (sway's). On main always; on a branch when the plan says so: the painter's code, its
-  # protocol, the window shape's code or protocol, or this workflow changed, [painter] in the head commit, or asked by hand.
+  # Our compositor (desktop/compositor), for the behaviour parts that run under it (painter,
+  # shape, flick, scroll-points, window-size and others; T258): built beside the build job on the
+  # hosted image (as the desktop workflow does; 1m38s against the build's 4m17s, so no time to a
+  # verdict) and handed to behaviour-2 as an artifact, whose container has its libraries (sway's).
+  # On every run of kit's jobs, main or a branch (T437): when it was built only for a hand-kept
+  # list of files, a branch's new part ran unjudged and its run went green.
   compositor-arm64:
     name: compositor (arm64)
     needs: plan
-    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.painter == 'true') }}
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.kit == 'true') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
@@ -328,13 +318,34 @@ jobs:
         retention-days: 1
         if-no-files-found: error
 
+  # x86_64's build, at once: on main always, as the arm64 build; on a branch only when its head
+  # commit asks with [x86_64-now]. Otherwise a branch's x86_64 build is the next job, after the
+  # arm64 tests.
   build-x86_64:
     name: build (x86_64)
     needs: plan
-    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.x86_64 == 'true') }}
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || (needs.plan.outputs.x86_64 == 'true' && needs.plan.outputs.x86_64_now == 'true')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     # Reports without failing the run until x86_64 is proven.
+    continue-on-error: true
+    outputs:
+      built: ${{ steps.build.outcome }}
+      box: ${{ steps.box.outputs.box }}
+    steps: *build-steps
+
+  # x86_64's build on a branch, when the plan has x86_64 (T417): only once every arm64 test job
+  # has passed. A red arm64 run starts no x86_64 job: in the runs the review read (T389), every
+  # x86_64 job of a red branch run failed exactly as arm64 had, and held five or six runners for
+  # it. Never on main. It has test jobs of its own (the `-after` jobs below), the same matrices
+  # and steps: had the x86_64 test jobs above needed both builds, they would have waited on main
+  # for this job's condition, which GitHub reads only once the arm64 tests have ended.
+  build-x86_64-after:
+    name: build (x86_64, after arm64)
+    needs: [plan, test-arm64, behaviour-arm64]
+    if: ${{ !cancelled() && github.ref != 'refs/heads/main' && needs.plan.outputs.x86_64 == 'true' && needs.plan.outputs.x86_64_now != 'true' && needs.test-arm64.result == 'success' && needs.behaviour-arm64.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
     continue-on-error: true
     outputs:
       built: ${{ steps.build.outcome }}
@@ -371,7 +382,7 @@ jobs:
       with:
         name: kit-cargo-${{ runner.arch }}
         path: kit/target
-    - name: Get our compositor (the painter's check)
+    - name: Get our compositor (the parts that run under it)
       if: ${{ matrix.suite == 'behaviour-2' && env.KIT_COMPOSITOR_BUILT == 'success' }}
       timeout-minutes: 5
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -383,8 +394,9 @@ jobs:
       run: |
         chmod +x kit/target/release/vinput kit/target/release/examples/scroll_trace
         if [ -f kit/target/compositor/rouge-compositor ]; then chmod +x kit/target/compositor/rouge-compositor; fi
-        # On main the compositor job (arm64 only) always runs: there arm64's painter check must not be skipped.
-        if [ "$GITHUB_REF" = refs/heads/main ] && [ "$RUNNER_ARCH" = ARM64 ]; then mkdir -p kit/target/compositor && touch kit/target/compositor/required; fi
+        # The compositor job (arm64 only) runs with every arm64 test job: on arm64 a part that
+        # needs it fails without it, never UNJUDGED (T437).
+        if [ "$RUNNER_ARCH" = ARM64 ]; then mkdir -p kit/target/compositor && touch kit/target/compositor/required; fi
         kit/tests/ci/box.sh start ${{ matrix.suite == 'unit-pictures' && '--rust' || '' }}
     - name: Run ${{ matrix.suite }}
       run: kit/tests/ci/suite.sh ${{ matrix.suite }}
@@ -426,8 +438,8 @@ jobs:
   # entry here per line there, which the check below enforces).
   behaviour-arm64:
     name: ${{ matrix.suite }} (arm64)
-    # The compositor job finishes long before the build; when it is skipped, the behaviour jobs
-    # still run, and the painter part prints UNJUDGED (on main the job always runs).
+    # The compositor job finishes long before the build, and runs whenever the build does; if it
+    # fails, the behaviour jobs still run, and the parts that need it fail on arm64.
     needs: [build-arm64, compositor-arm64]
     if: ${{ !cancelled() && needs.build-arm64.result == 'success' }}
     runs-on: ubuntu-24.04-arm
@@ -447,6 +459,34 @@ jobs:
     # !cancelled(): on main the plan job is skipped, and without a status function here GitHub
     # skips every job downstream of a skipped one (found 2026-12-18: main ran no x86_64 test).
     if: ${{ !cancelled() && needs.build-x86_64.outputs.built == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [behaviour-1, behaviour-2, behaviour-3]
+    steps: *test-steps
+
+  # A branch's x86_64 tests after its arm64 tests have passed (build-x86_64-after, T417): the
+  # jobs above, the same names, matrices and steps.
+  test-x86_64-after:
+    name: ${{ matrix.suite }} (x86_64)
+    needs: build-x86_64-after
+    if: ${{ !cancelled() && needs.build-x86_64-after.outputs.built == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [conformance, unit-pictures]
+    steps: *test-steps
+
+  behaviour-x86_64-after:
+    name: ${{ matrix.suite }} (x86_64)
+    needs: build-x86_64-after
+    if: ${{ !cancelled() && needs.build-x86_64-after.outputs.built == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     continue-on-error: true
@@ -486,6 +526,17 @@ jobs:
     name: box image (x86_64)
     needs: build-x86_64
     if: ${{ !cancelled() && needs.build-x86_64.outputs.box == 'installed' && github.event_name != 'pull_request' && github.repository == 'rougeos/rouge' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps: *box-image-steps
+
+  box-image-x86_64-after:
+    name: box image (x86_64)
+    needs: build-x86_64-after
+    if: ${{ !cancelled() && needs.build-x86_64-after.outputs.box == 'installed' && github.event_name != 'pull_request' && github.repository == 'rougeos/rouge' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

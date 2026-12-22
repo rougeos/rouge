@@ -4,8 +4,10 @@
 
 mod backend;
 mod control;
+mod corners;
 mod cursor;
 mod decorations;
+mod feed;
 mod frames;
 mod mode;
 mod grabs;

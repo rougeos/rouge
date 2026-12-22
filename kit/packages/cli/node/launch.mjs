@@ -72,8 +72,11 @@ function defaultFonts() {
   }
 }
 
-/** `devOptions` pass through to dev mode (dev-worker.mjs: refreshDirs, bubble, plugins, watch). */
-export async function launch({ bundle, dev, css, size = "1000x760", single = false, thread, titleBar, backendArgs = [], devOptions = {} }) {
+/** `devOptions` pass through to dev mode (dev-worker.mjs: refreshDirs, bubble, plugins, watch).
+ *  `minSize` ([width, height] in points) is a launcher's own statement of the smallest its window
+ *  may be, for a window that is not an app's declared one (the agent canvas's stage, which may be
+ *  any size); an app states its own in its declaration (`kit.minSize`). */
+export async function launch({ bundle, dev, css, size = "1000x760", single = false, thread, titleBar, minSize, backendArgs = [], devOptions = {} }) {
   // KIT_THREAD chooses for production bundles; dev mode runs in a worker.
   thread ??= single ? "single" : dev ? "worker" : process.env.KIT_THREAD || "worker";
   const file = resolve(dev ?? bundle);
@@ -84,6 +87,7 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
   process.env.KIT_LAUNCHED_AT = String(launchedAt);
   defaultFonts();
   applyDeclaration(readDeclaration(), { dev: !!dev });
+  if (minSize) process.env.KIT_MIN_SIZE = `${minSize[0]}x${minSize[1]}`;
   const addon = addonPath();
   process.env.KIT_ADDON = addon; // the worker finds it here
   const host = createRequire(import.meta.url)(addon);

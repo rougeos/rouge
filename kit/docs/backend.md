@@ -120,7 +120,7 @@ drawn (`layout`), read and write access to the core's tree and overrides on the 
 | `{"op":"force","id":S,"states":{"press":true}}` | Forces states for the next frames: `hover`, `press`, `focus` (the focus style and ring drawn always, as keyboard focus shows them; real focus does not move), `open`, `checked`, `selected`, `highlighted`, `invalid`, `disabled`; `false` releases one. `press` and `focus` are the states the `force` prop sets ([protocol.md](protocol.md)): the core joins the two and paints them in one place (`Style::forced`), so it works for any element, not only our components. |
 | `{"op":"override","id":S,"style":{…},"replace":B,"label":L}` | Tries a style object on an element, merged after its own (or, with `replace`, instead of its classes); `"style":null` removes it. |
 | `{"op":"overrides"}`, `{"op":"clear"[,"id":S]}` | The overrides in effect; remove all, or one element's. |
-| `{"op":"resize","width":W,"height":H}` | Asks for the window's content size in points. |
+| `{"op":"resize","width":W,"height":H}` | Asks for the window's content size in points; answers `{"width","height"}`, the size it was given: never below the window's minimum ([shell-surfaces.md](shell-surfaces.md), `minSize`), and a clamped size is said in the app's log. |
 
 Overrides live in the core (`crates/core/src/overrides.rs`, `Overrides::effective_style`): the
 backend asks it for the style to draw instead of merging `tw` and `style` itself, which without

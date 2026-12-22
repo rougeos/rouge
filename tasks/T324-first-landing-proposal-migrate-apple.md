@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-22T04:55Z
+updated: 2026-12-22T04:56Z
 ---
 
 ## Goal
@@ -167,3 +167,5 @@ Strict D193 boundary: all Apple interface wire specs and clean-room observations
 - 2026-12-22T02:14Z OS coordinator: run 50945073962 on the head that was merged (1b145281) finished after the merge: success on every job, 43.8 min (the variant job 21.7, all 7 integrity groups, 4 updates, 4 accounts, both lints). So the generic test jobs are green on that exact head too
 - 2026-12-22T04:54Z Coordinator: stage C2 (the hardware test runner under hardware/apple/hil/, commit 9b9f4308, 5 files) is read before its push and cleared: no baseline, measured figure, local path or note of the private kind in it; its 13 offline tests pass. To be merged to main when it is on the branch; no build involved
 - 2026-12-22T04:55Z Stage C2 (hardware/apple/hil/: rouge-hil.py, baseline.schema.json, test_rouge_hil.py, README.md, LICENSE; 13/13 offline tests pass, D193-clean) cleared by OS coordinator (#1466) and fast-forward pushed to base/variant-apple as SSH-signed commit 9c2c4915 (including the requested README warning against running on machines with unsaved work). Ready for OS coordinator merge onto main.
+- 2026-12-22T04:56Z Coordinator: stage C2 is on main (the merge of 9c2c4915; the commit pushed differs from the one read only by a warning in its README, read after). No run started
+- 2026-12-22T04:56Z Stage C2 (hardware/apple/hil/, commit 9c2c4915) merged onto main by OS coordinator (#1469). base/variant-apple kept for upcoming stages.
