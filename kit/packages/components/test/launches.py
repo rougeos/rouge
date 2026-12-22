@@ -45,8 +45,8 @@ PATH = "/io/rouge/test/Launches"
 ACTIONS = [{"name": "quit"}, {"name": "echo", "input": "text"}]
 PLAIN = {"id": ID, "actions": ACTIONS}
 KEPT = {"id": ID, "actions": ACTIONS, "runsWithoutWindow": True}
-# The rate a caller is held to (kit_core::launch::MAX_PER_SECOND); every gdbus call of this check
-# comes from the same control group, so the checks pause between groups of calls.
+# The rate a caller is held to (kit_core::launch::MAX_PER_SECOND), per app process; every gdbus call
+# of this check comes from the same control group, so the checks of one process pause past it.
 PER_SECOND = 10
 
 
@@ -152,7 +152,6 @@ def plain(work):
               {"status": code, "said": said, "start_ms": ms, "launches": s.launches()[1:], "want": want})
 
         # From the bus.
-        pause()
         before = len(s.launches())
         r = [gdbus("Activate", "{}"), gdbus("Open", "['file:///a%20b/../c', 'file://localhost/d']", "{}"),
              gdbus("ActivateAction", "echo", "[<'hello'>]", "{}")]
@@ -186,9 +185,9 @@ def plain(work):
               {"accepted": len(ok), "refused": fast, "other": [a for a in answers if a[0] != 0 and "TooFast" not in a[1]][:2]})
 
         # A second instance, for tests: owns nothing, and the name stays the first's.
-        pause()
         second = Started(work, "plain-second", PLAIN, extra={"KIT_NEW_INSTANCE": "test"})
-        time.sleep(3)
+        wait_for(lambda: "first-frame" in second.stderr() or not second.alive(), 20, 0.05)
+        time.sleep(0.3)
         check("launches.new-instance", second.alive() and s.alive() and owner_pid() == s.p.pid,
               {"second_alive": second.alive(), "owner_pid": owner_pid(), "first_pid": s.p.pid, "second_pid": second.p.pid,
                "stderr": None if second.alive() else second.stderr()})
@@ -209,7 +208,6 @@ def plain(work):
 
 
 def together(work):
-    pause()
     a, b = Started(work, "together", PLAIN), Started(work, "together", PLAIN)
     try:
         ended = wait_for(lambda: (not a.alive()) or (not b.alive()), 30, 0.05)
@@ -229,7 +227,6 @@ def together(work):
 
 
 def kept(work):
-    pause()
     s = Started(work, "kept", KEPT, args=["--windowless"])
     try:
         owned = wait_for(lambda: owner_pid() == s.p.pid, 30, 0.05)
