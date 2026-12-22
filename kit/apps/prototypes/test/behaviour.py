@@ -606,7 +606,7 @@ def header_pixels(a, hb, tb):
         _, _, rows = sb.read_png(path)
         os.remove(path)
         return [p for r in rows for p in r]
-    for dark, card in ((False, (255, 255, 255)), (True, (18, 18, 18))):
+    for dark, card in ((False, (255, 255, 255)), (True, (4, 4, 4))):
         mode = "dark" if dark else "light"
         a.inspect.call("appearance", dark=dark)
         a.inspect.call("scroll", id="messages-thread", y=0)
@@ -740,11 +740,16 @@ def files_layout_checks(a):
     # The content card has no role, so it is not in the tree: its edges are found on the window's
     # own rendering, scanning from inside the table outwards (up from its middle, and towards the
     # window's end edge) for the first pixel of the window's background (the bar's, right of the
-    # search field).
+    # search field). Read in dark: in light the card and the chrome are one white (T061), so only
+    # the hairline would part them; in dark the card is #040404 on #181818.
     from PIL import Image
     import tempfile
     full = os.path.join(tempfile.mkdtemp(prefix="kit-t126-"), "window.png")
+    a.inspect.call("appearance", dark=True)
+    a.inspect.idle(5)
     a.inspect.call("snapshot", path=full, rect=[int(win[0]), int(win[1]), int(win[2]), int(win[3])])
+    a.inspect.call("appearance", dark=False)
+    a.inspect.idle(5)
     im = Image.open(full).convert("RGB")
     at = lambda X, Y: im.getpixel((int(X - int(win[0])), int(Y - int(win[1]))))
     d = lambda c, e: sum(abs(c[i] - e[i]) for i in range(3))
