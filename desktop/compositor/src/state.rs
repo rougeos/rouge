@@ -203,6 +203,11 @@ pub struct Comp {
     pub grab_cursor: Option<&'static str>,
     /// What the pointer shows this frame (cursor.rs, `cursor_prepare`).
     pub cursor_draw: crate::cursor::Draw,
+    /// The cursor debug mark (cursor.rs, T106): off unless switched on.
+    pub cursor_mark: crate::cursor::Mark,
+    /// Our cursor theme's pictures, recognized in a client's cursor
+    /// (recognize.rs).
+    pub pictures: crate::recognize::Pictures,
     pub cursor_arrow: MemoryRenderBuffer,
     /// The last drag's icon (told the scale at a change while it lives).
     pub drag_icon: Option<WlSurface>,
@@ -277,6 +282,9 @@ pub struct Comp {
     /// finger's recent movements it is measured from.
     pub scroll_feel: crate::scroll::Feel,
     pub scroll_speed: crate::scroll::Speed,
+    /// The touchpads' settings and the touchpads the input library has
+    /// (touchpad.rs; none headless).
+    pub touchpads: crate::touchpad::Pads<smithay::reexports::input::Device>,
     /// Each client's last ping, and whether it answers (T120), by its
     /// connection: one record however many xdg_wm_base it binds, and none
     /// for a client gone.
@@ -412,6 +420,8 @@ impl Comp {
             cursor_status: CursorImageStatus::default_named(),
             grab_cursor: None,
             cursor_draw: Default::default(),
+            cursor_mark: Default::default(),
+            pictures: crate::recognize::Pictures::off(),
             cursor_arrow: crate::cursor::arrow(scale),
             drag_icon: None,
             max_texture: crate::scale::SHRINK_MAX_SIDE as i32,
@@ -440,6 +450,7 @@ impl Comp {
             test_fault: None,
             scroll_feel: crate::scroll::Feel::DEFAULT,
             scroll_speed: Default::default(),
+            touchpads: crate::touchpad::Pads::new(crate::touchpad::Settings::DEFAULT),
             pings: Default::default(),
             ping_delay: PING_DELAY,
             focus_return: None,

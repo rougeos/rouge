@@ -2,10 +2,11 @@
 id: T243
 title: Hardware variants: the pattern for a machine family's kernel, firmware and boot pieces as elements
 status: in-progress
-owner: agent
+owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T16:37Z
+updated: 2026-12-22T00:51Z
+blocked: No agent is on it. Three of four items are done; the last (a variant image with a kernel that is not ours, built by the same workflow, sealed and started) is being proven by the Mac variant's stages (T324): stage A is on main, stage B's run is in progress
 ---
 
 ## Goal
@@ -222,3 +223,5 @@ Lean: 1
   - All seven calls of this task are now answered
 - 2026-12-21T16:37Z Coordinator: a gap in the variant mechanism, found by the Mac coordinator on its first full variant build (run 50834666387): the guide says a variant's dracut.conf.d file puts its drivers into the initramfs, but rouge/initramfs.bst is built from rouge/system.bst alone and never sees a variant's files; only the initramfs that sealing makes again does. The guard, which reads the first, failed on two modules.
   - The fix rides on base/variant-apple: rouge/initramfs.bst depends by a conditional on the variant's small config element (the fourth place that names a variant), and the guide says so
+- 2026-12-22T00:51Z assigned: coordinator
+- 2026-12-22T00:51Z blocked: No agent is on it. Three of four items are done; the last (a variant image with a kernel that is not ours, built by the same workflow, sealed and started) is being proven by the Mac variant's stages (T324): stage A is on main, stage B's run is in progress

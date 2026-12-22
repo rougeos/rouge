@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T00:25Z
+updated: 2026-12-22T02:17Z
 ---
 
 ## Goal
@@ -92,3 +92,17 @@ Lean: 1
   - /var and /etc are in memory on our image (systemd.volatile=state, transient /etc), so the record goes on the @machine subvolume, which both versions mount.
 - 2026-12-22T00:25Z Commit 3ef772e2 on base/update-back ([skip ci]): rouge-update back, --again, --auto, status [--json]; the record on @machine; staging by the digest decided on; tests B1 to B6 (updates part B) and the self-test's table and paths.
   - Self-test: 83 T265 checks pass; grafted onto main's rouge-update they fail (39 failed before it stopped on a name main lacks). The check 'a stop asked just before the updater starts' was seen failing on this branch's first form (the check came before the stop handler's helper was made) and passes after.
+- 2026-12-22T00:53Z Trial on the real updater (Mac VM, aarch64 image of main's run 50915238670, three sealed variants, a local registry):
+  - back, restart, plain, --auto, --again (0.1 s, nothing downloaded), back again, a later version, bootc's own rollback noticed: all as designed.
+  - After a going back the machine follows what the version gone back to followed (bootc keeps the name per version); the B tests now take every version from one tag.
+  - A later version staged after going back: the one left loses its boot entry at the restart; its state folder stays until the next update's clean-up.
+  - bootc's own 'Next boot' line is now hidden on back and --again (14f97202).
+- 2026-12-22T00:53Z The updater stopped mid-staging (trials, real bootc 1.17.6):
+  - SIGTERM: bootc has no handler and ends at once; rouge-update exits 0.1 to 0.2 s after its own SIGTERM; no bootc or skopeo left.
+  - SIGKILL of rouge-update: bootc ends too (the parent-death signal rouge-update sets); SIGKILL of bootc: rouge-update says the update did not complete.
+  - The repository's objects are written whole (O_TMPFILE then link) and its locks are flock, released at death: the next run stages normally (seen each time).
+  - One loss: bootc removes the staged entry before it pulls; a stop after that drops a version already staged (seen) and leaves a stale /run/composefs/staged-deployment, which the finalize at shutdown ignores (no staged entry).
+- 2026-12-22T00:54Z Run 50939454146: workflow updates, part B only, this branch's tests against main's image (base run 50929931264, which has main's rouge-update but not this stage's). It is the B tests' first run, expected to fail: main's command has no back.
+- 2026-12-22T00:55Z Commit 3f75f91e pushed with [updates] [lint]: base run 50939693062 builds this branch's image and runs the updates suite with part B.
+- 2026-12-22T01:55Z Run 50939454146 hung: an exit in the B tests' commands ended the console's shell (the trial had used SSH). Fixed in f9906a0e; the run against main's image again: 50948831201.
+- 2026-12-22T02:17Z B1 to B6 seen failing against main's image (run 50948831201, this branch's tests, main's base run 50929931264): each fails on main's rouge-update (no back, --again, --auto or status; exit 2), while the test's own first updates and restarts pass. Next: the same tests on this branch's image (base run 50948750014).
