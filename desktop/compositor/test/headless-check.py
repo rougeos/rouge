@@ -6822,7 +6822,7 @@ def corners_any(renderer, target, work):
     with a hardware render node); the mask path refuses both for the same
     reason (not shared memory shown whole), and the shader never looks at
     the buffer. At 1 (a buffer of twice the size, shrunk by the viewport),
-    1.5, 1.75 and 2 (a buffer of the scale's size, shown one for one):
+    1.25, 1.5, 1.75 and 2 (a buffer of the scale's size, shown one for one):
     - on GLES, a pixel just inside each corner of the window's rectangle,
       outside the curve, is what is behind the window, and one inside the
       curve is the window's; on pixman the corners stay the window's;
@@ -6869,7 +6869,7 @@ def corners_any(renderer, target, work):
         x1, y1 = round((w["x"] + w["width"]) * scale) - 1, round((w["y"] + w["height"]) * scale) - 1
         return [(x0 + d, y0 + d), (x1 - d, y0 + d), (x0 + d, y1 - d), (x1 - d, y1 - d)]
 
-    for scale in (1, 1.5, 1.75, 2):
+    for scale in (1, 1.25, 1.5, 1.75, 2):
         comp, ctl, cenv, log = comp_at(renderer, scale)
         pr = None
         try:
@@ -7730,6 +7730,10 @@ STEP_SECONDS = {
     "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (3, 3), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "window_frames": (2, 3),
     "popup_grabs": (2, 2), "control_file": (1, 2), "faults": (1, 1),
+    # T377: measured on the remote build machine (pixman 2.7 s, gles 5.6 s
+    # with four scales), one and a half times that for a hosted runner and
+    # the fifth scale; pixman has no comparison.
+    "corners_any": (5, 10),
 }
 DEFAULT_SECONDS = 15
 SHARD_TOTAL = [0]
