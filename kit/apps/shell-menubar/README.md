@@ -12,3 +12,11 @@ compositor from its piece file (`kit/docs/shell-surfaces.md`). What it shows is 
   so the overlay's pill grows as it always does, and what changes is only what the renderer does
   to moves under reduced motion; the prototype's own reduced form, a fade at its place, is not
   built.
+- The surface's clear part costs the CPU painter (T555; measured 2026-12-22, remote job
+  20261222-195944-ebf1, `test/frame_cost.py`): at 2560 by 1600 and 1.75, with a window moving
+  under the bar's clear part, the median and worst frame took 4.05 and 7.84 ms with `main`'s
+  28 pt surface and 7.42 and 11.89 ms with this 126 pt one on pixman; 0.23 and 5.75 against 0.27
+  and 3.06 ms on gles (llvmpipe), within noise. The compositor blends the clear rows wherever
+  something under them changes. T573 lifts it: the piece tells the compositor which part of its
+  surface is drawn, and nothing else is blended. `test/frame_cost.py` is its check, run by hand
+  (a timing figure on a shared runner proves nothing).
