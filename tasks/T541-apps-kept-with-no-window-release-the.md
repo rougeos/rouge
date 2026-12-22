@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:13Z
+updated: 2026-12-22T20:15Z
 ---
 
 ## Goal
@@ -184,3 +184,10 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - Proposal, sent to both coordinators: one last-resort collection in the worker after a kept app's tree is released, and no cap. It lands as a second commit, after the run.
 - 2026-12-22T20:13Z The rest of a kept app's growth is proved to be uncollected garbage in the worker's JavaScript heap: with a collection at each close Files stays at 41 to 44 MB over 60 closes, against 115 to 123 MB with nothing done; the collection takes 8 ms (12 at most) with no window to draw, and the next open is not slower.
   - Decided by the coordinator: when a kept app's last window closes, the framework asks the worker for one thorough collection 50 ms later, cancelled if a window opens first. No cap on the heap (a cap still grows and costs while the app is in use). The app's code never gets a collection function of its own. It is a second landing, after the first.
+- 2026-12-22T20:15Z Run 51154861522 on c2c040ae passed, every job.
+  - lifetime.sway.cycles: late growth 328 and 216 kB, and 14.7 and 16.0 MB over the start (arm64 and x86_64).
+  - lifetime.sway.list-cycles: growth 716 and 652 kB.
+  - Counts, arm64: unit-pictures 838 PASS; conformance 252; behaviour 411, 450, 596 and 457; no FAIL.
+  - behaviour-2 (x86_64) has 12 UNJUDGED, all 'no compositor' (the compositor job runs on arm64 only). The lines went to the coordinator.
+  - The coordinator decided the second landing (#3021, #3024): one last-resort collection in the worker 50 ms after a kept app's tree is released. It is cancelled by a launch when it arrives, by a window being claimed, and at quit.
+- 2026-12-22T20:15Z The native fix is on main as 88012e40, from c2c040ae on run 51154861522, read by the coordinator: every job green on both architectures; the 1,000-button case's late growth 0.3 and 0.2 MB (room 8), the list case 0.7 MB (room 4); no failure; the 24 unjudged lines on x86_64 are the twelve names that need our compositor. The apps side is told the commit for its Files repeat. Next: the collection at the last close.
