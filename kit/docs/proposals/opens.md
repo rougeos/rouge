@@ -2,7 +2,8 @@
 
 T558, 2026-12-22. It follows the launches of [app-lifetime.md](app-lifetime.md), section 4, as
 built in T486's step 2 ([app-structure.md](../app-structure.md), "Launches"). The coordinator chose
-option C below; this is the design to build, with what is still to be measured marked so.
+option C below, and ruled on the points marked with its date; this is the design to build, with
+what is still to be measured marked so.
 
 ## The problem
 
@@ -55,16 +56,16 @@ package file, before the app's bundle is evaluated.
 - Where the database is missing (a development machine without it), every file is
   `application/octet-stream`, and the start says so once in its log.
 - A path that cannot be `stat`ed is refused, with its own name.
-- An open of several paths is refused whole if any one is not of a declared kind: the caller is
-  told, and the app is given nothing.
+- An open of several paths is refused whole if any one is not of a declared kind: the error names
+  the first path refused, and the app is given nothing (the coordinator, 2026-12-22).
 
 The kind may change between the check and the app's own open (the path is replaced). The check
 is a gate on what the app is asked to do, not a guarantee about the file: the app still opens the
 path itself and handles what it finds.
 
-Subclasses (`text/x-python` is a `text/plain`) follow the database's `subclasses` file. That is
-proposed for the first build, so that an editor that declares `text/plain` takes a script; it can
-wait if the build is too large.
+Subclasses (`text/x-python` is a `text/plain`) follow the database's `subclasses` file, in the
+first build (the coordinator, 2026-12-22): an editor that declares `text/plain` takes a script.
+The chain is followed to a fixed depth, so that a loop in the file ends, with a test for one.
 
 ## The refusals
 
