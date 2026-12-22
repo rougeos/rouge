@@ -51,9 +51,8 @@ fn tracing() -> bool {
     *ON.get_or_init(|| std::env::var("KIT_OVERLAY_TRACE").is_ok_and(|v| v == "1"))
 }
 
-/// What the view asked for in its last run: an anchored overlay, its element and its anchor.
+/// What the view asked for in its last run: an anchored overlay and its element.
 struct Wanted {
-    anchor: String,
     overlay: Overlay,
     content: El,
 }
@@ -72,6 +71,8 @@ struct State {
     shown: HashMap<NodeId, Shown>,
     /// Each wanted overlay's laid-out size, in points, from the window's layout.
     sizes: HashMap<NodeId, [f32; 2]>,
+    /// Each wanted overlay's anchor, in window points, read after the window's layout.
+    anchors: HashMap<NodeId, [f32; 4]>,
     /// When each overlay was first wanted, until its first frame is out (KIT_OVERLAY_TRACE).
     since: HashMap<NodeId, Instant>,
     /// Overlays drawn in the window waiting for their first frame (KIT_OVERLAY_TRACE).
@@ -128,18 +129,27 @@ pub(crate) fn want(id: NodeId, o: &Overlay, content: El, measured: El) -> El {
         if tracing() && !s.shown.contains_key(&id) {
             s.since.entry(id).or_insert_with(Instant::now);
         }
-        s.wanted.insert(id, Wanted { anchor, overlay: o.clone(), content });
+        s.wanted.insert(id, Wanted { overlay: o.clone(), content });
     });
+    let key = anchor;
     measured.opacity(0.0).inert().on_layout_any(move |r, tx: &mut Tx| {
         let size = [r[2], r[3]];
         let changed = ST.with(|s| s.borrow_mut().sizes.insert(id, size) != Some(size));
-        tx.live_only();
         if changed {
             trace(id, "sized");
-            // The view runs again with the size known, and opens or resizes the popup.
-            if let Some(h) = crate::HANDLE.get() {
-                h.update_if(|_h, _tx| true)
+        }
+        // Where the anchor is, after this layout: a change runs the view again, which opens
+        // or moves the popup.
+        tx.read_layout(key.clone(), move |_h: &mut Host, rect: Option<[f32; 4]>, tx: &mut Tx| {
+            let moved = rect.is_some_and(|r| ST.with(|s| s.borrow_mut().anchors.insert(id, r) != Some(r)));
+            if moved {
+                trace(id, "anchored");
+            } else if !changed {
+                tx.live_only();
             }
+        });
+        if !changed {
+            tx.live_only();
         }
     })
 }
@@ -249,13 +259,23 @@ pub(crate) fn after_build(cx: &Cx<Host>, root_el: El) -> El {
                 host.dismiss(sh.popup, PopupDismissReason::Programmatic);
             }
             s.sizes.remove(&id);
+            s.anchors.remove(&id);
             s.since.remove(&id);
         }
         for (&id, w) in &s.wanted {
             if w.overlay.modal {
                 modal = Some(id);
             }
-            let (Some(size), Some(anchor)) = (s.sizes.get(&id).copied(), cx.window_layout(&w.anchor)) else { continue };
+            let (size, anchor) = (s.sizes.get(&id).copied(), s.anchors.get(&id).copied());
+            if tracing() && !s.shown.contains_key(&id) && let Some(t) = s.since.get(&id) {
+                eprintln!(
+                    "kit: overlay-step id={id} view size={} anchor={} ms={:.2}",
+                    size.is_some(),
+                    anchor.is_some(),
+                    t.elapsed().as_secs_f64() * 1e3
+                );
+            }
+            let (Some(size), Some(anchor)) = (size, anchor) else { continue };
             let asked = placement(&w.overlay, anchor, size, window);
             match s.shown.get_mut(&id) {
                 Some(sh) => {
