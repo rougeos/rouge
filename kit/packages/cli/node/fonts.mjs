@@ -20,13 +20,14 @@ export const FONT_FILES = {
 /** The files a role uses: the environment's, or ours when they are there. */
 export function fontsOf(role) {
   const env = process.env[role];
-  if (env !== undefined) return env.split(":").filter(Boolean);
-  const ours = FONT_FILES[role].map((f) => resolve(FONT_DIR, f)).filter((p) => existsSync(p));
+  const files = env !== undefined ? env.split(":").filter(Boolean) : FONT_FILES[role].map((f) => resolve(FONT_DIR, f)).filter((p) => existsSync(p));
   // T251's font compare preview (branch scaffolding, not for landing): Noto Sans, kept untracked
   // in the checkout's build/t251/fonts, registered after Inter so that Inter stays the window's
-  // interface font and Noto Sans can be named by the preview's entry.
+  // interface font and Noto Sans can be named by the preview's entry. Added to a list the
+  // environment gives too: a preview opened from the Tasks app inherits that app's list.
   const preview = resolve(here, "../../../../build/t251/fonts/NotoSans[wght].ttf");
-  return role === "KIT_FONT_INTERFACE" && existsSync(preview) ? [...ours, preview] : ours;
+  const wantsPreview = role === "KIT_FONT_INTERFACE" && existsSync(preview) && !files.some((p) => p.includes("NotoSans"));
+  return wantsPreview ? [...files, preview] : files;
 }
 
 /** Our font files that are missing, for the roles the environment does not set. */

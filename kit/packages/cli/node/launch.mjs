@@ -67,7 +67,9 @@ import(pathToFileURL(workerData.bundle).href).catch((e) => {
 function defaultFonts() {
   warnMissingFonts();
   for (const k of Object.keys(FONT_FILES)) {
-    if (process.env[k] !== undefined) continue;
+    // T251's preview scaffolding: the interface role is read again even when the environment
+    // sets it, so that the preview's Noto Sans is added to an inherited list (fonts.mjs).
+    if (process.env[k] !== undefined && k !== "KIT_FONT_INTERFACE") continue;
     const found = fontsOf(k);
     if (found.length) process.env[k] = found.join(":");
   }
