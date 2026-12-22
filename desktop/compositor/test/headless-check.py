@@ -51,6 +51,9 @@ WIN_SIZE = (300, 200)
 FRAME_P95_BOUND_MS = {"pixman": 5.0, "gles": 16.7}
 
 failures = []
+SLEPT = {"fixed": 0.0, "poll": 0.0}  # per step, for its time (main)
+DECODED = {"n": 0, "s": 0.0}
+LAST_PNG = [None, None]  # png_rgba's last picture and its decoding
 
 
 def check(ok, what):
@@ -90,6 +93,75 @@ def ask(path, req, timeout=10):
 
 def png_rgba(data):
     """Decode the compositor's own PNGs: 8-bit RGBA, not interlaced."""
+    t0 = time.monotonic()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    pos, idat, w, h = 8, b"", 0, 0
+    while pos < len(data):
+        n, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        body = data[pos + 8:pos + 8 + n]
+        if kind == b"IHDR":
+            w, h, depth, color = struct.unpack(">IIBB", body[:10])
+            assert (depth, color) == (8, 6), "RGBA8 expected"
+        elif kind == b"IDAT":
+            idat += body
+        pos += 12 + n
+    if data == LAST_PNG[0]:  # the same picture again (a wait for a still screen)
+        w, h, rows = LAST_PNG[1]
+        return w, h, list(rows)
+    raw = zlib.decompress(idat)
+    stride, bpp = w * 4, 4
+    assert len(raw) >= h * (1 + stride), "short image data"
+    # Each row's filter undone a channel (every 4th byte) at a time, with the
+    # loops in C where the filter allows it (None, Sub, Up). The same bytes
+    # as undoing it a byte at a time (T365: that took most of the check's time).
+    from itertools import accumulate
+    from operator import add
+    low = (255).__and__
+    rows, prev, i = [], bytes(stride), 0
+    for _ in range(h):
+        f, line = raw[i], raw[i + 1:i + 1 + stride]
+        i += 1 + stride
+        if f == 2:
+            line = bytes(map(low, map(add, line, prev)))
+        elif f in (1, 3, 4):
+            out = bytearray(stride)
+            for ch in range(bpp):
+                got, a, c = [], 0, 0
+                if f == 1:
+                    got = map(low, accumulate(line[ch::bpp]))
+                elif f == 3:
+                    for v, b in zip(line[ch::bpp], prev[ch::bpp]):
+                        a = (v + ((a + b) >> 1)) & 255
+                        got.append(a)
+                else:
+                    for v, b in zip(line[ch::bpp], prev[ch::bpp]):
+                        pa, pb = b - c, a - c  # p - a and p - b, p = a + b - c
+                        pc = abs(pa + pb)
+                        pa, pb = abs(pa), abs(pb)
+                        a = (v + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+                        c = b
+                        got.append(a)
+                out[ch::bpp] = bytes(got)
+            line = bytes(out)
+        rows.append(line)
+        prev = line
+    LAST_PNG[:] = [data, (w, h, rows)]
+    rows = list(rows)
+    DECODED["n"] += 1
+    DECODED["s"] += time.monotonic() - t0
+    # TEMPORARY (T365): every picture decoded by the old decoder too.
+    XCHECK[0] += 1
+    if png_rgba_reference(data) != (w, h, rows):
+        XCHECK[1] += 1
+        check(False, f"T365 cross-check: the new decoder differs from the old on a {w}x{h} picture")
+    return w, h, rows
+
+
+XCHECK = [0, 0]
+
+
+def png_rgba_reference(data):
+    """Decode the compositor's own PNGs: 8-bit RGBA, not interlaced."""
     assert data[:8] == b"\x89PNG\r\n\x1a\n"
     pos, idat, w, h = 8, b"", 0, 0
     while pos < len(data):
@@ -124,6 +196,8 @@ def png_rgba(data):
         rows.append(bytes(line))
         prev = line
     return w, h, rows
+
+
 
 
 def pixel(rows, x, y):
@@ -7228,10 +7302,36 @@ def main():
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     else:
         bad_options(a.target)
+    # Where each step's time goes (T365): its sleeps (fixed ones, and the
+    # pauses of wait_for's polling) and the decoding of pictures, counted
+    # here and printed with the step; a sorted summary at the end.
+    real_sleep, times, failed_in = time.sleep, [], []
+
+    def counted_sleep(s):
+        SLEPT["poll" if sys._getframe(1).f_code.co_name == "wait_for" else "fixed"] += s
+        real_sleep(s)
+    time.sleep = counted_sleep
     with tempfile.TemporaryDirectory(prefix="rouge-compositor-check-") as work:
         for r in (["pixman", "gles"] if a.renderer == "all" else [a.renderer]):
             for step in steps:
+                print(f"--- step {r} {step.__name__}", flush=True)
+                SLEPT.update(fixed=0.0, poll=0.0)
+                DECODED.update(n=0, s=0.0)
+                n0, t0 = len(failures), time.monotonic()
                 step(r, a.target, work)
+                t = (time.monotonic() - t0, r, step.__name__, SLEPT["fixed"], SLEPT["poll"], DECODED["n"], DECODED["s"])
+                times.append(t)
+                if len(failures) > n0:
+                    failed_in.append(f"{r} {step.__name__} ({len(failures) - n0})")
+                print(f"--- step {r} {step.__name__}: {t[0]:.1f} s (fixed sleeps {t[3]:.1f} s, polling pauses {t[4]:.1f} s, "
+                      f"{t[5]} pictures decoded in {t[6]:.1f} s), {len(failures) - n0} failed", flush=True)
+    time.sleep = real_sleep
+    print("--- step times, slowest first (seconds: total, fixed sleeps, polling pauses, pictures decoded, decoding)", flush=True)
+    for t in sorted(times, reverse=True):
+        print(f"    {t[0]:6.1f} {t[3]:6.1f} {t[4]:6.1f} {t[5]:5d} {t[6]:6.1f}  {t[1]} {t[2]}", flush=True)
+    if failed_in:
+        print("--- failed in: " + ", ".join(failed_in), flush=True)
+    print(f"--- T365 cross-check: {XCHECK[0]} pictures decoded by both decoders, {XCHECK[1]} differ", flush=True)
     print(f"{'FAIL' if failures else 'PASS'}: {len(failures)} failed", flush=True)
     sys.exit(1 if failures else 0)
 
