@@ -306,10 +306,13 @@ pub fn parts_px(surface: &WlSurface, origin: Point<i32, Physical>, scale: f64) -
         let (x0, y0) = (origin.x.saturating_add(e(p.x0)), origin.y.saturating_add(e(p.y0)));
         let (x1, y1) = (origin.x.saturating_add(e(p.x1)), origin.y.saturating_add(e(p.y1)));
         let rect = Rect::new((x0, y0).into(), (x1.saturating_sub(x0), y1.saturating_sub(y0)).into());
-        if rect.is_empty() {
+        let part = PxPart::new(rect, [(p.radius as f64 * scale) as f32; 4]);
+        // A part the same as one before adds nothing to the union: merged before any mask or
+        // pass (at most 16, so the look is cheap), so that sixteen copies cost one.
+        if rect.is_empty() || out.iter().any(|q: &PxPart| q.rect == part.rect && q.radii == part.radii) {
             continue;
         }
-        out.push(PxPart::new(rect, [(p.radius as f64 * scale) as f32; 4]));
+        out.push(part);
     }
     out
 }

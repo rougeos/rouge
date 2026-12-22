@@ -894,9 +894,9 @@ mod tests {
                 self.sims[*k].pic = 0;
                 self.sims[*k].record = None;
             }
-            for t in 0..taking.len() {
+            for (t, &id) in taking.iter().enumerate() {
                 if acts.drop[t] || acts.drop_first[t] {
-                    let s = &mut self.sims[taking[t]];
+                    let s = &mut self.sims[id];
                     s.pic = 0;
                     s.record = None;
                 }
