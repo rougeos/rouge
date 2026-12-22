@@ -320,7 +320,7 @@ impl Inspector for RuneInspector {
         Ok(crate::busy::report())
     }
 
-    fn memory(&self) -> Result<Value, String> {
+    fn memory(&self, trim: bool) -> Result<Value, String> {
         // The tree is the interface thread's: asked there, which runs with no window too.
         let h = crate::HANDLE.get().ok_or("not running")?;
         let (send, recv) = std::sync::mpsc::channel();
@@ -331,7 +331,7 @@ impl Inspector for RuneInspector {
             false
         });
         let tree = recv.recv_timeout(Duration::from_secs(10)).map_err(|_| "the interface thread did not answer in 10 s")?;
-        Ok(json!({ "tree": tree, "malloc": malloc() }))
+        Ok(json!({ "tree": tree, "malloc": malloc(trim) }))
     }
 
     fn drags(&self) -> Result<Value, String> {
@@ -580,13 +580,17 @@ fn drawn_of(e: &Value) -> Drawn {
 /// glibc's allocator: the bytes in use (its arenas' and its own mappings') against those it holds
 /// free, so a growth of private memory can be told from memory still in use (T541).
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
-fn malloc() -> Value {
+fn malloc(trim: bool) -> Value {
+    if trim {
+        // SAFETY: malloc_trim gives free pages back to the system; it frees nothing in use.
+        unsafe { libc::malloc_trim(0) };
+    }
     // SAFETY: mallinfo2 reads the allocator's counters; it takes no argument and has no effect.
     let m = unsafe { libc::mallinfo2() };
     json!({ "in_use": m.uordblks + m.hblkhd, "free_held": m.fordblks, "arena": m.arena, "mmapped": m.hblkhd, "releasable": m.keepcost })
 }
 
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
-fn malloc() -> Value {
+fn malloc(_trim: bool) -> Value {
     Value::Null
 }
