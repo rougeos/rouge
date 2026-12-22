@@ -23,7 +23,7 @@ test("an app that runs without a window starts with none, with two pools, and co
   const bus = f["dbus-1/services/com.rougeos.Files.service"];
   assert.deepEqual(keys(bus), ["Name", "Exec", "SystemdService"]);
   assert.match(bus, /^Exec=\/bin\/false$/m);
-  assert.match(bus, /^SystemdService=app-io\.rouge\.Files\.service$/m);
+  assert.match(bus, /^SystemdService=app-com\.rougeos\.Files\.service$/m);
   assert.match(f["applications/com.rougeos.Files.desktop"], /^DBusActivatable=true$/m);
 });
 
