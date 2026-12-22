@@ -51,13 +51,17 @@ keys (OS). Proposed:
   `XF86MonBrightnessUp`, `Down`, `XF86KbdBrightnessUp`, `Down`, and the media keys `XF86AudioPlay`,
   `Next`, `Prev`, as it keeps the VT keys: no client sees them.
 - It writes each to the feed of the piece whose file asks (`keys = system`, beside `feed = yes`;
-  R: `feed.rs`, `pieces.rs`). Only a piece file in the root-owned shell.d folders may ask (R:
-  `pieces.rs`, `trusted`), never a client's request, as for the feed itself. A line a key:
-  `{"key":"volumeUp","repeat":false}`. A held key repeats at the seat's rate, written by the
-  compositor, since no client repeats a key it never got. Caps Lock's state goes the same way,
-  `{"capsLock":true}`, at each change.
-- Caps Lock is a state and fits the feed as it is: the latest wins, and a state the piece already
-  has is not sent again (R: `feed.rs`). A key is an event: two presses are two steps of volume. So
+  R: `feed.rs`, `pieces.rs`). Only a piece file may ask, never a client's request, as for the feed
+  itself: in the image, a file of the root-owned shell.d folders (R: `pieces.rs`, `trusted`); for
+  a developer, the folders the compositor's command line names, since whoever sets that line
+  already owns the session, and these are eleven level and media keys, never text. One piece has
+  the keys: the first, in the order the pieces start, that asks; another that asks starts without
+  them, in one line of the log. A line a key: `{"key":"volumeUp","repeat":false}`. A held level
+  repeats at the seat's delay and rate, written by the compositor, since no client repeats a key
+  it never got; mute and the media keys do not repeat.
+- Caps Lock is a state and goes on the piece's state line, beside the focus:
+  `{"focus":…,"capsLock":true}`. The latest wins, and a state the piece already has is not sent
+  again (R: `feed.rs`). A key is an event: two presses are two steps of volume. So
   key lines are queued in order, not replaced, and bounded (past a few dozen not yet read, the
   oldest go, with one log line), sent at once rather than at the feed's 16 ms spacing.
 - This is a new thing a client learns from the compositor: both outside readers read the change
@@ -81,14 +85,16 @@ What kit needs for it, both in `ShellSurface` (`kit/docs/shell-surfaces.md`):
   already sends a zone of its own (R: `crates/backend-rune/src/shell.rs`, `zone`).
 - **`pointer="regions"`**: only elements marked as taking the pointer (the bar, the item, the
   panel) take it; elsewhere presses and hover reach the windows under. The pill takes no pointer;
-  the keyboard stays `never`. The renderer at our pin has click-through for a whole surface and
-  nothing by region (the kit coordinator read it at the pin). So this is ours to build: the backend
-  sets the layer surface's input region (`wl_surface.set_input_region`, core protocol) from the
-  marked elements, at each change of their boxes. It needs the renderer's accessor to its Wayland
-  surface, which the blur (T530) and overlay surfaces (T535) agents are preparing for the next
-  pin: step 1 depends on that pin.
+  the keyboard stays `never`. The renderer at our pin already has it: an overlay whose input is
+  by regions takes the pointer only on the elements marked as hit areas, and its layer surface's
+  input region (`wl_surface.set_input_region`, core protocol) is set from them and committed with
+  the frame (R: the renderer at our pin, `rune-host`, `platform/layer_shell/surface.rs`). So this
+  is the framework's work only: the backend maps a third value of `pointer` to it and marks the
+  elements that take the pointer. No patch and no pin.
 - **The bar's own 28 points declared opaque** (`wl_surface.set_opaque_region`), so that nothing
-  under them is drawn.
+  under them is drawn: held until step 1's measure. The renderer sets an opaque region for a
+  window only, not for a layer surface; if the measure shows a cost, it is an element flag set
+  with the frame, as the hit areas are, in a small patch of its own.
 
 The cost: a transparent surface the screen's width and about 130 points tall above the windows,
 its empty part never drawn. It is the first form, always there, on the condition of step 1's
@@ -99,9 +105,9 @@ waits for it.
 
 ### 4. The order to build it, smallest first
 
-1. **Caps Lock.** First the compositor's side, which needs no pin: the keys kept, the `capsLock`
-   line, `keys = system`. Then, on the renderer's next pin (the surface's accessor): the taller
-   surface with its input and opaque regions, and the pill in the running bar. The owner presses
+1. **Caps Lock.** First the compositor's side: the keys kept, `capsLock` on the state line,
+   `keys = system`. Then the framework's side, which needs no pin either: the taller surface with
+   its input regions, and the pill in the running bar. The owner presses
    Caps Lock on the real desktop and sees the settled pill; a click under the empty part of the
    surface reaches the window. Measured before it lands: the compositor's frame time with the
    taller transparent surface against today's bar, on the CPU painter and on the GPU, with a
