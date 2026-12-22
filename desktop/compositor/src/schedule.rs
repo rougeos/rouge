@@ -546,6 +546,8 @@ mod tests {
         blurred_not_stale: Vec<usize>,
         bumped_unchanged: Vec<usize>,
         owed_too_long: Vec<(usize, u64)>,
+        /// Drawn without for room while one later in the taking-part order holds a picture.
+        without_before_later: Vec<(usize, usize)>,
         spent: i64,
         held: usize,
         decisions: Vec<(usize, Decision)>,
@@ -559,6 +561,18 @@ mod tests {
 
         fn stacked(n: usize, size: f64) -> World {
             World::new((0..n).map(|_| Sim::new(size)).collect(), vec![vec![true; n]; n])
+        }
+
+        /// A material arrives in front of all, overlapping nothing; its id.
+        fn arrive(&mut self, sim: Sim) -> usize {
+            let id = self.sims.len();
+            self.sims.push(sim);
+            for row in self.overlap.iter_mut() {
+                row.push(false);
+            }
+            self.overlap.push(vec![false; id + 1]);
+            self.order.insert(0, id);
+            id
         }
 
         fn record_of(&self, id: usize, taking: &[usize]) -> (Vec<(usize, u64)>, u64) {
@@ -685,6 +699,17 @@ mod tests {
                     seen.owed_too_long.push((id, f - o));
                 }
             }
+            // Room in the taking-part order: none drawn without for it while one later holds a
+            // picture.
+            let mut prio: Vec<usize> = (0..taking.len()).collect();
+            prio.sort_by_key(|&t| (self.sims[taking[t]].rank.min(2), t));
+            for (p, &t) in prio.iter().enumerate() {
+                if acts.decisions[t] == Decision::Without
+                    && let Some(&l) = prio[p + 1..].iter().find(|&&l| self.sims[taking[l]].pic > 0)
+                {
+                    seen.without_before_later.push((taking[t], taking[l]));
+                }
+            }
             seen.asked = acts.again || failed;
             seen
         }
@@ -710,6 +735,39 @@ mod tests {
         assert!(s.held <= kept_max, "held {} over {}", s.held, kept_max);
         assert!(s.bumped_unchanged.is_empty(), "damage with nothing drawn differently: {:?}", s.bumped_unchanged);
         assert!(s.owed_too_long.is_empty(), "owed past the bound: {:?}", s.owed_too_long);
+        assert!(s.without_before_later.is_empty(), "drawn without while a later one holds a picture: {:?}", s.without_before_later);
+    }
+
+    /// The coordinator's reading of 940a38450: memory has the taking-part order too. Six
+    /// materials of 0.8 output each fill the pictures' bound; a seventh opens focused in front:
+    /// it is blurred in its first frame, the one furthest back is drawn without, nothing else
+    /// changes, and no frame is asked after.
+    #[test]
+    fn a_window_opened_focused_has_room_first() {
+        let pic = Sim::new(0.8).bytes();
+        for (rank, size) in [(1u8, 0.8), (0u8, 0.0001)] {
+            let mut w = World::new((0..6).map(|_| Sim::new(0.8)).collect(), vec![vec![false; 6]; 6]);
+            w.kept_max = 6 * pic;
+            w.settle(8);
+            assert!(w.sims.iter().all(|s| s.pic > 0), "the six are kept");
+            let back = *w.order.last().unwrap();
+            let mut new = Sim::new(size);
+            new.rank = rank;
+            let id = w.arrive(new);
+            let f = w.frame();
+            check(&f, w.kept_max);
+            let of = |k: usize| f.decisions.iter().find(|(x, _)| *x == k).map(|(_, d)| *d);
+            assert_eq!(of(id), Some(Decision::Blur), "rank {rank}: the new one is blurred in its first frame: {:?}", f.decisions);
+            assert_eq!(of(back), Some(Decision::Without), "rank {rank}: the one furthest back is drawn without: {:?}", f.decisions);
+            for k in 0..6 {
+                if k != back {
+                    assert_eq!(of(k), Some(Decision::Keep), "rank {rank}: {k} kept: {:?}", f.decisions);
+                }
+            }
+            assert_eq!(f.bumps.iter().filter(|&&b| b != id && b != back).count(), 0, "rank {rank}: nothing else changes: {:?}", f.bumps);
+            assert!(!f.asked, "rank {rank}: no frame asked after");
+            assert_eq!(w.settle(2), 1, "rank {rank}: and none the frame after");
+        }
     }
 
     /// Reader two's S1: 98 static surfaces stacked on one spot, each a material. 64 take
