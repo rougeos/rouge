@@ -18,9 +18,13 @@
 //! frame is out on either path (`kit: overlay-first-frame path=surface|window`) and where each
 //! popup was placed (`kit: overlay-placed`).
 //!
-//! Not in the spike: nested overlays (a submenu stays inside its menu's popup), points in window
-//! coordinates for nodes in a popup (the held press across surfaces and the safe triangle), the
-//! material request, accessibility.
+//! An overlay inside one shown in a popup (a submenu in its menu) opens in a popup of that popup,
+//! anchored to its item's place in it, and takes no grab: the keys stay with the menu, which hands
+//! them on as in the window. The window keeps no copy of it: its size is its own runtime's layout
+//! (P3), and a later change of that size is not followed.
+//!
+//! Not in the spike: points in window coordinates for nodes in a popup (the held press across
+//! surfaces and the safe triangle), the material request, accessibility.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -31,7 +35,7 @@ use kit_core::overlay::{Align, Overlay, Side};
 use kit_core::protocol::Event;
 use rune::popup::{
     PopupAnchorEdge, PopupAnchorRect, PopupConstraintAdjustment, PopupDismissReason, PopupGrabPolicy, PopupGravity, PopupHost, PopupId,
-    PopupNotification, PopupOutcome, PopupPlacement, PopupSpec,
+    PopupNotification, PopupOutcome, PopupParent, PopupPlacement, PopupSpec,
 };
 use rune::{Cx, El, Tx, WindowHandle, el};
 
@@ -61,6 +65,8 @@ fn tracing() -> bool {
 struct Wanted {
     /// The key of the element it is anchored to.
     anchor: String,
+    /// The overlay it is inside, when that one goes to a popup: it opens in that popup.
+    parent: Option<NodeId>,
     overlay: Overlay,
     content: El,
 }
@@ -70,6 +76,8 @@ struct Shown {
     popup: PopupId,
     /// The placement last asked for, to move the popup only when it changes.
     asked: PopupPlacement,
+    /// Its content's size, in points: the window copy's, or its own runtime's (P3).
+    size: [f32; 2],
 }
 
 #[derive(Default)]
@@ -79,8 +87,12 @@ struct State {
     shown: HashMap<NodeId, Shown>,
     /// Each wanted overlay's laid-out size, in points, from the window's layout.
     sizes: HashMap<NodeId, [f32; 2]>,
-    /// Each wanted overlay's anchor, in window points, read after the window's layout.
+    /// Each wanted overlay's anchor, read after the window's layout: in window points, or in its
+    /// parent popup's for one inside another.
     anchors: HashMap<NodeId, [f32; 4]>,
+    /// Where each wanted overlay's copy lies in the window, in window points: what an overlay
+    /// inside it is anchored against, less this.
+    copies: HashMap<NodeId, [f32; 4]>,
     /// The window's size at its last view, in points.
     window: (f32, f32),
     /// When each overlay was first wanted, until its first frame is out (KIT_OVERLAY_TRACE).
@@ -96,6 +108,23 @@ struct State {
 
 thread_local! {
     static ST: RefCell<State> = RefCell::new(State::default());
+    /// The overlays being built, outermost first, each with whether it goes to a popup.
+    static BUILDING: RefCell<Vec<(NodeId, bool)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The view starts building node `id`, an overlay when `o` is given (view.rs).
+pub(crate) fn enter(id: NodeId, o: Option<&Overlay>) {
+    if let Some(o) = o {
+        let popup = wants(o);
+        BUILDING.with(|b| b.borrow_mut().push((id, popup)));
+    }
+}
+
+/// The view has built the node `enter` was given.
+pub(crate) fn leave(o: Option<&Overlay>) {
+    if o.is_some() {
+        BUILDING.with(|b| b.borrow_mut().pop());
+    }
 }
 
 /// The window is made: its popups hang from it.
@@ -136,18 +165,29 @@ pub(crate) fn before_build() {
 /// input, laid out against its anchor so that its size is known.
 pub(crate) fn want(id: NodeId, o: &Overlay, content: El, measured: El) -> El {
     let Some(anchor) = o.anchor.clone() else { return measured };
+    // Inside an overlay that goes to a popup: built by `child` for that overlay's content.
+    let parent = BUILDING.with(|b| b.borrow().last().filter(|(_, popup)| *popup).map(|(p, _)| *p));
     ST.with(|s| {
         let mut s = s.borrow_mut();
         if tracing() && !s.shown.contains_key(&id) && !s.since.contains_key(&id) {
             s.since.insert(id, Instant::now());
             eprintln!("kit: overlay-step id={id} view ms=0.00 wall={:.1}", crate::now_ms());
         }
-        s.wanted.insert(id, Wanted { anchor: anchor.clone(), overlay: o.clone(), content });
+        s.wanted.insert(id, Wanted { anchor: anchor.clone(), parent, overlay: o.clone(), content });
     });
+    if parent.is_some() {
+        // Nothing of it in its parent's content: a copy there would be laid out, and heard, in
+        // the window's copy and in the parent's popup both.
+        return el();
+    }
     let key = anchor;
     measured.opacity(0.0).inert().on_layout_any(move |r, tx: &mut Tx| {
         let size = [r[2], r[3]];
-        let changed = ST.with(|s| s.borrow_mut().sizes.insert(id, size) != Some(size));
+        let changed = ST.with(|s| {
+            let mut s = s.borrow_mut();
+            s.copies.insert(id, r);
+            s.sizes.insert(id, size) != Some(size)
+        });
         if changed {
             trace(id, "sized");
         }
@@ -234,8 +274,9 @@ fn edges(side: Side, align: Align) -> (PopupAnchorEdge, PopupGravity) {
     }
 }
 
-/// Where the overlay is asked to go: against its anchor's rect in the window, flipping on its
-/// side's axis and sliding along the other, shortened on its side's axis with `fit`.
+/// Where the overlay is asked to go: against its anchor's rect in its parent (the window, or the
+/// popup it opens in), flipping on its side's axis and sliding along the other, shortened on its
+/// side's axis with `fit`.
 fn placement(o: &Overlay, anchor: [f32; 4], size: [f32; 2], window: (f32, f32)) -> PopupPlacement {
     let (edge, gravity) = edges(o.side, o.align);
     let vertical = matches!(o.side, Side::Top | Side::Bottom);
@@ -255,11 +296,14 @@ fn placement(o: &Overlay, anchor: [f32; 4], size: [f32; 2], window: (f32, f32)) 
         .parent_size(window.0, window.1)
 }
 
-/// How an overlay's popup is asked for, at `asked`.
-fn spec(o: &Overlay, asked: PopupPlacement) -> PopupSpec {
-    PopupSpec::new(asked)
-        .grab(PopupGrabPolicy::PreferGrab)
-        .dismiss_on_escape(false)
+/// How an overlay's popup is asked for, at `asked`: of the window, with a grab, or of its
+/// parent's popup, without one (its parent keeps the keys).
+fn spec(o: &Overlay, asked: PopupPlacement, parent: Option<PopupId>) -> PopupSpec {
+    let spec = match parent {
+        Some(p) => PopupSpec::new(asked).parent(PopupParent::Popup(p)).grab(PopupGrabPolicy::None),
+        None => PopupSpec::new(asked).grab(PopupGrabPolicy::PreferGrab),
+    };
+    spec.dismiss_on_escape(false)
         .native_shadow(false)
         .shadow_insets(MARGIN)
         .return_focus_on_dismiss(o.restore)
@@ -282,11 +326,22 @@ fn sync(s: &mut State, opening_only: bool) {
     let Some(host) = s.host.as_mut() else { return };
     for (&id, w) in &s.wanted {
         let Some(anchor) = s.anchors.get(&id).copied() else { continue };
-        let Some(size) = s.sizes.get(&id).copied() else {
+        // One inside another: once its parent's popup is open, in that popup's room.
+        let parent = match w.parent {
+            Some(p) => match s.shown.get(&p) {
+                Some(sh) => Some((sh.popup, sh.size)),
+                None => continue,
+            },
+            None => None,
+        };
+        let room = parent.map_or(s.window, |(_, size)| (size[0], size[1]));
+        let parent = parent.map(|(popup, _)| popup);
+        let measured = s.sizes.get(&id).copied().or_else(|| s.shown.get(&id).map(|sh| sh.size));
+        let Some(size) = measured else {
             // Not measured yet: the renderer lays the content out in the popup's own runtime and
             // opens the popup at the size it takes (P3), without waiting for the window's copy.
             if !s.shown.contains_key(&id) && !opening_only {
-                let spec = spec(&w.overlay, placement(&w.overlay, anchor, [1.0, 1.0], s.window));
+                let spec = spec(&w.overlay, placement(&w.overlay, anchor, [1.0, 1.0], room), parent);
                 let (outcome, fitted) = host.open_fitted(&spec, FITTED_MAX, w.content.clone());
                 if let PopupOutcome::Native(handle) = outcome {
                     if let Some(t) = s.since.get(&id).filter(|_| tracing()) {
@@ -299,17 +354,19 @@ fn sync(s: &mut State, opening_only: bool) {
                     // shadow's inset.
                     let inset = host.effective_shadow_insets(handle.id());
                     host.set_content(handle.id(), root(w.content.clone(), inset));
-                    let asked = placement(&w.overlay, anchor, [fitted.0, fitted.1], s.window);
-                    s.shown.insert(id, Shown { popup: handle.id(), asked });
+                    let size = [fitted.0, fitted.1];
+                    let asked = placement(&w.overlay, anchor, size, room);
+                    s.shown.insert(id, Shown { popup: handle.id(), asked, size });
                 } else if let PopupOutcome::FallbackInWindow(reason) = outcome {
                     eprintln!("kit: overlay {id}: no popup ({reason:?})");
                 }
             }
             continue;
         };
-        let asked = placement(&w.overlay, anchor, size, s.window);
+        let asked = placement(&w.overlay, anchor, size, room);
         match s.shown.get_mut(&id) {
             Some(sh) => {
+                sh.size = size;
                 if sh.asked != asked {
                     let _ = host.reposition(sh.popup, asked);
                     sh.asked = asked;
@@ -320,14 +377,14 @@ fn sync(s: &mut State, opening_only: bool) {
                 }
             }
             None => {
-                match host.open(&spec(&w.overlay, asked)) {
+                match host.open(&spec(&w.overlay, asked, parent)) {
                     PopupOutcome::Native(handle) => {
                         if let Some(t) = s.since.get(&id).filter(|_| tracing()) {
                             eprintln!("kit: overlay-step id={id} opened ms={:.2}", t.elapsed().as_secs_f64() * 1e3);
                         }
                         let inset = host.effective_shadow_insets(handle.id());
                         host.set_content(handle.id(), root(w.content.clone(), inset));
-                        s.shown.insert(id, Shown { popup: handle.id(), asked });
+                        s.shown.insert(id, Shown { popup: handle.id(), asked, size });
                     }
                     PopupOutcome::FallbackInWindow(reason) => {
                         // The spike does not draw it in the window instead: it says so.
@@ -363,11 +420,30 @@ pub(crate) fn after_build(cx: &Cx<Host>, root_el: El) -> El {
             }
             s.sizes.remove(&id);
             s.anchors.remove(&id);
+            s.copies.remove(&id);
             s.since.remove(&id);
+        }
+        // One inside another: its item's place in the parent's copy, from the window's last
+        // layout, is its place in the parent's popup (the same content, laid out alike).
+        let nested: Vec<(NodeId, NodeId, String)> = s.wanted.iter().filter_map(|(id, w)| w.parent.map(|p| (*id, p, w.anchor.clone()))).collect();
+        for (id, parent, key) in nested {
+            if let (Some(r), Some(c)) = (cx.window_layout(&key), s.copies.get(&parent)) {
+                let r = [r[0] - c[0], r[1] - c[1], r[2], r[3]];
+                if s.anchors.insert(id, r).is_none() {
+                    if let Some(t) = s.since.get(&id).filter(|_| tracing()) {
+                        eprintln!("kit: overlay-step id={id} anchored-in-parent ms={:.2} wall={:.1}", t.elapsed().as_secs_f64() * 1e3, crate::now_ms());
+                    }
+                }
+            }
         }
         // A new one's anchor, from the window's last layout: its trigger was laid out before
         // the press that opens it.
-        let new: Vec<(NodeId, String)> = s.wanted.iter().filter(|(id, _)| !s.shown.contains_key(id) && !s.anchors.contains_key(id)).map(|(id, w)| (*id, w.anchor.clone())).collect();
+        let new: Vec<(NodeId, String)> = s
+            .wanted
+            .iter()
+            .filter(|(id, w)| w.parent.is_none() && !s.shown.contains_key(id) && !s.anchors.contains_key(id))
+            .map(|(id, w)| (*id, w.anchor.clone()))
+            .collect();
         for (id, key) in new {
             if let Some(r) = cx.window_layout(&key) {
                 s.anchors.insert(id, r);
@@ -424,7 +500,9 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
                     }
                     let inset = s.host.as_ref().map_or(0.0, |h| h.effective_shadow_insets(popup));
                     let [x, y, w, h] = rect.to_array();
-                    eprintln!("kit: overlay-placed id={node} x={x} y={y} w={w} h={h} inset={inset} wall={:.1}", crate::now_ms());
+                    // Against the window, also for a popup of a popup (whose rect is its parent's).
+                    let [rx, ry, _, _] = s.host.as_ref().and_then(|h| h.root_relative_rect(popup)).map_or([x, y, w, h], |r| r.to_array());
+                    eprintln!("kit: overlay-placed id={node} x={x} y={y} w={w} h={h} rx={rx} ry={ry} inset={inset} wall={:.1}", crate::now_ms());
                     if let Some(t) = s.since.remove(&node) {
                         eprintln!(
                             "kit: overlay-first-frame path=surface id={node} ms={:.2} wall={:.1}",

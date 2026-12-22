@@ -683,8 +683,14 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
 
 /// Adds node `c` to `parent`: in place, or as an overlay in the window's overlay layer.
 fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
+    let overlay = h.tree.nodes.get(&c).and_then(|n| n.props.overlay.as_ref());
+    // The overlays inside this one (a submenu in its menu) know what they are inside.
+    #[cfg(feature = "overlay-surfaces")]
+    crate::popups::enter(c, overlay);
     let built = build(h, c, inh, env, flow);
-    match h.tree.nodes.get(&c).and_then(|n| n.props.overlay.as_ref()) {
+    #[cfg(feature = "overlay-surfaces")]
+    crate::popups::leave(overlay);
+    match overlay {
         Some(o) => overlay::attach(parent, built, o, c),
         None => parent.child(built),
     }
