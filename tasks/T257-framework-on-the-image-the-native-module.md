@@ -5,7 +5,7 @@ status: done
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T18:06Z
+updated: 2026-12-22T18:20Z
 ---
 
 ## Goal
@@ -476,6 +476,12 @@ Lean: 1
 - 2026-12-22T18:06Z For the pin after 3f948386 (kit coordinator, #2703): its workspace holds apps/files and the material's renamed tokens.
   - Before that push: compare the npm lock's outside packages against today's 127 and the offline inputs, and tell the kit and apps coordinators the difference.
   - Files goes into the image only on the apps coordinator's word (T519), from their packaging list.
+- 2026-12-22T18:18Z A commit that is green on main could not be pinned by the image, for the second time: the image's package resolver refuses a folder under apps/ with no package file, which npm and kit's checks skip, and the Files merge added such a folder for Settings' tests. The apps coordinator fixed the tree (kit/t559-files-image). The coordinator asked for a guard: kit's own checks run the image's resolver on a clean copy of the workspace, so such a tree is red on its branch. Given to the spell agent, since the image's agent did not answer; both land on one run.
+- 2026-12-22T18:20Z The kit coordinator asked the spell-check agent for a guard, on branch kit/t257-resolver-guard (from kit/t559-files-image), now at 3bb6b898 [skip ci]. It makes 'green on main' mean 'the image's resolver accepts the tree'.
+  - kit/tests/ci/image-resolver.sh [REV]: git archive of REV into a temp folder, a stand-in tools folder with one package.json per outside package in package-lock.json, then that tree's own os/files/kit-launcher/node-modules.mjs run on it. It prints PASS, or FAIL with the resolver's message. If the file is missing or its usage line changes, it says so by name (the OS coordinator's request).
+  - It runs as the stage image-resolver in the unit suite, beside cargo-lock. The OS coordinator agreed to the shape.
+  - Which job runs it: the unit-pictures test job, on both architectures, after the build. On a branch, the build runs when the plan finds a changed file under the workflow's paths: kit/ (not its prose), apps/ (not *.md), the root package.json and package-lock.json, tools/task, the workflow, and the two compositor protocols. So a change under apps/ alone starts it; a change to os/ alone does not.
+  - The remote check (red on main, green on the branch) is waiting for a slot.
 
 ## Result
 

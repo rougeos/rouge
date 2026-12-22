@@ -5,7 +5,7 @@ status: in-progress
 owner: t185-material-buttons
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T18:16Z
+updated: 2026-12-22T18:18Z
 preview: canvas kit/t185-dark-buttons: Buttons on a material
 ---
 
@@ -231,3 +231,4 @@ Lean: 1
   - Light: every unified window's chrome (255 to 229, max 26 where only the chrome changed); light and dark: the buttons on it (max 43 to 67).
   - Two checks failed, both fixed in b40d8806: the light segment's blind test (shadow-xs darkens the track 9 levels, the new shadow 38: threshold 8 raised to 20), and window-layout's light inset (the card's line-1 hairline over white is #e5e5e5, the chrome's tone, so the card shows a device pixel further in; the check now allows that one pixel when the hairline is the chrome's tone). The inset fix was tried on a local render of both window layout entries.
   - Everything else passed: unit tests 61, material-buttons 119 PASS, checks.mjs on the prototypes and the components, toolbar-size.
+- 2026-12-22T18:18Z The coordinator read the sample (18:17Z) and gave its word for the workflow run. Merged origin/main (3d16cefd) and pushed 7fe07d02 with [x86_64-now]; cargo's lock untouched. Owed before landing: the app-grid launcher's picture explained, ci pictures against main compared with the 181, each job's conclusion and the two checks' lines on both architectures.

@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:11Z
+updated: 2026-12-22T18:17Z
 ---
 
 ## Goal
@@ -57,3 +57,5 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - It holds the fix, forget.test.mjs, stats.nodes, and a Note in kit/docs/changes.md: a late event no longer calls a removed descendant's handler. The commit lists each message that can still arrive for a removed id and what it does now.
   - The parts job the coordinator asked for, where subtrees leave while something happens to them (menus, dialogs, cross-fade, animated number, closing, lifetime, canvas reload; lists and windows), costs about 90 minutes of slot time for the first set at 10+10 rounds, and 2 h 15 more for lists and windows. A split is proposed to the coordinator; job 2 runs first.
 - 2026-12-22T18:11Z On the coordinator's word, job 3 is cut to about 35 minutes. On kit/t541-forget it runs the first set (menus, dialogs, cross-fade, animated-number, closing, lifetime, canvas-reload) three rounds at 2 CPUs and three at 4, then lists and windows once at 2 CPUs. The workflow on both architectures is the rest of the proof. It goes in after job 2, which is fourth of five in the line.
+- 2026-12-22T18:16Z A change of plan by the coordinator: the reconciler's fix goes straight to a workflow run on its own branch instead of a 35-minute job on the remote machine, since the workflow has runners free (main's last run: 16 minutes, no job waiting) and the remote line is five deep.
+- 2026-12-22T18:17Z On the coordinator's word, job 3 is dropped and the workflow is the proof for the reconciler's fix. kit/t541-forget has main merged; head 88da4703, with [x86_64-now] in its message, starts the run: every part once on both architectures. Job 2 (the native side) keeps its place in the remote line.
