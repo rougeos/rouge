@@ -19,6 +19,7 @@ This file states every working rule in short. The longer text is in the files be
 | write or change a component or an app | [kit/docs/component-style.md](kit/docs/component-style.md), [kit/docs/app-structure.md](kit/docs/app-structure.md), [kit/docs/review-checklist.md](kit/docs/review-checklist.md), and what changed lately: [kit/docs/changes.md](kit/docs/changes.md) |
 | work on a visual change with the owner | [kit/docs/design-rounds.md](kit/docs/design-rounds.md) |
 | record or change a decision | [specs/open-questions.md](specs/open-questions.md) and `decisions/` |
+| write the day's report (coordinators only) | [reports/README.md](reports/README.md) |
 
 ## Privacy
 
@@ -45,6 +46,7 @@ These apply to coordinators only: the orchestrating session of an area (see Task
 - Before the owner is told that something is ready to look at, the coordinator looks at the running thing itself, opened the way the owner will open it (from `main`, after a clean install). Tests passing in an agent's own folder are not that check.
 - Bottlenecks are hunted all the time, with a measurement and not a guess, and told to the owner plainly with what would lift them. An agent that waits more than a few minutes on something other than its own work says so in its task's log. An agent's wait for a run has an end (the run's usual length plus ten minutes, then one question); a command given to an outside harness has its input closed; a watch wakes the coordinator when a task with an agent at work has had no log entry for 100 minutes.
 - At least once a week, each as a task on the board: a review of performance bottlenecks (the build system and the product itself), and a review of how its part of the repository is organized.
+- At the end of each day, each coordinator writes a report of the day's progress in its area, in Markdown, as `reports/<date>/<area>.md` (owner, 2026-12-21: "at the end of each day they should write a report in a report folder, again in .md about the progress made during that day."). The form is in [reports/README.md](reports/README.md); the Tasks app shows them under Reports.
 - A merged OS work branch (`base/<name>`) is deleted, with its Actions cache entries, without asking. A branch that is not merged is never deleted without asking.
 - The coordinator's watch on the board must be able to wake it: `tools/task listen --as <its name> --area <its area>` runs as a background job of the session, never detached and never through a pipe or filter, and is started again each time it ends. An agent listens on its own task the same way (`--task ID`), and reads the board with `tools/task inbox` and `tools/task status` instead of commands of its own.
 

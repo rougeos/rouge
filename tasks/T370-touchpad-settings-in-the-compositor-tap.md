@@ -2,10 +2,10 @@
 id: T370
 title: Touchpad settings in the compositor: tap to click and the like, changeable on a running session
 status: in-progress
-owner: trackpad agent
+owner: resume agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T02:31Z
+updated: 2026-12-22T07:57Z
 blocked: the coordinator: the work is on main; what is left is the trial on the laptop through the Mac coordinator, with an image whose pin holds it (the pin after the one now building)
 ---
 
@@ -49,3 +49,17 @@ Part of T271 (D200: the compositor owns trackpad feel).
 - 2026-12-22T02:31Z checked: Tap to click, tap and drag, natural scrolling and disable-while-typing are applied to every touchpad at start and at hot-plug; the defaults are written down with their reasons and are the owner's to change
 - 2026-12-22T02:31Z checked: Each can be changed on a running session by one command, and read back; a check with a virtual touchpad or, where the headless backend has no device, a unit check of the mapping from setting to the library's call
 - 2026-12-22T02:31Z blocked: the coordinator: the work is on main; what is left is the trial on the laptop through the Mac coordinator, with an image whose pin holds it (the pin after the one now building)
+- 2026-12-22T07:42Z assigned: resume agent
+- 2026-12-22T07:42Z Relayed by the Mac hardware's coordinator on 2026-12-21 as the owner's words while using the laptop (a message between agents, not said to this coordinator directly): the owner noticed a delay between a tap on the trackpad and the click, and with tap-and-drag switched off on the running session said 'Yeah that's much better.'
+  - Cause: with tap-and-drag on, every single tap waits for a possible second touch before the click is sent. macOS ships with dragging by tap off.
+  - The coordinator's change: the default becomes tap to click on, tap-and-drag off. Tap-and-drag stays a setting, for Trackpad in Settings (T372). Given to the resume agent as a small change on its own branch.
+- 2026-12-22T07:46Z Resume agent: on kit/t370-tap-drag-off from main, the default becomes tap and drag off. Tap to click, natural scrolling and disable while typing stay on, and tap and drag stays a setting set_touchpad can turn on. The timing is untouched.
+  - touchpad.rs: Settings::DEFAULT, with the reason beside it, and a new unit test of the default (a tap clicks, tap and drag told off, the rest on). The other unit tests no longer assume all four on.
+  - README and the touchpad proposal's table say the new default.
+  - The headless check's touchpad step expects it, and also sets tap and drag on and back off.
+- 2026-12-22T07:57Z Resume agent: desktop run 51003536045 on 43cfc6fe is red, but not from this change. Main's flaky feed test failed in part 1: feed.rs:556, left Done, right Drop, the fault T446 fixes, not yet on main.
+  - T370's own checks pass. The seven touchpad unit tests are ok, the new default test among them.
+  - The headless touchpad step passes on both renderers (parts 2 and 4), with the new default read back.
+  - Parts 2, 3 and 4: 'PASS: 0 failed'.
+  - Not run: part 1's clippy and headless steps, stopped by the unit test failure.
+  - Next: merge main once T446 is on it, then one run on that head.

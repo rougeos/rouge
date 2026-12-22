@@ -2,12 +2,13 @@
 id: T224
 title: App icons: a set of rich SVG icons for the core apps
 status: in-progress
-owner: app icons agent
+owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T03:42Z
+updated: 2026-12-22T07:55Z
 blocked: waiting for the owner's answer
 waiting: the owner
+preview: page App icons, round 4
 ---
 
 ## Goal
@@ -22,26 +23,28 @@ Drawn by an outside drawing agent under the direction of one of ours, which look
 
 ## Choice
 
-The first set of sixteen app icons is ready to judge on its review page (private; the link is in the coordinator's session).
-It shows the family together at 64, 32 and 16 on light and dark, in a dock, each icon at every size, the open colors with their alternatives, and macOS's icons as reference.
+App icons, round 4: the ten you named are redrawn, two or three candidates each. Press Open Preview to see them beside the current ones, at every size, light and dark.
 
-(1) The set as a family: good enough to move on, or which ones to redraw?
-Two were redrawn after being judged together at 16: Tasks is now a checklist (a check in a ring read as the Browser's globe), and Software is a cube seen from a corner (a box seen from the front read as the Files folder).
+The agent's pick for each:
 
-(2) Terminal's tile: (a) dark, as proposed; (b) a lighter graphite, which sits closer to Settings' gray.
+- Calendar: six days cut through the page (B).
+- Messages: one rounded bubble (A).
+- Photos: cyan, with the pink picture gone (A).
+- Notes: a square sticky note with a lifted corner, no lines (A).
+- Music: the two notes redrawn precisely (A). Headphones are B.
+- Videos: a play button (A).
+- Passwords: the same lock, a size smaller (A).
+- Software: a shopping bag (A).
+- Terminal: a smaller, lighter prompt (A).
+- Agents: one task handed to three agents, as a tree (B).
 
-(3) Calculator's tile: (a) amber, as proposed, next to Notes' yellow and Mail's orange; (b) dark graphite, a second dark tile.
+The last section of the page shows the fourteen together.
 
-Known and left as they are: Messages, Passwords, Tasks and Browser are the four closest hues and hold apart by their symbols only; Terminal's white prompt on a dark tile is close in idea to macOS's.
+Answer with the letters where you differ, for example "all picks, but Music B and Agents C", or say what is still wrong.
 
-If the set is accepted, next: the masters go into the design folder with a palette file, the build makes the sizes a launcher reads, and the dock and app grid prototypes use them.
-
-1. Good as a first set, colors as proposed (Terminal dark, Calculator amber): put them in the repository
-2. Good, with other colors (I'll say which of 2b and 3b)
-3. Some need redrawing (I'll say which)
-4. Something else (I'll write it)
-
-Lean: 1
+1. All ten as picked
+2. As picked, with the exceptions I name
+3. Another round: I say what is still wrong
 
 ## Done when
 
@@ -156,3 +159,27 @@ Lean: 1
   - Known and left as they are: Messages, Passwords, Tasks and Browser are the four closest hues and hold apart by their symbols only; Terminal's white prompt on a dark tile is close in idea to macOS's.
   - If the set is accepted, next: the masters go into the design folder with a palette file, the build makes the sizes a launcher reads, and the dock and app grid prototypes use them.
   - (1: Good as a first set, colors as proposed (Terminal dark, Calculator amber): put them in the repository; 2: Good, with other colors (I'll say which of 2b and 3b); 3: Some need redrawing (I'll say which); 4: Something else (I'll write it))
+- 2026-12-22T07:27Z answered: option 3 (Some need redrawing (I'll say which)); I'm not the biggest fan of the new icons we've added. I think they look too childish and not precise enough. I think the calendar, the days are kind of weird. The messaging app, I think one bubble would be enough. The photos, I don't like the color. The notes, it looks more like a document than a note. Music, it looks childish. Video, I don't know if people still associate the clap. Passwords, I think the lock is too big. Software, I don't think people will understand what that icon is. Terminal, I think it's too big. Agents, this is, this is too basic to amateur. And tasks and calculator, we don't need them for now.
+- 2026-12-22T07:28Z The owner's answer, 2026-12-22, option 3 (some need redrawing), in their words:
+  - 'I'm not the biggest fan of the new icons we've added. I think they look too childish and not precise enough.'
+  - 'I think the calendar, the days are kind of weird. The messaging app, I think one bubble would be enough. The photos, I don't like the color. The notes, it looks more like a document than a note. Music, it looks childish. Video, I don't know if people still associate the clap. Passwords, I think the lock is too big. Software, I don't think people will understand what that icon is. Terminal, I think it's too big. Agents, this is, this is too basic to amateur.'
+  - 'And tasks and calculator, we don't need them for now.'
+  - The coordinator's reading, not the owner's words: the four chosen first (Files, Settings, Browser, Mail) stand and are the bar for precision; the ten others are redrawn against them; Tasks and Calculator leave the set for now.
+- 2026-12-22T07:28Z assigned: icons agent
+- 2026-12-22T07:28Z started
+- 2026-12-22T07:33Z Round 4 started (redraw of ten, after the owner's answer).
+  - Rendered the sixteen at 256, 64, 32 and 16 on light and dark (resvg 0.50) and measured each symbol's extent and white area against the first four.
+  - Next: the rules the first four keep and the twelve break, written into the style file; then candidates for the ten.
+- 2026-12-22T07:40Z Step 1 done: eight rules that Files, Settings, Browser and Mail keep and the twelve broke, written under 'Precision' in kit/design/app-icons.md on kit/t224 (47f7a4eb, with origin/main merged).
+  - One object, one outline; detail by cut and slab, never by ink; sized on keylines by mass; one weight; big corners outside, tight inside; front view at real proportions; a current, literal object; at most three levels of detail.
+  - Candidates for the ten are being drawn by script on exact geometry (circles, arcs, filleted polygons), in the first four's construction.
+- 2026-12-22T07:49Z Round 4 ready for the coordinator: a review page (one self-contained file, about 1.2 MB, in the untracked icons folder) with the eight rules, each of the ten with its current icon and two or three candidates at 256, 64, 32 and 16 on light and dark, and the recommended family of fourteen in a grid and a dock.
+  - Drawn on exact geometry by script in the first four's construction; one Agents idea (faders) drawn by the outside drawing agent, started from an empty folder outside the repository (no instructions file loaded, nothing written outside it; folder emptied afterwards).
+  - Recommended: Calendar six days cut through; Messages one rounded bubble; Photos cyan (H 200, Tasks' former hue); Notes a sticky note; Music two beamed notes redrawn; Videos a play button; Passwords the lock a size smaller; Software a shopping bag; Terminal the prompt at 64-unit strokes; Agents one task dispatched to three agents.
+  - Looked at as pictures (resvg 0.50) at 256, 64, 32 and 16 on light and dark, the family at 32 and 16 enlarged, and the page itself in headless Chromium. Waiting for the coordinator.
+- 2026-12-22T07:55Z preview: page App icons, round 4
+- 2026-12-22T07:55Z Round 4 is drawn and its page read by the coordinator (its text whole, its script, its 57 embedded pictures checked as pictures, the family sheet and one page of the candidates looked at).
+  - First the agent wrote why the twelve read as childish beside the first four, as eight rules now in kit/design/app-icons.md (branch kit/t224): one object with one outline; detail by cut and raised slab, never colored marks on the white; symbols sized by mass, none past 600 units; one line weight; large corners outside and tight ones in cuts; seen from the front; a current, literal object; at most three levels of detail.
+  - Then two or three candidates for each of the ten, each beside the current icon, at 256, 64, 32 and 16 on light and dark, and the recommended family of fourteen together.
+  - Tasks and Calculator are out of the set for now; their files are kept.
+- 2026-12-22T07:55Z asked: App icons, round 4: the ten you named are redrawn, two or three candidates each. Press Open Preview to see them beside the current ones, at every size, light and dark. The agent's pick for each: - Calendar: six days cut through the page (B). - Messages: one rounded bubble (A). - Photos: cyan, with the pink picture gone (A). - Notes: a square sticky note with a lifted corner, no lines (A). - Music: the two notes redrawn precisely (A). Headphones are B. - Videos: a play button (A). - Passwords: the same lock, a size smaller (A). - Software: a shopping bag (A). - Terminal: a smaller, lighter prompt (A). - Agents: one task handed to three agents, as a tree (B). The last section of the page shows the fourteen together. Answer with the letters where you differ, for example "all picks, but Music B and Agents C", or say what is still wrong. (1: All ten as picked; 2: As picked, with the exceptions I name; 3: Another round: I say what is still wrong)

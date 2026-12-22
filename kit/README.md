@@ -111,15 +111,16 @@ installs, in short:
   Pillow, the fonts the setup script lists.
 
 When the checkout lives on another machine and the build machine sees it as a shared folder,
-`tests/lib/sync.sh` copies `kit/` into the machine's own folder, where build output,
-`node_modules` and hot-reload edits stay.
+`tests/lib/sync.sh` copies the workspace (the repository's `package.json` and lock, `kit/` and
+`apps/`) into the machine's own folder, where build output, `node_modules` and hot-reload edits
+stay.
 
 ## Build
 
 ```sh
 crates/node-host/build-addon.sh        # the native module: target/addon/kit_node_host.node
 cargo build --release -p vinput        # the virtual pointer, for the checks
-npm ci                                 # the JavaScript workspace
+npm ci                                 # the JavaScript workspace, at the repository's root
 ```
 
 The renderer comes from our fork with the patches we carry (`patches/rune/README.md`).

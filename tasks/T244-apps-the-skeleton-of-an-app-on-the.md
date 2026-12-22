@@ -5,7 +5,7 @@ status: in-progress
 owner: app skeleton agent (the prototype windows agent)
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T06:32Z
+updated: 2026-12-22T07:37Z
 blocked: the coordinator: stage 1 is on main; stage 2 (one npm workspace at the repository's root) moves the lock file under every branch in flight and the image's element, so it waits until the renderer update and the play image's pins have landed, and for a time agreed with the base system's coordinator
 ---
 
@@ -76,7 +76,7 @@ Lean: 1
 - [x] A proposal read by the coordinator: where an app lives (in this repository or its own), its layout and declaration (id, name, icon, windows), the commands to create, run, check and build it;
   - how it runs while developing on macOS and inside our OS image;
   - and packaging for our OS: the options (the framework and Node as a Flatpak runtime or extension shared by our apps, bundled in each app, or provided by the host image to first-party apps), each with size, start time, update story and what it needs from the base system, measured where possible.
-- [ ] The owner's choices put to the owner through the inbox, with a recommendation.
+- [x] The owner's choices put to the owner through the inbox, with a recommendation.
 - [ ] Built after the choices: a template app and a command that creates one, a doc for the apps' coordinator, and one existing app (the Tasks app) moved onto it as the proof;
   - checked by the coordinator and on main.
 
@@ -278,3 +278,21 @@ Lean: 1
   - New on main: start_failures.py named kit/node_modules/.bin/esbuild. It now uses the root's.
   - Root lock rebuilt: main's kit lock is unchanged since af7d1bf5; 127 packages identical, 18 links.
   - Pushed with [x86_64]; the run and a remote check of template and start-failures were started.
+- 2026-12-22T06:59Z Merged main 7a99f5f9 at 82ceaeda: the shell feed's launcher side, T431. changes.md conflict resolved with both entries kept.
+  - Main's kit lock is unchanged. The root package.json and lock are byte-identical to a fresh rebuild from it.
+  - Nothing new on main names kit/node_modules or kit's lock.
+  - Pushed with [x86_64]: the landing run.
+- 2026-12-22T07:35Z Landing run 50995502529 on 82ceaeda passed: every job on arm64 and x86_64, plus macOS and the compositor, with no FAIL line in the logs read.
+  - behaviour-3, both architectures: template 5 PASS, hello-notes 5 PASS (made under the root's apps/).
+  - conformance, both architectures: clean-install.sibling PASS (exactly the app's two lock lines, linked); clean-install PASS (57 entry files one-per-file, 0 failed, the sibling's drawn).
+  - unit, both architectures: lock-check 18.
+  - Ready for the coordinator to land.
+- 2026-12-22T07:37Z Stage 2 is on main as a23c79a5, from head 82ceaeda on run 50995502529, read by the coordinator: every job green on arm64, x86_64 and macOS; the clean-install check installs a sibling app and draws its entry; the template and a newly created app under apps/ each pass their five checks.
+  - One npm workspace at the repository's root now holds the framework's packages and every app under apps/.
+  - Every checkout and worktree needs one fresh install after it merges main; all agents and the three other coordinators are told.
+  - On the owner's Mac the canvas and the Tasks app keep running on what they loaded; they are reinstalled and restarted by the coordinator when the owner is not in the middle of answering in the Tasks app.
+- 2026-12-22T07:37Z checked: The owner's choices put to the owner through the inbox, with a recommendation.
+- 2026-12-22T07:37Z Stage 2 is on main as a23c79a5, landed by the coordinator from head 82ceaeda on run 50995502529.
+  - Checked item 2: the owner was asked through the inbox on 2026-12-19, with a recommendation, and answered (D203, D204).
+  - Item 3 is not yet true: the Tasks app has not moved onto the template's shape under apps/ as the proof.
+  - Also left, never run: the GPU VM canvas path (the one-time move of the guest's copy to ~/rouge/kit), and the image built from the root workspace, which comes at the pin after next.

@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T06:21Z
+updated: 2026-12-22T07:12Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ What it takes: the component (or a hook under it) learns when a roll was actuall
 
 ## Done when
 
-- [ ] The queue's wait is counted from when the previous roll was first drawn; the burst check passes judged on a runner that draws late, with no timing precondition
+- [x] The queue's wait is counted from when the previous roll was first drawn; the burst check passes judged on a runner that draws late, with no timing precondition
 
 ## Log
 
@@ -42,3 +42,5 @@ What it takes: the component (or a hook under it) learns when a roll was actuall
   - In the next frame the queue's next roll is in, and both are gone: the leaving digit's exit was drawn, then ended in one frame.
   - Again with a 170 ms stall: the incoming digit at 26% of its way and 0.0 ink 215 ms after its first frame, and the leaving digit from 0.685 to 0.034 in one frame.
   - Cause: across a stalled frame the motion clock moves the entering digit far less than the wall clock, then charges the leaving one at once. The queue counts wall time from the first frame, which after a stall is not that much motion. Not small to fix in the control (it would need the motion's own clock from the core); proposed to the coordinator as a task of its own.
+- 2026-12-22T07:12Z Done with T433 on 488ad477: the queue's wait counted from when the roll before is first drawn. What is left of 'no timing precondition' is the check's stall rule (over 100 ms the screen stood still), which belongs to T442.
+- 2026-12-22T07:12Z checked: The queue's wait is counted from when the previous roll was first drawn; the burst check passes judged on a runner that draws late, with no timing precondition

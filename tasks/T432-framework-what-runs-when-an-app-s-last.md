@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:43Z
+updated: 2026-12-22T07:39Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ With apps keeping their working state in the database (D501), an app must have o
 ## Done when
 
 - [ ] It is decided and written in the framework's docs what an app may rely on when its last window closes (a last event with a bound on its time, or nothing and writes are always made as they happen), agreed with the apps' coordinator.
-- [ ] The canvas control server leaves no socket file behind when its window closes; a check holds it.
+- [x] The canvas control server leaves no socket file behind when its window closes; a check holds it.
 - [ ] Checked by the coordinator and on main.
 
 ## Log
@@ -95,3 +95,27 @@ With apps keeping their working state in the database (D501), an app must have o
   - interface: close 0/208/closed, Command-Q 0/120/quit, the three signals 0/76 to 78/ended.
   - A handler that never settles: 401 ms (worker) and 405 ms (interface); one that never returns: 397 ms (worker) and 914 ms (interface, ended from the bound's thread).
   - Not shown there: a logout, restart or shutdown asked by macOS. The renderer skips its cleanup step on a session end, so such an exit gives no event today.
+- 2026-12-22T06:56Z checked: The canvas control server leaves no socket file behind when its window closes; a check holds it.
+- 2026-12-22T06:56Z Full run 50991951164 on ec94beec (arm64, with macOS and the painter's job): passed, 11 jobs.
+  - behaviour-2: 441 PASS, 0 FAIL, 0 UNJUDGED; all 13 closing checks pass, our compositor's included (closing.ours.closed, 64 ms). The part takes about 2 s.
+  - conformance: canvas-control.close.socket-gone passes (63 ms); 250 PASS, 0 FAIL, 0 UNJUDGED; its one KNOWN is T098, not this work.
+  - The macOS job compiles the backend with the signal catch.
+  - x86_64 was not run: nothing that differs between architectures changed.
+  - 9d6d0328 only adds the part's time to kit/docs/ci.md (Markdown, no run). Ready for the coordinator to read and land.
+- 2026-12-22T07:04Z The coordinator's three points (#1597), on kit/t432-last-window at 80c55ba0, [skip ci]:
+  - The dead end of run_loop is removed (busy::closing and emit(Closed) after app.run, which never returns).
+  - closing.rs's close_requested says what must change when an app can have several windows. The doc's table has its line for the macOS session end.
+  - A signal that is ignored when the backend starts is left ignored (the old action is read first).
+  - Finding on that third point: Node itself sets an inherited ignored signal back to its default as it starts, before any code of ours runs (Node 26, remote machine: SigIgn of a node started with SIGHUP ignored lacks SIGHUP, and a hang-up kills it with status -1).
+  - So under Node the guard never fires, and a nohup app is ended by a hang-up. Today it ends gracefully, with the event (status 0, written ended); before T432 it was killed.
+  - The new check closing.sway.ignored.SIGHUP prints KNOWN with what happened. It turns into a PASS/FAIL check if a runtime keeps the disposition.
+  - Remote run: 13 PASS, 1 KNOWN, 0 FAIL; with main's backend, 10 FAIL.
+- 2026-12-22T07:06Z Per the coordinator (#1604): no KNOWN line. closing.sway.ignored.SIGHUP is now a plain check: an app started with the hang-up ignored still ends at a hang-up, with the event and its write (status 0, 40 ms).
+  - One row of app-structure.md's table says why: the runtime resets the inherited ignore before our code runs.
+  - The guard stays in the code.
+  - Remote run at d6117a2f: 14 PASS, 0 FAIL; canvas-control passes. Waiting for the coordinator's word to merge main (T244 stage 2 lands first).
+- 2026-12-22T07:13Z Plan from the coordinator (#1607): at 'T432: merge', merge origin/main and origin/kit/t433-burst-check as it then stands (both change reconciler.ts), push with [x86_64], send the run. T433 lands first, then T432 on that run. Waiting on it.
+- 2026-12-22T07:39Z Merged for landing, as planned (#1607, #1620):
+  - origin/main a23c79a5 (T244 stage 2): conflicts in node-host's lib.rs, platform.ts, behaviour.sh, the shards file and changes.md, each resolved by keeping both sides (closing goes in shard 2 beside main's new shell-feed in shard 3).
+  - T433's merged head 82e6710c: reconciler.ts merged cleanly (T433 changes notifyOnNextCommit, T432 the closing event; no overlap). changes.md: both entries kept, T432's first.
+  - Pushed 31259511 with [x86_64]; the macOS job comes with the Rust change, and our compositor is built in every run since T437.

@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:31Z
+updated: 2026-12-22T07:38Z
 ---
 
 ## Goal
@@ -57,3 +57,13 @@ A check that fails main some of the time is a fault either way: it hides the nex
 - 2026-12-22T06:31Z 488ad477: each stream is played 3 times; a repetition with the screen still over 100 ms inside the stream is told apart (KNOWN as T442 if it shows a blank, PASS if not); a blank in any other repetition is a FAIL; under half free of a stall is UNJUDGED.
   - The threshold from the readings: repetitions that passed whole had stalls up to 95 ms; the unexplained blanks came after 105, 112 and 170 ms.
   - Remote machine, the part once: at no load all PASS (stalls 28 to 44 ms); at 18 busy, never-blank UNJUDGED for both streams (stalls 107 to 189 ms), the rest PASS but per-place. Full run going.
+- 2026-12-22T06:58Z Run 50991570709 on 488ad477 (arm64 and x86_64): never-blank PASS on both streams on both architectures, every repetition judged (stalls 30 to 52 ms).
+  - Shard 1 on arm64 failed in the prototypes' corners check (act: target declined action 'click' at revision 6), a screen with no animated number; the same shard passed on x86_64. Rerunning the failed jobs.
+- 2026-12-22T07:12Z Ready to land: head 488ad477, run 50991570709 passed on arm64 and x86_64 (arm64's shard 1 passed on its rerun; it had failed once in the prototypes' corners check, unrelated). never-blank PASS on both streams on both architectures, every repetition judged. Sent to the coordinator.
+- 2026-12-22T07:12Z checked: Fixed where the fault is (the control, failing first; or the bound, with the readings that justify it), and the check passed 20 times in a row under the load that failed it.
+- 2026-12-22T07:12Z unchecked: Fixed where the fault is (the control, failing first; or the bound, with the readings that justify it), and the check passed 20 times in a row under the load that failed it.
+- 2026-12-22T07:12Z Item 2 is left for the coordinator: it asks for 20 of 20 at the load that failed, and at 14 busy it was 19 of 20 before the stall rule. The coordinator set the landing bar as the stall rule plus one full run, which is met.
+- 2026-12-22T07:12Z Ready on its branch (head 488ad477, run 50991570709 green on both architectures after one retry for the click fault of T440): never-blank passes on both streams, all three repetitions judged, on arm64 and x86_64.
+  - Not landed yet: the branch's run judged the new control on the renderer's old pin. Main has moved the pin since, and a timing check is what a pin can move. It lands on a run of the merged tree, after the apps-as-packages move.
+  - T349 closes with it: nothing of its queue work is left.
+- 2026-12-22T07:38Z Merged origin/main (a23c79a5, T244 stage 2) into kit/t433-burst-check and added the Note to kit/docs/changes.md. Pushed head 82e6710c, marked [x86_64], for the full run on both architectures. Told t042-rebase the merged head.
