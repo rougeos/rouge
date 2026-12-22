@@ -273,8 +273,10 @@ def run(work, surfaces, offsets):
 
         # A press on a button of the window: it closes the menu and does not press the button.
         before = readout(a, "out-presses")
-        open_menu(a, ctl, w)
+        # Read before the menu opens: an open modal menu leaves the rest of the window out of
+        # the tree it reports.
         b = find(a.tree(), "behind")["bounds"]
+        open_menu(a, ctl, w)
         click(ctl, w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2)
         wait_for(lambda: not is_open(a), 3)
         settle(a)

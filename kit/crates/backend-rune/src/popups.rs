@@ -73,6 +73,8 @@ struct State {
     sizes: HashMap<NodeId, [f32; 2]>,
     /// Each wanted overlay's anchor, in window points, read after the window's layout.
     anchors: HashMap<NodeId, [f32; 4]>,
+    /// The window's size at its last view, in points.
+    window: (f32, f32),
     /// When each overlay was first wanted, until its first frame is out (KIT_OVERLAY_TRACE).
     since: HashMap<NodeId, Instant>,
     /// Overlays drawn in the window waiting for their first frame (KIT_OVERLAY_TRACE).
@@ -138,19 +140,19 @@ pub(crate) fn want(id: NodeId, o: &Overlay, content: El, measured: El) -> El {
         if changed {
             trace(id, "sized");
         }
-        // Where the anchor is, after this layout: a change runs the view again, which opens
-        // or moves the popup.
+        // Where the anchor is, after this layout. The popup opens, or moves, from here: the
+        // view does not run again for a layout.
         tx.read_layout(key.clone(), move |_h: &mut Host, rect: Option<[f32; 4]>, tx: &mut Tx| {
             let moved = rect.is_some_and(|r| ST.with(|s| s.borrow_mut().anchors.insert(id, r) != Some(r)));
             if moved {
                 trace(id, "anchored");
-            } else if !changed {
-                tx.live_only();
             }
-        });
-        if !changed {
+            if moved || changed {
+                ST.with(|s| sync(&mut s.borrow_mut(), true));
+            }
             tx.live_only();
-        }
+        });
+        tx.live_only();
     })
 }
 
@@ -239,6 +241,51 @@ fn root(content: El, inset: f32) -> El {
     el().key("kit-popup-root").w_full().h_full().padding(inset).child(content).child(crate::overlay::layer())
 }
 
+/// Each wanted overlay whose size and anchor are known: its popup opened, or moved and given
+/// the view's element. `opening_only`: only open the ones not yet shown (after a layout, where
+/// the view has not run again).
+fn sync(s: &mut State, opening_only: bool) {
+    let Some(host) = s.host.as_mut() else { return };
+    for (&id, w) in &s.wanted {
+        let (Some(size), Some(anchor)) = (s.sizes.get(&id).copied(), s.anchors.get(&id).copied()) else { continue };
+        let asked = placement(&w.overlay, anchor, size, s.window);
+        match s.shown.get_mut(&id) {
+            Some(sh) => {
+                if sh.asked != asked {
+                    let _ = host.reposition(sh.popup, asked);
+                    sh.asked = asked;
+                }
+                if !opening_only {
+                    let inset = host.effective_shadow_insets(sh.popup);
+                    host.set_content(sh.popup, root(w.content.clone(), inset));
+                }
+            }
+            None => {
+                let spec = PopupSpec::new(asked)
+                    .grab(PopupGrabPolicy::PreferGrab)
+                    .dismiss_on_escape(false)
+                    .native_shadow(false)
+                    .shadow_insets(MARGIN)
+                    .return_focus_on_dismiss(w.overlay.restore);
+                match host.open(&spec) {
+                    PopupOutcome::Native(handle) => {
+                        if let Some(t) = s.since.get(&id).filter(|_| tracing()) {
+                            eprintln!("kit: overlay-step id={id} opened ms={:.2}", t.elapsed().as_secs_f64() * 1e3);
+                        }
+                        let inset = host.effective_shadow_insets(handle.id());
+                        host.set_content(handle.id(), root(w.content.clone(), inset));
+                        s.shown.insert(id, Shown { popup: handle.id(), asked });
+                    }
+                    PopupOutcome::FallbackInWindow(reason) => {
+                        // The spike does not draw it in the window instead: it says so.
+                        eprintln!("kit: overlay {id}: no popup ({reason:?})");
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// After the view built the tree: popups opened for new overlays, changed for changed ones,
 /// closed for those gone. Also lays a catcher over the window while a modal one is open, so that
 /// a press on the window closes it and reaches nothing under it, as an in-window modal overlay's
@@ -248,10 +295,10 @@ pub(crate) fn after_build(cx: &Cx<Host>, root_el: El) -> El {
         return root_el;
     }
     let window = cx.window_size();
-    let mut modal: Option<NodeId> = None;
-    ST.with(|s| {
+    let modal = ST.with(|s| {
         let s = &mut *s.borrow_mut();
-        let Some(host) = s.host.as_mut() else { return };
+        s.window = window;
+        let Some(host) = s.host.as_mut() else { return None };
         // Gone from the tree: closed.
         let gone: Vec<NodeId> = s.shown.keys().filter(|id| !s.wanted.contains_key(id)).copied().collect();
         for id in gone {
@@ -262,54 +309,10 @@ pub(crate) fn after_build(cx: &Cx<Host>, root_el: El) -> El {
             s.anchors.remove(&id);
             s.since.remove(&id);
         }
-        for (&id, w) in &s.wanted {
-            if w.overlay.modal {
-                modal = Some(id);
-            }
-            let (size, anchor) = (s.sizes.get(&id).copied(), s.anchors.get(&id).copied());
-            if tracing() && !s.shown.contains_key(&id) && let Some(t) = s.since.get(&id) {
-                eprintln!(
-                    "kit: overlay-step id={id} view size={} anchor={} ms={:.2}",
-                    size.is_some(),
-                    anchor.is_some(),
-                    t.elapsed().as_secs_f64() * 1e3
-                );
-            }
-            let (Some(size), Some(anchor)) = (size, anchor) else { continue };
-            let asked = placement(&w.overlay, anchor, size, window);
-            match s.shown.get_mut(&id) {
-                Some(sh) => {
-                    if sh.asked != asked {
-                        let _ = host.reposition(sh.popup, asked);
-                        sh.asked = asked;
-                    }
-                    let inset = host.effective_shadow_insets(sh.popup);
-                    host.set_content(sh.popup, root(w.content.clone(), inset));
-                }
-                None => {
-                    let spec = PopupSpec::new(asked)
-                        .grab(PopupGrabPolicy::PreferGrab)
-                        .dismiss_on_escape(false)
-                        .native_shadow(false)
-                        .shadow_insets(MARGIN)
-                        .return_focus_on_dismiss(w.overlay.restore);
-                    match host.open(&spec) {
-                        PopupOutcome::Native(handle) => {
-                            if let Some(t) = s.since.get(&id).filter(|_| tracing()) {
-                                eprintln!("kit: overlay-step id={id} opened ms={:.2}", t.elapsed().as_secs_f64() * 1e3);
-                            }
-                            let inset = host.effective_shadow_insets(handle.id());
-                            host.set_content(handle.id(), root(w.content.clone(), inset));
-                            s.shown.insert(id, Shown { popup: handle.id(), asked });
-                        }
-                        PopupOutcome::FallbackInWindow(reason) => {
-                            // The spike does not draw it in the window instead: it says so.
-                            eprintln!("kit: overlay {id}: no popup ({reason:?})");
-                        }
-                    }
-                }
-            }
-        }
+        // What changed in this view is shown in the popups already open; a new one opens once
+        // the window's layout has given its size and its anchor's place (`want`).
+        sync(s, false);
+        s.wanted.iter().find(|(_, w)| w.overlay.modal).map(|(id, _)| *id)
     });
     match modal {
         Some(id) => root_el.child(
