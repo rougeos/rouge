@@ -1368,6 +1368,10 @@ impl Comp {
         let kb = self.seat.get_keyboard().unwrap();
         if kb.current_focus().is_some() {
             kb.set_focus(self, Option::<WlSurface>::None, smithay::utils::SERIAL_COUNTER.next_serial());
+            // Smithay calls `focus_changed` when the focus is set, never when it is
+            // unset: the selections, the popup serials and the feed are told here.
+            let seat = self.seat.clone();
+            SeatHandler::focus_changed(self, &seat, None);
         }
         let windows: Vec<Window> = self.space.elements().cloned().collect();
         for w in &windows {
