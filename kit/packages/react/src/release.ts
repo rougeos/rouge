@@ -11,9 +11,13 @@
 // isolate (the launcher's, 7 MB, the same at every close) is left alone.
 //
 // Its price, as measured (job 17): a pause of about 8 ms, which runs only with no window open and
-// is cancelled by a launch, so no frame is owed while it lasts; and perhaps 3 ms on the first open
-// after a rest (+3.2 and +3.7 ms at the median in two rounds of three, -4.5 in the third; within
-// the noise at the 95th percentile), the young generation, shrunk to 256 kB, growing again.
+// is cancelled by a launch, so no frame is owed while it lasts. None was found on the next open
+// (Files' command-line open, ten interleaved rounds at 2 and 4 CPUs, ordinary and
+// windowless start, 90 to 190 opens in each case): after a collection it was 2.3 to 3.9 ms
+// faster at the median than with none (4.2 to 6.1 ms at the 95th percentile), and an open that
+// comes soon after a close, and so holds it, was within -0.1 to +2.5 ms of none at the median
+// and -0.2 to +0.7 ms at the 95th. An earlier trial of in-process opens had shown +3.2 and +3.7 ms at the
+// median in two rounds of three (-4.5 in the third), the young generation growing again.
 // A full collection was tried and is not enough (job 18): it keeps the young generation's
 // high-water size, so a kept app used hard between rests held 74 to 85 MB of heap pages at rest,
 // where this one gives 8 MB.
