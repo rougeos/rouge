@@ -349,13 +349,13 @@ class Probe:
             self.p.wait()
 
 
-def start(renderer, target, rt, name, extra_env=None, extra_args=()):
+def start(renderer, target, rt, name, extra_env=None, extra_args=(), size=SIZE):
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, **(extra_env or {}))
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("NOTIFY_SOCKET", None)
     log = open(os.path.join(rt, name + ".log"), "w")
     comp = subprocess.Popen(
-        [os.path.join(target, "rouge-compositor"), "--headless", "--size", f"{SIZE[0]}x{SIZE[1]}",
+        [os.path.join(target, "rouge-compositor"), "--headless", "--size", f"{size[0]}x{size[1]}",
          "--renderer", renderer, "--socket", name, "--control", *(extra_args or ("--no-shell-folders",))],
         env=env, stdout=log, stderr=subprocess.STDOUT)
     ctl = os.path.join(rt, name + ".control")
@@ -2483,6 +2483,79 @@ def drawn(renderer, target, work):
                 p.close()
         stop(comp, log)
         listener.close()
+
+
+def drawn_cost(renderer, target, work):
+    """T573: what a change of the number of parts costs. When the number of
+    the piece's elements changes, every element behind it moves in the
+    stacking order and the tracker repaints the whole output (step drawn).
+    Here, at 1920x1080 and 3840x2160, with a wallpaper and a window behind
+    a bar 126 points tall: the draw time of each frame that opens or closes
+    the pill's part (1 part to 2, 2 to 1), against a frame of the same scene
+    whose damage is one pixel of the bar, and a whole frame (bench)."""
+    probe = os.path.join(target, "examples", "probe-client")
+    for size in ((1920, 1080), (3840, 2160)):
+        tag = f"{size[0]}x{size[1]}"
+        rt = os.path.join(work, f"{renderer}-drawn-cost-{tag}")
+        os.mkdir(rt, 0o700)
+        sock = os.path.join(rt, "probe.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(4)
+        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_POINTER": "off"}
+        comp, ctl, cenv, log = start(renderer, target, rt, "wayland-drawn-cost", env, ("--shell", f"{probe} --connect {sock}"), size=size)
+        sh, o = None, None
+        W = size[0]
+        bar, pill = [0, 0, W, 28], [W // 2 - 116, 28, 232, 44]
+
+        def settled():
+            last, since = frames(ctl), time.monotonic()
+            while time.monotonic() - since < 0.15:
+                time.sleep(0.03)
+                n = frames(ctl)
+                if n != last:
+                    last, since = n, time.monotonic()
+            return ask(ctl, {"cmd": "frames"})["frames"]
+
+        def one(cmds):
+            before = settled()
+            for c in cmds:
+                assert sh(c) == "ok"
+            after = settled()
+            n = after["drawn"] - before["drawn"]
+            last = after["recent"][-1][1] if after["recent"] else None
+            return n, last, after["last_damage_px"]
+
+        try:
+            sh = ShellProbe(listener)
+            o = Probe(target, cenv)
+            sh("layer bg background 0 0 202020 anchor=tblr")
+            o("toplevel 900 600 3355aa")
+            sh("layer bar top 0 126 cc3333 anchor=tlr")
+            one(["piece drawn bar " + " ".join(map(str, bar)), "layer-commit bar"])
+            times = {"open": [], "close": [], "pixel": []}
+            for _ in range(10):
+                n, us, px = one(["piece drawn bar " + " ".join(map(str, bar + pill)), "layer-commit bar"])
+                times["open"].append((n, us, px))
+                n, us, px = one(["piece drawn bar " + " ".join(map(str, bar)), "layer-commit bar"])
+                times["close"].append((n, us, px))
+                n, us, px = one(["layer-commit bar damage"])
+                times["pixel"].append((n, us, px))
+            for k, v in times.items():
+                us = sorted(t[1] for t in v if t[0] == 1 and t[1] is not None)
+                px = sorted({t[2] for t in v})
+                frames_seen = sorted({t[0] for t in v})
+                med = us[len(us) // 2] / 1000 if us else None
+                print(f"    MEASURE {renderer} {tag} {k}: frames per change {frames_seen}, damage px {px}, draw ms median {med}, max {us[-1] / 1000 if us else None}", flush=True)
+            ask(ctl, {"cmd": "bench", "frames": 5}, timeout=120)
+            ms = sorted(ask(ctl, {"cmd": "bench", "frames": 30}, timeout=240)["ms"])
+            print(f"    MEASURE {renderer} {tag} whole frame (bench): median {ms[len(ms) // 2]:.2f} ms, p95 {ms[int(len(ms) * 0.95)]:.2f} ms", flush=True)
+        finally:
+            for p in (sh, o):
+                if p:
+                    p.close()
+            stop(comp, log)
+            listener.close()
 
 
 def shapes(renderer, target, work):
@@ -10520,7 +10593,7 @@ def touchpad_replay(renderer, target, work):
 # their own (the workflow's touchpad job builds desktop/touchpad and runs
 # touchpad_replay), so the four parts do not count or run them.
 # drawn: T573's measurement, asked until the damage is settled.
-ASKED = [touchpad_replay, drawn]
+ASKED = [touchpad_replay, drawn, drawn_cost]
 TOUCHPAD_TARGET = [os.path.join("..", "touchpad", "target", "checked")]
 
 

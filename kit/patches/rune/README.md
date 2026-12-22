@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), a layer surface's `wl_surface` for the app (`layer-surface-accessor.patch`, T573; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Moving to a newer upstream
 
@@ -1097,6 +1097,22 @@ This is the renderer's part of the running list of patches that their own projec
   under our compositor started as an ordinary client (no layer-shell offered) exits 69 with the
   reason; under sway (layer-shell offered) it is shown. The renderer's own tests are not run.
 - **In the pin** since 2026-12-19: ec0203aa (tag pin-2026-12-19a). Who uses it: `kit-backend-rune`'s `shell.rs` (T242).
+
+### Overlays: a layer surface's `wl_surface` for the app (proposed)
+
+- **What**: `with_wayland_layer_surface(namespace, f)`, exported by `rune` on Linux, doc(hidden):
+  it runs `f` with the `wl_display` and the `wl_surface` of the process's live layer surface of that
+  namespace. A static list in `platform/layer_shell/surface.rs` holds each live layer surface; a
+  surface is added at the end of its creation and removed first thing in its `Drop`, which waits
+  while `f` runs, so the pointers are valid for the call and never after it. A later call may give
+  a new surface (an overlay makes one when it moves to another output, or changes its layer on
+  layer-shell v1). A unit test of the list, and a changelog fragment.
+- **Why**: the windows have `wayland_surface()` for a protocol of our compositor's that names the
+  surface; an overlay had nothing. The shell's pieces tell the compositor which part of their
+  layer surface they draw into (`rouge_shell_piece_v1`, T573), so that the clear part of a surface
+  taller than what it shows is not blended each frame.
+- **Tested**: checked with `patch --dry-run -p1` against the pin's files. The renderer's own test is
+  read, never run; the framework's check on the patched build is the proof.
 
 ### Rendering: a view tree painted off screen on the CPU
 

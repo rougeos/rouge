@@ -1,0 +1,100 @@
+diff --git a/changelog/unreleased/2026-12-22-wayland-layer-surface-accessor.md b/changelog/unreleased/2026-12-22-wayland-layer-surface-accessor.md
+new file mode 100644
+index 0000000..7d751a4
+--- /dev/null
++++ b/changelog/unreleased/2026-12-22-wayland-layer-surface-accessor.md
+@@ -0,0 +1 @@
++- **Wayland: a layer surface's `wl_surface` for the app (`rune`).** Added `with_wayland_layer_surface(namespace, f)`, which runs `f` with the `wl_display` and `wl_surface` of the process's live layer surface of that namespace, for a compositor protocol that names the surface. The surface's teardown waits while `f` runs, so the pointers are valid for the call; a later call may give a new surface, made when the overlay moves to another output or changes its layer on layer-shell v1.
+diff --git a/crates/rune/src/lib.rs b/crates/rune/src/lib.rs
+index 4a49191..08e14f0 100644
+--- a/crates/rune/src/lib.rs
++++ b/crates/rune/src/lib.rs
+@@ -1055,6 +1055,9 @@ pub use window::displays::{DisplayEvent, displays, primary_display_scale};
+ #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+ pub use window::displays::{wayland_surface, wayland_toplevel};
+ #[cfg(feature = "full-runtime")]
++#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
++pub use rune_host::platform::layer_shell::surface::with_wayland_layer_surface;
++#[cfg(feature = "full-runtime")]
+ pub use rune_runtime::scroll_physics::{Glide, Release, RubberLength, ScrollPhysics, scroll_physics, set_scroll_physics};
+ #[cfg(feature = "full-runtime")]
+ pub use window::geometry::WindowGeometry;
+diff --git a/crates/rune-host/src/platform/layer_shell/surface.rs b/crates/rune-host/src/platform/layer_shell/surface.rs
+index 2b018c0..d94302b 100644
+--- a/crates/rune-host/src/platform/layer_shell/surface.rs
++++ b/crates/rune-host/src/platform/layer_shell/surface.rs
+@@ -2,6 +2,34 @@
+ 
+ use super::*;
+ 
++/// This process's live layer surfaces: namespace, `wl_display` and `wl_surface`, as addresses.
++/// A surface is added once it is created and removed first thing in its `Drop`, which waits while
++/// [`with_wayland_layer_surface`] runs.
++static LIVE: std::sync::Mutex<Vec<(String, usize, usize)>> = std::sync::Mutex::new(Vec::new());
++
++fn live() -> std::sync::MutexGuard<'static, Vec<(String, usize, usize)>> {
++    LIVE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
++}
++
++/// Linux on Wayland: runs `f` with the `wl_display` and the `wl_surface` of this process's live
++/// layer surface named `namespace` (the newest, when there are several), as raw pointers, for a
++/// protocol of the compositor's that names the surface. `None` when there is none.
++///
++/// The pointers are valid only while `f` runs: the surface is not destroyed meanwhile (its
++/// teardown waits for `f` to return), and the caller does not destroy them or keep them. A later
++/// call may give another surface: an overlay makes a new layer surface when it moves to another
++/// output, or changes its layer on layer-shell v1. `f` sends and flushes; it must not create,
++/// show or drop an overlay, nor wait for an overlay's own thread.
++#[doc(hidden)] pub fn with_wayland_layer_surface<R>(namespace: &str, f: impl FnOnce(NonNull<std::ffi::c_void>, NonNull<std::ffi::c_void>) -> R) -> Option<R> {
++    let live = live();
++    let &(_, display, surface) = live.iter().rev().find(|(n, _, _)| n == namespace)?;
++    let display = NonNull::new(display as *mut std::ffi::c_void)?;
++    let surface = NonNull::new(surface as *mut std::ffi::c_void)?;
++    let r = f(display, surface);
++    drop(live);
++    Some(r)
++}
++
+ #[doc(hidden)] pub fn wayland_input_rect(r: &[f32; 4]) -> Option<[i32; 4]> {
+     if r.iter().any(|v| v.is_nan()) { return None; }
+     let x0 = (r[0].floor() as i64).clamp(i64::from(i32::MIN), i64::from(i32::MAX));
+@@ -145,6 +173,7 @@ impl LayerSurface {
+         this.surface.commit();
+         this.flush_checked();
+         if this.state.readiness.closed() { return Err(NewError::Unavailable); }
++        live().push((this.namespace.clone(), this.display.as_ptr() as usize, this.surface.id().as_ptr() as usize));
+         Ok(this)
+     }
+ 
+@@ -736,6 +765,9 @@ impl LayerSurface {
+ 
+ impl Drop for LayerSurface {
+     fn drop(&mut self) {
++        // Out of the live list before anything is destroyed (`with_wayland_layer_surface`).
++        let address = self.surface.id().as_ptr() as usize;
++        live().retain(|&(_, _, s)| s != address);
+         // Stop and join the exclusive-key watchdog first so it cannot send on proxies we are
+         // about to destroy and releases its cloned proxy handles beforehand.
+         self.key_watchdog = None;
+@@ -785,3 +817,21 @@ impl Drop for LayerSurface {
+         self.queue.flush().ok();
+     }
+ }
++
++#[cfg(test)]
++mod live_tests {
++    use super::*;
++
++    #[test]
++    fn the_newest_live_surface_of_a_namespace_while_it_lives() {
++        live().push(("live-test-a".into(), 0x10, 0x20));
++        live().push(("live-test-a".into(), 0x10, 0x30));
++        let got = with_wayland_layer_surface("live-test-a", |d, s| (d.as_ptr() as usize, s.as_ptr() as usize));
++        assert_eq!(got, Some((0x10, 0x30)));
++        assert_eq!(with_wayland_layer_surface("live-test-none", |_, _| ()), None);
++        live().retain(|&(_, _, s)| s != 0x30);
++        assert_eq!(with_wayland_layer_surface("live-test-a", |_, s| s.as_ptr() as usize), Some(0x20));
++        live().retain(|(n, _, _)| n != "live-test-a");
++        assert_eq!(with_wayland_layer_surface("live-test-a", |_, _| ()), None);
++    }
++}

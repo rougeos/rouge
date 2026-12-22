@@ -117,7 +117,7 @@ impl Rect {
 /// rectangles; `Ok(None)` for the whole surface (empty, or more than
 /// `RECTS_MAX`); else the rectangles kept.
 pub fn parse(bytes: &[u8]) -> Result<Option<Vec<Rect>>, ()> {
-    if bytes.len() % 16 != 0 {
+    if !bytes.len().is_multiple_of(16) {
         return Err(());
     }
     let n = bytes.len() / 16;
@@ -270,8 +270,9 @@ fn bands(rects: &[[i64; 4]]) -> Vec<[i64; 4]> {
     ys.dedup();
     let mut out = Vec::new();
     // The band being grown: its top, its bottom, its intervals.
-    let mut open: Option<(i64, i64, Vec<(i64, i64)>)> = None;
-    let flush = |open: Option<(i64, i64, Vec<(i64, i64)>)>, out: &mut Vec<[i64; 4]>| {
+    type Band = (i64, i64, Vec<(i64, i64)>);
+    let mut open: Option<Band> = None;
+    let flush = |open: Option<Band>, out: &mut Vec<[i64; 4]>| {
         if let Some((y0, y1, xs)) = open {
             out.extend(xs.into_iter().map(|(x0, x1)| [x0, y0, x1, y1]));
         }
@@ -524,13 +525,13 @@ mod tests {
         // The first commit is applied only now, after the second request.
         first.merge_into(&mut current, &dh);
         assert_eq!(current.drawn(), a);
+        // The second commit carries the second request's set.
+        pending.commit(&dh).merge_into(&mut current, &dh);
+        assert_eq!(current.drawn(), b);
         // A commit with no request keeps the set.
-        pending.commit(&dh).merge_into(&mut current, &dh);
-        assert_eq!(current.drawn(), a);
-        let second = pending.commit(&dh);
-        assert_eq!(second.set, None, "already taken by the commit before");
-        pending.set = Some(b.clone());
-        pending.commit(&dh).merge_into(&mut current, &dh);
+        let third = pending.commit(&dh);
+        assert_eq!(third.set, None, "already taken by the commit before");
+        third.merge_into(&mut current, &dh);
         assert_eq!(current.drawn(), b);
         // Two queued states merged together, then into the current: the later wins.
         pending.set = Some(None);
