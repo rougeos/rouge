@@ -69,7 +69,7 @@ interface ThreadWindow {
   dispatch?: (json: string) => void;
   mounted?: Mounted;
 }
-const statsInit = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0, merged: 0, hostFaults: 0 };
+const statsInit = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0, merged: 0, hostFaults: 0, nodes: 0 };
 const thread: ThreadWindow = ((globalThis as any).__kitWindow ??= {});
 // Filled field by field: a later version of this module may find the object an earlier one made.
 for (const [k, v] of Object.entries({
@@ -739,6 +739,7 @@ function create(type: string, props: Props): HostNode {
   if (!kind) throw new Error(`<${type}> is not an element of ours (use view, text, input, scroll, vlist, tlist or icon)`);
   const node = new HostNode(thread.nextId++, type, props);
   nodes.set(node.id, node);
+  stats.nodes = nodes.size;
   node.wire = toWire(type, props, true);
   ops.push(["c", node.id, kind, node.wire]);
   if (type === "input") {
@@ -762,8 +763,10 @@ function syncRecords(node: HostNode, prev: readonly unknown[], next: readonly un
   ops.push(["rd", node.id, a, prev.length - a - b, next.slice(a, next.length - b)]);
 }
 
+/** The host nodes that events can reach, by id; `stats.nodes` is their count (T541). */
 function forget(n: Instance) {
   if (n instanceof HostNode) nodes.delete(n.id);
+  stats.nodes = nodes.size;
 }
 
 const hostConfig: any = {
