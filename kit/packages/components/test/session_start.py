@@ -162,7 +162,9 @@ def run(renderer, work):
         top_of_strip = after and after[1] + after[3]
         check(tag + ".first-window", w is not None and top_of_strip is not None and bottom <= top_of_strip,
               f"the window opened at READY: {w and (w['x'], w['y'], w['width'], w['height'])}, bottom {bottom}; the strip from {top_of_strip}")
-        # The strip's space at its first commit, before its first frame (T390).
+        # The strip's space at its first commit, before its first frame (T390). Its first frame
+        # comes after READY=1 now: waited for, bounded.
+        wait_for(lambda: any("`dev-strip`" in l and "first frame presented after the show" in l for l in text()), 10)
         lines = text()
         commits = [l for l in lines if "shell process `dev-strip`: a layer surface committed" in l]
         first = next((l for l in commits if "(first true," in l), None)
