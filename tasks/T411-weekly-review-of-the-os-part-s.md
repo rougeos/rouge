@@ -1,11 +1,11 @@
 ---
 id: T411
 title: Weekly review of the OS part's organization: week of 2026-12-21
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T04:24Z
+updated: 2026-12-22T04:30Z
 ---
 
 ## Goal
@@ -19,7 +19,7 @@ It ends in a ranked list and a plan in small stages. Each stage changes no behav
 ## Done when
 
 - [x] A ranked list of what is out of place, each finding checked on main, with a plan in small stages, read by the coordinator
-- [ ] The stages worth doing are tasks, or done; T130 is closed with a pointer here
+- [x] The stages worth doing are tasks, or done; T130 is closed with a pointer here
 
 ## Log
 
@@ -56,3 +56,6 @@ It ends in a ranked list and a plan in small stages. Each stage changes no behav
 - 2026-12-22T04:24Z Stage 1 committed on the local branch coord/t411-docs (c0e9d048), signed with SSH; not pushed
   - 4 Markdown files: os/README.md, os/docs/ci.md, specs/08-base-build.md, specs/os-plan.md
   - checked: a row for every file of os/tools and os/docs, the integrity groups and halves against integrity_groups.py, the accounts short split against accounts.yml, every link resolves
+- 2026-12-22T04:30Z Coordinator: stage 1 (the docs) is on main as 74da205a, with the element list's check named in the README (a65e52bd); no run started. Done from the plan: the docs, the merged branch deleted, kernel.yml by hand only, the element list completed with its check, the account service's unit tests (inside the containers branch). The later stages are T428, each to ride a merge. The two old trial branches are a question to the owner on T429; base/esp-pieces and base/variant-apple are kept as work in waiting
+- 2026-12-22T04:30Z checked: The stages worth doing are tasks, or done; T130 is closed with a pointer here
+- 2026-12-22T04:30Z done

@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T04:11Z
+updated: 2026-12-22T04:29Z
 ---
 
 ## Goal
@@ -66,3 +66,14 @@ Fail-safe on crash/exit (`panic = "abort"`): on Apple Silicon `snd-soc-macaudio`
   - For the first profile on real speakers (C1b): what proves that sensing is alive, the excursion law, open and short circuits.
   - Asked of the Mac coordinator before a third round: whether a smaller first form exists, where a profile carries a fixed ceiling that is safe by the maker's numbers and the model can only attenuate below it
 - 2026-12-22T04:11Z OS coordinator: the Mac coordinator answers that a fixed ceiling safe for continuous full-scale signal exists for these speakers, well above the kernel's level and below full level. The round takes that form: each profile carries a required ceiling, the model can only attenuate below it, enforced at the one place every gain write goes through; the first profile ships at the continuous-safe value and raising it is a later change with its own measurement. The ten blocking findings are fixed in the same commit, checks first, read by the OS coordinator before its push
+- 2026-12-22T04:27Z Committed Stage C1a outside-review fixes locally on base/audio-dsp (SSH-signed commit b7693dee, 9 files, +2586/-610, unpushed) and handed to OS coordinator for pre-push reading.
+  - Test-first: 10 failing tests written first reproducing all mockable findings (0-7, 9-10) before production edits, then fixed to 28/28 unit + integration tests passing (debug and release, zero warnings).
+  - Requires max_gain_db (continuous-safe ceiling, no default) enforced in one gain-write point (resolve_gain_write_raw) with garbage-input test (+5, 0, NaN, +/-inf, stale cache), replaces Forward Euler with single-step Backward Euler, enforces conservative hot-start clamp, separates IdleConfirmed/CaptureValid/Unknown, writes safe gain before first unlock after valid sense frames, collects all control errors across full slot counts, bounds drain_events with absolute stall deadline and non-blocking PCM, recovers EPIPE/ESTRPIPE in-service preserving thermal state, and tightens unit hardening (0.8 SAFE).
+  - Verified in rouge-base (BuildStream aarch64 529,256 B stripped ELF64, service-check paths/test user+root, product-absent, test_harness 40/40) and live on bare-metal Apple Silicon hardware with steady PipeWire playback (capped at continuous-safe max_gain_db raw 179/201 across 16/16 samples, clamped back to safe_gain_db 161/201 on suspend, SIGTERM exit 0).
+- 2026-12-22T04:29Z Coordinator: the fix commit for stage C1a (b7693dee, local, 9 files, +2586/-610) is read before its push and cleared.
+  - the ceiling: max_gain_db is required with no default, and enforced at the one place a gain is written (a non-finite target becomes the safe gain; a result never above the ceiling's raw value);
+  - order: safe gain written while locked, capture started, first unlock only after fresh frames, then gain before each renewal, and no renewal after a failed write or a stop;
+  - an overrun, a suspend or a silence that is not confirmed idle: clamped, no renewal, no cooling credited;
+  - nothing of the private notes in the diff or its message (D193); the test profiles' values are synthetic.
+  - Three small points go in one commit on top, none a hazard while the ceiling is continuous-safe: the start state is the warning temperature and must not be called an upper bound; retry or exit must not hang on an error message's text; the clamped retry logs at a change of state, not every 250 ms.
+  - Next: one push naming [accounts] after the run on d4017bf5 ends, then a second reading by both outside harnesses, then one full run. What a restart may assume is added to C1b's conditions
