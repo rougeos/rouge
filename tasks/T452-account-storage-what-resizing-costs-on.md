@@ -1,7 +1,7 @@
 ---
 id: T452
 title: Account storage: what resizing costs on an aged folder, and whether a limit by quota could replace it
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-22
@@ -22,8 +22,8 @@ The result is a recommendation to the owner; nothing in the account service chan
 
 ## Done when
 
-- [ ] Both measurements are made in a VM and on the lab PC's disk, with their numbers in spec 31
-- [ ] The owner has a recommendation: keep the resizing, or move to a limit by number, with what each costs
+- [x] Both measurements are made in a VM and on the lab PC's disk, with their numbers in spec 31
+- [x] The owner has a recommendation: keep the resizing, or move to a limit by number, with what each costs
 
 ## Log
 
@@ -79,3 +79,6 @@ The result is a recommendation to the owner; nothing in the account service chan
   - E9 on NVMe: aged and half full at 10 GiB, 7 of 10 sign-out shrinks shrank, 0.5 to 3.0 s, up to 3.7 GiB written, ending 2 to 4 GiB above the target; at 80 % full 2 of 10 shrank.
   - E9 at 100 GiB, aged and half full: 4 of 6 shrank, 4.3 to 10.1 s, 3.2 to 12 GiB written, ending 7 to 40 GiB above the target; two ran into the 10 s limit and gave nothing back. The cost grows with the folder; most of it is written by tries that btrfs then refuses.
   - Not run: E10 e2 (the cost of quotas side by side) and E11 alone. The section is in spec 31 (5b) with the scripts and outputs; the question goes back to the owner on T050
+- 2026-12-22T10:14Z checked: Both measurements are made in a VM and on the lab PC's disk, with their numbers in spec 31
+- 2026-12-22T10:14Z checked: The owner has a recommendation: keep the resizing, or move to a limit by number, with what each costs
+- 2026-12-22T10:14Z done

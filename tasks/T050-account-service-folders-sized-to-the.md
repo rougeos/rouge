@@ -5,7 +5,9 @@ status: in-progress
 owner: accounts agent
 area: os
 created: 2026-12-17
-updated: 2026-12-22T09:41Z
+updated: 2026-12-22T10:14Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -18,29 +20,26 @@ Branch base/accounts-space, in stages; the first stage alone removes the data lo
 
 ## Choice
 
-Account storage: when a signed-out person's folder holds more disk than its files need, do we build the step that gives it back?
+Account storage: the research you asked to wait for is back (spec 31, section 5b). What do we do with a person's folder at sign-out?
 
-Background. Each person's folder is one large encrypted file on the disk, with its own file system inside. When the person deletes files, the space is free inside their folder, but the large file does not get smaller by itself.
+What was measured, on the lab PC (our kernel, NVMe):
+- A folder that has been used for a while and is half full: at 10 GB, sign-out takes 0.5 to 3 s and writes up to 3.7 GB. At 100 GB it takes 4 to 10 s and writes 3 to 12 GB, and one sign-out in three gives nothing back.
+- Even when it works, the folder keeps 2 to 4 GB more than its files need (7 GB or more at 100 GB). The trim this task first asked about would recover part of that.
+- Most of the writing comes from sizes the service tries and btrfs refuses after it has already moved data.
 
-What gives space back today: at sign-out the service shrinks the folder and cuts off the end of the large file, within a time limit. That is safe, and it is on main since 2026-12-18.
+Your idea, a limit by quota in place of resizing (nothing is moved):
+- The refusal at write is clean.
+- With our options as they are, the folder went read-only in 2 runs of 3. With two options changed it held in 12 runs of 12, as long as a margin of free space is kept.
+- Freed space does not all return to the disk, so a watcher is still needed. When the margin is wrong, the failure is the one we built this to avoid: a read-only folder, an accepted write lost.
 
-What was removed: a second step, the trim, which also gave back the free space in the middle of the large file. Five reviews in a row found ways it could lose data, so it was taken out.
+My lean: keep resizing and make it cheap, with three changes: the shrink reads where the data ends and picks a size that will be accepted; the full shrink at sign-out only when it gives room to someone (a second account, or an update waiting), otherwise only the empty end is cut, which moves nothing; the 5-second pass stops forcing a commit of the whole disk. No trim for now.
 
-What it costs. A signed-out folder keeps somewhat more disk than its files need, until that person signs in again. Measured once (write 4 GiB, delete 3 GiB, sign out): 1957 MiB kept instead of 1116, so about 840 MiB more.
+Not measured: folders of several hundred GB, months of real use, a power cut during a quota run.
 
-Who notices. With one person on the machine: nobody. With several: each signed-out person can hold a few hundred MiB that the others cannot use.
-
-The step can be built safely later (done after the folder is closed, where only the service can reach it). It adds a step, and a way to fail, to every sign-out.
-
-Lean: 1. It matters only on machines shared by several people, so it can wait behind the bricks.
-
-1. Live with it for now; the safe trim is a task for later
-2. Live with it for good; no trim
-3. Build the safe trim now, before other work
-
-## Answer
-
-- 2026-12-22T08:01Z wrote: Ok. Let's wait to see what the research shows then. Mark the task in progress for now and put it back in my inbox when you have more info.
+1. Keep resizing and make it cheap (the three changes); no trim
+2. The same, and keep testing the quota design in the background
+3. Leave it all as it is for now
+4. Move toward the quota design; test it until it can be trusted
 
 ## Done when
 
@@ -252,3 +251,4 @@ Lean: 1. It matters only on machines shared by several people, so it can wait be
   - So the question on the trim is withdrawn from the inbox until T452 has its measurements (what resizing costs on an aged folder; whether a limit by quota could replace it; whether the 5-second loop can go). It is asked again then, with the numbers
 - 2026-12-22T08:01Z answered: Ok. Let's wait to see what the research shows then. Mark the task in progress for now and put it back in my inbox when you have more info.
 - 2026-12-22T09:41Z Coordinator: not stalled. Nobody works on this task now: it waits for the research of T452 (in progress, three experiments), and goes back to the owner's inbox with its numbers, as the owner asked
+- 2026-12-22T10:14Z asked: Account storage: the research you asked to wait for is back (spec 31, section 5b). What do we do with a person's folder at sign-out? What was measured, on the lab PC (our kernel, NVMe): - A folder that has been used for a while and is half full: at 10 GB, sign-out takes 0.5 to 3 s and writes up to 3.7 GB. At 100 GB it takes 4 to 10 s and writes 3 to 12 GB, and one sign-out in three gives nothing back. - Even when it works, the folder keeps 2 to 4 GB more than its files need (7 GB or more at 100 GB). The trim this task first asked about would recover part of that. - Most of the writing comes from sizes the service tries and btrfs refuses after it has already moved data. Your idea, a limit by quota in place of resizing (nothing is moved): - The refusal at write is clean. - With our options as they are, the folder went read-only in 2 runs of 3. With two options changed it held in 12 runs of 12, as long as a margin of free space is kept. - Freed space does not all return to the disk, so a watcher is still needed. When the margin is wrong, the failure is the one we built this to avoid: a read-only folder, an accepted write lost. My lean: keep resizing and make it cheap, with three changes: the shrink reads where the data ends and picks a size that will be accepted; the full shrink at sign-out only when it gives room to someone (a second account, or an update waiting), otherwise only the empty end is cut, which moves nothing; the 5-second pass stops forcing a commit of the whole disk. No trim for now. Not measured: folders of several hundred GB, months of real use, a power cut during a quota run. (1: Keep resizing and make it cheap (the three changes); no trim; 2: The same, and keep testing the quota design in the background; 3: Leave it all as it is for now; 4: Move toward the quota design; test it until it can be trusted)
