@@ -61,7 +61,7 @@ pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId) ->
                 tx.live_only();
             });
         }
-        let measured = content.anchored(key, side(o.side), align(o.align), o.gap).anchored_margin(o.margin);
+        let measured = content.anchored(key.clone(), side(o.side), align(o.align), o.gap).anchored_margin(o.margin);
         return owner.portal(LAYER, crate::popups::want(id, o, key, popup, measured));
     }
     #[cfg(feature = "overlay-surfaces")]
