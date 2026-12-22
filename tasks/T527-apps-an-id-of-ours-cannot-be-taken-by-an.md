@@ -1,0 +1,28 @@
+---
+id: T527
+title: Apps: an id of ours cannot be taken by an app from another source (bus name and permission grants)
+status: queued
+owner: coordinator
+area: os
+created: 2026-12-22
+updated: 2026-12-22T15:17Z
+---
+
+## Goal
+
+Raised by the desktop's outside review of the app-launch code (T486, D225): a Flatpak app owns its own id on the session bus by default. So an app installed from any remote under an id that one of OUR apps has (the Files app's id, say, or any id in our namespace) would own that name, and a launch meant for ours would reach it, or ours could not be reached.
+
+Flatpak has no rule that ties an id to where an app came from. The same gap lets such an app take the grants the image's permission ceiling writes for that id (D190): the ceiling is keyed by id.
+
+To design and build, with the delivery work (T245, T515) because 'our source' must exist first:
+
+- a reserved namespace of ids (ours) and the image's list of system app ids;
+- the rule: an app under a reserved id runs only when it comes from the image's read-only installation or from our own signed source; from anywhere else it is not installed, and if it is there anyway it does not start;
+- where the rule is enforced: at install by the store, and at start by the patched Flatpak's ceiling, which is the one place every start passes.
+
+## Done when
+
+- [ ] The reserved namespace and where the list lives, written into spec 03
+- [ ] An app under a reserved id from another source: refused at start by the ceiling, shown by a test on the image
+- [ ] The same app cannot take the ceiling's grants of the real one, shown by a test
+- [ ] The apps and desktop coordinators told what the store and the launcher may rely on
