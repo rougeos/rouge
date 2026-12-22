@@ -159,6 +159,7 @@ Placed on 2026-12-21, in this order after what is already in work:
 - Checks judge the frames presented, not snapshots asked of the app (T546): waits; it makes the settled and first-frame checks stricter and unblocks nobody, unless a wrong frame gets past them.
 - The notification edge's easing check fails on a runner's uneven frame times (T553): now, since it turned another team's run red on 2026-12-22 for the third failure in two days; the check must judge the curve, not the pacing.
 - Two picture checks fail on the Mac's renderer at scale 2 and pass on Linux (T551): waits; the Mac is where the framework is developed, not the product.
+- The menu bar's battery, Wi-Fi and sound glyphs move into the shared icon set (T554): after the bar is on the laptop; Settings and the control center will need the same glyphs with their states, so it comes before their builds.
 
 ## Waiting
 
