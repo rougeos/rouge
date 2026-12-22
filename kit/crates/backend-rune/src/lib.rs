@@ -14,6 +14,7 @@
 #![recursion_limit = "256"]
 
 mod busy;
+mod closing;
 mod drags;
 mod follow;
 mod group_focus;
@@ -105,6 +106,11 @@ fn set_start(s: Start) {
     let (m, c) = &START;
     *m.lock().unwrap() = s;
     c.notify_all();
+}
+
+/// An app's thread is connected and has not ended: something will answer an event.
+pub(crate) fn connected() -> bool {
+    SINK.lock().unwrap().is_some() && !busy::gone()
 }
 
 pub(crate) fn emit(e: Event) {
@@ -274,6 +280,12 @@ fn run_loop(w: WindowSpec) {
     // that needs it is drawn: the first frame shows the text in it, never missing-glyph boxes
     // that a later frame corrects (D70; the renderer's patch, patches/rune; T356).
     let app = App::new(spec).presence_opt_in(true).fallback_fonts_before_drawing(true).effect_compositor(scene::Scenes::default());
+    // The app's last moment as its process ends (closing.rs, docs/app-structure.md): a close the
+    // person asked for is noted for the reason, and the renderer waits for the app's answer to
+    // `closing` before its fast exit. Its own timeout is a margin past ours, which closing.rs keeps.
+    let app = app
+        .on_close_request(closing::close_requested)
+        .on_quit_cleanup(kit_core::backend::CLOSING_BOUND + Duration::from_millis(100), closing::cleanup);
     // An app of shell surfaces opens no window: its tree waits in the app's state until the
     // first surface is mounted (shell.rs).
     let app = if w.shell { app.windowless() } else { app };
@@ -294,6 +306,7 @@ fn run_loop(w: WindowSpec) {
         eprintln!("kit: inspect socket {path}: {e}");
     }
     busy::start_watchdog();
+    closing::catch_signals();
     set_start(Start::Ready);
     app.run();
     busy::closing();
@@ -362,6 +375,10 @@ impl Backend for RuneBackend {
     fn set_sink(&self, sink: EventSink) {
         *SINK.lock().unwrap() = Some(sink);
         busy::connected();
+    }
+
+    fn closing_done(&self) {
+        closing::done();
     }
 
     fn app_gone(&self, why: &str) {

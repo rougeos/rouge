@@ -251,6 +251,13 @@ pub fn painter_answer(serial: u32, batch: Option<String>, a: f64, b: f64, reason
     backend().painter_answer(serial, answer)
 }
 
+/// JavaScript thread: the app has finished what it does on `closing` (its handlers have settled):
+/// the process may end now, before the bound (kit_core::backend::CLOSING_BOUND).
+#[napi]
+pub fn closing_done() {
+    backend().closing_done()
+}
+
 /// Close the window (the renderer then ends the process, with status 0).
 #[napi]
 pub fn quit() {

@@ -30,6 +30,8 @@ export interface NativeHost {
   apply(batch: string): number;
   request(json: string): string;
   quit(): void;
+  /** The app has finished what it does on `closing` (closing.ts; absent from older modules). */
+  closingDone?(): void;
   /** The app has reached the backend's `ping` numbered `seq` (absent from older modules). */
   pong?(seq: number): void;
   /** The backend's wall clock in milliseconds (absent from older modules). */

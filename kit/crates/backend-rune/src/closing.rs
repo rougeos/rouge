@@ -1,0 +1,143 @@
+//! The app's last moment as its process ends (docs/app-structure.md, "When the process ends";
+//! [`kit_core::protocol::Event::Closing`]).
+//!
+//! The renderer ends the process itself once its last window has closed or it has quit (its fast
+//! exit: nothing after the drawing loop runs). Before that it runs a quit-cleanup hook and waits
+//! for its token, at most a timeout: this is the hook. It tells the app's thread `closing` with
+//! why, and the process ends when the app answers ([`done`]) or [`CLOSING_BOUND`] after, whichever
+//! comes first; a late app is named in one line of its log.
+//!
+//! A termination, hang-up or interrupt signal (the session ending, an update restarting the app,
+//! a terminal closed, Ctrl-C) asks the renderer to quit the same way, reason `ended`. Each signal
+//! is caught once: a second one ends the process at once, as it would have without us.
+
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
+
+use kit_core::backend::CLOSING_BOUND;
+use kit_core::protocol::{ClosingReason, Event};
+use rune::{CloseResponse, QuitCleanup, Tx};
+
+use crate::host::Host;
+
+/// The renderer's token while the app has not answered, and when `closing` was sent.
+static PENDING: Mutex<Option<(QuitCleanup, Instant)>> = Mutex::new(None);
+/// The person asked a window to close (its close button, the window menu, a shortcut).
+static CLOSE_ASKED: AtomicBool = AtomicBool::new(false);
+/// A signal asked the app to end.
+static ENDED: AtomicBool = AtomicBool::new(false);
+
+/// The renderer's hook for a close the person asked for: noted, and the close goes on.
+pub(crate) fn close_requested(_: &mut Host, _: &mut Tx) -> CloseResponse {
+    CLOSE_ASKED.store(true, Ordering::Relaxed);
+    CloseResponse::Close
+}
+
+/// The renderer's quit-cleanup hook: the process is about to end.
+pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
+    let reason = if ENDED.load(Ordering::Relaxed) {
+        ClosingReason::Ended
+    } else if CLOSE_ASKED.load(Ordering::Relaxed) {
+        ClosingReason::Closed
+    } else {
+        ClosingReason::Quit
+    };
+    if !crate::connected() {
+        // No app thread to answer (it has not connected, or it has ended): nothing to wait for.
+        drop(token);
+        return;
+    }
+    crate::busy::closing();
+    *PENDING.lock().unwrap() = Some((token, Instant::now()));
+    crate::emit(Event::Closing { reason });
+    // The bound is ours to keep whatever the renderer's own timeout does: the token goes back at
+    // the bound, which ends the wait, and the app's lateness is said once.
+    let _ = std::thread::Builder::new().name("kit-closing".into()).spawn(|| {
+        std::thread::sleep(CLOSING_BOUND);
+        if let Some((token, sent)) = PENDING.lock().unwrap().take() {
+            eprintln!(
+                "kit: the app did not finish closing within {} ms (its onClosing handlers had not settled {} ms after `closing`), so the process ends now",
+                CLOSING_BOUND.as_millis(),
+                sent.elapsed().as_millis()
+            );
+            drop(token);
+        }
+    });
+}
+
+/// The app has finished closing: the wait ends, and with it the process.
+pub(crate) fn done() {
+    if let Some((token, _)) = PENDING.lock().unwrap().take() {
+        token.finish();
+    }
+}
+
+/// Catches the termination, hang-up and interrupt signals once each, for the life of the
+/// process, and turns them into a quit (reason `ended`). Called once, when the drawing loop starts.
+#[cfg(unix)]
+pub(crate) fn catch_signals() {
+    use std::sync::Once;
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let mut fds = [0 as libc::c_int; 2];
+        // SAFETY: `fds` holds two descriptors for `pipe` to fill.
+        if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
+            eprintln!("kit: cannot watch for the end of the session: {}", std::io::Error::last_os_error());
+            return;
+        }
+        SIGNAL_PIPE.store(fds[1], Ordering::Relaxed);
+        let read = fds[0];
+        let _ = std::thread::Builder::new().name("kit-signals".into()).spawn(move || {
+            let mut sig = [0u8; 1];
+            loop {
+                // SAFETY: reads at most one byte into `sig`.
+                let n = unsafe { libc::read(read, sig.as_mut_ptr().cast(), 1) };
+                if n == 1 {
+                    ENDED.store(true, Ordering::Relaxed);
+                    match crate::HANDLE.get() {
+                        Some(h) => h.quit(),
+                        // No window yet to quit: end as the signal would have.
+                        // SAFETY: re-raises a signal whose handler is back to the default.
+                        None => unsafe {
+                            libc::raise(sig[0] as libc::c_int);
+                        },
+                    }
+                } else if n < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                    continue;
+                } else {
+                    return;
+                }
+            }
+        });
+        for sig in [libc::SIGTERM, libc::SIGHUP, libc::SIGINT] {
+            // SAFETY: `on_signal` only calls functions that are safe in a signal handler.
+            unsafe {
+                let mut action: libc::sigaction = std::mem::zeroed();
+                action.sa_sigaction = on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t;
+                action.sa_flags = libc::SA_RESTART;
+                libc::sigemptyset(&mut action.sa_mask);
+                libc::sigaction(sig, &action, std::ptr::null_mut());
+            }
+        }
+    });
+}
+
+#[cfg(not(unix))]
+pub(crate) fn catch_signals() {}
+
+/// The pipe's writing end, for the handler.
+#[cfg(unix)]
+static SIGNAL_PIPE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+
+/// The signal handler: the signal's number to the pipe, and the next one of its kind gets the
+/// default action (it ends the process at once).
+#[cfg(unix)]
+extern "C" fn on_signal(sig: libc::c_int) {
+    // SAFETY: `write` and `signal` are async-signal-safe; one byte from a live local.
+    unsafe {
+        libc::signal(sig, libc::SIG_DFL);
+        let b = sig as u8;
+        libc::write(SIGNAL_PIPE.load(Ordering::Relaxed), (&b as *const u8).cast(), 1);
+    }
+}
