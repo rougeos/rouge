@@ -34,8 +34,8 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 
 Shared parts: `preview.tsx` (`<Preview>` and forced states, below), `scale.ts` (control sizes,
 their metrics, and the size a control takes where it is given none), `focus.ts` (the one focus ring), `selection.ts` and `selectable.ts` (the selection,
-keys and type-select a list and a table share), `strings.ts` (the library's text, for
-localization, D75). `icon-fit.ts` and `icon-fit-cases.ts` serve the "Icons at 1x" entries only
+keys and type-select a list and a table share). The library's own words are messages, each a `t`
+at its use (D75, D95; `kit/docs/component-style.md`, "Text"). `icon-fit.ts` and `icon-fit-cases.ts` serve the "Icons at 1x" entries only
 (T041), not a control.
 
 Some entry files measure or compare rather than show a component: `Contrast`, `Focus`,

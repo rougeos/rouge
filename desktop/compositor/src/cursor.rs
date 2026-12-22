@@ -254,6 +254,26 @@ impl crate::state::Comp {
     /// cursor's cell, asked of the painter at the output's scale. True if
     /// the cell turns (a sheet, motion not reduced): the next frame is
     /// asked for.
+    /// On a commit: a cursor surface's buffer offset (wl_surface.offset, or
+    /// attach's x and y before version 5) moves its hot spot by minus the
+    /// offset, as wl_pointer.set_cursor says (T382). Smithay at our pin
+    /// leaves the offset in the surface's state and does not fold it. Every
+    /// surface that has the cursor role is followed, shown or not, so that
+    /// the hot spot is right when it is shown again. Saturating: the offset
+    /// is the client's number (a hot spot that far off is then not drawn,
+    /// `render::cursor_surface_ok`).
+    pub(crate) fn cursor_commit(&mut self, surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) {
+        use smithay::{input::pointer::CursorImageSurfaceData, wayland::compositor::{SurfaceAttributes, with_states}};
+        with_states(surface, |states| {
+            let Some(data) = states.data_map.get::<CursorImageSurfaceData>() else { return };
+            let Some(d) = states.cached_state.get::<SurfaceAttributes>().current().buffer_delta.take() else { return };
+            if let Ok(mut attrs) = data.lock() {
+                let h = attrs.hotspot;
+                attrs.hotspot = (h.x.saturating_sub(d.x), h.y.saturating_sub(d.y)).into();
+            }
+        });
+    }
+
     pub(crate) fn cursor_prepare(&mut self, scale: f64, s120: u32) -> bool {
         self.cursor_draw = Draw::default();
         self.cursor_mark.shown = None;

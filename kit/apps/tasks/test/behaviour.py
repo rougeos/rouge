@@ -244,6 +244,9 @@ def title_bar_checks(folder):
     check("tasks.title-bar-request-changes-nothing-here", not moved and len(shown) > 50, {"moved": dict(list(moved.items())[:6]), "ids": len(shown)})
     # The session's compositor has no window shape protocol: not shaped either (T258).
     unchanged = {"frameless": False, "controls": [], "fullScreen": False, "shaped": False, "shape": None}
+    # What draws the window (`drawnOn`) is the drawn-on part's to judge, not the title bar's.
+    shown_window = {k: v for k, v in shown_window.items() if k != "drawnOn"}
+    hidden_window = {k: v for k, v in hidden_window.items() if k != "drawnOn"}
     check("tasks.title-bar-window-reported", shown_window == {"titleBar": "shown", **unchanged}
           and hidden_window == {"titleBar": "hidden", **unchanged}, [shown_window, hidden_window])
     bar = hidden.get("tasks-toolbar")
@@ -850,23 +853,9 @@ def empty_checks(folder):
 PSEUDO = re.compile(r"⟦[^⟦⟧]*⟧")
 
 
-def library_defaults():
-    """The component library's own English words (packages/components/src/strings.ts), which
-    are made localized in the next stage of the plan (kit/docs/proposals/localization.md,
-    section 9.2): until then the pseudo-language leaves them as they are. `{name}` stands for
-    any text. Empty once that table is gone."""
-    path = os.path.join(KIT, "packages", "components", "src", "strings.ts")
-    if not os.path.exists(path):
-        return []
-    words = re.findall(r'^\s+\w+: "([^"]*)",', open(path).read(), re.M)
-    return [re.compile("^" + re.escape(w).replace(re.escape("{name}"), ".*") + "$") for w in words]
-
-
-def unbracketed(text, corpus, defaults):
+def unbracketed(text, corpus):
     """What of a drawn or announced text is neither a message (bracketed by the pseudo-language)
     nor the folder's own data (found in its files), nor a number."""
-    if any(d.match(text) for d in defaults):
-        return []
     while True:
         rest = PSEUDO.sub("\0", text)
         if rest == text:
@@ -875,7 +864,7 @@ def unbracketed(text, corpus, defaults):
     out = []
     for piece in re.split(r"\0| · |, ", text):
         piece = " ".join(piece.split()).strip(" ,·:;()")
-        if any(c.isalpha() for c in piece) and piece not in corpus and not any(d.match(piece) for d in defaults):
+        if any(c.isalpha() for c in piece) and piece not in corpus:
             out.append(piece)
     return out
 
@@ -892,7 +881,6 @@ def pseudo_checks(folder):
     drawn = re.sub(r"\[([^\]]*)\]\(([^)]*)\)", r"\1 (\2)", text)
     drawn = re.sub(r"\*\*|__|`|(?<!\w)[*_]|[*_](?!\w)", "", drawn)
     corpus = "\n".join([*files, text, drawn])
-    defaults = library_defaults()
     a = open_app(folder, 6, {"KIT_LANG": "pseudo-long"})
     seen, bracketed, bad = set(), 0, {}
 
@@ -906,7 +894,7 @@ def pseudo_checks(folder):
                     continue
                 seen.add((k, v))
                 bracketed += "⟦" in v
-                miss = unbracketed(v, corpus, defaults)
+                miss = unbracketed(v, corpus)
                 if miss:
                     bad.setdefault(where, []).append([n.get("id"), k, v, miss])
 

@@ -1,11 +1,11 @@
 ---
 id: T262
 title: Updates and the space reserve: an update asks the account service for the room it needs
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-22T00:56Z
+updated: 2026-12-22T03:57Z
 ---
 
 ## Goal
@@ -228,3 +228,11 @@ D155 already says a system update that needs more than the reserve gets it when 
   - Item 3 checked: the measurement is in os/docs/upstream.md ('Observed, no patch'), the running list the owner asked for; reporting it is the owner's call, said to the owner in my report.
   - Item 2 as written (a reserve floor that follows the running image) was not built, and I think it is not needed in that form: the reserve stays fixed (4 GiB on a disk of 32 GiB or more), today's requirement (2.3 GB) fits inside it with no taking back, and an image that outgrows it gets its room from the request. The floor that exists is the one held while an update runs.
   - base/update-room and its two cache entries (2.0 GB) are deleted, after checking it had no commit main lacks
+- 2026-12-22T03:06Z Coordinator: main's run on the Mac keeper merge (50950952178) is green in 51.4 min, but its dev image is the same as the one the lab machine runs (sha256:89e46be7…): that merge added files of the variant only, and the generic image is rebuilt identical. rouge-update on the lab machine said so and staged nothing. The room and stage steps on hardware therefore wait for the image of 5b85fe66 (fonts), the first that differs
+- 2026-12-22T03:57Z Coordinator: seen on real hardware (the lab machine, an RTX 5080 PC, a 1 TB disk, the dev account's folder open), on main's image of 5b85fe66, after the dev tag's job was run again:
+  - rouge-update said the image needs 2281169154 bytes free (2012733698 for its layers, 268435456 more kept) and asked for 4797086276; 4.33 GB were free;
+  - the account service took the room back from the open folder (dev: 964891 -> 964336 MiB, 555 MiB) and 4923838464 bytes were free;
+  - the update was staged; the whole command took 4.9 s, exit 0.
+  - Restart from the OS: back in 26 s on sha256:c7a557fb…, the earlier image kept as the way back, 0 failed units, 'running'; the folder is back at its size (942.3 G); the fonts of T373 answer (system-ui Noto Sans, Japanese Noto Sans CJK JP).
+  - The second item (a floor of the reserve that follows the image) stays unbuilt on purpose: taking the room back took under five seconds with a person's folder open, so a floor would only make an existing brick better. If the reserve is revisited, it is with T322 (the image's size)
+- 2026-12-22T03:57Z done

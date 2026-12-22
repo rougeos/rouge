@@ -1,11 +1,11 @@
 ---
 id: T362
 title: Keepers of the machine's secret run with core dumps off
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T02:21Z
+updated: 2026-12-22T03:58Z
 ---
 
 ## Goal
@@ -79,3 +79,5 @@ The fix belongs in the dispatcher, once for every keeper: it runs itself and eac
   - The new callers test did its work at once: on the combined tree it failed on the Mac variant's keeper, landed tonight, which names the dispatcher's contract. It asks for no key, so I added it to the files that only name it; 94 of 94 pass.
   - No second outside round: what changed is the readers' own findings, each with its failing check first
 - 2026-12-22T02:21Z Coordinator: the CI cuts (base/ci-cuts, 02725f95, its own full run 50945892855 green in 41.0 min) are folded into the combined branch with the fonts and the core-dump fix: base/small-1 at ec8222c7, one full run for the three, then one merge and one run of main. The run that had started on the two alone was replaced after ten minutes. Local checks on the merged tree: the workflows parse, lab-tag's and ci-plan's self-tests pass, the harness's and the dispatcher's host tests pass
+- 2026-12-22T03:06Z Coordinator: on main at 5b85fe66 (merge of base/small-1), on full run 50953214811, green in 42.7 min; read in its logs: F1, MS3, T1a and T4a ran and passed. Main's own run follows; the branches and their cache entries are deleted after it
+- 2026-12-22T03:58Z done

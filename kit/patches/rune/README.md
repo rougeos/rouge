@@ -12,7 +12,9 @@ This folder is the record of what each patch is for: one note per patch, and the
 Every two to four weeks (D215, 2026-12-21; it was at least once a week before upstream rewrote
 its foundations), as a task on the board, and behind a gate: the port is made on a branch, and
 the pin on `main` moves only when our full suites are green on it on both architectures and its
-binary size, peak build memory, cold build time and pictures are measured. Between moves,
+binary size, peak build memory, cold build time and pictures are measured, and, while upstream's
+accessibility layer for macOS is young, what VoiceOver reads is compared by hand (step 5,
+"VoiceOver"). Between moves,
 upstream's history is read for security fixes that touch code we run, and those are picked onto
 the current base. Each move comes with a dated reading of upstream's direction in
 `kit/docs/renderer-upstream/`.
@@ -22,6 +24,15 @@ the current base. Each move comes with a dated reading of upstream's direction i
    push the new branch. No branch of the fork is force-pushed; the commits older pins name stay
    reachable under their `pin-` tags. Drop a patch upstream has made unnecessary, and say so in
    its note below.
+
+   The current patches are `patched`'s first-parent line: since the move of 2026-12-21, `patched`
+   holds the old line as a merge's second parent (step 8), so a `git rebase` of `patched` would
+   also replay the old line's commits onto the new base. Take the first-parent commits only:
+
+   ```sh
+   git switch -c patched-YYYY-MM-DD <upstream's head>
+   git cherry-pick $(git rev-list --reverse --first-parent --no-merges <Upstream base today>..origin/patched)
+   ```
 2. In `kit/Cargo.toml`: put the new tip's revision on the twelve lines that name the renderer,
    and run `cargo update -p rune`. The `rune` line lists the renderer's default features but
    `hunspell` (T257): compare it with `default` in the fork's `crates/rune/Cargo.toml` and add
@@ -71,6 +82,30 @@ the current base. Each move comes with a dated reading of upstream's direction i
      gplay.swift`, `gestures.py`, `tests/bench/scrollref`), while a busy frame queues the
      events; passes when the resting places match AppKit's as in that table. Synthetic input,
      in the VM only; no script runs it as one command yet.
+   - **VoiceOver** (gate item since T042). The bridge to macOS's accessibility moved from
+     AccessKit's adapter, at the old pin, to upstream's own (`rune-a11y/src/macos`, added
+     2026-12-15). No Linux job reads it. It was last heard on 2026-12-15, in specs/02 section
+     10.28, with the harness on branch `spike/macos-vm-tests`, folder `desktop/macos-vm-tests/`:
+     - `dev/vo-seq.sh` drives VoiceOver from a list of steps and captures its caption panel after
+       each one.
+     - The steps for the framework's demo are the `react-basics`, `react-tasks` and `react-big`
+       sequences of `dev/vo-spec-2.txt`.
+     - `dev/ax-outside.sh` reads the tree from another process.
+
+     The check runs the demo (`apps/demo`) under those three sequences at the old pin and at the
+     new one, in the same VM session. It compares what VoiceOver says for these controls:
+     - a tab, with its position ("Tasks, tab, 2 of 8" on 2026-12-15);
+     - the plus button, and its activation;
+     - the count that it changes;
+     - the Name field, with typing into it;
+     - a task's checkbox, activated through VoiceOver (on 2026-12-15 that did not toggle it);
+     - rows 1, 20, 40 and 60 of the 10,000-row list.
+
+     The demo has no slider today.
+
+     It passes when every caption at the new pin says at least what the old pin's says. A
+     caption that says less is a regression of the move and goes to the owner. It is not fixed
+     on the fork without the owner's word.
 6. A reading of upstream's direction, written to `kit/docs/renderer-upstream/YYYY-MM-DD.md`
    (the first: `2026-12-21.md`). The owner, 2026-12-21: "Let's also be critical of what they've
    changed. If it goes in directions that conflict with the project, we might decide to fork at
@@ -79,8 +114,65 @@ the current base. Each move comes with a dated reading of upstream's direction i
    and a verdict, with commit ids for each claim, and ends with D215's tripwires: whether the
    range crossed each.
 7. Update "Upstream base today" below.
+8. When the pin lands on `main`, `patched` follows the new line without a force-push, by a merge
+   that keeps the new line's tree, and the pinned commit gets its tag:
 
-Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
+   ```sh
+   git switch -c move origin/patched-YYYY-MM-DD       # the commit kit pins
+   git merge -s ours --no-edit origin/patched          # parents: the new line, then the old one
+   git diff --stat <the pinned commit> HEAD            # must print nothing
+   git push origin HEAD:patched                        # a fast-forward
+   git tag pin-YYYY-MM-DDx <the pinned commit> && git push origin pin-YYYY-MM-DDx
+   ```
+
+   So `patched` keeps meaning what kit pins, a fix between moves is still a commit on `patched`
+   and a `pin-` tag, and the old line stays reachable from the merge and by its tags.
+
+Upstream base today: `3df7625150d05d5b8a1f9b7b5abf056893e9d7f5` (upstream's head on 2026-12-21; the
+fork's branch `patched-2026-12-21`). The base before it was `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
+
+### The move of 2026-12-21 (T042)
+
+The port is 47 commits on upstream's head, 2,561 commits past the old base.
+- **Ported:** every patch the table below proves, each as its own commit. Where upstream's
+  crates split or its code moved, a `Port:` commit carries the adjustment.
+- **Taken from upstream instead:** a pan's glide now runs through upstream's own fling code (part
+  of `65f15ce8`).
+- **Dropped:**
+  - the accessibility filter pair (`d68e238b`, `bb1be371`): upstream replaced AccessKit with its
+    own layer, so the crate it patched is no longer built;
+  - the caret hung from the baseline (`fe37b7e2`, ported, then dropped as nothing uses it,
+    `0c1d5b3e`);
+  - the platform's glide (`78297903`), the release gain (`6b310427`) and the selection as tall as
+    the caret (`30d8d9a9`): unused.
+- **Held:**
+  - the Metal libraries (`5c1ddd2d`): they cannot be regenerated without Xcode's Metal compiler,
+    and a stale library is compiled at run time, so nothing draws wrong;
+  - the backdrop blur through fading layers on the GPU (`752c5e70`): parked; it is checked by
+    hand on macOS (step 5).
+- **Added at the move:** taken from `patched` while the port was in flight (T343): `abdd0afa`, the
+  spell dictionaries' `accepted_in`, `9f58fe70` and `525c3242`, the spelling corrector for typed words; and `ceb4dedd`, a fallback
+  font loaded before drawing (T356).
+- **Written at the move:** `8f5f1541`, an instant scroll to the end that commits the rows its
+  passes mount at once (the desktop's first frame, D70).
+- **Added at the move, from `patched`:** `1ae1efae`, a finger or continuous Wayland scroll in
+  surface points, one for one (T369). At the port the factor lives in upstream's own Wayland code
+  (`rune-window`'s `unix/wayland/seat/axis.rs`) and in the layer-shell machine (`rune-host`).
+
+What draws a window at the port, read from its source:
+- Under the shipped setting (`CpuFirst::Auto`), a machine whose only GPU is a software one
+  (lavapipe) keeps a window on the CPU painter. The window moves to that GPU only when a frame
+  needs it for something the CPU painter cannot degrade: an element shader, a layer mask, an
+  effect (with a compositor installed), an outline glyph it cannot draw, a native surface, Slug
+  text, or a window without sRGB blending. This is `rune-cpu-boot`'s `needs_gpu_cause` and the
+  software arm of `rune-host`'s `window/cpu_first.rs`.
+- Our backend asks for none of these. Its one effect slot is a scene's, and on a software GPU a
+  scene is built plain, so that it never moves the window (`crates/backend-rune/src/scene.rs`).
+- So an app of ours cannot reach the software GPU by itself today. The GPU path a check runs is
+  the forced one (`RUNE_CPU_FIRST=off`): `drawn-on.gpu`, and `gpu-pictures`, which compares three
+  screens drawn by lavapipe with the CPU painter's. At the port the largest difference was 1 of 255.
+- Seen on the remote machine (the workflow's container): `edgeFade` and the components' test app
+  stay on `cpu` under the shipped setting through three appearance changes.
 
 ## What proves each patch
 
@@ -133,7 +225,7 @@ Two things to know when reading a probe:
 | Keep the end in view (`8816a847`) | a conversation stays at its newest message as it grows | prototypes: `messages.end-in-view-as-field-grows`, `-as-window-resizes` | revert of kit's use, B |
 | Focus loss keeps the pointer's place (`e9b38704`) | scrolling an inactive window lands under the pointer | behaviour `blur`: `blur.scroll-inactive-window`, `blur.scroll-after-refocus-without-moving` | revert, A |
 | Caret hung from the baseline (`fe37b7e2`) | nothing by default: since T207 the caret is the line box, and `--caret-extent: font`, the one way to reach it, is set by nothing | none | revert of kit's use, A: every caret check passes. Dropped at the next rebase, with the core's `font` value |
-| Accessibility filter in one walk (`d68e238b`, `bb1be371`) | about 3 to 8 ms less on a first visit with an assistive client reading (T088) | none can see it: the renderer never sets AccessKit's hidden flag (only vendored tests do), so the patched and published filters agree on every tree of ours. The tree is guarded by `a11y.tree-unchanged` (conformance `assistive`) | argued; speed only. Kept at a rebase only if the `.assistive` REPORT lines still show the cost (step 4) |
+| Accessibility filter in one walk (`d68e238b`, `bb1be371`) | about 3 to 8 ms less on a first visit with an assistive client reading (T088) | none can see it: the renderer never sets AccessKit's hidden flag (only vendored tests do), so the patched and published filters agree on every tree of ours. The tree is guarded by `a11y.tree-unchanged` (conformance `assistive`) | argued; speed only. Kept at a rebase only if the `.assistive` REPORT lines still show the cost (step 4). **Dropped at the port** (`patched-2026-12-21`): upstream's own accessibility layer replaced AccessKit, so the crate it patches is no longer built. An assistive client reading adds, to a first visit at the port (run 50813559230, the same run's visit with it off): arm64 Bar +2.2 ms, BarInsets +1.0, BounceLists -0.3; x86_64 +1.5, +1.9, +1.5. At the old pin with the pair it added arm64 4.9, 9.0, 3.5 and x86_64 3.9, 7.1, 2.9 ms. These are single runs on hosted runners, so each number carries a few ms of noise. |
 | CPU painter draws a layer's blur (`e969bf63`) | element blur and a backdrop blur inside a layer on the software painter | pictures: `blur.self.4`, `.8`, `.20`, `.30`, `blur.cases.layer` | revert, F |
 | Free pan (`5132c7ee`) | a two-way view pans on both axes at once | conformance `pan-both`, `scroll-bar`: `pan.free-curve`, `pan.free-curve-flick`, `pan.live.free`, `pan.margin-diagonal`; behaviour `canvas-pan` | revert of kit's use, C |
 | CPU painter keeps a backdrop blur (`4ea55727`) | an unchanged blur not redrawn | prototypes: `blur-keep.cheaper` | revert, B |
@@ -157,10 +249,14 @@ Patches added after this base, with the checks their authors named (not reverted
 | Patch (fork commit) | The check | Named by |
 | --- | --- | --- |
 | A soft clip's inset and bands, a clamp that fades its last line (`c1e61dbb`) | behaviour `edge-fade` (`ef.*`), `truncate-fade` (`tf.*.clamp`) | T315 |
-| A lift past an end carries its own share of the speed; only while pulling away (`7a0aeb0b`, `d4eb1a3f`) | conformance `mac-list`: `scroll.edge.lifts` (seen to fail without it), `scroll.edge.lifts.earlier` | T331 |
+| A lift past an end carries its own share of the speed; only while pulling away (`7a0aeb0b`, `d4eb1a3f`) | conformance `mac-list`: `scroll.edge.lifts` (seen to fail without it), `scroll.edge.lifts.earlier`. At the port (`patched-2026-12-21`): `d3c6b3cc`, `43560130` | T331 |
 | A presence blur can trail the opacity (`fa381538`) | behaviour: `animated-number.trail`, `cross-fade.blur.trail`; `blur-fade.in`, `.out` for the default | T283 |
-| Fallback fonts loaded before drawing (`922c13dc`) | behaviour `fallback-fonts.first-frame` (51 of 60 starts failed without it, 0 of 60 with it) | T356 |
-| A finger scroll in surface points, one for one (at today's pin the tag pin-2026-12-22a, `8a60ba7f`; at the port 1ae1efae): a finger or continuous Wayland scroll moves a view by the points the compositor sent, and the compositor decides how far a finger's travel scrolls (D200). Upstream multiplied it by 12 (a browser's wheel units), about 126 points per millimeter of finger travel on a laptop's trackpad | behaviour scroll-points: scroll.points.1x.finger, scroll.points.2x.finger (12 times the points sent without it); revert: the check failed at the pin before it, and at the port without 1ae1efae | T369 |
+| Whether a language's loaded dictionaries accept words (`87c72d6d`) | its proving check is written with its first user, the correction rule (T343); at the port it is `abdd0afa`, applied clean | T343 |
+| A spelling corrector for typed words, and a Backspace that gives the typed word back (`6e15acfd`) | its checks are written with its first user (T343); at the port it is `9f58fe70`, applied clean | T343 |
+| The spelling corrector forgets with its field; an undone correction is not made again (`4aa22e07`) | with its first user (T343); at the port it is `525c3242`, applied clean | T343 |
+| Fallback fonts loaded before drawing (`922c13dc`) | behaviour `fallback-fonts.first-frame` (51 of 60 starts failed without it, 0 of 60 with it); at the port it is `ceb4dedd`, from the patch written for the split crates | T356 |
+| An instant scroll to the end commits the rows its passes mount at once (`8f5f1541`, written at the port: upstream's head animated them) | conformance `first-frame.entries`, the entry "Desktop: menus in the window and a taskbar (compare)": seen to fail without it at the port (every run of 4 to 8 tries, both architectures in the workflow), and to pass 4 of 4 with it (remote run 20261221-172546-a8ed) | T042 |
+| A finger scroll in surface points, one for one (at today's pin the tag `pin-2026-12-22a`, `8a60ba7f`; at the port `1ae1efae`, the same constant set to one in `rune-window`'s Wayland seat and in `rune-host`'s layer-shell machine): a finger or continuous Wayland scroll moves a view by the points the compositor sent, and the compositor decides how far a finger's travel scrolls (D200). Upstream multiplied it by 12 (a browser's wheel units), about 126 points per millimeter of finger travel on a laptop's trackpad | behaviour `scroll-points`: `scroll.points.1x.finger`, `scroll.points.2x.finger` (12 times the points sent without it); revert: the check failed at the pin before it; at the port, the same factor of 12 was read in both places before `1ae1efae` | T369 |
 
 ## Worth offering upstream
 
@@ -556,6 +652,11 @@ This is the renderer's part of the running list of patches that their own projec
 - **In the pin since** 2026-12-17: on the fork it is `fe37b7e24` (tag `pin-2026-12-17e`), the pinned commit.
 
 ### Accessibility: the library's filter finds hidden ancestors in one walk
+
+- **Dropped at the port** (`patched-2026-12-21`, T042). Upstream replaced AccessKit with its own
+  layer, `rune-a11y`, so `accesskit_consumer` is no longer built.
+- At the port, an assistive client adds at most 2.2 ms to a first visit, below what the pair
+  left at the old pin. The numbers are in the table above.
 
 - **What**: two commits. The first vendors AccessKit's consumer crate, `accesskit_consumer`
   0.39.3 (the version the lock file pinned; its checksum matches), exactly as published, under
