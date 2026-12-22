@@ -5,7 +5,8 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T11:13Z
+updated: 2026-12-22T11:23Z
+blocked: Waiting for the coordinator to push the input-hold patch to the renderer fork as tag j; then the pin moves on the branch for the CI run.
 ---
 
 ## Goal
@@ -177,3 +178,14 @@ The first step is a design, not code: what waits for what (presses and keys held
   - The let-go moment now belongs to its head only. It is cleared when the head is told to wait again, and when a head is dropped or its window is gone. So the new wake deadline cannot be one already past: a spinning loop.
   - New check held-typing.held-wait-sleeps: the window's thread may run at most 25 ms of CPU over 500 ms of a held click.
   - Remote run of the final patch started, with a probe that makes the deadline spin.
+- 2026-12-22T11:22Z Remote run 20261222-111405-456e: the final patch (a0147d9b) on i, with a compositor built from this branch.
+  - Every line of back-to-back, held-typing, held-drag, held-scroll and held-bar passes. That includes the new held-wait-sleeps, at 0 ms outside the stalled handler's thread.
+  - Probe in the same run, the deadline made to spin: held-wait-sleeps FAIL, the loop's thread at 507 ms of CPU in 500 ms. So the check catches a spin.
+  - main merged again (4a9b3c22).
+  - Sent to the coordinator. Waiting for the fork's tag j to move the pin and run CI with x86_64.
+- 2026-12-22T11:22Z blocked: Waiting for the coordinator to push the input-hold patch to the renderer fork as tag j; then the pin moves on the branch for the CI run.
+- 2026-12-22T11:23Z The patch is on the fork as its next commit (tag pin-2026-12-22j), pushed by the coordinator after reading it twice.
+  - Sent back once for a defect against its own rule: at the cap of held inputs a release was discarded with the rest, which would leave a button or key pressed. A release is now kept past the cap.
+  - Sent back a second time: the wake deadline added for an input let go before its window was rebuilt was not cleared when the app became busy again, so the loop would have turned without rest until the answer. It is cleared now, and a new check (held-typing.held-wait-sleeps) reads the loop's CPU time over a held wait: 0 ms with the patch, 507 ms with a spin put in on purpose.
+  - Compiled and run on the remote machine before the push (the agent's run): all nine back-to-back cases, the held typing, drag, scroll and bar parts pass.
+  - Next: the pin on the branch, the landing run with x86_64, read by the coordinator.

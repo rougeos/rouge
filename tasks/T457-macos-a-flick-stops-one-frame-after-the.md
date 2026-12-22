@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T11:17Z
+updated: 2026-12-22T11:22Z
 ---
 
 ## Goal
@@ -89,3 +89,5 @@ Find which change did it (the renderer's move to upstream's head, T042, and the 
   - The hosted macOS runner can judge it: PASS with the fix (glide 1,535.4 against a want of 1,535.4), FAIL with kit's own glide turned off (glide 0). One vacuous pass was found on the way and closed.
   - The owner's 13 lifts replayed through a real window: 250 to 1,650 pt past the fingers with the fix, 0 for every lift at the port's pin without it.
   - Found on the way: with Reduce Motion on, a list stops dead at the lift (T469, the owner's question).
+- 2026-12-22T11:22Z Main merged at 3842c447 (the renderer's pin i, which carries h). The macOS job turns Reduce Motion off on a hosted runner only (7b5d58c5); the check itself only reads it.
+  - Landing run 51044365550 on 64c1db2c, with x86_64 and the macOS job.
