@@ -144,6 +144,10 @@ def open_menu(a, ctl, w, again=True):
     line = lines(a, "overlay-first-frame")[n]
     f = fields(line)
     settle(a)
+    if "wall" not in f or "ms" not in f:
+        # A line another thread's output cut: the try is not counted.
+        print(f"NOTE os: a trace line without its times: {line[:160]}", flush=True)
+        return None, None
     return float(f["wall"]) - t0, f
 
 
@@ -200,10 +204,13 @@ def run(work, surfaces, offsets):
             check(f"os.{path}.bound", bool(lines(a, "overlays in surfaces of their own: on")), lines(a, "surfaces of their own")[:1])
         # The press to the first frame, TRIES times; Escape closes it each time.
         times, builds, escapes = [], [], 0
-        for _ in range(TRIES):
+        for _ in range(TRIES + 3):
+            if len(times) == TRIES:
+                break
             ms, f = open_menu(a, ctl, w)
             if ms is None:
-                break
+                close_menu(a, ctl)
+                continue
             times.append(ms)
             builds.append(float(f["ms"]))
             key(ctl, ESC)
@@ -293,17 +300,22 @@ def run(work, surfaces, offsets):
         # The window's focus came back to it, if the press took it away.
         close_menu(a, ctl)
 
-        # Rows added while it is open: it grows to show them.
-        open_menu(a, ctl, w)
-        h0 = (menu_rect(a, w, surfaces) or [0, 0, 0, 0])[3]
-        a.action("longer")
-        wait_for(lambda: find(a.tree(), "edge-menu-india") or find(a.tree(), "edge-india"), 3)
-        time.sleep(0.3)
-        settle(a)
-        r1 = menu_rect(a, w, surfaces)
-        h1 = (r1 or [0, 0, 0, 0])[3]
-        check(f"os.{path}.longer", h1 > h0 + 40 and is_open(a), {"height": [h0, h1], "menu": r1, "open": is_open(a)})
-        result["longer"] = [h0, h1]
+        # Rows added while it is open: it grows to show them. The popup only: the in-window menu
+        # is modal in its window, and the button the check presses is under it.
+        if surfaces:
+            open_menu(a, ctl, w)
+            h0 = (menu_rect(a, w, surfaces) or [0, 0, 0, 0])[3]
+            a.action("longer")
+            wait_for(lambda: find(a.tree(), "edge-menu-india"), 3)
+            time.sleep(0.3)
+            settle(a)
+            r1 = menu_rect(a, w, surfaces)
+            h1 = (r1 or [0, 0, 0, 0])[3]
+            check(f"os.{path}.longer", h1 > h0 + 40 and is_open(a), {"height": [h0, h1], "menu": r1, "open": is_open(a)})
+            result["longer"] = [h0, h1]
+        else:
+            close_menu(a, ctl)
+            open_menu(a, ctl, w)
 
         # The window closed with the menu open: the app ends, cleanly.
         t = time.monotonic()
