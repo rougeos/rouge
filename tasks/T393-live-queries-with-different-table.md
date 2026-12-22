@@ -5,7 +5,7 @@ status: in-progress
 owner: live-query agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:32Z
+updated: 2026-12-22T03:39Z
 parent: T392
 ---
 
@@ -29,3 +29,4 @@ Small case from source review, to reproduce in a check
 - 2026-12-22T03:32Z assigned: live-query agent
 - 2026-12-22T03:32Z started
 - 2026-12-22T03:32Z Read against the source by the coordinator: confirmed. The entry's key is the SQL and the parameters only, so a second reader of the same query with a longer list of tables shares the first reader's entry and its shorter list. Given to an agent with T394, ahead of work that only makes a brick better, since the apps' screens will be built on live queries.
+- 2026-12-22T03:39Z Plan: the key is SQL, parameters and the tables (sorted, duplicates removed) in the entry, the cleanup and the hook; the hook subscribes to the entry it rendered, so a new list of tables re-subscribes. A cleanup removes an entry only if it is still the one under its key.

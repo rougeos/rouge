@@ -5,7 +5,7 @@ status: in-progress
 owner: localization build agent (the checks agent)
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T03:37Z
+updated: 2026-12-22T03:39Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T165
@@ -136,3 +136,5 @@ One question it raised: is an app's name translated?
   - The landing run is started with the x86_64 jobs.
 - 2026-12-22T03:37Z Stage 2 landing run 50961284351 on 58579491 (main with the renderer update merged) passed every job on arm64 and x86_64.
   - Ready for the coordinator to land.
+- 2026-12-22T03:39Z Stage 2 is on main (a18bebed), landed by the coordinator on run 50961284351, read green on every job of both architectures. The owner's canvas and Tasks app were stopped, the checkout leveled and both reopened: 291 entries load, no missing module.
+  - Seen in the canvas's log after reopening: the new check warns three times about locals named t in the Tasks app's preview.ts. A small follow-up, given to the localization agent with the entry for kit/docs/changes.md.

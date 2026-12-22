@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:28Z
+updated: 2026-12-22T03:38Z
 ---
 
 ## Goal
@@ -33,3 +33,8 @@ The coordinator's design (an interface change in the framework, not the owner's 
 ## Log
 
 - 2026-12-22T03:28Z started
+- 2026-12-22T03:38Z Checked first: our layer map counts a surface's exclusive zone at its first commit, with no buffer. Smithay's arrange reads the committed zone of every mapped layer, and we map a layer surface when it is created. The renderer's layer surface sends its placement, zone included, before its first commit. So no compositor or renderer change is needed.
+  - Commit 4ff5c618 holds the checks alone, pushed to see them fail:
+  - session-start: the strip's first commit holds its zone, and the usable area shrank before its first frame;
+  - shell (sway): the reservation follows a declared thickness, taller content is clipped and said once, and a reserving bar with no thickness is not shown;
+  - kit-core unit tests (written, and failing to compile against the old core, locally).

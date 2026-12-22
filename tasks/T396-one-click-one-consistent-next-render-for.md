@@ -5,7 +5,7 @@ status: in-progress
 owner: live-query agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:37Z
+updated: 2026-12-22T03:39Z
 parent: T391
 ---
 
@@ -38,3 +38,8 @@ A small check can mount two controllers reading the same ordered list and anothe
 - 2026-12-22T03:37Z The owner, 2026-12-21, to this coordinator, on how the reference app's code is to be used:
   - "Don't just blindly re-use, I'm sure there's potential for improvements. But yes, there are no limits to how much we can pull from [the reference app], it's our app."
   - So the agent reads the reference's live-query layer critically: what it does well is ported, what can be better is made better, and its report says what was taken and what was changed.
+- 2026-12-22T03:39Z Compared with the reference app's live-query layer (read only), as the coordinator asked. What it changes in the plan:
+  - Taken, improved: an entry made by a render is dropped in a microtask if nobody subscribes, and a late subscription re-attaches it, re-running it only when a write to its tables came after its run (a revision per table). Ours also counts a write by another process as a write to every table, which the reference, with one writer, does not need.
+  - Taken: a publish re-runs its queries in one read transaction, so a write by another process cannot land between two of them (no mixed frame).
+  - Taken: the publish after a commit runs outside the transaction's error path; a nested transaction reuses the outer one.
+  - Not taken as is: the reference keeps a failed refresh's last result and only logs it; ours gives the error to that query's readers (T394).
