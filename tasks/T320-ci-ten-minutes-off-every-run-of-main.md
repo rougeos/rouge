@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T00:23Z
+updated: 2026-12-22T01:46Z
 ---
 
 ## Goal
@@ -59,3 +59,21 @@ About ten minutes off every run of main, from the weekly review (T259).
   - the 25 base runs started on a work branch by a merge of main in the last 200 runs: in every one the branch's own difference from main, in the workflow's paths, was 3 to 30 files, so each combined tree was new and its run was a real one (example: run 50779423441, base/bootc-sync, 66 files from main and 5 of its own)
   - why: a work branch runs only because it changes base.yml's branches line, and the path filter reads the pushed commits; a merge that brings main's files in always comes with the branch's own files
   - the one case left: a branch whose own work has all landed and that merges main again would run in full for nothing; none in 200 runs, so no change to the plan job
+- 2026-12-22T00:49Z Agent: part 1's first run (50928416078, c210ff2f, lint and the product half named): green.
+  - image job 13.4 min (TEST only); the products job after it 17.3 min, of which 6.7 restores, imports and a check before an 8.6-minute build; it built the 9 product-only elements and none of the TEST image's (no Built twice)
+  - the TEST half's tests started at 13.6 min; the product half (product, credentials) and the x86_64 lint passed after the products job
+  - too slow as it stood: the products job ended at 30.8 min, and lint, the lab disk and the dev disk wait for it. So it now starts with the run, restores freedesktop-sdk's entries while the image job builds and waits only for its saves (78aa2d6f)
+  - the org's limit was reached during the run: lint waited 4.5 min for a runner; artifact downloads took up to 8 min in the product half (32 s at midnight)
+- 2026-12-22T00:50Z Agent: pushed 78aa2d6f (products job waits for the saves) and 1d34b2da, a PROOF commit to be reverted: the products job fails on purpose; run 50938784242 ([lint] [dev]) must show lint x86_64, the dev x86_64 job and the dev tag stopped.
+- 2026-12-22T01:05Z Agent: proof run 50938784242 so far: the products job failed (on purpose); lint x86_64, the lab disk, the dev x86_64 job and the product half were skipped. The dev tag waits for the aarch64 dev job; it cannot pass, as it requires the x86_64 dev job's success.
+- 2026-12-22T01:30Z Coordinator: a bottleneck found tonight by reading why the Mac variant's job took 89 minutes (run 50929317508). The Actions cache was at 48.8 GB of its 50 GB limit, so GitHub evicted by least recent use, and what went was the variant's kernel entry: 135 MB that cost 79 minutes to build again.
+  - At the same time main held 9.6 GB of superseded base-layer entries, unused for 17 hours, and old generations of the kernel, Node and kit entries: the housekeeping job deletes only the entries of merged or deleted branches.
+  - Done at once: eight superseded entries on main deleted by hand, 10.0 GB freed. Asked of this task's agent: housekeeping that deletes superseded entries per branch and kind, by use.
+  - Second finding: a hand-started run for a variant is a full run of 25 jobs for one job's verdict; asked: a way to run the variant job alone
+- 2026-12-22T01:35Z Agent: proof run 50938784242 done: with the products job failed, lint x86_64, the lab disk, the dev x86_64 job, the product half and the dev tag were all skipped (the lab tag too, as on any branch).
+  - ced22064: the coordinator's second ask, a run by hand for a variant alone (input variant-only: the plan and the variant job, nothing else); ci-plan self-test cases added; docs in os/docs/ci.md and hardware-variant.md
+  - 02725f95 reverts the proof; the full run, no words, is 50945892855
+- 2026-12-22T01:35Z Agent: the coordinator's first ask (the cache evicting the wrong entry), read, not built; ranked in the report.
+  - why main holds two freedesktop-sdk keys: the fdsdk-all entry under c759 was exported without the keys the restored fdsdk entry (d80a, 316 refs, 5.1 GB raw) already held, so the d80a entry is live: each image job restores it by prefix (no c759 entry exists on main) and needs it. Deleting it by name would send main back to building freedesktop-sdk's unserved elements.
+  - the image job keeps two entries a family a ref on purpose (gh-cache prune ... 2); at 01:33 the cache held 41.8 GB in 40 entries, 21.3 on main
+- 2026-12-22T01:46Z Agent: full run 50945892855 under way: image job 10.1 min; the products job started with the run, waited 249 s for the image job's saves and was building by 8.5 min; every TEST-half test job started at 10.1-10.2 min.
