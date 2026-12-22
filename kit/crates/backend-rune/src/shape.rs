@@ -165,6 +165,11 @@ fn inside_mover(h: &Host, n: &Node) -> bool {
     false
 }
 
+/// The window's corner radius as told to the compositor, in whole points (0: square).
+pub(crate) fn radius() -> u32 {
+    RADIUS.with(Cell::get).map_or(0, |(_, r)| r.clamp(0.0, RADIUS_MAX).round() as u32)
+}
+
 /// After the window's tree is built: forget the nodes that left it.
 pub(crate) fn after_build(h: &Host) {
     if !active() {

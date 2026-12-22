@@ -45,13 +45,16 @@ const Readout = tiwi.text`
 // Component.
 //
 
+// A check's choice (material.py): the divided layout, whose frame is not the window's material.
+const LAYOUT = process.env.APP_WINDOW_LAYOUT === "divided" ? "divided" : "unified";
+
 const AppWindow: FC = () => {
   const [size, setSize] = useState<ControlSize>("large");
   const [presses, setPresses] = useState(0);
   const [search, setSearch] = useState("");
 
   return (
-    <WindowFrame title="Window" isAppWindow layout="unified" toolbarSize={size} testID="win"
+    <WindowFrame title="Window" isAppWindow layout={LAYOUT} toolbarSize={size} testID="win"
       toolbar={
         <Toolbar label="Window" testID="win-toolbar">
           <IconButton icon={squarePen} label="New" onPress={() => setPresses((n) => n + 1)} testID="win-new" />
