@@ -1,0 +1,51 @@
+---
+id: T448
+title: Compositor: a window's resize areas follow its rounded corners
+status: in-progress
+owner: window edges agent
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T07:57Z
+---
+
+## Goal
+
+The owner, 2026-12-21, using the desktop on the laptop:
+
+"Compositor feedback: the resize area for the window in it's corners should take into account the corner radius."
+
+Today the resize band is measured from the window's bounding rectangle: 8 pt outside it, and the diagonal grip is only the small square outside both edges. A window's visible corner is rounded, so that square sits away from the corner a person sees, and the notch between the rounded corner and the rectangle's corner is not a grip at all.
+
+Wanted: the band follows the outline a person sees. Near a corner it hugs the curve, the notch belongs to the diagonal grip, and the diagonal grip reaches some way along each edge from the corner, as a native Mac window's does.
+
+The values (how far along an edge the diagonal reaches, how far inside the outline the grip begins) are a design choice: the agent proposes them from what macOS does, observed from outside, and the owner tries them on the laptop.
+
+## Done when
+
+- [x] The hit test is a pure function of the window's outline (its rectangle and its corner radius, for a framed window and for a shaped one), with unit tests seen to fail first: the notch, points along the curve, the reach along each edge, a window too small for its corners, a maximized window (no grips).
+- [ ] The cursor shown and the resize started agree everywhere (one function decides both); the checks under the headless compositor show a diagonal resize started from the notch and from beside the corner.
+- [ ] The desktop workflow green on the exact head; README and the window rules' doc say the rule and its values.
+- [ ] The owner has tried it on the laptop and said it is right; their words recorded here.
+- [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-22T07:46Z started
+- 2026-12-22T07:53Z Read the hit test (decorations.rs frame_part, window_hit), the cursor (cursor.rs), the shape (shape.rs) and the grabs.
+  - Today a press in a shaped window's notch reaches the app (its surface is hit before the frame); in a framed window's top notch it is the bar's top grip or the bar, in its bottom notch the app's.
+  - Today the top 4 points of a maximized window's bar are nothing (its grip is refused, and no bar either).
+  - Wrote src/grips.rs: one pure function, grip(rect, radius, bar, resizable, point), at first with today's rule unchanged, and its unit tests; running them on the build machine to see them fail.
+- 2026-12-22T07:56Z The build machine's container has no libseat, libinput, libudev or gbm headers, and no sudo: the compositor's unit tests run there with those packages downloaded as the user (dnf download, unpacked under the slot's build/), nothing installed.
+  - The nine new unit tests fail on today's rule (head 567ed64c), each for its own rule: the notch, along the curve, the reach along each edge, the framed window's top grip in a corner, the maximized bar, the larger radius, the small window, the corner at the screen's edge, every size.
+  - With the new rule (head c0cd6cdf) the nine pass.
+- 2026-12-22T07:56Z checked: The hit test is a pure function of the window's outline (its rectangle and its corner radius, for a framed window and for a shaped one), with unit tests seen to fail first: the notch, points along the curve, the reach along each edge, a window too small for its corners, a maximized window (no grips).
+- 2026-12-22T07:57Z Design sent to the coordinator (agentcom #1656); waiting for their word before wiring the function in.
+  - The rule: a grip is a point outside the rounded outline and less than 8 points outside the rectangle; the notch is the diagonal.
+  - The diagonal reaches max(1.25 r, 8) + 8 points along each edge from the corner (20.5 at our radius of 10); nothing inside the outline but the bar's top 4 points.
+  - From public writing on macOS: a corner target of 19 by 19 points, about 15 inside and 4 outside, and edges of 3 inside and 4 outside.
+- 2026-12-22T07:57Z The design, from the agent, accepted by the coordinator. A pure function decides both the cursor and the resize, with nine unit tests seen to fail on today's rule.
+  - The outline is the window's rectangle cut by the same continuous corner that is drawn. A point outside the outline and less than 8 pt outside the rectangle is a grip, so the notch between the curve and the rectangle's corner is always one, and nothing that is a grip today stops being one.
+  - Near a corner the grip is diagonal along each edge for max(1.25 × radius, 8) + 8 pt from the corner: 20.5 pt at our frame's radius of 10. Small windows keep at least the curve's own span.
+  - Nothing inside the outline is a grip (apart from the bar's existing top 4 pt): a kit app's content reaches its edge, and a grip there would steal presses. Public write-ups say macOS reaches about 15 pt inside at a corner; our band outside is 8 pt against its 4.
+  - Found on the way: the top 4 pt of a maximized window's bar take no press at all today. Fixed with it.
+  - The coordinator's conditions: a point inside the curve still reaches the app; a window in front always wins over the band of one behind; the three numbers are stated in one place in the doc.

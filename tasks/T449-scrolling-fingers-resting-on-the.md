@@ -1,0 +1,54 @@
+---
+id: T449
+title: Scrolling: fingers resting on the trackpad stop a glide at once
+status: in-progress
+owner: scroll agent
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T07:55Z
+---
+
+## Goal
+
+The owner, 2026-12-21, using the desktop on the laptop (relayed by the Mac hardware's coordinator, a message between agents):
+
+"The scroll logic is better, but one thing doesn't feel right [on the laptop]: when stopping the scroll by bringing my fingers down on the trackpad after a flick, it should stop instantly. Please study the macOS behavior."
+
+On macOS, two fingers touching the trackpad during a glide end it at once, before any movement (kit/docs/scrolling.md already describes it). On our desktop nothing tells the app that fingers have touched until they move: the compositor drops the touchpad's hold events, and the renderer's Wayland seat does not listen for them.
+
+Wanted: fingers resting on the trackpad stop a glide at once on our desktop, through the standard hold gesture of the pointer-gestures protocol, so that it also works under other compositors that offer it.
+
+## Done when
+
+- [ ] The compositor offers the pointer-gestures protocol's hold to the surface under the pointer and forwards the touchpad's hold begin and end; a check under the headless compositor sees them arrive.
+- [ ] The renderer's Wayland seat hears a hold and the framework stops a glide in range at once (a return past an edge is left alone, one finger does nothing, as on macOS); a behaviour check with real protocol input, seen to fail first.
+- [ ] Measured: the time from fingers down to the glide's stop on the laptop, with the Mac hardware's coordinator; the number recorded here.
+- [ ] Read by both outside readers before it merges (a new thing a client can learn from the compositor).
+- [ ] The owner has tried it on the laptop; their words recorded here. Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-22T07:46Z started
+- 2026-12-22T07:50Z Design sent to the coordinator. The path:
+  - The compositor offers the pointer-gestures protocol's hold (Smithay's own support, version 3) and forwards the input library's hold begin and end to the surface under the pointer.
+  - The renderer's Wayland seat turns a two-finger hold into the same zero-movement scroll begin that macOS's may-begin already becomes, so one existing place in the scroll physics stops the glide. One finger does nothing.
+  - Open for the coordinator: whether a hold during a return past an end holds the stretch (this mapping, as a macOS touch does in our framework today) or lets the return go on (a larger renderer patch).
+  - macOS's momentum end does not reach this path today (our backend drops it); proposed as its own task.
+- 2026-12-22T07:51Z Measured by the Mac hardware's coordinator against the image's input library on an emulated touchpad (its message, 2026-12-22T07:49Z): the hold begins 40 to 45 ms after two fingers are down, the same with tap to click on or off, right after a flick, and with fingers landing 20 ms apart.
+  - That is under the 50 ms bar the coordinator set, so the standard hold gesture is the path.
+  - The library also begins a hold with one finger: the stop takes two or more fingers only.
+  - Not yet measured on the laptop's real touchpad.
+- 2026-12-22T07:51Z The design, from the scroll agent, accepted by the coordinator.
+  - The compositor offers the standard hold gesture to the surface under the pointer and forwards the touchpad's hold begin and end as the input library gives them.
+  - The renderer's Wayland seat turns a hold of exactly two fingers into the same event that macOS's 'may begin' already becomes, so both platforms reach one place: the catch that holds a coasting glide. No developer-facing interface, no new event type.
+  - One finger, three or four fingers, or a compositor without the protocol: nothing changes.
+  - The coordinator's decision: a hold during a return past an end holds the stretch until the fingers lift, as our framework does on macOS today. A native Mac list leaves that return alone; the difference is written in the scrolling doc with what would change it, and is not built now.
+- 2026-12-22T07:52Z The coordinator's decisions on the design:
+  - The seat-only mapping. A hold during a return past an end holds the stretch, and the return resumes when the fingers lift or move, as a macOS may-begin does in our framework today. The difference from a native Mac list is noted in scrolling.md, not built.
+  - Exactly two fingers stop a glide; one, three or four do nothing.
+  - macOS's momentum end reaching the same catch is not in T449.
+  - The Mac coordinator's measurement: hold-begin comes 40 to 45 ms after two fingers are down, with tap to click on or off, also right after a flick. The input library also begins a hold with one finger.
+- 2026-12-22T07:55Z Compositor side committed on kit/t449-hold as 52f2522b (signed), pushed.
+  - It offers the pointer-gestures protocol (version 3) and forwards the input library's hold begin (with its finger count) and end (with its cancelled flag) to the surface under the pointer only.
+  - test_hold, beside test_scroll and behind the same test-input switch, makes a hold for the headless check.
+  - On an arm64 build machine: build, clippy, 70 unit tests, and the scrolling and touchpad steps on both renderers passed. The new checks cover a two-finger and a one-finger hold reaching the surface, nothing with the pointer elsewhere, malformed holds refused, and test_hold refused without the test input.
