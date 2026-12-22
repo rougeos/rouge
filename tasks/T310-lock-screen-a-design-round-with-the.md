@@ -5,8 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T16:15Z
-waiting: the owner
+updated: 2026-12-22T16:21Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -229,6 +228,10 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-22T16:09Z agent: One quick question so I change the right one: is it the end of locking (the lock screen coming back over the desktop) that is too brutal, or the end of signing in?
 - 2026-12-22T16:09Z agent, state: merged main for the landing; rebuilding the preview's module, about 3 minutes: if you open the preview meanwhile, close it and open it again after
 - 2026-12-22T16:13Z agent, state: preview rebuilt after merging main: close it and open it again if it was open. Waiting for your answer on which end is too brutal (locking or signing in)
+- 2026-12-22T16:19Z owner: End of locking.
+- 2026-12-22T16:19Z agent, state: seen
+- 2026-12-22T16:20Z agent, state: working on the end of locking
+- 2026-12-22T16:21Z agent, state: end of locking: the flakes near the lens come back all at once as the camera retreats; making them fade in. Needs a rebuild, about 4 minutes
 
 ## Done when
 

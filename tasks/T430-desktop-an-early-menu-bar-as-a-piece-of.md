@@ -5,9 +5,8 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:04Z
+updated: 2026-12-22T16:20Z
 blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
-waiting: the owner
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
 
@@ -108,6 +107,9 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - It now sits halfway between the speaker's top and bottom, raised about 0.7 units, roughly half a pixel at 16 pt.
   - Its size and shape are unchanged.
   - Your turn: is the Wi-Fi right now? Also still open: the icon size (16, 18 or 20 pt), the battery outline's weight, the battery's width, and whether the bar is right as a whole.
+- 2026-12-22T16:19Z owner: Ok that's good. Ship it. Icon size 16.
+- 2026-12-22T16:19Z agent, state: seen
+- 2026-12-22T16:19Z agent: Thank you. Now the bar's checks and packaging, then the coordinator lands it. Each of these icons will be 16 pt in the bar.
 
 ## Done when
 
@@ -233,3 +235,8 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
 - 2026-12-22T15:59Z Iteration 9 pushed (dffe076b, [skip ci]): the canvas's Wi-Fi with a wedge of 5 (was 7), bands 3.6, gaps 2.4, so 16.6 high (was 19); half angle 38 degrees to keep the width (0.8 to 23.2). Checked: tsc clean; rendered at 1x and looked at, enlarged.
 - 2026-12-22T16:04Z Owner, in the thread, 2026-12-22: "It's a little too low. Center it vs the sound."
 - 2026-12-22T16:04Z Iteration 10 pushed (edba7adb, [skip ci]): the canvas's Wi-Fi centred on the filled speaker's middle (12.0) instead of resting on its bottom edge. Checked: tsc clean; rendered at 1x and looked at, enlarged.
+- 2026-12-22T16:19Z Owner, in the thread, 2026-12-22: "Ok that's good. Ship it. Icon size 16."
+  - The design is declared right, as of iteration 10.
+  - Settled: status icons at 16 pt (the prototype's), the battery outline at the set's 1.75 (no change asked), the wider battery, the asterisk as the system menu's placeholder, sound filled; the Wi-Fi glyph as in iteration 10 (canvas only: the bar has no network item yet).
+  - Next: the checks, the packaging list, the changes entry and the workflow's verdict.
+- 2026-12-22T16:20Z The owner declared the design right, 2026-12-22T16:19Z, read by the coordinator in the thread: "Ok that's good. Ship it. Icon size 16." The coordinator's go for the checks: the two glyphs of our own stay in the bar's folder for this landing (the shared set is a later task); proof of the merged head on the remote machine in one job, then one workflow run on the coordinator's word; the packaging list goes to the image's agent through the coordinator.

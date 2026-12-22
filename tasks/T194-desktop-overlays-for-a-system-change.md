@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T16:09Z
+updated: 2026-12-22T16:20Z
 preview: canvas kit/t194-unified-overlays: Desktop: overlays and now playing as one (try); Desktop: overlays and now playing as one, in stills (try); Desktop: overlays and now playing as one, every overlay (try)
 ---
 
@@ -221,3 +221,6 @@ Lean: 2
 - 2026-12-22T15:58Z Step 1 done (03d7e30e): the system change overlay and the overlay with the now-playing motion removed with their test apps and checks; the liquid overlay's compare entry removed, its stills entry kept hidden from the canvas's list (the canvas's hidden setting) as the fixture of pill-ends' hand-over check until T536; BAR_PILL owns 232/44/8.
 - 2026-12-22T16:09Z Verification: the bar-middle check committed and pushed (fa7f41a2, part bar-center in shard 1), its first run started on the remote machine (20261222-160148-e54a).
   - Waiting since 16:05Z: the remote machine cannot be reached from the Mac (the remote tool: 'the machine cannot be reached'). The run goes on there; I read it when the machine answers.
+- 2026-12-22T16:20Z Merged origin/main (e46b1440, clean); the bar-center part renumbered 460 after main's new 450-range (shards check passes: 58 parts in 4 shards). Type check of the merged head clean on the Mac.
+  - Step 6: nothing under packages/ changes for an app's author (only the new part's file), so no changes.md entry.
+  - The remote run of the check (20261222-160148-e54a) is queued behind others; the coordinator says to wait for it, not use a workflow run.

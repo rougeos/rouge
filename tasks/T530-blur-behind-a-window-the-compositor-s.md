@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:17Z
+updated: 2026-12-22T16:22Z
 ---
 
 ## Goal
@@ -41,3 +41,5 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - Framework: a renderer patch proposed (an accessor only); one internal core prop and one platform state, names proposed in the doc for a ruling, built only after T061 is on main.
   - Order: the GLES blur and its pictures, the pixman numbers, then the framework half.
 - 2026-12-22T16:17Z First draft of the blur committed (7b02dd44, [skip ci]): material.rs (the protocol), blur.rs (dual filter + saturation on OpenGL ES, a CPU blur for pixman), materials placed behind their surfaces in the scene, a control request, the probe client's commands. Building on the remote machine.
+- 2026-12-22T16:22Z Ruling 8a answered and confirmed: the material stays per wl_surface; the renderer accessor is written as kit/patches/rune/proposed/wayland-surface.patch (rune::wayland_surface(), beside wayland_toplevel, against the pin cb0f6aa1).
+  - Design doc updated with the rulings: stage 1 ours, stage 2 ext-background-effect; no version claims about other desktops; how 'seen' is computed; a transparent surface; pixman numbers first with the frozen-during-move alternative; the matching tolerance proposed; names proposed for the framework's half (isWindowMaterial, material:).

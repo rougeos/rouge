@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll bar pictures agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T16:17Z
+updated: 2026-12-22T16:19Z
 preview: canvas kit/t298-bar-ends: Sidebar: scroll fade (compare)
 ---
 
@@ -159,3 +159,5 @@ All 38 pictures (translucent, scale 1, other fade lengths) are in the checkout's
   - Next: the old values seen to fail and the new ones pass, on the remote build machine, scale 1 and 2.
 - 2026-12-22T16:15Z Remote proof started at 6c3b94e4 (one job): npm ci, build, type check, fade part at scale 1 and 2 with the new values, then with the old values (FADE_TOP_INSET 4, FADE_BAR_INSET 0) put back to see them fail, then the pictures suite's count.
 - 2026-12-22T16:17Z checked: The owner has looked and said what the end state should be
+- 2026-12-22T16:19Z Done when 3 checked: the owner settled the ends ("Lines -2 for now") and the inset above Favorites ("Let's do 0 for now"), and the coordinator ruled that settles this change.
+  - Waiting on the remote machine's queue for the proof run (queued since 16:15Z, behind about 10 jobs, T298 in the last group of the coordinator's order). One job only; not re-submitted.

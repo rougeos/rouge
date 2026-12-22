@@ -5,8 +5,7 @@ status: in-progress
 owner: t185-material-buttons
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T16:05Z
-waiting: the owner
+updated: 2026-12-22T16:21Z
 preview: canvas kit/t185-dark-buttons: Buttons on a material: solid and raised (try)
 ---
 
@@ -73,6 +72,8 @@ Lean: 1
   - To look at: the rows compare Today's, A with white (iteration 3), and A with #f2f2f2, #ebebeb and #e3e3e3, each with a segmented control at the end. The switch under them sets the Files windows; it opens on #ebebeb.
   - your turn: which light shade, and is the 3D edge right (stronger, softer)?
 - 2026-12-22T16:05Z agent: I read "the icons ... through their border" as the buttons' edges, as in dark. If you meant the glyphs inside the buttons, tell me and I'll try that instead.
+- 2026-12-22T16:21Z owner: By changing the shade I meant changing the solid shade of the window background so that we can keep on using white buttons.
+- 2026-12-22T16:21Z agent, state: working on it: white buttons, the window's opaque chrome in a few grays
 
 ## Done when
 
@@ -146,3 +147,5 @@ Lean: 1
   - Light on the opaque chrome: three opaque shades for buttons and the segmented track, #f2f2f2 / #ebebeb / #e3e3e3, pressed #e6e6e6 / #dedede / #d6d6d6, on one rung further; 3D edge: inset 0.5 pt white top at 90% and 0 0.5 1 black 25%, in place of shadow-xs; the selected segment stays white with that edge.
   - The trial's context now also reaches segmentedControl.tsx (default unchanged); the entry's own switches are outside it.
   - Checked: type check clean; off-screen render at scale 2, light and dark, read: dark rows identical and ringless but for today's; the three light shades stand out on the white chrome, the edge shows as a soft shadow under each.
+- 2026-12-22T16:21Z The owner in the thread, 2026-12-22: "By changing the shade I meant changing the solid shade of the window background so that we can keep on using white buttons."
+  - So: buttons stay white (A's light look) with the 3D edge; the opaque window chrome in light gets a gray. The chrome's shade was settled in T061 (white), so it goes to the coordinator; the round shows candidates in this entry only.
