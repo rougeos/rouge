@@ -168,6 +168,12 @@ pub trait Inspector: Send + Sync {
     fn busy(&self) -> Result<Value, String> {
         Err("this backend cannot report a busy state".into())
     }
+    /// What the process holds, by who holds it (T541): the core's tree (the entries of each of
+    /// its tables) and the backend's own, and the allocator's bytes in use against those it
+    /// keeps free. Answered with no window too.
+    fn memory(&self) -> Result<Value, String> {
+        Err("this backend cannot report its memory".into())
+    }
     /// The delay of the recent drags (docs/protocol.md, "Drag delay"): for each pointer input
     /// of a `track` gesture, the time to the frame that showed it and the stages between, and
     /// the frame intervals meanwhile. Read only, recorded always, answered without the
@@ -302,6 +308,7 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
             }
             "lists" => ins.lists(v.get("record").and_then(Value::as_bool)),
             "busy" => ins.busy(),
+            "memory" => ins.memory(),
             // Off-screen pictures (crate::picture): kept by the core, whichever backend renders.
             "pictures" => crate::picture::report(s("path").as_deref()),
             "drags" => ins.drags(),

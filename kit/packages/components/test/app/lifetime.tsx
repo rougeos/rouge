@@ -8,7 +8,8 @@
 //   {"cmd":"close"}  removes it
 //   {"cmd":"quit"}   asks the app to quit, as its Quit command would
 //   {"cmd":"state"}  whether the window is rendered, and how many times the person closed it
-//   {"cmd":"memory"} after two forced collections: the JavaScript heap in use, the reconciler's
+//   {"cmd":"memory"} after two forced collections: the JavaScript heap (in use, its pages, what
+//                    it holds outside), the reconciler's
 //                    host nodes that events can reach (`stats.nodes`) and those still alive
 //
 // With LIFETIME_ROWS set, the page holds that many buttons, each with its own handler, in place of
@@ -43,8 +44,11 @@ const memory = () => {
   const gc = runInNewContext("gc") as () => void;
   gc();
   gc();
+  const heap = getHeapStatistics();
   return {
-    heapUsedKb: Math.round(getHeapStatistics().used_heap_size / 1024),
+    heapUsedKb: Math.round(heap.used_heap_size / 1024),
+    heapPhysicalKb: Math.round(heap.total_physical_size / 1024),
+    externalKb: Math.round(heap.external_memory / 1024),
     nodes: stats.nodes,
     liveHostNodes: queryObjects(HostNode, { format: "count" }),
   };

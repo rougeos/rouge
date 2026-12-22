@@ -166,6 +166,19 @@ impl Tree {
         }
     }
 
+    /// How many entries each of the tree's tables holds, for the inspect interface's `memory`
+    /// (T541): a removed subtree leaves none behind.
+    pub fn counts(&self) -> serde_json::Value {
+        serde_json::json!({
+            "nodes": self.nodes.len(),
+            "root": self.root.len(),
+            "inputs": self.inputs.len(),
+            "rows": self.rows.borrow().len(),
+            "lists": self.lists.len(),
+            "arrangements": self.arrangements.len(),
+        })
+    }
+
     fn is_attached(&self, id: NodeId) -> bool {
         self.nodes.get(&id).is_some_and(|n| n.parent != ROOT) || self.root.contains(&id)
     }
