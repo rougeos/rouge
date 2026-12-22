@@ -15,6 +15,9 @@ const MONTHS: readonly Msg[] = [
   t({ context: "month" })`May`, t({ context: "month" })`Jun`, t({ context: "month" })`Jul`, t({ context: "month" })`Aug`,
   t({ context: "month" })`Sep`, t({ context: "month" })`Oct`, t({ context: "month" })`Nov`, t({ context: "month" })`Dec`,
 ];
+const MONTH_NAMES: readonly Msg[] = [
+  t`January`, t`February`, t`March`, t`April`, t`May`, t`June`, t`July`, t`August`, t`September`, t`October`, t`November`, t`December`,
+];
 const DAYS: readonly Msg[] = [t`Sunday`, t`Monday`, t`Tuesday`, t`Wednesday`, t`Thursday`, t`Friday`, t`Saturday`];
 const DAY_S = 86400;
 
@@ -90,6 +93,18 @@ export function logTime(seconds: number, now: Date, offset = 0): string {
 /** A date with no time (the `created` field): Dec 3, 2026. */
 export function fullDate(seconds: number): string {
   return date(new Date(seconds * 1000), true);
+}
+
+/** A day as a person reads it, for the reports (`2026-12-21`): Sunday, December 21, with the
+ *  year when it is not the year of `now` in the zone (Sunday, December 21, 2025). */
+export function dayTitle(day: string, now: Date, offset = 0): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  const weekday = String(DAYS[d.getUTCDay()]);
+  const month = String(MONTH_NAMES[d.getUTCMonth()]);
+  const date = String(d.getUTCDate());
+  const year = String(d.getUTCFullYear());
+  const isThisYear = d.getUTCFullYear() === wall(Math.floor(now.getTime() / 1000), offset).getUTCFullYear();
+  return isThisYear ? t.string`${weekday}, ${month} ${date}` : t.string`${weekday}, ${month} ${date}, ${year}`;
 }
 
 /** A LIKE pattern that matches `text` anywhere, with LIKE's own wildcards escaped (ESCAPE '\'). */

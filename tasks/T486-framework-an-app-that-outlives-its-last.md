@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:03Z
+updated: 2026-12-22T17:22Z
 ---
 
 ## Goal
@@ -269,3 +269,11 @@ Lean: 1
   - Step 2's next job is written: the build at the renderer's new pin (launch tests, the check of the backend, the addon, the type check, the launcher's tests, launches, lifetime and closing).
   - It also reads the kept app's CPU time 3 s after the close and 3 s after idle, with the frame counter, in six rounds of the old check at 4 CPUs (the coordinator's question, #2510).
   - It waits for step 1's proof job to end: one job at a time.
+- 2026-12-22T17:20Z Step 1's proof passed: remote run 20261222-165933-677b at 7ac2df6b, 732 s.
+  - The fixed lifetime part five times at 2 CPUs and five at 4: 15 PASS a round, no FAIL, no UNJUDGED. Kept memory 32.3 to 34.4 MB, against 32.8 to 34.9 MB with the window open.
+  - With the unmount delayed 300 ms after the close: PASS.
+  - Shard 2's other 16 parts once: 336 PASS, no FAIL; one UNJUDGED, image-fonts (the image's fonts are not on that machine).
+  - The comment fix 0f502306 is pushed with [skip ci]; the branch's head is 0f502306.
+  - Step 2's job is in: remote run 20261222-172035-5c45 at cf45733a (the new pin, and the CPU reading for #2510).
+- 2026-12-22T17:22Z Step 1 merged main (0eccaddc, pushed [skip ci]; the changes list keeps both sides), at the coordinator's word, because main moved the renderer pin since the proof's base.
+  - The landing proof is in with --proof: remote run 20261222-172202-984d at 0eccaddc. It runs the build, the type check, lifetime three times at 4 CPUs, and closing once.

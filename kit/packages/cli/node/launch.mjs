@@ -6,6 +6,9 @@
 //   launch({ ..., titleBar })       titleBar: "shown" (the default) or "hidden": the window without
 //                                   its title bar, the app drawing its own bar (docs/protocol.md,
 //                                   "The window's title bar"; KIT_TITLE_BAR says the same)
+//   launch({ ..., windowless })     an app that runs without a window (kit.runsWithoutWindow)
+//                                   started with none (KIT_WINDOWLESS; docs/app-structure.md, "An
+//                                   app that runs without a window")
 //
 // Where the app's JavaScript runs (docs/threads.md):
 //
@@ -163,6 +166,25 @@ function takeShellDescriptors(host, decl, addon) {
   return { feed };
 }
 
+/**
+ * An app that runs without a window lives long with little to do, and the C library's allocator
+ * would keep a pool of memory for each of its threads (eight times the processors, at most): in
+ * the workflow's container that was 78 MB of a kept process's 88 MB private, which
+ * `malloc_trim` did not give back; with two pools, 36 MB, and its frames as quick (T486,
+ * docs/proposals/app-lifetime.md, section 2). The allocator reads its limit as the process
+ * starts, before any of this runs, so on Linux the launcher starts itself again once, in the
+ * same process (`execve`), with MALLOC_ARENA_MAX=2, unless the environment already sets it (a
+ * unit file may, and saves that start).
+ */
+function keptArenas(launchedAt) {
+  if (process.platform !== "linux" || process.env.MALLOC_ARENA_MAX !== undefined) return;
+  if (typeof process.execve !== "function") {
+    process.stderr.write("kit: this Node has no process.execve: the app runs with the allocator's default pools (MALLOC_ARENA_MAX unset)\n");
+    return;
+  }
+  process.execve(process.execPath, [process.execPath, ...process.execArgv, ...process.argv.slice(1)], { ...process.env, MALLOC_ARENA_MAX: "2", KIT_KEPT_AT: String(launchedAt) });
+}
+
 /** The environment the app's worker starts with: the process's, without the variables that name
  *  the shell's descriptors, so that a child the app starts names none of them. */
 function workerEnv() {
@@ -173,19 +195,31 @@ function workerEnv() {
  *  `minSize` ([width, height] in points) is a launcher's own statement of the smallest its window
  *  may be, for a window that is not an app's declared one (the agent canvas's stage, which may be
  *  any size); an app states its own in its declaration (`kit.minSize`). */
-export async function launch({ bundle, dev, css, size = "1000x760", single = false, thread, titleBar, minSize, backendArgs = [], devOptions = {} }) {
+export async function launch({ bundle, dev, css, size = "1000x760", single = false, thread, titleBar, windowless = false, minSize, backendArgs = [], devOptions = {} }) {
   // KIT_THREAD chooses for production bundles; dev mode runs in a worker.
   thread ??= single ? "single" : dev ? "worker" : process.env.KIT_THREAD || "worker";
   const file = resolve(dev ?? bundle);
   const why = unreadable(file);
   if (why) throw new Error(`cannot read the app's ${dev ? "entry" : "bundle"} ${file}: ${why}`);
   const [w, h] = size.split("x").map(Number);
-  const launchedAt = Date.now();
+  // The start's time survives the one new start below (keptArenas).
+  const launchedAt = Number(process.env.KIT_KEPT_AT) || Date.now();
+  delete process.env.KIT_KEPT_AT;
   process.env.KIT_LAUNCHED_AT = String(launchedAt);
   // First: what the shell handed this process, before anything that could start a program. Only
   // a file is read before it (the declaration, for readsShellFeed and hasSurfaces) and the native
   // module loaded, which starts nothing.
   const decl = readDeclaration();
+  if (decl.runsWithoutWindow) {
+    // The interface thread runs Node's loop through the window's state, which such an app gives
+    // up while it has no window (docs/threads.md).
+    if (thread !== "worker") throw new Error(`an app that runs without a window (kit.runsWithoutWindow) runs its JavaScript in a worker, not on the ${thread} thread`);
+    keptArenas(launchedAt);
+  } else if (windowless) {
+    throw new Error("--windowless is for an app that runs without a window (kit.runsWithoutWindow in its package.json)");
+  }
+  if (windowless) process.env.KIT_WINDOWLESS = "1";
+  else delete process.env.KIT_WINDOWLESS;
   const addon = addonPath();
   const host = createRequire(import.meta.url)(addon);
   const { feed: shellFeed, display: shellDisplay } = takeShellDescriptors(host, decl, addon);

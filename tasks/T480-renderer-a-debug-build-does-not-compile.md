@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:06Z
+updated: 2026-12-22T17:17Z
 ---
 
 ## Goal
@@ -62,3 +62,7 @@ Who it hurts: anyone who compiles the framework without the release profile, and
   - cargo check --locked -p kit-node-host, dev profile, empty cargo home and target, 4 cargo jobs: exit 0, Finished in 48 s. Peak memory 2.7 GB.
 - 2026-12-22T17:05Z The guard passes on the remote machine at the head merged with main (8da98f9b, pin 0642cfaf): the dev-profile check of the native module finishes in 48 s. The coordinator read the workflow's change (one arm64 job, no cache), told the OS coordinator, and gave the go for the one run.
 - 2026-12-22T17:06Z Main merged again (8197b0d9 and after). The one workflow run, on the coordinator's go: head 12efb89a with [debug], run 51118089540.
+- 2026-12-22T17:17Z The guard green on the runner: 'debug check (arm64)' in run 51118089540 (head 12efb89a, pin 0642cfaf) passed in 2m17s.
+  - Its line: Finished dev profile [unoptimized + debuginfo] target(s) in 1m 25s.
+  - That is slightly over the two minutes, because the earlier 1m27s was a run that stopped at the error; a full check costs 85 s. It runs beside the build, so it adds no time to a verdict: about 2.3 runner-minutes a run.
+  - kit/docs/ci.md corrected with these times (bf2957ad, [skip ci]).

@@ -1,11 +1,11 @@
 ---
 id: T539
 title: Sidebar: the scroll fade in every sidebar
-status: queued
+status: in-progress
 owner: scroll bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:14Z
+updated: 2026-12-22T17:23Z
 ---
 
 ## Goal
@@ -28,3 +28,8 @@ The canvas's own list and the Messages prototype do not use the Sidebar; a fade 
 - [ ] The Tasks app's first-row alignment (T150) holds, shown by its check
 - [ ] A design round with the owner on the Tasks app and the Files prototype with the fade, before the checks
 - [ ] Pictures and the behaviour checks that read sidebar positions brought to the new values, each argued; changes.md; the apps coordinator told
+
+## Log
+
+- 2026-12-22T17:23Z started
+- 2026-12-22T17:23Z Started on branch kit/t539-fade-default from main at 1574610a. First step: counting which entries and apps draw a Sidebar and how far each one's first row moves, for the coordinator before any picture changes.

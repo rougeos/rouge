@@ -5,7 +5,7 @@ status: done
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:11Z
+updated: 2026-12-22T17:20Z
 ---
 
 ## Goal
@@ -62,6 +62,13 @@ Also to answer with a measurement, not to build yet: what a third slot would nee
   - So the set-up ran properly as root: it took a slot, and job-ci.sh printed its lines. Then the command ran job.sh a second time as the user ci. That second copy queued again ('place 1 of 7'), and could not replace /src or use runuser.
   - The exit 1 is the command's own verdict. Two more runs carry the same command: 20261222-164316-b95b and 20261222-170943-1b36.
   - The machine's job.sh was written at 17:10Z and matches main's, so no older copy had rewritten it.
+- 2026-12-22T17:20Z Follow-up, on the coordinator's word: kit/t540-own-job, head 21a30c14 [skip ci].
+  - Each run executes its own copy of the job scripts, runs/ID/job.sh and job-ci.sh. They are this driver call's own copies (bin/*.PID), so no other copy of the tool can change what a waiting run will execute. bin/ keeps the shared ones for runs started by older tools.
+  - job.sh refuses a second run in a container, or a run as a user other than root. job-ci.sh refuses a second run. Either exits 2 with 'this is the tool's own set-up script, run by the run's command; send only your own steps'.
+  - kit/docs/remote.md: a command is the agent's own steps only.
+  - Stub tests in a throwaway container: the line kept its order (the proof first, then 0001 to 0005). The three refusals each printed the message and exited 2, and wrote nothing to the run's log.
+  - The three T061 runs that ran job.sh as their command came from my own scratch file. My stub tests had written the tool's job.sh under the plain name job.sh in the session's shared scratchpad, most likely over the T061 agent's file of that name. Removed; my scratch now stays under my worktree's build/t540/.
+  - Proof job 20261222-171410-3f89 on the machine is waiting for a slot.
 
 ## Result
 

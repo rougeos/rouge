@@ -106,7 +106,12 @@ with the same fields.
   `shown` once its first frame is on screen (presented by the compositor; for a surface that
   reserves space, that frame carries the reservation, sent before it), and with either `available`,
   `unavailable` or `pending` (whether the display server has made it yet). A check or a tool that
-  needs the surface on screen waits for `shown`, then reads once.
+  needs the surface on screen waits for `shown`, then reads once. Each `shellSurface` node holds
+  the surface's content, as a window's tree does (roles, ids, labels, states, bounds in the
+  surface's points), so a check finds a test id or reads a text in a piece (T543). The requests
+  that take a window take a surface by its name (`act` press, `idle`, `drawn`); a surface's picture
+  is what the display shows there, not the app's own render ([backend.md](backend.md), "The
+  inspect interface").
 
 ## Where no shell surface can be had
 
