@@ -429,6 +429,54 @@ def early_close(work, side, env, windows, close):
             finally:
                 e.stop()
 
+    # A first render of nothing at a visible start (the app reads its data first), then the
+    # `<Window>` after the hold: the start window stays mapped until that `<Window>` takes it,
+    # with no unmapping between; a close made meanwhile is told to it, and it opens closed.
+    def mapped_while(e, seconds):
+        """Whether the app has a window mapped, every 20 ms for `seconds`."""
+        seen, end = [], time.time() + seconds
+        while time.time() < end:
+            seen.append(bool(windows(e)))
+            time.sleep(0.02)
+        return seen
+
+    e = Early(work, f"{side}-null-first", EARLY, dict(env, LIFETIME_NULL_FIRST="1"), False)
+    try:
+        first = wait_for(lambda: next(iter(windows(e)), None), 10, 0.002)
+        mapped_at = time.time() * 1000
+        seen = mapped_while(e, HOLD_MS / 1000 + 1.0)
+        rendered = e.rendered_at()
+        # Mapped well before the `<Window>` came, and never unmapped from then on.
+        check(f"lifetime.{side}.early-close.null-first.no-flash",
+              bool(first) and all(seen) and rendered is not None and rendered - mapped_at > HOLD_MS / 2,
+              {"trace": traced(e.err_path), "mapped_first": bool(first), "samples": len(seen), "mapped_samples": sum(seen),
+               "mapped_before_render_ms": round(rendered - mapped_at) if rendered else None})
+    finally:
+        e.stop()
+
+    # An app that wants no window for its start says so with `<Window isShown={false}>`: the start
+    # window is unmapped once and stays so; a launch after it shows the window.
+    e = Early(work, f"{side}-hidden-start", EARLY, dict(env, LIFETIME_HIDDEN_START="1", LIFETIME_HOLD_MS="0"), False)
+    try:
+        wait_for(lambda: len(e.events("launch")) >= 1 or not e.alive(), 10, 0.01)
+        hidden = wait_for(lambda: not windows(e), 5, 0.005)
+        seen = mapped_while(e, 1.5)
+        asked = lambda: [t for t in traced(e.err_path) if t.startswith("a:request")]
+        before = asked()
+        code = activate(e.id) if wait_for(lambda: bus_owner(e.id), 5, 0.05) else None
+        shown = wait_for(lambda: next(iter(windows(e)), None), 10, 0.005)
+        check(f"lifetime.{side}.early-close.hidden-start", bool(hidden) and not any(seen) and code == 0 and bool(shown)
+              and before == ["a:request open=false"] and asked() == ["a:request open=false", "a:request open=true"],
+              {"trace": traced(e.err_path), "hidden": bool(hidden), "mapped_samples": sum(seen), "activate": code, "shown": bool(shown)})
+    finally:
+        e.stop()
+    e = Early(work, f"{side}-null-first-close", EARLY, dict(env, LIFETIME_NULL_FIRST="1"), False)
+    try:
+        gone, closed_at = closed_early(e)
+        kept_and_told(e, f"lifetime.{side}.early-close.null-first", after_render(e, closed_at) if gone else None)
+    finally:
+        e.stop()
+
     # An app that is not kept: closed before its first render, it is told as it renders
     # (`closing`, `closed`), retires its window and ends with 0.
     for by_bus in (False, True):
