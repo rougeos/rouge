@@ -5,7 +5,7 @@ status: done
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:17Z
+updated: 2026-12-22T08:18Z
 ---
 
 ## Goal
@@ -125,6 +125,9 @@ With apps keeping their working state in the database (D501), an app must have o
   - canvas-control.close.socket-gone passes on both (63 and 44 ms).
   - Sent to the coordinator for landing.
 - 2026-12-22T08:17Z done
+- 2026-12-22T08:18Z Landed by the coordinator as 4cb50a0c, on run 51002185868. Clean-up done:
+  - ~/rouge-test/t432 (15 GB) removed from the macOS test VM, and checked gone.
+  - My rex session t432 there is ended.
 
 ## Result
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:10Z
+updated: 2026-12-22T08:20Z
 ---
 
 ## Goal
@@ -23,8 +23,8 @@ The values (how far along an edge the diagonal reaches, how far inside the outli
 ## Done when
 
 - [x] The hit test is a pure function of the window's outline (its rectangle and its corner radius, for a framed window and for a shaped one), with unit tests seen to fail first: the notch, points along the curve, the reach along each edge, a window too small for its corners, a maximized window (no grips).
-- [ ] The cursor shown and the resize started agree everywhere (one function decides both); the checks under the headless compositor show a diagonal resize started from the notch and from beside the corner.
-- [ ] The desktop workflow green on the exact head; README and the window rules' doc say the rule and its values.
+- [x] The cursor shown and the resize started agree everywhere (one function decides both); the checks under the headless compositor show a diagonal resize started from the notch and from beside the corner.
+- [x] The desktop workflow green on the exact head; README and the window rules' doc say the rule and its values.
 - [ ] The owner has tried it on the laptop and said it is right; their words recorded here.
 - [ ] Checked by the coordinator and on main.
 
@@ -55,3 +55,11 @@ The values (how far along an edge the diagonal reaches, how far inside the outli
 - 2026-12-22T08:10Z On the build machine at e1163a2a: corner_grips and cursors pass on pixman and gles (104 T448 lines, 0 failed), clippy clean.
   - The unit tests: 79 of 80 passed; the one failure was feed::tests::a_hang_up_drops_the_end_even_with_nothing_to_write, the known intermittent one (T446), not this change.
   - Pushed d802fd75 (README and window-frames.md say the rule and its values; the step's time); desktop run 51007547152 started.
+- 2026-12-22T08:20Z checked: The cursor shown and the resize started agree everywhere (one function decides both); the checks under the headless compositor show a diagonal resize started from the notch and from beside the corner.
+- 2026-12-22T08:20Z checked: The desktop workflow green on the exact head; README and the window rules' doc say the rule and its values.
+- 2026-12-22T08:20Z The desktop workflow is green on the exact head d802fd75, run 51007547152: four parts, 81 of 81 steps, PASS: 0 failed in each.
+  - Unit tests 80 passed, the ten grips tests among them; clippy clean.
+  - 104 PASS lines of T448 (corner_grips on pixman and gles, and the cursor's shape over the notch and beside the corners at 1x, 2x and 1.5x on both), no FAIL.
+  - One UNJUDGED line, not this change's: gles frame time with six windows, one fullscreen, on a loaded runner (part 3).
+  - corner_grips took 16.5 s (pixman) and 16.7 s (gles) on the runner; its table entry says 26.
+  - Ready for the coordinator; the owner's trial on the laptop is what remains.

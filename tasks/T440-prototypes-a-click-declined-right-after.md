@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:16Z
+updated: 2026-12-22T08:19Z
 ---
 
 ## Goal
@@ -67,3 +67,6 @@ Two things to find out: why a click is declined at that moment (the control bein
 - 2026-12-22T08:16Z checked: The cause is named: what declined the click, and whether a person's second click right after a first can be lost the same way.
 - 2026-12-22T08:16Z checked: Fixed where it belongs, with a check that was seen to fail first (the two clicks back to back, many times).
 - 2026-12-22T08:16Z checked: A part whose script stops on an error says which of its checks were not run.
+- 2026-12-22T08:19Z Merged main again (T432's closing part and T433), keeping both sides in busy.rs, behaviour.sh, the shards file and changes.md.
+  - back-to-back's time (36 s in behaviour-3 arm64 of run 51002286077) is now in the shard notes of kit/docs/ci.md.
+  - Pushed as 52642ca8 with [x86_64]; run 51009078631 is going.
