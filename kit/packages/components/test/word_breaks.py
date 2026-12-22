@@ -9,6 +9,10 @@ found, for the image's graphics run as for the workflow.
   A double-click on its third character, then "X" typed over the selection: the field reads the
   text with one 東京 replaced by X (with ICU), not one ideograph (without).
 
+Its failing form is argued, not seen: without ICU the renderer's rules make each ideograph a word
+(rune-text's segmenter/unix.rs), so one character would be replaced ("東京X京東京..."); no build
+without ICU was run (T042).
+
 UNJUDGED, not PASS, when the machine has no libicuuc (ldconfig -p): then the fallback is what is
 expected.
 Linux, in the headless session (tests/lib/session.sh).

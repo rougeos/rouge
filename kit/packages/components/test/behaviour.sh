@@ -143,7 +143,7 @@ if want scroll-points; then timeout 300 python3 packages/components/test/scroll_
 # is asked for from the first frame, the CPU on the software painter (T042).
 if want drawn-on; then timeout 300 python3 packages/components/test/drawn_on.py || failed=$((failed + $?)); fi
 # A double-click on a Japanese word selects the word the system's dictionaries (ICU) find, not one
-# ideograph (T042). UNJUDGED without libicuuc.
+# ideograph (T042). UNJUDGED without libicuuc. Its failing form is argued, not seen (word_breaks.py).
 if want word-breaks; then timeout 300 python3 packages/components/test/word_breaks.py || failed=$((failed + $?)); fi
 # The session's first windows against our compositor, pixman and gles: the painter and the
 # development strip from a pieces folder, under NOTIFY_SOCKET; a window opened at READY=1 lies
