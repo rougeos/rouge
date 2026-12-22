@@ -9625,6 +9625,135 @@ def focus_after_menu(renderer, target, work):
         listener.close()
 
 
+def desktop_press(renderer, target, work):
+    """T560: a press on the desktop, where no window, frame or shell piece
+    is, or on the background piece, takes the keyboard from the windows and
+    shows them inactive, as a click on the desktop does on the Mac: the
+    focused window's app gets a keyboard leave and a configure without
+    `activated`, the feed says no focus (a bar shows no app's name), and
+    nothing is raised. A press on a shell piece that never takes the
+    keyboard (a bar) leaves the focus where it is. From no focus, a press on
+    a window gives it back by the first click (D213), and the compositor's
+    own modifier press still moves a window, which it activates."""
+    rt = os.path.join(work, renderer + "-desktop-press")
+    os.mkdir(rt, 0o700)
+    folder = os.path.join(rt, "shell.d")
+    os.mkdir(folder)
+    sock = os.path.join(rt, "bar.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    with open(os.path.join(folder, "bar.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {sock}\norder = 10\nfeed = yes\n")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-desktop-press", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--shell-folders", folder))
+    probes = []
+    APP = "org.rouge.CompositorProbe"
+
+    def stack():
+        """The mapped windows, bottom to top."""
+        return [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
+
+    def byid(i):
+        return next((w for w in stack() if w["id"] == i), {})
+
+    def click(x, y):
+        ask(ctl, {"cmd": "test_click", "x": x, "y": y})
+        time.sleep(0.2)
+
+    def last(bar):
+        r = bar("feed")
+        lines = json.loads(r)["lines"] if r.startswith("{") else []
+        return json.loads(lines[-1]) if lines else None
+
+    def focus(title):
+        return {"focus": {"app_id": APP, "title": title}}
+
+    def covered(x, y):
+        return any(w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"] for w in stack())
+
+    try:
+        try:
+            bar = ShellProbe(listener)
+        except OSError as e:
+            check(False, f"{renderer}: the bar piece started and connected: {e!r} (T560)")
+            return
+        r = bar("layer bar top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
+        ids = []
+        for rgb, title in (("3355aa", "a"), ("aa5533", "b")):
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            before = {w["id"] for w in stack()}
+            pr(f"toplevel 300 200 {rgb}")
+            pr(f"title {title}")
+            pr("frame 300")
+            ids.append(next(w["id"] for w in stack() if w["id"] not in before))
+        pa, pb = probes
+        ia, ib = ids
+        a = byid(ia)
+        at_a = (a["x"] + 10, a["y"] + 10)
+        desk = (SIZE[0] - 10, SIZE[1] - 10)
+        check(r.startswith("configured") and byid(ib).get("focused") and not covered(*desk) and wait_for(lambda: last(bar) == focus("b"), 3),
+              f"{renderer}: two windows, the second focused, a bar along the top, the screen's bottom right corner bare (set-up: {r}, feed {last(bar)}) (T560)")
+        pa("order")
+        pb("order")
+        order = [w["id"] for w in stack()]
+
+        # A press on the desktop.
+        click(*desk)
+        ob, oa = pb("order"), pa("order")
+        kb = pb("kfocus")
+        check(kb == "kfocus none" and ob == "order kleave inactive",
+              f"{renderer}: a press on the desktop: the focused window's app has a keyboard leave and is no longer activated ({kb}; {ob}) (T560)")
+        check(oa == "order -" and not any(w["focused"] for w in stack()) and [w["id"] for w in stack()] == order,
+              f"{renderer}: no window has the focus, the other got nothing ({oa}) and nothing was raised ({[w['id'] for w in stack()]}, before {order}) (T560)")
+        check(wait_for(lambda: last(bar) == {"focus": None}, 3), f"{renderer}: the feed says no focus: {last(bar)} (T560)")
+
+        # From no focus, a press on a window gives it back (the first click).
+        click(*at_a)
+        oa = pa("order")
+        check(oa == "order press release kenter active" and byid(ia).get("focused") and stack()[-1]["id"] == ia and wait_for(lambda: last(bar) == focus("a"), 3),
+              f"{renderer}: then a press on a window: its app has the press, then the keyboard and the activation, and it comes forward: {oa}, feed {last(bar)} (T560)")
+
+        # A press on a shell piece that never takes the keyboard leaves it.
+        pb("order")
+        click(SIZE[0] // 2, 10)
+        oa, ob = pa("order"), pb("order")
+        check(oa == "order -" and ob == "order -" and byid(ia).get("focused") and last(bar) == focus("a"),
+              f"{renderer}: a press on the bar leaves the focus where it is: {oa}, the other {ob}, feed {last(bar)} (T560)")
+
+        # The background piece is the desktop.
+        r = bar("layer desk background 0 0 334455 anchor=tblr keyboard=none")
+        click(*desk)
+        oa, kb = pa("order"), pa("kfocus")
+        check(r.startswith("configured") and oa == "order kleave inactive" and kb == "kfocus none" and wait_for(lambda: last(bar) == {"focus": None}, 3),
+              f"{renderer}: a press on the background piece is a press on the desktop: {oa}, {kb}, feed {last(bar)} (T560)")
+
+        # From no focus, the compositor's own modifier press moves a window
+        # and activates it.
+        b = byid(ib)
+        pb("order")
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
+        ask(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+        # A point of the window behind that the one in front does not cover.
+        a = byid(ia)
+        px, py = b["x"] + b["width"] - 10, b["y"] + b["height"] - 10
+        bare = not (a["x"] <= px < a["x"] + a["width"] and a["y"] <= py < a["y"] + a["height"])
+        ask(ctl, {"cmd": "test_drag", "x": px, "y": py, "to_x": px + 20, "to_y": py + 10})
+        ask(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+        pb("frame 300")
+        b2 = byid(ib)
+        ob = pb("order")
+        check(bare and (b2.get("x"), b2.get("y")) == (b["x"] + 20, b["y"] + 10) and b2.get("focused") and "kenter" in ob and "active" in ob.split(),
+              f"{renderer}: from no focus, Ctrl and the logo key held and a drag move a window and activate it: {(b['x'], b['y'])} to {(b2.get('x'), b2.get('y'))}, {ob} (T560)")
+    finally:
+        for pr in probes:
+            pr.close()
+        listener.close()
+        stop(comp, log)
+
+
 def focus_feed(renderer, target, work):
     """T431: the focused window, for the shell's pieces that ask for it only
     (feed.rs). A piece whose file says `feed = yes` gets an inherited
@@ -10016,6 +10145,8 @@ STEP_SECONDS = {
     # T431: not yet measured on a runner.
     "desktop_corners": (8, 10),
     "focus_feed": (8, 8),
+    # T560: not measured yet; four presses and a drag, a compositor each renderer.
+    "desktop_press": (6, 6),
     "focus_after_menu": (8, 8),
     # T448: measured on run 51007547152 (16.5 s pixman, 16.7 s gles).
     "corner_grips": (17, 17),
@@ -10115,7 +10246,7 @@ def main():
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.only:
