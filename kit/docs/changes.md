@@ -29,6 +29,19 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **New. System values: the sound output, and setting it with `useSystemWrite`** (T570, D228).
+  `useSystemValue(sound.output)` gives the default output: `name`, `volume` (1 is full, above 1
+  amplified, as volume controls show it), `isMuted`, and `isPresent: false` when the server has no
+  default output. `noService` when no sound server or session manager answers.
+  - `useSystemWrite(sound.output)` gives `set({ volume })` or `set({ isMuted })`, `isPending`,
+    and `refusal`: the last write's `refused` (the service's words in `detail`), `unavailable`
+    or `invalid`, until the next write.
+  - A write is a request: show the value read back, never the one asked for. A write that waits
+    behind another is replaced by the next of its kind (volume, mute), so a slider sends its last
+    value and a mute made meanwhile is kept.
+  - The package's README has an example controller: `kit/packages/system/README.md`.
+  - Not on the image yet, as for the battery; it also needs the sound server's own tools there.
+
 - **Act. Our apps' ids are under `com.rougeos`** (D227, T533). The placeholder `io.rouge` is
   gone from the framework: its own apps, the template, the docs and the tests now name
   `com.rougeos.<Name>`, and `APP_ID_NAMESPACE` is `com.rougeos`. An app whose `kit.id` is still
@@ -45,7 +58,7 @@ Each entry says what changed, and one of:
     at the first watch and ends after the last. An app that reads no value starts nothing.
   - Not on the image yet: there, until the helper is in it, every value stays `unknown`.
   - The study named the source `power.displayDevice`; it is `power.battery`. The sound output and
-    `useSystemWrite` come next.
+    `useSystemWrite` came the same day, above.
 
 - **New. A shell surface can take the pointer by regions, and reserve less than its thickness**
   (T555). `<ShellSurface pointer="regions">` lets presses through to the windows under it except
