@@ -93,7 +93,7 @@ export const COMPUTER: SystemController = {
   userName: "The Owner",
   userInitials: "O",
   userAddress: "owner@example.com",
-  computer: { name: "Studio Laptop", model: "14-inch laptop, 2026", chip: "12-core processor", memory: "32 GB", version: "1.4 (2026.12.18)" },
+  computer: { name: "Home Laptop", model: "14-inch laptop, 2026", chip: "12-core processor", memory: "32 GB", version: "1.4 (2026.12.18)" },
   networks: [
     { name: "Home Network", isSecured: true, bars: 3, isConnected: true },
     { name: "Home Network 5G", isSecured: true, bars: 3 },
@@ -123,7 +123,7 @@ export const COMPUTER: SystemController = {
     { id: "photos", name: "Photo Editor", size: "1.2 GB", batteryShare: 6 },
     { id: "chat", name: "Team Chat", size: "340 MB", opensAtSignIn: true, batteryShare: 12 },
   ],
-  backup: { state: "ok", last: "20 minutes ago", next: "in 40 minutes", destination: "Studio Drive", oldest: "March 3, 2026" },
+  backup: { state: "ok", last: "20 minutes ago", next: "in 40 minutes", destination: "Backup Drive", oldest: "March 3, 2026" },
   update: { state: "current", version: "1.4", checked: "today at 9:12 AM", previous: "1.3", previousDate: "December 2" },
   battery: { level: 82, left: "about 9 hours", isCharging: false },
   disk: { total: 512, used: [

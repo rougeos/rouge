@@ -35,7 +35,7 @@ const NEEDS_A_LOOK: readonly Fake[] = [
   fake(useSystem, () => ({
     ...COMPUTER,
     update: { ...COMPUTER.update, state: "ready", newVersion: "1.5" },
-    backup: { ...COMPUTER.backup, state: "failed", reason: "Studio Drive was not connected. The next backup starts when it is." },
+    backup: { ...COMPUTER.backup, state: "failed", reason: "Backup Drive was not connected. The next backup starts when it is." },
   })),
 ];
 

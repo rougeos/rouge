@@ -1,6 +1,7 @@
 // An area in the sidebar: its tile, its name in the full text color (selected or not), and, where
 // the structure says so, what is inside it on a second line, so that a person scanning for
-// "Dock" or "VPN" finds the room that holds it without opening it. The selected row is a neutral
+// "Dock" or "VPN" finds the room that holds it without opening it. The line wraps rather than
+// being cut: it is read whole. The selected row is a neutral
 // fill; nothing changes under the pointer.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
@@ -38,7 +39,10 @@ const Layout = tiwi(Pressable)`
   ${{
     height: {
       one: "h-7",
-      two: "h-10",
+      two: `
+        min-h-10
+        py-1.5
+      `,
     },
     selected: "bg-fill-3",
   }}
@@ -59,7 +63,7 @@ const Contents = tiwi.text`
   text-[11px]
   leading-[14px]
   text-secondary
-  truncate
+  whitespace-normal
 `;
 
 //

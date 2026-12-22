@@ -233,11 +233,14 @@ For the owner, with the lean:
 
 1. **The organization**: Ten rooms (lean), Home first, or By what you want to do. Lean: Ten rooms, with B's "every day" group considered as the first screen when no room is chosen.
 2. **The rooms' names**: "Apps, Agents & Privacy" and "You & Accounts" are the longest; "Screen & Look" is the least usual. Lean: keep, pending the hallway test.
-3. **The second line in the sidebar** (what a room holds): it is what took "no obvious place" to zero, at the cost of a taller sidebar. Lean: keep.
+3. **The second line in the sidebar** (what a room holds, wrapped to two lines and never cut): it is what took "no obvious place" to zero, at the cost of a taller sidebar. Lean: keep.
 4. **The pane's layout**: panels (lean) or the classic form.
 5. **The area icons**: A (lean), B or C.
 6. **The display's two ways** ("Exact" and "Drawn Larger, Then Shrunk"): shown to everyone, or only one step in. Lean: one step in, with exact the default; shown on the first screen for this round so it can be judged.
-7. **Settings' storage**: one file per area under the user's config folder, watched by the services (spec 04 §9.3), or one file for all (Q133). Not a design question; to the coordinators.
+
+Open, not for this round (the coordinators take it up once the organization is chosen):
+
+- **Where settings are stored**: one file per area under the user's config folder, watched by the services that apply them (spec 04 §9.3), or one file for all (Q133). The touchpad pipeline's lean is a file the compositor watches (T271).
 
 ## 7. What the standard settings panel must hold (input to T279)
 

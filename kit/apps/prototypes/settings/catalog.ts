@@ -336,7 +336,7 @@ export const THINGS: readonly Thing[] = [
         { id: "backup.restore", title: "Restore Files", control: button("Restore…"), also: ["get back a file", "deleted file", "old version", "recover"] },
       ] },
       { title: "Where", items: [
-        { id: "backup.disks", title: "Backup Disks", control: link("Studio Drive, Cloud Storage"), also: ["add backup disk", "s3", "backup destination"] },
+        { id: "backup.disks", title: "Backup Disks", control: link("Backup Drive, Cloud Storage"), also: ["add backup disk", "s3", "backup destination"] },
         { id: "backup.auto", title: "Back Up Automatically", control: on() },
         { id: "backup.leaveOut", title: "Leave Out", control: link("2 folders"), also: ["exclude"] },
       ] },
@@ -467,7 +467,7 @@ export const THINGS: readonly Thing[] = [
         { id: "about.summary", title: "This Computer", control: custom, also: ["what computer", "model", "specs", "memory", "processor"] },
       ] },
       { items: [
-        { id: "about.name", title: "Name", control: link("Studio Laptop"), also: ["computer name", "hostname", "rename computer"] },
+        { id: "about.name", title: "Name", control: link("Home Laptop"), also: ["computer name", "hostname", "rename computer"] },
         { id: "about.version", title: "Version", control: infoValue("1.4 (2026.12.18)"), also: ["os version", "what version"] },
         { id: "about.serial", title: "Serial Number", control: infoValue("C02F81XYZ") },
       ] },
