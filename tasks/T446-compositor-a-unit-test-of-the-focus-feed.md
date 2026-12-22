@@ -1,11 +1,11 @@
 ---
 id: T446
 title: Compositor: a unit test of the focus feed fails now and then (a hang-up not seen at once)
-status: in-progress
+status: done
 owner: resume agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:46Z
+updated: 2026-12-22T07:49Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ The coordinator's guess, to prove or refute: the tests run in parallel, and anot
 - [x] The cause is named from a reproduction, not a guess: the test made to fail on demand.
 - [x] Said plainly: can the running compositor keep a dead feed end for ever, or only until the next thing it sends? If for ever, fixed in the compositor; if not, the test fixed so that it judges what is guaranteed.
 - [x] The test passes 200 times in a row beside the tests that start processes; the desktop workflow green on the exact head.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -54,3 +54,23 @@ The coordinator's guess, to prove or refute: the tests run in parallel, and anot
 - 2026-12-22T07:46Z checked: The cause is named from a reproduction, not a guess: the test made to fail on demand.
 - 2026-12-22T07:46Z checked: Said plainly: can the running compositor keep a dead feed end for ever, or only until the next thing it sends? If for ever, fixed in the compositor; if not, the test fixed so that it judges what is guaranteed.
 - 2026-12-22T07:46Z checked: The test passes 200 times in a row beside the tests that start processes; the desktop workflow green on the exact head.
+- 2026-12-22T07:49Z On main (d28ab7ff, from kit/t446-feed-test at 211317c2). Read by the coordinator: the diff (tests only, 42 lines in feed.rs) and desktop run 51001913279 on that head: 71 unit tests passed, the three feed tests among them, the four parts green.
+  - Cause, reproduced by the agent: two tests of the same binary fork it, and their child holds a copy of every descriptor until it exits, so a close was not a hang-up at once in about 4% of cases with a thread forking beside it; every one was a hang-up by the wake.
+  - The product question: the running compositor cannot keep a dead end forever. Its watch is level-triggered and wakes at the last close; with no watch set, the end goes at the next line sent or when the piece exits. So the compositor is unchanged.
+  - One step of the run was UNJUDGED (the gles frame time, on a loaded runner), a step this change does not touch.
+  - 200 runs of the whole suite in a row passed in a temporary loop (run 51000458576, reported by the agent; not read by the coordinator).
+- 2026-12-22T07:49Z checked: The cause is named from a reproduction, not a guess: the test made to fail on demand.
+- 2026-12-22T07:49Z checked: Said plainly: can the running compositor keep a dead feed end for ever, or only until the next thing it sends? If for ever, fixed in the compositor; if not, the test fixed so that it judges what is guaranteed.
+- 2026-12-22T07:49Z checked: The test passes 200 times in a row beside the tests that start processes; the desktop workflow green on the exact head.
+- 2026-12-22T07:49Z checked: Checked by the coordinator and on main.
+- 2026-12-22T07:49Z done
+
+## Result
+
+On main since 2026-12-21 (d28ab7ff): the feed's unit tests ask for a hang-up at the wake it brings, as the compositor's loop does, and no longer fail now and then.
+
+The cause was the tests, not the compositor: two tests of the same binary fork it, and the child holds a copy of every descriptor until it exits, so a close was not always a hang-up at once.
+
+The running compositor cannot keep a dead end forever: its watch wakes at the last close, and without a watch the end goes at the next line sent or when the piece exits.
+
+Read by the coordinator: the diff and desktop run 51001913279 on the landed head (71 unit tests passed).

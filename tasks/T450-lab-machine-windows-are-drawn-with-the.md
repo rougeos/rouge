@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:48Z
+updated: 2026-12-22T07:49Z
 ---
 
 ## Goal
@@ -25,3 +25,11 @@ First the facts, from the lab machine's journal (asked of the OS coordinator): w
 - [ ] The cause is named from the lab session's journal: the painter's piece did not start, failed, was refused, or was late.
 - [ ] Fixed where the fault is, or, if it is a matter of timing at start, the compositor's frames change to the painter's pictures when they arrive and a check shows it.
 - [ ] Seen by the OS coordinator on the lab machine: frames, shadows and rounded corners as in the VM. Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-22T07:49Z A second reading, after the image agent compared with the VM's test at the same pin (its message, 2026-12-22T07:48Z): the fallback frame is only one of two explanations.
+  - In the VM the painter's set is shown 17 ms before the compositor says it is ready, and Files there has four rounded corners and a soft shadow. So the painter's frames work in the VM.
+  - But Demo's lower corners have never been seen in the VM: it is placed so that its bottom edge sits under the strip in every picture. On the lab machine it is placed in the middle of a larger screen, so its lower edge shows for the first time.
+  - So either the painter's pictures are absent on the lab machine (the first reading), or they are there and a framed window's lower corners are simply not rounded and its lower shadow not drawn, a fault of the frame that no check has looked at.
+  - The lab session's journal line 'painter: switched to set' tells the two apart. The thin band to Demo's right is Tasks behind it, which is wider: not a fault.

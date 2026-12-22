@@ -5,7 +5,7 @@ status: in-progress
 owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T07:40Z
+updated: 2026-12-22T07:49Z
 ---
 
 ## Goal
@@ -172,3 +172,7 @@ Lean: 1
 - 2026-12-22T07:40Z Step 1 done: eight rules that Files, Settings, Browser and Mail keep and the twelve broke, written under 'Precision' in kit/design/app-icons.md on kit/t224 (47f7a4eb, with origin/main merged).
   - One object, one outline; detail by cut and slab, never by ink; sized on keylines by mass; one weight; big corners outside, tight inside; front view at real proportions; a current, literal object; at most three levels of detail.
   - Candidates for the ten are being drawn by script on exact geometry (circles, arcs, filleted polygons), in the first four's construction.
+- 2026-12-22T07:49Z Round 4 ready for the coordinator: a review page (one self-contained file, about 1.2 MB, in the untracked icons folder) with the eight rules, each of the ten with its current icon and two or three candidates at 256, 64, 32 and 16 on light and dark, and the recommended family of fourteen in a grid and a dock.
+  - Drawn on exact geometry by script in the first four's construction; one Agents idea (faders) drawn by the outside drawing agent, started from an empty folder outside the repository (no instructions file loaded, nothing written outside it; folder emptied afterwards).
+  - Recommended: Calendar six days cut through; Messages one rounded bubble; Photos cyan (H 200, Tasks' former hue); Notes a sticky note; Music two beamed notes redrawn; Videos a play button; Passwords the lock a size smaller; Software a shopping bag; Terminal the prompt at 64-unit strokes; Agents one task dispatched to three agents.
+  - Looked at as pictures (resvg 0.50) at 256, 64, 32 and 16 on light and dark, the family at 32 and 16 enlarged, and the page itself in headless Chromium. Waiting for the coordinator.
