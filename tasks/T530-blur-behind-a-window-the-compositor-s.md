@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:11Z
+updated: 2026-12-22T20:16Z
 ---
 
 ## Goal
@@ -158,3 +158,6 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - App half, a finding: job 20261222-200027-55b2 passed, but the compositor's stats in it show the window's material never seen (seen 0, blurs 0). The renderer's window is opaque by default (an opaque region over the whole window, an opaque buffer format), so the compositor rightly hid the material behind it.
   - Fix (ba692ab5c): a bare window on our compositor opens transparent.
   - The check now asks for a blur seen (seen 1, blurs at least 1), so it would have failed before the fix.
+- 2026-12-22T20:16Z Found by the agent: the framework's material check passed without proving anything, because the renderer opens windows opaque, so the compositor correctly hid the material behind the window's own surface. Its first fix made every window without a title bar transparent to the compositor, which is every app of ours.
+  - Ruled by the coordinator: not that. The window still declares what is opaque, and our backend declares it: the whole window when it has no translucent material (nothing changes, with a check), the window less the material's rects when it has, set in the same commit as the material. A fork patch only if the renderer overrides it.
+  - The compositor half's rework for the readers' findings is committed, each finding with its named failing case; not compiled yet.
