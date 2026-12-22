@@ -263,9 +263,13 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 e = e.secure()
             }
             // Spelling: only when asked, and never in a secure field (the core's rule, T317).
-            // `Correct` marks as `Check` does until the correcting rule exists (T343, D216).
-            if p.effective_spelling() != kit_core::props::Spelling::Off {
+            // `Correct` also corrects a slip when its word ends (autocorrect.rs; T343, D216).
+            let spelling = p.effective_spelling();
+            if spelling != kit_core::props::Spelling::Off {
                 e = e.spellcheck(true)
+            }
+            if let Some(edit) = h.editors.get(&id) {
+                crate::autocorrect::set_correcting(edit.model_id(), spelling == kit_core::props::Spelling::Correct);
             }
             if !p.multiline {
                 e = e.single_line()
@@ -542,8 +546,18 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             tx.live_only();
         });
     }
-    if p.listens(listen::FOCUS) {
-        e = e.on_focus_change(move |_h: &mut Host, on: bool, _tx: &mut Tx| emit(Event::Focus { id, on }));
+    // A field that corrects starts autocorrect's loads at its first focus (autocorrect.rs).
+    let is_correcting = n.kind == Kind::Input && p.effective_spelling() == kit_core::props::Spelling::Correct;
+    let listens_focus = p.listens(listen::FOCUS);
+    if listens_focus || is_correcting {
+        e = e.on_focus_change(move |_h: &mut Host, on: bool, _tx: &mut Tx| {
+            if on && is_correcting {
+                crate::autocorrect::focused();
+            }
+            if listens_focus {
+                emit(Event::Focus { id, on })
+            }
+        });
     }
     if p.listens(listen::FOCUS_WITHIN) {
         e = e.on_focus_within_change(move |_h: &mut Host, on: bool, _tx: &mut Tx| emit(Event::FocusWithin { id, on }));

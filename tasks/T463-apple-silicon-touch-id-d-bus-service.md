@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-22T12:43Z
+updated: 2026-12-22T14:00Z
 ---
 
 ## Goal
@@ -44,3 +44,26 @@ Requires explicit per-method caller authorization (peer UID / seat checks), os-c
   - Left, as a closed list for the next pass, which the coordinator reads: the same crash is still reachable while the service starts (a local process can leave a bad message waiting for it, each time it restarts); a frame larger than the drain's cap; a stall of about 20 s when a genuine reply cannot be decoded; one refusal text that tells a person someone else is enrolled; three tests that do not prove what they name.
   - After that pass: the two outside reviews, then one variant build with the firmware extractor
 - 2026-12-22T12:43Z OS coordinator: an open point for when a verification is given a use: a print is bound to a user number, and the account service can give a removed account's number to a new person after a restart. Prints must then be deleted when their account is removed; that hook is the account service's. Nothing consumes a verification today
+- 2026-12-22T12:57Z Round-3 closed-list fixes staged on base/variant-apple (99e89599 + 27ac5f98, unpushed) closing all 7 items from os-coordinator #1941/#1942:
+  - Single unified checked/draining reader from first byte after SASL BEGIN (AddMatch before RequestName, RequestName reply handled inside loop with zero buffering), uncapped stack-chunk oversized draining, compact ByteArray (ay) counting as 1 value + immediate decode error on matched control reply, neutral VerifyStart refusal text, no broadcast on empty owner, tightened tests, and README open points (account-removal UID cleanup + T470)
+  - 33/33 default + 38/38 mock tests pass (debug + release, -D warnings, 454 KiB stripped ELF), live M1 smoke test pass (1.1 OK); handed to os-coordinator for pre-push clearance and outside security readings
+- 2026-12-22T13:07Z OS coordinator: the third pass is checked (five of the seven listed items closed and shown so, no regression) and both outside reviews are back; their text stays in an untracked folder. One harness declined the security reading; the other's prompt was cut by its harness, so a second run covers the half it did not see.
+  - Cut by one rule, since nothing uses a verification yet: fixed now is what a local process without privilege can use against the service or another person, and what would make a trial of the sensor misbehave (signals from peers stopped at the bus, a person learning when another uses the sensor, a released bus name taken for a disconnect, writes after a failed write, 'done' sent before the sensor is free, many groups hitting a limit, and four smaller ones).
+  - Everything else becomes one follow-up task, named in the README as a condition: no consumer is wired before it is closed and the service read again.
+  - One open fact is the base's to find: where Flatpak's bus proxy sits when an app is given a system-bus name. The permission ceiling gives no app this name today
+- 2026-12-22T13:15Z OS coordinator: the second outside run (the device-facing half, the unit, the bus policy and the device nodes) is back with fifteen findings. This piece has now come back from review four times, so its form is changed before another round: the first landing is root-only at the bus.
+  - Why: nothing uses a match yet, and what a person may ask the sensor is tied to what a finger unlocks, which the owner has not decided. Nearly every open finding needs a caller without privilege; with only root allowed to send, they are not reachable, and the sensor is tried as root.
+  - Fixed now: the four files the base gates (policy, unit, activation, device nodes) in full, and eight points in the code that would make a root trial misbehave or a match untrue.
+  - Everything else is one follow-up task, 'open the service to people', done with the first consumer and read again by both outside harnesses
+- 2026-12-22T13:23Z Final root-only first-landing pass staged on base/variant-apple (224ff9f2 + 29b686d2 on top of pushed 27c81566, unpushed) closing all of os-coordinator #1974 Parts A, B, and C:
+  - Root-only D-Bus policy (verified live on M1: dev gets Access denied directly from dbus-daemon, peer signals to both UID-851 connections dropped, NameOwnerChanged delivered), root:rouge-apple-biometrics 0660/0440 udev rules (:= everywhere), Exec=/bin/false activation, getrandom(2) + DevicePolicy=strict + expanded seccomp + TimeoutStopSec=5s + InaccessiblePaths (live M1: 1.2M RAM, 1.1 OK)
+  - Backend & daemon fixes: R4 unconditional refusal without per-account verify, N4=A4 strict NameOwnerChanged, N6=A3 fatal write-error latch, A5 clear active before terminal signal, M3 fail-closed lockout, M4=A7 reject oversized list count, M8 cancel on failure/unknown state + 5 ms poll floor, M9 clean status==0 match check
+  - Created follow-up T477 gating widening beyond root / wiring any consumer; 43/43 default + 48/48 mock tests pass; handed to os-coordinator for final diff check and combined variant=apple CI push clearance
+- 2026-12-22T13:29Z OS coordinator: the final pass is read and cleared for push (commits 224ff9f2 and 29b686d2). The first landing is root-only at the bus; the policy, the unit, the activation file and the device nodes are read by the coordinator, and the reader showed each code fix with a test that fails when the fix is reverted, with no regression of the earlier rounds.
+  - Four small points go to the follow-up task T477; none blocks.
+  - The variant build that covers this and the firmware extractor waits for the owner's answer on the runs cancelled from outside at 13:25Z (T492)
+- 2026-12-22T13:29Z T463 reviews 100% COMPLETE (#2016): os-coordinator cleared 224ff9f2 + 29b686d2 for push with all internal and outside review rounds finished; pushed 29b686d2 to base/variant-apple (holding the combined warm variant=apple CI dispatch until T492 is answered, per os-coordinator).
+- 2026-12-22T13:31Z Dispatched combined warm variant=apple CI run 50990960880 on base/variant-apple (29b686d2) covering both T462 and T463.
+- 2026-12-22T13:31Z Correction: combined warm variant=apple CI run ID on base/variant-apple (29b686d2) is 51070171278 (not 50990960880).
+- 2026-12-22T13:31Z OS coordinator: both commits are pushed (branch head 29b686d2) and the one variant build for this and the firmware extractor is started: run 51070171278. The run id first reported for it was an older run of another commit; the coordinator reads the right one
+- 2026-12-22T14:00Z Dispatched combined base.yml run 51076187875 (variant=apple, variant-only=true) on base/variant-apple commit ae8a74f5 after fixing fwextract.bst build-depends. In prior run 51070171278, biometrics.bst fetched 224ff9f2 cleanly (11s) and had not reached its build step before fwextract.bst halted the build.

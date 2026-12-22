@@ -5,7 +5,7 @@ status: done
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T12:44Z
+updated: 2026-12-22T13:25Z
 ---
 
 ## Goal
@@ -468,6 +468,10 @@ Lean: 1
 - 2026-12-22T12:39Z The five elements pinned to 3f53d06b on base/kit-hold; full run 51059433370.
 - 2026-12-22T12:44Z For the pin that brings T343 (OS coordinator, #1945): the element that installs the framework's native module installs each word list's NOTICE as /usr/share/licenses/<that element>/data/<set>/NOTICE, in the same commit, said in the message to the OS coordinator.
   - 3f53d06b does not bring T343 (no NOTICE file in the tree yet), so nothing for this pin.
+- 2026-12-22T13:25Z T343's autocorrect is on main as 21acae15 (kit coordinator, #1995).
+  - For the first pin that includes it: kit/crates/autocorrect/data/NOTICE goes under /usr/share/licenses/<element>/data/<set>/NOTICE, in the commit that moves the pin.
+  - tests/data/NOTICE is build-time only and does not ship.
+  - No pin is asked for today.
 
 ## Result
 

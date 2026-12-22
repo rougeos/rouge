@@ -8,7 +8,10 @@ list at a time:
 - synthetic typing slips;
 - words wrongly changed per 10,000 words of correct text.
 
-Stage 2 of the proposal keeps it as the rule's test. Nothing it reads is committed or shipped.
+Stage 2 of the proposal turned it into the rule's test: `kit/crates/autocorrect/tests/floors.rs`
+measures the same things with the shipped lists, a committed Tatoeba sample and fetched
+dictionaries. `lists.py` also writes the files that crate ships and tests with (`ship`, `never`,
+`sample`; the crate's README has the commands). Nothing else it reads is committed or shipped.
 
 ## Files
 
@@ -16,7 +19,7 @@ Stage 2 of the proposal keeps it as the rule's test. Nothing it reads is committ
 | --- | --- |
 | `fetch.py DATA` | Downloads the inputs below into `DATA`, except Google Books |
 | `books_fetch.sh DIR` | Streams Google Books Ngram's English and German 1-grams through `books_reduce.py`, keeping only word counts (about 20 GB read, about 0.6 GB kept, 10 minutes on four cores) |
-| `lists.py` | Writes the frequency lists `measure.py` reads (`word<TAB>count`, most frequent first) from FrequencyWords, from the Google Books counts, from Tatoeba, or the larger of several lists' counts |
+| `lists.py` | Writes the frequency lists `measure.py` reads (`word<TAB>count`, most frequent first) from FrequencyWords, from the Google Books counts, from Tatoeba, or the larger of several lists' counts; and the files of `kit/crates/autocorrect` (`ship`: a words file; `never`: a never-into list; `sample`: the Tatoeba test sample) |
 | `measure.py` | The measurement: prints one JSON object per language and list |
 | `dictcheck/` | A small Rust program that asks a Hunspell dictionary about words with `spellbook` 0.4.2, the checker of the renderer's spell module. It is its own Cargo workspace, never a member of kit's |
 
