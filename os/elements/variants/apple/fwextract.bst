@@ -16,9 +16,11 @@ sources:
   ref: eae5b7b443252e36553afe763be2d0f3c6173b17
 
 build-depends:
+- freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
 - freedesktop-sdk.bst:components/python3.bst
 
 depends:
+- freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 - freedesktop-sdk.bst:components/python3.bst
 
 variables:
