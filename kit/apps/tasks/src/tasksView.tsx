@@ -26,7 +26,6 @@ import type { Previewer } from "./preview.ts";
 import type { Replier } from "./thread.ts";
 import type { Filter, View } from "./store.ts";
 import { useTasks, type Panels } from "./tasks-state.ts";
-import type { ReportsLayout } from "./reportDay.tsx";
 
 //
 // Props.
@@ -47,9 +46,8 @@ export interface TasksProps {
   readonly initialFilter?: Filter;
   /** The day of reports selected first (`2026-12-21`); default: the newest. */
   readonly initialDay?: string;
-  /** The day's reports one after the other (default) or one area at a time: the design round's
-   *  compare (T447). */
-  readonly reportsLayout?: ReportsLayout;
+  /** The area whose report is shown first; default: the first area that wrote one that day. */
+  readonly initialReportArea?: string;
   /** Writes the owner's answer to a question (tools/task answer); none: the form cannot send. */
   /** The task list and the details as two cards (default) or one card with a line between. */
   readonly panels?: Panels;
@@ -72,13 +70,13 @@ export interface TasksProps {
 /** The app in its own window: the frame fills it, and the window's own controls sit where the
  *  drawn frame's lights are (WindowFrame's `isAppWindow`). */
 export const TasksView: FC<TasksProps> = props => {
-  const { folder, now, offset = 0, panels = "two", reportsLayout = "stacked", testID = "tasks", onAnswer, onCreate, onReply, onPreview } = props;
+  const { folder, now, offset = 0, panels = "two", testID = "tasks", onAnswer, onCreate, onReply, onPreview } = props;
   const s = useTasks(props);
   const registry = useCommandRegistry(TASKS_KEYMAP);
   return (
     <CommandWindow registry={registry}>
       <WindowFrame title={t`Tasks`} isAppWindow testID={testID} layout="unified" toolbar={<TasksToolbar state={s} testID={testID} />}>
-        <TasksBody s={s} folder={folder} now={now} offset={offset} panels={panels} reportsLayout={reportsLayout} testID={testID}
+        <TasksBody s={s} folder={folder} now={now} offset={offset} panels={panels} testID={testID}
           card={(c, id) => <WindowContent testID={id}>{c}</WindowContent>} onAnswer={onAnswer} onCreate={onCreate} onReply={onReply} onPreview={onPreview} />
       </WindowFrame>
     </CommandWindow>

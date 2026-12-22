@@ -5,14 +5,12 @@
 // (report.ts); only the two controllers that read them from the database are replaced.
 import { entry, useNow } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
-import { SegmentedControl } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
-import { useState, type FC } from "react";
+import type { FC } from "react";
 import type { LiveDb } from "@rouge-kit/live-query";
 import { t } from "@rouge-kit/intl";
 import { FIXTURE_FILES } from "./fixture-files.ts";
 import { parseReport, reportPlace } from "./report.ts";
-import type { ReportsLayout } from "./reportDay.tsx";
 import { loadFiles, type ReportRow } from "./store.ts";
 import { TasksWindow } from "./tasksWindow.tsx";
 import { useReport } from "./useReport.ts";
@@ -28,11 +26,6 @@ const FIXTURE = "fixture";
 const SIZE = { group: GROUP, padding: 24, background: "sunken", db: (db: LiveDb) => loadFiles(db, FIXTURE, FIXTURE_FILES), now: NOW } as const;
 
 const noWriting = () => Promise.reject(new Error(t.string`The canvas does not write files: open the app with dev/open to answer.`));
-
-const LAYOUTS: { value: ReportsLayout; label: string }[] = [
-  { value: "stacked", label: "One after the other" },
-  { value: "picker", label: "One area at a time" },
-];
 
 const FAKED = "What is fake: the tasks are the app's fixture (sixteen made-up tasks, four areas, roles instead of names); the reports are made up for this page, written as report files are and read by the app's own parser, and given to the window by fakes of useReports and useReport; the time is fixed at 6:00 PM UTC.";
 
@@ -360,6 +353,8 @@ const NO_REPORTS: readonly Fake[] = [
 interface ReportsPageProps {
   /** The day selected first. */
   readonly day: string | undefined;
+  /** The area picked first. */
+  readonly area: string | undefined;
   readonly height: number;
   readonly note: string;
   readonly testID: string;
@@ -376,11 +371,6 @@ const Page = tiwi.view`
   gap-3
 `;
 
-const SwitchRow = tiwi.view`
-  flex
-  flex-row
-`;
-
 const Note = tiwi.text`
   w-[1100px]
   text-xs
@@ -392,17 +382,13 @@ const Note = tiwi.text`
 // Component.
 //
 
-/** The window on Reports, with the two layouts of a day to switch between. */
+/** The window on Reports. */
 const ReportsPage: FC<ReportsPageProps> = props => {
-  const { day, height, note, testID, fakes } = props;
-  const [layout, setLayout] = useState<ReportsLayout>("stacked");
+  const { day, area, height, note, testID, fakes } = props;
   return (
     <Page>
-      <SwitchRow>
-        <SegmentedControl label="Layout" value={layout} options={LAYOUTS} size="small" testID={`${testID}-layout`} onChange={setLayout} />
-      </SwitchRow>
       <Fakes fakes={fakes}>
-        <TasksWindow folder={FIXTURE} now={useNow()} initialView="reports" initialDay={day} reportsLayout={layout} height={height} testID={testID}
+        <TasksWindow folder={FIXTURE} now={useNow()} initialView="reports" initialDay={day} initialReportArea={area} height={height} testID={testID}
           onAnswer={noWriting} />
       </Fakes>
       <Note>{`${note} ${FAKED}`}</Note>
@@ -415,26 +401,26 @@ const ReportsPage: FC<ReportsPageProps> = props => {
 //
 
 export const Reports = entry("Tasks: reports", () => (
-  <ReportsPage day={undefined} height={720} testID="tasks-reports" fakes={REPORTS}
-    note="Reports, under All Tasks: the days with a report, newest first, each with the areas that wrote one. The newest day is selected: its reports in the board's order of areas, each drawn as a task's text is. An id of a task in a report is a link: it opens the task in All Tasks. The switch above puts the day's reports one after the other, or one area at a time." />
-), { ...SIZE, size: [1148, 860] });
+  <ReportsPage day={undefined} area={undefined} height={720} testID="tasks-reports" fakes={REPORTS}
+    note="Reports, under All Tasks: the days with a report, newest first, each with the areas that wrote one. The newest day is selected, and in it the first area's report, drawn as a task's text is; the areas are picked above it, in the board's order, and the area picked stays when another day is selected. An id of a task in a report is a link: it opens the task in All Tasks." />
+), { ...SIZE, size: [1148, 800] });
 
 export const ReportsMissing = entry("Tasks: reports, an area missing", () => (
-  <ReportsPage day="2026-12-15" height={560} testID="tasks-reports-missing" fakes={REPORTS}
-    note="A day on which one area wrote no report: the day's line under its title says which, and the area's place says so plainly." />
-), { ...SIZE, size: [1148, 700] });
+  <ReportsPage day="2026-12-15" area="design" height={560} testID="tasks-reports-missing" fakes={REPORTS}
+    note="A day on which one area wrote no report: the day's line under its title says which, and picking the area says so plainly." />
+), { ...SIZE, size: [1148, 660] });
 
 export const ReportsLong = entry("Tasks: reports, a long report", () => (
-  <ReportsPage day="2026-12-14" height={720} testID="tasks-reports-long" fakes={REPORTS}
+  <ReportsPage day="2026-12-14" area="kit" height={720} testID="tasks-reports-long" fakes={REPORTS}
     note="A long report, with lists under items, a decision, a block of code and a numbered list: the day's details scroll, the list of days stays." />
-), { ...SIZE, size: [1148, 860] });
+), { ...SIZE, size: [1148, 800] });
 
 export const ReportsBroken = entry("Tasks: reports, fields that are wrong", () => (
-  <ReportsPage day="2026-12-13" height={640} testID="tasks-reports-broken" fakes={REPORTS}
-    note="Two reports whose fields cannot be trusted: one whose date is not its folder's day, one with no block of fields. Both are drawn as written, under a quiet line saying what is wrong." />
-), { ...SIZE, size: [1148, 780] });
+  <ReportsPage day="2026-12-13" area="apps" height={560} testID="tasks-reports-broken" fakes={REPORTS}
+    note="Two reports whose fields cannot be trusted that day: the Apps report, whose date is not its folder's day (shown), and the Design report, with no block of fields. Each is drawn as written, under a quiet line saying what is wrong." />
+), { ...SIZE, size: [1148, 680] });
 
 export const ReportsNone = entry("Tasks: reports, none yet", () => (
-  <ReportsPage day={undefined} height={400} testID="tasks-reports-none" fakes={NO_REPORTS}
+  <ReportsPage day={undefined} area={undefined} height={400} testID="tasks-reports-none" fakes={NO_REPORTS}
     note="No report has been written yet: the list says so, and the details say where reports come from." />
-), { ...SIZE, size: [1148, 540] });
+), { ...SIZE, size: [1148, 500] });

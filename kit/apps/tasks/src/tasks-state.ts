@@ -21,7 +21,7 @@ export function firstSelection(rows: readonly ListRow[]): string | null {
 }
 
 export function useTasks(props: TasksProps) {
-  const { folder, initialView, start, initialDay, initialSearch = "", initialFilter = "all", isNewTaskInitiallyOpen = false } = props;
+  const { folder, initialView, start, initialDay, initialReportArea, initialSearch = "", initialFilter = "all", isNewTaskInitiallyOpen = false } = props;
   const [isNewOpen, setNewOpen] = useState(isNewTaskInitiallyOpen);
   const [search, setSearch] = useState(initialSearch);
   const [filter, setFilter] = useState<Filter>(initialFilter);
@@ -37,6 +37,8 @@ export function useTasks(props: TasksProps) {
   // The day of reports shown: the one chosen while it has reports, else the newest.
   const [chosenDay, setChosenDay] = useState<string | undefined>(initialDay);
   const day = days.some((d) => d.day === chosenDay) ? chosenDay : days[0]?.day;
+  // The area whose report is shown: kept from one day to the next.
+  const [reportArea, setReportArea] = useState<string | undefined>(initialReportArea);
 
   // The selection is a file; if the file goes, a file with the same task id takes its place (a
   // task renamed), else nothing is selected.
@@ -78,7 +80,7 @@ export function useTasks(props: TasksProps) {
   };
 
   return { search, setSearch, filter, setFilter, rows, files, total, waiting, areas, view, setView, shown, select,
-    days, day, setDay: setChosenDay, openTask, isNewOpen, setNewOpen, openNew };
+    days, day, setDay: setChosenDay, reportArea, setReportArea, openTask, isNewOpen, setNewOpen, openNew };
 }
 
 export type TasksState = ReturnType<typeof useTasks>;

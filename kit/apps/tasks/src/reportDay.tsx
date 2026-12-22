@@ -1,24 +1,17 @@
 // A day of the coordinators' reports, in the details' column of the Reports section: the day,
-// how many areas wrote a report and which did not, then each area's report in the board's order
-// of areas, one after the other, or one at a time under a segmented control of the areas (the
-// two are put to the owner in T447's design round). What it shows of the folder comes from its
-// controller, useReport (kit/docs/app-structure.md).
+// how many areas wrote a report and which did not, then one area's report at a time under a
+// segmented control of the board's areas, in its order (the owner, T447: "One area at a time is
+// fine."). The area picked is the window's, so it stays when another day is selected. What it
+// shows of the folder comes from its controller, useReport (kit/docs/app-structure.md).
 import { tiwi } from "@rouge-kit/style";
-import { Column, SegmentedControl } from "@rouge-kit/components";
-import { Fragment, useState, type FC } from "react";
+import { Column, Row, SegmentedControl } from "@rouge-kit/components";
+import type { FC } from "react";
 import { plural, t, Tr } from "@rouge-kit/intl";
 import { dayTitle } from "./format.ts";
 import type { TaskLinks } from "./markdown.tsx";
 import { ReportSection } from "./reportSection.tsx";
 import type { AreaRow } from "./store.ts";
 import { useReport } from "./useReport.ts";
-
-//
-// Types.
-//
-
-/** The day's reports one after the other, or one area at a time. */
-export type ReportsLayout = "stacked" | "picker";
 
 //
 // Props.
@@ -30,11 +23,13 @@ interface ReportDayProps {
   readonly day: string;
   /** The board's areas, in its order. */
   readonly areas: readonly AreaRow[];
-  readonly layout: ReportsLayout;
+  /** The area picked; none: the first of the board's areas that wrote a report that day. */
+  readonly area: string | undefined;
   readonly now: Date;
   readonly offset: number;
   readonly taskLinks: TaskLinks;
   readonly testID: string;
+  readonly onPickArea: (area: string) => void;
 }
 
 //
@@ -69,15 +64,25 @@ const Summary = tiwi.text`
   text-secondary
 `;
 
+const Picker = tiwi(Row)`
+  items-center
+  w-full
+  gap-3
+`;
+
+const Coordinator = tiwi.text`
+  grow
+  w-0
+  truncate
+  text-xs
+  text-tertiary
+  text-end
+`;
+
 const Separator = tiwi.view`
   w-full
   h-px
   bg-line-0
-`;
-
-const Picker = tiwi.view`
-  flex
-  flex-row
 `;
 
 //
@@ -85,19 +90,19 @@ const Picker = tiwi.view`
 //
 
 export const ReportDay: FC<ReportDayProps> = props => {
-  const { folder, day, areas, layout, now, offset, taskLinks, testID } = props;
+  const { folder, day, areas, area, now, offset, taskLinks, testID, onPickArea } = props;
   const { reports } = useReport(folder, day);
-  const [picked, setPicked] = useState<string | undefined>(undefined);
   // Every area of the board, in its order, with its report or none; then a report from an area
   // the board does not list, by its id.
   const sections = [
     ...areas.map((a) => ({ id: a.aid, name: a.name, coordinator: a.coordinator, report: reports.find((r) => r.area === a.aid) })),
     ...reports.filter((r) => !areas.some((a) => a.aid === r.area)).map((r) => ({ id: r.area, name: r.area, coordinator: undefined, report: r })),
   ];
+  const shown = sections.find((s) => s.id === area) ?? sections.find((s) => s.report) ?? sections[0];
   const reportCount = plural(reports.length, { one: "# report", other: "# reports" });
   const missing = sections.filter((s) => !s.report).map((s) => s.name).join(", ");
-  const shown = layout === "picker" ? sections.filter((s) => s.id === (picked ?? sections.find((x) => x.report)?.id)) : sections;
   const title = dayTitle(day, now, offset);
+  const coordinator = shown?.report?.coordinator ?? shown?.coordinator ?? "";
   return (
     <Pane role="none" testID={testID}>
       <Head role="none">
@@ -106,19 +111,18 @@ export const ReportDay: FC<ReportDayProps> = props => {
           {missing ? <Tr>{reportCount} · none from {missing}</Tr> : <Tr>{reportCount}, one from each area</Tr>}
         </Summary>
       </Head>
-      {layout === "picker" ? (
-        <Picker role="none">
-          <SegmentedControl label={t`Area`} value={shown[0]?.id} options={sections.map((s) => ({ value: s.id, label: s.name }))}
-            onChange={setPicked} testID={`${testID}-areas`} />
-        </Picker>
-      ) : null}
-      {shown.map((s) => (
-        <Fragment key={s.id}>
+      {shown ? (
+        <>
+          <Picker role="none">
+            <SegmentedControl label={t`Area`} value={shown.id} options={sections.map((s) => ({ value: s.id, label: s.name }))}
+              testID={`${testID}-areas`} onChange={onPickArea} />
+            <Coordinator testID={`${testID}-coordinator`}>{coordinator}</Coordinator>
+          </Picker>
           <Separator role="none" />
-          <ReportSection name={s.name} coordinator={s.report?.coordinator ?? s.coordinator} body={s.report?.body} problem={s.report?.problem ?? undefined}
-            taskLinks={taskLinks} testID={`${testID}-${s.id}`} />
-        </Fragment>
-      ))}
+          <ReportSection key={shown.id} name={shown.name} body={shown.report?.body} problem={shown.report?.problem ?? undefined}
+            taskLinks={taskLinks} testID={`${testID}-${shown.id}`} />
+        </>
+      ) : null}
     </Pane>
   );
 };

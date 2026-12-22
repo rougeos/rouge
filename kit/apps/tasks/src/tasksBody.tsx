@@ -13,7 +13,7 @@ import { NewTaskDialog } from "./newTaskDialog.tsx";
 import type { View } from "./store.ts";
 import { t, Tr } from "@rouge-kit/intl";
 import { TaskList } from "./taskList.tsx";
-import { ReportDay, type ReportsLayout } from "./reportDay.tsx";
+import { ReportDay } from "./reportDay.tsx";
 import { ReportDays } from "./reportDays.tsx";
 import type { TaskLinks } from "./markdown.tsx";
 import { sectionsOf, type Panels, type TasksState } from "./tasks-state.ts";
@@ -28,7 +28,6 @@ interface TasksBodyProps {
   readonly now: Date;
   readonly offset: number;
   readonly panels: Panels;
-  readonly reportsLayout: ReportsLayout;
   readonly testID: string;
   /** A content card, round the task list or the details (or both, in one panel). */
   readonly card: (children: ReactNode, testID: string) => ReactNode;
@@ -134,7 +133,7 @@ const DetailsScroll = tiwi.scroll`
 //
 
 export const TasksBody: FC<TasksBodyProps> = props => {
-  const { s, folder, now, offset, panels, reportsLayout, testID, card, onAnswer, onCreate, onReply, onPreview } = props;
+  const { s, folder, now, offset, panels, testID, card, onAnswer, onCreate, onReply, onPreview } = props;
   const isEmpty = s.total === 0;
   const isReports = s.view === "reports";
   const sections = useMemo(() => sectionsOf(s), [s.waiting, s.areas]);
@@ -172,7 +171,8 @@ export const TasksBody: FC<TasksBodyProps> = props => {
         </Empty>
       ) : (
         <DetailsScroll key={s.day} testID={`${testID}-report-scroll`}>
-          <ReportDay folder={folder} day={s.day} areas={s.areas} layout={reportsLayout} now={now} offset={offset} taskLinks={taskLinks} testID={`${testID}-report`} />
+          <ReportDay folder={folder} day={s.day} areas={s.areas} area={s.reportArea} now={now} offset={offset} taskLinks={taskLinks}
+            testID={`${testID}-report`} onPickArea={s.setReportArea} />
         </DetailsScroll>
       )}
     </Main>
