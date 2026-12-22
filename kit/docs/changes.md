@@ -39,6 +39,13 @@ Each entry says what changed, and one of:
   - A bigint parameter (`1n`) no longer throws in `useLiveQuery` or `LiveDb.entry`. `1n`, `1` and
     `"1"` are three queries with the same result; equal bytes (`Uint8Array`) are one query.
 
+- **Note. The framework's checks draw less of the same thing** (T418). The pictures job draws
+  the prototypes (`apps/prototypes`) at scale 2 only; the components, the Tasks app and the
+  examples are still drawn at both scales. The conformance group `clean-install` loads every
+  entry file after a clean `npm ci` and draws the first entry of each, through a new snapshot
+  option, `kit-canvas snapshot --one-per-file`. Two behaviour parts changed shard (`settled` to
+  shard 2, `switch` to shard 3). Nothing changes for an app; a check of a prototype that only
+  scale 1 would show is now seen on the Mac or in the canvas, not in CI.
 - **Note. A flick on Linux can go further than the finger moved** (T404): our compositor's
   mapping of a finger's travel can now grow with the fingers' speed (`set_scrolling`'s `top` and
   `v_grow`, desktop/compositor/README.md). Its default is unchanged until the owner has tried it on

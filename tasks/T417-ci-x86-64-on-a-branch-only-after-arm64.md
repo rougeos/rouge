@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:34Z
+updated: 2026-12-22T06:03Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ The workflow file is announced to the OS coordinator before the push.
 ## Done when
 
 - [x] On a branch, x86_64 starts when the arm64 tests are green, or at once when the commit asks; a red arm64 run starts no x86_64 job. Shown on two runs, one green and one made to fail.
-- [ ] main's runs are unchanged, read from a run; agents/ci.md and kit/docs/ci.md say the new rule.
+- [x] main's runs are unchanged, read from a run; agents/ci.md and kit/docs/ci.md say the new rule.
 - [ ] Checked by the coordinator and on main.
 
 ## Log
@@ -51,3 +51,9 @@ The workflow file is announced to the OS coordinator before the push.
 - 2026-12-22T05:34Z On main (the commit after 45d7b3b5), landed on run 50974713974 read by the coordinator: the arm64 verdict in 16.9 minutes, the x86_64 build starting four seconds after the last arm64 test, the x86_64 tests ending 35.2 minutes after the push. The probe run, where every arm64 test failed on purpose, used no x86_64 runner.
   - The push was held 12 minutes so that it would not replace main's queued run on the scroll fix.
   - Still to show: a run of main after this landing with both architectures starting at once, as before.
+- 2026-12-22T06:03Z Main is unchanged, read from main's run 50983935751 on 065c74cb, the first kit run of main with T417 in it. Its run on f4f27909 was cancelled while pending, replaced by the next push.
+  - plan was skipped, as on main.
+  - build (arm64) and build (x86_64) both started at 05:54:26 to 05:54:28.
+  - The x86_64 tests started at 05:59:34, three seconds after their build ended (05:59:31), while the arm64 tests were still running (started 05:58:20). So x86_64 does not wait for arm64 on main.
+  - The -after twins had not appeared yet when read. They wait on test-arm64 and are skipped on main by their condition.
+- 2026-12-22T06:03Z checked: main's runs are unchanged, read from a run; agents/ci.md and kit/docs/ci.md say the new rule.

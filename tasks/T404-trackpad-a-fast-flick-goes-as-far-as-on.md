@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:22Z
+updated: 2026-12-22T05:58Z
 ---
 
 ## Goal
@@ -129,3 +129,6 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
   - The flick check's proof so far is the remote machine: all 12 checks pass at the fork commit with the fix, twice, and fail at the old pin.
   - Main's own kit run on 8af969d2 (50980107498) judges it, since on main a missing compositor is a failure. The image's second pin is not merged before that run has passed it.
   - To fix: a branch that adds or changes a part that needs our compositor must not be able to go green with that part unjudged.
+- 2026-12-22T05:57Z Main's kit run 50980107498 (8af969d2, the pin at de03c1af) judged the flick part on arm64: all 12 checks passed. 2098.8 / 2098.8 / 2099.0, 1650.1 / 1650.0 / 1650.1 and 679.2 / 679.3 / 679.2 points, paced, a frame late and in one burst.
+- 2026-12-22T05:58Z Main's kit run on 8af969d2 (50980107498) judged the flick check, and it passed: the coordinator read the twelve flick lines in the arm64 shard's log (three flicks; each its expected travel, and the same travel whether read at once, a frame late, or all after the lift). The OS coordinator is told the second pin may merge when its image run is green.
+  - In the same run the x86_64 shard behaviour-1 failed on one check of the canvas's prototypes, a click declined right after another. The same tree passed it forty minutes earlier and passes it on arm64; read as a race in the check, followed in T440.

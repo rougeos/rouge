@@ -1,11 +1,11 @@
 ---
 id: T432
 title: Framework: what runs when an app's last window closes
-status: queued
-owner: coordinator
+status: in-progress
+owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:39Z
+updated: 2026-12-22T06:06Z
 ---
 
 ## Goal
@@ -23,3 +23,24 @@ With apps keeping their working state in the database (D501), an app must have o
 - [ ] It is decided and written in the framework's docs what an app may rely on when its last window closes (a last event with a bound on its time, or nothing and writes are always made as they happen), agreed with the apps' coordinator.
 - [ ] The canvas control server leaves no socket file behind when its window closes; a check holds it.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-22T05:48Z assigned: localization agent
+- 2026-12-22T05:48Z started
+- 2026-12-22T05:58Z Linux today, measured on the remote machine under sway, with a probe app: a 20 ms tick written to a file, process exit and beforeExit handlers, and SIGTERM, SIGINT and SIGHUP listeners.
+  - Worker model (the default), last window closed (swaymsg kill): the process ends 13 ms after the close, status 0. The worker's last tick is 4 ms before the close. Nothing of the app runs after it: no exit handler, and no 'closed' event (the renderer's fast exit skips the backend's step after the loop).
+  - Worker model, SIGTERM: killed by the signal in 4 ms, status -15. Nothing runs: a worker's signal listener is never called (Node delivers signals to the main thread only), and the main thread is held in the drawing loop.
+  - Interface-thread model, last window closed: status 0 in 7 ms, nothing runs.
+  - Interface-thread model, SIGTERM: the app's own SIGTERM listener runs at once (that thread pumps Node's loop), then its exit handler; status 0 in 9 ms.
+  - What the renderer offers (rune-host quit/):
+  - App::on_quit_cleanup(timeout, hook): on an interactive quit, closing the last window included, the hook gets a token, and the loop waits until it is finished or the timeout passes, then fast-exits.
+  - exit_deadline and fast_exit(last) also exist.
+  - It does not handle SIGTERM in a release build (only a dev build's state handoff does).
+  - macOS: being measured on the macOS test VM.
+- 2026-12-22T06:06Z macOS today, measured on the macOS test VM with the same probe (the close button pressed for real, the window without its title bar):
+  - Worker model, close button: the process ends 203 ms after the press, status 0. The worker ticks until about 70 ms before the end. No exit handler and no 'closed' event run.
+  - Worker model, SIGTERM: killed in 9 ms, status -15; nothing runs.
+  - Interface-thread model: the close is the same as the worker's (212 ms, nothing runs). On SIGTERM the app's listener and exit handler run, status 0.
+  - The renderer's own devtools 'quit' request did not end the process within 10 s, in either model; that is a side note, not a path an app uses.
+  - So on both platforms, in the default model, an app gets no moment at all at exit today.
