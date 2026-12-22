@@ -19,15 +19,17 @@ import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { entry, isSnapshot, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { instantly, notifyOnNextCommit } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Column, Row, SegmentedControl, Select, Switch } from "@rouge-kit/components";
+import { Button, Column, Row, SegmentedControl, Select, Slider, Switch } from "@rouge-kit/components";
 import {
-  PLACES, PURPOSES, SETS, SLOW, STAGE, TEMPOS, at, describe, isRendererCurve, reduced, scaled, setById, stats, summary,
+  A_BOUNCE, PLACES, PURPOSES, SETS, SLOW, STAGE, TEMPOS, at, describe, isRendererCurve, reduced, scaled, setById, springsWithBounce, stats, summary,
   type Curve, type MotionSet, type PurposeId, type Tempo, type Use,
 } from "./motion-set.ts";
 
 //
 // Types.
 //
+
+type Ink = "accent" | "warning" | "violet" | "positive" | "neutral" | "danger";
 
 type CellKey = "panel" | "popover" | "card" | "toggle" | "row" | "notice";
 
@@ -61,10 +63,11 @@ interface Settings {
 
 const GROUP = "Foundations/Motion";
 const DEFAULTS = {
-  set: knob<string>("a", SETS.map((s) => s.id)),
+  set: knob<string>("a-bounce", SETS.map((s) => s.id)),
   tempo: knob<Tempo>("proposed", ["quicker", "proposed", "calmer"]),
   slow: knob<boolean>(false, [true, false]),
   reduce: knob<boolean>(false, [true, false]),
+  bounce: knob<number>(A_BOUNCE, [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3]),
   panel: knob<boolean>(true, [true, false]),
   popover: knob<boolean>(true, [true, false]),
   card: knob<boolean>(true, [true, false]),
@@ -92,8 +95,8 @@ const TEMPO_OPTIONS: { value: Tempo; label: string }[] = [
 const PLOT = { w: 560, h: 220, ms: 900, end: { lo: 0.94, hi: 1.03, h: 120 }, dots: 120 };
 
 /** The candidates' and today's ink in the plots, by set id. */
-const INKS: Readonly<Record<string, "accent" | "violet" | "positive" | "neutral" | "danger">> = {
-  a: "accent", b: "violet", c: "positive", today: "neutral",
+const INKS: Readonly<Record<string, Ink>> = {
+  a: "accent", "a-bounce": "warning", b: "violet", c: "positive", today: "neutral",
 };
 
 //
@@ -121,7 +124,7 @@ interface DragCellProps {
 }
 
 interface PlotProps {
-  readonly curves: readonly { readonly id: string; readonly ink: "accent" | "violet" | "positive" | "neutral" | "danger"; readonly curve: Curve }[];
+  readonly curves: readonly { readonly id: string; readonly ink: Ink; readonly curve: Curve }[];
   readonly lo: number;
   readonly hi: number;
   readonly h: number;
@@ -141,6 +144,15 @@ const Controls = tiwi(Row)`
   items-center
   gap-4
   flex-wrap
+`;
+
+const BounceControl = tiwi(Row)`
+  items-center
+  gap-2
+`;
+
+const SliderBox = tiwi.view`
+  w-[200px]
 `;
 
 const Note = tiwi.text`
@@ -328,6 +340,7 @@ const Dot = tiwi.view`
   ${{
     ink: {
       accent: "bg-accent",
+      warning: "bg-warning",
       violet: "bg-status-violet",
       positive: "bg-positive",
       neutral: "bg-line-3",
@@ -348,6 +361,7 @@ const Swatch = tiwi.view`
   ${{
     ink: {
       accent: "bg-accent",
+      warning: "bg-warning",
       violet: "bg-status-violet",
       positive: "bg-positive",
       neutral: "bg-line-3",
@@ -369,8 +383,8 @@ const clock = () => globalThis.performance?.now?.() ?? Date.now();
 const springOf = (c: Curve): [number, number] | undefined => (c.kind === "spring" ? [c.duration, c.bounce] : undefined);
 
 /** The settings the knobs ask for. */
-function settingsOf(k: { set: string; tempo: Tempo; slow: boolean; reduce: boolean }): Settings {
-  const set = setById(k.set);
+function settingsOf(k: { set: string; tempo: Tempo; slow: boolean; reduce: boolean; bounce: number }): Settings {
+  const set = k.set === "a-bounce" ? springsWithBounce(k.bounce) : setById(k.set);
   return { set, factor: (k.slow ? SLOW : 1) * (set.kind === "reference" ? 1 : TEMPOS[k.tempo]), isReduced: k.reduce };
 }
 
@@ -641,6 +655,14 @@ export const StandardSet = entry("Motion: the standard set (compare)", () => {
       <Controls>
         <Select label="Set" options={SET_OPTIONS} value={k.set} size="small" width={300} testID="ms-set" onChange={(v) => setKnobs({ set: v })} />
         <SegmentedControl label="Tempo" options={TEMPO_OPTIONS} value={k.tempo} size="small" isDisabled={settings.set.kind === "reference"} testID="ms-tempo" onChange={(v) => setKnobs({ tempo: v })} />
+        {k.set === "a-bounce" ? (
+          <BounceControl>
+            <LegendText>{`Bounce ${k.bounce.toFixed(2)}`}</LegendText>
+            <SliderBox>
+              <Slider label="Bounce" value={k.bounce} min={0} max={0.4} step={0.01} ticks={9} size="small" testID="ms-bounce" onChange={(v) => setKnobs({ bounce: +v.toFixed(2) })} />
+            </SliderBox>
+          </BounceControl>
+        ) : undefined}
         <Switch label="Slow motion" isChecked={k.slow} size="small" testID="ms-slow" onChange={(v) => setKnobs({ slow: v })}>{`Slow motion (×${SLOW})`}</Switch>
         <Switch label="Reduced motion" isChecked={k.reduce} size="small" testID="ms-reduce" onChange={(v) => setKnobs({ reduce: v })}>Reduced motion</Switch>
         <Button size="small" testID="ms-all-out" onPress={() => playAll(false)}>All out</Button>
@@ -659,7 +681,7 @@ export const StandardSet = entry("Motion: the standard set (compare)", () => {
       </Grid>
     </Page>
   );
-}, { group: GROUP, size: [1300, 920], padding: 20, center: false });
+}, { group: GROUP, size: [1300, 960], padding: 20, center: false });
 
 export const Curves = entry("Motion: the curves, plotted (compare)", () => {
   const k = useKnobs({
@@ -668,8 +690,9 @@ export const Curves = entry("Motion: the curves, plotted (compare)", () => {
     part: knob<"space" | "fade">("space", ["space", "fade"]),
     reference: knob<string>("swiftui", ["none", ...SETS.filter((s) => s.kind === "reference").map((s) => s.id)]),
     tempo: knob<Tempo>("proposed", ["quicker", "proposed", "calmer"]),
+    bounce: DEFAULTS.bounce,
   });
-  const shown = SETS.filter((s) => s.kind !== "reference" || s.id === k.reference);
+  const shown = SETS.filter((s) => s.kind !== "reference" || s.id === k.reference).map((s) => (s.id === "a-bounce" ? springsWithBounce(k.bounce) : s));
   const curves = shown.map((s) => ({
     id: s.id,
     ink: INKS[s.id] ?? ("danger" as const),
@@ -685,6 +708,12 @@ export const Curves = entry("Motion: the curves, plotted (compare)", () => {
         <SegmentedControl label="Part" options={[{ value: "space" as const, label: "Place and size" }, { value: "fade" as const, label: "Opacity and color" }]} value={k.part} size="small" testID="mc-part" onChange={(v) => setKnobs({ part: v })} />
         <Select label="Reference" options={[{ value: "none", label: "No reference" }, ...SETS.filter((s) => s.kind === "reference").map((s) => ({ value: s.id, label: s.label }))]} value={k.reference} size="small" width={300} testID="mc-reference" onChange={(v) => setKnobs({ reference: v })} />
         <SegmentedControl label="Tempo" options={TEMPO_OPTIONS} value={k.tempo} size="small" testID="mc-tempo" onChange={(v) => setKnobs({ tempo: v })} />
+        <BounceControl>
+          <LegendText>{`A+ bounce ${k.bounce.toFixed(2)}`}</LegendText>
+          <SliderBox>
+            <Slider label="A+ bounce" value={k.bounce} min={0} max={0.4} step={0.01} ticks={9} size="small" testID="mc-bounce" onChange={(v) => setKnobs({ bounce: +v.toFixed(2) })} />
+          </SliderBox>
+        </BounceControl>
       </Controls>
       <Note>{`${purpose.label}: ${purpose.what} Place against time, 0 to ${PLOT.ms} ms (a line every 100 ms); the line across is the target. At rest means within 0.1% of the travel from then on. Where two sets share a curve, the later one is drawn over the earlier.`}</Note>
       <Plot curves={curves} lo={-0.05} hi={1.12} h={PLOT.h} testID="mc-plot" />

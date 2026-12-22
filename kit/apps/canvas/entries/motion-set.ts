@@ -167,6 +167,27 @@ const everywhere = (c: Curve, follow: Curve = c): Record<PurposeId, Use> => ({
   appear: one(same(c)), move: one(same(c)), resize: one(same(c)), state: one(same(c)), follow: one(same(follow)), dismiss: one(same(c)),
 });
 
+/** The bounce of "A+" until the owner tunes it (Apple: 0.15 "doesn't feel very bouncy yet"). */
+export const A_BOUNCE = 0.15;
+
+/** "A+": A's springs and durations, every one with a little bounce (the owner, 2026-12-22, in
+ *  T291's design round: "Could we have a springs option with just a little bit of bounce?"). */
+export const springsWithBounce = (bounce: number): MotionSet => ({
+  id: "a-bounce",
+  label: "A+ · springs, a little bounce",
+  kind: "candidate",
+  source: `A's springs and durations with a little bounce on every one: bounce ${+bounce.toFixed(2)} (0 is A; Apple: 0.15 "doesn't feel very bouncy yet", 0.3 is "noticeable bounciness").`,
+  isSettledWithoutBounce: bounce <= 0,
+  uses: {
+    appear: one(pair(spring(0.25, bounce), spring(0.2, bounce))),
+    move: one(pair(spring(0.4, bounce), spring(0.3, bounce))),
+    resize: one(same(spring(0.3, bounce))),
+    state: one(same(spring(0.2, bounce))),
+    follow: one(same(spring(0.3, bounce))),
+    dismiss: one(pair(spring(0.4, bounce), spring(0.25, bounce))),
+  },
+});
+
 export const SETS: readonly MotionSet[] = [
   {
     id: "a",
@@ -183,6 +204,7 @@ export const SETS: readonly MotionSet[] = [
       dismiss: one(pair(spring(0.4), spring(0.25))),
     },
   },
+  springsWithBounce(A_BOUNCE),
   {
     id: "b",
     label: "B · curves and durations",
