@@ -5,7 +5,7 @@ status: done
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:34Z
+updated: 2026-12-22T20:00Z
 ---
 
 ## Goal
@@ -74,6 +74,9 @@ Also to answer with a measurement, not to build yet: what a third slot would nee
   - The run's job.sh differs from the shared bin/job.sh at line 3: another caller with main's tool had rewritten the shared one while this run waited, and the run kept its own.
   - From the command, job.sh run again exits 2 and so does job-ci.sh, each with 'this is the tool's own set-up script, run by the run's command; send only your own steps'. The run itself then ended with its own verdict (exit 0).
 - 2026-12-22T17:34Z Follow-up landed on main as 9e04d770: a run executes its own copy of the job scripts, and the set-up scripts refuse a second run in a container with a message that says why. Proven on the machine (171410-3f89): the shared script was rewritten by another caller while the run waited, and the run executed its own copy.
+- 2026-12-22T20:00Z 2026-12-22, 19:49Z to 20:00Z: both job slots of the remote machine lost their git records, and nine jobs of six agents failed at their checkout. Cause: a job ran 'git worktree prune' inside its container, where the slots' real paths do not exist.
+  - Repaired by the coordinator on the machine: each slot's record made again over its own files, target folders kept.
+  - So that it cannot happen again: the slots are locked (a prune respects a lock), the tool repairs a slot that lost its record, and the doc says what a job must not run. Tried on a throwaway repository: broken the same way, repaired, pruned, checked out.
 
 ## Result
 
