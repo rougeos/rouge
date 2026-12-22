@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:56Z
+updated: 2026-12-22T20:02Z
 ---
 
 ## Goal
@@ -158,3 +158,10 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - Workflow run 51154861522 on c2c040ae ([x86_64-now]), on the coordinator's word.
 - 2026-12-22T19:56Z The worker's heap, from two snapshots 20 closes apart: live objects grew 0.02 MB a close; nothing of Files and nothing of the framework's packages accumulates. What still grows (about 1.1 MB a close) is garbage the JavaScript engine has not collected yet. The proof (a forced collection at each close) and a measured choice of what a kept app should do when its last window closes are asked as the next job.
   - The 1,000-button case is now judged where the app has levelled: growth from close 40 to 60 within 8 MB (good runs -0.3 to +1.8, the seeded leak +51) and close 60 within 34 MB of the start (good runs 20 to 24, the bounded fault 47 to 51). Accepted by the coordinator. Run 51154861522 is the landing's run.
+- 2026-12-22T20:02Z Job 14 started (remote run 20261222-200156-6c45), on the coordinator's word (#2966):
+  - Files over 60 closes, with the worker's heap collected at each close: a major collection, then a last-resort one;
+  - against a cap on the worker's young generation (6 MB), then on its old generation (48 MB);
+  - against nothing, twice.
+  - Each run gives private memory at closes 10, 30 and 60, the close's time, the collection's time, and the heap's spaces.
+  - The size of the main thread's isolate is measured too: in the worker model it is held in the native loop, and JavaScript cannot reach it.
+  - The hooks are patched in the job only and committed nowhere.
