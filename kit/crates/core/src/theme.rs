@@ -213,6 +213,11 @@ pub fn caret_from(css: &str) -> Caret {
     }
 }
 
+/// The corner radius of every selection highlight, in a field and in selectable text, in points:
+/// square. The owner, 2026-12-22 (T207): "Let's not round text selection." A constant, not a design
+/// token, so that no theme rounds them again (kit/docs/caret.md, "Selection").
+pub const SELECTION_RADIUS: f32 = 0.0;
+
 /// The overlay scroll bar every scrolling element draws: its size, place, timing and colours.
 /// Ours, not a renderer's; the values are the `--scroll-bar-*` tokens of `kit/design/theme.css`
 /// (kit/docs/scrolling.md, "The overlay scroll bar").

@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. A text selection's highlight has square corners** (T207; docs/caret.md, "Selection").
+  Nothing to change.
+  - The owner, 2026-12-22: "Let's not round text selection."
+  - Everywhere: within one line and over several lines, in text inputs, text areas and search
+    fields, and in selectable text that is not a field. Over several lines the selection is still
+    one shape, each line it runs past the end of still reaches the text's edge, and the highlight
+    is still as tall as the line.
+  - It is the framework's one look (a constant of the core, `theme::SELECTION_RADIUS`), not a
+    prop or a token: an app's pictures of a selection change at its corners only.
 - **Note. A behaviour part is a file of its own** (T436). A part of
   `packages/components/test/behaviour.sh` is now a file in `packages/components/test/parts/`,
   `NNN-NAME.sh`, that declares its name and shard (`part NAME SHARD`), may build its test app
