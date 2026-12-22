@@ -5,7 +5,7 @@ status: in-progress
 owner: shell surfaces agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:40Z
+updated: 2026-12-22T17:05Z
 ---
 
 ## Goal
@@ -21,9 +21,9 @@ Wanted: a shell app's inspect tree describes each surface's content as a window'
 ## Done when
 
 - [ ] A shell piece's tree holds its content; the smallest example finds the clock
-- [ ] The requests that take a window take a shell surface, with a check for each
+- [x] The requests that take a window take a shell surface, with a check for each
 - [ ] The menu bar's checks read the mark, the app's name, the clock's text and the battery as text; the pixel checks that stood in for them are removed
-- [ ] kit/docs/changes.md says it, for the authors of shell pieces
+- [x] kit/docs/changes.md says it, for the authors of shell pieces
 
 ## Log
 
@@ -34,3 +34,24 @@ Wanted: a shell app's inspect tree describes each surface's content as a window'
   - Stage 1 (our backend only): the tree under each shellSurface; idle from the overlay's summary; press as pointer input at the node's center.
   - Stage 2 (the picture): the coordinator's call, a fork patch or the compositor's capture.
 - 2026-12-22T16:40Z The agent's reading: a window's inspect requests go to the renderer's own inspect socket with no window name; a shell app's tree is built from our own state only (one node a surface, no children) and every other request names no window, so it finds none. The renderer reaches an overlay by name for its tree and for input, not for actions, pictures or waits. Stage 1, in our backend with no renderer change: the surface's content hung under its node, idle read from the renderer's summary, a press sent through the renderer's input path. The coordinator: go, the request names the surface from the start; the picture comes from the compositor cut to the surface (no patch on the renderer for it now).
+- 2026-12-22T16:50Z Stage 1 and the picture written, at 0fc5edfe on kit/t543-shell-inspect ([skip ci]), as the coordinator chose:
+  - tree: each shellSurface node holds the renderer's tree of its overlay (asked by the overlay's name), in the surface's points; nothing while hidden.
+  - act, idle, drawn, snapshot take "surface" (its name); without one, the one shown, an error when none or several are (kit_core::inspect::surface_for, with a unit test); in an app with a window, a surface is an error.
+  - idle: the overlay's idle and frame in the renderer's 'windows' answer, every 16 ms, two reads in a row idle with the same frame, the app answered and no picture loading; why two is in the comment.
+  - act press: a pointer press at the node through the renderer's input; focus answers an error naming it.
+  - snapshot on a surface answers an error; kitapp.surface_picture takes what the display shows there, checked against the surface's size.
+  - Check: behaviour part shell-inspect (shard 3), shell_inspect.py; docs/backend.md, shell-surfaces.md, changes.md; the renderer candidate noted in patches/rune/README.md, Open.
+  - One remote job started: 20261222-165049-e2f6 (build, unit, shell, shell-inspect, switch, then shell_inspect 5 times).
+- 2026-12-22T17:03Z Reported to the coordinator for review; the menu bar item waits for the bar on main.
+- 2026-12-22T17:03Z checked: The requests that take a window take a shell surface, with a check for each
+- 2026-12-22T17:03Z checked: kit/docs/changes.md says it, for the authors of shell pieces
+- 2026-12-22T17:03Z Remote job 20261222-165049-e2f6 on 0fc5edfe passed (267 s):
+  - build passed (no new warning: the two in the backend are in scroll_record.rs and drags.rs, untouched); unit: typecheck, cargo test (a_request_takes_the_surface_named_or_the_one_shown ok), npm test, style conformance, all pass.
+  - behaviour --only shell,shell-inspect,switch: 44 PASS, 0 FAIL. shell_inspect.py 5 more times: 13 PASS, 0 FAIL each.
+  - Readings: the tree finds si-clock ("12:34", text, inside the 40-pt surface) and si-press; idle at rest answers in 0.02 s, named or not; right after the press, idle 0.5 s answers "not idle" (frame 26 to 29); idle 10 s answers 2.5 s later with the fader at opacity 1; the press sets "pressed 1"; focus, an unknown surface, a surface in a window app and snapshot on a surface each answer their error; the surface's picture is 1920x40, the bar's #c02040 at its end.
+  - The first Done-when item's smallest example is the menu bar's clock: it is read once the bar is on main (the third item). Head 3514d724 (doc references only). Reported to the coordinator for review.
+- 2026-12-22T17:03Z Stage 1 and the picture are written (kit/t543-shell-inspect, 3514d724): a shell surface's content in the tree, act, idle and drawn by the surface's name, the picture as what the display shows there. Remote job 165049-e2f6: build and unit tests pass, the shell parts 44 PASS, the new part's 13 checks pass 5 times more. The coordinator read the core's and the backend's diff whole: as ruled. Asked before the run: the new part ten times at 2 CPUs and ten at 4, since idle's two reads 16 ms apart are argued for a quiet machine; and no task id in an error text.
+- 2026-12-22T17:05Z Coordinator's review: prove idle's two reads at 2 and 4 CPUs, and no task id in a run-time message.
+  - The idle comment now says which condition closes which gap: a batch counts as outstanding until the overlay's loop has applied it (busy::batch_applied runs inside the update that marks the overlay changed), and that count is now asked before the overlay's state, so one read covers the app's batches; the second read guards only the renderer's own wakes. With KIT_SHELL_TRACE each read is said (idle, frame, outstanding, loading).
+  - act's message on a surface no longer holds a task id.
+  - Merged origin/main (changes.md: both entries kept). Head 6968c044. Job 20261222-170523-5d5d: the part once, then ten runs pinned to 2 CPUs and ten to 4, every line.

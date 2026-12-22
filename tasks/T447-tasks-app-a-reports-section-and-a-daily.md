@@ -5,7 +5,7 @@ status: in-progress
 owner: reports agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:36Z
+updated: 2026-12-22T16:59Z
 preview: canvas kit/t447-reports: Tasks: reports; Tasks: reports, an area missing; Tasks: reports, a long report; Tasks: reports, fields that are wrong; Tasks: reports, none yet
 ---
 
@@ -85,3 +85,13 @@ The section is a visual change, so it is designed with the owner first in the fo
 - 2026-12-22T16:36Z Run 51104472352 (92eb82e7): behaviour-3 red with 7 reports and pseudo lines of mine; every other arm64 job green; x86_64 not run.
   - Cause: the app found its reports (the days, areas, summary, a report written and removed all passed). My helpers looked up ids of elements with role none, which are not in the inspected tree. pseudo: the empty state's status label, made of its two texts, is cut at 400 bytes, so its last message loses its closing bracket.
   - Fixed in be723d17 ([skip ci]); one batched job on the remote machine (build, type check, unit with failures first, the tasks part whole) is 20261222-163601-cf8f. The next workflow run is the coordinator's to start.
+- 2026-12-22T16:44Z Empty states: the status is labeled with its title alone (No Reports Yet, and the same for No Tasks), and its sentence stays a text of its own. The coordinator agreed (the 400-byte cut of a label made of an element's texts is the renderer's; the missing description is T544). The cut allowance has been taken out of the pseudo check.
+  - Head a6d11347 ([skip ci]); the batched remote job is now 20261222-164444-1dc6.
+- 2026-12-22T16:54Z Remote batched job 20261222-164444-1dc6 at a6d11347 passed (177 s):
+  - build ok, type check exit 0;
+  - report.test.mjs 9 of 9; it fails against the app before the watch (no ReportsWatch) and under each of five mutations (a wrong date not noted, the first heading kept, any file name taken as a report, an id inside a word linked, the day folders not watched);
+  - the app's unit suite 54 of 54;
+  - the tasks part, 0 failures: the 14 reports.* lines, empty.*, tasks.sidebar and pseudo.every-text-bracketed all PASS.
+  - origin/main is merged locally (d7f9d80e, not pushed: a push of it would start a run). The workflow run on the exact head is the coordinator's to start.
+- 2026-12-22T16:55Z Remote proof of the fix (job 164444-1dc6 at a6d11347, 177 s): build and type check clean, the report tests 9 of 9 and seen to fail six ways, the app's unit suite 54 of 54, the tasks part whole with all 14 reports lines passing and every text bracketed with no allowance. The coordinator gave the go for the one landing run on the head merged with main.
+- 2026-12-22T16:59Z Landing run 51116320838 on d84a06de ([x86_64]; origin/main merged at 066625a4), on the coordinator's word.

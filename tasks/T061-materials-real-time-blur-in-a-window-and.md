@@ -5,7 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T16:39Z
+updated: 2026-12-22T17:03Z
 preview: canvas kit/t061-frost: Materials
 ---
 
@@ -273,3 +273,10 @@ Lean: 1
   - Finding: the measurement, not the drawing. The card's drawing is unchanged; its corner carries 0.98-0.99 of the straight edges' ink. The check's 1-D crossing swings 0.97-1.23 within 4° of 45° (sub-pixel phase); dark reads 1.18 there.
   - Proposed to the coordinator: average each point over ±2°. Waiting for their word before changing the check.
 - 2026-12-22T16:39Z The hairline line (window-edge.s3.light.card, 1.23 px at 45°) is the measurement, not the drawing: the card's drawing is unchanged from main and only the chrome behind it changed; the ink in the corner divided by the arc's length is 0.98; the check's single crossing swings by 0.15 within one degree (41° 0.97, 42° 1.13, 45° 1.23, 49° 0.97), and dark reads 1.18 at the same point, passing by 0.02. The coordinator looked at the enlarged corner at scale 3, light and dark: the line is even. Fix accepted: each point is the mean of the crossing over ±2°, the bound unchanged, on condition that it is seen to fail on the fault it was written for (T168's line on another curve).
+- 2026-12-22T16:43Z The window-edge check was fragile before this change: on run 51106474530 dark read 1.18 at 45° at scale 3 against a bound of 0.2, one runner's sub-pixel phase from failing on main.
+  - Fix (3df7b9e6): each corner point is the mean of nine crossings over ±2°; the bound stays 0.2. On that run's pictures: light 0.94-1.11, dark 0.91-1.07.
+  - Main merged again (9cf5bcb7; it brought a renderer pin move).
+  - One batched remote job, 20261222-164316-b95b: build, type check, pictures suite, behaviour shard 3, and window-edge before/after the fix with the light chrome at #e5e5e5 and #ececec and on T168's fault (circular corners).
+- 2026-12-22T16:46Z Main merged again for the new remote tool (592049d9; it brings only kit/tests/tools/remote and its doc under kit/). The job 20261222-164316-b95b on 9cf5bcb7 was started by the older tool and waits outside the new line; kept, not resubmitted.
+- 2026-12-22T16:55Z Waiting on the remote machine since 16:43Z: job 20261222-164316-b95b is fourth of the runs waiting outside the line, with seven in it, on two slots.
+- 2026-12-22T17:03Z On the coordinator's word: the old-tool job 20261222-164316-b95b stopped; the same job resubmitted once with --proof as 20261222-170341-36c4, on 592049d9.

@@ -1,11 +1,11 @@
 ---
 id: T348
 title: Checks: shape.probe's closed-before-window races on its own log
-status: in-progress
+status: done
 owner: painter agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T15:49Z
+updated: 2026-12-22T16:58Z
 ---
 
 ## Goal
@@ -39,3 +39,9 @@ A check that fails by the order of two lines written in one millisecond costs a 
 - 2026-12-22T15:49Z Landed on main, test file only, [skip ci]. Read by the coordinator: the check still fails when the app keeps its probe connection while it opens the window's (connection 1 is not hung up when 2 is accepted), and no longer when two threads of the check's own proxy note a close and an open microseconds apart.
   - Proof read: on the remote machine at 4 CPUs, main's check with the race forced fails 5 of 5 in the form of the CI failure, the fix passes 5 of 5 with the same delay and 30 of 30 without.
   - Left open until a run on main has passed with it.
+- 2026-12-22T16:58Z done
+
+## Result
+
+On main as c1572c0a. Main's run 51111452443 (61d1c92b) is green on arm64, x86_64 and macOS, read by the coordinator: behaviour 332, 359, 584 and 457 PASS, pictures 672, conformance 252, nothing failed, nothing unjudged.
+Its shape lines pass there (the silent and the answered probe, the region at scale 2, the window elsewhere unchanged).

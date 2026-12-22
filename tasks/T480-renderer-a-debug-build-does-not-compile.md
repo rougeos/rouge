@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:41Z
+updated: 2026-12-22T17:05Z
 ---
 
 ## Goal
@@ -54,3 +54,10 @@ Who it hurts: anyone who compiles the framework without the release profile, and
   - The coordinator cancelled the rest of that run at 15:03Z: its remaining arm64 jobs would have checked nothing this branch changes, and each takes a turn from a landing under today's runner cap (T492). The branch gets its full run when its pin moves to the fixed renderer, after T444 lands.
 - 2026-12-22T16:41Z The coordinator: this no longer waits on the held input (T444). Main's renderer pin moved to pin-2026-12-22l with the scroll landing (61ff9802), and that pin holds this task's fix (f3f5be97). What is left is the guard: the branch merges main, the debug check passes at the merged head on the remote machine, then one workflow run.
 - 2026-12-22T16:41Z Main's renderer pin moved to pin-2026-12-22l (0642cfaf) with the scroll landing, and it holds the fix (f3f5be97). Merging main into the branch now; then the guard once on the remote machine at the merged head.
+- 2026-12-22T16:46Z Merged main twice (the pin 0642cfaf, then the remote tool of T540); head 8da98f9b, pushed [skip ci].
+  - The patch is out of proposed/: kit/patches/rune/verify-clip-inset-bands.patch, noted as the fork's f3f5be97 (pin-2026-12-22k), in the pin since 0642cfaf, with its row in the table of checks.
+  - The guard's debug check at the merged head is waiting for a slot on the remote machine (run 20261222-164200-8a7d, since 16:42Z).
+- 2026-12-22T16:50Z Waiting on the remote machine, not my own work: run 20261222-164200-8a7d has waited since 16:42Z, with both slots busy and three runs queued before it (at 16:52Z).
+- 2026-12-22T17:04Z The guard passes at the merged head 8da98f9b (pin 0642cfaf) on the remote machine (run 20261222-170143-d53f, as a proof on the coordinator's word, after the old tool's run was stopped):
+  - cargo check --locked -p kit-node-host, dev profile, empty cargo home and target, 4 cargo jobs: exit 0, Finished in 48 s. Peak memory 2.7 GB.
+- 2026-12-22T17:05Z The guard passes on the remote machine at the head merged with main (8da98f9b, pin 0642cfaf): the dev-profile check of the native module finishes in 48 s. The coordinator read the workflow's change (one arm64 job, no cache), told the OS coordinator, and gave the go for the one run.

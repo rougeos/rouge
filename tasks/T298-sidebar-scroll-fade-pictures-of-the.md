@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll bar pictures agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T16:39Z
+updated: 2026-12-22T16:44Z
 preview: canvas kit/t298-bar-ends: Sidebar: scroll fade (compare)
 ---
 
@@ -166,3 +166,6 @@ All 38 pictures (translucent, scale 1, other fade lengths) are in the checkout's
   - New values, scale 1 and 2: 38 PASS, 0 FAIL each. Thumb 40 to 290 against panel 38 to 292 (2 inside each line); first item row 66 (4 above the flat window's 70); last row on 292.
   - Old values put back (inset 4, bar 0), scale 1 and 2: fade.edges.{light,dark}.bar and .first-row FAIL (thumb 38 to 292, first row 70), the rest PASS: the checks see the old ends.
   - Type check passed. Pictures suite running.
+- 2026-12-22T16:43Z Proof run passed (381 s): type check; fade part 38 PASS / 0 FAIL at scale 1 and 2; with the old values the bar and first-row checks fail; pictures suite 786 pictures, 0 FAIL lines.
+  - Main merged again (changes.md conflict resolved: entries kept, newest first). Head 86166f28, [skip ci]. Waiting for the coordinator's word for the one workflow run.
+- 2026-12-22T16:44Z Workflow run 51113253927 started on 86166f28 (kit/tests/tools/ci x86), on the coordinator's word; the coordinator reads and lands it.
