@@ -10,8 +10,16 @@ publish.workspace = true
 kit-core.workspace = true
 rune.workspace = true
 # The renderer's default features that the workspace's `rune` line cannot name (kit/Cargo.toml).
-rune-render.workspace = true
+rune-core.workspace = true
 rune-edit.workspace = true
+rune-gpu.workspace = true
+rune-image.workspace = true
+rune-media-av.workspace = true
+rune-media-surface.workspace = true
+rune-present.workspace = true
+rune-render-core.workspace = true
+rune-render-fx.workspace = true
+rune-text.workspace = true
 rune-transfer.workspace = true
 rune-kit-core.workspace = true
 serde_json.workspace = true
@@ -42,4 +50,4 @@ wayland-backend = { version = "0.3", features = ["client_system"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFDictionary", "CFNumber", "CFString"] }
-objc2-metal = { version = "0.3", default-features = false, features = ["std", "MTLDevice", "MTLCommandQueue", "MTLCommandBuffer", "MTLCommandEncoder", "MTLBlitCommandEncoder", "MTLTexture", "MTLResource", "MTLTypes", "MTLPixelFormat", "objc2-io-surface"] }
+objc2-metal = { version = "0.3", default-features = false, features = ["std", "MTLAllocation", "MTLDevice", "MTLCommandQueue", "MTLCommandBuffer", "MTLCommandEncoder", "MTLBlitCommandEncoder", "MTLTexture", "MTLResource", "MTLTypes", "MTLPixelFormat", "objc2-io-surface"] }

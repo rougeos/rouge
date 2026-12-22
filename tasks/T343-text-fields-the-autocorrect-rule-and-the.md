@@ -5,9 +5,10 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T16:49Z
+updated: 2026-12-21T22:33Z
 blocked: waiting for the owner's answer
 waiting: the owner
+preview: canvas kit/t343-autocorrect-rule: Text fields: autocorrect
 ---
 
 ## Goal
@@ -42,6 +43,17 @@ Each folder carries a NOTICE file saying its files are not MIT, with the source,
 3. Not yet: I want to read the notices and the licences first
 
 Lean: 1
+
+## Thread
+
+- 2026-12-21T17:31Z agent, iteration 1: Autocorrect is ready to try: press Open Preview, type slips in the left text area, and switch between the three choices with the control above it.
+  - As Measured (today's default): corrects becasue, whcih, abotu. Leaves teh, thier, untill alone.
+  - Common Slips Too (the coordinator's recommendation): also swapped or doubled letters, so teh becomes the and untill becomes until. Measured wrong changes stay where As Measured has them (0.42 against 0.41 in 10,000 words of news).
+  - Common Typos Too: also any slip into the thousand commonest words. About twice the wrong changes (0.87), and it changes some words typed on purpose (wifi becomes wife).
+  - Two things to know about this Mac:
+  - In this entry the English word list stands in for the dictionary, so it may correct a little more than our OS would.
+  - Outside this entry nothing is corrected on a Mac. D216 gives macOS to Apple's own correction, and the renderer has none on the macOS desktop, so that side is not built.
+  - your turn: which of the three is the default? And for macOS: Apple's correction built as its own task, or our rule there too?
 
 ## Done when
 
@@ -167,3 +179,23 @@ Lean: 1
   - Measured by the agent in the build machine (aarch64, release): English lists 16 to 17 ms and about 6 MB resident, German 19 ms and 7 MB; dictionaries en_US 3 ms and 3 to 5 MB, the German one 24 ms and 24 to 26 MB. A word typed while they load (20 to 50 ms) is left alone, never corrected late. The autocorrect part adds about 45 s to behaviour-2, which is itself now about 21 minutes on main, not 14 to 15.
   - Ruled by the coordinator: the load ahead starts at the first keyboard focus of a field that corrects, not when it is drawn, so a window whose field is never used does not pay the memory.
   - Found by the coordinator before setting up the preview: on macOS our rule never runs (D216: Apple's correction there), so the owner cannot choose a variant by typing in a preview on the Mac as the entry's note invites. Asked of the agent: the cheapest honest way to try the three variants on the Mac.
+- 2026-12-21T16:54Z Stage 3, at the coordinator's rulings (#876), pushed cea3652a:
+  - The loads (languages, the checker's dictionaries, the lists) start at the first keyboard focus of a field that corrects, not when it is drawn: a window whose fields are never used pays nothing. The behaviour check types its first word at once after the click.
+  - On macOS the renderer has no autocorrection of Apple's on the desktop, and our rule cannot ask the system's checker, so nothing corrects there. For the owner's preview, a dev setting (T343) lets the canvas entry stand the word lists in for the dictionary on a Mac while it is shown; the entry's note says so. Never on our OS.
+  - Measured earlier: lists 16 to 19 ms and 6 to 7 MB a language; en_US dictionary 3 ms and 3 to 5 MB.
+- 2026-12-21T16:55Z Found while preparing the preview: on macOS nothing corrects today. The renderer has no Apple autocorrection on the macOS desktop, so D216's 'on macOS the correction is Apple's' is not built; the left area only marks words through the system's checker. To bring to the owner with the variant choice: build Apple's correction on macOS as its own task, or run our rule there too.
+  - For the owner's trial on the Mac the agent built a dev-only stand-in (cea3652a): while the entry 'Text fields: autocorrect' is shown, our rule runs with the word lists standing in for the dictionary, and the entry's note says so. Not yet run on a Mac; asked to be proven once on the macOS test machine before the preview is set up.
+- 2026-12-21T17:06Z On the coordinator's request (#881): the canvas entry's stand-in is to be proved once on the macOS test VM, through real key events, before the owner's preview.
+  - Started at 17:05Z: a clone of the branch and one build of the native module, niced, in a folder of my own there. Nothing else runs in parallel.
+- 2026-12-21T17:21Z The canvas entry on the macOS test VM, through real key events (17:05Z to 17:25Z). One native-module build took 241 s; two short rebuilds of 69 s followed for a fix and a diagnostic line.
+  - First finding: nothing was corrected on the Mac. Typing reached the corrector, but the system's checker names no languages there (the renderer lists none on macOS, which finds each text's language itself), so the rule had none to work in. Fixed in 8f58b827: the stand-in corrects English.
+  - The six results in the area that corrects, read back through inspect. becasue becomes because under all three forms. teh stays under As Measured and becomes the under Common Slips Too and Common Typos Too.
+  - The area set to check left becasue as typed, marked by the system's checker.
+  - The entry's note now also says that nothing is corrected on a Mac outside it, because the system's own correction is not built yet (D216).
+- 2026-12-21T17:24Z The Mac stand-in proven on the macOS test machine by the agent (real key events in a real canvas window, the field read back through inspect; picture read by the coordinator). The first try found a fault: typing reaches the corrector, but the renderer lists no spell languages on macOS, so the rule had no language; fixed (8f58b827: the stand-in corrects English).
+  - Results in the area that corrects: As Measured: becasue to because, teh stays. Common Slips Too: becasue to because, teh to the. Common Typos Too: the same two. The area set to check left becasue as typed, marked by the system's checker.
+  - Cost on that machine: one build of 241 s and two of 69 s, nothing in parallel; its folder is 14 GB by the file system's count, mostly shared clones. Run 50851477480 on cea3652a green on all three platforms; a run on 8f58b827 in progress.
+- 2026-12-21T17:28Z The entry's note is now seven short lines that wrap inside the stage, at the coordinator's request (296c289b, [skip ci]). Checked with an off-screen render on the macOS test VM.
+- 2026-12-21T17:31Z preview: canvas kit/t343-autocorrect-rule: Text fields: autocorrect
+- 2026-12-21T17:31Z Preview set up by the coordinator on the branch at 296c289b (the worktree's Mac module built, 162 s; the entry rendered off-screen from it on the owner's Mac, 0 failed), and the first iteration posted with the three choices and the macOS gap. The licence question stays the task's Choice.
+- 2026-12-21T22:33Z Run 50857390091 on 8f58b827 (the macOS stand-in corrects English) passed every job. The head is 296c289b, a [skip ci] commit on top of it that changes only the entry's note. The comment placement fixed in the last edit is in 296c289b. Waiting for the owner's first message in the thread.

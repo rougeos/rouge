@@ -5,8 +5,11 @@
 //   kit-react dev   [--entry src/main.tsx] [--css src/app.css] [--size WxH] [--title-bar shown|hidden]
 //   kit-react build [--entry src/main.tsx] [--out dist/app.mjs] [--css src/app.css]
 //   kit-react start --app DIR ...   start the app installed in DIR (its package.json), from anywhere
+//   kit-react create FOLDER --id ID --name NAME
+//                   a new app in FOLDER, copied from the template app (node/create.mjs,
+//                   docs/making-an-app.md)
 //   kit-react shell-piece --name NAME --installed DIR [--bundle dist/app.mjs] [--launcher PATH]
-//                         [--order N] [--out FILE]
+//                         [--order N] [--reserves] [--out FILE]
 //                   the compositor's declaration of this app as a piece of the desktop
 //                   (node/piece.mjs); written to FILE, or to standard output
 //
@@ -42,11 +45,23 @@ switch (cmd) {
     await bundle({ entry: opt("--entry", "src/main.tsx"), outfile: opt("--out", "dist/app.mjs"), css: opt("--css", "src/app.css") });
     break;
   }
+  case "create": {
+    const { createApp } = await import("./create.mjs");
+    const folder = own[0] && !own[0].startsWith("--") ? own[0] : undefined;
+    try {
+      createApp({ folder, id: opt("--id"), name: opt("--name") });
+      process.stdout.write(`Created ${opt("--name")} (${opt("--id")}) in ${folder}. In that folder: npm run build, then npm start; npm run dev for hot reload (kit/docs/making-an-app.md).\n`);
+    } catch (e) {
+      process.stderr.write(`kit-react create: ${e.message}\n`);
+      process.exit(1);
+    }
+    break;
+  }
   case "shell-piece": {
     const { shellPieceOf } = await import("./piece.mjs");
     let text;
     try {
-      text = shellPieceOf(process.cwd(), { name: opt("--name"), installed: opt("--installed"), bundle: opt("--bundle"), launcher: opt("--launcher"), order: opt("--order") });
+      text = shellPieceOf(process.cwd(), { name: opt("--name"), installed: opt("--installed"), bundle: opt("--bundle"), launcher: opt("--launcher"), order: opt("--order"), reserves: flag("--reserves") });
     } catch (e) {
       process.stderr.write(`kit-react shell-piece: ${e.message}\n`);
       process.exit(1);
@@ -56,6 +71,6 @@ switch (cmd) {
     break;
   }
   default:
-    process.stderr.write("usage: kit-react start|dev|build|shell-piece [options] (see the top of this file)\n");
+    process.stderr.write("usage: kit-react start|dev|build|create|shell-piece [options] (see the top of this file)\n");
     process.exit(2);
 }

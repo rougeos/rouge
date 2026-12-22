@@ -45,6 +45,8 @@ use smithay::reexports::{
     wayland_server::Client,
 };
 
+use smithay::wayland::shell::wlr_layer::ExclusiveZone;
+
 use crate::state::{ClientState, Comp};
 
 const RESTARTS: usize = 3;
@@ -152,23 +154,30 @@ pub struct ShellProc {
     deaths: VecDeque<Instant>,
     /// Left stopped (it ended too often, or asked to be).
     pub stopped: bool,
+    /// It keeps space from windows (`reserves = yes` in its piece file,
+    /// `--shell-reserving`): READY=1 waits until one of its layer surfaces
+    /// holds a non-zero exclusive zone in the layout, not for its first
+    /// commit, which carries no zone yet (T351).
+    pub reserves: bool,
 }
 
 impl ShellProc {
-    /// A `--shell` command line, run by `/bin/sh -c 'exec ...'`.
-    pub fn new(cmd: String) -> Self {
-        Self::with(cmd.clone(), Launch::Sh(cmd))
+    /// A `--shell` (or `--shell-reserving`) command line, run by
+    /// `/bin/sh -c 'exec ...'`.
+    pub fn new(cmd: String, reserves: bool) -> Self {
+        Self::with(cmd.clone(), Launch::Sh(cmd), reserves)
     }
 
     /// A piece from a folder: a program and its arguments, run with no shell.
-    pub fn piece(name: String, argv: Vec<String>) -> Self {
-        Self::with(name, Launch::Argv(argv))
+    pub fn piece(name: String, argv: Vec<String>, reserves: bool) -> Self {
+        Self::with(name, Launch::Argv(argv), reserves)
     }
 
-    fn with(name: String, launch: Launch) -> Self {
+    fn with(name: String, launch: Launch, reserves: bool) -> Self {
         Self {
             name,
             launch,
+            reserves,
             child: None,
             generation: 0,
             watch: None,
@@ -532,15 +541,53 @@ pub fn ready_in(state: &mut Comp, i: usize, how: &str) {
     }
 }
 
+/// A layer surface of shell process `i` committed (and the layer map was
+/// arranged), while READY=1 waits: written to the log with the usable area
+/// after it (T351). Its process is let go at its first commit, or, one
+/// that reserves space, once a surface of it holds a non-zero exclusive
+/// zone (the usable area has then changed for it).
+pub fn layer_committed(state: &mut Comp, i: usize, first: bool, buffer: bool, zone: Option<ExclusiveZone>) {
+    if state.ready_wait.is_none() {
+        return;
+    }
+    let u = state.usable_rect();
+    tracing::info!(
+        "session: shell process `{}`: a layer surface committed (first {first}, buffer {buffer}, exclusive zone {zone:?}); usable area {},{} {}x{}",
+        state.shell[i].name,
+        u.loc.x,
+        u.loc.y,
+        u.size.w,
+        u.size.h
+    );
+    if state.shell[i].reserves {
+        if let Some(ExclusiveZone::Exclusive(n)) = zone
+            && n > 0
+        {
+            ready_in(state, i, &format!("a layer surface of it holds its exclusive zone ({n})"));
+        }
+    } else if first {
+        ready_in(state, i, "its first layer surface is in");
+    }
+}
+
 /// The bound: READY=1 now, with a warning naming each process still waited
 /// for (one that makes no layer surface and does not bind the painter's
 /// global holds every session start to the bound).
 fn ready_bound(state: &mut Comp) {
     let Some(w) = state.ready_wait.as_ref() else { return };
-    let late: Vec<String> =
-        w.waiting.iter().enumerate().filter(|(_, x)| **x).map(|(i, _)| format!("`{}`", state.shell[i].name)).collect();
+    let late: Vec<String> = w
+        .waiting
+        .iter()
+        .enumerate()
+        .filter(|(_, x)| **x)
+        .map(|(i, _)| {
+            let p = &state.shell[i];
+            let why = if p.reserves { "it reserves space, and no exclusive zone yet" } else { "no layer surface and no painter's global yet" };
+            format!("`{}` ({why})", p.name)
+        })
+        .collect();
     tracing::warn!(
-        "session: READY=1 at the bound ({} ms); not waited for: shell process {} (no layer surface and no painter's global yet)",
+        "session: READY=1 at the bound ({} ms); not waited for: shell process {}",
         READY_BOUND.as_millis(),
         late.join(", ")
     );
@@ -553,7 +600,17 @@ fn send_ready(state: &mut Comp, why: &str) {
         state.handle.remove(t);
     }
     match crate::session::notify(&w.notify, &format!("READY=1\nSTATUS={}", w.status)) {
-        Ok(()) => tracing::info!("session: READY=1 sent {:.0} ms after start ({why})", state.ms_since_start()),
+        Ok(()) => {
+            let u = state.usable_rect();
+            tracing::info!(
+                "session: READY=1 sent {:.0} ms after start ({why}); usable area {},{} {}x{}",
+                state.ms_since_start(),
+                u.loc.x,
+                u.loc.y,
+                u.size.w,
+                u.size.h
+            );
+        }
         Err(e) => {
             state.failure = Some(format!("sd_notify: {e}"));
             state.loop_signal.stop();

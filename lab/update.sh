@@ -10,8 +10,9 @@
 #  1. Reports the running image (digest, composefs digest, boot entry) and
 #     the signer of the running UKI and of systemd-boot, read on the machine
 #     from the files' own signatures.
-#  2. `bootc switch IMAGE` (the first time, from the installed image's own
-#     reference) or `bootc upgrade` (afterwards): pulls, imports and stages
+#  2. `rouge-update --to IMAGE` (the first time, from the installed image's own
+#     reference) or `rouge-update` (afterwards); on an image older than that
+#     command, `bootc switch IMAGE` or `bootc upgrade`: pulls, imports and stages
 #     the image and writes its signed UKI. Its boot entry appears only when
 #     the staged deployment is finalized, which step 3 triggers. Download size (bytes received on the wired link) and time
 #     are recorded.
@@ -199,7 +200,12 @@ ref="$1"
 dev=$(ip -4 route show default | awk '{print $5; exit}')
 rx0=$(cat "/sys/class/net/$dev/statistics/rx_bytes"); t0=$(date +%s)
 cur=$(bootc status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["spec"]["image"]["image"])')
-if [ "$cur" = "$ref" ]; then bootc upgrade; else bootc switch "$ref"; fi
+# rouge-update (T262) asks the account service for the room the update
+# needs, which a signed-in person's folder otherwise holds; an image older
+# than it is updated through bootc directly, as before.
+if command -v rouge-update >/dev/null; then
+  if [ "$cur" = "$ref" ]; then rouge-update; else rouge-update --to "$ref"; fi
+elif [ "$cur" = "$ref" ]; then bootc upgrade; else bootc switch "$ref"; fi
 t1=$(date +%s); rx1=$(cat "/sys/class/net/$dev/statistics/rx_bytes")
 echo "download: $(( (rx1 - rx0) / 1048576 )) MiB received on $dev in $(( t1 - t0 )) s (pull, import and staging)"
 REMOTE

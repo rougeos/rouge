@@ -13,6 +13,7 @@ mod painter;
 mod pieces;
 mod render;
 mod scale;
+mod scroll;
 mod session;
 mod shape;
 mod shell;
@@ -50,7 +51,8 @@ struct Args {
     renderer: RendererChoice,
     socket: Option<String>,
     control: bool,
-    shell: Vec<String>,
+    /// The command lines, and whether each reserves space.
+    shell: Vec<(String, bool)>,
     /// None: the default folders of shell pieces; Some(empty): none.
     shell_folders: Option<Vec<PathBuf>>,
     control_path: Option<PathBuf>,
@@ -61,15 +63,17 @@ fn usage() -> ! {
     eprintln!(
         "usage: rouge-compositor [--headless [--size WxH]] [--scale F|auto] [--physical-size WxH [--internal]]\n\
          \x20                       [--scale-way exact|shrink] [--renderer auto|gles|pixman]\n\
-         \x20                       [--socket NAME] [--control [--control-path PATH]] [--shell CMD]...\n\
+         \x20                       [--socket NAME] [--control [--control-path PATH]]\n\
+         \x20                       [--shell CMD]... [--shell-reserving CMD]...\n\
          \x20                       [--no-shell-folders | --shell-folders DIR[:DIR...]]\n\
          \x20                       [--drm-device /dev/dri/cardN]\n\
          Without --headless: the screen, through the seat logind gives the session\n\
          (XDG_SESSION_ID). Under systemd (NOTIFY_SOCKET), WAYLAND_DISPLAY is put in the\n\
          user manager's environment and READY=1 is sent once each shell process is in\n\
-         (its first layer surface, or the painter's global), at most 2 s from the start.\n\
+         (its first layer surface, or the painter's global; for one that reserves space,\n\
+         a layer surface holding its exclusive zone), at most 2 s from the start.\n\
          Each --shell command is started as one of the shell's processes, on a\n\
-         connection of its own."
+         connection of its own; --shell-reserving, one that keeps space from windows."
     );
     std::process::exit(2)
 }
@@ -137,7 +141,8 @@ fn parse_args() -> Args {
             }
             "--socket" => a.socket = Some(val()),
             "--control" => a.control = true,
-            "--shell" => a.shell.push(val()),
+            "--shell" => a.shell.push((val(), false)),
+            "--shell-reserving" => a.shell.push((val(), true)),
             "--no-shell-folders" => a.shell_folders = Some(Vec::new()),
             "--shell-folders" => a.shell_folders = Some(val().split(':').filter(|d| !d.is_empty()).map(PathBuf::from).collect()),
             "--control-path" => a.control_path = Some(val().into()),
@@ -324,7 +329,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         None => pieces::read(&pieces::DEFAULT_FOLDERS.map(PathBuf::from), true),
         Some(dirs) => pieces::read(dirs, false),
     };
-    state.shell.extend(args.shell.iter().cloned().map(shell::ShellProc::new));
+    state.shell.extend(args.shell.iter().cloned().map(|(cmd, reserves)| shell::ShellProc::new(cmd, reserves)));
     // Test input for the check: headless only, never on the screen.
     state.test_input = args.headless && std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1");
     if state.test_input {

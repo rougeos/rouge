@@ -83,6 +83,8 @@ depends:
 # Compressed swap (zram) and the session's layout under pressure (T085).
 - rouge/memory.bst
 - rouge/presets.bst
+# The one update command (rouge-update, T262).
+- rouge/update.bst
 
 (?):
 # The account service (spec 26): ours (the default), or the earlier front end
@@ -99,12 +101,12 @@ depends:
 # The kernel: freedesktop-sdk's own (from its public cache), or ours with
 # signed modules (kernel/linux.bst), unless the hardware variant brings its
 # own (os/docs/hardware-variant.md; the same list in rouge/firmware.bst and
-# rouge/seal-tools.bst).
-- kernel == "fdsdk" and variant not in ["pages16k"]:
+# rouge/seal-tools.bst, and a variant's config element in rouge/initramfs.bst).
+- kernel == "fdsdk" and variant not in ["pages16k", "apple"]:
     depends:
       (>):
       - freedesktop-sdk.bst:components/linux.bst
-- kernel == "rouge" and variant not in ["pages16k"]:
+- kernel == "rouge" and variant not in ["pages16k", "apple"]:
     depends:
       (>):
       - kernel/linux.bst
@@ -112,3 +114,7 @@ depends:
     depends:
       (>):
       - variants/pages16k/kernel.bst
+- variant == "apple":
+    depends:
+      (>):
+      - variants/apple/kernel.bst

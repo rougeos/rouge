@@ -5,7 +5,9 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T16:50Z
+updated: 2026-12-22T00:03Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -17,6 +19,39 @@ On that day the fork's 19 commits sat on an upstream commit of 2026-12-15 and up
 The first rebase, following kit/patches/rune/README.md: a new dated branch of the fork with our patches on upstream's head, each patch fixed or dropped with a note, the pin moved, the full suites on Linux and the canvas on macOS.
 
 It starts once the renderer changes in flight have landed (the sidebar batch, the glide, T040), so that nothing is rebased twice. The next one is due a week after this one lands.
+
+## Choice
+
+The renderer update is ready behind its gate (D215). Do we move our pin to it?
+
+What it is: our patches ported onto the renderer's upstream head of 2026-12-21, one week and 2,563 commits after our base. In that week upstream replaced almost every outside library it stood on (windowing, GPU, text, layout, accessibility, image and font reading) with code of its own.
+
+What the gate measured, the port against main's pin:
+
+- Suites: all green on arm64, x86_64 and macOS, three full runs, the last on main as of this evening (run 50922943450, 18 jobs).
+- Our own patches: 29 behaviors proven by revert; 25 pass by name, 2 are patches upstream made unnecessary, 2 are picture checks that pass.
+- Pictures (962): 930 identical or within anti-aliasing noise; 32 real differences in 9 entries, each looked at. Hebrew is no longer drawn bold beside regular Latin. The animated number's difference was a fault of ours, fixed on main (T360); it is now identical in layout at both pins.
+- Size: the native module is 7.7% smaller on arm64 (37.9 MB against 41.0), smaller on x86_64 and macOS too.
+- Memory: the Tasks app at rest 169 MB against 177. First frame the same (about 50 ms).
+- Build: the cold build's peak memory about halves (3.25 GB against 5.93 on the build machine), and it is faster.
+- VoiceOver on the macOS test machine: every caption says at least what it says today; three are more exact. Over AT-SPI on Linux a screen reader gets more (text in fields, tables by row and column).
+- The canvas on your Mac, off-screen: all 205 entries render at both pins.
+
+The reading of upstream's direction (621 lines, kit/docs/renderer-upstream/2026-12-21.md on the branch kit/t042-rebase) concludes: follow with care.
+
+- For: the interface we build on held through the whole rewrite (all 99 names we use), the structure is going where a system framework wants (smaller crates, features that cut subsystems), and the fixes for our own targets land there fast.
+- Care: the foundations are a week old, written by agents at hundreds of commits a day, with no fuzzing, and the font, image and SVG readers take untrusted input. Upstream tests neither arm64 Linux nor a Wayland session: we are its Linux tester. Following now costs a port each time, not a rebase.
+- A hard fork at our base would have to carry roughly 300 to 600 fixes a week by hand: work we do not have the hands for today.
+- Of the five things that would reopen the fork question, none fired this week. One point is not checked: whether two of upstream's new crates (its spell checker and its font shaper) carry code ported from other projects without their notice. Checking means comparing with those projects' sources.
+
+If you say yes: I merge main into the port once more, land it on a green run, move the pin, tell the base system's coordinator a day ahead for the image, and rebuild your canvas. The next move is in two to four weeks, as D215 says.
+
+1. Yes, move the pin to the port
+2. Yes, and first check the provenance of the two crates (about a day)
+3. Hold: stay on today's pin and look again at the next reading
+4. Stop following: bring me a plan for a hard fork
+
+Lean: 1
 
 ## Done when
 
@@ -263,3 +298,114 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
 - 2026-12-21T16:50Z Port (t042-port), 17:40. First trace of the Messages thread (remote 20261221-164601-a91f): at the port the Show End request arrives in the same frame and finds the thread already at its end (offset 412 = max 412).
   - The bad first frame is still about 120 pt short of the true end. So the extent is an underestimate in frame 1 (the template list's rows not yet measured), and the end moves in frame 2.
   - A second trace, of the virtual list's passes in scroll_to_bottom and of the keep-end moves, is running.
+- 2026-12-21T17:08Z Port (t042-port), 18:15.
+  - Gate run 2 (50847982062 on d1bc0a51): every build is green (arm64, x86_64, macOS), so the corrector compiles at the port.
+  - window-motion.turn-back passed this time, so it was a sampling stall.
+  - Still failing: first-frame on the taskbar entry (both architectures), and inline-text's 60 s limit on arm64 unit-pictures.
+  - Second trace (remote 20261221-165253-056c): the commit lays the thread out at its true extent (412). The scroll-to-end's virtual pass then remounts it as a fresh bottom-pinned window (upstream's PinnedFirst budget): extent 236, then the rows above are filled in over the next frames (236 to 412, upstream's PinnedFill), with keep-end following.
+  - Probe running: a following template list mounted in one pass (VirtualFill::Eager, a backend-only change).
+  - Fork: the port branch is at ceb4dedd, with the fallback-fonts patch ported from T356's file; the kit pin follows (81f318e3).
+- 2026-12-21T17:09Z Gate run 2 (50847982062 on d1bc0a51): builds green on arm64, x86_64 and macOS with the spelling corrector at the port; window-motion's timing term passed (a sampler stall the first time). Failing: the first frame of the desktop entry with a Messages thread, on both architectures, and one inline-text 60 s case on arm64 (Node's lock-up after exit, T356).
+  - The first-frame difference traced by the agent: at the port the scroll to the thread's end remounts the list under upstream's budget for a pinned list (visible rows plus a guard), and upstream then fills the rows above over about eight frames; so the first frame is not the settled one. It is upstream's budgeted fill meeting D70, not a patch of ours. The agent is trying the renderer's own eager fill for a list that follows its end, from the backend, with no fork change.
+- 2026-12-21T17:19Z Port (t042-port), 18:30.
+  - The eager probe failed 4 of 4 (remote 20261221-171031-8a22): VirtualFill::Eager on a following list does not fix the desktop's first frame. So the budgeted fill is not the cause, and that change is dropped.
+  - The extent's growth after frame 1 (236 to 412 over about 8 frames, in uneven steps) looks like an eased change.
+  - A trace with a backtrace at the growth is running (remote 20261221-171903-eede).
+  - For the coordinator's cost question: a 10,000-message thread probe (longthread) is on the port and on kit/t042-check-fixes (main's pin, as a probe vehicle). It is not run, since Eager is dropped.
+- 2026-12-21T17:25Z Port (t042-port), 18:40. Backtrace (remote 20261221-171903-eede): after frame 1 the thread's extent grows from step_motion, through step_scroll_by.
+  - So rows are animating their layout after the scroll-to-end's virtual pass remounts them; it is not a measurement.
+  - That pass commits with the default (animated) Tx.
+  - Probe running (remote 20261221-172546-a8ed): the passes committed with Commit::Instant, a candidate fork patch.
+- 2026-12-21T17:32Z Port (t042-port), 18:55. first-frame found and fixed.
+  - Cause: Tx::scroll_to_bottom_instant's virtual passes committed with the default (animated) transaction. At upstream's head the rows remounted around the end then move to their places over the next frames (traced to step_motion), so the first frame is short of the end.
+  - Fix: a new fork commit, 8f5f1541 on patched-2026-12-21. When every request is instant, the passes commit with Commit::Instant; a glide is unchanged.
+  - Proof: first-frame passed 4 of 4 with it (remote 20261221-172546-a8ed), against 4 of 4 failing without.
+  - Not a fix: Eager fill, ruled out by a probe.
+  - Recorded in the README table and in the reading doc (a second place where upstream settles over several frames).
+  - kit/t042-port/ removed; main merged.
+  - Gate run 3 started on 303d7e7a with [x86_64] [macos] [painter].
+- 2026-12-21T17:32Z The first-frame difference at the port, found and fixed by the agent: the scroll to a list's end commits its passes with the default transaction, which animates at upstream's head, so the rows remounted around the end glide to their places over about eight frames. Fix on the dated branch (8f5f1541, ten lines): when every request in the batch is instant, the passes commit instantly; a glide to the end is unchanged. The check on the desktop entries passed 4 of 4 with it, against every run failing without it; eager fill had been tried first and failed 4 of 4.
+  - Gate run 3 on 303d7e7a, with main merged, on arm64, x86_64, macOS and the compositor job.
+- 2026-12-21T17:33Z Port (t042-port), 19:10.
+  - A measurement on the remote is running at both pins: the port on kit/t042-rebase, and main's pin through kit/t042-check-fixes (main plus a probe file, used only as a vehicle).
+  - It measures the module size, the Tasks app's bundle, the first frame's time and CPU, and memory at rest for the Tasks app and the canvas, three starts each.
+  - Gate run 3 is in flight.
+- 2026-12-21T22:31Z Port (t042-port), 22:35. Resumed after a usage stop at about 17:47.
+  - Gate run 3 (50858930926 on 303d7e7a: main merged, probes removed, pin 8f5f1541, [x86_64] [macos] [painter]) PASSED: every job green on arm64, x86_64 and macOS.
+  - Measured on the remote, the port against main's pin:
+  - Tasks app at rest: 169 MB against 177 MB.
+  - Tasks first frame: about 50 ms after launch at both pins.
+  - Canvas at rest: a median of 1,223 MB against 1,360 MB (noisy, ±120 MB).
+  - Canvas first frame: about 2.9 s warm at both pins.
+  - Now: run 3's pictures against main's, and the gate report.
+- 2026-12-21T22:34Z Port (t042-port), 22:50. Gate run 3 read and sorted.
+  - 50858930926 on 303d7e7a: green on arm64, x86_64 and macOS, with the painter's job.
+  - Module size: arm64 37.88 MB (main 41.03), x86_64 43.11 MB (main 46.46), macOS 33.95 MB (main 34.93).
+  - Revert-proven checks: 29 rows; none failed; 25 had their checks found by name, passing. Of the other four, two are dropped patches and two are picture checks inside the green unit-pictures job.
+  - Pictures (arm64, against main's run 50823728912): 332 identical, 596 within 2 levels, 2 within 8, 32 real.
+  - The gate report goes to the coordinator now.
+- 2026-12-21T22:35Z Port (t042-port), 23:00. Gate report sent to the coordinator and to the T042 agent.
+  - Three of its claims were withdrawn in a follow-up because I could not back them: what each turned-off feature saves, the cause of the inline-runs change, and the exact label text.
+  - One finding is open for the coordinator: the animated-number column at scale 1.
+- 2026-12-21T22:35Z Gate report from the port agent, read by the coordinator (run verified: 50858930926 on 303d7e7a, 16 jobs, all green on arm64, x86_64 and macOS with the compositor job).
+  - Against main's pin:
+  - Native module: arm64 37.9 MB against 41.0 (7.7% smaller), x86_64 43.1 against 46.5, macOS 33.9 against 34.9.
+  - Tasks app at rest 169 to 170 MB against 175 to 178; its first frame 46 to 51 ms warm against 47 to 49 (77 ms on the cold first start). Canvas at rest and first frame: no worse, noisy.
+  - A cold build of the module on the workflow: 4m43s at 3.15 GB; on the remote machine 1m32s at 3.25 GB against 1m54s at 5.93 GB at main's pin.
+  - Pictures (962 on arm64): 332 identical, 598 within anti-aliasing noise, 32 real differences in 9 entries.
+  - Pictures looked at by the coordinator from crops: Hebrew text is drawn at regular weight at the port where main draws it bold beside regular Latin (an improvement); the animated number entries have the steady-width column 5 to 9 pt closer to the plain one, and the whole row a few points left: not explained yet, and it is a component designed with the owner, so its cause is found before any reference moves.
+  - The 29 proven-by-revert rows: 25 pass by name, 2 are dropped patches, 2 are picture checks inside the green pictures job.
+  - Remaining before the gate is put to the owner: the cause of the animated number difference; main merged; VoiceOver on the macOS test machine at both pins; the coordinator's own start on the Mac.
+- 2026-12-21T22:41Z Port (t042-port), 23:05. The animated number's narrower box is explained and proven.
+  - Cause: AnimatedNumber always renders an empty prefix and an empty suffix text element (number-cells.ts).
+  - The old renderer laid out an empty text element one space wide: 5.0 pt at 18 pt, so about 10 pt per number with neither prefix nor suffix.
+  - Upstream's head lays it out at zero width.
+  - Proven on the remote with a probe app at both pins: an empty text element is 5.0 pt wide at main and 0.0 at the port. Plain text '1,204' is 45.7 pt at both, and the port's AnimatedNumber is 45.7, the same as the text.
+  - Merged main (eb7e7904, three behaviour shards) into kit/t042-rebase as 791de493 and pushed with x86_64, macos and painter asked for.
+- 2026-12-21T22:42Z The animated number difference, explained by the port agent and proven with a probe at both pins: the component always emits a prefix and a suffix cell, an empty text element is one space wide at main's pin (5.0 pt at 18 pt) and has no width at upstream's head. So main's number carries 5 pt of blank on each side: 1,204 at 18 pt is 55.6 wide at main and 45.7 at the port, which is the plain text's width exactly. A value change behaves the same at both pins. The port is right by the font's metrics. Fixed on main on its own as a new task, so the look changes where the owner sees it; then the port shows no difference for these entries.
+  - One part not explained: with steady width the port is 0.3 pt wider than main after the 10 pt is taken off (a guess of the agent's, not proven: the tabular comma).
+- 2026-12-21T22:56Z Port (t042-port): run 50916046953 on 791de493 (main merged, three shards) PASSED. Every job is green on arm64, x86_64 and macOS, painter included.
+- 2026-12-21T22:56Z The port's run on the merged tree (791de493, main with the three shards): 50916046953, 18 jobs, all green, verified by the coordinator. The VoiceOver comparison at both pins is given to the port agent to run on the macOS test machine; the coordinator is building the port's Mac module for an off-screen look at the canvas at the new pin.
+- 2026-12-21T22:57Z Port (t042-port), 23:00. Starting the VoiceOver check on the macOS test VM, at both pins, as the coordinator asked.
+  - The animated number's empty cells are being fixed on main as T360.
+- 2026-12-21T23:01Z Port (t042-port), 23:10. Setting up the VoiceOver check on the macOS test VM.
+  - The VM is unlocked, and VoiceOver is off.
+  - The accessibility and screen-capture permissions are already granted to the tools from the earlier spike; nothing new was asked for.
+  - Two checkouts: main at 9c9e3d48 (pin 922c13dc, the old pin) and kit/t042-rebase (the new pin).
+  - Building each native module and the demo's bundle, niced, one at a time; the old one is building now.
+  - Driver: vmt from the macOS VM test spike's sources, plus one command to find VoiceOver's caption window.
+- 2026-12-21T23:09Z The coordinator's own look at the port on the owner's Mac, off-screen (the port's Mac module built in 144 s at 3.0 GB peak): 88 component entries and 117 prototype entries render at both pins with none failing; 87 ms an entry against 76 at main for the components, 308 against 334 for the prototypes.
+  - Component pictures, pixel by pixel, 176: 106 identical, 59 within 8 levels, 11 beyond. Of those: the animated number's four (explained, T360); inline runs (fallback glyph edges); the submenu's shortcut glyphs (20 pixels, not visible at view size).
+  - One real difference that the workflow cannot see, because macOS only compiles there: in the entry "Text fields: spelling" on macOS, the misspelled words are marked at main (mispelled, teh) and not marked at the port, in the off-screen render. Either the marks arrive later at the port than the render waits, or spelling marks are lost on macOS at the port. Given to the port agent to settle in a real window on the macOS test machine.
+- 2026-12-21T23:11Z Prototype pictures on the Mac, pixel by pixel, 234: 44 identical, 167 within 8 levels, 23 beyond, looked at by the coordinator from crops. The Messages search entry sits about one pixel higher in its thread at the port (same rows and text); the now-playing entries differ in a blur cross-fade caught at a slightly different moment (a picture of motion, not a difference of the port); the rest are a few pixels at one edge of the compare frames. Nothing there for the gate.
+- 2026-12-21T23:13Z T360 landed on main (a626c3c8): the animated number is as wide as its text on main now, so its entries should show no difference at the port after main is merged. Other empty text elements in the components, from the framework agent's reading: a Select's label with nothing chosen (its trigger is 0.28 em wider at main when it has no set width) and a table cell with no value (matters only for a column sized by its content). Both get narrower at the port; neither showed in the picture comparison.
+- 2026-12-21T23:14Z Port (t042-port), 23:20. The VoiceOver check is running on the macOS test VM.
+  - VoiceOver is on, and the caption panel is captured after each step.
+  - Sequences: on basics, the whole screen walked, then the + button, the count and the Name field; on tasks, a walk, a task's checkbox activated through VoiceOver, and the new-task field; on the 10,000-row list, the first 20 rows, then rows 40 and 60.
+  - The old pin's three screens are done; the new pin's are running.
+  - Merged main (a626c3c8, T360; T356's backend line) into kit/t042-rebase as 669deb60.
+  - The port keeps its own pin, 8f5f1541, which carries 922c13dc as ceb4dedd.
+  - Pushed with x86_64, macos and painter asked for.
+- 2026-12-21T23:30Z Port (t042-port), 23:35. VoiceOver check on the macOS test VM, kit's demo, at both pins: nothing is less at the new pin.
+  - Basics, tasks and the 10,000-row list: every caption is identical, except three where the new pin is more exact.
+  - Typing into an empty field no longer says 'selection replaced'.
+  - Extending a selection by a letter says 'h, selected'.
+  - A task's checkbox now toggles through VoiceOver at both pins (it did not on 2026-12-15).
+  - The AX trees are identical but for one field's selected range, which the new pin reports.
+  - Spelling on macOS at the port: marks are drawn on the VM in a real window, in the offscreen host and in kit-canvas snapshot (13 runs), identical to the old pin. The loss seen on the owner's Mac is not reproduced.
+  - Candidate causes: upstream's new main-thread guard on the system spell checker, or a reply later than the picture.
+  - Right-click suggestions: none at either pin, as the entry's note says.
+  - VoiceOver was turned off afterwards and the session ended.
+- 2026-12-21T23:32Z Gate, the two macOS items (the port agent on the macOS test VM, then the coordinator on the owner's Mac):
+  - VoiceOver, the demo's three screens walked at both pins in one session, captions compared one by one: every caption at the port says at least what main's pin says. Three differ, each more exact at the port (typing into an empty field no longer announces a replaced selection; extending a selection speaks the selected letter). The accessibility trees read from another process are identical in role, id, title, value and frame (49, 50 and 128 elements), but for one field that now reports its selected range. Not covered: a slider, and the canvas's components.
+  - Spelling marks: not lost. On the test VM both pins mark both words in a real window, in the off-screen host and in the canvas's snapshot, alone and in the whole folder. On the owner's Mac the coordinator ran the entry's snapshot three times at the port (669deb60's module) and once at main: marks in all, and the four pictures identical in pixels. So the port's missing marks in the coordinator's first whole-folder run were timing: the system's spell service answers after the picture when it is cold, and a snapshot's idle does not wait for that answer. That holds at main's pin too; it is a property of the picture tool, noted for the picture comparison, not a fault of the port.
+  - A right-click on a marked word offers no suggestions at either pin, as the entry's note says.
+- 2026-12-21T23:34Z Port branch 669deb60 (main with T360 merged): run 50922943450 passed, all 18 jobs, x86_64, macOS and the painter's job included.
+  - The test VM's folder of this work is deleted (20 GB), at the coordinator's request.
+  - The animated-number pictures wait for main's first finished run with T360 (50924181045).
+- 2026-12-22T00:00Z Animated number after T360: port 669deb60 against main 8d27c111, arm64 pictures of the three entries (12 pictures).
+  - Trees identical byte for byte: every box has the same place and size at both pins.
+  - Pixels differ only by anti-aliasing, at most 2 of 255, the same noise as unchanged controls show between the pins.
+  - So the extra space is gone at both pins and the entries agree in substance.
+- 2026-12-22T00:03Z asked: The renderer update is ready behind its gate (D215). Do we move our pin to it? What it is: our patches ported onto the renderer's upstream head of 2026-12-21, one week and 2,563 commits after our base. In that week upstream replaced almost every outside library it stood on (windowing, GPU, text, layout, accessibility, image and font reading) with code of its own. What the gate measured, the port against main's pin: - Suites: all green on arm64, x86_64 and macOS, three full runs, the last on main as of this evening (run 50922943450, 18 jobs). - Our own patches: 29 behaviors proven by revert; 25 pass by name, 2 are patches upstream made unnecessary, 2 are picture checks that pass. - Pictures (962): 930 identical or within anti-aliasing noise; 32 real differences in 9 entries, each looked at. Hebrew is no longer drawn bold beside regular Latin. The animated number's difference was a fault of ours, fixed on main (T360); it is now identical in layout at both pins. - Size: the native module is 7.7% smaller on arm64 (37.9 MB against 41.0), smaller on x86_64 and macOS too. - Memory: the Tasks app at rest 169 MB against 177. First frame the same (about 50 ms). - Build: the cold build's peak memory about halves (3.25 GB against 5.93 on the build machine), and it is faster. - VoiceOver on the macOS test machine: every caption says at least what it says today; three are more exact. Over AT-SPI on Linux a screen reader gets more (text in fields, tables by row and column). - The canvas on your Mac, off-screen: all 205 entries render at both pins. The reading of upstream's direction (621 lines, kit/docs/renderer-upstream/2026-12-21.md on the branch kit/t042-rebase) concludes: follow with care. - For: the interface we build on held through the whole rewrite (all 99 names we use), the structure is going where a system framework wants (smaller crates, features that cut subsystems), and the fixes for our own targets land there fast. - Care: the foundations are a week old, written by agents at hundreds of commits a day, with no fuzzing, and the font, image and SVG readers take untrusted input. Upstream tests neither arm64 Linux nor a Wayland session: we are its Linux tester. Following now costs a port each time, not a rebase. - A hard fork at our base would have to carry roughly 300 to 600 fixes a week by hand: work we do not have the hands for today. - Of the five things that would reopen the fork question, none fired this week. One point is not checked: whether two of upstream's new crates (its spell checker and its font shaper) carry code ported from other projects without their notice. Checking means comparing with those projects' sources. If you say yes: I merge main into the port once more, land it on a green run, move the pin, tell the base system's coordinator a day ahead for the image, and rebuild your canvas. The next move is in two to four weeks, as D215 says. (1: Yes, move the pin to the port; 2: Yes, and first check the provenance of the two crates (about a day); 3: Hold: stay on today's pin and look again at the next reading; 4: Stop following: bring me a plan for a hard fork)
+- 2026-12-22T00:03Z The gate's evidence is complete (the last item: the animated number's pictures against main's run 50924181045, identical in layout). The result and the reading are put to the owner as this task's question, as asked ('You can bring the results in a blocked task so that it's in my inbox.'). Nothing of the port reaches main until the answer.

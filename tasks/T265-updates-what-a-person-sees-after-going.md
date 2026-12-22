@@ -1,11 +1,11 @@
 ---
 id: T265
 title: Updates: what a person sees after going back to the previous version
-status: queued
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T14:56Z
+updated: 2026-12-22T00:06Z
 ---
 
 ## Goal
@@ -85,3 +85,8 @@ Lean: 1
   - Also read in the kernel's source, not measured: a write error on the short directory entries an exchange rewrites is recorded on the block device, not on the file system, and is reported once to the first sync of the device, which may be another process's (the patch's header on base/bootc-sync).
 - 2026-12-21T14:56Z Coordinator: one more refusal for the update command, from T308. The updater does not use /boot: it finds the EFI partition by its identifier and mounts it itself, so staging, the finalize and a rollback still write to a partition whose check timed out or left errors (measured by T308's agent: a switch wrote a 110 MB boot file and the entries there after a failed check).
   - So the update command, before it stages or goes back, reads the state of the partition's check in this start (the check's unit failed, or /boot cannot be mounted) and refuses with a plain message: the boot partition could not be checked at this start; restart, and if it happens again the disk needs attention. The automatic finalize at shutdown of an update staged earlier in the same start is the one case left: decide there whether the hold unit refuses too
+- 2026-12-21T17:47Z Coordinator: from the reading of T262's round 2: with the real bootc, check what its helper processes do when rouge-update ends it (SIGTERM, then SIGKILL), since the staging's limit was tested with a stand-in; and a stop signal that arrives between the handlers and bootc's start
+- 2026-12-21T23:56Z started
+- 2026-12-22T00:06Z Agent at work (stage A, branch base/update-back). Read: rouge-update, updates.py, bootc 1.17.6 source for rollback, status, staging and finalize.
+  - Findings from bootc's source: staging writes the new entry and the booted one (boot.rs 1821-1858), so the kept version after a later update is the one that ran, and the one left drops out at finalize. bootc rollback drops a staged update, and a second rollback reverts a queued one. A version the machine holds cannot be staged again (update.rs validate_update, do_upgrade).
+  - /var and /etc are in memory on our image (systemd.volatile=state, transient /etc), so the record goes on the @machine subvolume, which both versions mount.

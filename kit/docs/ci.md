@@ -41,11 +41,11 @@ branch when its run is green.
 
 ## What the jobs run
 
-On `main`, twelve jobs per run: on each architecture the build and four test jobs (unit and
-pictures in one, conformance, two behaviour shards), on arm64 the behaviour check, and one macOS
-job (below). On a `kit/` branch, seven: the arm64 ones and a few seconds of `plan`, plus the
-macOS job and the x86_64 ones when the branch needs them or asks for them (below, "What runs
-where"). And, only in a run whose set-up has no prepared image yet, a
+On `main`, fifteen jobs per run: on each architecture the build and five test jobs (unit and
+pictures in one, conformance, three behaviour shards), on arm64 the behaviour check and our
+compositor's build (below, "painter"), and one macOS job (below). On a `kit/` branch, eight: the
+arm64 ones without the compositor and a few seconds of `plan`, plus the compositor, the macOS job
+and the x86_64 ones when the branch needs them or asks for them (below, "What runs where"). And, only in a run whose set-up has no prepared image yet, a
 `box image` job per architecture (below). All but the behaviour check and the macOS job run in a
 Fedora 44 container set up like the local build machine (`kit/tests/ci/setup-fedora.sh`: sway
 1.11, the software GL and Vulkan stack of Mesa, AT-SPI, the same fonts, Python with Pillow, Node
@@ -56,7 +56,7 @@ started from the prepared image when there is one.
 | --- | --- |
 | build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh`, `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace`; hands the three files to the other jobs |
 | unit-pictures: unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros` (offline, below), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged |
-| behaviour-1, -2 | the behaviour checks in two shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
+| behaviour-1, -2, -3 | the behaviour checks in three shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
 | unit-pictures: pictures | after unit, in the same job and container (T152), in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh`, `apps/canvas/test/switches.sh` and `packages/components/test/cap-centring.mjs` (labels centered by their cap height, in a headless canvas of its own); the snapshot folders are uploaded as `kit-pictures-<arch>` |
 | conformance | `tests/conformance/run.sh`, with the `scroll_trace` the build job made |
@@ -93,6 +93,11 @@ loaded by others (the older guards, `others_cores` and the wait for a core, foll
 at a normal ratio on an unloaded machine it is `FAIL`. The assistive variant and the first-visit
 lines are REPORT lines and carry the ratio beside their figures.
 
+- **One entry has a budget of its own.** Panning, a stress fixture whose size is the fixture's,
+  not the framework's (about 1,700 elements, half of every switch to it React's render), took up
+  to 6.9 frames on a judged runner with nothing wrong; it is held to 8 frames on both visits, its
+  figures printed as `own_budgets` in the line, and every other entry keeps 6 (T356;
+  `OWN_BUDGET_FRAMES` in `tests/conformance/switch_checks.py`).
 - **UNJUDGED is not a pass.** It is a result that would have failed, on a machine too slow or too
   loaded to say whether the code did; the figures are in the line, and nobody judged them.
   The limit is never scaled by the ratio: a scaled limit would hide what a slow machine did.
@@ -148,7 +153,8 @@ workflow's own token, not the agents' shared budget). Its lists:
 
 - **painter** (T258; the job `compositor (arm64)`, which builds our compositor, `desktop/compositor`,
   on the hosted image in about two minutes beside the build, and hands the binary to
-  `behaviour-2`, where the part `painter` starts it with the test painter and the desktop's painter app, and the part
+  `behaviour-2`, the shard that holds every part that uses it (`painter`, `shape`, `patches`,
+  `focus-at-start`), where the part `painter` starts it with the test painter and the desktop's painter app, and the part
   `shape` opens the components' app window in it; without it those parts print UNJUDGED, and on
   `main` fail): `crates/backend-rune/src/painter.rs` and `picture.rs`, `crates/core/src/painter.rs`,
   `packages/react/src/painter.ts`, the check (`packages/components/test/painter.py` and
@@ -234,12 +240,57 @@ job of 9m30s against conformance's 8m21s, a run 1.1 minutes longer (run 50242687
 conformance 7m48s, and the run's last arm64 result was still conformance's (run 50244709457).
 Shard 1 is within seconds of conformance, so a part that grows there lengthens the run.
 
+Three shards since T359 (2026-12-21). Shard 2 had grown to 29 parts and a job of about 21
+minutes, against conformance's 12. That made it the last arm64 result of every run, by about 9
+minutes. Its parts' times, from behaviour-2 (arm64) of `main`'s run 50842047245 (stage 1225 s;
+a part's time is from the last line of the part before it to its own last line, so a few
+seconds either way; x86_64 gives the same order):
+
+| Part | Seconds | Shard since T359 |
+| --- | --- | --- |
+| `lists` | 280 | 2 |
+| `caret` (the caret's height and the selection's shape) | 272; about 155 after T359 (below) | 3 |
+| `windows` (window motion, in a headless canvas) | 131 | 2 |
+| `motion-set` | 117 | 2 |
+| `desktop` (with the builds and the session's start) | 71 | 3 |
+| `fade` | 56 | 3 |
+| `animated-number` | 50 | 3 |
+| `canvas-reload` | 46 | 3 |
+| `cross-fade`, `canvas-pan`, `table-columns` | 28, 26, 25 | 3 |
+| `focus-at-start`, `switch` | 19, 18 | 2 |
+| `shell-appearance`, `painter`, `shape`, `min-size`, `shell` | 13, 12, 11, 11, 10 | 3, 2, 2, 3, 3 |
+| `prototype-windows`, `blur`, `inline-text`, `truncate-fade`, `edge-fade` | 8, 8, 4, 4, 2 | 3 |
+| `assistive`, `images`, `pictures`, `dialogs`, `spelling`, `patches` | 1 or 2 each | 3, except `patches` (2) |
+| `template` (the template app, then an app made from it by `kit-react create`, built and checked; T244, added after the measure) | about 15 on the remote machine | 3 |
+
+The parts that use our compositor (`painter`, `shape`, `patches`, `focus-at-start`) stay in
+shard 2, the one job that fetches it, so it is fetched once. Shard 2 then holds about 590 s of
+parts and shard 3 about 520 s. A new part goes in the shorter of the two. Both come in under
+conformance once each job's set-up (about a minute) is added.
+
+T359 also cut the caret checks' time without changing what they check. They had sent their
+keys one call a key, each followed by a fixed 0.25 s: 408 keys in the selection's shape alone.
+They now send each list of keys in one call, 30 ms apart, in the same order. On the remote
+machine the part took 291.1 s before and 172.8 s after, with the same 84 PASS and no FAIL.
+
+Measured and left as they are:
+
+- `lists` waits 1.2 s after the app reports idle at the end of each glide, and that wait is
+  needed. The inspect's idle returns before a glide has ended: in 46 of its 54 glide cases,
+  frames were still drawn after it, up to about 830 ms later (remote machine, T359).
+- `motion-set` sleeps a fixed 1.2 to 1.6 s after each change of set (about 27 s in all) so that
+  the next motion starts from rest. Polling for rest instead would change how that start is
+  judged, so it is not clearly the same check.
+- `windows` spends about 50 s measuring its labels, one canvas edit a row, light and dark.
+  Measuring every row in one edit would lay them out together, which is not the same
+  measurement.
+
 Splitting further does not shorten a run today: the conformance job (7m48s to 10m16s) is the
 longest one, and a run is bounded by the build plus conformance. In conformance,
 `canvas.sidebar-scroll` alone takes about 83 s in nearly every run, most of it waiting up to a
 minute for the canvas to show its entry count; that is the next place to look.
 
-A run on `main` is 12 jobs (a branch's 7 to 12, "What runs where"; 16 before T152) and the organization runs 60 at once, shared with the OS workflows, so three
+A run on `main` is 15 jobs (a branch's 8 to 15, "What runs where"; 16 before T152, 13 before T359) and the organization runs 60 at once, shared with the OS workflows, so three
 or four runs in flight fill it: at a busy moment on 2026-12-17 test jobs waited up to 4 minutes
 for a runner after their build.
 

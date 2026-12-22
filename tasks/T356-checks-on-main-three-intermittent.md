@@ -1,11 +1,11 @@
 ---
 id: T356
 title: Checks on main: three intermittent failures in two runs, one perhaps a real first-frame fault
-status: in-progress
+status: done
 owner: checks agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T16:13Z
+updated: 2026-12-21T23:21Z
 ---
 
 ## Goal
@@ -20,10 +20,10 @@ Three checks failed once each in main's two kit runs of 2026-12-21 afternoon (50
 
 ## Done when
 
-- [ ] For each: how often it has failed in the last three days of runs, on which architecture
-- [ ] The fade truncation entry: whether its first frame can be drawn without the fade (seen by sampling many starts), and if so the fix in the product with a check that fails without it
-- [ ] canvas.switch: a rule that does not fail by a hair on a slow runner (the limit scaled by the measured speed, or the not-judged band widened, with the numbers that justify it), and no real regression hidden by it
-- [ ] inline-text.mjs: why it can take 60 s (a hang or a slow step), with a fix or a reasoned limit
+- [x] For each: how often it has failed in the last three days of runs, on which architecture
+- [x] The fade truncation entry: whether its first frame can be drawn without the fade (seen by sampling many starts), and if so the fix in the product with a check that fails without it
+- [x] canvas.switch: a rule that does not fail by a hair on a slow runner (the limit scaled by the measured speed, or the not-judged band widened, with the numbers that justify it), and no real regression hidden by it
+- [x] inline-text.mjs: why it can take 60 s (a hang or a slow step), with a fix or a reasoned limit
 
 ## Log
 
@@ -69,3 +69,89 @@ Three checks failed once each in main's two kit runs of 2026-12-21 afternoon (50
   - With the option: 0 of 60.
   - So the part runs 12 starts, about 40 s. Without the fix, all 12 pass with a probability of about 0.15^12, at the rate measured here.
   - The canvas alone (Fade truncation, 3 of 60 starts) was a weaker trigger than this small test app on two loaded cores.
+- 2026-12-21T17:04Z the cost of loading fallback fonts before drawing is measured. The worst frame passes 16 ms only on 2 busy cores, and it does so without the option too, so the choice is yours.
+  - Setup: remote machine, the patched renderer, 30 fresh canvas starts per cell (remote 20261221-160608-211d). A frame's time is the frame probe's update plus its encoding. Each cell gives the median and the worst frame, in ms, without the option and then with it.
+  - (a) the switch whose frame first needs a fallback in the process (Hebrew)
+  - (b) a later switch, to another script (Arabic)
+  - (c) a fling in a template list whose Arabic rows (from row 60) scroll into view mid-glide; the longest frame of the fling
+  - Cold means the 72 Hebrew and Arabic font files were evicted from the page cache before each start. Reading them took 7 to 37 ms after eviction, against 3 ms warm.
+  - Unloaded:
+  - cold: a 3.1/4.4 → 3.4/5.3; b 4.2/5.8 → 5.9/9.0; c 6.0/8.1 → 6.9/8.9
+  - warm: a 3.0/3.8 → 2.8/3.3; b 4.0/4.5 → 3.1/3.5; c 5.1/5.8 → 3.8/5.8
+  - 2 busy cores (the canvas held to two cores, with a busy loop on each):
+  - cold: a 6.8/9.9 → 7.4/15.3; b 8.0/10.2 → 12.1/17.1; c 11.7/17.3 → 8.3/14.1
+  - warm: a 7.1/13.2 → 6.5/9.7; b 8.4/17.7 → 7.2/20.4; c 8.2/17.0 → 5.6/13.1
+  - Frames over 16 ms: 3 of 300 with the option (all three in (b) on busy cores), against 4 of 300 without (one in (b), three in flings). Every frame of an unloaded machine stays under 9 ms either way.
+  - What the option buys: each switch draws 2 frames instead of 3. The frame of boxes and the second layout are gone. When the font is warm, the option is even slightly faster, because that later relayout no longer happens.
+  - What it costs: when the font is cold, the frame that loads it does the fontconfig match and the file map itself. That adds 1 to 3 ms unloaded, and about 4 ms at the median of (b) on busy cores.
+  - My reading: what passes 16 ms is the busy cores, not the option. The option moves the busy-core worst from 17.7 to 20.4 ms, inside the noise of 30 samples, and with it no frame shows boxes.
+  - The check is ready: the part fallback-fonts (shard 2), 12 starts. Its measured rate is 51 of 60 starts bad without the option and 0 of 60 with it.
+  - Your choice: land it on these numbers, or take it to the owner.
+- 2026-12-21T17:04Z Item 1, the cost of loading a fallback font before drawing, measured by the agent on the remote machine (30 fresh starts a cell; median/worst frame in ms, without the option then with it):
+  - unloaded, cold fonts: first switch needing a fallback 3.1/4.4 then 3.4/5.3; a later script 4.2/5.8 then 5.9/9.0; a fling that scrolls a new script in 6.0/8.1 then 6.9/8.9
+  - unloaded, warm: 3.0/3.8 then 2.8/3.3; 4.0/4.5 then 3.1/3.5; 5.1/5.8 then 3.8/5.8
+  - two busy cores: frames over 16 ms are 3 of 300 with the option and 4 of 300 without
+  - the option draws two frames a switch instead of three (no frame of boxes, no second layout); its cost is 1 to 3 ms on the frame that loads a cold font
+  - the check: 51 of 60 starts bad without the option, 0 of 60 with it
+  - Ruled by the coordinator: land it. Every frame of an unloaded machine stays under 9 ms either way, what passes 16 ms is the busy cores and not the option, and D70 wants the first frame final. Not a question for the owner.
+- 2026-12-21T17:06Z The fork carries the option: patched at 922c13dc (tag pin-2026-12-21n), read by the coordinator before the push (8 files, 44 lines, off by default, a process-wide switch set at run start). Kit's pin moves on the agent's branch.
+- 2026-12-21T17:17Z 3, inline-text.mjs, understood and fixed on the branch.
+  - Measured on the remote machine, 1,000 runs of the script per variant, Node v26.15.0. Each run is bounded at 10 s, and an exit marker hooked on the 'exit' event shows where it stops.
+  - As it is: 9 stalls in 1,000, every one after the exit event had run, so in Node's own teardown after process.exit. The stalled process holds its main thread, one V8 worker and the inspector's signal thread, all waiting on a futex.
+  - With process.exitCode set and the process left to end by itself: 0 in 1,000.
+  - With --v8-pool-size=1: 0 in 1,000.
+  - With --no-concurrent-recompilation: it stalled on its first run (the count is still running).
+  - The fix taken is the one that changes least: inline-text.mjs sets process.exitCode, with a comment naming Node 26.15.0, to be rechecked when Node moves.
+  - On CI it struck 7 times in three days (x86_64 6, arm64 1), always this script at scale 2. 13 other test scripts end with process.exit and may carry the same risk; none was seen to stall.
+- 2026-12-21T17:18Z Item 3, Node's lock-up, measured by the agent over 1,000 runs each of inline-text.mjs (Node 26.15.0): process.exit stalled 9 times, each after the exit event, inside Node's teardown; a natural exit through process.exitCode stalled 0 times, and so did a V8 pool of one thread. The script now sets exitCode, with a comment naming the Node version. 13 other test scripts end with process.exit and were not seen to stall.
+  - Item 1: kit's pin is at 922c13dc on the branch, the backend sets the option, the part fallback-fonts is in; run 50854506612 with x86_64.
+- 2026-12-21T22:32Z Resumed at 22:30Z after a stop by a usage limit (from about 17:47Z), at the owner's word.
+  - Run 50854506612 (head 00af8942, with x86_64) read. fallback-fonts.first-frame passed on arm64 and x86_64 (12 starts, 0 with a frame between). Every job is green except the two known flakes: canvas.switch on arm64 (Panning, round 1, 6.72 frames, speed ratio 1.11, 3.98 free cores: not a slow runner) and inline-text's 60 s stall on x86_64. That x86_64 stall is the one the Node fix answers, which was not yet pushed.
+  - The Node fix is pushed: head 42ffe0e3, with x86_64; its run follows.
+  - The other test scripts that end with process.exit, run 300 times each on the remote machine, niced: 0 stalls each for window-corner, toolbar-size, shadows-elevation, shadows-window-macos, gradients, code-view and window-layout (each as CI runs it), and for gray and icons-at-1x-drawn (CI runs neither). checks.mjs already ends by itself (0 of 300; its comment records the same lock-up, found before). cap-centring did not run as CI runs it under my harness (exit 1, no session), so it is not measured. corners-vs-reference and shadows-vs-browser need resvg and a Chromium, and CI runs neither. So no other script is converted.
+  - With --no-concurrent-recompilation, inline-text.mjs stalled on every run (36 of 36 before I stopped it).
+  - Panning on the remote machine (18 cores, 6 runs of the switch bench): no revisit slowdown. Round 1 took 1.97 to 2.61 frames against 2.13 to 2.54 for round 0, and React's render is about half of each switch (16 to 22 ms). Now on 4 held cores with Node's GC traced (remote 20261221-223216-8ec4).
+- 2026-12-21T22:35Z Main merged into kit/t356-flaky-checks after T359's three shards. fallback-fonts is last in shard 3; shards.py check passes (38 parts in 3 shards). Head 9c6a9910 with x86_64; its run replaces the one on 42ffe0e3. cap-centring is not measured in the process.exit pass: under my harness it did not run as CI runs it.
+- 2026-12-21T22:54Z Panning's late revisit: what the traces show. No cause is proven yet, and nothing is changed.
+  - The traces: the switch bench, as conformance runs it, 6 runs on all 18 cores and 4 runs held to 4 cores with Node's --trace-gc. Each switch's GC is read from the log between its trace and the one before.
+  - Panning is the heaviest switch in the canvas: about 3,300 ops and 1,667 elements built, the two-pane Grid. React's render is half of the switch on any machine.
+  - On 18 cores: 16 to 22 ms of render out of 33 to 44 ms in all.
+  - On 4 held cores: 14 to 31 ms of render.
+  - On CI arm64 (run 50854506612): 39 ms of render out of 81 to 92 ms in all.
+  - No major GC (Mark-Compact) falls in any Panning switch.
+  - A scavenge falls in most of them. First visits: 2.4 to 4.9 ms, with a 391 to 395 MB heap. Revisits: 6.3 and 7.1 ms in 2 of 4 runs, with a 415 to 422 MB heap; the other 2 revisits had none.
+  - So a revisit can carry a young-generation pause two to three times longer, on a heap about 25 MB larger.
+  - On a CI core at about 2.2 times the remote's time (92 against about 40 ms for the same switch), that is about 15 ms, roughly one frame of the two the revisit loses there.
+  - The slow revisit does not reproduce on this machine: on 4 held cores round 1 takes 1.96 to 3.10 frames, against 2.74 to 3.00 for round 0. Its cores are too fast to show what a 4-core runner shows.
+  - On CI the revisit's extra time appears even with all cores free: 6.72 and 6.88 frames in this run's two passes, with a speed ratio of 1.11.
+  - My reading: Panning's budget is spent before anything goes wrong. Its first visit on CI is already 4.9 to 5.5 frames against a limit of 6, all React render of a large fixture. Then a revisit's scavenge and its jitter push it past 6. What would show the rest is the same GC trace on a CI runner: it would print Panning's two rounds with their pauses. That is a change to the conformance job, so I ask before making it.
+  - The choices I see, in order:
+  - (a) trace GC in the canvas.switch run on CI for a few runs, to confirm;
+  - (b) treat Panning's size as the fixture's, not the framework's. Its Grid is a stress fixture, so it could be judged as a heavy entry with its own budget, as HEAVY's first visits already are, rather than against the 6-frame switch limit.
+  - I would not widen the limit for everyone. Your call.
+- 2026-12-21T22:54Z Item 2, the Panning entry's late revisit: the agent's traces (6 runs on 18 cores, 4 runs held to 4 cores with the collector traced). Panning is the heaviest switch in the canvas (about 3,300 ops, 1,667 elements); React's render is half of it on any machine (39 ms of 81 to 92 on a CI runner). No full collection falls in a switch; a young-generation pause does, two to three times longer on a revisit (6 to 7 ms against 2 to 5) on a heap 25 MB larger. On CI its first visit is already 4.9 to 5.5 frames of the 6 allowed, so a revisit's pause and jitter put it over. Not reproduced on the remote machine, whose cores are too fast.
+  - Ruled by the coordinator: the entry is judged as a heavy entry with its own measured budget, as heavy first visits already are, for both its visits; the 6-frame limit stays for every other entry; no trace added to the CI job. The cost of building 1,667 elements (about 23 microseconds an element in React's render on a CI core) goes to the weekly performance review as a product figure.
+- 2026-12-21T22:58Z Run 50915978380 on 9c6a9910 (main merged, with x86_64) is green on arm64 and x86_64, every job. Items 1 and 3 are offered for landing. Item 2, the coordinator's ruling: Panning is judged as a heavy entry against a budget of its own, set from the CI numbers. The 6-frame limit stays for every other entry, and there is no GC trace in CI. It comes as a second push after the landing.
+- 2026-12-21T22:58Z Items 1 and 3 landed on main as 9c9e3d48 (branch 9c6a9910, run 50915978380 green on arm64 and x86_64, macOS compiled; the two lists merged by hand after T351's landing: 39 parts in 3 shards, fallback-fonts at the end of the third).
+  - Main's renderer pin is now 922c13dc (the fork's tag pin-2026-12-21n). The main checkout's Mac module needs a rebuild for the owner's canvas to carry it; it is queued behind the port's Mac build (one build at a time).
+  - Item 2 (the Panning entry's own budget) follows as a second small push.
+- 2026-12-21T22:58Z checked: For each: how often it has failed in the last three days of runs, on which architecture
+- 2026-12-21T22:59Z Item 2 is on kit/t356-panning-budget (from main 51f32920), head 69c09266.
+  - Panning (entries/scrolling.canvas.tsx) is judged against 8 frames on both visits; every other entry keeps 6. The switch bench gains --budget ENTRY=FRAMES.
+  - Both visits' frames print as own_budgets in the canvas.switch line.
+  - The check's comment gives the CI figures: first visit 4.9 to 5.5 frames, revisit 6.7 to 6.9, at speed ratio 1.11 with about 4 cores free.
+  - docs/ci.md, Unjudged by speed, has one line on why.
+  - Why 8: the worst judged CI revisits seen (6.72 and 6.88) pass with a frame to spare, and a two-frame regression fails.
+  - For the record, run 50915978380's green Panning: arm64 3.77 to 4.57 frames at ratio 0.96; x86_64 4.61 to 5.46 at 1.58.
+- 2026-12-21T23:21Z Item 2's run 50920180640 on 69c09266 is green on arm64. canvas.switch PASS: Panning 3.78 and 3.70 frames against its own budget of 8, ratio 0.93; the assistive pass 4.50 and 4.73. Offered for landing.
+- 2026-12-21T23:21Z checked: For each: how often it has failed in the last three days of runs, on which architecture
+- 2026-12-21T23:21Z checked: The fade truncation entry: whether its first frame can be drawn without the fade (seen by sampling many starts), and if so the fix in the product with a check that fails without it
+- 2026-12-21T23:21Z checked: canvas.switch: a rule that does not fail by a hair on a slow runner (the limit scaled by the measured speed, or the not-judged band widened, with the numbers that justify it), and no real regression hidden by it
+- 2026-12-21T23:21Z checked: inline-text.mjs: why it can take 60 s (a hang or a slow step), with a fix or a reasoned limit
+- 2026-12-21T23:21Z done
+
+## Result
+
+All three items are on main.
+Fallback fonts and the Node exit stall: 9c9e3d48. The Panning entry's own switch budget: 8d27c111 (branch 69c09266, run 50920180640 green on arm64): 8 frames on both visits, both printed in every log; every other entry keeps 6.
+The figures behind each are in the log above: 51 of 60 starts with a frame of boxes before the font fix and none after; 9 stalls in 1,000 runs of process.exit inside Node's teardown and none without it; Panning's first visit at 4.9 to 5.5 frames on a CI runner and its revisit up to 6.9 with a longer young-generation pause.

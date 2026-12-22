@@ -3,7 +3,8 @@
 //! `--control` is given. It speaks JSON lines, one request and one answer a
 //! line. It reads only: nothing here injects input or changes the desktop,
 //! except `set_scale` (a development tool: the display's scale, until a
-//! setting exists), and `test_click`, `test_drag`, `test_key` and `close`,
+//! setting exists), and `test_click`, `test_drag`, `test_key`,
+//! `test_scroll` and `close`,
 //! which answer only on the headless backend started with
 //! `ROUGE_COMPOSITOR_TEST_INPUT=1`, for the check.
 //! It is not the product's way to read the screen (README, "Security notes").
@@ -17,7 +18,7 @@
 //!   {"cmd":"picture"}   the output as PNG: a header line
 //!                       {"ok":true,"width":W,"height":H,"bytes":N}, then N bytes
 //!   {"cmd":"frames"}    the frame log: frames drawn since start, first-frame
-//!                       times, the last frames
+//!                       times, the last frames, the last frame's filters
 //!   {"cmd":"scale"}     each output's scale, its default and what that
 //!                       was made from (scale.rs)
 //!   {"cmd":"set_scale","scale":2}   an output's scale changed now (a number
@@ -27,6 +28,7 @@
 //!                       move it to the nearest scale the screen divides by
 //!
 //! Test input only (the check's): `test_click`, `test_drag`, `test_key`,
+//! `test_scroll` (a scroll as a device reports it, through scroll.rs),
 //! `test_piece` (a painter's piece shown at a place), `test_radius` (a
 //! window's corner radius, until the shape protocol) and `bench` (frames of
 //! the whole scene drawn in full, timed).
@@ -85,7 +87,10 @@ enum Request {
     /// An output's scale set: a number, or "default".
     SetScale { scale: Option<Value>, output: Option<String>, way: Option<String>, nudge: Option<bool> },
     /// Test input, refused unless the check turned it on (headless only).
-    TestClick { x: f64, y: f64 },
+    /// `slow_frame_ms`: the loop then held that long (at most 5000) after
+    /// the click, in the same turn, before anything the click made is sent,
+    /// as a slow frame drawn after a press holds it (T357).
+    TestClick { x: f64, y: f64, slow_frame_ms: Option<u64> },
     /// Press at (x, y), move to (to_x, to_y), release.
     TestDrag { x: f64, y: f64, to_x: f64, to_y: f64 },
     /// The pointer moved to (x, y), no button changed.
@@ -97,8 +102,16 @@ enum Request {
     /// The quiet time after a take-out ended now (mode.rs), so that a
     /// check need not wait ten seconds before each part.
     TestQuietOver,
+    /// The compositor's loop held for `ms` (at most 5000), as a slow frame
+    /// holds it (T357): what arrives meanwhile is read after.
+    TestStall { ms: u64 },
     /// A key pressed and released, or only pressed or released (`state`).
     TestKey { code: u32, state: Option<String> },
+    /// A scroll where the pointer stands, as a device reports it
+    /// (scroll.rs): `source` finger, continuous, wheel or wheel_tilt; the
+    /// amount on each axis (`dx`, `dy`; a finger's 0 is its stop); a
+    /// wheel's clicks in 120ths (`v120_x`, `v120_y`).
+    TestScroll { source: String, dx: Option<f64>, dy: Option<f64>, v120_x: Option<f64>, v120_y: Option<f64> },
     Close { id: u64 },
     /// `frames` frames of the whole scene drawn in full, each waited for:
     /// their times (headless only).
@@ -554,16 +567,18 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
         Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestMotion { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
+            | Request::TestScroll { .. }
             | Request::TestPieceClear
             | Request::TestMaxTexture { .. }
             | Request::TestShadow { .. }
             | Request::TestQuietOver
+            | Request::TestStall { .. }
             | Request::TestRadius { .. }
             | Request::Bench { .. }
             if !state.test_input => {
             json!({"ok": false, "error": "test input is off"})
         }
-        Request::TestClick { x, y } => {
+        Request::TestClick { x, y, slow_frame_ms } => {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
             let out = state.output_rect();
@@ -571,6 +586,13 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.pointer_to(pos, InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Pressed, InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
+            if let Some(ms) = slow_frame_ms {
+                // Held here, not in an idle callback after the frame's: a
+                // renderer that flushes the clients while it draws would
+                // then send the ping first and hide the fault on one
+                // renderer only.
+                std::thread::sleep(std::time::Duration::from_millis(ms.min(5000)));
+            }
             json!({"ok": true})
         }
         Request::TestButton { x, y, state: which, button, still } => {
@@ -591,6 +613,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::TestQuietOver => {
             state.mode_quiet_over();
+            json!({"ok": true})
+        }
+        Request::TestStall { ms } => {
+            std::thread::sleep(std::time::Duration::from_millis(ms.min(5000)));
             json!({"ok": true})
         }
         Request::TestDrag { x, y, to_x, to_y } => {
@@ -628,6 +654,22 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             if release {
                 state.key_input(key, KeyState::Released, InputTime::now());
             }
+            json!({"ok": true})
+        }
+        Request::TestScroll { source, dx, dy, v120_x, v120_y } => {
+            use smithay::backend::input::{AxisSource, InputTime};
+            let source = match source.as_str() {
+                "finger" => AxisSource::Finger,
+                "continuous" => AxisSource::Continuous,
+                "wheel" => AxisSource::Wheel,
+                "wheel_tilt" => AxisSource::WheelTilt,
+                _ => return (json!({"ok": false, "error": "source is finger, continuous, wheel or wheel_tilt"}), None),
+            };
+            let finite = |v: Option<f64>| v.is_none_or(|v| v.is_finite() && v.abs() <= 1e6);
+            if ![dx, dy, v120_x, v120_y].into_iter().all(finite) {
+                return (json!({"ok": false, "error": "amounts are numbers within a million"}), None);
+            }
+            state.scroll_input(crate::scroll::Scroll { source, amount: [dx, dy], v120: [v120_x, v120_y], time: InputTime::now() });
             json!({"ok": true})
         }
         Request::TestPiece { kind, state: st, width, height, text, x, y, dark } => {

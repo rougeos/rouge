@@ -1,11 +1,11 @@
 ---
 id: T334
 title: Node on the image stops at start on 16 KiB pages (Apple Silicon): V8's isolate set-up fails
-status: in-progress
+status: done
 owner: image agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:18Z
+updated: 2026-12-21T22:33Z
 ---
 
 ## Goal
@@ -53,3 +53,8 @@ Node on the image starts and runs our pieces on arm64 kernels with 4 KiB and wit
   - Not a fault of Node, V8 or the 16 KiB page size; no Node rebuild. The fix is the Mac kernel's (CONFIG_ADVISE_SYSCALLS=y in its fragment), the Mac coordinator's to make. The Mac coordinator suggests that the OS side add ADVISE_SYSCALLS to os/tools/kernel-required-options, so that kernel-check refuses any kernel without it: that is the check that fails before, and it is the OS coordinator's.
   - The 16 KiB VM is stopped; its folder (build/mac-vm-t334, 5.2 GiB) is kept until the coordinator says.
 - 2026-12-21T11:18Z Stopped at the kit coordinator's word (no change to Node). Its VM folder (5.3 GiB), the extracted V8 source and the shim (74 MB) are removed; the build machine holds no image or disk of it.
+- 2026-12-21T22:33Z done
+
+## Result
+
+Confirmed on real hardware by the Mac coordinator, 2026-12-21: on an M1 laptop with the 16 KiB kernel, Node 26.15.0 runs with its JIT and no jitless flag, and the framework's background piece starts on its first try and draws the full screen. Closed on that confirmation.

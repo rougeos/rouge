@@ -1,0 +1,49 @@
+---
+id: T361
+title: Compositor: windows after a change of scale (back to their place; whole pixels at a fractional scale)
+status: in-progress
+owner: display scale agent
+area: kit
+created: 2026-12-21
+updated: 2026-12-21T23:59Z
+---
+
+## Goal
+
+Two things seen when the display scale is changed in a running session (the coordinator's look at the third play image, and T352's result), both of which the owner meets when comparing the two ways of scaling on the image:
+
+- After a change to 1.5 and back to 1, the windows keep the size they were fitted to and all sit at the same corner. A window that was moved or shrunk only to fit a smaller usable area goes back to where and how large it was when the area allows it again.
+- At 1.5 in the exact way, two windows side by side can overlap by one pixel: a window's place in points is not a whole number of pixels.
+
+Not in this task: where a new window opens (the placement rule itself), and whether windows already open move when a panel that reserves space appears later; the second is a question for the owner.
+
+## Done when
+
+- [ ] A window fitted to a smaller usable area returns to its earlier place and size when the area allows; one the person moved or resized meanwhile stays where they put it: checks written first and seen to fail on both renderers
+- [ ] At a fractional scale a window's place is a whole number of pixels, so two windows placed side by side meet without a gap or an overlap: a check at 1.25, 1.5 and 1.75, seen to fail first
+- [ ] Seen on the image at 1.5 and back, by the coordinator
+
+## Log
+
+- 2026-12-21T23:14Z started
+- 2026-12-21T23:16Z assigned: display scale agent
+- 2026-12-21T23:20Z Started on kit/t361-after-scale from main at 89fbac95.
+  - Cause of the first fault, read from the code and the coordinator's look (T299, 17:02Z): at a change the compositor places a window that no longer fits at the corner but asks no size; the app shrinks itself to the new bounds; that counts as the client resizing it, so back at 1 it is treated as moved and kept where it is, at the fitted size.
+  - Cause of the second: with places in whole points, at 1.5 a window can only start on pixels 3k or 3k+2, so it cannot start at a neighbour's right edge when that edge falls on 3k+1.
+  - Plan (sent to the coordinator): the compositor asks the fitted size itself and keeps each window's home until the person or its client changes it; at fractional scales a window's place is kept in device pixels.
+- 2026-12-21T23:20Z The scale agent's plan, read by the coordinator. Part 1 is built as proposed: at a change of scale the compositor asks a window that no longer fits for the fitted size itself and keeps its home (place, size, the area it was in); a move or resize by the person, or a size the client took on its own, drops the home.
+  - Part 2 is not built now, ruled by the coordinator: a client's buffer is its length rounded and drawn 1:1 from its origin's pixel, so with places in whole points two neighbours cannot always meet at 1.5; the remedy is places held in device pixels, which changes what every hit test, drag and damage rectangle starts from. Nothing places two windows edge to edge today (no snapping, no tiling). It waits for the feature that needs it and is written down in the compositor's docs meanwhile. The task's second item is to be read as: the finding written down, with a worked example.
+- 2026-12-21T23:21Z Coordinator (#973): part 1 is built as planned, in one push of its own; its checks also cover a window maximized or full screen at the change (its saved place is its home) and the usable area changing for another reason while a home is held (the home survives).
+  - Part 2 is not built now: nothing places two windows edge to edge today. Instead, a short section in the compositor's docs: the arithmetic with an example at 1.5, what it would take, and that it is unbuilt on purpose.
+- 2026-12-21T23:28Z Checks for part 1 written first (headless-check step scale_after; the probe's new flag within, a client that keeps within its bounds as the framework's apps do; the scale answer now reports the usable area).
+  - At the head, unchanged compositor: 22 of 40 fail, on both renderers (11 each): the untouched window of a bounds-keeping client stays at the corner at the fitted size; a client that ignores its bounds is not fitted at 1.5; a moved window, a window of which only a side fits, a maximized or fullscreen window taken out at 1.5, and a window through a reserving piece that comes and goes or stays, are not back at 1.
+  - The checks that a window moved or resized by the person, or resized by its client, stays as it is pass at the head too, as they should: the head never puts a window back.
+  - With the change: 40 of 40 pass on both renderers, on the remote machine.
+- 2026-12-21T23:47Z Pushed kit/t361-after-scale at 6c2678d9 (checks at 52d6c9ad, the change on top).
+  - On the remote machine with the change: unit tests 27 passed; clippy clean; scale_after 40 of 40 on both renderers.
+  - A full headless run there finished, but its output was cut by my own filter, so its verdict is not known; the desktop workflow's run is the proof.
+  - Part 2 written up, not built (coordinator, #973): the proposal's 6.4, 'Two windows side by side at a fractional scale', with a worked example at 1.5; the README points there.
+- 2026-12-21T23:56Z Added 2026-12-21 from the first run on real hardware (T351's log): when the usable area shrinks because a reserving surface arrives late, a window that no longer fits and that the person has not touched is fitted again once, by the same mechanism as at a change of scale. A window the person has moved or resized stays where they put it; whether those should move too stays a question for the owner.
+- 2026-12-21T23:59Z Coordinator (#1030), an addition from real hardware: on an Apple Silicon laptop the strip drew its first frame 5.5 s after the start, past T351's 2 s bound, so the first windows were placed against the whole screen and the Demo window's bottom sits behind the strip.
+  - Asked: when the usable area shrinks because a reserving surface arrives (or grows its zone), a window that no longer fits and that the person has not moved or resized is fitted again, once, by the same home and rule; a touched window stays; T351's READY rule unchanged.
+  - It fits the home mechanism as built (told the coordinator, #1037 or so). Checks first, in session_ready (case h).

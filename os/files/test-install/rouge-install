@@ -6,7 +6,7 @@
 
   DISK            the whole disk to erase: /dev/DISK, or a /dev/disk/by-id/ name
   --follow NAME   the image the installed machine follows for its updates
-                  (`bootc upgrade`): a registry name, host/path:tag
+                  (`rouge-update`): a registry name, host/path:tag
   --from NAME     where the image is pulled from now (default: --follow)
   --from-self     install the image this system runs, without the network
   --ssh-key FILE  public SSH keys (one a line) for the installed machine's
@@ -1145,7 +1145,7 @@ def main(argv):
         out()
         out(done)
         out(f"  the image's composefs digest: {verity}")
-        out(f"It follows {o['follow']}: update it with `bootc upgrade` and a restart.")
+        out(f"It follows {o['follow']}: update it with `rouge-update` and a restart.")
         out("Power off, remove the stick, then start from the disk.")
     if SIGNALS["held"]:
         say(f"signal {SIGNALS['held'][0]} was held during the writes; stopping now")

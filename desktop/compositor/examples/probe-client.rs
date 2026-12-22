@@ -39,6 +39,7 @@
 //!   drop-main                                    destroy the window and its xdg_wm_base (the
 //!                                                `extra ... newbind` windows stay)
 //!   nopong on|off                                stop (or go on) answering pings, even while reading
+//!   pong-delay MS                                answer each ping MS after it came (0: at once)
 //!   input-empty                                  an empty input region on the toplevel's surface
 //!   noack on|off                                 stop (or go on) acknowledging configures
 //!   ack-last                                     acknowledge the last configure once: the configures that follow
@@ -78,7 +79,8 @@
 //!   configures                                   "configures N": the toplevel's configures seen in all
 //!   serial                                       "serial N": the last button or key event's serial
 //!                                                (`popup ... grab last` uses it)
-//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive] [first]
+//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive] [first] [zone-later=MS]
+//!                                                (zone-later: the first commit without the zone, which comes MS after the configure with the buffer, as kit's does)
 //!                                                a layer surface (background, bottom, top, overlay);
 //!                                                answers "configured W H"; first: its first buffer's
 //!                                                commit asks a frame callback and presentation feedback
@@ -273,6 +275,8 @@ struct State {
     drag: Option<(WlDataSource, WlDataDevice, WlDataDeviceManager)>,
     /// Do not answer pings (`nopong on`), even while reading.
     nopong: bool,
+    /// Answer a ping this long after it came (`pong-delay`).
+    pong_delay: Duration,
     /// The last xdg_toplevel.configure_bounds, and whether a new window
     /// takes it (`toplevel ... bounds`).
     bounds: Option<(i32, i32)>,
@@ -863,6 +867,10 @@ fn main() {
                 cx.state.nopong = *on == "on";
                 "ok".into()
             }
+            ["pong-delay", ms] => {
+                cx.state.pong_delay = Duration::from_millis(ms.parse().unwrap());
+                "ok".into()
+            }
             ["move"] => {
                 win.as_ref().unwrap().toplevel._move(cx.state.seat.as_ref().unwrap(), cx.state.input_serial);
                 cx.roundtrip();
@@ -935,6 +943,90 @@ fn main() {
                     Ok(_) => "ok".into(),
                     Err(e) => format!("dead ({e})"),
                 }
+            }
+            ["view", sx, sy, sw, sh, dw, dh, bw, bh] => {
+                // A viewport's source and destination, with a new buffer of
+                // BWxBH at buffer scale 1 (T352: the filter is chosen from
+                // what is sampled; a renderer reads the view of a commit
+                // that attaches a buffer).
+                let wn = win.as_ref().unwrap();
+                if let Some((_, vp)) = &wn.fractional {
+                    vp.set_source(sx.parse().unwrap(), sy.parse().unwrap(), sw.parse().unwrap(), sh.parse().unwrap());
+                    vp.set_destination(dw.parse().unwrap(), dh.parse().unwrap());
+                }
+                let (bw, bh): (i32, i32) = (bw.parse().unwrap(), bh.parse().unwrap());
+                let buf = cx.buffer(bw, bh, wn.rgb);
+                wn.surface.set_buffer_scale(1);
+                wn.surface.attach(Some(&buf), 0, 0);
+                wn.surface.damage_buffer(0, 0, bw, bh);
+                wn.surface.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
+            }
+            ["rescale", n] => {
+                // The window drawn at buffer scale N, the same size in
+                // points: a new buffer N times its size.
+                let n: i32 = n.parse().unwrap();
+                let wn = win.as_ref().unwrap();
+                let buf = cx.buffer(wn.w * n, wn.h * n, wn.rgb);
+                wn.surface.set_buffer_scale(n);
+                wn.surface.attach(Some(&buf), 0, 0);
+                wn.surface.damage_buffer(0, 0, wn.w * n, wn.h * n);
+                wn.surface.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
+            }
+            ["opaque"] => {
+                // The window's surface declared opaque, whole.
+                let wn = win.as_ref().unwrap();
+                let r = cx.compositor.create_region(&cx.qh, ());
+                r.add(0, 0, wn.w, wn.h);
+                wn.surface.set_opaque_region(Some(&r));
+                wn.surface.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["popup-rescale", n, w, h, rgb] => {
+                // The popup (WxH points) drawn at buffer scale N.
+                let (n, w, h, rgb): (i32, i32, i32, u32) = (n.parse().unwrap(), w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let p = popup.as_ref().unwrap();
+                let buf = cx.buffer(w * n, h * n, rgb);
+                p.surface.set_buffer_scale(n);
+                p.surface.attach(Some(&buf), 0, 0);
+                p.surface.damage_buffer(0, 0, w * n, h * n);
+                p.surface.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
+            }
+            ["cursor-rescale", n] => {
+                // The cursor (16x16 points) drawn at buffer scale N.
+                let n: i32 = n.parse().unwrap();
+                let c = cx.state.cursor.clone().unwrap();
+                let buf = cx.buffer(16 * n, 16 * n, 0xff00ff);
+                c.set_buffer_scale(n);
+                c.attach(Some(&buf), 0, 0);
+                c.damage_buffer(0, 0, 16 * n, 16 * n);
+                c.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
+            }
+            ["cursor-fractional"] => {
+                // A fractional scale object made for the cursor surface after
+                // it became the cursor: the scale it is told.
+                let m: WpFractionalScaleManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("fractional scale manager");
+                let c = cx.state.cursor.clone().unwrap();
+                let f = m.get_fractional_scale(&c, &cx.qh, ());
+                cx.roundtrip();
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("fractional {}", cx.state.told_fractional_each.get(&f.id()).copied().unwrap_or(0))
             }
             ["viewport", w, h] => {
                 let wn = win.as_ref().unwrap();
@@ -1041,6 +1133,11 @@ fn main() {
                 let (w, h, rgb): (u32, u32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
                 let surface = cx.compositor.create_surface(&cx.qh, ());
                 let mut first = false;
+                // `zone-later=MS`: the first commit carries no exclusive
+                // zone; it comes MS after the configure, with the buffer,
+                // as kit's shell surface gives it (T351).
+                let mut zone_later: Option<u64> = None;
+                let mut zone: Option<i32> = None;
                 // The name is the namespace, as kit's ShellSurface's is.
                 let ls = shell.get_layer_surface(&surface, None, layer, name.to_string(), &cx.qh, ());
                 ls.set_size(w, h);
@@ -1058,7 +1155,8 @@ fn main() {
                             }
                             ls.set_anchor(an);
                         }
-                        Some(("exclusive", n)) => ls.set_exclusive_zone(n.parse().unwrap()),
+                        Some(("exclusive", n)) => zone = Some(n.parse().unwrap()),
+                        Some(("zone-later", ms)) => zone_later = Some(ms.parse().unwrap()),
                         Some(("margin", n)) => {
                             // N, or TOP,RIGHT,BOTTOM,LEFT
                             let m: Vec<i32> = n.split(',').map(|v| v.parse().unwrap()).collect();
@@ -1076,12 +1174,19 @@ fn main() {
                         _ => {}
                     }
                 }
+                if let (Some(n), None) = (zone, zone_later) {
+                    ls.set_exclusive_zone(n);
+                }
                 cx.state.layer_size = None;
                 surface.commit();
                 while cx.state.layer_size.is_none() {
                     cx.dispatch_for(Duration::from_millis(50));
                 }
                 let (cw, ch) = cx.state.layer_size.unwrap();
+                if let Some(ms) = zone_later {
+                    cx.dispatch_for(Duration::from_millis(ms));
+                    ls.set_exclusive_zone(zone.unwrap_or(0));
+                }
                 let (bw, bh) = (if cw > 0 { cw } else { w } as i32, if ch > 0 { ch } else { h } as i32);
                 let buf = cx.buffer(bw, bh, rgb);
                 surface.attach(Some(&buf), 0, 0);
@@ -1556,6 +1661,7 @@ impl Dispatch<XdgWmBase, ()> for State {
         if let xdg_wm_base::Event::Ping { serial } = ev {
             st.pings += 1;
             if !st.nopong {
+                std::thread::sleep(st.pong_delay);
                 wm.pong(serial);
             }
         }

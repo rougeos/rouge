@@ -63,10 +63,19 @@ shares no build with the renderer.
     ways. Smithay's layer map rounds the same size to the nearest (638), so a layer anchored to all
     edges leaves a strip of 1 to 3 pixels at the right at such a scale; to fix with the layer map, not
     here (the check prints it).
-  - A buffer drawn at a lower scale than the output's is enlarged by the compositor: at a whole
-    scale by repeating its pixels (each becomes an exact block: sharp-edged, and nothing is gained
-    by smoothing a pixel that maps to a whole block), at a fractional one smoothed (linear). A
-    buffer drawn for the exact scale (its buffer scale, or a viewport) is shown one for one.
+  - A buffer drawn at a lower scale than the output's is enlarged by the compositor: by repeating
+    its pixels when every surface shown is enlarged by a whole number (each pixel becomes an exact
+    block: sharp-edged, and nothing is gained by smoothing a pixel that maps to a whole block),
+    else smoothed (linear): at a fractional scale, a buffer at 2 on a screen at 3, a viewport that
+    enlarges (a video). The renderer takes one filter a frame at our pin, so it is chosen from the
+    surfaces each pass draws, smoothed if any needs it: every window and layer with its
+    subsurfaces and popups (a covered one too: the safe side), and a client's cursor only where it
+    is drawn (in the output's pass, when ours is not drawn instead). A surface's enlargement is
+    what it samples of its buffer (a viewport's source) against the pixels it covers. When the
+    choice changes, the output is drawn whole with no damage history (a buffer age of 0; on a
+    screen, its buffers made again), and so is the shrink way's picture, so that no part kept from
+    an earlier frame has the other filter's pixels. A buffer drawn for the exact scale (its buffer
+    scale, or a viewport) is shown one for one.
   - Everything of our own follows: the frame's pieces are asked of the painter at the scale (so its
     1 pt line is the nearest whole number of device pixels, D205), the shadows, the hit regions
     and resize bands (in points), the built-in pointer (drawn at the next whole number), the
@@ -76,14 +85,23 @@ shares no build with the renderer.
     - *Exact* (the default; the proposal's (d) with (e1)): every surface is told the exact scale
       (`wp_fractional_scale_v1`) and the scene is composed at it. A client that draws at it is shown
       one for one; one that knows only whole scales is told the next whole number and shrunk. Our
-      frame's pieces are asked at the exact scale. A window's place and size are rounded to pixels
-      each on its own (Smithay's rule), so at 1.5 neighbours never leave a gap (at most they overlap
-      by a pixel); at 1.25 and 1.75 the check looks for gaps in the frame.
+      frame's pieces are asked at the exact scale. A window's content is placed at its surface
+      origin rounded to a pixel, and is as many pixels as its buffer (Smithay's rule). Every part of
+      the window's frame (its bar's pieces, the line, its shadow, its corners, the cuts of its
+      surfaces, its dark layer) and its popups are placed by one rule from that same pixel, each
+      edge from its distance in points to the origin rounded half up (`frames::snap`), so the bar
+      meets the content and its pieces meet each other, a popup meets the window where it does in
+      points, and the window is the same picture wherever it sits (T352). A subsurface is placed by
+      Smithay's own rule (its offset and its size rounded apart), which can leave its far edge a
+      pixel off a part of the frame at a fractional scale. Two
+      windows side by side may overlap by a pixel at 1.5 (never a gap); placing windows on whole
+      pixels would close that, and needs the client to be told a place in fractions of a point.
     - *Shrink* (the macOS way, the proposal's (b1)): every surface is told the next whole number
       above the scale (2 for any scale between 1 and 2), the scene is composed at that number into a
       picture of its own (an OpenGL ES texture, or a pixman image over memory kept by the
       compositor), and that picture is drawn shrunk to the screen with the renderer's linear
-      (bilinear) filter, one tap. The pointer is drawn after, at the screen's resolution. The
+      (bilinear) filter, one tap. The pointer is drawn after, at the screen's resolution (a client's
+      cursor surface is told the screen's scale, not the whole number). The
       picture and its damage are kept between frames: a commit that changes nothing, or of a
       surface that is covered, draws nothing, and the picture is drawn into the screen only where
       it changed. Frame callbacks and presentation feedback go to the surfaces composed into it as
@@ -196,7 +214,7 @@ shares no build with the renderer.
     stays. A file of comments only is bad ("no `command`"): it does not remove.
   - The format: one `key = value` a line; blank lines and lines starting with `#` are ignored;
     UTF-8, at most 4 KiB. Blanks are spaces and tabs only, in splitting and trimming (no other
-    Unicode space). Two keys:
+    Unicode space). Three keys:
 
     ```
     # /usr/share/rouge/shell.d/background.shell
@@ -214,6 +232,10 @@ shares no build with the renderer.
       program.
     - `order` (optional, digits only, 0 to 999, default 500; `+10` is bad): pieces start in
       increasing order, and by name when two are equal.
+    - `reserves` (optional, `yes` or `no`, default `no`): the piece keeps space from windows (an
+      exclusive zone: a menu bar, a dock, the development strip). The session's start waits for
+      that space to count (below, "The session's side"). kit writes it with `kit-react
+      shell-piece --reserves`; `--shell-reserving CMD` is the same for a command line.
     - Anything else (an unknown key, a key twice, a missing `command`, an `order` out of range, a
       program as above that does not pass, a file that cannot be read, a symbolic link, a pipe or
       anything that is not a regular file, a file over 4 KiB, a `.shell` name that is not UTF-8
@@ -300,7 +322,9 @@ shares no build with the renderer.
 - **The pointer's cursors** (task T312, D83, [docs/cursors.md](docs/cursors.md)): our set, drawn by
   the painter at the output's scale and asked by name, placed by its hot spot; a shape a client
   names, or a near one of ours (the table there), or the arrow; over our frame's edges their resize
-  shape, and over no client's surface the arrow; a resize grab's edge and a move's arrow; the spinner cursors turning from the painter's spinner sheet; a client's own surface
+  shape, and over no client's surface the arrow; a resize grab's edge and a move's arrow; the
+  spinner cursors turning at the display's rate from the painter's spinner sheet; at scale 1, 1.5
+  and 2, each checked; a client's own surface
   cursor as it is; and without a painter, the built-in arrow.
 - **A window handled without its app** (task T120, D202, [docs/window-frames.md](docs/window-frames.md)).
   A window is moved from its frame, and from the drag region its app declared, which the
@@ -419,11 +443,12 @@ shares no build with the renderer.
   presentation feedback is `presented` in the frame that first shows its commit, `discarded` when a
   later commit replaces it first or a flip is lost; a commit without damage, or one under other
   windows, draws nothing, so its feedback waits for the next frame drawn or the next commit.
-- **The pointer.** A plain built-in arrow (`src/cursor.rs`), drawn for every shape a client names
-  through cursor-shape. A client's own cursor surface is drawn instead when it sets one, if it is
-  no larger than 256 logical pixels a side, made of at most 32 surfaces, and still alive; otherwise
-  the arrow is drawn. The
-  image has no cursor theme; the vector cursors are task T106.
+- **The pointer.** Our vector set when there is a painter (above, and
+  [docs/cursors.md](docs/cursors.md)); without one, a plain built-in arrow (`src/cursor.rs`) for
+  every shape a client names. A client's own cursor surface is drawn instead when it sets one, if
+  it is no larger than 256 logical pixels a side, made of at most 32 surfaces, and still alive;
+  otherwise the arrow is drawn. The image has no cursor theme, so a program without cursor-shape
+  draws its toolkit's fallback (task T106).
 - **The session's side.**
   - When `NOTIFY_SOCKET` is set (a `Type=notify` unit) to an absolute path or an abstract name,
     the compositor first listens on its socket. Then it runs `systemctl --user set-environment
@@ -436,13 +461,32 @@ shares no build with the renderer.
     first commits, and is not moved afterwards. When `READY=1` was sent as soon as the socket
     listened, the play image's first two windows were placed before the strip had its zone and
     sat partly behind it.
-  - A shell process is in when its first layer surface's first state is committed (its exclusive
-    zone then counts, before any buffer), or when it binds the painter's global (the painter has
-    no surface of its own). One that is left stopped (it asked not to be started again, or ended
-    too often) is no longer waited for. At the bound, a warning names each process still waited
-    for. A future piece that makes neither a layer surface nor binds the painter's global would
-    hold every session's start to the bound; it would need a key in its piece file that says
-    not to wait for it (there is none yet).
+  - When a shell process is in:
+    - one that reserves space (`reserves = yes`, `--shell-reserving`): when one of its layer
+      surfaces holds a non-zero exclusive zone in the layout, so that the usable area has changed
+      for it. Its first commit does not count: a kit shell surface sends no zone until it has
+      laid itself out, after its first frame (measured: the first commit and the first two
+      buffers carry none, the zone comes on the third commit). Binding the painter's global does
+      not count for it either. In the play image's start on the Mac VM, where the strip's
+      first frame came about 1.4 s after the compositor's start, this moves `READY=1` from about
+      0.45 s to about 1.4 s;
+    - any other: when its first layer surface's first state is committed (its exclusive zone
+      then counts, before any buffer), or when it binds the painter's global (the painter has no
+      surface of its own).
+  - One that is left stopped (it asked not to be started again, or ended too often) is no longer
+    waited for. At the bound, a warning names each process still waited for, and why (no layer
+    surface or painter's global yet; or it reserves space and has no zone yet). So a piece that
+    declares `reserves = yes` and never sets a zone holds every start to the bound. A future
+    piece that makes neither a layer surface nor binds the painter's global would too; it would
+    need a key in its piece file that says not to wait for it (there is none yet).
+  - A piece that reserves space without saying so is in at its first commit, before its zone:
+    windows opened at `READY=1` may be placed against the whole screen, and stay where they are
+    when its zone comes (a window is not moved when a zone appears later).
+  - The log names the usable area in `READY=1`'s line, and in a line each time the layer
+    surfaces' zones change it ("the usable area is now"), so a session's log says whether the
+    first windows were placed before a zone counted. While `READY=1` waits, each commit of a
+    shell process's layer surface is logged with its buffer, its zone and the usable area after
+    it.
   - With no shell process, `READY=1` is sent at once. Nothing changes for a window opened later,
     and no window is held back: an app that connects before `READY=1` is served as usual.
   - On SIGTERM (or SIGINT) it leaves its loop and exits 0, so `rouge-session stop` leaves the unit
@@ -485,7 +529,7 @@ shares no build with the renderer.
   | `{"cmd":"picture"}` | a header line `{"ok":true,"width":W,"height":H,"bytes":N}`, then the output as a PNG of N bytes; the client writes it where it wants |
   | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `way_note` (why the way in force is not the one asked, when it is not), `size` in pixels, `logical` size in points, `pointer` (where it is, in points), `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
   | `{"cmd":"set_scale","scale":1.5,"way":"shrink","nudge":true}` | the output's scale changed now: a number from 0.25 to 8 (kept in 120ths), or `"default"`; `way` (optional) `exact` or `shrink`, and alone it switches the way at the same scale; `nudge` (optional) moves the scale to the nearest the screen divides by (an output with no size is refused); `output` may name the output (there is one). Answers `scale` and the output as `scale` does; anything else is refused with `ok: false` and changes nothing |
-  | `{"cmd":"frames"}` | the frame log: frames drawn since start, empty repaints, page flips, `ready_ms`, `first_frame_ms`, `first_flip_ms`, `first_window_ms`, `first_window_frame_ms`, and the last 64 frames as [ms since start, µs to draw] |
+  | `{"cmd":"frames"}` | the frame log: frames drawn since start, empty repaints, page flips, `ready_ms`, `first_frame_ms`, `first_flip_ms`, `first_window_ms`, `first_window_frame_ms`, the last 64 frames as [ms since start, µs to draw], and `sharp`: the last frame's enlarging filter, sharp (true) or smoothed, for the output's pass and the shrink way's picture (null: not drawn or not known) |
 
   On the screen, the picture is the scene drawn again in full with the screen's renderer into a
   buffer of its own. The screen's buffers belong to KMS. Headless, it is the buffer the frames
@@ -1023,7 +1067,19 @@ limit, and exact for real when its picture cannot be made when drawing, the clie
 in the shrink way over the bound is drawn exact and says why; popups dismissed at a change; the
 pointer at the far corner keeps its pixel; a framed popup at 1.375 starts at the pixel of its
 place; at 361/120 a fullscreen window reaches the right and bottom edges in the shrink way (a
-background layer's strip is printed as NOTE). Then `scale_cost` prints, without judging it,
+background layer's strip is printed as NOTE). Then what that reading left (`scale_follow`, T352):
+in the shrink way at 1.5 a window opened after the switch is told 2; a framed window moved a point
+at a time at 1.25, 1.5 and 1.75 (and at 1 and 2, the control) is the same picture shifted by whole
+pixels, its bar's line exactly over its content's columns and the content's first row and column
+shown; a buffer at 2 on a screen at 3 is enlarged smoothed, and one at 1 alone at 3 sharp, each
+pixel a 3x3 block. Then the two outside readings of that work (`scale_follow_review`, T352):
+a still window keeps the right filter when the filter changes on frames running, and behind an
+opaque fullscreen window; a viewport's sampled part decides its enlargement (60x60 shown at
+100x100, and 100 at 101, smoothed); a popup at 2 on a screen at 3 makes the frame smoothed; a
+client's cursor decides only where it is drawn; in the shrink way a cursor surface is told the
+screen's scale; a fullscreen window's backdrop reaches the last row and column (1366x768 at
+1.25, 1440x900 at 1.75); a popup on its window's edge meets the content at 1.25 and 1.5. Then
+`scale_cost` prints, without judging it,
 the time of a whole frame at 2560x1600 and 3840x2160, 1.5 nudged, each way (MEASURE lines).
 
 `.github/workflows/desktop.yml` runs the `checked` build, the unit tests (`cargo test --profile
