@@ -19,6 +19,9 @@ and how long after that the app had answered everything sent before it.
   `REPEAT_STOP_MS` of the key's release: a release held behind an answer leaves nothing
   repeating. Without the hold (`repeat-without`, `KIT_INPUT_HOLD=0`, the numbers) the field
   takes every repeat as it comes (its text is its own; the app answers later).
+- `double`: two clicks on one box while the app is stuck for 900 ms (under the busy limit), both
+  held until it answers and then fed together: made 600 ms apart they are two single clicks, and
+  made 120 ms apart a double click. Clicks are counted by when they were made, not when fed.
 - `stall`: "!" stalls the app for 1.6 s, past the busy limit (1 s): the keys typed meanwhile are
   kept and land after it, in order, and a click made while the window is drawn busy is not
   (the busy layer takes it, as before the hold).
@@ -35,7 +38,7 @@ TASKS_TEST = os.path.join(KIT, "apps", "tasks", "test")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 sys.path.insert(0, TASKS_TEST)
-from kitapp import RUN, App, centre, find, pointer  # noqa: E402
+from kitapp import RUN, SESSION, App, centre, find, pointer  # noqa: E402
 from key_delay import FIELD, TEXT, TOOL, prepare  # noqa: E402
 
 KEYS = 45
@@ -245,6 +248,46 @@ def repeat_case(hold):
         b.stop()
 
 
+def double_case():
+    b = App(bundle=os.path.join(HERE, "app", "dist", "backToBack.mjs"), size="600x480", env={"KIT_HOLD_TRACE": "1"})
+
+    def send(text):
+        with open(os.path.join(SESSION, "vinput"), "w") as f:
+            f.write(text)
+
+    def taps():
+        label = (find(b.tree(), "b2b-taps") or {}).get("label") or ""
+        singles, doubles = (int(x) for x in label[len("b2b-taps="):].split())
+        return singles, doubles
+
+    try:
+        b.wait_first_frame()
+        b.wait_sockets()
+        b.inspect.idle(5)
+        time.sleep(0.3)
+        sx, sy = centre(b, "b2b-stall")
+        tx, ty = centre(b, "b2b-tap")
+        seen = {}
+        for name, gap, want in (("apart", 0.6, (2, 0)), ("close", 0.12, (1, 1))):
+            s0, d0 = taps()
+            send(f"move {int(sx)} {int(sy)}\nclick\n")
+            time.sleep(0.05)
+            send(f"move {int(tx)} {int(ty)}\nclick\n")
+            time.sleep(gap)
+            send("click\n")
+            b.inspect.idle(5)
+            time.sleep(0.6)
+            s1, d1 = taps()
+            seen[name] = {"gap_s": gap, "singles": s1 - s0, "doubles": d1 - d0, "want": want}
+        held = sum(1 for e in trace(b, 0, "hold") if e.get("kind") == "press" and e.get("replayed"))
+        seen["presses_held"] = held
+        ok = all((v["singles"], v["doubles"]) == v["want"] for k, v in seen.items() if k != "presses_held") and held >= 4
+        print("{} held-typing.double: {}".format("PASS" if ok else "FAIL", json.dumps(seen)), flush=True)
+        return ok
+    finally:
+        b.stop()
+
+
 def stall_case():
     b = App(bundle=os.path.join(HERE, "app", "dist", "backToBack.mjs"), size="600x360", env={"KIT_HOLD_TRACE": "1"})
     try:
@@ -316,6 +359,7 @@ def main():
         failed += not case(b, "slow-loaded", "b2b-slow-field", True, False)
     finally:
         b.stop()
+    failed += not double_case()
     failed += not stall_case()
     failed += not repeat_case(True)
     failed += not repeat_case(False)

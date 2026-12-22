@@ -9,9 +9,10 @@
 // slider's works for 12 ms a change, longer than a mouse's motion takes to come, for a drag
 // whose every motion sends the app an event (test/held_drag.py; T444); its readout gives the
 // changes of the last drag, the largest step between two, in thousandths of its range, and its
-// value.
+// value. The stall box makes the app work for 900 ms, under the busy limit; the tap box counts
+// single presses and the second presses of double presses (test/held_typing.py, `double`).
 import { useState, type FC } from "react";
-import { render } from "@rouge-kit/react";
+import { render, type PressEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { SegmentedControl, Slider, TextInput } from "../../src/index.ts";
 
@@ -44,6 +45,7 @@ const SLOW_MS = 150;
 const SLOW_FIELD_MS = 30;
 const SLOW_SLIDER_MS = 12;
 const STALL_MS = 1600;
+const SHORT_STALL_MS = 900;
 
 //
 // Style.
@@ -62,6 +64,13 @@ const Page = tiwi.view`
 
 const Readout = tiwi.text`
   text-xs
+`;
+
+const Box = tiwi.view`
+  w-24
+  h-6
+  rounded-md
+  bg-fill-3
 `;
 
 //
@@ -98,6 +107,15 @@ const App: FC = () => {
       ? { value: v, changes: 1, step: 0, isEnded: false }
       : { value: v, changes: s.changes + 1, step: Math.max(s.step, Math.round(Math.abs(v - s.value) * 1000)), isEnded: false });
   };
+  const [taps, setTaps] = useState({ singles: 0, doubles: 0 });
+  const onStall = () => {
+    const until = performance.now() + SHORT_STALL_MS;
+    while (performance.now() < until) {
+      // The app stuck, under the busy limit.
+    }
+  };
+  const onTap = (e: PressEvent) => setTaps(t => e.count === 2 ? { ...t, doubles: t.doubles + 1 } : { ...t, singles: t.singles + 1 });
+  const tapsOut = `b2b-taps=${taps.singles} ${taps.doubles}`;
   const onSlideEnd = () => setSlide(s => ({ ...s, isEnded: true }));
   const readout = `b2b-slide=${slide.changes} ${slide.step} ${Math.round(slide.value * 1000)}`;
   return (
@@ -108,6 +126,9 @@ const App: FC = () => {
       <TextInput label="Slow field" value={text} onChange={onText} spelling="off" testID="b2b-slow-field" />
       <Slider label="Slow slider" value={slide.value} onChange={onSlide} onChangeEnd={onSlideEnd} testID="b2b-slider" />
       <Readout testID="b2b-slide" role="status" aria-label={readout}>{readout}</Readout>
+      <Box testID="b2b-stall" role="button" aria-label="Stall" onPress={onStall} />
+      <Box testID="b2b-tap" role="button" aria-label="Tap" onPress={onTap} />
+      <Readout testID="b2b-taps" role="status" aria-label={tapsOut}>{tapsOut}</Readout>
     </Page>
   );
 };
