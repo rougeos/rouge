@@ -23,7 +23,7 @@ export { WindowFrame, type WindowFrameProps } from "./windowFrame.tsx";
 export { WindowControl, type WindowControlProps } from "./windowControl.tsx";
 export { WindowTitle, type WindowTitleProps } from "./windowTitle.tsx";
 export { WindowContent, type WindowContentProps } from "./windowContent.tsx";
-export { TOOLBAR_INSET, barMetrics, WindowChromeContext, useWindowLayout, useInWindowCard, type WindowChrome, type WindowLayout, type WindowChromePreview } from "./window-context.ts";
+export { TOOLBAR_INSET, WINDOW_CARD_RADIUS, CONTINUOUS_CORNER_SPAN, barMetrics, WindowChromeContext, useWindowLayout, useInWindowCard, type WindowChrome, type WindowLayout, type WindowChromePreview } from "./window-context.ts";
 export { Shortcut, type ShortcutProps } from "./shortcut.tsx";
 export { formatShortcut, shortcutKeys, currentPlatform, type Platform } from "@rouge-kit/commands";
 export { SCALE, CONTROL_SIZES, DEFAULT_SIZE, useMetrics, type ControlSize, type ControlMetrics, type Scale } from "./scale.ts";
@@ -46,7 +46,7 @@ export { formatNumber, type AnimatedNumberFormat, type RollDirection } from "./n
 export { CrossFade, type CrossFadeProps } from "./crossFade.tsx";
 export { Toolbar, ToolbarTitle, ToolbarSpace, type ToolbarProps, type ToolbarTitleProps } from "./toolbar.tsx";
 export { SearchField, type SearchFieldProps } from "./searchField.tsx";
-export { Sidebar, SIDEBAR_ROW_HEIGHT, scrollFadeStyle, type ScrollFadeSizes, type SidebarProps, type SidebarItem, type SidebarSection, type SidebarAction, type SidebarRowHeight } from "./sidebar.tsx";
+export { Sidebar, SIDEBAR_ROW_HEIGHT, scrollFadeStyle, type ScrollFadeSizes, type SidebarProps, type SidebarItem, type SidebarSection, type SidebarAction, type SidebarRowHeight, type SidebarBarEnds } from "./sidebar.tsx";
 export { Table, type TableProps, type TableColumn, type TableSort, type SortDirection } from "./table.tsx";
 export { List, type ListProps, type ListItem } from "./list.tsx";
 export { type SelectionMode } from "./selection.ts";

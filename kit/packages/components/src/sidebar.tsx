@@ -36,7 +36,7 @@ import { useCallback, useMemo, useRef, useState, type FC } from "react";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { useKeepInView } from "./selectable.ts";
 import { ROW_INKS, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
-import { TOOLBAR_INSET, useWindowLayout } from "./window-context.ts";
+import { CONTINUOUS_CORNER_SPAN, TOOLBAR_INSET, WINDOW_CARD_RADIUS, useWindowLayout } from "./window-context.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
 //
@@ -70,6 +70,11 @@ export interface SidebarAction {
 }
 
 export type SidebarRowHeight = 24 | 28 | 32;
+
+/** Where a faded sidebar's scroll bar ends, in the unified layout (T298, put to the owner):
+ *  `panel` on the content card's top and bottom lines; `radius` the card's corner radius inside
+ *  them; `curve` where the card's continuous corner meets its straight side (1.25 radii). */
+export type SidebarBarEnds = "panel" | "radius" | "curve";
 
 /** A scroll fade's sizes, in points; what is left out is the tokens'. */
 export interface ScrollFadeSizes {
@@ -204,6 +209,9 @@ export interface SidebarProps {
    *  to the pane's bottom, its last row resting the toolbar inset above it (a content inset) and
    *  its bar ending there, on the card's bottom line. */
   readonly scrollFade?: boolean | ScrollFadeSizes;
+  /** With `scrollFade`, in the unified layout: where the bar's track ends against the content
+   *  card's corners (`SidebarBarEnds`). `panel` by default. Under trial (T298). */
+  readonly barEnds?: SidebarBarEnds;
   /** Where the list starts scrolled to when it first appears (`"start"`, `"end"`, a row's key);
    *  read once. */
   readonly initialScroll?: ScrollPlace;
@@ -433,7 +441,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   const {
     label, sections, selected: selectedProp, defaultSelected = null, expanded: expandedProp, defaultExpanded = [], actions = [],
     actionsShown = "selected", rowHeight = SIDEBAR_ROW_HEIGHT, look: ownLook = "fill", shouldBounce = true, chevron: chevronAt = "end",
-    scrollFade, initialScroll, className, testID = "sidebar", forceState, shouldRevealChevrons = false,
+    scrollFade, barEnds = "panel", initialScroll, className, testID = "sidebar", forceState, shouldRevealChevrons = false,
     onSelect, onExpandedChange, onAction,
   } = props;
   const forced = useForced(forceState);
@@ -541,10 +549,13 @@ export const Sidebar: FC<SidebarProps> = props => {
   // content inset and the thumb starts on the list's top edge (no inset there); in the unified
   // layout the list runs to the pane's bottom, the fade touching it, with the toolbar inset (the
   // card's mb-2) inside it as a content inset and as the bar's room at that end.
+  // Under trial (T298): the bar may end inside the card's corners instead, at its radius or where
+  // its curve meets the straight side. Without the card there are no corners there, so no inset.
   const isUnified = useWindowLayout() === "unified";
+  const corner = !isUnified || barEnds === "panel" ? 0 : WINDOW_CARD_RADIUS * (barEnds === "curve" ? CONTINUOUS_CORNER_SPAN : 1);
   const fadeStyle = useMemo(
-    () => (scrollFade ? { ...scrollFadeStyle(scrollFade), pt: 4, bar_top: 0, ...(isUnified ? { pb: TOOLBAR_INSET, bar_bottom: TOOLBAR_INSET } : {}) } : undefined),
-    [fadeKey, isUnified],
+    () => (scrollFade ? { ...scrollFadeStyle(scrollFade), pt: 4, bar_top: corner, ...(isUnified ? { pb: TOOLBAR_INSET, bar_bottom: TOOLBAR_INSET + corner } : {}) } : undefined),
+    [fadeKey, isUnified, corner],
   );
 
   const n = Math.min(actions.length, 4);
