@@ -376,6 +376,9 @@ def cases(sign):
         "caught-no-zeros": chain(flick(s), glide(s, cut=0.25), 0.2, stops("together")),
         "caught-no-gap": chain(flick(s), glide(s, cut=0.25), zeros(), stops("together")),
         "caught-gap-100": chain(flick(s), glide(s, cut=0.25), zeros(), 0.1, stops("together")),
+        "caught-gap-300": chain(flick(s), glide(s, cut=0.25), zeros(), 0.3, stops("together")),
+        "caught-gap-400": chain(flick(s), glide(s, cut=0.25), zeros(), 0.4, stops("together")),
+        "caught-no-zeros-gap-300": chain(flick(s), glide(s, cut=0.25), 0.3, stops("together")),
         "caught-zeros-only": chain(flick(s), glide(s, cut=0.25), zeros(), FRAME, stops("vertical")),
         "caught-bare": chain(flick(s), glide(s, cut=0.25), FRAME, stops("vertical")),
         # The client late: the last frames at speed and the zeros arrive at once.
