@@ -2,10 +2,10 @@
 id: T427
 title: The framework's interface toward an installed app: numbered, checked at start, and tested against an older bundle
 status: queued
-owner: unassigned agent
+owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:25Z
+updated: 2026-12-22T04:58Z
 ---
 
 ## Goal
@@ -27,3 +27,7 @@ So until this is done, every framework release is its own branch and every app i
 - [ ] Both sides carry the interface's number; a bundle started against a shared part that cannot serve it ends with one line saying which is too old, never a blank window or a crash later.
 - [ ] A check in the workflow starts a bundle built at an earlier tagged commit against today's module and runs a small behaviour suite; it fails when a change breaks the older bundle without raising the number.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-22T04:58Z assigned: unassigned

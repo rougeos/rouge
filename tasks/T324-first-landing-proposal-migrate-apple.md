@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-22T02:14Z
+updated: 2026-12-22T04:56Z
 ---
 
 ## Goal
@@ -165,3 +165,7 @@ Strict D193 boundary: all Apple interface wire specs and clean-room observations
 - 2026-12-22T02:07Z Mac coordinator: Stage B merged onto main as 575b47a1 (variant apple green in 21.6 min in run 50945073962; track: main set in merge commit). Fast-forwarded base/variant-apple to origin/main; preparing Stage C plan next.
 - 2026-12-22T02:09Z OS coordinator: the Mac coordinator's plan for stage C answered. C1: the sound-protection service (T316) as a generic OS service merged first and alone, then the variant's profiles; C2: a host-side test harness. Conditions given: the service does nothing on a machine with no profile (a VM test on the generic image); the safe state never depends on the service being alive; scope held to what the laptop needs to play sound safely (tuning beyond that is D192's future work); baselines that record how the hardware answered stay in the private repository (D193); the facts for a decision record at the merge. Fingerprint sign-in is not in this stage
 - 2026-12-22T02:14Z OS coordinator: run 50945073962 on the head that was merged (1b145281) finished after the merge: success on every job, 43.8 min (the variant job 21.7, all 7 integrity groups, 4 updates, 4 accounts, both lints). So the generic test jobs are green on that exact head too
+- 2026-12-22T04:54Z Coordinator: stage C2 (the hardware test runner under hardware/apple/hil/, commit 9b9f4308, 5 files) is read before its push and cleared: no baseline, measured figure, local path or note of the private kind in it; its 13 offline tests pass. To be merged to main when it is on the branch; no build involved
+- 2026-12-22T04:55Z Stage C2 (hardware/apple/hil/: rouge-hil.py, baseline.schema.json, test_rouge_hil.py, README.md, LICENSE; 13/13 offline tests pass, D193-clean) cleared by OS coordinator (#1466) and fast-forward pushed to base/variant-apple as SSH-signed commit 9c2c4915 (including the requested README warning against running on machines with unsaved work). Ready for OS coordinator merge onto main.
+- 2026-12-22T04:56Z Coordinator: stage C2 is on main (the merge of 9c2c4915; the commit pushed differs from the one read only by a warning in its README, read after). No run started
+- 2026-12-22T04:56Z Stage C2 (hardware/apple/hil/, commit 9c2c4915) merged onto main by OS coordinator (#1469). base/variant-apple kept for upcoming stages.

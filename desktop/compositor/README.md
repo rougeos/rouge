@@ -25,21 +25,26 @@ shares no build with the renderer.
     terminals through logind.
   - Scrolling (D200, T369; `src/scroll.rs`): every scroll goes through one function, and a
     client is sent `wl_pointer.axis` in surface points. A finger's movement on a trackpad is
-    multiplied by `gain * v / (v + v_half)`, where `v` is the fingers' speed over the last 40 ms,
-    in libinput's units a second (a trackpad reports about 10.5 of them a millimeter of travel, at
-    every speed). The default is linear, gain 1 and `v_half` 0: the points libinput gives. A
-    wheel's clicks, a continuous source and the stop at the end of a finger scroll are sent as
-    they come. Change the two values on a running session through the control socket
-    (`set_scrolling`, below; the control socket must be on, as in the test image's session), for
-    example `gain 1, v_half 130` to damp slow strokes:
+    multiplied by `gain * v / (v + v_half) * (1 + (top - 1) * v² / (v² + v_grow²))`, where `v`
+    is the fingers' speed over the last 40 ms, in libinput's units a second (a trackpad reports
+    about 10.5 of them a millimeter of travel, at every speed). The first part damps slow strokes
+    (`v_half`: the speed given half the gain; 0, the gain at every speed). The second makes fast
+    ones go further than the finger moved, as a flick does on macOS (T404): the factor grows
+    toward `gain * top`, half of the growth at `v_grow`, squared so that it stays out of slow
+    strokes; `top` 1 is no growth. The default is linear, gain 1, `v_half` 0 and `top` 1: the
+    points libinput gives. A wheel's clicks, a continuous source and the stop at the end of a
+    finger scroll are sent as they come. Change the values on a running session through the
+    control socket (`set_scrolling`, below; the control socket must be on, as in the test image's
+    session), for example `gain 1, v_half 130` to damp slow strokes, with `top 2.5, v_grow 5000`
+    for flicks that go further:
 
     ```sh
     python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(sys.argv[2].encode()+b"\n"); print(s.makefile().readline())' \
-      "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control" '{"cmd":"set_scrolling","gain":1,"v_half":130}'
+      "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control" '{"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}'
     ```
 
     The values last until the compositor stops. They are not settled: the owner settles them by
-    trial on the hardware (T369).
+    trial on the hardware (T369, T404).
   - Touchpads (T370; `src/touchpad.rs`): tap to click, tap and drag, natural scrolling and
     disable while typing are applied through libinput to every touchpad (a device libinput can
     tap on): at start, and to one plugged in later with the values in force then. All four are
@@ -665,8 +670,8 @@ shares no build with the renderer.
   | `{"cmd":"set_scale","scale":1.5,"way":"shrink","nudge":true}` | the output's scale changed now: a number from 0.25 to 8 (kept in 120ths), or `"default"`; `way` (optional) `exact` or `shrink`, and alone it switches the way at the same scale; `nudge` (optional) moves the scale to the nearest the screen divides by (an output with no size is refused); `output` may name the output (there is one). Answers `scale` and the output as `scale` does; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"touchpad"}` | the touchpads' `settings` (`tap_to_click`, `tap_and_drag`, `natural_scrolling`, `disable_while_typing`), their `default`, and `devices`: each touchpad's name and what the settings did on it (`applied`: true taken, false refused by libinput, null not offered) |
   | `{"cmd":"set_touchpad","tap_to_click":true}` | any of the four set now (true or false), on every touchpad, or `"default":true` alone for the defaults. Answers as `touchpad`; anything else is refused with `ok: false` and changes nothing |
-  | `{"cmd":"scrolling"}` | how a finger's travel becomes scroll distance: `gain`, `v_half` (in libinput's units a second), the `default` of each, and a note on the units |
-  | `{"cmd":"set_scrolling","gain":1,"v_half":130}` | either or both set now: `gain` above 0 and at most 10, `v_half` from 0 to 10000 (0: the gain at every speed), or `"gain":"default"` alone for both defaults. Answers as `scrolling`; anything else is refused with `ok: false` and changes nothing |
+  | `{"cmd":"scrolling"}` | how a finger's travel becomes scroll distance: `gain`, `v_half`, `top`, `v_grow` (speeds in libinput's units a second), the `default` of each, and a note on the units |
+  | `{"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}` | any of them set now, the others kept: `gain` above 0 and at most 10, `v_half` from 0 to 10000 (0: the gain at every speed), `top` from 1 to 5 (1: no growth), `v_grow` above 0 and at most 20000; or `"gain":"default"` alone for all the defaults. Answers as `scrolling`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"desktop_corners"}` | the desktop's rounded corners: `radius` in points (0: off), `corners` (`all` or `top`), the `area` they round (x, y, width, height in points), whether they are `drawn` now (false when off or under a full-screen window), `square_px` (each round corner's square, a side in the output's pixels at its scale, to crop a picture of exactly them), `scale` and `radius_max` |
   | `{"cmd":"feed"}` | the focused window's feed: `built`, the state lines built so far, and the `pieces` that have one (never a line's text) |
   | `{"cmd":"set_desktop_corners","radius":16,"corners":"top"}` | either or both set now: `radius` a whole number of points from 0 (off) to 64, or `"default"` (off); `corners` `"all"` or `"top"`. Answers as `desktop_corners`; anything else is refused with `ok: false` and changes nothing |
@@ -1240,8 +1245,10 @@ the control socket's `test_scroll` (test input only; each event may carry its ow
 `time_us`, so a stroke's speed is exact): the feel read back, linear by default, where a finger's
 60 units arrive as 60 points and then its stop; at gain 0.5 and `v_half` 750, a stroke at 750
 units a second gets a quarter and one at 250 an eighth; a wheel's click (15 points, one step) and
-a continuous source arrive as they came; values out of bounds refused, changing nothing; `v_half`
-set alone keeps the gain; and `"default"` puts the defaults back.
+a continuous source arrive as they came; with `top` 2 and `v_grow` 750 (T404), a stroke at 750
+units a second gets one and a half times its units and one at 250 1.1 times; values out of bounds
+refused, changing nothing; `v_half` set alone keeps the gain; and `"default"` puts the defaults
+back.
 
 Then the touchpads' settings (T370, `touchpad`): read back, all on by default and no device
 headless; one or two set keep the others; wrong values refused, changing nothing; `default` puts

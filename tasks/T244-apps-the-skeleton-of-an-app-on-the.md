@@ -5,7 +5,7 @@ status: in-progress
 owner: app skeleton agent (the prototype windows agent)
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T04:22Z
+updated: 2026-12-22T04:40Z
 blocked: the coordinator: stage 1 is on main; stage 2 (one npm workspace at the repository's root) moves the lock file under every branch in flight and the image's element, so it waits until the renderer update and the play image's pins have landed, and for a time agreed with the base system's coordinator
 ---
 
@@ -269,3 +269,6 @@ Lean: 1
   - intl's new workspace test still reads kit's apps/ and packages/ and passes (1). The root's apps/ is left out on purpose, with a comment: those apps and their warnings are the apps' coordinator's.
   - Remote machine, branch against main af7d1bf5: the 9 app bundles are byte-identical; the launcher differs only by the two CLI files edited here. Typecheck passes.
   - Landing run pushed.
+- 2026-12-22T04:40Z Landing run 50971205207 on b9ea10f8: every arm64 job, macOS and the compositor passed; x86_64 all passed but behaviour-3.
+  - The x86_64 failure is animated-number.burst.never-blank (least ink 0.071). The same check failed on main's own run 50969466874 at f9c2630b, on arm64 (least ink 0.069). It is not from this change, and x86_64 reports without failing the run.
+  - Stage 2 is ready for the coordinator's reading. Landing waits for the image run on the current pin.

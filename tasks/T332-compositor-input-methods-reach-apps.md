@@ -2,10 +2,10 @@
 id: T332
 title: Compositor: input methods reach apps through the text-input protocol (no IBus portal)
 status: queued
-owner: unassigned agent
+owner: unassigned
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:42Z
+updated: 2026-12-22T04:58Z
 ---
 
 ## Goal
@@ -23,3 +23,7 @@ Not a first brick: nothing is blocked on it until a language that needs it is su
 - [ ] A proposal: the protocols carried (text-input-v3 toward apps, an input-method protocol toward the engine), where the candidate window is drawn (ours, as a shell surface), what the framework's text fields need, the engines that exist with their licences, and what the image must carry; the choices for the owner listed
 - [ ] The owner's choices recorded
 - [ ] Built in stages, each with checks: a GTK app and one of ours composing text through a test engine
+
+## Log
+
+- 2026-12-22T04:58Z assigned: unassigned

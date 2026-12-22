@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T04:26Z
+updated: 2026-12-22T04:36Z
 ---
 
 ## Goal
@@ -85,3 +85,4 @@ If 7.4 is stopped by something outside our hands (the Nvidia modules, say), the 
   - What 7.4 changed for us is in the log above and in linux.bst's comment (two options the junction's scripts expect that 7.4 cannot set; vub300 gone from the initramfs lists).
   - Still open: the 16K-pages variant built on 7.4 (the variant job is by hand; started on main after this run), and the lab PC's graphics, sleep and update
 - 2026-12-22T04:26Z Coordinator: the 16K-pages variant's build on 7.4 is started alone (run 50971991548, by hand on the branch, the input variant-only for the first time), so that it does not wait behind main's run. The agent's report is read: three faults fixed on the way (the two options, vub300 in the initramfs lists, the update test sealing main's older image with the branch's tools); every one of our kernel options keeps its value; Nvidia 620.85.02 builds against 7.4. The sealing tool's silent skip when the kit is missing is T397
+- 2026-12-22T04:36Z Coordinator: the desktop image's branch (kit-pins) ran on 7.3.8 and is told to merge main before its last run, and to push only once main's run has saved the 7.4 kernel, so that no branch builds it cold

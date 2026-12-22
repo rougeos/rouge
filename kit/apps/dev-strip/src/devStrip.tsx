@@ -9,6 +9,15 @@ import { tiwi } from "@rouge-kit/style";
 import { useDevApps } from "./useDevApps.ts";
 
 //
+// Constants.
+//
+
+// The strip's height in points: a small button (20), the row's padding above and below (6 each)
+// and its top border (1). Declared, so that its space is kept from the session's first windows
+// before the strip has drawn anything (T390).
+const THICKNESS = 33;
+
+//
 // Style.
 //
 
@@ -35,7 +44,7 @@ export const DevStrip: FC = () => {
   const { apps, listProblem, open } = useDevApps();
 
   return (
-    <ShellSurface name="dev-strip" level="aboveWindows" edge="bottom" isSpaceReserved keyboard="never">
+    <ShellSurface name="dev-strip" level="aboveWindows" edge="bottom" isSpaceReserved thickness={THICKNESS} keyboard="never">
       <Strip>
         <Caption>Development: open</Caption>
         {apps.map(app => (

@@ -1,11 +1,11 @@
 ---
 id: T349
 title: Animated number: count the queue's wait in drawn time, not app time
-status: queued
-owner: unassigned agent
+status: in-progress
+owner: framework agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:49Z
+updated: 2026-12-22T05:58Z
 ---
 
 ## Goal
@@ -25,3 +25,14 @@ What it takes: the component (or a hook under it) learns when a roll was actuall
 ## Log
 
 - 2026-12-21T13:49Z What it takes, from the animated number's agent: the backend already knows when a committed batch is first drawn (its frame callback). The core would send the app a 'drawn' notice carrying the commit's sequence number, as an event or a promise per commit, and the queue would wait from that notice. Nothing specific to the renderer shows in the interface: only 'this commit is on screen'.
+- 2026-12-22T04:58Z assigned: unassigned
+- 2026-12-22T04:59Z assigned: framework agent
+- 2026-12-22T05:00Z started
+- 2026-12-22T05:40Z Fixed on kit/t433-burst-check with T433: each roll's commit asks for its presented notice, and the place's 120 ms count from it (from the commit after 350 ms if no frame comes). A place's rolls are now drawn 129 to 145 ms apart at the closest under every load tried, where they were 1 to 103 before.
+  - A rarer dip remains at full saturation (18 busy processes on 18 CPUs, the stream drawn every 20 to 25 ms): 2 never-blank FAILs in about 45 burst runs. Both come at a hand-over next to a stalled frame. It is not the queue: the rolls were drawn 133 and 135 ms apart.
+  - Capture 1 (the burst part alone): no frame for 105 ms (547 to 652 ms into the stream). The incoming digit had been on screen from 496 ms, but at 652 ms it was only 31% of its way in, at 0.001 ink, when the next roll replaced it. The leaving digit before it was at 0.135. Least ink 0.028; 5 frames under 0.2.
+  - Capture 2 (the whole part, run 13): at the hand-over, the leaving digit was at 0.22 ink and 65% of its way out, and the incoming one at 0.0 at its start. Least ink 0.016; 3 frames under 0.2. The stall's length was not recorded for this one.
+  - Both read as the animation clock across a stalled frame: the incoming digit's motion is not charged the time the screen stood still, or the leaving one's is. That question is in the renderer's frame clock, not the control. Proposed as a queued task of its own (coordinator, 2026-12-22).
+- 2026-12-22T05:58Z Seen at 14 busy processes on the remote machine, not touched (coordinator, 2026-12-22: one line each):
+  - exit-visible.first-render FAILed in 2 of 20 whole-part runs: the leaving digit drawn 93 and 96 ms of a 238 and 245 ms roll (under the 0.4 share), travel 0.37.
+  - per-place FAILed in 1 of 20: 'drawn together' false (the +10 press lands after the first roll's exit).
