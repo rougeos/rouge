@@ -24,9 +24,18 @@ failures = []
 
 
 def check(name, ok, seen):
-    print(f"{'PASS' if ok else 'FAIL'} {name}: {json.dumps(seen, ensure_ascii=False, default=str)[:300]}", flush=True)
+    """A PASS line is cut at 300 characters; a FAIL line is printed whole, so that what failed can
+    be read from a job's log (T553: a failing line cut there hid the frame intervals it was about)."""
+    said = json.dumps(seen, ensure_ascii=False, default=str)
+    print(f"{'PASS' if ok else 'FAIL'} {name}: {said[:300] if ok else said}", flush=True)
     if not ok:
         failures.append(name)
+
+
+def not_judged(name, why, seen):
+    """A check that could not be judged here (too few frames on a loaded machine): its own line,
+    UNJUDGED, neither a pass nor a failure, printed whole like a failure."""
+    print(f"UNJUDGED {name}: not judged ({why}) {json.dumps(seen, ensure_ascii=False, default=str)}", flush=True)
 
 
 def key(*names):

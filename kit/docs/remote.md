@@ -136,6 +136,10 @@ again in under a minute. The compositor's own `target` there is bounded the same
   if your run is queued behind others for long, push and use the workflow instead, and say so in
   your task's log.
 - Pictures and anything on macOS stay elsewhere: the machine runs the Linux container only.
+- A cargo command there carries `--locked`, as the workflow's do. Without it cargo quietly
+  repairs a `Cargo.lock` that a merge left short, the remote proof passes, and the workflow's
+  first job fails on the same tree a minute in (it happened on 2026-12-22, after a merge that
+  took main's lock whole and dropped two entries of the branch's own).
 
 ## How it works
 
@@ -203,6 +207,13 @@ On the machine, under the checkout's gitignored `build/` and nowhere else:
   13.1 GB, 12.1 GB of it git checkouts: 34 of the renderer, one a pin or a patched branch, about
   310 MB each, never removed. The first run with the bounds left 4.7 GB in its slot and 0.7 GB in
   cargo's home; free disk went from 27 to 38 GB. The checks before a run cost about a second.
+- A command run in a slot never runs `git worktree`, `git gc` or `git prune`, and fetches nothing:
+  the slot is a worktree of the machine's checkout, and inside the container the other worktrees'
+  paths do not exist, so git takes them for deleted. On 2026-12-22 one `git worktree prune` in a
+  job removed both slots' records, and every job failed at its checkout for ten minutes. The
+  slots are locked since, which a prune respects, and a slot that has lost its record is given it
+  back over its files by the next run. To build another branch's code in a job, merge it into
+  your branch first.
 - A slot is a worktree that keeps its ignored files between runs. A run of a commit with the npm
   workspace at the repository's root (T244) first removes a `kit/node_modules` left by a run of an
   older commit, which npm would take for the workspace; `npm ci` (from `kit/` or the root) then

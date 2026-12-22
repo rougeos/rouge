@@ -36,6 +36,9 @@ static ENDED: AtomicBool = AtomicBool::new(false);
 /// The app runs without a window (`kit.runsWithoutWindow`; [`kit_core::backend::WindowSpec`]):
 /// set once, before the drawing loop starts.
 pub(crate) static RUNS_WITHOUT_WINDOW: AtomicBool = AtomicBool::new(false);
+/// The app's window is open: from the start unless it starts without one, and for an app that
+/// runs without a window as it opens and closes it (launches.rs brings it forward then).
+pub(crate) static WINDOW_OPEN: AtomicBool = AtomicBool::new(false);
 
 /// The renderer's hook for a close the person asked for. For an app that runs without a window,
 /// the window closes and the process goes on: the app is told (`windowclosed`), and no `closing`
@@ -52,6 +55,7 @@ pub(crate) static RUNS_WITHOUT_WINDOW: AtomicBool = AtomicBool::new(false);
 /// open, not through the one closing, keeps the interface thread's handlers running meanwhile.
 pub(crate) fn close_requested(_: &mut Host, tx: &mut Tx) -> CloseResponse {
     if RUNS_WITHOUT_WINDOW.load(Ordering::Relaxed) {
+        WINDOW_OPEN.store(false, Ordering::Relaxed);
         crate::emit(Event::WindowClosed);
         return CloseResponse::Close;
     }
@@ -60,8 +64,40 @@ pub(crate) fn close_requested(_: &mut Host, tx: &mut Tx) -> CloseResponse {
     CloseResponse::Defer
 }
 
+/// How long after the app has unmounted its closed window's content the allocator is asked to give
+/// memory back: past the frees that follow the batch (T541).
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+const RELEASE_AFTER: std::time::Duration = std::time::Duration::from_millis(200);
+/// The last such release's time in milliseconds, for the inspect interface's `memory`.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+pub(crate) static LAST_RELEASE_MS: Mutex<Option<f64>> = Mutex::new(None);
+
+/// An app kept with no window has emptied its tree (host.rs, after the batch): the allocator gives
+/// back what it holds free, RELEASE_AFTER later, from a thread of its own. So it runs after the
+/// close has been answered and the window torn down, never inside a frame's commit; if the window
+/// is open again by then, nothing is done. glibc keeps freed memory for later use (41 MB after a
+/// page of 1,000 buttons) and gives it back only when asked: 1.7 to 6.0 ms there, with no cost seen
+/// to the next open (T541). Other allocators are left alone.
+pub(crate) fn tree_emptied() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    let _ = std::thread::Builder::new().name("kit-release".into()).spawn(|| {
+        std::thread::sleep(RELEASE_AFTER);
+        if WINDOW_OPEN.load(Ordering::Relaxed) {
+            return;
+        }
+        let t = Instant::now();
+        // SAFETY: malloc_trim gives free pages back to the system; it frees nothing in use.
+        unsafe { libc::malloc_trim(0) };
+        *LAST_RELEASE_MS.lock().unwrap() = Some(t.elapsed().as_secs_f64() * 1000.0);
+    });
+}
+
 /// The renderer's quit-cleanup hook: the process is about to end.
 pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
+    // The name first: a launch from now on starts the app again rather than reaching a process
+    // that is ending (bus.rs).
+    #[cfg(target_os = "linux")]
+    crate::bus::release();
     let reason = if ENDED.load(Ordering::Relaxed) {
         ClosingReason::Ended
     } else if CLOSE_ASKED.load(Ordering::Relaxed) {

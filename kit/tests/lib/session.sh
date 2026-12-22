@@ -97,7 +97,10 @@ EOF
   setsid wtype -s 4000000 >"$state/wtype.log" 2>&1 </dev/null &
   echo $! >"$state/wtype.pid"
   sleep 0.3
-  echo "export SESS_STATE=$state XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR WAYLAND_DISPLAY=$sock SWAYSOCK=$ipc DBUS_SESSION_BUS_ADDRESS=unix:path=$state/bus; unset DISPLAY"
+  # KIT_NEW_INSTANCE=test: the checks start one app many times at once (the demo, each in its own
+  # folder of tests), so each start is a process of its own that owns no name on the session bus
+  # (docs/app-structure.md, "Launches", for tests). The launches' own check unsets it.
+  echo "export SESS_STATE=$state XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR WAYLAND_DISPLAY=$sock SWAYSOCK=$ipc DBUS_SESSION_BUS_ADDRESS=unix:path=$state/bus KIT_NEW_INSTANCE=test; unset DISPLAY"
   ;;
 stop)
   # The held keyboard and the virtual pointer must last the whole session: without the keyboard

@@ -14,7 +14,10 @@ with its next piece of work, and reads the result when it is ready. The workflow
    Markdown under `kit/` (docs, READMEs, `AGENTS.md`) or the canvas README's pictures starts none,
    so it needs no `[skip ci]`; the Tasks app's fixtures (`apps/tasks/fixture/*.md`) are test data
    and do start one. A new push cancels the run in progress on the same branch (never on
-   `main`).
+   `main`). A merge of `main` into your branch does change files under `kit/`, so pushed
+   as the head with git's own message it starts a run nobody asked for: give the merge commit
+   `[skip ci]` in its message unless a run is wanted (three such runs were cancelled on
+   2026-12-22, while eight runs waited for a runner).
 2. Read the result whenever it suits you, from the worktree:
 
    ```sh
@@ -56,7 +59,7 @@ started from the prepared image when there is one.
 | Job | What it runs |
 | --- | --- |
 | build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh`, `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace`; hands the three files to the other jobs |
-| unit-pictures: unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect` (offline, below), the autocorrect lists' hashes (`sha256sum -c`), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged |
+| unit-pictures: unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect` (offline, below), the autocorrect lists' hashes (`sha256sum -c`), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged, then the image's own package resolver on a clean copy of the commit's tree (`tests/ci/image-resolver.sh`: `os/files/kit-launcher/node-modules.mjs` run with a stand-in for the build tools made from `package-lock.json`; 0.2 to 0.4 s, Node only, no network), which exists because npm and our checks skip a folder under `apps/*` with no `package.json` while the image's build refuses it, so `main` was green and could not be pinned by the image (T257) |
 | behaviour-1 to -4 | the behaviour checks in four shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
 | unit-pictures: pictures | after unit, in the same job and container (T152), in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh`, `apps/canvas/test/switches.sh` and `packages/components/test/cap-centring.mjs` (labels centered by their cap height, in a headless canvas of its own); the snapshot folders are uploaded as `kit-pictures-<arch>` |
@@ -436,6 +439,22 @@ the kept process with no window, is set from that container's figures: 32.9 to 3
 runs (the test app, a window of 40 rows). The room, about 40 %, is for the x86_64 runner, whose
 figure the first workflow run gives, and for the framework's own growth; what the bound is there
 to catch is the allocator's pools coming back, which put the same process at about 88 MB.
+Two cases of T541 open and close a heavier window many times, kept between, and read the private
+memory after two forced collections and the backend's release of free memory to the system.
+`cycles`, a page of 1,000 buttons opened and closed 60 times, is judged where it has levelled
+off (by the 20th close): growth from close 40 to 60 within 8 MB, and the 60th close within 34 MB
+of the windowless start. Ten runs grew -0.3 to 1.8 MB and sat 20.1 to 24.1 MB over the start.
+The reconciler keeping removed descendants (a leak at each close) grew 51.3 MB, 170 MB over the
+start; the core's node map kept (a fault that is bounded, so growth -1.4 to 0.3 MB) sat 47.1 to
+50.8 MB over it. `list-cycles`, a list of 1,000 template rows opened and closed 30 times: the
+30th close within 4 MB of the tenth. Seven runs gave 0.4 to 1.4 MB; with each list's scratch tree
+kept, 18.7 MB. Their cycles take about 8 s and 3 s on the remote machine's container (4.0 s for 30
+of the buttons' in T541's runs), and each settled read about 1 s more.
+`launches` (T486: launches that reach a running app, on the session bus of the shard's session)
+took 8 s on the remote build machine's container, with its 22 checks (13 s before its waits were
+cut; three pauses of 1.1 s remain, past the rate a caller is held to). It is in shard 2 beside `lifetime`, and needs no compositor: the bus is
+the same under ours. The session sets `KIT_NEW_INSTANCE=test` (tests/lib/session.sh), so that
+every other check's starts of one app are processes of their own; `launches` unsets it.
 
 `menubar` (T430: the menu bar as it ships, under sway, read from the display's pixels) took 14 s
 in behaviour-1 (arm64) of run 51116298447, and 4 s on the remote machine; it is in shard 1

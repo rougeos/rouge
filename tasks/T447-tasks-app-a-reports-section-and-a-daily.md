@@ -1,11 +1,11 @@
 ---
 id: T447
 title: Tasks app: a Reports section, and a daily report from each coordinator
-status: in-progress
+status: done
 owner: reports agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:34Z
+updated: 2026-12-22T18:05Z
 preview: canvas kit/t447-reports: Tasks: reports; Tasks: reports, an area missing; Tasks: reports, a long report; Tasks: reports, fields that are wrong; Tasks: reports, none yet
 ---
 
@@ -42,11 +42,11 @@ The section is a visual change, so it is designed with the owner first in the fo
 
 ## Done when
 
-- [ ] The rule is in AGENTS.md and agents/coordinators.md with the owner's words, the form in reports/README.md, and the other coordinators are told.
+- [x] The rule is in AGENTS.md and agents/coordinators.md with the owner's words, the form in reports/README.md, and the other coordinators are told.
 - [x] A design round with the owner: the Reports section shown in the focused canvas over made-up reports (several days, four areas, a day with one area missing, a long report); the owner's words recorded; the owner has said it is right.
 - [x] After the owner's word: the section reads the main checkout's reports/ folder and follows changes to it as the task list does; a task id in a report opens that task; checks written and seen to fail first; the workflow green on the exact head.
 - [x] A helper of the task tool gives a coordinator the day's facts for its area from the board (tasks created and done, the day's log entries), as the raw material of a report.
-- [ ] Checked by the coordinator and on main; the owner's Tasks app restarted on it.
+- [x] Checked by the coordinator and on main; the owner's Tasks app restarted on it.
 
 ## Log
 
@@ -101,3 +101,14 @@ The section is a visual change, so it is designed with the owner first in the fo
   - Ready for the coordinator's landing.
 - 2026-12-22T17:33Z checked: After the owner's word: the section reads the main checkout's reports/ folder and follows changes to it as the task list does; a task id in a report opens that task; checks written and seen to fail first; the workflow green on the exact head.
 - 2026-12-22T17:34Z Landed on main as e619ea7b, on run 51116320838 (head d84a06de, every job green on both architectures). The coordinator read the five arm64 test logs: 0 FAIL, 0 UNJUDGED; the 13 reports lines and the pseudo-language line (74 texts bracketed, none not) pass. The board's spec has the section's paragraph in the same commit. Left: the coordinator's own look at the app from main, and the owner's Tasks app restarted on it.
+- 2026-12-22T18:05Z checked: Checked by the coordinator and on main; the owner's Tasks app restarted on it.
+- 2026-12-22T18:05Z checked: The rule is in AGENTS.md and agents/coordinators.md with the owner's words, the form in reports/README.md, and the other coordinators are told.
+- 2026-12-22T18:05Z done
+
+## Result
+
+The Tasks app has a Reports section, and each coordinator writes a report at the end of each day.
+
+Reports is a row under All Tasks: the days that have a report, newest first, each area's report for the selected day, and a task id in a report opens that task. It reads the reports folder of the main checkout and follows changes to it.
+
+Landed as e619ea7b on run 51116320838, which the coordinator read (13 lines of the Reports checks pass on both architectures). The owner's Tasks app was restarted on main on 2026-12-22 and shows the row; the coordinator looked at the section's pictures from the Mac's renderer, light and dark.

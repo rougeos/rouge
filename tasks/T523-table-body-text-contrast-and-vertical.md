@@ -1,11 +1,11 @@
 ---
 id: T523
 title: Table body text contrast and vertical padding
-status: in-progress
+status: done
 owner: table agent (t521-table)
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:57Z
+updated: 2026-12-22T18:16Z
 parent: T484
 ---
 
@@ -39,8 +39,8 @@ Lean: 1
 
 ## Done when
 
-- [ ] Apply the agreed text contrast and a small vertical inset to the base Table, preserving selection readability in both appearances.
-- [ ] Coordinate the final values with Files T484 and check alignment, scrolling and row hit testing.
+- [x] Apply the agreed text contrast and a small vertical inset to the base Table, preserving selection readability in both appearances.
+- [x] Coordinate the final values with Files T484 and check alignment, scrolling and row hit testing.
 
 ## Log
 
@@ -129,3 +129,14 @@ Lean: 1
 - 2026-12-22T16:57Z Landed by the coordinator as 8197b0d9 (with T521). My work on it is finished. Two lessons, mine:
   - run every behaviour part that a change of a shared component can reach (here the prototypes') before the one push;
   - record a stored tree the way the workflow reads it.
+- 2026-12-22T18:16Z checked: Apply the agreed text contrast and a small vertical inset to the base Table, preserving selection readability in both appearances.
+- 2026-12-22T18:16Z checked: Coordinate the final values with Files T484 and check alignment, scrolling and row hit testing.
+- 2026-12-22T18:16Z done
+
+## Result
+
+The base Table's content text is primary (the owner: "Let's have the table content text be white, not grey (change base component).") and its rows have the vertical inset the owner asked for, in both appearances.
+
+The values were settled with the Files window's round, which the owner closed with: "Ok yeah that's pretty good. At least good enough to implement a first version. The rest will be UI tweaks later."
+
+Main's run 51129720537 on bacd3199, read by the coordinator: every job green on both architectures; 717 picture lines, 252 conformance lines and the four behaviour shards pass with nothing failing; the only unjudged lines are the parts that run under our compositor on x86_64, which never gets one there (kit/docs/ci.md).

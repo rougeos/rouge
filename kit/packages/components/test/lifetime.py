@@ -15,6 +15,13 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   with the content on screen.
 - **memory**: the kept process's private memory (smaps' Private_Dirty) with no window, under
   KEPT_PRIVATE_KB; its figure with the window open is in the line.
+- **cycles**: a page of 1,000 buttons opened and closed 60 times, kept between: from close 40 to
+  60 the memory grows within LATE_ROOM_KB, and after the last close it is within LEVEL_ROOM_KB of
+  the windowless start's (T541: nothing of a closed window is kept, its room in the core's tables
+  included).
+- **list-cycles**: a list of 1,000 rows built from a template, opened and closed 30 times: the
+  memory after the last close is within LIST_ROOM_KB of the tenth close's (T541: a list that goes
+  takes its rows with it).
 - **arenas**: the process runs with MALLOC_ARENA_MAX=2 (the launcher's one new start, `execve`,
   keeps its process id) and an app that does not declare it runs with the allocator's default.
 - **quit**: asked to quit with its window open, then with none: `closing` with `quit`, status 0.
@@ -26,6 +33,10 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   the process with `closing` `closed` and status 0, as before.
 - **ours**: under our compositor, its polite close leaves the process and no mapped window, and
   the app's reopen maps one again.
+- **declared** (T561): started with no `--size` and no `--title-bar`, the window takes the
+  package.json's `kit.size` and `kit.titleBar`: at a plain start, after a start with no window,
+  and at a reopen after the person's close; a flag goes over them. The size on sway and on ours,
+  the title bar on ours (its `decorated`: the compositor's frame).
 
 Our compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
 target/compositor/rouge-compositor; without one its half prints UNJUDGED, except on arm64 in the
@@ -47,6 +58,10 @@ from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 BUNDLE = os.path.join(HERE, "app", "dist", "lifetime.mjs")
 KEPT = {"id": "io.rouge.test.Lifetime", "runsWithoutWindow": True}
 PLAIN = {"id": "io.rouge.test.Lifetime"}
+# The first size and the title bar an app declares (T561): not kit's default, nor the 400 by 300
+# the other checks pass as a flag.
+DECLARED_SIZE = [520, 340]
+DECLARED = {"size": DECLARED_SIZE, "titleBar": "hidden"}
 REOPENS = 5
 # A reopen's first frame, its content mounted again: 5.1 to 10.7 ms in the workflow's container
 # on the remote machine (arm64), against 48 to 57 ms for a cold start there (tests/bench/
@@ -71,6 +86,31 @@ KEPT_WAIT_S = 1.0
 STEADY_GAP_S = 0.2
 STEADY_WITHIN = 0.01
 STEADY_FOR_S = 5.0
+# The cycles case (T541): a page of CYCLES_ROWS buttons, each with its handler, opened and closed
+# BUTTON_CLOSES times, kept between. It levels off by the 20th close, the allocator keeping freed
+# memory on pages a live allocation holds; so it is judged where it has levelled. A leak at each
+# close shows as growth from close LATE_FROM to the last, within LATE_ROOM_KB; what a closed window
+# keeps once (the core's room for its largest tree) shows in the last close over the windowless
+# start, within LEVEL_ROOM_KB. Each is read after two forced collections and the release the
+# backend asks of the allocator once the tree is empty (closing.rs), RELEASE_WAIT_S being past its
+# 200 ms. From the remote machine's container (docs/ci.md, `lifetime`; job 13 of T541): ten runs
+# grew -0.3 to 1.8 MB from close 40 to 60 and sat 20.1 to 24.1 MB over the start; with the
+# reconciler keeping removed descendants, 51.3 MB and 170 MB; with the core's node map kept,
+# -1.4 to 0.3 MB (that fault is bounded) and 47.1 to 50.8 MB.
+CYCLES = 30
+CYCLES_ROWS = 1000
+BUTTON_CLOSES = 60
+LATE_FROM = 40
+LATE_ROOM_KB = 8 * 1024
+LEVEL_ROOM_KB = 34 * 1024
+RELEASE_WAIT_S = 0.5
+# The list cycles case (T541): a list of LIST_ROWS rows that the core builds from a template,
+# opened and closed CYCLES times; the private memory after the last close is within LIST_ROOM_KB
+# of the LIST_FROM-th close's, past what the first windows leave loaded. Seven runs on the remote
+# machine's container: 0.4 to 1.4 MB; with each list's scratch tree kept (the fault), 18.7 MB.
+LIST_ROWS = 1000
+LIST_FROM = 10
+LIST_ROOM_KB = 4 * 1024
 
 
 def folder(work, name, kit):
@@ -83,10 +123,10 @@ def folder(work, name, kit):
 
 
 class Started:
-    def __init__(self, work, label, kit, args=(), env=None, wait_frame=True):
+    def __init__(self, work, label, kit, args=(), env=None, wait_frame=True, size="400x300"):
         self.out = os.path.join(work, f"{label}.jsonl")
         self.sock = os.path.join(work, f"{label}.sock")
-        self.a = App(bundle=BUNDLE, size="400x300", n=0, painter="cpu", cwd=folder(work, label, kit), args=args,
+        self.a = App(bundle=BUNDLE, size=size, n=0, painter="cpu", cwd=folder(work, label, kit), args=args,
                      env={"LIFETIME_OUT": self.out, "LIFETIME_SOCK": self.sock, **(env or {})})
         if wait_frame:
             self.a.wait_first_frame(30)
@@ -234,6 +274,72 @@ def ends_on_sway(work):
         s.stop()
 
 
+def settled_kb(s):
+    """The kept process's private memory with no window, after two forced collections (the app's
+    `memory` command) and the allocator's release (RELEASE_WAIT_S), once steady; with the
+    collection's figures and the native side's (the core's tables, the allocator's bytes)."""
+    js = s.cmd("memory")
+    time.sleep(RELEASE_WAIT_S)
+    kb = s.steady_private_kb()
+    native = s.a.inspect.call("memory")
+    return kb, {"heap_kb": js.get("heapUsedKb"), "host_nodes": js.get("nodes"), "tree_nodes": native["tree"]["nodes"],
+                "template": native["tree"].get("template"), "malloc": native.get("malloc")}
+
+
+def one_cycle(s):
+    """The window opened by the app and closed by the person; its first frame's time."""
+    r = s.cmd("open", 30)
+    if not wait_for(lambda: window_rect(s.pid), 10, 0.02):
+        raise RuntimeError("no window after open")
+    sway_close(s.pid)
+    wait_for(lambda: window_rect(s.pid) is None, 10, 0.02)
+    wait_for(lambda: not s.cmd("state")["isRendered"], 10, 0.02)
+    return r.get("ms")
+
+
+def cycles_on_sway(work):
+    """BUTTON_CLOSES opens and closes of a page of CYCLES_ROWS buttons, kept with no window between."""
+    s = Started(work, "sway-cycles", KEPT, args=["--windowless"], env={"LIFETIME_ROWS": str(CYCLES_ROWS)}, wait_frame=False)
+    try:
+        time.sleep(KEPT_WAIT_S)
+        start_kb, start = settled_kb(s)
+        t = time.monotonic()
+        opens = [one_cycle(s) for _ in range(LATE_FROM)]
+        late_kb, late = settled_kb(s)
+        opens += [one_cycle(s) for _ in range(BUTTON_CLOSES - LATE_FROM)]
+        last_kb, last = settled_kb(s)
+        secs = round(time.monotonic() - t, 1)
+        check("lifetime.sway.cycles", last_kb - late_kb <= LATE_ROOM_KB and last_kb - start_kb <= LEVEL_ROOM_KB,
+              {"start_kb": start_kb, f"close_{LATE_FROM}_kb": late_kb, f"close_{BUTTON_CLOSES}_kb": last_kb, "late_growth_kb": last_kb - late_kb,
+               "late_room_kb": LATE_ROOM_KB, "over_start_kb": last_kb - start_kb, "level_room_kb": LEVEL_ROOM_KB,
+               "median_open_ms": median([m for m in opens if m is not None]), "s": secs})
+        # Whole, past the verdict line's length: the collection's and the native side's figures.
+        print("  lifetime.sway.cycles " + json.dumps({"start": start, "late": late, "last": last}), flush=True)
+    finally:
+        s.stop()
+
+
+def list_cycles_on_sway(work):
+    """CYCLES opens and closes of a list of LIST_ROWS rows built from a template, kept with no
+    window between: what a list that goes leaves behind (T541)."""
+    s = Started(work, "sway-list-cycles", KEPT, args=["--windowless"], env={"LIFETIME_LIST": str(LIST_ROWS)}, wait_frame=False)
+    try:
+        time.sleep(KEPT_WAIT_S)
+        t = time.monotonic()
+        for _ in range(LIST_FROM):
+            one_cycle(s)
+        from_kb, at_from = settled_kb(s)
+        for _ in range(CYCLES - LIST_FROM):
+            one_cycle(s)
+        last_kb, last = settled_kb(s)
+        secs = round(time.monotonic() - t, 1)
+        check("lifetime.sway.list-cycles", last_kb - from_kb <= LIST_ROOM_KB,
+              {f"close_{LIST_FROM}_kb": from_kb, f"close_{CYCLES}_kb": last_kb, "growth_kb": last_kb - from_kb, "room_kb": LIST_ROOM_KB, "s": secs})
+        print("  lifetime.sway.list-cycles " + json.dumps({"from": at_from, "last": last}), flush=True)
+    finally:
+        s.stop()
+
+
 def windowless_on_sway(work):
     s = Started(work, "sway-windowless", KEPT, args=["--windowless"], wait_frame=False)
     try:
@@ -243,6 +349,41 @@ def windowless_on_sway(work):
         shown = wait_for(lambda: window_rect(s.pid), 5, 0.02)
         check("lifetime.sway.windowless", none_at_start and bool(shown) and has_page(s) and r.get("ms") is not None,
               {"no_window_at_start": none_at_start, "window": shown, "first_frame_ms": r.get("ms")})
+    finally:
+        s.stop()
+
+
+def sized(rect):
+    """A window's size, [width, height], from sway's rect or our compositor's answer."""
+    return [rect["width"], rect["height"]] if rect else None
+
+
+def declared_on_sway(work):
+    """T561: the declared first size, at each way of starting, with no --size."""
+    s = Started(work, "sway-declared", {**PLAIN, **DECLARED}, size=None)
+    try:
+        w = window_rect(s.pid)
+        check("lifetime.sway.declared.start", sized(w) == DECLARED_SIZE, {"window": sized(w), "declared": DECLARED_SIZE})
+    finally:
+        s.stop()
+    s = Started(work, "sway-declared-flag", {**PLAIN, **DECLARED}, size="600x400")
+    try:
+        w = window_rect(s.pid)
+        check("lifetime.sway.declared.flag", sized(w) == [600, 400], {"window": sized(w), "flag": [600, 400], "declared": DECLARED_SIZE})
+    finally:
+        s.stop()
+    s = Started(work, "sway-declared-windowless", {**KEPT, **DECLARED}, args=["--windowless"], wait_frame=False, size=None)
+    try:
+        time.sleep(KEPT_WAIT_S)
+        s.cmd("open")
+        w = wait_for(lambda: window_rect(s.pid), 5, 0.02)
+        check("lifetime.sway.declared.windowless", sized(w) == DECLARED_SIZE, {"window": sized(w), "declared": DECLARED_SIZE})
+        sway_close(s.pid)
+        wait_for(lambda: window_rect(s.pid) is None, 5, 0.02)
+        time.sleep(0.2)
+        s.cmd("open")
+        w = wait_for(lambda: window_rect(s.pid), 5, 0.02)
+        check("lifetime.sway.declared.reopen", s.alive() and sized(w) == DECLARED_SIZE, {"alive": s.alive(), "window": sized(w), "declared": DECLARED_SIZE})
     finally:
         s.stop()
 
@@ -292,7 +433,9 @@ def on_ours(work):
         def mapped():
             return [w for w in ask(ctl, {"cmd": "windows"}).get("windows", []) if w.get("mapped")]
 
-        s = Started(work, "ours-kept", KEPT, env={"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name})
+        ours = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name}
+        declared_on_ours(ours, mapped, ctl, work)
+        s = Started(work, "ours-kept", KEPT, env=ours)
         try:
             w = wait_for(lambda: next(iter(mapped()), None), 10)
             if not w:
@@ -320,6 +463,38 @@ def on_ours(work):
         shutil.copy(log_path, os.path.join(saved, "compositor.log"))
 
 
+def declared_on_ours(ours, mapped, ctl, work):
+    """T561 under our compositor: the declared size and the title bar it hides, at the start and
+    at the reopen after the close; --title-bar shown goes over the declared hidden."""
+    def window():
+        return wait_for(lambda: next(iter(mapped()), None), 10, 0.02)
+
+    def seen(w):
+        return {"size": sized(w), "decorated": (w or {}).get("decorated")}
+
+    s = Started(work, "ours-declared", {**KEPT, **DECLARED}, env=ours, size=None)
+    try:
+        w = window()
+        check("lifetime.ours.declared.start", sized(w) == DECLARED_SIZE and w.get("decorated") is False, {**seen(w), "declared": DECLARED})
+        if w:
+            ask(ctl, {"cmd": "close", "id": w["id"]})
+            wait_for(lambda: not mapped(), 5, 0.02)
+            time.sleep(0.2)
+            s.cmd("open")
+            w = window()
+            check("lifetime.ours.declared.reopen", sized(w) == DECLARED_SIZE and w.get("decorated") is False, {**seen(w), "declared": DECLARED})
+    finally:
+        s.stop()
+        wait_for(lambda: not mapped(), 5, 0.05)
+    s = Started(work, "ours-declared-flag", {**PLAIN, **DECLARED}, args=["--title-bar", "shown"], env=ours, size=None)
+    try:
+        w = window()
+        check("lifetime.ours.declared.flag", sized(w) == DECLARED_SIZE and w.get("decorated") is True, {**seen(w), "flag": "shown", "declared": DECLARED})
+    finally:
+        s.stop()
+        wait_for(lambda: not mapped(), 5, 0.05)
+
+
 def main():
     if not os.path.exists(BUNDLE):
         check("lifetime.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (behaviour.sh builds it)")
@@ -329,6 +504,9 @@ def main():
         kept_cold = kept_on_sway(work)
         ends_on_sway(work)
         windowless_on_sway(work)
+        declared_on_sway(work)
+        cycles_on_sway(work)
+        list_cycles_on_sway(work)
         refused(work)
         unchanged_on_sway(work, kept_cold)
         if os.access(COMPOSITOR, os.X_OK):

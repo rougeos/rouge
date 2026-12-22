@@ -261,6 +261,19 @@ Declared once, in the `kit` section of the app's `package.json`:
     lets a compositor treat a smaller window as a protocol error. The `resize` answer is the size
     the window was given, and the app's log says it once: `kit: the window was asked to be
     528x288 points and was given 528x400, its minimum size 420x400`.
+- **`size`**: for an app with a window, the size its window first opens at, `[width, height]` in
+  points, two whole numbers from 1 to 10000, at least `minSize` on each side (`"size": [980,
+  600]`; T561). It is the window's first size, not a fixed one: the person resizes the window, and
+  an app that keeps its window's last size in its database restores it over this one (D501,
+  docs/app-structure.md). Without it, kit's 1000 by 760. `--size WxH` on `kit-react start` or
+  `dev` goes over it, for development.
+- **`titleBar`**: for an app with a window, `"shown"` (the default) or `"hidden"`: the window
+  opens without the platform's title bar and the app draws its own (docs/protocol.md, "The
+  window's title bar"). `--title-bar` goes over it, for development.
+- Every way of starting an app reads them, as it reads `minSize`: `kit-react start` and `dev`,
+  the unit and the desktop entry the image ships (which carry no window flag), a start by the
+  session bus, and a window a kept app opens again (docs/app-structure.md, "An app that runs
+  without a window").
   - A launcher whose window is not an app's states its own minimum with `launch({ minSize })`
     (`packages/cli/node/launch.mjs`): the agent canvas, whose stage may be any size, states 1 by 1.
   - On macOS a size asked is given as asked, below the minimum too (AppKit holds only a person's

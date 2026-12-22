@@ -21,10 +21,13 @@
   --color-surface-3: light-dark(#f5f5f5, #2b2b2b);
   /* The unified window's chrome: one tone behind its toolbar and sidebar, round the content card
      (window-content). It is the material (below) made opaque over the content's colour, as the
-     window has nothing behind it to blur until the compositor blurs behind windows (T530): white
-     in light, #1e1e1e at 76% over #040404 in dark (the owner, 2026-12-22, T061: "The material,
-     opaque."). */
-  --color-chrome: light-dark(#ffffff, #181818);
+     window has nothing behind it to blur until the compositor blurs behind windows (T530):
+     #1e1e1e at 76% over #040404 in dark (the owner, 2026-12-22, T061: "The material, opaque.");
+     in light a gray instead of white, so that the white buttons on it (material-control, T185)
+     stand out (the owner, 2026-12-22, T185: "changing the solid shade of the window background
+     so that we can keep on using white buttons", then "Let's go for e5e5e5"). For now only: it
+     is judged again when the compositor blurs behind windows. */
+  --color-chrome: light-dark(#e5e5e5, #181818);
 
   /* The window's content area (WindowContent): white in light, near black in dark, so that the
      material round it stands apart (the owner, 2026-12-22, T061: "#040404 for content"). Only
@@ -47,6 +50,18 @@
   --color-fill-3: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.17));
   --color-fill-4: light-dark(rgb(0 0 0 / 0.15), rgb(255 255 255 / 0.22));
   --color-fill-5: light-dark(rgb(0 0 0 / 0.22), rgb(255 255 255 / 0.3));  /* a pressed fill-4 (the switch track) */
+
+  /* Controls on a window's material (T185; material-context.ts): buttons, icon buttons and
+     joined buttons on the unified window's chrome, and the dark segmented control's track. In
+     light opaque, white and one rung darker (fill-3, then fill-4, over white), as AppKit's
+     control surface is opaque white; in dark translucent white that brightens when pressed, as
+     AppKit's is white at about 25% in dark. Pressed, open and on take -pressed; on and pressed
+     -on-pressed. The selected segment on the material: white in light, white 20% over the
+     track in dark. */
+  --color-material-control: light-dark(#ffffff, rgb(255 255 255 / 0.25));
+  --color-material-control-pressed: light-dark(#e6e6e6, rgb(255 255 255 / 0.35));
+  --color-material-control-on-pressed: light-dark(#d9d9d9, rgb(255 255 255 / 0.45));
+  --color-material-segment: light-dark(#ffffff, rgb(255 255 255 / 0.2));
 
   /* ------------------------------------------------------------------ lines
      0: 1 px separators and field borders. 1: hairlines (0.5 px) and 2 px rules.
@@ -268,6 +283,10 @@
   --shadow-md: 0 4px 6px -1px light-dark(rgb(0 0 0 / 0.1), transparent), 0 2px 4px -2px light-dark(rgb(0 0 0 / 0.1), transparent), 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.6)), 0 3px 6px -1px light-dark(transparent, rgb(0 0 0 / 0.4)), 0 1px 3px -1px light-dark(transparent, rgb(0 0 0 / 0.3));
   --shadow-lg: 0 10px 15px -3px light-dark(rgb(0 0 0 / 0.1), transparent), 0 4px 6px -4px light-dark(rgb(0 0 0 / 0.1), transparent), 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.7)), 0 6px 12px -2px light-dark(transparent, rgb(0 0 0 / 0.45)), 0 2px 4px -1px light-dark(transparent, rgb(0 0 0 / 0.35));
   --shadow-xl: 0 20px 25px -5px light-dark(rgb(0 0 0 / 0.1), transparent), 0 8px 10px -6px light-dark(rgb(0 0 0 / 0.1), transparent), 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.7)), 0 12px 20px -4px light-dark(transparent, rgb(0 0 0 / 0.5)), 0 4px 8px -3px light-dark(transparent, rgb(0 0 0 / 0.35));
+  /* A control on a window's material (T185): a short soft shadow in both appearances, and in
+     dark a faint light top edge inside; no dark outline (shadow-xs's ring was what the owner
+     disliked: "the strong black outline around it"). */
+  --shadow-material-control: inset 0 0.5px 0 light-dark(transparent, rgb(255 255 255 / 0.15)), 0 0.5px 1px light-dark(rgb(0 0 0 / 0.25), rgb(0 0 0 / 0.25));
   /* Menus, selects' lists and popovers: a soft short lift (in light, the Shadows entry's
      candidate C); in dark a near-black outline does most of the work, as on a native menu. */
   --shadow-menu: 0 4px 12px light-dark(rgb(0 0 0 / 0.12), transparent), 0 1px 3px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.3)), 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.85)), 0 3px 10px light-dark(transparent, rgb(0 0 0 / 0.4));

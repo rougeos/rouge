@@ -22,7 +22,9 @@ shares no build with the renderer.
     pointer, a window moved), so an idle desktop draws nothing and does not wake.
   - Input comes from libinput: keyboard, pointer and scroll. Key repeat is the client's job; the
     seat tells clients the delay and rate (600 ms, 25 a second). Ctrl+Alt+F1 to F12 switch virtual
-    terminals through logind.
+    terminals through logind. While a piece of the shell says `keys = system`, the system keys
+    (volume, the screen's and the keyboard's light, the media keys) go to that piece's feed, not to
+    a client, and the compositor repeats a held level itself at the same delay and rate (T555).
   - A pause of the session (a switch to another virtual terminal, a sleep) gives the screen and
     input back. A frame in flight is dropped with it. At the return (T443), the compositor takes
     input and the screen back and draws every buffer again. It writes one line saying so, which
@@ -369,6 +371,9 @@ shares no build with the renderer.
       feed (below, "Security notes"). Only a piece that shows the app in front asks (the menu
       bar); kit writes it from the app's declaration (`readsShellFeed`). A `--shell` command never
       has it: it has no file to ask in.
+    - `keys` (optional, `system` or `no`, default `no`; needs `feed = yes`): the piece is told of
+      the system keys and of Caps Lock on its feed, and while it is declared those keys reach no
+      client (below, "Security notes"). Only the menu bar asks (T555).
     - Anything else (an unknown key, a key twice, a missing `command`, an `order` out of range, a
       program as above that does not pass, a file that cannot be read, a symbolic link, a pipe or
       anything that is not a regular file, a file over 4 KiB, a `.shell` name that is not UTF-8
@@ -869,6 +874,83 @@ What a client can and cannot do today:
     inspect it (ptrace, its descriptors under `/proc`) could read the feed through it, as it could
     the piece's display connection. What it tells, the app and title in front, is what a window's
     own bar shows anyway.
+- **The system keys** (T555, `src/feed.rs` and `key_input` in `src/state.rs`) go to a piece whose
+  file says `keys = system` as well as `feed = yes`, on that feed. The line is the piece file's, so
+  a client cannot ask for it; in the image only a file of the two root-owned folders can say it.
+  `--shell-folders`, a developer's option, replaces those folders and their ownership checks:
+  whoever sets the compositor's command line already owns the session. It is never filled from a
+  file or a variable that a user's process can write, and the session's unit never passes it. A
+  feed given that way carries the focused window's app id and title and Caps Lock, not only the
+  keys. One piece has the keys: the first, in the order the pieces start, that asks; another that
+  asks starts with its feed and without them, in one line of the log.
+  - The kept keys are XF86AudioRaiseVolume, LowerVolume, Mute and MicMute, MonBrightnessUp and
+    Down, KbdBrightnessUp and Down, AudioPlay, Next and Prev, decided by the key's first-level
+    symbol: no modifier changes who gets one (Shift+Play is XF86AudioPause on the standard
+    layouts, and still the bar's). No layout we know puts another symbol at the first level of
+    those keys.
+  - They are kept from every client while the piece that takes them runs with its feed open, or
+    is between two starts (its first included). Once it is left stopped (it exited 69, or ended
+    too often), or while it runs with its feed closed (it closed its end, or the compositor could
+    not wait for it: the piece then lives on without a feed, and is not started again for it),
+    they are the focused client's again, said in one line. With no piece that asks, they are any
+    client's keys, as before.
+  - A kept key gives no client anything: its press records no serial of input (the serial a
+    client presents for a popup's grab or a drag) and pings no window, and its release is not
+    forwarded either.
+  - A release goes where its press went. Each press writes, for its key code, where it went
+    (forwarded, kept as a VT switch, kept as a system key), over whatever an earlier press of
+    the code left; the release takes that record, and a release with no record is forwarded. So
+    a press and its release go the same way whatever changed between them: the piece giving the
+    keys back or taking them, a keyboard unplugged, a release that never came. At our Smithay
+    pin the seat itself absorbs a second press of a key it holds and a release of a key it does
+    not, before our decision runs, so the record and the seat's held keys move together: after a
+    keyboard is unplugged with a kept key held, the seat still holds that code, and the next tap
+    of it is absorbed whole (a lost tap, never a stuck key). The record makes this hold whatever
+    a later Smithay does. The same record
+    decides the releases the compositor sends when the session pauses, for a kept VT key as for a
+    system key; Caps Lock is read again after them.
+  - A key held while the focus moves is in no client's keyboard enter: at our Smithay pin an
+    enter lists only the keys that were forwarded, so a kept key needs nothing of ours there, and
+    no client gets a press it never sees released. The headless check is the proof at the pin,
+    and fails if a move of the pin changes that: it holds volume up, then moves the focus by a new
+    window and by a press, and reads the keys each enter lists.
+  - A key is one line, `{"key":"volumeUp","repeat":false}` (names: `volumeUp`, `volumeDown`,
+    `mute`, `micMute`, `brightnessUp`, `brightnessDown`, `keyboardLightUp`, `keyboardLightDown`,
+    `play`, `next`, `previous`). Key lines are events, not state: each goes, in order, at once,
+    not held to the 16 ms of the state lines, and after the first state; a state line is the
+    latest only, so a reader must not infer an order between a key line and a state line. A
+    reader slower than 25 lines a second is broken, not a case to serve.
+  - A held level repeats, from the compositor, after 600 ms and 25 times a second
+    (`"repeat":true`); mute and the media keys do not repeat. A press that reached no open feed
+    starts no repeat. The repeat ends at the release, at a press of another system key, when the
+    feed that was told goes (a piece started again under a held key is told no repeat of a press
+    it never saw; the key stays kept until its release), when a keyboard is unplugged, when the
+    session pauses, and after 10 s in any case, in one line of the log: a level's whole range is
+    about 4 s of repeats. The compositor sees the session's pause and activation (through
+    libseat), not logind's sleep signal; a sleep that does not pause the session is what the
+    bound covers. The check shortens the bound with `ROUGE_COMPOSITOR_TEST_REPEAT_LIMIT_MS`,
+    which is read only with `--headless` and `ROUGE_COMPOSITOR_TEST_INPUT=1` (as the check's other
+    knobs): the screen backend never reads it, so nothing a user's process sets changes the bound
+    on the real session.
+  - Not checked by a machine, so the laptop's trial does it by hand: the releases sent when the
+    session pauses (hold a level key, switch to another virtual terminal and back: no repeat is
+    left, the window under it got no release of that key, and the bar's Caps Lock is right), and
+    a keyboard unplugged (hold a level key on an outside keyboard and unplug it: the repeat ends
+    at once). The rule those releases share with the ordinary release is unit-tested
+    (`state.rs`, `release_decision`); the screen backend's two paths that call it are not.
+  - For a piece that does not read, at most 32 key lines wait; past that the oldest goes, in one
+    line of the log until the piece's queue empties again. A key pressed while no such piece runs
+    (between its starts) is lost: nothing but the levels' own services owns them, so nothing
+    changes them behind the bar's back.
+  - Two keyboards holding the same key: the input backend passes on only the first press and the
+    last release of a key over all keyboards (`udev.rs`, the seat's count), so a kept key is
+    pressed and released once. The check's test input (`test_key`) does not go through that gate;
+    that is the test's own business.
+  - The state line of such a piece also says `"capsLock"`, true while Caps Lock is on, as the
+    keyboard holds it after each key. Caps Lock itself reaches the focused client as any key. A
+    piece without `keys = system` has no `capsLock` and no key lines.
+  - A piece hands the feed's descriptor to nothing it starts: kit's launcher closes it before the
+    piece's code runs. A piece not built on the toolkit must do the same.
 - Any client can take the keyboard, and with it the clipboard, by opening a window: a new window
   is focused when it maps, so that a window the user just opened comes to the front. Asking with
   xdg-activation tokens instead is a later stage. A window is not focused when it maps while a
@@ -1458,6 +1540,27 @@ of titles of 2 KB set while the piece reads nothing, the control socket answers 
 piece then reads fewer lines than were built, the last the latest; a feed that cannot wait for its
 piece (the check's fault) is closed, in one line of the log. A piece
 started again gets a new feed from its version line.
+
+Then the system keys (T555, `system_keys`): a piece whose file says `keys = system` has the version
+and a state with `capsLock`, and a piece with the feed only has none. Each of the eleven system
+keys pressed with a window focused is one line to the first piece, in order and not repeated, and
+none reaches the window or the second piece. Volume up held for a second is its press and 6 to 12
+repeats, and nothing after its release; mute held is one line. Caps Lock on, then off, is a state
+line each (the focus kept) for the first piece only, and reaches the window as two keys. A third
+piece that asks, later in the order, is refused the keys in one line of the log and has its feed
+without them. Started
+again with no piece that asks, the system keys reach the window and no piece is told them. Then the outside readings' cases, each a check that fails without its fix: Shift+Play is
+the bar's, and only Shift reaches the window; no serial from the window's last key to a kept key's
+release lets the window grab; a held volume key is in no keyboard enter, of a new window or of a
+window pressed; a bar started again under a held key is told no repeat, and the key stays kept;
+a key held 2.5 s repeats until the bound (1.5 s in the check, `ROUGE_COMPOSITOR_TEST_REPEAT_LIMIT_MS`
+with test input only), in one line; a bar that closes its feed and lives on gives the keys back to
+the window, in one line, and so does a bar left stopped (it exits 69). A volume key pressed and
+kept, never released, then tapped once the bar's feed is closed: the seat still holds it and
+absorbs the press, its release stays kept (the window never had the press), and the next tap
+reaches the window, press and release (the second reading: a release goes where its press went). The releases sent when the
+session pauses and a keyboard unplugged are the screen backend's and not in the headless check;
+the record they share with the ordinary release is unit-tested (`state.rs`, `release_decision`).
 
 Then the lesser findings of the outside readings (T303, `lesser` and `control_file`): a frame
 asked before a maximized window's first commit leaves the bar's room; a maximized window is placed
