@@ -190,6 +190,51 @@ function keptArenas(launchedAt) {
   process.execve(process.execPath, [process.execPath, ...process.execArgv, ...process.argv.slice(1)], { ...process.env, MALLOC_ARENA_MAX: "2", KIT_KEPT_AT: String(launchedAt) });
 }
 
+/**
+ * Whether this start is a second instance of its app, for tests and development only
+ * (--new-instance, or KIT_NEW_INSTANCE): it owns no name and serves nothing, and two instances
+ * share the app's database (D501). Refused for an app that runs without a window, unless it is a
+ * development start (dev mode, a `.Devel` id) or the test harness says so (KIT_NEW_INSTANCE=test):
+ * such an app's one process is what keeps its state.
+ */
+function newInstanceAllowed(decl, { dev, newInstance }) {
+  const env = process.env.KIT_NEW_INSTANCE;
+  delete process.env.KIT_NEW_INSTANCE; // not handed to a program the app starts
+  if (env !== undefined && env !== "1" && env !== "test") throw new Error(`KIT_NEW_INSTANCE is 1 or test, not ${JSON.stringify(env)}`);
+  if (!newInstance && env === undefined) return false;
+  if (decl.runsWithoutWindow && !dev && env !== "test") {
+    throw new Error("--new-instance is refused for an app that runs without a window (kit.runsWithoutWindow): its one process keeps its state; use dev mode, or the test harness");
+  }
+  return true;
+}
+
+/**
+ * Before any of the app's code runs (docs/app-structure.md, "Launches"; Linux): an app with an id
+ * and a window is its id's one process. If it runs already, this start hands it its launch (show
+ * the app, or open `open`) and ends with 0; if the name is held by a process that is not the
+ * app's, or that does not answer, it says so and ends with 1, having sent nothing. A piece of the
+ * desktop, an app without an id, a second instance for tests and macOS (not yet) own nothing.
+ */
+function claimInstance(host, decl, { open, windowless, isNewInstance }) {
+  if (decl.actions) process.env.KIT_ACTIONS = decl.actions.map((a) => (a.input === "text" ? `${a.name}:text` : a.name)).join(",");
+  else delete process.env.KIT_ACTIONS;
+  const isSingle = process.platform === "linux" && !!process.env.KIT_APP_ID && decl.hasWindow !== false && !isNewInstance;
+  if (typeof host.claimInstance !== "function") {
+    if (isSingle || open.length > 0) process.stderr.write("kit: the native module has no claimInstance: it is older than this launcher; this start owns nothing
+");
+    return;
+  }
+  let claim;
+  try {
+    claim = host.claimInstance(process.env.KIT_APP_ID, open, windowless, isSingle);
+  } catch (e) {
+    process.stderr.write(`kit-react start: ${e.message}
+`);
+    process.exit(1);
+  }
+  if (claim === "forwarded") process.exit(0);
+}
+
 /** The environment the app's worker starts with: the process's, without the variables that name
  *  the shell's descriptors, so that a child the app starts names none of them. */
 function workerEnv() {
@@ -200,7 +245,7 @@ function workerEnv() {
  *  `minSize` ([width, height] in points) is a launcher's own statement of the smallest its window
  *  may be, for a window that is not an app's declared one (the agent canvas's stage, which may be
  *  any size); an app states its own in its declaration (`kit.minSize`). */
-export async function launch({ bundle, dev, css, size = "1000x760", single = false, thread, titleBar, windowless = false, minSize, backendArgs = [], devOptions = {} }) {
+export async function launch({ bundle, dev, css, size = "1000x760", single = false, thread, titleBar, windowless = false, open = [], newInstance = false, minSize, backendArgs = [], devOptions = {} }) {
   // KIT_THREAD chooses for production bundles; dev mode runs in a worker.
   thread ??= single ? "single" : dev ? "worker" : process.env.KIT_THREAD || "worker";
   const file = resolve(dev ?? bundle);
@@ -227,6 +272,7 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
   }
   if (windowless) process.env.KIT_WINDOWLESS = "1";
   else delete process.env.KIT_WINDOWLESS;
+  const isNewInstance = newInstanceAllowed(decl, { dev: !!dev, newInstance });
   const addon = addonPath();
   const host = createRequire(import.meta.url)(addon);
   const { feed: shellFeed, display: shellDisplay } = takeShellDescriptors(host, decl, addon);
@@ -235,6 +281,7 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
   defaultFonts();
   defaultAutocorrect();
   applyDeclaration(decl, { dev: !!dev });
+  claimInstance(host, decl, { open, windowless, isNewInstance });
   if (minSize) process.env.KIT_MIN_SIZE = `${minSize[0]}x${minSize[1]}`;
   process.env.KIT_ADDON = addon; // the worker finds it here
   const title = process.env.KIT_TITLE ?? "kit";

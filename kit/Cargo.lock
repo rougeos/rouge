@@ -780,6 +780,7 @@ dependencies = [
  "objc2-metal",
  "rune",
  "rune-core",
+ "rune-dbus",
  "rune-edit",
  "rune-gpu",
  "rune-image",

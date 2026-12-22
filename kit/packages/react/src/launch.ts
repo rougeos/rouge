@@ -1,0 +1,61 @@
+// Launches that reach the app (docs/app-structure.md, "Launches"): its own start, and on Linux
+// each later one, handed to its one process on the session bus. Who may send one and what it may
+// carry is checked in the native module before anything here sees it (kit_core::launch).
+
+import { log } from "./platform.ts";
+
+/** What a launch asks: show the app; show these files or folders (absolute paths); or run one
+ *  of the actions the app's declaration exports (`kit.actions`), with its text when it takes one. */
+export type Launch =
+  | { readonly kind: "activate" }
+  | { readonly kind: "open"; readonly paths: readonly string[] }
+  | { readonly kind: "action"; readonly name: string; readonly input?: string };
+
+/** What an app does with a launch. */
+export type LaunchHandler = (launch: Launch) => void;
+
+// One list and one queue for the process's JavaScript thread, whichever copy of this module
+// registers in it (as closing.ts has them).
+interface Launches {
+  handlers: Set<LaunchHandler>;
+  /** Launches that came before any handler was registered, in order. */
+  waiting: Launch[];
+}
+const launches = (): Launches => ((globalThis as any).__kitLaunches ??= { handlers: new Set<LaunchHandler>(), waiting: [] });
+
+/**
+ * Calls `handler` with each launch that reaches the app. The launches that came before the first
+ * handler was registered (the start's own, a call the bus held while the app started) are given
+ * to it at once, in order. Returns a function that removes it, for a controller that registers it
+ * in an effect.
+ *
+ * An app that runs without a window opens it here (its `<Window>`); for an app whose window is
+ * open, the window has been brought forward already. A handler that throws is named in one line
+ * of the app's log and does not stop the others.
+ */
+export function onLaunch(handler: LaunchHandler): () => void {
+  const l = launches();
+  l.handlers.add(handler);
+  for (const launch of l.waiting.splice(0)) call(handler, launch);
+  return () => {
+    l.handlers.delete(handler);
+  };
+}
+
+/** The backend's `launch`: every handler is called, or it waits for the first. */
+export function runLaunch(launch: Launch): void {
+  const l = launches();
+  if (l.handlers.size === 0) {
+    l.waiting.push(launch);
+    return;
+  }
+  for (const h of l.handlers) call(h, launch);
+}
+
+function call(handler: LaunchHandler, launch: Launch): void {
+  try {
+    handler(launch);
+  } catch (e) {
+    log(`[react] an onLaunch handler failed: ${String((e as Error)?.stack ?? e)}`);
+  }
+}

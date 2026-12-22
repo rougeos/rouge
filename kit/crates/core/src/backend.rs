@@ -51,6 +51,18 @@ pub struct WindowSpec {
     pub starts_windowless: bool,
 }
 
+/// What [`Backend::claim`] found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Claim {
+    /// This process is the app's: it goes on to open its window.
+    First,
+    /// The app already runs, and has this start's launch: the start ends, successfully.
+    Forwarded,
+    /// The app's name is held by a process that was not handed the launch, or that did not take
+    /// it: the start ends with this line and a failing status.
+    Refused(String),
+}
+
 /// The window's title bar (docs/protocol.md, "The window's title bar").
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TitleBar {
@@ -312,6 +324,14 @@ pub trait Backend: Sync {
     /// The app has finished what it does on [`crate::protocol::Event::Closing`]: the process may
     /// end now, before [`CLOSING_BOUND`].
     fn closing_done(&self) {}
+
+    /// Before any of the app's code runs (docs/app-structure.md, "Launches"): with `is_single`,
+    /// the app becomes its id's one process, or hands `own` (this start's launch) to the one that
+    /// is; as the first, `own` is the app's first launch event. Without a backend of its own:
+    /// the first, and no launch.
+    fn claim(&self, _id: Option<&str>, _own: Option<crate::launch::Launch>, _is_single: bool) -> Claim {
+        Claim::First
+    }
 
     /// Renders a tree off screen, with no window (`crate::picture`, `docs/pictures.md`):
     /// `batch` holds the whole tree's operations, its top-level elements appended to the root.

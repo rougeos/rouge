@@ -87,6 +87,9 @@ rune = { git = "https://github.com/rougeos/rune", rev = "cb0f6aa13ff20d72c59f9a1
     "x11",
 ] }
 rune-core = { git = "https://github.com/rougeos/rune", rev = "cb0f6aa13ff20d72c59f9a1d850b2a847d0c9786" }
+# The session bus, for an app's name and the launches that reach it (crates/backend-rune/src/bus.rs,
+# Linux; T486): the renderer's own client, already in the lock through its `dbus` feature.
+rune-dbus = { git = "https://github.com/rougeos/rune", rev = "cb0f6aa13ff20d72c59f9a1d850b2a847d0c9786" }
 rune-edit = { git = "https://github.com/rougeos/rune", rev = "cb0f6aa13ff20d72c59f9a1d850b2a847d0c9786" }
 rune-gpu = { git = "https://github.com/rougeos/rune", rev = "cb0f6aa13ff20d72c59f9a1d850b2a847d0c9786" }
 rune-image = { git = "https://github.com/rougeos/rune", rev = "cb0f6aa13ff20d72c59f9a1d850b2a847d0c9786" }

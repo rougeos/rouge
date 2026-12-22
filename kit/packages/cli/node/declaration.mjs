@@ -22,6 +22,11 @@
 //   docs/app-structure.md, "An app that runs without a window"; T486). Only for an app with a
 //   window; its JavaScript runs in a worker (the default). Default false: the window's close ends
 //   the process.
+// - `actions`: what a launch may ask of the app beyond showing it and opening files or folders,
+//   each `{ "name": "new-window" }` or `{ "name": "go-to", "input": "text" }` (an action's name:
+//   letters, digits, `-` and `.`; its input: none, or one text). A launch that names another is
+//   refused before the app sees it (docs/app-structure.md, "Launches"). Only for an app with a
+//   window. Default none.
 import { readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -73,6 +78,19 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.readsShellFeed === true && kit.hasWindow !== false) throw new Error(`${file}: kit.readsShellFeed is only for a piece of the desktop (kit.hasWindow false)`);
   if (kit.runsWithoutWindow !== undefined && typeof kit.runsWithoutWindow !== "boolean") throw new Error(`${file}: kit.runsWithoutWindow must be true or false`);
   if (kit.runsWithoutWindow === true && kit.hasWindow === false) throw new Error(`${file}: kit.runsWithoutWindow is for an app with a window (kit.hasWindow is false)`);
+  if (kit.actions !== undefined) {
+    if (!Array.isArray(kit.actions)) throw new Error(`${file}: kit.actions must be a list of { "name": ..., "input"?: "text" }`);
+    if (kit.hasWindow === false) throw new Error(`${file}: kit.actions is for an app with a window (kit.hasWindow is false)`);
+    const seen = new Set();
+    for (const a of kit.actions) {
+      if (typeof a !== "object" || a === null || typeof a.name !== "string") throw new Error(`${file}: each of kit.actions is { "name": ..., "input"?: "text" }`);
+      if (!/^[A-Za-z0-9.-]{1,255}$/.test(a.name)) throw new Error(`${file}: kit.actions: ${JSON.stringify(a.name)} is not an action's name (letters, digits, - and ., at most 255)`);
+      if (a.input !== undefined && a.input !== "text") throw new Error(`${file}: kit.actions: ${a.name}'s input is "text" or none`);
+      if (Object.keys(a).some((k) => k !== "name" && k !== "input")) throw new Error(`${file}: kit.actions: ${a.name} has a field other than name and input`);
+      if (seen.has(a.name)) throw new Error(`${file}: kit.actions: ${a.name} is named twice`);
+      seen.add(a.name);
+    }
+  }
   if (kit.minSize !== undefined) {
     const isSide = (v) => Number.isInteger(v) && v >= 1 && v <= MIN_SIZE_CAP;
     if (!Array.isArray(kit.minSize) || kit.minSize.length !== 2 || !kit.minSize.every(isSide)) {
@@ -84,6 +102,7 @@ export function readDeclaration(dir = process.cwd()) {
     id: kit.id, name: kit.name, hasWindow: kit.hasWindow ?? true, hasSurfaces: kit.hasSurfaces ?? true,
     readsShellFeed: kit.readsShellFeed ?? false, runsWithoutWindow: kit.runsWithoutWindow ?? false,
     ...(kit.minSize ? { minSize: [kit.minSize[0], kit.minSize[1]] } : {}),
+    ...(kit.actions?.length ? { actions: kit.actions.map((a) => ({ name: a.name, ...(a.input ? { input: a.input } : {}) })) } : {}),
   };
 }
 

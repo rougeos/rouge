@@ -431,6 +431,11 @@ pub enum Event {
     /// process goes on. Never sent to any other app, whose window's close ends its process.
     #[serde(rename = "windowclosed")]
     WindowClosed,
+    /// A launch reached the app (docs/app-structure.md, "Launches"): its own start, or a later
+    /// one handed to it on the session bus, accepted by [`crate::launch`]'s rules:
+    /// `{"t":"launch","kind":"open","paths":[…]}`.
+    #[serde(rename = "launch")]
+    Launch(crate::launch::Launch),
     /// The app's process is about to end (docs/app-structure.md, "When the process ends"): the
     /// app's last moment to finish a write it holds. The process ends when the app answers
     /// ([`crate::backend::Backend::closing_done`]) or [`crate::backend::CLOSING_BOUND`] after
