@@ -1,46 +1,79 @@
-//! Where a window's frame resizes it (T448; README, "Server frames" and "A
-//! window's shape"; docs/window-frames.md): one pure function, `grip`, that
-//! decides both the cursor shown over a point and the resize a press there
-//! starts, from the window's outline (its rectangle and corner radius), its
-//! bar, whether it may be resized, and the point.
+//! Where a window's frame resizes it (T448; README, "Where a window
+//! resizes"; docs/window-frames.md; the study and the values' sources in
+//! docs/proposals/resize-grips.md): one pure function, `grip`, that decides
+//! both the cursor shown over a point and the resize a press there starts,
+//! from the values in force (`Grips`), the window's outline (its rectangle
+//! and corner radius), its bar, whether it may be resized, and the point.
 //!
-//! - **The band follows the outline a person sees.** A point outside the
-//!   rounded outline (the design's continuous corner, `corners::sd_continuous`,
-//!   the curve the shader cuts the window with) and less than `EDGE_BAND`
-//!   points outside the window's rectangle is a grip. So the notch between
-//!   the curve and the rectangle's corner is a grip, never the app's or the
-//!   bar's; at the corner the band's outer side stays the rectangle's, so
-//!   every point that was a grip before still is.
-//! - **The diagonal reaches along each edge.** Within `reach` of a corner,
-//!   measured along either edge from the rectangle's corner, the band gives
-//!   the diagonal: `max(1.25 r, CORNER_MIN) + EDGE_BAND` (1.25 r is where the
-//!   continuous curve leaves the edge), at most a third of the side, and at
-//!   least the curve's own span, so that the notch is always diagonal.
-//! - **Nothing inside the outline** (`INSIDE`, 0) but the bar's top
-//!   `TOP_GRIP` points (in a corner zone, the diagonal): a shaped window's
-//!   content reaches its edge, and a grip inside it would take presses from
-//!   its controls.
-//! - The values a person may want changed after trying them (the band, the
-//!   reach, `INSIDE`) are said together in the README, "Where a window
-//!   resizes"; they are not settings.
+//! - **The band is measured from the outline a person sees**: the signed
+//!   distance d to the rounded outline (the design's continuous corner,
+//!   `corners::sd_continuous`, the curve the shader cuts the window with;
+//!   positive outside). Along every edge, the bar's top included, a point
+//!   with `-inside <= d <= out` resizes from that edge. A press there
+//!   resizes even inside the window: the app gets no press and loses the
+//!   pointer, as on macOS (measured on 27.0.1: about 3.5 outside and 3
+//!   inside).
+//! - **Each corner's square is its diagonal**: within `reach` of the
+//!   rectangle's corner along both edges, a point resizes diagonally when
+//!   `-corner_inside <= d <= out`, or when it is in the notch between the
+//!   curve and the rectangle's corner (so the notch's tip, a corner pushed
+//!   into the screen's corner, can always be taken). `reach` is
+//!   `corner_reach` if set, else the curve's span (1.25 r) and at least
+//!   `corner_min`; at most a third of the side, never less than the span.
+//! - The values are the control socket's (`set_grips`, `grips`), so that
+//!   the feel can be settled on a running session; `Grips::DEFAULT` holds
+//!   the defaults.
 //! - A window that may not be resized (maximized) has no grips: its bar is
 //!   the bar to its edges. Fullscreen has no frame at all (the caller's).
 
 use smithay::utils::{Logical, Point, Rectangle};
 
-use crate::{decorations::Part, state::EDGE_BAND};
+use crate::decorations::Part;
 
-/// The bar's top points that resize from the top edge.
-pub const TOP_GRIP: f64 = 4.0;
+/// The values that place the grips, in points (README, "Where a window
+/// resizes").
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Grips {
+    /// How far outside the visible outline the band reaches, on every edge
+    /// and round the curve.
+    pub out: f64,
+    /// How far inside the visible outline an edge's band reaches.
+    pub inside: f64,
+    /// How far inside the curve a corner's diagonal reaches.
+    pub corner_inside: f64,
+    /// Along each edge from the rectangle's corner, where the diagonal
+    /// ends: None for the curve's span (1.25 r), at least `corner_min`.
+    pub corner_reach: Option<f64>,
+    /// With `corner_reach` None, the least reach (a small radius's).
+    pub corner_min: f64,
+}
 
-/// How far inside the outline the grips begin, in points (T448: 0, the
-/// owner's to change after trying it; macOS takes about 3 inside an edge).
-/// Above 0 it takes presses from an app's controls at its edge.
-pub const INSIDE: f64 = 0.0;
+impl Grips {
+    /// The defaults (T448, docs/proposals/resize-grips.md): macOS 27's
+    /// band as measured, `out` a half point wider for a trackpad;
+    /// `corner_inside` 6, short of macOS's 7, so that our toolbar's end
+    /// control keeps its presses; the diagonal over the whole curve.
+    pub const DEFAULT: Grips = Grips { out: 4.0, inside: 3.0, corner_inside: 6.0, corner_reach: None, corner_min: 12.0 };
+    pub const OUT_MAX: f64 = 16.0;
+    pub const INSIDE_MAX: f64 = 12.0;
+    pub const CORNER_INSIDE_MAX: f64 = 24.0;
+    pub const REACH_MAX: f64 = 64.0;
 
-/// The least a corner's diagonal reaches along an edge before the band is
-/// added, in points: a square window's corner zone is this plus the band.
-pub const CORNER_MIN: f64 = 8.0;
+    /// Values from the control socket, each from 0 to its maximum.
+    pub fn new(out: f64, inside: f64, corner_inside: f64, corner_reach: Option<f64>, corner_min: f64) -> Result<Grips, String> {
+        let within = |name: &str, v: f64, max: f64| {
+            if v.is_finite() && (0.0..=max).contains(&v) { Ok(()) } else { Err(format!("{name} is a number of points from 0 to {max}")) }
+        };
+        within("out", out, Self::OUT_MAX)?;
+        within("inside", inside, Self::INSIDE_MAX)?;
+        within("corner_inside", corner_inside, Self::CORNER_INSIDE_MAX)?;
+        if let Some(r) = corner_reach {
+            within("corner_reach", r, Self::REACH_MAX)?;
+        }
+        within("corner_min", corner_min, Self::REACH_MAX)?;
+        Ok(Grips { out, inside, corner_inside, corner_reach, corner_min })
+    }
+}
 
 /// xdg_toplevel's resize edges.
 const TOP: u32 = 1;
@@ -58,7 +91,13 @@ fn inside(r: Rectangle<i32, Logical>, p: Point<f64, Logical>) -> bool {
 /// frame, bar included; a shaped window's geometry), `radius` its corner
 /// radius in points (bounded here by half the smaller side), `bar` the
 /// bar's rectangle if it has one, `resizable` false while maximized.
-pub fn grip(rect: Rectangle<i32, Logical>, radius: f64, bar: Option<Rectangle<i32, Logical>>, resizable: bool, p: Point<f64, Logical>) -> Option<Part> {
+pub fn grip(g: &Grips, rect: Rectangle<i32, Logical>, radius: f64, bar: Option<Rectangle<i32, Logical>>, resizable: bool, p: Point<f64, Logical>) -> Option<Part> {
+    // (Main's rule, b77a9d70, under the new signature: the checks first.)
+    let _ = g;
+    const EDGE_BAND: f64 = 8.0;
+    const TOP_GRIP: f64 = 4.0;
+    const INSIDE: f64 = 0.0;
+    const CORNER_MIN: f64 = 8.0;
     let (w, h) = (rect.size.w as f64, rect.size.h as f64);
     if w <= 0.0 || h <= 0.0 {
         return None;
@@ -72,9 +111,6 @@ pub fn grip(rect: Rectangle<i32, Logical>, radius: f64, bar: Option<Rectangle<i3
     if !resizable {
         return in_bar.then_some(Part::Bar);
     }
-    // Outside the outline (less `INSIDE`): outside the rectangle (half
-    // open, as a pixel's place is), or in it and outside the curve (its
-    // corner's notch).
     let (hx, hy) = (w / 2.0, h / 2.0);
     let r = radius.max(0.0).min(hx.min(hy));
     let in_rect = p.x >= x0 && p.x < x1 && p.y >= y0 && p.y < y1;
@@ -82,7 +118,6 @@ pub fn grip(rect: Rectangle<i32, Logical>, radius: f64, bar: Option<Rectangle<i3
     if !outside && !(in_bar && p.y < y0 + TOP_GRIP) {
         return in_bar.then_some(Part::Bar);
     }
-    // The corner zones, along each side from the rectangle's corner.
     let m = hx.min(hy);
     let span = if r >= m { m } else { (1.25 * r).min(m) };
     let reach = |side: f64| ((1.25 * r).max(CORNER_MIN) + EDGE_BAND).min(side / 3.0).max(span);
@@ -98,10 +133,6 @@ pub fn grip(rect: Rectangle<i32, Logical>, radius: f64, bar: Option<Rectangle<i3
     } else if p.y >= y1 - ry {
         edges |= BOTTOM;
     }
-    // A point outside the rectangle has the side it is out of (its zone
-    // starts at the rectangle's edge); one in a notch is within the span
-    // of both of its corner's sides, so the diagonal. Past the corner
-    // zones, a side alone.
     (edges != 0).then_some(Part::Edges(edges))
 }
 
@@ -117,6 +148,9 @@ mod tests {
     const H: f64 = 200.0;
     const X1: f64 = X0 + W;
     const Y1: f64 = Y0 + H;
+    /// The design's window radius (FRAME_RADIUS, the kit's WINDOW_RADIUS).
+    const R: f64 = 18.0;
+    const D: Grips = Grips::DEFAULT;
 
     fn rect(x: i32, y: i32, w: i32, h: i32) -> Rectangle<i32, Logical> {
         Rectangle::new((x, y).into(), (w, h).into())
@@ -132,17 +166,23 @@ mod tests {
 
     /// A shaped window: no bar, resizable.
     fn shaped(r: f64, x: f64, y: f64) -> Option<Part> {
-        grip(win(), r, None, true, pt(x, y))
+        grip(&D, win(), r, None, true, pt(x, y))
     }
 
     /// A server-framed window: the frame is `win()`, its bar the top 28.
     fn framed(x: f64, y: f64) -> Option<Part> {
-        grip(win(), 10.0, Some(rect(X0 as i32, Y0 as i32, W as i32, 28)), true, pt(x, y))
+        grip(&D, win(), R, Some(rect(X0 as i32, Y0 as i32, W as i32, 28)), true, pt(x, y))
     }
 
     /// The rounded outline's signed distance at a point of `win()`.
     fn sd(r: f64, x: f64, y: f64) -> f64 {
         sd_continuous(x - X0 - W / 2.0, y - Y0 - H / 2.0, W / 2.0, H / 2.0, r)
+    }
+
+    /// Where the continuous curve of radius r crosses a corner's diagonal,
+    /// from the rectangle's corner on each axis.
+    fn cross(r: f64) -> f64 {
+        1.25 * r * (1.0 - 2f64.powf(-1.0 / 2f64.powf(1.5)))
     }
 
     /// The four corners: the rectangle's corner, the direction into the
@@ -155,114 +195,168 @@ mod tests {
         ((X0, Y1), (1.0, -1.0), BOTTOM | LEFT),
     ];
 
-    /// The notch, between the curve and the rectangle's corner, is the
-    /// diagonal grip at every corner: never the app's (shaped) nor the
-    /// bar's (framed).
+    /// Each edge's middle: a point on it, the way into the window, its bit.
+    const MIDDLES: [((f64, f64), (f64, f64), u32); 4] = [
+        ((X0, Y0 + H / 2.0), (1.0, 0.0), LEFT),
+        ((X1, Y0 + H / 2.0), (-1.0, 0.0), RIGHT),
+        ((X0 + W / 2.0, Y0), (0.0, 1.0), TOP),
+        ((X0 + W / 2.0, Y1), (0.0, -1.0), BOTTOM),
+    ];
+
+    /// Along each edge, the band runs from `inside` (3) inside the visible
+    /// edge to `out` (4) outside it, to the half point on both sides of
+    /// each limit; shaped and framed alike (the framed window's top is in
+    /// its bar: the bar past the band).
     #[test]
-    fn the_notch_is_the_diagonal() {
-        for ((cx, cy), (dx, dy), want) in CORNERS {
-            for d in [0.5, 1.0, 2.0] {
-                let (x, y) = (cx + dx * d, cy + dy * d);
-                assert!(sd(10.0, x, y) > 0.0, "{x},{y} is in the notch");
-                assert_eq!(shaped(10.0, x, y), Some(Part::Edges(want)), "shaped, the notch at {x},{y}");
-                assert_eq!(framed(x, y), Some(Part::Edges(want)), "framed, the notch at {x},{y}");
+    fn the_band_along_an_edge() {
+        for ((ex, ey), (dx, dy), bit) in MIDDLES {
+            // `depth`: points into the window (negative: out of it).
+            let at = |depth: f64| (ex + dx * depth, ey + dy * depth);
+            for depth in [-D.out + 0.25, -2.0, -0.25, 0.25, 1.5, D.inside - 0.25] {
+                let (x, y) = at(depth);
+                assert_eq!(shaped(R, x, y), Some(Part::Edges(bit)), "shaped, {depth} in from edge {bit}");
+                assert_eq!(framed(x, y), Some(Part::Edges(bit)), "framed, {depth} in from edge {bit}");
+            }
+            let (x, y) = at(D.inside + 0.25);
+            assert_eq!(shaped(R, x, y), None, "shaped, past the band inside edge {bit}");
+            assert_eq!(framed(x, y), (bit == TOP).then_some(Part::Bar), "framed, past the band inside edge {bit}");
+            for depth in [-D.out - 0.25, -5.0, -8.0] {
+                let (x, y) = at(depth);
+                assert_eq!(shaped(R, x, y), None, "shaped, {} out of edge {bit} is no grip", -depth);
+                assert_eq!(framed(x, y), None, "framed, {} out of edge {bit} is no grip", -depth);
             }
         }
     }
 
-    /// One point inside the curve on each corner's diagonal is the
-    /// window's: a shaped window's content (a control there gets its
-    /// press), a framed window's content at the bottom.
+    /// The owner's "way outside" (2026-12-22): 5 points outside an edge,
+    /// anywhere along it, is no grip; inside a corner's square the band
+    /// follows the curve, so 5 points outside the rectangle there is none
+    /// either.
     #[test]
-    fn one_point_inside_the_curve() {
-        // The curve crosses the diagonal at 12.5 (1 - 2^(-1/2^1.5)) from
-        // the corner on each axis: 2.72 points at a radius of 10.
-        let cross = 12.5 * (1.0 - 2f64.powf(-1.0 / 2f64.powf(1.5)));
-        let deep = cross + 1.0 / 2f64.sqrt();
-        for ((cx, cy), (dx, dy), want) in CORNERS {
-            let (x, y) = (cx + dx * deep, cy + dy * deep);
-            assert!((sd(10.0, x, y) + 1.0).abs() < 0.05, "{x},{y} is 1 point inside: {}", sd(10.0, x, y));
-            assert_eq!(shaped(10.0, x, y), None, "shaped, 1 point inside the curve at {x},{y}");
-            // (A framed window's top corners: 3.4 points down is in the
-            // bar's top grip, and in the corner's reach, so the diagonal.)
-            let framed_want = if dy > 0.0 { Some(Part::Edges(want)) } else { None };
-            assert_eq!(framed(x, y), framed_want, "framed, 1 point inside the curve at {x},{y}");
-            // And 0.2 point outside it, the diagonal.
-            let (x, y) = (cx + dx * (cross - 0.15), cy + dy * (cross - 0.15));
-            assert_eq!(shaped(10.0, x, y), Some(Part::Edges(want)), "shaped, just outside the curve at {x},{y}");
+    fn five_points_outside_is_no_grip() {
+        for t in 0..=60 {
+            let f = t as f64 / 60.0;
+            for (x, y) in [(X0 - 5.0, Y0 + f * H), (X1 + 5.0, Y0 + f * H), (X0 + f * W, Y0 - 5.0), (X0 + f * W, Y1 + 5.0)] {
+                assert_eq!(shaped(R, x, y), None, "shaped, {x},{y}");
+                assert_eq!(framed(x, y), None, "framed, {x},{y}");
+                assert_eq!(shaped(10.0, x, y), None, "shaped r 10, {x},{y}");
+            }
         }
     }
 
-    /// Along the curve, on both sides of it: outside it the diagonal,
-    /// inside it the window (the content, or the bar under the top grip).
+    /// The notch, between the curve and the rectangle's corner, is the
+    /// diagonal at every corner, its tip included: never the app's (shaped)
+    /// nor the bar's (framed).
     #[test]
-    fn along_the_curve() {
-        for r in [10.0, 24.0] {
-            let e = 1.25 * r;
+    fn the_notch_is_the_diagonal() {
+        for r in [10.0, R] {
             for ((cx, cy), (dx, dy), want) in CORNERS {
-                let mut seen = (0, 0);
-                for i in 0..40 {
-                    for j in 0..40 {
-                        let (x, y) = (cx + dx * (i as f64 + 0.5) * e / 40.0, cy + dy * (j as f64 + 0.5) * e / 40.0);
+                for k in [0.02, 0.3, 0.6, 0.95] {
+                    let t = k * cross(r);
+                    // The tip of a right or bottom corner is the last point
+                    // before the far side.
+                    let (x, y) = (cx + dx * t.max(0.01), cy + dy * t.max(0.01));
+                    assert!(sd(r, x, y) > 0.0, "{x},{y} is in the notch");
+                    assert_eq!(shaped(r, x, y), Some(Part::Edges(want)), "shaped r {r}, the notch at {x},{y}");
+                    if r == R {
+                        assert_eq!(framed(x, y), Some(Part::Edges(want)), "framed, the notch at {x},{y}");
+                    }
+                }
+            }
+        }
+        // The tip itself, at the top-left: the rectangle's corner point.
+        assert_eq!(shaped(R, X0, Y0), Some(Part::Edges(TOP | LEFT)));
+    }
+
+    /// Across the curve, sampled over each corner's square: a point in the
+    /// notch, or with d from `-corner_inside` to `out`, is the diagonal;
+    /// deeper in, the window's; further out, nothing. Radius 18 and 10.
+    #[test]
+    fn across_the_curve() {
+        for r in [10.0, R] {
+            let reach = (1.25 * r).max(D.corner_min);
+            for ((cx, cy), (dx, dy), want) in CORNERS {
+                let mut seen = [0; 4];
+                let n = 64;
+                for i in 0..n {
+                    for j in 0..n {
+                        // From `out` outside the rectangle to `reach` in.
+                        let a = -D.out + (i as f64 + 0.5) * (reach + D.out) / n as f64;
+                        let b = -D.out + (j as f64 + 0.5) * (reach + D.out) / n as f64;
+                        let (x, y) = (cx + dx * a, cy + dy * b);
                         let d = sd(r, x, y);
-                        if d.abs() < 1e-6 {
+                        if (d + D.corner_inside).abs() < 1e-6 || (d - D.out).abs() < 1e-6 {
                             continue;
                         }
+                        let notch = a >= 0.0 && b >= 0.0 && d > 0.0;
                         let got = shaped(r, x, y);
-                        if d > 0.0 {
-                            seen.0 += 1;
-                            assert_eq!(got, Some(Part::Edges(want)), "r {r}: outside the curve at {x},{y} (d {d})");
+                        if notch || (-D.corner_inside..=D.out).contains(&d) {
+                            seen[usize::from(d > 0.0)] += 1;
+                            assert_eq!(got, Some(Part::Edges(want)), "r {r}: {a},{b} in from the corner (d {d})");
                         } else {
-                            seen.1 += 1;
-                            assert_eq!(got, None, "r {r}: inside the curve at {x},{y} (d {d}) is the window's");
+                            seen[2 + usize::from(d > 0.0)] += 1;
+                            assert_eq!(got, None, "r {r}: {a},{b} in from the corner (d {d}) is no grip");
                         }
                     }
                 }
-                assert!(seen.0 > 50 && seen.1 > 50, "both sides sampled: {seen:?}");
+                assert!(seen.iter().all(|&s| s > 20), "r {r}: each side of each limit sampled: {seen:?}");
             }
         }
     }
 
-    /// The diagonal reaches `max(1.25 r, 8) + 8` along each edge from the
-    /// rectangle's corner, on both sides of each of the four corners; past
-    /// it, the plain edge.
+    /// The diagonal reaches the curve's span (1.25 r, at least 12) along
+    /// each edge from the rectangle's corner, on both sides of each of the
+    /// four corners, inside and outside the edge; past it, that edge alone.
     #[test]
     fn the_reach_along_each_edge() {
-        for (r, reach) in [(10.0, 20.5), (0.0, 16.0), (24.0, 38.0)] {
+        for (r, reach) in [(R, 22.5), (10.0, 12.5), (4.0, 12.0), (0.0, 12.0)] {
             for ((cx, cy), (dx, dy), want) in CORNERS {
-                // Out of the vertical edge (x), along it (y); then out of
-                // the horizontal edge (y), along it (x).
                 let side_x = if dx > 0.0 { LEFT } else { RIGHT };
                 let side_y = if dy > 0.0 { TOP } else { BOTTOM };
-                for out in [0.5, 3.0, 7.5] {
-                    let x = cx - dx * out;
+                // `depth` into the window (negative: out of it).
+                for depth in [-3.5, -1.0, 1.0, 2.5] {
+                    let x = cx + dx * depth;
                     let along = |l: f64| cy + dy * l;
-                    assert_eq!(shaped(r, x, along(reach - 0.5)), Some(Part::Edges(want)), "r {r}: {out} out of the side, {} along", reach - 0.5);
-                    assert_eq!(shaped(r, x, along(reach + 0.5)), Some(Part::Edges(side_x)), "r {r}: {out} out of the side, {} along", reach + 0.5);
-                    let y = cy - dy * out;
+                    assert_eq!(shaped(r, x, along(reach - 0.5)), Some(Part::Edges(want)), "r {r}: {depth} in from the side, {} along", reach - 0.5);
+                    assert_eq!(shaped(r, x, along(reach + 0.5)), Some(Part::Edges(side_x)), "r {r}: {depth} in from the side, {} along", reach + 0.5);
+                    let y = cy + dy * depth;
                     let along = |l: f64| cx + dx * l;
-                    assert_eq!(shaped(r, along(reach - 0.5), y), Some(Part::Edges(want)), "r {r}: {out} out of the top or bottom, {} along", reach - 0.5);
-                    assert_eq!(shaped(r, along(reach + 0.5), y), Some(Part::Edges(side_y)), "r {r}: {out} out of the top or bottom, {} along", reach + 0.5);
+                    assert_eq!(shaped(r, along(reach - 0.5), y), Some(Part::Edges(want)), "r {r}: {depth} in from the top or bottom, {} along", reach - 0.5);
+                    assert_eq!(shaped(r, along(reach + 0.5), y), Some(Part::Edges(side_y)), "r {r}: {depth} in from the top or bottom, {} along", reach + 0.5);
                 }
-                // Past the band, nothing.
-                assert_eq!(shaped(r, cx - dx * 8.5, cy + dy * 5.0), None, "r {r}: past the band");
             }
         }
     }
 
-    /// A framed window: its bar's top points resize (the diagonal in a
-    /// corner zone), the rest of the bar is the bar, the content is no
-    /// frame's, and the band is outside.
+    /// Past the band, inside the window, is the window's: 3.5 points in
+    /// from an edge, 6.5 inside the curve on a corner's diagonal.
+    #[test]
+    fn inside_past_the_band_is_the_windows() {
+        for ((cx, cy), (dx, dy), _) in CORNERS {
+            let deep = cross(R) + (D.corner_inside + 0.5) / 2f64.sqrt();
+            let (x, y) = (cx + dx * deep, cy + dy * deep);
+            assert!((sd(R, x, y) + D.corner_inside + 0.5).abs() < 0.3, "{x},{y}: {}", sd(R, x, y));
+            assert_eq!(shaped(R, x, y), None, "shaped, {} inside the curve at {x},{y}", D.corner_inside + 0.5);
+        }
+        assert_eq!(shaped(R, X0 + 3.5, 200.0), None);
+        assert_eq!(shaped(R, 250.0, Y1 - 3.5), None);
+    }
+
+    /// A framed window: its bar's top `inside` points resize (the diagonal
+    /// in a corner's square), the rest of the bar is the bar, the content is
+    /// no frame's.
     #[test]
     fn a_framed_window() {
         assert_eq!(framed(250.0, Y0 + 2.0), Some(Part::Edges(TOP)));
-        assert_eq!(framed(X0 + 5.0, Y0 + 2.0), Some(Part::Edges(TOP | LEFT)), "the top grip in the corner zone");
-        assert_eq!(framed(X1 - 5.0, Y0 + 2.0), Some(Part::Edges(TOP | RIGHT)), "the top grip in the corner zone");
+        assert_eq!(framed(250.0, Y0 + 3.5), Some(Part::Bar));
+        assert_eq!(framed(X0 + 8.0, Y0 + 5.0), Some(Part::Edges(TOP | LEFT)), "the corner's square, inside the curve");
+        assert_eq!(framed(X1 - 8.0, Y0 + 5.0), Some(Part::Edges(TOP | RIGHT)), "the corner's square, inside the curve");
+        assert_eq!(framed(X0 + 16.0, Y0 + 16.0), Some(Part::Bar), "the bar past the corner's diagonal");
         assert_eq!(framed(250.0, Y0 + 10.0), Some(Part::Bar));
-        assert_eq!(framed(X0 + 3.0, Y0 + 10.0), Some(Part::Bar), "the bar inside the curve, beside the corner");
         assert_eq!(framed(250.0, Y0 + 100.0), None, "the content");
         assert_eq!(framed(X0 + 1.0, Y1 - 1.0), Some(Part::Edges(BOTTOM | LEFT)), "the bottom notch is not the content's");
         assert_eq!(framed(X0 - 3.0, 200.0), Some(Part::Edges(LEFT)));
+        assert_eq!(framed(X0 + 2.0, 200.0), Some(Part::Edges(LEFT)));
         assert_eq!(framed(250.0, Y1 + 3.0), Some(Part::Edges(BOTTOM)));
     }
 
@@ -272,38 +366,30 @@ mod tests {
     fn a_maximized_window_has_no_grips() {
         let bar = Some(rect(X0 as i32, Y0 as i32, W as i32, 28));
         for (x, y) in [(X0 + 0.5, Y0 + 0.5), (250.0, Y0 + 1.0), (X0 + 10.0, Y0 + 2.0), (X1 - 0.5, Y0 + 0.5)] {
-            assert_eq!(grip(win(), 0.0, bar, false, pt(x, y)), Some(Part::Bar), "the bar at {x},{y}");
+            assert_eq!(grip(&D, win(), 0.0, bar, false, pt(x, y)), Some(Part::Bar), "the bar at {x},{y}");
         }
-        for (x, y) in [(X0 - 3.0, 200.0), (250.0, Y1 + 3.0), (X0 - 3.0, Y0 - 3.0), (X0 + 0.5, Y1 - 0.5), (250.0, 200.0)] {
-            assert_eq!(grip(win(), 0.0, bar, false, pt(x, y)), None, "nothing at {x},{y}");
-            assert_eq!(grip(win(), 10.0, None, false, pt(x, y)), None, "a shaped one: nothing at {x},{y}");
+        for (x, y) in [(X0 - 3.0, 200.0), (X0 + 1.0, 200.0), (250.0, Y1 + 3.0), (X0 - 3.0, Y0 - 3.0), (X0 + 0.5, Y1 - 0.5), (250.0, 200.0)] {
+            assert_eq!(grip(&D, win(), 0.0, bar, false, pt(x, y)), None, "nothing at {x},{y}");
+            assert_eq!(grip(&D, win(), R, None, false, pt(x, y)), None, "a shaped one: nothing at {x},{y}");
         }
-    }
-
-    /// A shaped window with a larger radius: its notch is larger, and its
-    /// diagonal reaches further.
-    #[test]
-    fn a_larger_radius() {
-        assert_eq!(shaped(24.0, X0 + 3.0, Y0 + 3.0), Some(Part::Edges(TOP | LEFT)));
-        assert_eq!(shaped(24.0, X1 - 4.0, Y1 - 4.0), Some(Part::Edges(BOTTOM | RIGHT)));
-        assert_eq!(shaped(10.0, X0 + 3.5, Y0 + 3.5), None, "inside a radius of 10 there");
-        assert_eq!(shaped(24.0, X0 + 36.0, Y0 - 3.0), Some(Part::Edges(TOP | LEFT)));
-        assert_eq!(shaped(24.0, X0 + 40.0, Y0 - 3.0), Some(Part::Edges(TOP)));
-        assert_eq!(shaped(10.0, X0 + 36.0, Y0 - 3.0), Some(Part::Edges(TOP)));
     }
 
     /// Windows too small for their corners, and every size: a point is a
-    /// grip exactly when it is outside the outline and inside the band; a
-    /// point outside an edge resizes from it; never two opposite edges; and
-    /// the plain edge's middle is kept where a third of the side allows.
+    /// grip exactly when the rule says (the corner's square deeper than an
+    /// edge, the notch whole); a point outside an edge resizes from it;
+    /// never two opposite edges.
     #[test]
     fn every_size() {
         for (w, h) in [(1, 1), (2, 3), (5, 40), (16, 16), (19, 21), (20, 200), (40, 40), (64, 30), (300, 200)] {
-            for r in [0.0f64, 4.0, 10.0, 24.0, 32.0] {
+            for r in [0.0f64, 4.0, 10.0, R, 32.0] {
                 let rc = rect(50, 50, w, h);
                 let (x0, y0, x1, y1) = (50.0, 50.0, 50.0 + w as f64, 50.0 + h as f64);
                 let (hx, hy) = (w as f64 / 2.0, h as f64 / 2.0);
                 let rr = r.min(hx.min(hy));
+                let m = hx.min(hy);
+                let span = if rr >= m { m } else { (1.25 * rr).min(m) };
+                let reach = |side: f64| (1.25 * rr).max(D.corner_min).min(side / 3.0).max(span);
+                let (rx, ry) = (reach(w as f64), reach(h as f64));
                 let n = 4;
                 let (sx, sy) = ((w as f64 + 20.0) * n as f64, (h as f64 + 20.0) * n as f64);
                 for i in 0..sx as i32 {
@@ -311,64 +397,160 @@ mod tests {
                         let (x, y) = (x0 - 10.0 + (i as f64 + 0.37) / n as f64, y0 - 10.0 + (j as f64 + 0.61) / n as f64);
                         let in_rect = x >= x0 && x < x1 && y >= y0 && y < y1;
                         let d = sd_continuous(x - x0 - hx, y - y0 - hy, hx, hy, rr);
-                        if in_rect && d.abs() < 1e-6 {
+                        let corner = (x < x0 + rx || x >= x1 - rx) && (y < y0 + ry || y >= y1 - ry);
+                        let near = |v: f64| (d - v).abs() < 1e-6;
+                        if near(0.0) || near(D.out) || near(-D.inside) || near(-D.corner_inside) {
                             continue;
                         }
-                        let outside = !in_rect || d > 0.0;
-                        let in_band = x >= x0 - EDGE_BAND && x < x1 + EDGE_BAND && y >= y0 - EDGE_BAND && y < y1 + EDGE_BAND;
-                        let got = grip(rc, r, None, true, pt(x, y));
+                        let want = if corner { (d >= -D.corner_inside && d <= D.out) || (in_rect && d > 0.0) } else { d >= -D.inside && d <= D.out };
+                        let got = grip(&D, rc, r, None, true, pt(x, y));
                         match got {
                             Some(Part::Edges(e)) => {
-                                assert!(outside && in_band, "{w}x{h} r {r}: {x},{y} is a grip ({e}) inside the outline or past the band");
+                                assert!(want, "{w}x{h} r {r}: {x},{y} (d {d}) is a grip ({e}) and should not be");
+                                assert!(e != 0, "{w}x{h} r {r}: {x},{y}: no edge");
                                 assert!(e & (LEFT | RIGHT) != LEFT | RIGHT && e & (TOP | BOTTOM) != TOP | BOTTOM, "{w}x{h} r {r}: {x},{y}: {e}");
                                 assert!(x >= x0 || e & LEFT != 0, "{w}x{h} r {r}: {x},{y} left of it: {e}");
                                 assert!(x < x1 || e & RIGHT != 0, "{w}x{h} r {r}: {x},{y} right of it: {e}");
                                 assert!(y >= y0 || e & TOP != 0, "{w}x{h} r {r}: {x},{y} above it: {e}");
                                 assert!(y < y1 || e & BOTTOM != 0, "{w}x{h} r {r}: {x},{y} below it: {e}");
                             }
-                            None => assert!(!(outside && in_band), "{w}x{h} r {r}: {x},{y} outside the outline, in the band, and no grip"),
+                            None => assert!(!want, "{w}x{h} r {r}: {x},{y} (d {d}) should be a grip"),
                             other => panic!("{w}x{h} r {r}: {x},{y}: {other:?}"),
                         }
                     }
-                }
-                // A side longer than twice its corners' span keeps a plain
-                // edge in its middle.
-                let m = hx.min(hy);
-                let e = if rr >= m { m } else { (1.25 * rr).min(m) };
-                if e < hx {
-                    assert_eq!(grip(rc, r, None, true, pt(x0 + hx, y0 - 3.0)), Some(Part::Edges(TOP)), "{w}x{h} r {r}: the top's middle");
-                }
-                if e < hy {
-                    assert_eq!(grip(rc, r, None, true, pt(x0 - 3.0, y0 + hy)), Some(Part::Edges(LEFT)), "{w}x{h} r {r}: the left's middle");
                 }
             }
         }
     }
 
     /// A window too small for its corners: a square of 16 with a radius of
-    /// 10 is a circle of 8; each half of a side is its corner's diagonal.
+    /// 18 is a circle of 8 (a pill); each half of a side is its corner's
+    /// diagonal, and its middle is the window's.
     #[test]
     fn a_small_window() {
         let rc = rect(0, 0, 16, 16);
-        let g = |x: f64, y: f64| grip(rc, 10.0, None, true, pt(x, y));
+        let g = |x: f64, y: f64| grip(&D, rc, R, None, true, pt(x, y));
         assert_eq!(g(8.0, 8.0), None, "its middle is the window's");
         assert_eq!(g(0.5, 0.5), Some(Part::Edges(TOP | LEFT)), "its notch");
-        assert_eq!(g(4.0, -3.0), Some(Part::Edges(TOP | LEFT)));
-        assert_eq!(g(12.0, -3.0), Some(Part::Edges(TOP | RIGHT)));
-        assert_eq!(g(-3.0, 12.0), Some(Part::Edges(BOTTOM | LEFT)));
+        assert_eq!(g(4.0, -2.0), Some(Part::Edges(TOP | LEFT)));
+        assert_eq!(g(12.0, -2.0), Some(Part::Edges(TOP | RIGHT)));
+        assert_eq!(g(-2.0, 12.0), Some(Part::Edges(BOTTOM | LEFT)));
         assert_eq!(g(15.5, 15.5), Some(Part::Edges(BOTTOM | RIGHT)));
     }
 
     /// A window whose corner is at the screen's corner, where nothing
-    /// outside it can be pointed at: its notch can still be taken, at each
-    /// of the four corners of a 1280 by 800 screen.
+    /// outside it can be pointed at: its notch's tip can still be taken, at
+    /// each of the four corners of a 1280 by 800 screen.
     #[test]
-    fn a_corner_at_the_screens_edge() {
+    fn a_corner_at_the_screens_corner() {
         let (sw, sh) = (1280.0, 800.0);
-        let at = [(rect(0, 0, 300, 200), (0.3, 0.3), TOP | LEFT), (rect(980, 0, 300, 200), (sw - 0.3, 0.3), TOP | RIGHT),
-            (rect(980, 600, 300, 200), (sw - 0.3, sh - 0.3), BOTTOM | RIGHT), (rect(0, 600, 300, 200), (0.3, sh - 0.3), BOTTOM | LEFT)];
+        let at = [(rect(0, 0, 300, 200), (0.0, 0.0), TOP | LEFT), (rect(980, 0, 300, 200), (sw - 0.01, 0.0), TOP | RIGHT),
+            (rect(980, 600, 300, 200), (sw - 0.01, sh - 0.01), BOTTOM | RIGHT), (rect(0, 600, 300, 200), (0.0, sh - 0.01), BOTTOM | LEFT)];
         for (rc, (x, y), want) in at {
-            assert_eq!(grip(rc, 10.0, None, true, pt(x, y)), Some(Part::Edges(want)), "{rc:?} at {x},{y}");
+            assert_eq!(grip(&D, rc, R, None, true, pt(x, y)), Some(Part::Edges(want)), "{rc:?} at {x},{y}");
         }
+    }
+
+    /// A window flush with the screen's edge, whose band outside is off the
+    /// screen, keeps the band inside it along that whole edge.
+    #[test]
+    fn a_window_flush_with_the_screens_edge() {
+        let rc = rect(0, 100, 300, 200);
+        for y in [140.0, 200.0, 260.0] {
+            for x in [0.0, 1.0, 2.5] {
+                assert_eq!(grip(&D, rc, R, None, true, pt(x, y)), Some(Part::Edges(LEFT)), "{x},{y}");
+            }
+        }
+    }
+
+    /// Each value moves its line, and only its line.
+    #[test]
+    fn the_values_move_the_lines() {
+        let with = |g: Grips, x: f64, y: f64| grip(&g, win(), R, None, true, pt(x, y));
+        let mid = Y0 + H / 2.0;
+        let g = Grips { out: 8.0, ..D };
+        assert_eq!(with(g, X0 - 7.5, mid), Some(Part::Edges(LEFT)));
+        assert_eq!(with(D, X0 - 7.5, mid), None);
+        let g = Grips { inside: 0.0, ..D };
+        assert_eq!(with(g, X0 + 0.5, mid), None, "inside 0: the window's at once");
+        assert_eq!(with(g, X0 - 0.5, mid), Some(Part::Edges(LEFT)));
+        let g = Grips { inside: 6.0, ..D };
+        assert_eq!(with(g, X0 + 5.5, mid), Some(Part::Edges(LEFT)));
+        let deep = cross(R) + 4.0 / 2f64.sqrt();
+        assert_eq!(with(D, X0 + deep, Y0 + deep), Some(Part::Edges(TOP | LEFT)), "4 inside the curve");
+        let g = Grips { corner_inside: 2.0, ..D };
+        assert_eq!(with(g, X0 + deep, Y0 + deep), None, "corner_inside 2: 4 inside the curve is the window's");
+        let g = Grips { corner_reach: Some(30.0), ..D };
+        assert_eq!(with(g, X0 + 29.5, Y0 - 1.0), Some(Part::Edges(TOP | LEFT)));
+        assert_eq!(with(D, X0 + 29.5, Y0 - 1.0), Some(Part::Edges(TOP)));
+        let g = Grips { corner_min: 20.0, ..D };
+        assert_eq!(grip(&g, win(), 0.0, None, true, pt(X0 + 19.5, Y0 - 1.0)), Some(Part::Edges(TOP | LEFT)));
+        assert_eq!(grip(&D, win(), 0.0, None, true, pt(X0 + 19.5, Y0 - 1.0)), Some(Part::Edges(TOP)));
+    }
+
+    /// The control socket's values: in range, or refused with the range.
+    #[test]
+    fn values_out_of_range_are_refused() {
+        assert_eq!(Grips::new(4.0, 3.0, 6.0, None, 12.0), Ok(D));
+        assert!(Grips::new(0.0, 0.0, 0.0, Some(0.0), 0.0).is_ok());
+        for (g, name) in [
+            (Grips::new(-1.0, 3.0, 6.0, None, 12.0), "out"),
+            (Grips::new(16.5, 3.0, 6.0, None, 12.0), "out"),
+            (Grips::new(4.0, 12.5, 6.0, None, 12.0), "inside"),
+            (Grips::new(4.0, 3.0, f64::NAN, None, 12.0), "corner_inside"),
+            (Grips::new(4.0, 3.0, 6.0, Some(65.0), 12.0), "corner_reach"),
+            (Grips::new(4.0, 3.0, 6.0, None, -2.0), "corner_min"),
+        ] {
+            assert!(g.as_ref().is_err_and(|e| e.starts_with(name)), "{name}: {g:?}");
+        }
+    }
+
+    /// Our framework's controls nearest a window's top corners keep their
+    /// presses at the defaults: the window's lights, and a toolbar's
+    /// control at its end, 8 points (`TOOLBAR_INSET`) from the top and
+    /// from the end edge, at each control size, read from the framework's
+    /// own sources so that a change there that would put a control under
+    /// the corner's diagonal fails here (the desktop workflow runs on a
+    /// change of those files). Each control's outline is its continuous
+    /// corner; every point of it is sampled.
+    #[test]
+    fn our_controls_keep_their_presses() {
+        let context = include_str!("../../../kit/packages/components/src/window-context.ts");
+        let scale = include_str!("../../../kit/packages/components/src/scale.ts");
+        let number = |text: &str, key: &str| -> f64 {
+            let at = text.find(key).unwrap_or_else(|| panic!("{key} not found in the framework's source"));
+            let rest = &text[at + key.len()..];
+            let digits: String = rest.trim_start().chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+            digits.parse().unwrap_or_else(|_| panic!("{key}: no number after it"))
+        };
+        let window_radius = number(context, "export const WINDOW_RADIUS =");
+        let inset = number(context, "export const TOOLBAR_INSET =");
+        assert_eq!(window_radius, R, "the framework's window radius is the frame's");
+        let mut least = f64::MAX;
+        for size in ["small: {", "regular: {", "large: {"] {
+            let at = scale.find(size).unwrap_or_else(|| panic!("{size} not found in scale.ts"));
+            let line = &scale[at..scale[at..].find('}').map_or(scale.len(), |e| at + e)];
+            let (height, radius) = (number(line, "height:"), number(line, "radius:"));
+            // The control at the end (top-right) and the first light (its
+            // centre on the bar's middle, radius 6) at the start (top-left).
+            let bar = height + 2.0 * inset;
+            let shapes: [((f64, f64), (f64, f64), f64); 2] =
+                [((X1 - inset - height, Y0 + inset), (height, height), radius), ((X0 + bar / 2.0 - 6.0, Y0 + bar / 2.0 - 6.0), (12.0, 12.0), 6.0)];
+            for ((sx, sy), (sw, sh), sr) in shapes {
+                let n = 96;
+                for i in 0..=n {
+                    for j in 0..=n {
+                        let (x, y) = (sx + sw * i as f64 / n as f64, sy + sh * j as f64 / n as f64);
+                        if sd_continuous(x - sx - sw / 2.0, y - sy - sh / 2.0, sw / 2.0, sh / 2.0, sr) > 0.0 {
+                            continue;
+                        }
+                        least = least.min(-sd(R, x, y) - D.corner_inside.max(D.inside));
+                        assert_eq!(shaped(R, x, y), None, "{size} a control's point {x},{y} ({} inside the window) is under a grip", -sd(R, x, y));
+                    }
+                }
+            }
+        }
+        // The clearance the study measured: 1.3 points at the defaults.
+        assert!(least > 1.0, "our controls are {least} points clear of the corner's diagonal");
     }
 }

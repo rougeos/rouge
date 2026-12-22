@@ -2585,8 +2585,9 @@ def corner_cross(r):
 
 def corner_reach(r):
     """How far along an edge, from the rectangle's corner, a corner's
-    diagonal grip reaches (grips.rs): max(1.25 r, 8) + 8."""
-    return max(1.25 * r, 8) + 8
+    diagonal grip reaches (grips.rs, the defaults): the curve's span, 1.25 r,
+    at least 12."""
+    return max(1.25 * r, 12)
 
 
 def corner_grips(renderer, target, work):
@@ -2594,8 +2595,9 @@ def corner_grips(renderer, target, work):
     shaped window (SHAPE_RADIUS) and on a server frame (FRAME_RADIUS, the
     values that follow from it computed): a diagonal resize from
     the notch between the curve and the rectangle's corner, and from beside
-    each corner along each of its two edges; a press 1 point inside the curve
-    on the corner's diagonal reaches the client; the band and notch of a
+    each corner along each of its two edges; a press past the diagonal's
+    depth inside the curve (`corner_inside` + 1, 7 points) on the corner's
+    diagonal reaches the client; the band and notch of a
     window behind take no press that falls on the window in front; and the
     top 4 points of a maximized window's bar are its bar (a drag there takes
     it out of the zoom), not nothing. Each check names its point."""
@@ -2606,14 +2608,15 @@ def corner_grips(renderer, target, work):
     comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-grips", env)
     probes = []
     # From a radius: a point of the notch (half way to where the curve
-    # crosses the diagonal), one point inside the curve on the diagonal, and
+    # crosses the diagonal), one point past the diagonal's depth inside the
+    # curve on the diagonal, and
     # how far along an edge a point beside the corner is (2 points short of
     # the diagonal's reach).
     def notch(r):
         return corner_cross(r) / 2
 
     def deep(r):
-        return corner_cross(r) + 1 / math.sqrt(2)
+        return corner_cross(r) + (GRIPS_DEFAULT["corner_inside"] + 1) / math.sqrt(2)
 
     def along(r):
         return corner_reach(r) - 2
@@ -2680,8 +2683,8 @@ def corner_grips(renderer, target, work):
                 x, y, w, h = outline(i)
                 (cx, cy), _, _ = corners_of(x, y, w, h)[k]
                 diagonal(pr, i, cx + sx * along(r), cy - sy * 3, sx, sy, f"{kind}, beside the {corner} corner along its {'top' if sy > 0 else 'bottom'} edge")
-            # 1 point inside the curve, on the diagonal of a corner of the
-            # content: the client's (a framed window's top corners are its
+            # Past the diagonal's depth inside the curve, on the diagonal of
+            # a corner of the content: the client's (a framed window's top corners are its
             # bar's, so its bottom ones).
             x, y, w, h = outline(i)
             for (cx, cy), (sx, sy), corner in corners_of(x, y, w, h)[(2 if kind == "framed" else 0):]:
@@ -2690,7 +2693,7 @@ def corner_grips(renderer, target, work):
                 ask(ctl, {"cmd": "test_click", "x": px, "y": py})
                 b1 = buttons(pr)
                 check(b1 > b0 and outline(i) == (x, y, w, h),
-                      f"{name}: {kind}, 1 point inside the {corner} curve on its diagonal ({px:.2f},{py:.2f}): the client's press, {b1 - b0} button events, "
+                      f"{name}: {kind}, {GRIPS_DEFAULT['corner_inside'] + 1} points inside the {corner} curve on its diagonal ({px:.2f},{py:.2f}): the client's press, {b1 - b0} button events, "
                       f"no resize: {outline(i)} (T448)")
             pr.close()
             probes.remove(pr)
@@ -2742,6 +2745,381 @@ def corner_grips(renderer, target, work):
         for pr in probes:
             pr.close()
         stop(comp, log)
+
+
+# T448, second round: the grips' values (grips.rs, `Grips::DEFAULT`), as the
+# `grips` command answers them; the checks read them from the compositor and
+# compare with these, so that a change of a default is a change here too.
+GRIPS_DEFAULT = {"out": 4.0, "inside": 3.0, "corner_inside": 6.0, "corner_reach": "curve", "corner_min": 12.0}
+
+
+def sd_continuous(px, py, hx, hy, r):
+    """corners.rs's `sd_continuous`: the signed distance from a point (from
+    the rectangle's centre) to the continuous-corner outline, + outside."""
+    m = min(hx, hy)
+    pill = r >= m
+    e = m if pill else min(1.25 * r, m)
+    n = 2.14354693 if pill else 2.82842712
+    qx, qy = hx - abs(px), hy - abs(py)
+    vx, vy = e - qx, e - qy
+    if vx <= 0 or vy <= 0 or e <= 0:
+        return max(-qx, -qy)
+    ax, ay = vx / e, vy / e
+    f = (ax ** n + ay ** n) ** (1 / n)
+    gx, gy = (ax / f) ** (n - 1), (ay / f) ** (n - 1)
+    return e * (f - 1) / max(math.hypot(gx, gy), 1e-6)
+
+
+def grip_edges(g, rect, r, x, y):
+    """grips.rs's rule for a resizable window, as the checks expect it: the
+    edges a point resizes from (xdg-shell's bits), 0 for none."""
+    x0, y0, w, h = rect
+    x1, y1 = x0 + w, y0 + h
+    if not (x0 - g["out"] <= x < x1 + g["out"] and y0 - g["out"] <= y < y1 + g["out"]):
+        return 0
+    hx, hy = w / 2, h / 2
+    r = max(0.0, min(r, hx, hy))
+    d = sd_continuous(x - x0 - hx, y - y0 - hy, hx, hy, r)
+    in_rect = x0 <= x < x1 and y0 <= y < y1
+    m = min(hx, hy)
+    span = m if r >= m else min(1.25 * r, m)
+    cr = g["corner_reach"]
+    reach = lambda side: max(min(max(1.25 * r, g["corner_min"]) if cr == "curve" else cr, side / 3), span)
+    rx, ry = reach(w), reach(h)
+    e = (4 if x < x0 + rx else 8 if x >= x1 - rx else 0) | (1 if y < y0 + ry else 2 if y >= y1 - ry else 0)
+    corner = e & 12 and e & 3
+    if corner:
+        ok = (-max(g["corner_inside"], g["inside"]) <= d <= g["out"]) or (in_rect and d > 0)
+    else:
+        ok = -g["inside"] <= d <= g["out"]
+    return e if ok else 0
+
+
+def edges_cursor(e):
+    """cursor.rs's `for_edges`."""
+    v, h = e & 3, e & 12
+    if v and h:
+        return "nwse-resize" if bool(e & 1) == bool(e & 4) else "nesw-resize"
+    return "ns-resize" if v else "ew-resize"
+
+
+def kit_controls():
+    """The framework's toolbar metrics, from its sources (T448: the toolbar's
+    end control and the window's lights keep their presses): the window
+    radius, the toolbar inset, and each control size's height and radius."""
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "kit", "packages", "components", "src")
+    ctx = open(os.path.join(root, "window-context.ts")).read()
+    sc = open(os.path.join(root, "scale.ts")).read()
+    num = lambda text, key: float(re.search(re.escape(key) + r"\s*([0-9.]+)", text).group(1))
+    sizes = [(num(m.group(0), "height:"), num(m.group(0), "radius:")) for m in re.finditer(r"(small|regular|large): \{[^}]*\}", sc)]
+    return num(ctx, "export const WINDOW_RADIUS ="), num(ctx, "export const TOOLBAR_INSET ="), sizes
+
+
+def grip_band(renderer, target, work):
+    """T448, second round (docs/proposals/resize-grips.md): the band measured
+    from the visible outline, at 1x, 1.5x, 1.75x and 2x, on a shaped window
+    of radius 18 and of 10 and on a server frame (18). Through `test_motion`
+    (the cursor shown and the frame's edges under the pointer, from the one
+    function that also starts the resize): each edge's band at its inner and
+    outer limits to the half point, 5 points outside no grip, each corner's
+    square sampled across the curve and along each edge to its reach. Then
+    drags: the press resizes where the shape says, inside the window too, and
+    the client gets no press nor release; past the band inside, the client's.
+    The app's side: a leave as the pointer enters the band from inside.
+    Our controls keep their presses: a frame's close button under the
+    corner's diagonal, a shaped window's lights, and the framework's toolbar
+    end control (its place read from the framework's sources). A window in
+    front wins over the inside band of one behind; a maximized window has
+    no grips; a window flush with the screen's edge resizes from its inside
+    band. `set_grips` and `grips`: each value moves its line for every
+    window at once, read back, refused out of range."""
+    rt = os.path.join(work, renderer + "-grip-band")
+    os.mkdir(rt, 0o700)
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    for scale in (1, 1.5, 1.75, 2):
+        at = f"{renderer} at {scale}x"
+        more = ("--no-shell-folders",) + (("--scale", str(scale)) if scale != 1 else ())
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-grip-band{scale}", env, more)
+        probes = []
+        try:
+            g = ask(ctl, {"cmd": "grips"}).get("grips") or {}
+            check({k: g.get(k) for k in GRIPS_DEFAULT} == GRIPS_DEFAULT, f"{at}: grips answers the defaults: {g} (T448)")
+            g = dict(GRIPS_DEFAULT)
+
+            def windows():
+                return ask(ctl, {"cmd": "windows"})["windows"]
+
+            def byid(i):
+                return next(w for w in windows() if w["id"] == i)
+
+            def new(cmds, size="220 150"):
+                pr = Probe(target, cenv)
+                probes.append(pr)
+                before = {w["id"] for w in windows()}
+                pr(f"toplevel {size} 3355aa")
+                for c in cmds:
+                    pr(c)
+                pr("frame 300")
+                return pr, next(w["id"] for w in windows() if w["id"] not in before)
+
+            def outline(i):
+                w = byid(i)
+                f = w.get("frame") or w
+                return f["x"], f["y"], f["width"], f["height"]
+
+            def motion(x, y):
+                return ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
+
+            def counts(pr):
+                p = pr("pointer").split()
+                return int(p[3]), int(p[-1])
+
+            def sample(rect, r, points, what, framed=False):
+                """Each point's cursor and edges against the rule (a frame's
+                buttons, hit first, are no grip): the misses, listed."""
+                miss = []
+                for x, y in points:
+                    on_button = framed and any(8 + 20 * k <= x - rect[0] < 22 + 20 * k and 7 <= y - rect[1] < 21 for k in range(3))
+                    want = 0 if on_button else grip_edges(g, rect, r, x, y)
+                    got = motion(x, y)
+                    if got.get("edges") != want or (want and got.get("cursor") != edges_cursor(want)) or (not want and str(got.get("cursor")).endswith("-resize")):
+                        miss.append(f"{x - rect[0]:.2f},{y - rect[1]:.2f}: want {want} got {got.get('edges')} {got.get('cursor')}")
+                check(not miss and len(points) > 0, f"{at}: {what}: {len(points)} points, the shape and the edges as the rule says; misses {miss[:6]} (T448)")
+
+            kinds = (("shaped r 18", 18, ["shape radius 18", "shape commit"]), ("shaped r 10", 10, ["shape radius 10", "shape commit"]),
+                     ("framed", FRAME_RADIUS, ["decoration server", "frame 500"]))
+            for kind, r, cmds in kinds:
+                pr, i = new(cmds)
+                rect = outline(i)
+                x0, y0, w, h = rect
+                x1, y1 = x0 + w, y0 + h
+                # Each edge's middle, at the band's limits to the half point
+                # (0.25 either side), and 5 points out.
+                lim = [-g["out"] - 5 + 4, -g["out"] - 0.25, -g["out"] + 0.25, -0.25, 0.25, g["inside"] - 0.25, g["inside"] + 0.25]
+                mids = [((x0, y0 + h / 2), (1, 0)), ((x1, y0 + h / 2), (-1, 0)), ((x0 + w / 2, y0), (0, 1)), ((x0 + w / 2, y1), (0, -1))]
+                pts = [(ex + dx * k, ey + dy * k) for (ex, ey), (dx, dy) in mids for k in lim]
+                sample(rect, r, pts, f"{kind}, each edge's band from {g['inside']} inside to {g['out']} outside", kind == "framed")
+                far = [(ex - dx * 5, ey - dy * 5) for (ex, ey), (dx, dy) in mids]
+                far_hits = [motion(x, y).get("edges") for x, y in far]
+                check(far_hits == [0, 0, 0, 0], f"{at}: {kind}, 5 points outside each edge's middle is no grip (the owner's \"way outside\"): {far_hits} (T448)")
+                # Each corner's square, across the curve: a grid from `out`
+                # outside the rectangle to the reach in; and along each edge,
+                # 2 points out and 2 in, on both sides of the reach.
+                reach = max(1.25 * r, g["corner_min"])
+                corners = [((x0, y0), (1, 1)), ((x1, y0), (-1, 1)), ((x1, y1), (-1, -1)), ((x0, y1), (1, -1))]
+                n = 9
+                grid = [(cx + sx * (-g["out"] + (a + 0.5) * (reach + g["out"]) / n), cy + sy * (-g["out"] + (b + 0.5) * (reach + g["out"]) / n))
+                        for (cx, cy), (sx, sy) in corners for a in range(n) for b in range(n)]
+                sample(rect, r, grid, f"{kind}, each corner's square across the curve ({n}x{n})", kind == "framed")
+                # On each corner's diagonal, at the diagonal's inner limit and
+                # beyond the curve by `out`.
+                cross = corner_cross(r)
+                diag = []
+                for (cx, cy), (sx, sy) in corners:
+                    for depth in (g["corner_inside"] - 0.25, g["corner_inside"] + 0.25, -g["out"] + 0.25):
+                        k = cross + depth / math.sqrt(2)
+                        diag.append((cx + sx * k, cy + sy * k))
+                    diag.append((cx + sx * 0.01, cy + sy * 0.01))
+                sample(rect, r, diag, f"{kind}, on each corner's diagonal: {g['corner_inside']} inside the curve, the notch's tip", kind == "framed")
+                along = [(cx + sx * d, cy + sy * l) for (cx, cy), (sx, sy) in corners for d in (-2, 2) for l in (reach - 0.5, reach + 0.5)]
+                along += [(cx + sx * l, cy + sy * d) for (cx, cy), (sx, sy) in corners for d in (-2, 2) for l in (reach - 0.5, reach + 0.5)]
+                sample(rect, r, along, f"{kind}, the diagonal's reach along each edge ({reach})", kind == "framed")
+                # The press agrees: a drag from 2 points inside the right edge
+                # resizes it, the client gets no press nor release; one from
+                # 4 points inside the curve on the bottom-right diagonal
+                # resizes both; one 5 points outside the right edge, nothing.
+                motion(x0 + w / 2, y0 + h / 2)
+                b0, _ = counts(pr)
+                ask(ctl, {"cmd": "test_drag", "x": x1 - 2, "y": y0 + h / 2 + 10, "to_x": x1 + 18, "to_y": y0 + h / 2 + 10})
+                pr("frame 500")
+                time.sleep(0.1)
+                r1 = outline(i)
+                b1, _ = counts(pr)
+                check(r1 == (x0, y0, w + 20, h) and b1 == b0,
+                      f"{at}: {kind}, a drag from 2 points inside the right edge resizes it: {rect} to {r1}; {b1 - b0} button events to the client (T448)")
+                x0, y0, w, h = r1
+                k = corner_cross(r) + 4 / math.sqrt(2)
+                px, py = x0 + w - k, y0 + h - k
+                ask(ctl, {"cmd": "test_drag", "x": px, "y": py, "to_x": px + 10, "to_y": py + 10})
+                pr("frame 500")
+                time.sleep(0.1)
+                r2 = outline(i)
+                b2, _ = counts(pr)
+                check(r2 == (x0, y0, w + 10, h + 10) and b2 == b0,
+                      f"{at}: {kind}, a drag from 4 points inside the bottom-right curve resizes diagonally: {r1} to {r2}; {b2 - b0} button events (T448)")
+                x0, y0, w, h = r2
+                ask(ctl, {"cmd": "test_drag", "x": x0 + w + 5, "y": y0 + h / 2, "to_x": x0 + w + 25, "to_y": y0 + h / 2})
+                pr("frame 300")
+                r3 = outline(i)
+                check(r3 == r2, f"{at}: {kind}, a drag from 5 points outside the right edge resizes nothing: {r2} to {r3} (T448)")
+                # Past the band inside: the client's press (not on a frame's
+                # bar: its left side, below the bar).
+                ask(ctl, {"cmd": "test_click", "x": x0 + g["inside"] + 1.5, "y": y0 + h / 2})
+                b4, _ = counts(pr)
+                check(b4 == b2 + 2 and outline(i) == r2, f"{at}: {kind}, {g['inside'] + 1.5} points inside the left edge: the client's press and release ({b4 - b2} events), no resize (T448)")
+                # The app's side: from inside the window into the band, a
+                # leave; a press, a drag and a release there reach it not.
+                motion(x0 + w / 2, y0 + h / 2)
+                e0, l0 = counts(pr)
+                got = motion(x0 + 1, y0 + h / 2)
+                e1, l1 = counts(pr)
+                ask(ctl, {"cmd": "test_button", "x": x0 + 1, "y": y0 + h / 2, "state": "press", "still": True})
+                motion(x0 - 9, y0 + h / 2)
+                ask(ctl, {"cmd": "test_button", "x": x0 - 9, "y": y0 + h / 2, "state": "release", "still": True})
+                pr("frame 500")
+                time.sleep(0.1)
+                e2, l2 = counts(pr)
+                r5 = outline(i)
+                check(l1 == l0 + 1 and got.get("client") is False and got.get("cursor") == "ew-resize" and e2 == e1 and r5[2] == r2[2] + 10,
+                      f"{at}: {kind}, the pointer from the content into the band 1 point inside the left edge: a leave ({l1 - l0}), the client has it not "
+                      f"({got.get('client')}), {got.get('cursor')}; a press, drag and release there: {e2 - e1} button events to the client, the window {r2} to {r5} (T448)")
+                if kind == "framed":
+                    # The close button, where the corner's diagonal reaches
+                    # under it, keeps its press: the window is asked to close.
+                    x0, y0, w, h = outline(i)
+                    bx, by = x0 + 8.5, y0 + 7.5
+                    under = grip_edges(g, (x0, y0, w, h), r, bx, by)
+                    c0 = pr("pings")
+                    ask(ctl, {"cmd": "test_click", "x": bx, "y": by})
+                    c1 = pr("pings")
+                    check(under != 0 and c1.split()[-1] == str(int(c0.split()[-1]) + 1),
+                          f"{at}: the frame's close button at {bx - x0},{by - y0}, in the corner's diagonal ({under}): its press closes ({c0}; {c1}) (T448)")
+                pr.close()
+                probes.remove(pr)
+
+            # A shaped window as the framework's app window: its lights (the
+            # compositor's buttons, `shape controls`) and its toolbar's end
+            # control (the client's), at the framework's own places.
+            wr, inset, sizes = kit_controls()
+            check(wr == FRAME_RADIUS and sizes, f"{at}: the framework's window radius {wr} and control sizes {sizes} read from its sources (T448)")
+            for height, cr in sizes:
+                bar = height + 2 * inset
+                pr, i = new(["shape radius %d" % wr, "shape controls %d %d" % (bar / 2 - 6, bar / 2), "shape commit"])
+                x0, y0, w, h = outline(i)
+                # The end control's point nearest the window's outline (its
+                # continuous corner, every point sampled): the client's press.
+                cx0, cy0 = x0 + w - inset - height, y0 + inset
+                best = None
+                for a in range(49):
+                    for b in range(49):
+                        px, py = cx0 + height * a / 48, cy0 + height * b / 48
+                        if sd_continuous(px - cx0 - height / 2, py - cy0 - height / 2, height / 2, height / 2, cr) > 0:
+                            continue
+                        d = sd_continuous(px - x0 - w / 2, py - y0 - h / 2, w / 2, h / 2, wr)
+                        if best is None or d > best[0]:
+                            best = (d, px, py)
+                d, px, py = best
+                b0, _ = counts(pr)
+                ask(ctl, {"cmd": "test_click", "x": px, "y": py})
+                b1, _ = counts(pr)
+                clear = -d - max(g["corner_inside"], g["inside"])
+                check(b1 == b0 + 2 and outline(i) == (x0, y0, w, h) and clear > 1,
+                      f"{at}: the framework's toolbar end control ({height} tall), its point nearest the corner {px - x0:.2f},{py - y0:.2f}, "
+                      f"{-d:.2f} inside the outline, {clear:.2f} clear of the diagonal: the client's press ({b1 - b0} events) (T448)")
+                # The first light, at its point nearest the corner: a close.
+                lx, ly = x0 + bar / 2 - 6 + 0.5, y0 + bar / 2 - 7 + 0.5
+                c0 = pr("pings")
+                ask(ctl, {"cmd": "test_click", "x": lx, "y": ly})
+                c1 = pr("pings")
+                check(c1.split()[-1] == str(int(c0.split()[-1]) + 1), f"{at}: a shaped window's first light ({height} tall controls) at {lx - x0},{ly - y0}: its press closes ({c0}; {c1}) (T448)")
+                pr.close()
+                probes.remove(pr)
+
+            # A window in front wins over the inside band of one behind.
+            pa, a = new(["shape radius 18", "shape commit"])
+            pb, b = new(["shape radius 18", "shape commit"])
+            ax, ay, aw, ah = outline(a)
+            bx, by, _, _ = outline(b)
+            ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
+            ask(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+            ask(ctl, {"cmd": "test_drag", "x": bx + 110, "y": by + 75, "to_x": bx + 110 + (ax - 60 - bx), "to_y": by + 75 + (ay + 20 - by)})
+            ask(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
+            ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+            pb("frame 300")
+            bx, by, bw, bh = outline(b)
+            px, py = ax + 1.5, ay + 60
+            covered = bx <= px < bx + bw and by <= py < by + bh
+            got = motion(px, py)
+            ba, bb = counts(pa)[0], counts(pb)[0]
+            ask(ctl, {"cmd": "test_drag", "x": px, "y": py, "to_x": px + 10, "to_y": py})
+            pa("frame 300")
+            check(covered and got.get("edges") == 0 and outline(a) == (ax, ay, aw, ah) and counts(pb)[0] > bb and counts(pa)[0] == ba,
+                  f"{at}: the behind window's inside band under the front window ({px},{py}, covered {covered}): {got.get('edges')}, the front client's press, "
+                  f"the behind one unchanged {outline(a)} (T448)")
+            # One value set changes every window at once, and the cursor with
+            # it: `out` 8 makes 7.5 points outside a grip on both windows.
+            pa("frame 100")
+            ax, ay, aw, ah = outline(a)
+            bx, by, bw, bh = outline(b)
+            before = [motion(ax + aw + 7.5, ay + ah / 2).get("edges"), motion(bx + bw + 7.5, by + bh / 2).get("edges")]
+            s = ask(ctl, {"cmd": "set_grips", "out": 8})
+            after = [motion(ax + aw + 7.5, ay + ah / 2), motion(bx + bw + 7.5, by + bh / 2)]
+            check(s.get("ok") and s["grips"]["out"] == 8 and s["grips"]["inside"] == g["inside"] and before == [0, 0]
+                  and [m.get("edges") for m in after] == [8, 8] and all(m.get("cursor") == "ew-resize" for m in after),
+                  f"{at}: set_grips out 8: answered {s.get('grips')}; 7.5 points outside each window's right edge, before {before}, after {[(m.get('edges'), m.get('cursor')) for m in after]} (T448)")
+            g["out"] = 8.0
+            # Each other value moves its line, read back (on the behind
+            # window's right side, which the front one does not cover).
+            mid, ar = ay + ah / 2, ax + aw
+            k = corner_cross(18) + 4 / math.sqrt(2)
+            for req, pt, want, what in (
+                ({"inside": 0}, (ar - 0.5, mid), 0, "inside 0: half a point inside the right edge is the client's"),
+                ({"inside": 6}, (ar - 5.5, mid), 8, "inside 6: 5.5 points inside the right edge resizes"),
+                ({"corner_inside": 2, "inside": 3}, (ar - k, ay + k), 0, "corner_inside 2: 4 points inside the top-right curve is the client's"),
+                ({"corner_inside": 6, "corner_reach": 40}, (ar - 39.5, ay - 1), 9, "corner_reach 40: 39.5 along the top from the right, the diagonal"),
+                ({"corner_reach": "curve"}, (ar - 39.5, ay - 1), 1, "corner_reach curve: 39.5 along the top from the right, the top alone"),
+            ):
+                s = ask(ctl, dict({"cmd": "set_grips"}, **req))
+                back = ask(ctl, {"cmd": "grips"}).get("grips") or {}
+                got = motion(*pt).get("edges")
+                check(s.get("ok") and all(back.get(k) == v for k, v in req.items()) and got == want,
+                      f"{at}: set_grips {req}: read back {back}; {what}: {got} (T448)")
+            for req in ({"out": 16.5}, {"inside": -1}, {"corner_reach": "far"}, {"corner_min": 65}, {"default": True, "out": 3}, {}):
+                before = ask(ctl, {"cmd": "grips"}).get("grips")
+                s = ask(ctl, dict({"cmd": "set_grips"}, **req))
+                check(s.get("ok") is False and s.get("error") and ask(ctl, {"cmd": "grips"}).get("grips") == before,
+                      f"{at}: set_grips {req} is refused, nothing changed: {s.get('error')} (T448)")
+            s = ask(ctl, {"cmd": "set_grips", "default": True})
+            check(s.get("ok") and {k: s["grips"].get(k) for k in GRIPS_DEFAULT} == GRIPS_DEFAULT, f"{at}: set_grips default: the defaults again: {s.get('grips')} (T448)")
+            g = dict(GRIPS_DEFAULT)
+            pa.close()
+            pb.close()
+            probes.clear()
+
+            # A maximized window has no grips, inside its edges or out.
+            pr, i = new(["decoration server", "frame 500"])
+            pr("maximize")
+            pr("frame 500")
+            m = byid(i)
+            f = m.get("frame") or m
+            hits = [motion(x, y).get("edges") for x, y in ((f["x"] + 1, f["y"] + f["height"] / 2), (f["x"] + f["width"] / 2, f["y"] + f["height"] - 1),
+                                                            (f["x"] + f["width"] - 1, f["y"] + f["height"] / 2), (f["x"] + 1, f["y"] + f["height"] - 1))]
+            check(m.get("maximized") and hits == [0, 0, 0, 0], f"{at}: a maximized window has no grips inside its edges: {hits} (T448)")
+            pr.close()
+            probes.remove(pr)
+
+            # A window flush with the screen's left edge: its band outside is
+            # off the screen; from 1 point inside, a drag resizes it.
+            pr, i = new(["shape radius 18", "shape commit"])
+            x0, y0, w, h = outline(i)
+            ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
+            ask(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+            ask(ctl, {"cmd": "test_drag", "x": x0 + w / 2, "y": y0 + h / 2, "to_x": w / 2, "to_y": y0 + h / 2})
+            ask(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
+            ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+            pr("frame 300")
+            x0, y0, w, h = outline(i)
+            got = motion(1, y0 + h / 2)
+            ask(ctl, {"cmd": "test_drag", "x": 1, "y": y0 + h / 2, "to_x": 21, "to_y": y0 + h / 2})
+            pr("frame 500")
+            time.sleep(0.1)
+            r1 = outline(i)
+            check(x0 == 0 and got.get("edges") == 4 and r1 == (20, y0, w - 20, h),
+                  f"{at}: a window flush with the screen's left edge ({x0}): 1 point inside it {got.get('edges')} {got.get('cursor')}; a drag from there {(x0, y0, w, h)} to {r1} (T448)")
+        finally:
+            for pr in probes:
+                pr.close()
+            stop(comp, log)
 
 
 def shape_review(renderer, target, work):
@@ -7158,7 +7536,9 @@ def cursors(renderer, target, work):
                 move(ex, ey)
                 ok = wait_for(lambda: shows("ew-resize", ex, ey)[0], 3)
                 check(ok, f"{at}: over our frame's left edge: ew-resize: {shows('ew-resize', ex, ey, False)[1]}")
-                cx, cy = f["x"] - 3, f["y"] + f["height"] + 3
+                # (2 out of the left edge and 12 up from the bottom: in the
+                # corner's square, 2.9 points out of the curve.)
+                cx, cy = f["x"] - 2, f["y"] + f["height"] - 12
                 move(cx, cy)
                 ok = wait_for(lambda: shows("nesw-resize", cx, cy)[0], 3)
                 check(ok, f"{at}: over our frame's bottom-left corner: nesw-resize: {shows('nesw-resize', cx, cy, False)[1]}")
@@ -9287,7 +9667,7 @@ def main():
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, touchpad, desktop_corners, focus_feed, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, touchpad, desktop_corners, focus_feed, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     renderers = ["pixman", "gles"] if a.renderer == "all" else [a.renderer]
