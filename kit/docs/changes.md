@@ -29,6 +29,21 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. Live queries: a saved write is never reported as failed, and each query follows its own
+  tables** (T394, T393, T396; `packages/live-query`). Nothing to change in an app that names
+  every table its query reads.
+  - `transaction` returns its value once the commit is done. A query that fails when it re-runs
+    after the write keeps its last result, and `useLiveQuery` throws that error to its own
+    component (its error boundary), as at its first run; the other readers draw the write.
+    Before, the caller got an error for an edit that was saved, and a retry saved it twice.
+  - A transaction that could not begin (a locked database) no longer leaves the next one
+    running without a transaction.
+  - Two readers of one SQL with different lists of tables are two queries: each re-runs on its
+    own tables. A query that left out a table it reads may have been kept current by another
+    reader that named it; it is not any more. Readers with the same tables, in any order, still
+    share one query.
+  - A write between a render and its subscription, from this app or another process, is drawn.
+
 - **Note. The renderer moved to a newer upstream** (T042). Nothing in what an app writes changed.
   On Linux a window can now be drawn by the GPU through Vulkan; the inspect interface's `window`
   answer says what drew it (`drawnOn`). Spell checking uses the renderer's own engine.
