@@ -1,7 +1,16 @@
 //! The text caret the core reads from the design tokens (kit/docs/caret.md).
 
 use kit_core::style::{Color, ColorValue};
-use kit_core::theme::{CaretExtent, caret, caret_from};
+use kit_core::theme::{CaretExtent, caret, caret_from, selection_radius, selection_radius_from};
+
+#[test]
+fn the_theme_gives_square_selection_corners() {
+    // The owner, 2026-12-22 (T207): "Let's not round text selection."
+    assert_eq!(selection_radius(), 0.0);
+    assert_eq!(selection_radius_from(":root { --selection-radius: 2px; }"), 2.0);
+    assert_eq!(selection_radius_from(":root { --selection-radius: wide; }"), 0.0, "a token that does not read is square");
+    assert_eq!(selection_radius_from(""), 0.0, "a missing token is square");
+}
 
 #[test]
 fn the_theme_gives_the_measured_caret() {

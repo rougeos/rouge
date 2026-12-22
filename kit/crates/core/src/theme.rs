@@ -213,6 +213,28 @@ pub fn caret_from(css: &str) -> Caret {
     }
 }
 
+/// The corner radius of every selection highlight, in a field and in selectable text, in points:
+/// the `--selection-radius` token of `kit/design/theme.css` (square since T207: the owner,
+/// 2026-12-22, "Let's not round text selection."; kit/docs/caret.md, "Selection"). Read once.
+pub fn selection_radius() -> f32 {
+    static RADIUS: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *RADIUS.get_or_init(|| selection_radius_from(DESIGN_THEME))
+}
+
+/// [`selection_radius`] from a theme file's text. A token that is missing or that does not read
+/// falls back to square corners and says so on standard error.
+pub fn selection_radius_from(css: &str) -> f32 {
+    let key = "--selection-radius:";
+    let value = css.find(key).map(|at| &css[at + key.len()..]).and_then(|rest| Some(rest[..rest.find(';')?].trim()));
+    match value.and_then(|v| v.strip_suffix("px").unwrap_or(v).trim().parse::<f32>().ok()) {
+        Some(v) if v.is_finite() && v >= 0.0 => v,
+        _ => {
+            eprintln!("kit: the theme's --selection-radius does not read; using 0px");
+            0.0
+        }
+    }
+}
+
 /// The overlay scroll bar every scrolling element draws: its size, place, timing and colours.
 /// Ours, not a renderer's; the values are the `--scroll-bar-*` tokens of `kit/design/theme.css`
 /// (kit/docs/scrolling.md, "The overlay scroll bar").

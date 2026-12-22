@@ -1,0 +1,143 @@
+From f57171f740835f83d177682edb0bd14804321448 Mon Sep 17 00:00:00 2001
+From: Rouge <rouge@invalid>
+Date: Tue, 22 Dec 2026 01:13:19 -0800
+Subject: [PATCH] rune: SelectionStyle::set_corner_radius, one corner radius
+ for every selection highlight
+
+What: a process-wide setting for the corner radius of a selection's
+highlight, read at paint with one relaxed atomic load. It replaces the
+2 pt written four times: a field's selection (push_field_selection,
+whose one-shape outer corners take it too), selectable text's
+(push_selection and the positioned text's), and the selection boxes of
+Runtime::frame_snapshot, so a recording and the pixels agree. 0.0 draws
+square corners; negative or non-finite becomes 0.0, capped at
+CaretStyle::MAX_RADIUS. The default, DEFAULT_CORNER_RADIUS, is 2.0, so
+nothing changes for an app that does not set it.
+
+Why: an app whose look has square selection highlights everywhere had no
+way to ask for them: the radius was a constant. The setting is the
+app's one look rather than an element's, so it is set once, before the
+first frame.
+---
+ .../2026-12-22-selection-corner-radius.md     |  1 +
+ crates/rune-el/src/el/selection_style.rs      | 29 ++++++++++++++++++-
+ .../paint/build/snapshot/text/field.rs        |  2 +-
+ .../src/runtime/selection/positioned.rs       |  2 +-
+ .../src/runtime/selection/selectable/runs.rs  |  4 +--
+ 5 files changed, 33 insertions(+), 5 deletions(-)
+ create mode 100644 changelog/unreleased/2026-12-22-selection-corner-radius.md
+
+diff --git a/changelog/unreleased/2026-12-22-selection-corner-radius.md b/changelog/unreleased/2026-12-22-selection-corner-radius.md
+new file mode 100644
+index 000000000..f4e582bd9
+--- /dev/null
++++ b/changelog/unreleased/2026-12-22-selection-corner-radius.md
+@@ -0,0 +1 @@
++- `SelectionStyle::set_corner_radius(pt)` and `SelectionStyle::corner_radius()`: the corner radius of every selection highlight the process draws, in a text field and in `El::selectable` text, the outer corners of `CaretStyle::selection_one_shape` included, and in `Runtime::frame_snapshot`'s selection boxes. `0.0` draws square corners. Default `SelectionStyle::DEFAULT_CORNER_RADIUS` (`2.0` pt), unchanged.
+diff --git a/crates/rune-el/src/el/selection_style.rs b/crates/rune-el/src/el/selection_style.rs
+index 65b9e5f8c..35d231d17 100644
+--- a/crates/rune-el/src/el/selection_style.rs
++++ b/crates/rune-el/src/el/selection_style.rs
+@@ -3,8 +3,14 @@
+ //! and the ink the selected glyphs take, while the window is active and while it isn't, as a
+ //! browser paints `::selection`.
+ 
++use core::sync::atomic::{AtomicU32, Ordering};
++
+ use crate::color::Color;
+ 
++/// Every selection highlight's corner radius in logical points, as `f32` bits
++/// ([`SelectionStyle::set_corner_radius`]).
++static CORNER_RADIUS: AtomicU32 = AtomicU32::new(SelectionStyle::DEFAULT_CORNER_RADIUS.to_bits());
++
+ /// Selection colours: active while the window has focus, inactive while it doesn't.
+ /// `None` ink keeps the text's own colours.
+ #[derive(Clone, Copy, Debug, PartialEq)]
+@@ -47,6 +53,27 @@ impl SelectionStyle {
+     #[doc(hidden)] pub fn pick(&self, active: bool) -> (Color, Option<Color>) {
+         if active { (self.active, self.active_ink) } else { (self.inactive, self.inactive_ink) }
+     }
++
++    /// Default corner radius of a selection's highlight (`2.0` pt).
++    pub const DEFAULT_CORNER_RADIUS: f32 = 2.0;
++
++    /// Sets the corner radius, in logical points, of every selection highlight this process
++    /// draws: a text field's, [`El::selectable`](crate::El::selectable) text's, and the outer
++    /// corners of a field's selection drawn as one shape
++    /// ([`CaretStyle::selection_one_shape`]). `0.0` draws square corners. Negative or
++    /// non-finite becomes `0.0`, and it is capped at [`CaretStyle::MAX_RADIUS`]. Set it before
++    /// the first frame: a highlight already painted keeps its corners until it repaints.
++    pub fn set_corner_radius(pt: f32) {
++        let pt = if pt.is_finite() && pt > 0.0 { pt.min(CaretStyle::MAX_RADIUS) } else { 0.0 };
++        CORNER_RADIUS.store(pt.to_bits(), Ordering::Relaxed);
++    }
++
++    /// Every selection highlight's corner radius in logical points
++    /// ([`Self::set_corner_radius`]; default [`Self::DEFAULT_CORNER_RADIUS`]).
++    #[inline]
++    pub fn corner_radius() -> f32 {
++        f32::from_bits(CORNER_RADIUS.load(Ordering::Relaxed))
++    }
+ }
+ 
+ /// Per-field insertion caret geometry and animation style
+@@ -97,7 +124,7 @@ pub struct CaretStyle {
+     /// it ends (the right for a left-to-right paragraph, the left for a right-to-left one), each
+     /// line after the first from the edge it starts on, so a whole line or a blank one spans the
+     /// width; the last stops at its last selected character. Only the shape's outer corners are
+-    /// rounded; the joins between lines are square. A selection within one line is unchanged
++    /// rounded ([`SelectionStyle::corner_radius`]); the joins between lines are square. A selection within one line is unchanged
+     /// (default `false`: each line's selected boxes, each rounded). Applies to fields and
+     /// editable text the renderer lays out.
+     pub selection_one_shape: bool,
+diff --git a/crates/rune-runtime-paint/src/runtime/paint/build/snapshot/text/field.rs b/crates/rune-runtime-paint/src/runtime/paint/build/snapshot/text/field.rs
+index 4e1209d3e..39ee2779b 100644
+--- a/crates/rune-runtime-paint/src/runtime/paint/build/snapshot/text/field.rs
++++ b/crates/rune-runtime-paint/src/runtime/paint/build/snapshot/text/field.rs
+@@ -218,7 +218,7 @@ fn emit_snapshot_selection_boxes(
+     for (bi, &(bb, _, line_idx)) in boxes.iter().enumerate() {
+         let rect = selection::text_marks::pixel_rect(origin, bb, tk);
+         let text_bytes = override_bytes.clone().unwrap_or_else(|| flow_box_text_bytes(flow, &boxes, bi, a, b));
+-        push_snapshot_selection_box(rec, rect, [2.0 * s * tk; 4], inv_s, clip, element_index, key, "selection", hl_color, line_idx, text_bytes);
++        push_snapshot_selection_box(rec, rect, [crate::SelectionStyle::corner_radius() * s * tk; 4], inv_s, clip, element_index, key, "selection", hl_color, line_idx, text_bytes);
+     }
+ }
+ 
+diff --git a/crates/rune-runtime/src/runtime/selection/positioned.rs b/crates/rune-runtime/src/runtime/selection/positioned.rs
+index d68970c89..43d4ff855 100644
+--- a/crates/rune-runtime/src/runtime/selection/positioned.rs
++++ b/crates/rune-runtime/src/runtime/selection/positioned.rs
+@@ -221,7 +221,7 @@ impl RuntimeCore {
+         if let Some((a, end)) = selectable::range_in(sel_ranges, i) {
+             let (highlight, _) = spec.cold.selection_style.map_or((spec.cold.selection, None), |st| st.pick(focused));
+             let fill = premul(highlight, b.o, srgb);
+-            let radius = 2.0 * s * tk;
++            let radius = crate::SelectionStyle::corner_radius() * s * tk;
+             let (instances, sel_rects) = (&mut self.instances, &mut self.paint.selection_rect_indices);
+             pt.for_each_range_box(a, end, |r| {
+                 let mut pr = tf.pixel_rect(r);
+diff --git a/crates/rune-runtime/src/runtime/selection/selectable/runs.rs b/crates/rune-runtime/src/runtime/selection/selectable/runs.rs
+index 617adc371..d87f999b9 100644
+--- a/crates/rune-runtime/src/runtime/selection/selectable/runs.rs
++++ b/crates/rune-runtime/src/runtime/selection/selectable/runs.rs
+@@ -89,7 +89,7 @@ fn clamp_vertical_overlap_excluding(
+         if !super::super::visibility::rect_in_clip(rect, clip) { continue; }
+         clamp_vertical_overlap(out, sel_rects, &mut rect, fill, clip);
+         if rect[3] <= 0.0 { continue; }
+-        let radius = 2.0 * s * k;
++        let radius = crate::SelectionStyle::corner_radius() * s * k;
+         extend_run(out, sel_rects, rect, fill, radius, clip, fade, 40.0 * s * k, join_from);
+     }
+ }
+@@ -116,7 +116,7 @@ fn clamp_vertical_overlap_excluding(
+         let rect = super::super::text_marks::pixel_rect(origin, bb, k);
+         rects.push((rect, li, 0.5 * (bb.y0 + bb.y1) as f32));
+     }
+-    let radius = 2.0 * s * k;
++    let radius = crate::SelectionStyle::corner_radius() * s * k;
+     let corners = match shape {
+         Some(edges) if !layout.is_multi_column() => one_shape(layout, &mut rects, b, edges, radius),
+         _ => Vec::new(),
+-- 
+2.98.0
+

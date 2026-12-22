@@ -259,6 +259,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A finger scroll in surface points, one for one (at today's pin the tag `pin-2026-12-22a`, `8a60ba7f`; at the port `1ae1efae`, the same constant set to one in `rune-window`'s Wayland seat and in `rune-host`'s layer-shell machine): a finger or continuous Wayland scroll moves a view by the points the compositor sent, and the compositor decides how far a finger's travel scrolls (D200). Upstream multiplied it by 12 (a browser's wheel units), about 126 points per millimeter of finger travel on a laptop's trackpad | behaviour `scroll-points`: `scroll.points.1x.finger`, `scroll.points.2x.finger` (12 times the points sent without it); revert: the check failed at the pin before it; at the port, the same factor of 12 was read in both places before `1ae1efae` | T369 |
 | A Wayland scroll at the compositor's time for it (`d86d455f`, tag `pin-2026-12-22c`): a flick's glide the same however late a Wayland app reads its movements | behaviour `flick`: `flick.*.paced-travel`, `.frames`, `.burst`; revert: at the pin before it the part failed, its travels changing from run to run (972 to 4747 points for one flick), and with it every reading of each stroke was within 0.1 point of the others (remote machine) | T404 |
 | A floating configure of a size the window has since left (`de03c1af`, tag `pin-2026-12-22d`): two sizes asked back to back end at the second, not at the compositor's late answer to the first; a size left more than a second ago is no longer set aside | behaviour `window-size`: `window-size.sway.grow-after-shrink` (5 rounds of a shrink and a grow on the renderer's socket); `later-size` for the bound. It gives the agent canvas's fit of a stage (two fits in a row) and any app's own resize under sway. Revert: at the pin before it, 4 and 5 of 5 rounds ended at the shrink under sway (remote machine, three runs); with the patch 5 of 5 grow. The one-second bound is argued: `later-size` passes with and without it, because sway answers every size (which clears the list) and our compositor sends no later configure of that size that a check can ask for | T410 |
+| One corner radius for every selection highlight (`proposed/selection-corner-radius.patch`, on `pin-2026-12-22f`; not yet on the fork): kit sets it to 0, square highlights in fields and in selectable text | behaviour `caret`: `selection-shape.*` (every corner of a selection within one line, over several lines and of two shapes that do not meet over 90% the highlight); revert: at main's pin before it every case failed on its corners alone, 16 of 16 at scale 1 and at scale 2 (remote run 20261222-091241-ab86) | T207 |
 
 ## Worth offering upstream
 
@@ -297,6 +298,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A finger scroll in surface points, one for one (`8a60ba7f`) | yes | `wl_pointer.axis` is in surface points: the factor of 12 makes a trackpad scroll 12 times as far as its compositor sent, in every app on Wayland |
 | A Wayland scroll at the compositor's time for it (`d86d455f`) | yes | `wl_pointer.axis` carries the compositor's time for it; without it a busy app's flick glides by its own frames, not by the hand |
 | A floating configure of a size the window has since left (`de03c1af`) | yes | xdg-shell lets a client choose its floating size; a late answer to a size it left takes its window back under sway |
+| One corner radius for every selection highlight (`proposed/selection-corner-radius.patch`) | yes | a small general setting, default unchanged; square highlights are a common look |
 
 ## The patches
 
@@ -1078,7 +1080,10 @@ This is the renderer's part of the running list of patches that their own projec
   hightlights to end of line." Each line's highlight was its own rounded box, so two lines met in
   notches and the right side was ragged (kit/docs/caret.md, "Selection").
 - **Used by**: `kit-backend-rune` (`paint::caret_style`), for every text field; only a field
-  whose selection spans lines (text areas, multi-line fields) changes.
+  whose selection spans lines (text areas, multi-line fields) changes. Since T207's second answer
+  kit's highlights are square (`SelectionStyle::set_corner_radius(0)`, "Text selection: one
+  corner radius for every highlight"), so the outer corners this patch rounds are drawn square;
+  its edge extension and its one box a line are what kit uses.
 - **Defaults**: `selection_one_shape: false`, each line's boxes each rounded, unchanged.
   Selectable text that is not a field (`push_selection`, which joins words flowed as separate
   texts) does not read it.
@@ -1361,6 +1366,41 @@ This is the renderer's part of the running list of patches that their own projec
   left long ago. The renderer's own tests are not run.
 - **Upstream**: ours, worth offering (xdg-shell lets a client choose its floating size).
 - **In the pin** since 2026-12-22: de03c1af (tag pin-2026-12-22d), on d86d455f.
+
+### Text selection: one corner radius for every highlight
+
+- **What**: `proposed/selection-corner-radius.patch`, against the fork's tag `pin-2026-12-22f`
+  (28df50bc). `SelectionStyle::set_corner_radius(pt)` and `SelectionStyle::corner_radius()`: the
+  corner radius, in points, of every selection highlight the process draws, held in one atomic
+  and read at paint with a relaxed load, no lock. It replaces the 2 pt the renderer wrote in four
+  places: a field's selection (`push_field_selection`, whose one-shape outer corners take it too),
+  selectable text's (`push_selection`, and the positioned text's in `selection/positioned.rs`),
+  and the selection boxes of `Runtime::frame_snapshot` (`paint/build/snapshot/text/field.rs`), so
+  the inspect recording and the pixels agree. Negative or non-finite becomes 0, capped at
+  `CaretStyle::MAX_RADIUS`. A highlight already painted keeps its corners until it repaints, so it
+  is set before the first frame. Search marks (`text_marks::push_mark`) were square already and are
+  untouched. About 30 lines in `el/selection_style.rs`, one line in each of the three others, and a
+  changelog fragment.
+- **Why**: T207. The owner, 2026-12-22, on the selection over several lines drawn as one shape
+  (rounded at its outer ends): "Let's not round text selection." So a highlight has square corners
+  everywhere: within one line and over several, in fields and in selectable text. The radius was a
+  constant; a process-wide setting is the framework's one look, not an element's choice, so it
+  is not a prop and not a field of `CaretStyle` (which our backend sets only on fields).
+- **Used by**: `kit-backend-rune`, `paint::selection_look`, called where a window's `App` is made
+  (`lib.rs`) and where the picture runtime is made (`picture.rs`), with the design token
+  `--selection-radius` (0px, `kit/design/theme.css`, read by `theme::selection_radius`).
+- **Defaults**: `SelectionStyle::DEFAULT_CORNER_RADIUS`, 2 pt, the drawing before the patch: an
+  app that does not set it sees no difference.
+- **Tests**: none in the renderer (type-checked by building). In the framework: behaviour `caret`,
+  `selection-shape.*` (`packages/components/test/selection_shape.py`), at scale 1 and 2, light and
+  dark: every corner pixel of a selection within one line, of one over several lines (its outer
+  ends and its joins), and of each of two shapes that do not meet is over 90% the highlight's
+  colour. At the pin before it (main's, de03c1af), all 16 cases failed at scale 1 and all 16
+  at scale 2, each on its corners alone (remote run 20261222-091241-ab86).
+- **To drop it**: take `paint::selection_look` out of the backend; the renderer's default is the
+  earlier drawing.
+- **Upstream**: opt-in, default unchanged; a small general setting, worth offering.
+- **Not in the pin yet**: the coordinator pushes it to the fork.
 
 ## Open
 

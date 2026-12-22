@@ -87,6 +87,10 @@
 
   /* Selected text: the accent at 35%. */
   --color-selection: light-dark(rgb(240 177 0 / 0.35), rgb(208 135 0 / 0.35));
+  /* The selection highlight's corners, in every field and in selectable text: square (the
+     owner, 2026-12-22, T207: "Let's not round text selection."). A plain property the core reads
+     (theme::selection_radius), not a class; the renderer draws every highlight with it. */
+  --selection-radius: 0px;
 
   /* ------------------------------------------------------------------ text caret
      The insertion point of every text field, as macOS AppKit draws it (measured; see
