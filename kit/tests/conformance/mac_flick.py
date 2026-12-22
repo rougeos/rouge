@@ -12,7 +12,9 @@ their own times (the scroll recorder), because the system merges and re-times po
 same script gave launches of 3,800 to 6,100 pt/s, and the glide matched the formula for each
 within 4 pt. It passes within 5% (or 10 pt), with every momentum event dropped.
 
-Before the flick a slow probe stroke must arrive and be drawn. Where the window does not draw
+Under the system's Reduce Motion a lift makes no glide by design, so with it on (as on GitHub's
+macOS runners) the check says UNJUDGED at once. Before the flick a slow probe stroke must arrive
+and be drawn. Where the window does not draw
 throughout (hidden, frames skipped), another window is over it, the fingers' movement does not
 all arrive, or another program moves the pointer or presses a button meanwhile (on a shared
 machine, another session's checks post input too), the attempt is unjudged and made again, up to
@@ -242,8 +244,22 @@ def attempt(binary, tmp, exe):
                     f.write(json.dumps(l) + "\n")
 
 
+def reduce_motion():
+    """The session's Reduce Motion (System Settings, Accessibility, Display), as the renderer
+    reads it (NSWorkspace's accessibilityDisplayShouldReduceMotion is this setting)."""
+    r = subprocess.run(["defaults", "read", "com.apple.universalaccess", "reduceMotion"], capture_output=True, text=True)
+    return r.stdout.strip() == "1"
+
+
 def main():
     binary = sys.argv[1]
+    if len(sys.argv) == 2 and reduce_motion():
+        # Under Reduce Motion the renderer stops a trackpad scroll dead at the lift (no glide, by
+        # design), so a flick cannot show whether the glide is ours. GitHub's macOS runners have
+        # it on.
+        print("UNJUDGED scroll.mac-flick.glides: Reduce Motion is on in this session, and under it a lift makes "
+              "no glide by design; run it where it is off (the macOS test VM, kit/patches/rune/README.md step 5)")
+        return 2
     tmp, exe = poster()
     if len(sys.argv) > 2:
         with open(sys.argv[2]) as f:
