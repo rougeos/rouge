@@ -32,8 +32,10 @@ const launches = (): Launches => ((globalThis as any).__kitLaunches ??= { handle
  * in an effect.
  *
  * An app that runs without a window opens it here (its `<Window>`); for an app whose window is
- * open, the window has been brought forward already. A handler that throws is named in one line
- * of the app's log and does not stop the others.
+ * open, the window has been brought forward already. After a close the person made before the
+ * app's first render, the launches that came after it wait until the `<Window>` has been told
+ * (holdLaunches), whenever the handler was registered. A handler that throws is named in one
+ * line of the app's log and does not stop the others.
  */
 export function onLaunch(handler: LaunchHandler): () => void {
   const l = launches();
