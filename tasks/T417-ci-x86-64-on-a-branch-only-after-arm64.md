@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:25Z
+updated: 2026-12-22T05:34Z
 ---
 
 ## Goal
@@ -48,3 +48,6 @@ The workflow file is announced to the OS coordinator before the push.
   - The original x86_64 jobs and their box image were skipped, as meant on a branch.
   - Not shown on a run: the word x86_64-now (the plan's step, read in the workflow file) and main (its jobs' conditions are unchanged: main takes the original jobs, and the -after twins have a not-main condition). A run of main after landing shows it.
 - 2026-12-22T05:25Z checked: On a branch, x86_64 starts when the arm64 tests are green, or at once when the commit asks; a red arm64 run starts no x86_64 job. Shown on two runs, one green and one made to fail.
+- 2026-12-22T05:34Z On main (the commit after 45d7b3b5), landed on run 50974713974 read by the coordinator: the arm64 verdict in 16.9 minutes, the x86_64 build starting four seconds after the last arm64 test, the x86_64 tests ending 35.2 minutes after the push. The probe run, where every arm64 test failed on purpose, used no x86_64 runner.
+  - The push was held 12 minutes so that it would not replace main's queued run on the scroll fix.
+  - Still to show: a run of main after this landing with both architectures starting at once, as before.

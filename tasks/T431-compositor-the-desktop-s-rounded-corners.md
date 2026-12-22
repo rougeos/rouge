@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:25Z
+updated: 2026-12-22T05:37Z
 ---
 
 ## Goal
@@ -79,3 +79,13 @@ And one thing a bar needs: which window has the focus (its app and its title), g
   - Seen failing: 5 unit checks with the old behaviour put back; the headless check on df182928 (6 failures).
   - Locally green on both renderers: focus_feed, shell, pieces, pieces_review; 61 unit checks.
   - The kit side (close-on-exec, the variables) is t430-menubar's on kit/t431-feed-kit.
+- 2026-12-22T05:35Z Step 2 after both readings: desktop run 50980687977 on df9d2d61 is green, all four parts.
+  - focus_feed: 22 checks a renderer pass, none fail; the step takes 2.2 s.
+  - MEASURE: 10,000 titles of the focused window built 157 lines.
+  - MEASURE: 20,000 titles of 500 characters with a piece that does not read: 317 lines built, 168 read; the control socket answered in 0 ms.
+  - The head and the table of findings went to the coordinator.
+- 2026-12-22T05:37Z Step 2 after both readings: the compositor's side is at df9d2d61 (desktop run 50980687977, green in all four parts, read by the coordinator), the framework's side on its own branch (kit/t431-feed-kit), its workflow run in progress.
+  - The coordinator read both diffs: the feed's module whole, its hooks, the launcher, the native call and the two checks.
+  - Every finding of the two readers has a fix; most have a check seen failing on the old code first. Those with no check are said so in the agent's table (the cleanup at exit, the lock, the dead surface).
+  - Measured: 10,000 title changes of the focused window build 157 lines, of a window without the focus none; 20,000 titles of 500 characters with a piece that does not read leave the control socket answering in 0 ms.
+  - The code changed enough (how the focus is resolved, sending from the loop's idle) that it goes to both outside readers once more before it merges; started 05:40 UTC, from empty folders, the sources in the prompt.
