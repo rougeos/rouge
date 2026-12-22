@@ -206,7 +206,9 @@ def main():
         # Timed from the feed line, the screen read first: the pill goes 2 s after the change, and a
         # read of the tree can take 0.6 s on its own (T555, remote job 20261222-202958-4243: black
         # at the point 0.21 to 0.77 s after the line, twenty fresh bars at 2 and 4 CPUs), so a fixed
-        # wait after the words could land after the pill had left. Read until black, 1.5 s at most.
+        # wait after the words could land after the pill had left. That the runner's one failure
+        # (run 51157398396) was this is not proven; the two times below say it if it fails again.
+        # Read until black, 1.5 s at most.
         sent = time.time()
         send(ours, {"capsLock": True})
         out = None
