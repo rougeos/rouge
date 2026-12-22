@@ -76,53 +76,69 @@ const CASES: Readonly<Record<Case, State>> = {
   noBattery: { label: "No battery", app: TASKS, battery: undefined },
 };
 
-// Wi-Fi as a fan: on the 24 unit grid, a centre at 12,19.75 and a half angle of 45 degrees either
-// side of straight up; a wedge out to 5.3, then two bands 3 thick with gaps of 2.1, the outer
-// reaching 15.5 (so from 4.25 to 19.75 high, 12 in the middle, and 1.6 to 22.4 wide with its round
-// ends; a little taller than the first, 14, at the owner's word: "I think the Wifi icon can be just
-// a little taller."). The wedge's corners are rounded at 0.9; each band ends in a half circle, as
-// a stroke's round cap.
-const FAN = { cx: 12, cy: 19.75, half: Math.PI / 4, wedge: 5.3, band: 3, gap: 2.1, round: 0.9 };
+// Wi-Fi as a fan: a wedge and two bands on one centre, all on the same angle either side of
+// straight up, as filled shapes on the 24 unit grid. The wedge's corners are rounded at 0.9; each
+// band ends in a half circle, as a stroke's round cap. Its point sits on the filled speaker's
+// bottom edge, 21.31 (owner, 2026-12-22: "The wifi icon is too wide, and still not tall enough.
+// I want the bottom edge to align with the speaker's bottom edge."), and it reaches `reach` up
+// from its centre: the wedge 0.37 of that, the gaps 0.125, the bands 0.19. The canvas offers three
+// spreads, narrower and taller than the first two tries (45 degrees, 14 and 15.5 high).
+const SPEAKER_BOTTOM = 21.311;
+const ROUND = 0.9;
 
-const at = (cx: number, cy: number, r: number, angle: number) =>
-  `${(cx + r * Math.sin(angle)).toFixed(3)} ${(cy - r * Math.cos(angle)).toFixed(3)}`;
+type Spread = "26" | "30" | "35";
 
-/** One band: an arc of `mid` radius and `band` thickness over the fan's angle, round at its ends. */
-const bandPath = (mid: number): string => {
-  const { cx, cy, half, band } = FAN;
-  const h = band / 2;
-  const outer = mid + h;
-  const inner = mid - h;
-  return `M${at(cx, cy, outer, -half)}A${outer} ${outer} 0 0 1 ${at(cx, cy, outer, half)}`
-    + `A${h} ${h} 0 0 1 ${at(cx, cy, inner, half)}A${inner} ${inner} 0 0 0 ${at(cx, cy, inner, -half)}`
-    + `A${h} ${h} 0 0 1 ${at(cx, cy, outer, -half)}Z`;
+/** Each spread's half angle in degrees and its reach. */
+const SPREADS: Readonly<Record<Spread, { readonly degrees: number; readonly reach: number }>> = {
+  "26": { degrees: 26, reach: 19 },
+  "30": { degrees: 30, reach: 19 },
+  "35": { degrees: 35, reach: 17 },
 };
 
-/** The wedge: a sector of the fan's angle, its three corners rounded. A smaller sector, moved up
- *  so that its sides are `round` inside the wedge's, grown by `round` all round. */
-const wedgePath = (): string => {
-  const { cx, cy, half, wedge, round } = FAN;
-  const ay = cy - round / Math.sin(half);
-  const s = wedge - round - round / Math.sin(half);
-  const n = (x: number, y: number) => `${(x).toFixed(3)} ${(y).toFixed(3)}`;
+const n = (x: number, y: number) => `${x.toFixed(3)} ${y.toFixed(3)}`;
+
+/** The Wi-Fi glyph for a spread. */
+const fanOf = (spread: Spread): FilledIcon => {
+  const { degrees, reach } = SPREADS[spread];
+  const half = degrees * Math.PI / 180;
   const [sin, cos] = [Math.sin(half), Math.cos(half)];
-  const left = { x: cx - s * sin, y: ay - s * cos };
-  const right = { x: cx + s * sin, y: ay - s * cos };
-  return `M${n(cx - round * cos, ay + round * sin)}`
-    + `L${n(left.x - round * cos, left.y + round * sin)}`
-    + `A${round} ${round} 0 0 1 ${n(left.x - round * sin, left.y - round * cos)}`
-    + `A${s + round} ${s + round} 0 0 1 ${n(right.x + round * sin, right.y - round * cos)}`
-    + `A${round} ${round} 0 0 1 ${n(right.x + round * cos, right.y + round * sin)}`
-    + `L${n(cx + round * cos, ay + round * sin)}`
-    + `A${round} ${round} 0 0 1 ${n(cx - round * cos, ay + round * sin)}Z`;
-};
+  const cx = 12;
+  // The rounded point's lowest edge is `ROUND` below the centre of its rounding, which is
+  // `ROUND / sin` above the fan's centre.
+  const cy = SPEAKER_BOTTOM + ROUND / sin - ROUND;
+  const at = (r: number, angle: number) => n(cx + r * Math.sin(angle), cy - r * Math.cos(angle));
+  const band = 0.19 * reach;
+  const gap = 0.125 * reach;
+  const wedge = reach - 2 * gap - 2 * band;
 
-const WIFI_FAN: FilledIcon = {
-  name: "wifi-fan",
-  o: wifi.o,
-  f: wedgePath()
-    + bandPath(FAN.wedge + FAN.gap + FAN.band / 2)
-    + bandPath(FAN.wedge + 2 * FAN.gap + 1.5 * FAN.band),
+  const bandPath = (mid: number): string => {
+    const h = band / 2;
+    const outer = mid + h;
+    const inner = mid - h;
+    return `M${at(outer, -half)}A${outer} ${outer} 0 0 1 ${at(outer, half)}`
+      + `A${h} ${h} 0 0 1 ${at(inner, half)}A${inner} ${inner} 0 0 0 ${at(inner, -half)}`
+      + `A${h} ${h} 0 0 1 ${at(outer, -half)}Z`;
+  };
+
+  // A smaller sector, moved up so that its sides are `ROUND` inside the wedge's, grown by `ROUND`
+  // all round.
+  const ay = cy - ROUND / sin;
+  const r = wedge - ROUND - ROUND / sin;
+  const left = { x: cx - r * sin, y: ay - r * cos };
+  const right = { x: cx + r * sin, y: ay - r * cos };
+  const wedgePath = `M${n(cx - ROUND * cos, ay + ROUND * sin)}`
+    + `L${n(left.x - ROUND * cos, left.y + ROUND * sin)}`
+    + `A${ROUND} ${ROUND} 0 0 1 ${n(left.x - ROUND * sin, left.y - ROUND * cos)}`
+    + `A${r + ROUND} ${r + ROUND} 0 0 1 ${n(right.x + ROUND * sin, right.y - ROUND * cos)}`
+    + `A${ROUND} ${ROUND} 0 0 1 ${n(right.x + ROUND * cos, right.y + ROUND * sin)}`
+    + `L${n(cx + ROUND * cos, ay + ROUND * sin)}`
+    + `A${ROUND} ${ROUND} 0 0 1 ${n(cx - ROUND * cos, ay + ROUND * sin)}Z`;
+
+  return {
+    name: `wifi-fan-${spread}`,
+    o: wifi.o,
+    f: wedgePath + bandPath(wedge + gap + band / 2) + bandPath(wedge + 2 * gap + 1.5 * band),
+  };
 };
 
 /** The battery's levels shown side by side, each charging and not. */
@@ -154,6 +170,7 @@ interface ScreenProps {
   readonly iconSize: number;
   /** Puts Wi-Fi and sound beside the battery, to judge the scale (the canvas's only). */
   readonly hasExtras: boolean;
+  readonly spread?: Spread;
   /** The icon context's stroke: the battery's outline, and the system menu's asterisk. */
   readonly outlineStroke?: number;
 }
@@ -260,10 +277,10 @@ const Note = tiwi.text`
 //
 
 const Screen: FC<ScreenProps> = props => {
-  const { state, wallpaper, height, iconSize, hasExtras, outlineStroke = 1.75 } = props;
+  const { state, wallpaper, height, iconSize, hasExtras, outlineStroke = 1.75, spread = "30" } = props;
   const extras = hasExtras ? (
     <>
-      <Icon icon={WIFI_FAN} isFilled label="Wi-Fi" />
+      <Icon icon={fanOf(spread)} isFilled label="Wi-Fi" />
       <Icon icon={volume2} isFilled label="Sound" />
     </>
   ) : undefined;
@@ -290,6 +307,7 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
     wallpaper: knob<Wallpaper>("dark", ["dark", "light"]),
     iconSize: knob<IconSize>("16", ["16", "18", "20"]),
     extras: knob<Extras>("shown", ["shown", "hidden"]),
+    spread: knob<Spread>("30", ["26", "30", "35"]),
     batteryStroke: knob<Stroke>("1.75", ["1.75", "2.25", "2.5"]),
   });
   return (
@@ -301,6 +319,7 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
         iconSize={Number(k.iconSize)}
         hasExtras={k.extras === "shown"}
         outlineStroke={Number(k.batteryStroke)}
+        spread={k.spread}
       />
       <Controls>
         <Control>
@@ -351,6 +370,17 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
         </Control>
       </Controls>
       <Controls>
+        <Control>
+          <Label>Wi-Fi spread</Label>
+          <SegmentedControl
+            label="Wi-Fi spread"
+            options={[{ value: "26", label: "26°" }, { value: "30", label: "30°" }, { value: "35", label: "35°" }]}
+            value={k.spread}
+            size="small"
+            testID="menu-bar-wifi-spread"
+            onChange={(v) => setKnobs({ spread: v })}
+          />
+        </Control>
         <Control>
           <Label>Battery outline</Label>
           <SegmentedControl
