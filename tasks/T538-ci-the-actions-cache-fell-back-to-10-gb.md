@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T20:05Z
+updated: 2026-12-22T23:26Z
 ---
 
 ## Goal
@@ -76,3 +76,4 @@ Not known: what GitHub bills for a GB above 10 on this plan; your earlier budget
   - A second finding, which corrects my plan: GitHub gives a branch its own cache entries and the default branch's, never another branch's. So the entries the combined run (base/next) saves warm nothing but base/next. Only an x86_64 job on main that reaches its saves makes every branch warm again.
   - Done: main's cut jobs started again (run 51089909796, attempt 2). Node and the framework's entries are in main's cache now, so the build step starts within minutes and has about 200 minutes of the 300; it should save near 23:30Z and then give main's head its verdict.
   - Until then every other branch's x86_64 job is cold: no branch run is started before main's entries exist, but base/next's, which is already two hours in
+- 2026-12-22T23:26Z Coordinator, 23:27Z: both cold x86_64 build steps are longer than the 197 minutes measured before (that figure predates Node, the compositor and the framework in that step): the combined run's has run 246 minutes (since 19:21Z, limit 01:02Z), main's attempt 2 has run 201 (since 20:06Z, limit 01:05Z). Neither has failed; neither can be read while its step runs
