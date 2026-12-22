@@ -109,6 +109,10 @@
 //!   title TEXT                                   the window's title set
 //!   title-flood N LEN                            N titles of LEN characters set in a row
 //!   title-hex HEX                                the title set to these UTF-8 bytes (any character)
+//!   title-each N LEN                             N titles of LEN characters, a roundtrip after each
+//!   title-for MS LEN                             for MS ms, titles of LEN characters (a count, then
+//!                                                U+1D54F, four bytes each), a roundtrip after each:
+//!                                                "ok K", K the titles set
 //!   exit N REASON                                REASON on standard error, then exit with status N
 //!   has GLOBAL                                   "yes" or "no": whether the global is offered
 //!   toplevel ... whole | fractional              draw at the scale the compositor tells (scale.rs): whole,
@@ -1590,6 +1594,31 @@ fn main() {
                         }
                         None => "bad hex".into(),
                     }
+                }
+                None => "no window".into(),
+            },
+            ["title-each", n, len] => match &win {
+                Some(wn) => {
+                    let (n, len): (usize, usize) = (n.parse().unwrap(), len.parse().unwrap());
+                    for k in 0..n {
+                        wn.toplevel.set_title(format!("{k:06}{}", "t".repeat(len.saturating_sub(6))));
+                        cx.roundtrip();
+                    }
+                    "ok".into()
+                }
+                None => "no window".into(),
+            },
+            ["title-for", ms, len] => match &win {
+                Some(wn) => {
+                    let (ms, len): (u64, usize) = (ms.parse().unwrap(), len.parse().unwrap());
+                    let until = std::time::Instant::now() + Duration::from_millis(ms);
+                    let mut k = 0;
+                    while std::time::Instant::now() < until {
+                        wn.toplevel.set_title(format!("{k:06}{}", "\u{1d54f}".repeat(len.saturating_sub(6))));
+                        cx.roundtrip();
+                        k += 1;
+                    }
+                    format!("ok {k}")
                 }
                 None => "no window".into(),
             },

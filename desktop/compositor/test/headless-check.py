@@ -8586,12 +8586,14 @@ def focus_feed(renderer, target, work):
       is no line, a popup that takes it neither (it is its window's);
     - a window unmapped (a null buffer) while a layer surface has the
       keyboard is no longer the focus: a line says none; mapped again, it is;
+      the keyboard on a window that is not mapped is no focus;
     - control characters, line and paragraph separators and the explicit
       bidirectional controls are taken out; a title of 600 characters is cut
       to 512;
     - 10,000 titles set by a window without the focus build no line; set by
       the focused one, a line a turn of the loop at most (the control
-      socket's `feed` counts the lines built);
+      socket's `feed` counts the lines built); 5,000 each followed by a
+      roundtrip, a line every 16 ms at most;
     - a piece that does not read (its socket full) holds nothing back: the
       compositor answers at once, and the piece then reads fewer lines than
       were built, the last the latest; a feed that cannot wait for its piece
@@ -8695,6 +8697,24 @@ def focus_feed(renderer, target, work):
         check(wait_for(lambda: last() == {"focus": {"app_id": "", "title": ""}}, 5), f"{renderer}: mapped again, it is the focus again: {last()} (T431 feed)")
         o("title " + title)
         wait_for(lambda: last() == {"focus": {"app_id": "", "title": title}}, 5)
+        # The keyboard on a window that is not mapped (the check's own
+        # command): no focus, not the window before.
+        u = Probe(target, cenv)
+        probes.append(u)
+        u("toplevel 100 100 5533aa nobuffer")
+        uid = next((w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if not w["mapped"]), None)
+        r = ask(ctl, {"cmd": "test_focus", "id": uid})
+        check(r.get("ok") and wait_for(lambda: last() == {"focus": None}, 3),
+              f"{renderer}: the keyboard on a window that is not mapped is no focus: {r}, {last()} (T431 feed)")
+        u.close()
+        probes.remove(u)
+        # (A window that never mapped gives no keyboard back when it goes:
+        # the keyboard stays on its dead surface, which is no focus. A click
+        # puts it on the window.)
+        wo = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"])
+        ask(ctl, {"cmd": "test_click", "x": wo["x"] + 20, "y": wo["y"] + 20})
+        check(wait_for(lambda: last() == {"focus": {"app_id": "", "title": title}}, 3),
+              f"{renderer}: the keyboard back on the window, it is the focus again: {last()} (T431 feed)")
 
         # What the strings carry.
         o("title-hex " + "a\x01b\x1b[31mc\u2028d\u2029e\u202ef\u2066g\u0085h".encode().hex())
@@ -8728,21 +8748,31 @@ def focus_feed(renderer, target, work):
         print(f"MEASURE {renderer}: 10,000 titles of the focused window built {b2 - b1} lines, {len(feed()['lines']) - n} read (T431 feed)", flush=True)
         check(0 < b2 - b1 <= 1000 and last()["focus"]["title"].startswith("009999"),
               f"{renderer}: 10,000 titles of the focused window build a line a turn at most: {b2 - b1} (T431 feed)")
+        # A title a roundtrip, so a turn each: still about 60 lines a second.
+        a = time.monotonic()
+        o("title-each 5000 40")
+        wait_for(lambda: (last() or {}).get("focus", {}) and last()["focus"]["title"].startswith("004999"), 3)
+        took, b3 = time.monotonic() - a, built()
+        allowed = int(took / 0.016) + 3
+        print(f"MEASURE {renderer}: 5,000 titles each followed by a roundtrip took {took * 1000:.0f} ms and built {b3 - b2} lines (allowed {allowed}) (T431 feed)", flush=True)
+        check(0 < b3 - b2 <= allowed and last()["focus"]["title"].startswith("004999"),
+              f"{renderer}: a title a turn builds a line every 16 ms at most, the last the latest: {b3 - b2} in {took * 1000:.0f} ms (T431 feed)")
 
-        # A piece that does not read: 20,000 titles of 500 characters, a
-        # line a turn of the loop, fill its socket.
+        # A piece that does not read: 2.5 s of titles of 512 characters of
+        # four bytes, at about 60 lines a second, fill its socket.
         n, b0 = len(feed()["lines"]), built()
-        o("title-flood 20000 500")
+        r = o("title-for 2500 512")
+        latest = f"{int(r.split()[-1]) - 1:06}" if r.startswith("ok ") else "?"
         a = time.monotonic()
         info = ask(ctl, {"cmd": "info"}, timeout=5)
         answered = time.monotonic() - a
         lastt = lambda f: json.loads(f["lines"][-1])["focus"]["title"] if len(f["lines"]) > n else ""
-        f = wait_for(lambda: (lambda v: v if lastt(v).startswith("019999") else None)(feed()), 3) or feed()
+        f = wait_for(lambda: (lambda v: v if lastt(v).startswith(latest) else None)(feed()), 3) or feed()
         new, made = f["lines"][n:], built() - b0
-        print(f"MEASURE {renderer}: 20,000 titles of 500 characters while the piece read nothing; the control socket answered in "
+        print(f"MEASURE {renderer}: 2.5 s of titles of 2 KB while the piece read nothing; the control socket answered in "
               f"{answered * 1000:.0f} ms; {made} lines built, the piece then read {len(new)} (T431 feed)", flush=True)
         check(info.get("ok") and answered < 1.0, f"{renderer}: a piece that does not read holds nothing back: the compositor answered in {answered * 1000:.0f} ms (T431 feed)")
-        check(0 < len(new) < made and lastt(f).startswith("019999") and f["partial"] == 0,
+        check(0 < len(new) < made and lastt(f).startswith(latest) and f["partial"] == 0,
               f"{renderer}: what a slow piece missed is not kept, the last line is the latest: {len(new)} lines of {made} built, the last {lastt(f)[:12]}..., {f['partial']} bytes of a line (T431 feed)")
 
         # Started again: a new feed.
@@ -8750,7 +8780,7 @@ def focus_feed(renderer, target, work):
         sh.close()
         shells["bar"] = ShellProbe(listeners["bar"])
         f = wait_for(lambda: (lambda v: v if len(v["lines"]) >= 2 else None)(feed()), 5) or feed()
-        check(f["lines"][:1] == ['{"feed":1}'] and json.loads(f["lines"][1])["focus"]["title"].startswith("019999"),
+        check(f["lines"][:1] == ['{"feed":1}'] and json.loads(f["lines"][1])["focus"]["title"].startswith(latest),
               f"{renderer}: a piece started again gets a new feed, the version and the state now: {[l[:60] for l in f['lines'][:2]]} (T431 feed)")
     finally:
         for pr in probes:
@@ -8776,7 +8806,7 @@ def focus_feed(renderer, target, work):
         o = Probe(target, cenv)
         probes.append(o)
         o("toplevel 300 200 3355aa")
-        o("title-flood 20000 500")
+        o("title-for 2500 512")
         info = ask(ctl, {"cmd": "info"}, timeout=5)
         f = wait_for(lambda: (lambda v: v if v.get("eof") else None)(feed()), 3) or feed()
         text = open(os.path.join(rt, "wayland-feed-fault.log")).read()
@@ -8818,7 +8848,7 @@ STEP_SECONDS = {
     "touchpad": (1, 1),
     # T431: not yet measured on a runner.
     "desktop_corners": (8, 10),
-    "focus_feed": (3, 3),
+    "focus_feed": (8, 8),
 }
 DEFAULT_SECONDS = 15
 SHARD_TOTAL = [0]
