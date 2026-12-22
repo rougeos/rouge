@@ -41,7 +41,7 @@
 // table's (`bind`), which the table sets in the commit that carries the new width
 // (`native.setValue`); the core lays the built rows out again in that frame, header and rows
 // together.
-import type { FilledIcon, Icon as IconData } from "@rouge-kit/icons";
+import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronUp } from "@rouge-kit/icons";
 import { native, TemplateList, type AdjustEvent, type HostNode, type KeyDownEvent, type TrackEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -74,8 +74,8 @@ export interface TableColumn<T> {
   readonly isSortable?: boolean;
   /** An icon before the cell's text (the first column only: a file's or a folder's icon). */
   readonly icon?: (row: T) => IconData;
-  /** Filled first-column icons. Supply only icons with filled twins. */
-  readonly filledIcon?: (row: T) => FilledIcon;
+  /** Draw the first column’s icons filled when a filled twin exists. Defaults to outline. */
+  readonly isIconFilled?: boolean;
   /** The separator at the column's end can be dragged to change its width (`onColumnResize`).
    *  Needs `width`, which the app then keeps: the table stores nothing. Not the last column,
    *  which has no separator at its end. */
@@ -659,7 +659,7 @@ export function Table<T>(props: TableProps<T>) {
   const isFocused = s.focused || !!forced.forceState?.includes("focus") || isPreview;
   const look = useSelectionLook(ownLook, "list");
   const family = selectionFamily(look, isFocused);
-  const iconOf = first?.filledIcon ?? first?.icon;
+  const iconOf = cols[0]?.icon;
 
   // The template's handlers are captured once: they reach the current props through this.
   const open = useRef(onOpen);
@@ -927,7 +927,7 @@ export function Table<T>(props: TableProps<T>) {
                         const Soft = c.isNumeric ? CellNumberSecondary : CellTextSecondary;
                         return (
                           <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>
-                            {i === 0 && iconOf ? <CellIcon role="none" $ink={r.ink.is(...ROW_INKS)}><Glyph glyph={r.g0} filled={!!first?.filledIcon} stroke={1.75} /></CellIcon> : undefined}
+                            {i === 0 && iconOf ? <CellIcon role="none" $ink={r.ink.is(...ROW_INKS)}><Glyph glyph={r.g0} filled={first?.isIconFilled} stroke={1.75} /></CellIcon> : undefined}
                             {c.tone === "secondary"
                               ? <Soft style={lower} $tone={r.tone.is(...TONES)}>{(r as any)[CELLS[i]!]}</Soft>
                               : <T style={lower}>{(r as any)[CELLS[i]!]}</T>}
