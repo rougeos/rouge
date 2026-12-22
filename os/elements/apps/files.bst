@@ -34,7 +34,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 2eaf47ee8e23b4b65de8b7a43b753df7ea52b340
+  ref: dda277c7f645d9cbc897d323f1ec4e6af154ba87
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -136,8 +136,8 @@ config:
     done
     [ "$app $bundle $windowless" = "yes yes yes" ] \
       || { echo "ExecStart lacks --app %{appsdir}/files, --bundle %{appsdir}/files/dist/app.mjs or --windowless: $line"; exit 1; }
-    # The unit's type is the generator's (exec, or dbus once kit T579 is in
-    # the pin): nothing here asks for one. A BusName= line, when there is
+    # The unit's type is the generator's (exec before kit T579, dbus with
+    # BusName= since): nothing here asks for one. A BusName= line, when there is
     # one, is the app's id: under Type=dbus a wrong name fails every start.
     n=0
     while IFS= read -r l; do
