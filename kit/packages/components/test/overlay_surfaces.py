@@ -57,7 +57,20 @@ def fields(line):
 
 
 def is_open(a):
-    return find(a.tree(), MENU) is not None
+    """In the window: the menu is in the tree. In a popup: the window's copy of the menu takes no
+    input and is not in the tree, so the backend's trace says it: a popup opened and not closed
+    or dismissed since."""
+    if not getattr(a, "surfaces", False):
+        return find(a.tree(), MENU) is not None
+    state = {}
+    for l in open(a.err_path, errors="replace"):
+        m = re.search(r"kit: overlay-(step id=(\d+) opened|closed id=(\d+)|dismissed id=(\d+))", l)
+        if m:
+            if m.group(2):
+                state[m.group(2)] = True
+            else:
+                state[m.group(3) or m.group(4)] = False
+    return any(state.values())
 
 
 def readout(a, id):
@@ -86,6 +99,7 @@ def session(work, surfaces):
         raise RuntimeError("compositor did not start: " + open(log_path, errors="replace").read()[-1500:])
     app_env = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": path, "KIT_OVERLAY_TRACE": "1", "KIT_OVERLAY_SURFACES": "1" if surfaces else "0"}
     a = App(bundle=BUNDLE, size=WINDOW, n=0, painter=PAINTER, cwd=KIT, env=app_env)
+    a.surfaces = surfaces
     a.wait_first_frame(30)
     a.wait_sockets()
     a.inspect.idle(5)
@@ -281,6 +295,7 @@ def run(work, surfaces, offsets):
         if r and "delta" in offsets:
             dx, dy = offsets["delta"]
             ask(ctl, {"cmd": "test_motion", "x": r[0] + dx, "y": r[1] + dy})
+            time.sleep(0.15)  # a popup's runtime takes the motion on its own frame
             settle(a)
             key(ctl, ENTER)
             wait_for(lambda: not is_open(a), 3)
@@ -328,8 +343,8 @@ def run(work, surfaces, offsets):
         open_menu(a, ctl, w)
         h0 = (menu_rect(a, w, surfaces) or [0, 0, 0, 0])[3]
         seen = []
-        end = time.monotonic() + 4
-        while time.monotonic() < end and not find(a.tree(), "edge-menu-india"):
+        until = time.monotonic() + 4
+        while time.monotonic() < until and (menu_rect(a, w, surfaces) or [0, 0, 0, 0])[3] <= h0 + 40:
             seen.append(is_open(a))
             time.sleep(0.2)
         time.sleep(0.3)

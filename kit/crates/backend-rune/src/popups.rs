@@ -316,6 +316,9 @@ pub(crate) fn after_build(cx: &Cx<Host>, root_el: El) -> El {
         for id in gone {
             if let Some(sh) = s.shown.remove(&id) {
                 host.dismiss(sh.popup, PopupDismissReason::Programmatic);
+                if tracing() {
+                    eprintln!("kit: overlay-closed id={id}");
+                }
             }
             s.sizes.remove(&id);
             s.anchors.remove(&id);
