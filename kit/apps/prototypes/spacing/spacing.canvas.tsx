@@ -1,0 +1,23 @@
+// The spacing comparison (T454, stage 1): today's spacing and the three scales proposed in
+// kit/docs/proposals/spacing.md, on five screens, with a switch between them. The hidden entries
+// draw each set without the switch being pressed, for the pictures the proposal is judged by.
+import { entry } from "@rouge-kit/canvas";
+import { SpacingPage } from "./spacingPage.tsx";
+
+//
+// Constants.
+//
+
+const OPTIONS = { group: "Foundations/Spacing", size: [1440, 1080] as [number, number], background: "sunken" as const, padding: 24 };
+const LAB = { ...OPTIONS, group: "Lab/Spacing", hidden: true };
+
+//
+// Entries.
+//
+
+export const SpacingCompare = entry("Spacing: one scale (compare)", () => <SpacingPage defaultSet="today" />, OPTIONS);
+
+export const SpacingToday = entry("Spacing: today", () => <SpacingPage defaultSet="today" />, LAB);
+export const SpacingA = entry("Spacing: scale A", () => <SpacingPage defaultSet="a" />, LAB);
+export const SpacingB = entry("Spacing: scale B", () => <SpacingPage defaultSet="b" />, LAB);
+export const SpacingC = entry("Spacing: scale C", () => <SpacingPage defaultSet="c" />, LAB);
