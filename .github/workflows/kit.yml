@@ -20,14 +20,19 @@ on:
     branches: [main, 'kit/**']
     # Everything under kit/ but its prose: docs, READMEs and the canvas's README pictures start
     # no run (a docs-only push needs no [skip ci]). The Tasks app's fixtures are Markdown and are
-    # test data, so they count. Of tools/, only the task tool: the Tasks app runs it, and the unit
-    # job runs its tests. Later patterns win over earlier ones.
+    # test data, so they count. The npm workspace at the repository's root (T244): its package.json
+    # and lock, and our apps under apps/, their prose aside. Of tools/, only the task tool: the
+    # Tasks app runs it, and the unit job runs its tests. Later patterns win over earlier ones.
     paths:
       - kit/**
       - '!kit/**/*.md'
       - '!kit/docs/**'
       - '!kit/apps/canvas/docs/**'
       - kit/apps/tasks/fixture/**
+      - package.json
+      - package-lock.json
+      - apps/**
+      - '!apps/**/*.md'
       - tools/task
       - tools/task_test.py
       - .github/workflows/kit.yml
@@ -208,8 +213,8 @@ jobs:
         kit() { # on.push.paths above, in the same order: a later line wins over an earlier one
           case "$1" in
             kit/apps/tasks/fixture/*) return 0 ;;
-            kit/*.md|kit/docs/*|kit/apps/canvas/docs/*) return 1 ;;
-            kit/*|tools/task|tools/task_test.py|.github/workflows/kit.yml|\
+            kit/*.md|kit/docs/*|kit/apps/canvas/docs/*|apps/*.md) return 1 ;;
+            kit/*|package.json|package-lock.json|apps/*|tools/task|tools/task_test.py|.github/workflows/kit.yml|\
             desktop/compositor/protocols/rouge-painter-v1.xml|desktop/compositor/protocols/rouge-window-shape-v1.xml) return 0 ;;
           esac
           return 1
@@ -234,7 +239,7 @@ jobs:
           case "$1" in
             kit/tests/ci/box-base|kit/tests/ci/setup-fedora.sh|kit/tests/ci/box.sh|kit/tests/ci/host-prepare.sh|\
             kit/tests/ci/renderer.sh|kit/rust-toolchain.toml|kit/Cargo.toml|kit/Cargo.lock|kit/.cargo/*|\
-            kit/package.json|kit/package-lock.json|kit/crates/node-host/build-addon.sh|kit/crates/*/build.rs|\
+            package.json|package-lock.json|kit/crates/node-host/build-addon.sh|kit/crates/*/build.rs|\
             .github/workflows/kit.yml) return 0 ;;
           esac
           return 1
