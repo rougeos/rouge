@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:55Z
+updated: 2026-12-22T07:56Z
 ---
 
 ## Goal
@@ -37,3 +37,4 @@ First the facts, from the lab machine's journal (asked of the OS coordinator): w
 - 2026-12-22T07:55Z From the OS coordinator, on the live session (its message, 2026-12-22T07:48Z): a second picture two minutes later is the same, so 'never', not 'late'. The painter bound its global and its set was switched in; no refused, failed or gone line; its process is alive. Demo's bar has a title, which the fallback never draws.
   - So the painter's pieces are in use and the first reading (the fallback frame) is very likely wrong. What is left: a framed window's lower corners are not cut, and perhaps its lower shadow not drawn, on a real GPU or everywhere.
   - Given to the compositor's agent, with the OS coordinator's offer of further readings from the session.
+- 2026-12-22T07:56Z started
