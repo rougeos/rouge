@@ -50,3 +50,8 @@ With apps keeping their working state in the database (D501), an app must have o
   - SIGTERM is caught by the framework in every thread model.
   - The canvas control server's clean-up runs in the same event.
   - Waiting on both coordinators' answers; the apps coordinator was asked what its apps hold between writes.
+- 2026-12-22T06:13Z The agent measured what an app gets today when it ends, and proposed the rule; the coordinator agreed to it.
+  - Today an app gets nothing: after its last window closes the process ends in 13 ms on Linux and 203 ms on macOS with no event; on a request to end (the session ending, an update) it is killed in 4 to 9 ms.
+  - The rule: an app relies on nothing at exit and writes as the user works. The framework still gives one last event, bounded at 200 ms, the same on a closed last window, an app quit and a request to end, with the reason (closed, quit, ended). The window is hidden at once.
+  - Added by the coordinator: an interrupt and a hang-up go the same way; the handler can be removed; the doc says which exits give no event (a crash, a kill, a power cut, a failed start).
+  - The apps' coordinator is asked what its apps hold in memory between writes; the bound is argued again if anything holds longer than 100 ms.
