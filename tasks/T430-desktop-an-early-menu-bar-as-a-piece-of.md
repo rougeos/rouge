@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:39Z
+updated: 2026-12-22T17:40Z
 blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
@@ -274,3 +274,5 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
 - 2026-12-22T17:39Z Landed on main as 3f948386, on run 51116298447 (head be308a72, every job green on both architectures). The coordinator read six test logs: 0 FAIL, 0 UNJUDGED; the bar's lines on arm64 and x86_64: shown at 1920 by 28, the window placed at y 28, the field keeps the keyboard, the name follows the focus (36 px, 117 px, none), the clock follows the zone.
   - The packaging list is with the image's agent for the next desktop pin; the Mac and OS coordinators are told.
   - Not checked: our own compositor (the checks ran under sway), a compositor restart, the laptop. Open: the image, the laptop trial, the glyphs into the shared icon set (a task of its own), the checks moved to text (T543).
+- 2026-12-22T17:40Z Landed by the coordinator as 3f948386 on run 51116298447. The packaging list is with the image's agent. Staying reachable for the laptop trial.
+- 2026-12-22T17:40Z Laptop trial: the bar comes with the image's pin, prepared by the image's agent; this agent builds nothing for it and answers the Mac coordinator's findings (coordinator's word).
