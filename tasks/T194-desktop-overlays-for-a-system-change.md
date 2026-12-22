@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T15:36Z
+updated: 2026-12-22T15:55Z
 waiting: the owner
 preview: canvas kit/t194-unified-overlays: Desktop: overlays and now playing as one (try); Desktop: overlays and now playing as one, in stills (try); Desktop: overlays and now playing as one, every overlay (try)
 ---
@@ -84,6 +84,23 @@ Lean: 2
   - To try: Previous / Next on the 1440 screen, then hover the item on both screens.
   - Not verified: the live motion; I can only render still frames. Your older now-playing and notch entries are unchanged.
   - Your turn: does the title change slide smoothly now, and does the notch's panel feel the same as the bar's?
+- 2026-12-22T15:39Z owner: The text change move is still glitchy. Analyze it frame by frame if you must.
+  - The notch transition is good.
+  - Let's try using filled icons for the speaker/brightness/keyboard/mic/screen.
+- 2026-12-22T15:39Z agent, state: seen
+- 2026-12-22T15:39Z agent, state: seen; analyzing the text change frame by frame, filled icons next
+- 2026-12-22T15:50Z agent, iteration 5: Iteration 5.
+  - Text change, frame by frame (recorded on the build machine):
+  - What was glitchy: the title's box did widen on the spring, but the artist jumped to its new place on the first frame, and a clip around the title wiped the new text in and cut the old one.
+  - Now: the artist and the level slide with the title, nothing is clipped, and an artist that does not change does not fade. Checked frame by frame on five track changes.
+  - Filled icons: speaker, sun, keyboard, microphone, and the four output devices (laptop, headphones, speaker, display). Caps Lock On is the filled arrow and Off the outlined one, in place of the dim icon (my proposal). The ones the icon set lacks are drawn in the prototype for now.
+  - To try: Previous / Next on the 1440 screen; the every-overlay entry for the icons.
+  - Your turn: is the title change smooth now, and do the filled icons work, the crossed-out microphone in particular?
+- 2026-12-22T15:53Z owner: Ok that's much better. Ship it.
+- 2026-12-22T15:53Z agent, state: seen
+- 2026-12-22T15:53Z owner: We can remove the other overlay explorations.
+- 2026-12-22T15:53Z agent, state: seen; design settled
+- 2026-12-22T15:54Z agent: Noted, thank you. One thing so it is not a surprise: the fix for the jumping width is in this prototype only. The same fix in the framework's cross-fade, so that other cross-fades stop jumping too, is its own task, T532.
 
 ## Done when
 
@@ -174,3 +191,29 @@ Lean: 2
   - The owner's existing now-playing, notch and T344 entries render the same pictures and trees as before.
   - Not verified: the live motion (only held frames render here).
 - 2026-12-22T15:36Z The width jump the owner saw was not the prototype's setting alone: the cross-fade control animates only its own box, and the boxes around it took the new size at once. Fixed in the round's entry by asking for motion on those boxes; the gap in the control is its own task, T532.
+- 2026-12-22T15:39Z Owner, 2026-12-22T15:39Z, on iteration 4:
+  - "The text change move is still glitchy. Analyze it frame by frame if you must."
+  - "The notch transition is good."
+  - "Let's try using filled icons for the speaker/brightness/keyboard/mic/screen."
+- 2026-12-22T15:44Z Frame recording of the title change started on the remote build machine (run 20261222-154433-eec4, branch at 2ca7b394: iteration 4 plus test ids only), analysis only, as the coordinator agreed.
+- 2026-12-22T15:48Z Frames of iteration 4's title change (remote run 20261222-154433-eec4, Next four times in the 1440 bar):
+  - The title's box and the item take the new width on the spring (title 70 to 108 pt, item 199 to 236 pt, about 300 ms), the item re-centering smoothly.
+  - The artist jumps: on the first frame its box lands where it ends relative to the new title (+38 pt, then -16 pt), then only drifts; in the second case it sits on the leaving title for about 300 ms. Its fade-truncating wrapper does not follow its parent's spring (a renderer flow question, sent to the coordinator).
+  - The title is wiped: the fade-truncating place around the CrossFade clips the arriving text to the box's moving width with a hard edge, and cuts the leaving one as it shrinks.
+- 2026-12-22T15:50Z Iteration 5 (dfaabd72), frames confirmed on the remote machine (run 20261222-154829-6634, Next five times):
+  - The artist's place and the level now move on the spring with the title's box (for example the artist 1043 to 1062 pt over about 300 ms, no jump); an artist that does not change does not fade.
+  - Neither title is clipped any more: each layer keeps its own width while it crosses.
+  - Filled icons in the overlay: the set's twins for volume, the sun and the microphone; stand-ins drawn by the twins' rules for the other volumes, the keyboard, the microphone off and the four outputs; Caps Lock On filled, Off outlined (replacing the dim icon, my proposal).
+- 2026-12-22T15:53Z Owner, 2026-12-22T15:53Z, on iteration 5: "Ok that's much better. Ship it."
+  - The design is settled: entry "Desktop: overlays and now playing as one (try)" with its stills and every-overlay entries, branch kit/t194-unified-overlays at dfaabd72.
+- 2026-12-22T15:54Z The design is right (owner, 15:53Z: "Ok that's much better. Ship it."). Handed to verification:
+  - Settled remarks, in the owner's words: 13:40Z "Yes for volume and brightness; show me the other four in that form first; [...] we will need to build this as a unified system with the now playing, as they are mutually exclusive." 15:24Z "I don't want to have the now playing disappear when an overlay appears, and I want to keep the previous anmation of overlays starting from 50% width. But expanding now playing should be exclusive with the overlay." 15:22Z and 15:29Z: title and artist cross-fade on their own, the width animated. 15:39Z "The notch transition is good." and "Let's try using filled icons for the speaker/brightness/keyboard/mic/screen."
+  - Entry: group Prototypes/Desktop, "Desktop: overlays and now playing as one (try)" with "..., in stills (try)" and "..., every overlay (try)"; branch kit/t194-unified-overlays at dfaabd72; files barCenter*.tsx, bar-center.ts, useBarCenter.ts, barOverlay.tsx, overlayContent.tsx, nowPlayingAway.tsx, nowPlayingPosition.tsx.
+  - Values (bar-center.ts): pill 232 by 44 pt, 8 pt under the 28 pt bar, grown from half its size on the 0.3 s spring, bounce 0.15, fades 200/200 at 100 ms (T344); stays 1.5 s after the last level change, 2 s for words, at least 1 s at rest; 16 volume steps; reduced motion: no blur, in 0.1 s, out 0.2 s; text width on spring-settle (0.35 s, bounce 0.15); CrossFade 300 ms; the notch's panel on the bar's grow.
+  - Rules (useBarCenter.ts): the indicator always stays in the bar; the panel and the pill exclude each other; a change with the panel out shows in its lower row (alternative: waits); the pointer over the item sends the pill back, then the panel comes out; a change while the pill shows changes it in place.
+- 2026-12-22T15:54Z The coordinator read the owner's two lines in the thread, 2026-12-22T15:53Z: "Ok that's much better. Ship it." and "We can remove the other overlay explorations." The design is settled. Next: the other explorations removed (the agent lists them first), pictures, a behaviour check of the bar's middle rules and a recorded check of the title change, then one workflow run and landing. The real shell piece is a task of its own after that.
+- 2026-12-22T15:55Z Verification, step 1: the removal list sent to the coordinator before deleting anything.
+  - Remove: systemOverlay (3 entries, test app overlay.tsx and its checks), grownOverlay (2 entries, its test app and checks), liquidOverlay's 2 canvas entries.
+  - Asked: the liquid overlay is also the only fixture of the renderer's liquid scene and of the drawing-thread binding check; proposed to keep its component, test app and checks.
+  - Keep: the three unified entries and the now-playing entries (not overlay explorations).
+- 2026-12-22T15:55Z Removal ruled by the coordinator from the agent's list: the system overlay, the grown overlay and the liquid overlay's canvas entries go, with the first two's test apps and checks (the new bar-middle check takes over what still applies). The liquid overlay's component and checks stay as the only fixture of the renderer's liquid scene and of the drawing-thread binding checks; the scene's fate is T536. The now-playing entries are kept: they are not overlay explorations and hold variants the unified entry does not offer.

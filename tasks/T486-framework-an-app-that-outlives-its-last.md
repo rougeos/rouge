@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:35Z
+updated: 2026-12-22T15:51Z
 ---
 
 ## Goal
@@ -200,3 +200,23 @@ Lean: 1
   - C11, C12: taken, with 13 and 2.
   - C13: taken, saturating times (in the rate's test).
   - C14, C15: documented, in section 4.
+- 2026-12-22T15:38Z Sent the kit coordinator the list and the counts: 15 new checks (10 kit-core, 3 launches, 2 JS). Head 84aeb772, every push [skip ci]. The warm-against-cold bench, run 153515-a8a4, is queued.
+- 2026-12-22T15:46Z The kit coordinator's reading of bus.rs and launch.rs at 84aeb772: one fault and three smaller points.
+  - 1, a refusal remembered whatever its cause (our own connection failing too): taken. launch::Read and is_remembered decide it, and bus.rs carries the read's reason out. Check a_refusal_is_remembered_only_from_an_answer_about_the_caller, seen to fail at 2cd0ec8e (run 154449-8885), fixed in 2402e1de.
+  - 2, an undumpable process (a program with file capabilities) is UnknownCaller: taken as documentation. Section 4's limits, item 6; T519's image test gets the shell's own launch and a capability check.
+  - 3, flatpak- parts take the host's session helper and portal: taken as documentation, in is_sandboxed's comment and section 4. On purpose.
+  - 4, serving left true when the thread cannot start: set false. Not testable from outside.
+  - D227 (com.rougeos): the launch names move in the same commit. ENDING and every Refusal are com.rougeos.Launch.*; the examples in the proposal, app-structure's Launches section and service-files' tests use com.rougeos.Files. Test app ids and the rest of the tree are left for T533.
+  - Run 154643-f634 started: the checks and the bench, at 2402e1de.
+- 2026-12-22T15:50Z Run 154643-f634 at 2402e1de passed, and run c7d779b8's launcher tests:
+  - kit-core: launch tests 20 of 20.
+  - The launcher's tests: 22 of 22, once the last pattern was moved to com.rougeos (c7d779b8).
+  - The addon builds, tsc passes; launches, lifetime and closing: all pass.
+  - Bench tests/bench/launches.py, ten rounds each, sway and the CPU painter, in the remote container:
+  - Activate on the bus to a windowless app, to its first frame: median 6.7 ms (5.2 to 12.3).
+  - A second kit-react start that forwards: median 38.6 ms (37.1 to 55.7).
+  - A cold start: median 53.3 ms (51.2 to 55.6).
+  - In section 9 at 9b3e1c01.
+- 2026-12-22T15:51Z Step 2, the coordinator's reading of the reworked bus and rules files, whole, at 84aeb772: one fault of the rework (a refusal for a caller that could not be read was remembered whatever its cause, so one failure of the app's own credentials connection would refuse that caller, most likely the shell, for as long as the app ran) and three smaller points. All four are worked at 9b3e1c01, with a test that failed before the fix; the launch interface's error names moved to com.rougeos (D227).
+  - The two files at 9b3e1c01 went back to the second outside reader once, from an empty folder, every project name replaced; its findings follow.
+  - Bench on the remote machine, CPU painter, ten rounds each, launch to first frame: an Activate on the bus to an app running with no window 6.7 ms median, a second start that hands the launch over 38.6 ms, a cold start 53.3 ms.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t185-material-buttons
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T15:35Z
+updated: 2026-12-22T15:43Z
 waiting: the owner
 preview: canvas kit/t185-dark-buttons: Buttons on a material: solid and raised (try)
 ---
@@ -50,6 +50,19 @@ Lean: 1
   - C: Quiet: white at 17%, brighter when pressed; no edge, no shadow.
   - Reference: today's raised dark, the one with the outline, kept for comparison.
   - your turn: which dark version, or what to change
+- 2026-12-22T15:37Z agent, iteration 2: The background changed: every button now sits on the material you settled today in T061, not the old frost.
+  - That is white at 80% in light, #1e1e1e at 76% in dark, the 30 pt blur with stronger colors, and the window's content at #040404 in dark. Otherwise you would be judging the buttons on a background that is going away.
+  - The candidates are as in iteration 1: A: macOS (white 25%, faint top edge, soft shadow), B: Lifted (opaque gray, no black ring), C: Quiet (white 17%, nothing else), and the Reference with the outline.
+  - In light, the white raised buttons stand out a little less on the whiter material over the light part of the wallpaper; worth a glance too.
+  - your turn: which dark version, or what to change
+- 2026-12-22T15:42Z owner: Let's pull the actual window material choices I made with the other agent so that I can review the buttons on the actual material we'll use.
+- 2026-12-22T15:42Z agent, state: working on it: putting the buttons on the window chrome you chose at 15:41 (the material made opaque until the compositor blurs)
+- 2026-12-22T15:43Z agent, iteration 3: The buttons are now on the window chrome you chose at 15:41 in T061: the material made opaque, white in light and #181818 in dark, with the content at #040404.
+  - A new switch at the top, Behind the window, opens on that; Blurred shows the material as it will be once the compositor blurs (T530).
+  - Dark: A, B and C all read on #181818, none with the black ring; only the Reference row has it.
+  - Light: one problem. On the opaque white chrome, the raised white buttons are white on white, shown only by their faint shadow (look at the rows in light).
+  - Today's gray fills (first option of the button switch) still read on white; the raised white look only works over the blurred material.
+  - your turn: which dark version; and for light on the opaque white chrome, keep today's gray fill until the blur, or something else?
 
 ## Done when
 
@@ -103,3 +116,13 @@ Lean: 1
 - 2026-12-22T12:59Z preview: canvas kit/t185-dark-buttons: Buttons on a material: solid and raised (try)
 - 2026-12-22T12:59Z Iteration 1 posted in the thread (preview: kit/t185-dark-buttons, the entry Buttons on a material: solid and raised (try)). Waiting on the owner's choice.
 - 2026-12-22T15:35Z Still waiting on the owner's answer to iteration 1 (posted 12:59Z); the task is in the owner's inbox, listeners running.
+- 2026-12-22T15:37Z Committed 0ad53ae7 on kit/t185-dark-buttons, [skip ci]: at the coordinator's word, the entry is on the material the owner settled today (T061, D226) instead of the old frost.
+  - White at 80% in light, #1e1e1e at 76% in dark, 30 pt blur, saturation 2.4; window content #040404 in dark. Values copied from kit/t061-frost.
+  - The preview-only contentFill on WindowChrome is taken from kit/t061-frost's 01ad5fae unchanged (same base blobs), so the branches merge cleanly.
+  - Checked: type check clean; off-screen render at scale 2 in light and dark, read: candidates still distinct in dark, no ring but on the reference; in light the white raised buttons stand out less on the whiter material over the light wallpaper part.
+- 2026-12-22T15:37Z Plan, from the coordinator: when T061 lands on main, merge main into kit/t185-dark-buttons, drop the copied contentFill lines and the literal material values for main's tokens (window-content, the material token and its utility), resolving the two library files to main's side.
+- 2026-12-22T15:43Z The owner in the thread, 2026-12-22T15:42Z: "Let's pull the actual window material choices I made with the other agent so that I can review the buttons on the actual material we'll use."
+  - Committed f7e27acb on kit/t185-dark-buttons, [skip ci]: a Behind the window switch, opening on the chrome the owner chose in T061 at 15:41Z (the material made opaque until T530: white in light, #181818 in dark, content #040404 in dark), and Blurred (the material over the wallpaper).
+  - Checked: type check clean; off-screen render at scale 2, light and dark, read.
+  - Dark: all three candidates read on #181818; only the reference has the ring.
+  - Light: on the opaque white chrome the raised white buttons are white on white, shown only by their faint shadow; put to the owner as a question.

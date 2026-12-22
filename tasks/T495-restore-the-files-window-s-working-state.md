@@ -5,7 +5,7 @@ status: in-progress
 owner: Files state agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T15:13Z
+updated: 2026-12-22T15:47Z
 parent: T117
 ---
 
@@ -49,3 +49,9 @@ Build the storage and test it against fixtures separately from the preview desig
 - 2026-12-22T15:13Z Sent the coordinator the proposed T486 handoff. Keep one process cache and bind a fresh window only on activation. Restoring an exact key still needs Kit.
   - The benchmark should check the first presented row names and count after a change with no window. The existing benchmark measures cache access.
   - Also flagged Linux filenames whose decoded labels collide as a selection and navigation case.
+- 2026-12-22T15:44Z The owner, 2026-12-22, answering T528 about the app namespace
+  - “For now: com.rougeos”
+  - D227 names com.rougeos.Files. Align the app id, SQLite directory and test before landing. The previous development id has only been tested against generated folders.
+- 2026-12-22T15:45Z Read T528’s answer and D227 naming. Updating Files on kit/files-window with the com.rougeos.Files manifest and private storage path, with normal and explicit-key fixture checks. No migration.
+- 2026-12-22T15:47Z Signed 66963f2d on kit/files-window changes the id and private path to com.rougeos.Files. In a generated Home both fresh launch and explicit restore matched SQLite’s actual open file against the manifest id, with only the new private location created.
+  - A separate fixture with old development data preserved the old bytes and directory contents after both opens. Workspace type checking and 25 local tests passed, one Linux-only test skipped. Kit still emits an advisory about the old namespace until T533. The bundle builds.

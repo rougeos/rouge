@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings prototype agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T15:32Z
+updated: 2026-12-22T15:43Z
 parent: T398
 ---
 
@@ -56,3 +56,13 @@ The owner chose the trial in T398. Start with a synthetic provider using native 
   - The current deployment fixture checks metadata. Rendering a second row and attaching it to real Settings still need separate checks.
 - 2026-12-22T15:32Z 15:32 UTC check of Kit run 51071191695 on 17ead84e. Eight jobs passed. Only behaviour-2 failed, at the T348 check with both events at 38 ms.
   - The final arm64 behaviour verdict was still queued. Skipped the conditional rerun because the run had not finished.
+- 2026-12-22T15:33Z Started a separate synthetic host from 17ead84e on kit/settings-provider-host. The original workflow branch stays unchanged.
+  - Plan a stable controlled Switch with status read from the provider session, and a metadata-only index for deployment changes while the provider is stopped.
+- 2026-12-22T15:35Z Signed 94246980 on separate branch kit/settings-provider-host with workflow skipped. The fixture built without warnings and all 11 Node tests passed, including search during provider stop, update, rollback and removal.
+  - The headless Kit remote trial 20261222-153533-371e will check real keyboard focus and AT-SPI with the same synthetic provider. The original workflow branch is unchanged.
+- 2026-12-22T15:38Z Remote run 20261222-153533-371e still queued after three minutes. The separate CI status timer remains active.
+- 2026-12-22T15:42Z At 15:42 UTC Kit run 51071191695 completed with only the T348 failure and the aggregate verdict. The trial branch remained at 17ead84e. GitHub accepted one failed-jobs-only rerun under T492.
+- 2026-12-22T15:42Z The headless trial 20261222-153533-371e was queued behind the two remote slots for seven minutes at 15:42 UTC. No workflow was requested for that branch. The native focus and AT-SPI result is unknown.
+- 2026-12-22T15:43Z Coordinator took over the existing failed-jobs retry and synthetic host trial 20261222-153533-371e. The latter has been in the two-slot remote queue for seven minutes. Next bounded check at 16:03 UTC. No duplicate job.
+- 2026-12-22T15:43Z The local Kit test host observed the same Mail switch node and role across all three edits. Each produced pending, then on, refused or unavailable with the correct value. The local hook cannot check native focus or AT-SPI.
+  - Verified the 94246980 SSH signature and clean branch diff. The coordinator took over the remote result and CI rerun.

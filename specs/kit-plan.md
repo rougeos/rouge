@@ -145,6 +145,7 @@ Placed on 2026-12-21, in this order after what is already in work:
 
 - The material (D226, T061), being built 2026-12-22: one translucent material for menus, bars, sidebars, chrome, the menu bar and the dock, and a darker content color in dark. A brick for every app's look; lands after its pictures are read.
 - **Blur behind a window, the compositor's part (T530, Q96): moved to the front by the owner, 2026-12-22** ("The material, opaque. But we need the blur asap, so let's prioritize that."). Design, then a first build the owner can see in a real window, then the checks. Until it exists a real window's chrome draws the material's opaque form (white, #181818).
+- **Menus and popups may leave their window (T535): asked by the owner, 2026-12-22** ("I don't think it should be a requirement that menus are drawn within window's edge. That's not how macOS works."). An overlay in a surface of its own, a new primitive of the core: design first, ruled on by the coordinator, then our desktop, then macOS. The menu bar's menus need it (T430); outside its window a menu's material is blurred by the compositor (T530).
 - App ids move from the placeholder io.rouge to com.rougeos (D227, T533): one mechanical change in the framework, after the launch work (T486) is on main.
 - Wide-gamut (P3) color (T531; the base's part is T529): a study first, of how the tokens are written; no token changes before the owner has seen the proposal.
 

@@ -5,9 +5,8 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T15:27Z
-waiting: the owner
-preview: canvas kit/t061-frost: Materials: frost, choose
+updated: 2026-12-22T15:54Z
+preview: canvas kit/t061-frost: Materials
 ---
 
 ## Goal
@@ -107,6 +106,14 @@ Lean: 1
   - Not blurred, the material opaque: the material's own color, white in light and #181818 in dark. In light this makes the frame the same white as the content.
   - Menus, popovers, bars over scrolling content, and the shell's menu bar and dock keep the live blur in every case.
   - your turn: which of the two ships until the compositor can blur behind windows?
+- 2026-12-22T15:41Z owner: The material, opaque. But we need the blur asap, so let's prioritize that.
+  - Also, I don't understand why it's easier to blur behind a dropdown, that might be partly outside the window vs. to blur a window.
+- 2026-12-22T15:41Z agent, state: seen
+- 2026-12-22T15:42Z agent: The material, opaque, then: I make it the chrome's color (white in light, #181818 in dark). I am passing the priority of the window blur (T530) to the coordinator.
+  - Why a menu is easier: our menus are drawn by the app, inside its own window (they are kept within the window's edges). What is behind a menu is the app's own drawing, which it already holds, so blurring it is one more step in its own paint.
+  - What is behind a window is the desktop and other apps' windows. An app never sees those pixels; only the compositor does, so only the compositor can blur them. That is T530.
+  - A menu that went past the window's edge would be a surface of its own, and would need the compositor for the same reason.
+- 2026-12-22T15:54Z owner: Ok. Ship it.
 
 ## Done when
 
@@ -228,3 +235,14 @@ Lean: 1
 - 2026-12-22T15:24Z Found while building, by the agent: in a real window the chrome is the window's own root and has nothing of the window's behind it, so the material there would blur nothing; only the canvas's desktop example shows windows over a wallpaper, because it draws the wallpaper itself. The look the owner approved for windows therefore needs blur behind the window from the compositor (T530). What a real window's chrome shows meanwhile (today's opaque gray, or the material's opaque form, which in light is the same white as the content) is put to the owner as one more iteration; the chrome's color changes only on that answer.
 - 2026-12-22T15:27Z Iteration 7 (pushed with [skip ci]): Behind the window switch in the Windows view (blurred / today's gray #ececec-#262626 / the material opaque white-#181818), as the coordinator asked; the question of which ships until T530 put to the owner.
   - Token work in the same commit: --color-material and @utility backdrop-material (blur 30, saturate 2.4) in design/theme.css; frosted-1/-2 and --blur-popup removed; every class use moved; --color-window-content on WindowContent's unified card; Rust resolver reads backdrop-filter in an @utility; conformance cases added.
+- 2026-12-22T15:41Z Owner, 15:41Z, in the thread: "The material, opaque. But we need the blur asap, so let's prioritize that."
+  - Settled: until the compositor blurs behind windows (T530), a real window's chrome is the material made opaque (white in light, #181818 in dark).
+  - The priority of T530 goes to the coordinator.
+- 2026-12-22T15:44Z The coordinator read the owner's answer in the thread, 2026-12-22T15:41Z: "The material, opaque. But we need the blur asap, so let's prioritize that." Until blur behind windows exists (T530, now at the front), a real window's chrome is the material's opaque form: white in light, #181818 in dark.
+- 2026-12-22T15:45Z preview: canvas kit/t061-frost: Materials
+- 2026-12-22T15:45Z Committed and pushed with [skip ci]: bg-chrome is now the opaque material (white / #181818), as the owner chose at 15:41Z and the coordinator confirmed.
+  - The round's apparatus is removed (the nine-way switch, sliders, the preview-only content fill, material.ts's candidates).
+  - One entry, "Materials", shows the material on the four surfaces (painted with bg-material and backdrop-material) and the desktop's windows; the desktop's window control is Material or Opaque.
+  - changes.md has the Act entry (frosted-1/-2 and blur-popup removed; none used under apps/) and a Note for window-content and chrome.
+  - Checked: tsc clean; off-screen renders of every Materials entry, light and dark, read.
+  - Preview now names the entry "Materials".
