@@ -184,13 +184,25 @@ slower CPU than the build machine's for pixman.
 
 ## 8. What a client can newly ask or learn (for the two outside readers)
 
-- **Cost.** Per surface at most 16 rectangles. The work is bounded by the surface's area on the
-  output plus the margin, and only what is seen is blurred (computed from the compositor's own
-  stacking, 4); a hidden or covered surface costs nothing. A surface fully transparent where it
-  marks material is drawn the same: that is the bounded cost, not a way around it. A client can make the compositor re-blur every frame by animating what is behind
-  it, only with its own other surfaces behind (a surface's own commits do not re-blur it). A
-  client with many surfaces with material, stacked, costs one blur each: the frame's blurs are
-  bounded at 32 (more are drawn without, one log line). Per-client quotas remain a later stage.
+- **Cost.** Per surface at most 16 rectangles, each corner radius at most 32 points. Only what is
+  seen is blurred (computed from the compositor's own stacking, 4); a hidden or covered surface
+  costs nothing. A surface fully transparent where it marks material is drawn the same: that is
+  the bounded cost, not a way around it. A client can make the compositor blur again every frame
+  only by changing what is behind its material, which it can do with its own other surfaces.
+  So the bound is per frame and over every client together (blur.rs):
+  - at most 32 materials blurred a frame (`BLURS_MAX`); more are drawn without, one log line;
+  - at most two outputs' worth of area read and blurred a frame (`AREA_OUTPUTS`); past it a
+    material keeps its last picture (moved with its box) or is drawn without, and is owed: it is
+    blurred before the others in the next frames, so no material starves. One blur always goes
+    ahead, so a material larger than the budget still gets its picture;
+  - at most four outputs' worth of pixels held in kept pictures, all materials together
+    (`KEPT_OUTPUTS`, 64 MB at 2560x1600); past it the pictures of materials not in the frame go
+    first, oldest first, then a material is drawn without. Pictures not used for a second go.
+  - So a hostile client costs at most about two full-output blurs a frame (on the build machine's
+    software renderers at 2560x1600, extrapolated from section 7 by area: about 60 ms with OpenGL
+    ES on llvmpipe, about 100 ms on pixman; on a GPU, not measured) and 64 MB, however many surfaces it makes. It slows other
+    windows' material (their pictures may be a frame or more old), never their correctness.
+  - Per-client quotas remain a later stage.
 - **What it learns.** Whether the compositor blurs (the state event), which also tells that the
   machine draws on a GPU or not, or that the desktop turned it off. Nothing of the pixels behind:
   nothing is read back to any client. One indirect channel remains: when the backdrop changes,

@@ -68,6 +68,17 @@ pub const BLURS_MAX: usize = 32;
 const FRONT_MAX: usize = 64;
 /// A kept picture not used for this long goes.
 const KEEP: Duration = Duration::from_secs(1);
+/// The most a frame blurs, in the area of the regions read, as outputs'
+/// worth: what any number of materials, from any number of clients, costs
+/// a frame. Past it a material keeps its last picture (moved with it) or,
+/// with none, is drawn without; it is owed, and blurred before the others
+/// in a later frame (a frame is asked soon). One blur always goes ahead, so
+/// a material larger than the budget still gets its picture.
+pub const AREA_OUTPUTS: i64 = 2;
+/// The most the kept pictures hold, all materials together, as outputs'
+/// worth of pixels. Past it the pictures of materials not in this frame go
+/// first, oldest first; then a material is drawn without its blur.
+pub const KEPT_OUTPUTS: usize = 4;
 
 /// The blur's standard deviation in pixels at a scale.
 pub fn sigma_px(scale: f64) -> f64 {
@@ -461,6 +472,9 @@ struct Entry<T> {
     bag: DamageBag<i32, Physical>,
     /// Its picture is a frozen one (`Cache::freeze`), from before a move.
     frozen: bool,
+    /// It was not blurred when it should have been (`AREA_OUTPUTS`): it goes
+    /// first in the next frames' budget.
+    owed: bool,
     /// Its last blurs' times (ms), the newest last, at most `TIMES`.
     times: Vec<f64>,
     /// The choice for the move under way, made once as it starts: frozen
@@ -489,6 +503,14 @@ pub struct Cache<T> {
     /// A move or resize by the pointer is under way: a move that pauses
     /// has not ended (its choice holds).
     pub held: bool,
+    /// This frame's budget (`begin`): the area it may blur, the area blurred,
+    /// the area kept for owed materials not yet reached, the most bytes the
+    /// pictures may hold, and when the prepass began.
+    budget: i64,
+    spent: i64,
+    reserved: i64,
+    kept_max: usize,
+    frame: Instant,
     /// A frozen picture was drawn: a frame is wanted soon to make it again.
     refresh: bool,
     pub stats: Stats,
@@ -496,7 +518,21 @@ pub struct Cache<T> {
 
 impl<T> Default for Cache<T> {
     fn default() -> Self {
-        Cache { entries: HashMap::new(), gles_chain: None, pixman_scratch: None, again: false, freeze: None, held: false, refresh: false, stats: Stats::default() }
+        Cache {
+            entries: HashMap::new(),
+            gles_chain: None,
+            pixman_scratch: None,
+            again: false,
+            freeze: None,
+            held: false,
+            budget: 0,
+            spent: 0,
+            reserved: 0,
+            kept_max: 0,
+            frame: Instant::now(),
+            refresh: false,
+            stats: Stats::default(),
+        }
     }
 }
 
@@ -519,6 +555,10 @@ pub struct Stats {
     /// Moves begun (pixman), by the choice made: frozen or live.
     pub moves_frozen: u64,
     pub moves_live: u64,
+    /// Blurs put off for the frame's budget (`AREA_OUTPUTS`), and materials
+    /// drawn without for the pictures' bound (`KEPT_OUTPUTS`), since start.
+    pub deferred: u64,
+    pub without: u64,
     #[serde(skip)]
     told_over: bool,
 }
@@ -536,6 +576,52 @@ impl<T> Cache<T> {
         std::mem::take(&mut self.refresh)
     }
 
+    /// A prepass begins: its budget, from the output's pixels; `owed`, the
+    /// area of the owed materials, kept for them.
+    fn begin(&mut self, out: Size<i32, Physical>, owed: i64) {
+        let area = i64::from(out.w.max(0)) * i64::from(out.h.max(0));
+        self.budget = AREA_OUTPUTS * area;
+        self.spent = 0;
+        self.reserved = owed;
+        self.kept_max = KEPT_OUTPUTS * (area as usize) * 4;
+        self.frame = Instant::now();
+    }
+
+    /// Whether the material `key` may be blurred now, for `p`.
+    fn admit(&mut self, key: &ObjectId, p: &Plan) -> Admit {
+        let area = i64::from(p.region.size.w) * i64::from(p.region.size.h);
+        let owed = self.entries.get(key).is_some_and(|e| e.owed);
+        if owed {
+            self.reserved -= area;
+        }
+        let ahead = if owed { 0 } else { self.reserved.max(0) };
+        if self.spent > 0 && self.spent + ahead + area > self.budget {
+            return Admit::Defer;
+        }
+        let bytes = picture_bytes(p.at);
+        let mut held = self.entries.iter().filter(|(k, _)| *k != key).map(|(_, e)| e.bytes).sum::<usize>();
+        if held + bytes > self.kept_max {
+            let mut idle: Vec<(Instant, ObjectId)> =
+                self.entries.iter().filter(|(k, e)| *k != key && e.used < self.frame && e.bytes > 0).map(|(k, e)| (e.used, k.clone())).collect();
+            idle.sort_by_key(|(t, _)| *t);
+            for (_, k) in idle {
+                if held + bytes <= self.kept_max {
+                    break;
+                }
+                if let Some(e) = self.entries.get_mut(&k) {
+                    held -= e.bytes;
+                    e.bytes = 0;
+                    e.tex = None;
+                }
+            }
+            if held + bytes > self.kept_max {
+                return Admit::Without;
+            }
+        }
+        self.spent += area;
+        Admit::Blur
+    }
+
     fn sweep(&mut self) {
         let now = Instant::now();
         self.entries.retain(|_, e| e.surface.upgrade().is_ok() && now.duration_since(e.used) < KEEP);
@@ -546,6 +632,40 @@ impl<T> Cache<T> {
         let scratch = self.pixman_scratch.as_ref().map_or(0, |(s, _)| (s.w.max(0) as usize) * (s.h.max(0) as usize) * 4);
         self.entries.values().map(|e| e.bytes).sum::<usize>() + chain + scratch
     }
+}
+
+/// What a material may do this frame (`Cache::admit`).
+enum Admit {
+    Blur,
+    Defer,
+    Without,
+}
+
+/// The bytes of a kept picture of `at`.
+fn picture_bytes(at: Rectangle<i32, Physical>) -> usize {
+    (at.size.w.max(0) as usize) * (at.size.h.max(0) as usize) * 4
+}
+
+/// Over the frame's budget: the last picture kept, moved with its box when
+/// only moved, else none this frame; owed, and a frame asked soon.
+fn defer<T>(entry: &mut Entry<T>, p: &Plan, refresh: &mut bool, stats: &mut Stats) {
+    if entry.tex.is_some() && entry.at.size == p.at.size {
+        entry.at = p.at;
+    } else {
+        entry.tex = None;
+        entry.bytes = 0;
+    }
+    entry.owed = true;
+    *refresh = true;
+    stats.deferred += 1;
+}
+
+/// Over the pictures' bound: drawn without its blur this frame.
+fn without<T>(entry: &mut Entry<T>, stats: &mut Stats) {
+    entry.tex = None;
+    entry.bytes = 0;
+    entry.owed = true;
+    stats.without += 1;
 }
 
 fn chain_bytes(s: Size<i32, Physical>, levels: usize) -> usize {
@@ -672,13 +792,22 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
     let _ = r.upscale_filter(smithay::backend::renderer::TextureFilter::Linear);
     let _ = r.downscale_filter(smithay::backend::renderer::TextureFilter::Linear);
     let out = Rectangle::from_size(out);
+    let owed: i64 = list
+        .iter()
+        .filter_map(|&i| {
+            let OutElems::Material(m) = &elems[i] else { return None };
+            cache.entries.get(&m.key).filter(|e| e.owed)?;
+            plan(elems, i, &m.parts, out, scale).map(|p| i64::from(p.region.size.w) * i64::from(p.region.size.h))
+        })
+        .sum();
+    cache.begin(out.size, owed);
     let mut seen_n = 0usize;
     for i in list.iter().copied() {
         let OutElems::Material(m) = &elems[i] else { continue };
         let (key, surface, parts, geo) = (m.key.clone(), m.surface.clone(), m.parts.clone(), m.geo);
         let p = plan(elems, i, &parts, out, scale);
         let over = p.is_some() && seen_n >= BLURS_MAX;
-        let entry = cache.entries.entry(key).or_insert_with(|| Entry {
+        cache.entries.entry(key.clone()).or_insert_with(|| Entry {
             id: Id::new(),
             surface,
             used: Instant::now(),
@@ -691,12 +820,12 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
             bytes: 0,
             bag: DamageBag::default(),
             frozen: false,
+            owed: false,
             times: Vec::new(),
             choice: None,
             geo,
             drew: false,
         });
-        entry.used = Instant::now();
         if over {
             cache.stats.over += 1;
             if !cache.stats.told_over {
@@ -708,29 +837,41 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
         let mut made = false;
         if let Some(p) = &p {
             seen_n += 1;
+            let Some(entry) = cache.entries.get_mut(&key) else { continue };
+            entry.used = Instant::now();
             // Always live (the ruling of T530: a GPU blurs a window in time).
-            let again = cache.again || entry.tex.is_none() || entry.scale != scale || entry.at != p.at || changed(elems, i, &entry.behind, &p.behind, p.region, scale);
+            let again = cache.again || entry.owed || entry.tex.is_none() || entry.scale != scale || entry.at != p.at || changed(elems, i, &entry.behind, &p.behind, p.region, scale);
             if again {
-                let t = Instant::now();
-                match blur_gles(r, &elems[start(elems, i)..], p.region, p.at, scale, &mut cache.gles_chain, entry.tex.take().filter(|t| t.size().w == p.at.size.w && t.size().h == p.at.size.h)) {
-                    Ok(tex) => {
-                        entry.bytes = (p.at.size.w as usize) * (p.at.size.h as usize) * 4;
-                        entry.tex = Some(tex);
-                        entry.at = p.at;
-                        entry.scale = scale;
-                        entry.behind = p.behind.clone();
-                        made = true;
-                        cache.stats.blurs += 1;
-                        cache.stats.last_blur_ms = t.elapsed().as_secs_f64() * 1000.0;
-                        entry.times.push(cache.stats.last_blur_ms);
-                        if entry.times.len() > TIMES {
-                            entry.times.remove(0);
+                let admit = cache.admit(&key, p);
+                let Some(entry) = cache.entries.get_mut(&key) else { continue };
+                match admit {
+                    Admit::Blur => {
+                        entry.owed = false;
+                        let t = Instant::now();
+                        match blur_gles(r, &elems[start(elems, i)..], p.region, p.at, scale, &mut cache.gles_chain, entry.tex.take().filter(|t| t.size().w == p.at.size.w && t.size().h == p.at.size.h)) {
+                            Ok(tex) => {
+                                entry.bytes = picture_bytes(p.at);
+                                entry.tex = Some(tex);
+                                entry.at = p.at;
+                                entry.scale = scale;
+                                entry.behind = p.behind.clone();
+                                made = true;
+                                cache.stats.blurs += 1;
+                                cache.stats.last_blur_ms = t.elapsed().as_secs_f64() * 1000.0;
+                                entry.times.push(cache.stats.last_blur_ms);
+                                if entry.times.len() > TIMES {
+                                    entry.times.remove(0);
+                                }
+                            }
+                            Err(e) => {
+                                tracing::warn!("material: the blur could not be drawn: {e}");
+                                entry.tex = None;
+                                entry.bytes = 0;
+                            }
                         }
                     }
-                    Err(e) => {
-                        tracing::warn!("material: the blur could not be drawn: {e}");
-                        entry.tex = None;
-                    }
+                    Admit::Defer => defer(entry, p, &mut cache.refresh, &mut cache.stats),
+                    Admit::Without => without(entry, &mut cache.stats),
                 }
             } else {
                 // Nothing behind changed where it is read: what changed
@@ -738,6 +879,7 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
                 entry.behind = p.behind.clone();
             }
         }
+        let Some(entry) = cache.entries.get_mut(&key) else { continue };
         let drew = p.is_some() && entry.tex.is_some();
         if made || drew != entry.drew || entry.parts != parts || entry.geo != geo {
             entry.bag.add([entry.geo.merge(geo)]);
@@ -1057,13 +1199,22 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
         return;
     }
     let out = Rectangle::from_size(out);
+    let owed: i64 = list
+        .iter()
+        .filter_map(|&i| {
+            let OutElems::Material(m) = &elems[i] else { return None };
+            cache.entries.get(&m.key).filter(|e| e.owed)?;
+            plan(elems, i, &m.parts, out, scale).map(|p| i64::from(p.region.size.w) * i64::from(p.region.size.h))
+        })
+        .sum();
+    cache.begin(out.size, owed);
     let mut seen_n = 0usize;
     for i in list.iter().copied() {
         let OutElems::Material(m) = &elems[i] else { continue };
         let (key, surface, parts, geo) = (m.key.clone(), m.surface.clone(), m.parts.clone(), m.geo);
         let p = plan(elems, i, &parts, out, scale);
         let over = p.is_some() && seen_n >= BLURS_MAX;
-        let entry = cache.entries.entry(key).or_insert_with(|| Entry {
+        cache.entries.entry(key.clone()).or_insert_with(|| Entry {
             id: Id::new(),
             surface,
             used: Instant::now(),
@@ -1076,12 +1227,12 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
             bytes: 0,
             bag: DamageBag::default(),
             frozen: false,
+            owed: false,
             times: Vec::new(),
             choice: None,
             geo,
             drew: false,
         });
-        entry.used = Instant::now();
         if over {
             cache.stats.over += 1;
             if !cache.stats.told_over {
@@ -1093,6 +1244,8 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
         let mut made = false;
         if let Some(p) = &p {
             seen_n += 1;
+            let Some(entry) = cache.entries.get_mut(&key) else { continue };
+            entry.used = Instant::now();
             // The picture holds the cut and the seen parts: a change of
             // either is a new picture.
             let same = entry.tex.is_some() && entry.scale == scale && entry.at.size == p.at.size;
@@ -1113,39 +1266,50 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
             let frozen = !cache.again && same && entry.choice == Some(true);
             let again = !frozen
                 && (cache.again
-                || entry.frozen
-                || entry.tex.is_none()
-                || entry.scale != scale
-                || entry.at != p.at
-                || entry.parts != parts
-                || entry.seen != p.seen
-                || changed(elems, i, &entry.behind, &p.behind, p.region, scale));
+                    || entry.frozen
+                    || entry.owed
+                    || entry.tex.is_none()
+                    || entry.scale != scale
+                    || entry.at != p.at
+                    || entry.parts != parts
+                    || entry.seen != p.seen
+                    || changed(elems, i, &entry.behind, &p.behind, p.region, scale));
             if frozen {
                 entry.at = p.at;
                 entry.frozen = true;
                 cache.refresh = true;
             } else if again {
-                entry.frozen = false;
-                let t = Instant::now();
-                match blur_pixman(r, &elems[start(elems, i)..], p.region, p.at, &p.seen, &parts, scale, &mut cache.pixman_scratch) {
-                    Ok(tex) => {
-                        entry.bytes = (p.at.size.w as usize) * (p.at.size.h as usize) * 4;
-                        entry.tex = Some(tex);
-                        entry.at = p.at;
-                        entry.scale = scale;
-                        entry.behind = p.behind.clone();
-                        made = true;
-                        cache.stats.blurs += 1;
-                        cache.stats.last_blur_ms = t.elapsed().as_secs_f64() * 1000.0;
-                        entry.times.push(cache.stats.last_blur_ms);
-                        if entry.times.len() > TIMES {
-                            entry.times.remove(0);
+                let admit = cache.admit(&key, p);
+                let Some(entry) = cache.entries.get_mut(&key) else { continue };
+                match admit {
+                    Admit::Blur => {
+                        entry.frozen = false;
+                        entry.owed = false;
+                        let t = Instant::now();
+                        match blur_pixman(r, &elems[start(elems, i)..], p.region, p.at, &p.seen, &parts, scale, &mut cache.pixman_scratch) {
+                            Ok(tex) => {
+                                entry.bytes = picture_bytes(p.at);
+                                entry.tex = Some(tex);
+                                entry.at = p.at;
+                                entry.scale = scale;
+                                entry.behind = p.behind.clone();
+                                made = true;
+                                cache.stats.blurs += 1;
+                                cache.stats.last_blur_ms = t.elapsed().as_secs_f64() * 1000.0;
+                                entry.times.push(cache.stats.last_blur_ms);
+                                if entry.times.len() > TIMES {
+                                    entry.times.remove(0);
+                                }
+                            }
+                            Err(e) => {
+                                tracing::warn!("material: the blur could not be drawn: {e}");
+                                entry.tex = None;
+                                entry.bytes = 0;
+                            }
                         }
                     }
-                    Err(e) => {
-                        tracing::warn!("material: the blur could not be drawn: {e}");
-                        entry.tex = None;
-                    }
+                    Admit::Defer => defer(entry, p, &mut cache.refresh, &mut cache.stats),
+                    Admit::Without => without(entry, &mut cache.stats),
                 }
             } else {
                 // Nothing behind changed where it is read: what changed
@@ -1153,6 +1317,7 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
                 entry.behind = p.behind.clone();
             }
         }
+        let Some(entry) = cache.entries.get_mut(&key) else { continue };
         let drew = p.is_some() && entry.tex.is_some();
         if made || drew != entry.drew || entry.parts != parts || entry.geo != geo {
             entry.bag.add([entry.geo.merge(geo)]);
