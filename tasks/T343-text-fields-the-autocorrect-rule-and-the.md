@@ -5,9 +5,7 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T22:33Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T12:48Z
 preview: canvas kit/t343-autocorrect-rule: Text fields: autocorrect
 ---
 
@@ -43,6 +41,10 @@ Each folder carries a NOTICE file saying its files are not MIT, with the source,
 3. Not yet: I want to read the notices and the licences first
 
 Lean: 1
+
+## Answer
+
+- 2026-12-22T12:42Z option 1: Yes to all three, with the notices as written; We'll have a page in the settings, or about or something with all the notices.
 
 ## Thread
 
@@ -199,3 +201,11 @@ Lean: 1
 - 2026-12-21T17:31Z preview: canvas kit/t343-autocorrect-rule: Text fields: autocorrect
 - 2026-12-21T17:31Z Preview set up by the coordinator on the branch at 296c289b (the worktree's Mac module built, 162 s; the entry rendered off-screen from it on the owner's Mac, 0 failed), and the first iteration posted with the three choices and the macOS gap. The licence question stays the task's Choice.
 - 2026-12-21T22:33Z Run 50857390091 on 8f58b827 (the macOS stand-in corrects English) passed every job. The head is 296c289b, a [skip ci] commit on top of it that changes only the entry's note. The comment placement fixed in the last edit is in 296c289b. Waiting for the owner's first message in the thread.
+- 2026-12-22T12:42Z answered: option 1 (Yes to all three, with the notices as written); We'll have a page in the settings, or about or something with all the notices.
+- 2026-12-22T12:44Z The owner answered the licence question, 2026-12-22T12:42Z: "Yes to all three, with the notices as written; We'll have a page in the settings, or about or something with all the notices."
+  - Recorded as D221 on main. The agent now lands the rule with As Measured as its default: its renderer patches to the coordinator for the fork, main merged, a run on both architectures. The choice between the three variants stays open in the thread.
+- 2026-12-22T12:48Z Landing, at the coordinator's word (As Measured stays the default; the variant choice stays a design round). Merged main at a91862aa and pushed, with [x86_64].
+  - Main's renderer pin cb0f6aa1 already carries the three spell patches, ported as abdd0afa, 9f58fe70 and 525c3242, so no new fork commit is needed. Type-checked in release against it: kit-node-host, kit-backend-rune and kit-autocorrect, no new warnings.
+  - The autocorrect part is now its own file, parts/405-autocorrect.sh, in shard 1. The floors job is placed in the workflow's new plan.
+  - Cargo.lock: main's, plus kit-autocorrect and its test dependency spellbook 0.4.2 (with foldhash), added by cargo.
+  - The crate's README links D221. kit/docs/changes.md has a New entry.

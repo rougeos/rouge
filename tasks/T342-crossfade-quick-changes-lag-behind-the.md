@@ -5,8 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T10:33Z
-waiting: the owner
+updated: 2026-12-22T12:45Z
 preview: canvas kit/t342-cross-fade-quick: Blur cross-fade
 ---
 
@@ -35,6 +34,9 @@ The round's preview now lets the owner compare the three. This task takes the an
   - Three quick changes: the latest at about 150 ms, one arriving layer, at most 2 seen (as at 50%).
   - A stream: as readable as Held (no frame under half opacity; median 0.91), at most 2 layers seen, and fewer texts shown (5 in a second against 9 at 50%).
   - So at 100% it is Held's calm under a stream with At once's speed on quick presses.
+- 2026-12-22T12:41Z owner: Ok yeah the held strategy is good. Ship it.
+- 2026-12-22T12:41Z agent, state: seen
+- 2026-12-22T12:41Z agent: Thank you: Held stays as CrossFade's one behaviour. The coordinator takes it from here.
 
 ## Done when
 
@@ -92,3 +94,19 @@ The round's preview now lets the owner compare the three. This task takes the an
   - Posted to the thread as a note (no new question).
 - 2026-12-21T16:18Z No answer in the thread for two hours after iteration 1; still waiting (the wait is started again).
 - 2026-12-22T10:33Z Still no answer to iteration 1 (posted 2026-12-21 14:18Z); the round waits on the owner. Thread wait started again.
+- 2026-12-22T12:41Z The owner settled the round, answering iteration 1 (2026-12-22 12:41Z):
+  - "Ok yeah the held strategy is good. Ship it."
+  - So Held (whileChanging wait, main's default since T318) is CrossFade's one behaviour.
+  - Entry Blur cross-fade, branch kit/t342-cross-fade-quick, head 1e37cf1f; values: 250 ms fade, blur by size trailing the fade (blur-trail-3), resize on spring-settle.
+  - Waiting for the coordinator's word on the next phase.
+- 2026-12-22T12:42Z The owner settled the round, 2026-12-22T12:41Z, in the thread: "Ok yeah the held strategy is good. Ship it."
+  - Decided by the coordinator on that: CrossFade keeps one behaviour, held (a change during a fade waits for it to end, then goes to the latest content), which is what main already does; the option to start at once is removed, from the control, its canvas entry and the now-playing prototype that passed it.
+  - Verification starts now: D214's refinement, the change note, and a run on both architectures.
+- 2026-12-22T12:42Z The coordinator's word (2026-12-22 12:42Z): trim to the one behaviour, Held, with no option; remove every use on main; D214 refinement; a changes.md entry; then verification with x86_64. Merged main as 1657f5dd.
+- 2026-12-22T12:45Z Trimmed to the one behaviour, Held, as cbfbb268 (on main as merged at 1657f5dd); pushed with x86_64, run 51060879157.
+  - crossFade.tsx: whileChanging, youngMs and the at-once and replacing code removed; a change during a cross-fade always waits for it, then the latest.
+  - Entry Blur cross-fade: the compare switch and Young slider removed (looked at off screen); the now-playing title uses the control with no prop and its Title change switch is gone (four now-playing entries render).
+  - git grep whileChanging in kit/: only kit/docs/changes.md's Act entry, which names the removed prop. There is no apps/ folder on main.
+  - D214: a Refined 2026-12-22 section with the three ways and the owner's words; the index row in open-questions.md names no option, so it is unchanged.
+  - The second Done-when item was written before the round (the last content entering at once). The check now proves what the owner chose instead: under three changes inside one fade, two layers are made and the latest is the one shown when the fade ends (within 330 ms, named by it), and in a stream no frame drops under half opacity (cross-fade.flood.readable, .every-frame.readable).
+  - Local: tsc clean; unit tests 18 pass (crossFade, component structure, style rules, spelling).

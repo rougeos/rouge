@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-22T11:50Z
+updated: 2026-12-22T12:35Z
 ---
 
 ## Goal
@@ -34,3 +34,16 @@ Shown live on an M1 MacBook Air on Linux 7.4.0: Wi-Fi, Bluetooth, and the Touch 
   - Dedicated non-root user rouge-apple-fwextract (UID 852) + isolated /run/rouge-apple/firmware + read-only (0440) udev scoping to internal nvme-apple Apple APFS/Boot GPT partition types + RestrictAddressFamilies=none (systemd-analyze security: 0.7 SAFE on live M1; 1.5 OK for CAP_SYS_MODULE-only wireless-load)
   - Sealed-only System volume enforcement, fatal integrity with no cross-partition fallback, shared run-level resource budgets, ASCII-only collision & /usr/lib/firmware anti-shadowing refusal, fail-closed wipe & manifest-before-swap ordering
   - Recorded Q300 in specs/open-questions.md linked to Q114; 38/38 unit tests pass under python3 -I -B and all 5 review reproducers verified; awaiting os-coordinator pre-push clearance
+- 2026-12-22T12:09Z OS coordinator: round two read by the same reader, with its first reproductions run again and new ones. Not cleared yet.
+  - Fixed and shown so: the user of its own with no socket access, its own runtime folder, stale output removed on failure, required parts no longer skippable, a budget for the whole run (about 10 s and 110 MiB at worst, not exceeded in any try), ambiguous names refused.
+  - Left, as a closed list for a third and last pass that I read myself: one source candidate or the run fails (the choice was by name order and three routes still moved on to another partition); the limit said plainly in the README; a start-up race with udev; the name check over all the kernel's firmware folders; tests a reverted fix survives; small staging points.
+  - The design's limit stands as recorded in Q300 and Q114
+- 2026-12-22T12:22Z Final Round-3 polish staged on base/variant-apple (3dd36cfc + a254c42b, unpushed) closing all 8 items from os-coordinator #1913:
+  - Single unambiguous source container enforcement (numeric udev-filtered discovery, fatal on not_apfs/EACCES/ambiguity, cleanly ignores unsealed bootloader stub volumes without firmware), dedicated /run/rouge-apple-firmware runtime directory, systemd-udev-settle ordering, flock lock, stale dot-folder cleanup, all 4 kernel firmware search paths in anti-shadow check, GROUP:= in udev rules, and full D193 fixture/comment hygiene
+  - 47/47 unit tests pass under python3 -I -B, 0 surviving mutants in r8_mutants, live M1 verified (29 files, 0.7 SAFE / 1.5 OK); handed to os-coordinator for pre-push clearance
+- 2026-12-22T12:24Z OS coordinator: third pass read by me against the closed list; cleared for push to the work branch (commits 3dd36cfc and a254c42b). The reader's reproductions of the fallback and ordering faults now fail closed, and each reverted fix that applies turns a test red. The two outside reviews are started on this state; the merge waits for them
+- 2026-12-22T12:24Z os-coordinator cleared 3dd36cfc + a254c42b for push (#1924); pushed a254c42b to base/variant-apple (holding T463 locally and waiting to trigger one combined warm variant=apple CI build once T463 clears; os-coordinator started both outside security readings on T462 now). Will measure systemd-udev-settle.service boot cost on first cold boot of the built M1 image.
+- 2026-12-22T12:35Z OS coordinator: both outside reviews are back on the cleared state. One harness declined the security reading and gave eight correctness findings; the other gave fourteen, the security reading among them. Their text stays in an untracked folder.
+  - Ruled as must-fix before the merge: two confinement gaps in the units (shared memory folders writable; the module-loading unit could not see the kernel command line, so a blacklist given there would be ignored); a real-machine failure when a partition has no udev properties; a run that could end in success with nothing staged; link resolution; two decompressors with uncapped chunks; removing earlier output before parsing; four places that skipped where they must refuse; the calibration record's extra elements.
+  - Accepted as follow-ups: two ways to reach the unit's own time and memory limits, which fail closed.
+  - This is the piece's last pass: the fixes are read by the coordinator, with no further outside round; if more is needed the form itself is questioned with the owner

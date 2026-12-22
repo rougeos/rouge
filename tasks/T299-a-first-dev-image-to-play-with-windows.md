@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T10:49Z
+updated: 2026-12-22T12:39Z
 ---
 
 ## Goal
@@ -421,3 +421,8 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-22T10:49Z G7 at the next pin (kit coordinator, #1858), built on 'pin: go':
   - On the framed demo, at the middle of its right edge, the real pointer reads a resize shape 2 points inside the visible edge and the arrow 5 points outside. The picture alone judges; no compositor change.
   - The cursor step's existing spot moves from 4 points outside to 2: since f3dd2aa5 the band runs 4 outside to 3 inside, so 4 sits on the boundary. The step's text will say so.
+- 2026-12-22T12:39Z Pin 3f53d06b on base/kit-hold (b4786c8e), full run 51059433370.
+  - It carries T371, T440, T448's second design, T094, T347, T207 and T449.
+  - node-host's vendored crates follow the renderer's new pin; the compositor's and npm's outside inputs are unchanged.
+  - G7: the edge spot is 2 points outside a framed window; new check on the framed demo's right side, 2 inside reads resize and 5 outside the arrow.
+  - The hold gesture is not driven: the VM has no touchpad.

@@ -146,6 +146,16 @@ Every save is checked (`os/tools/gh-cache check`): a refused save shows as a "Ca
 
 The `fdsdk-all` decision is printed in every run (step "Decide whether to save freedesktop-sdk's artifacts again", and `fdsdk_all_save=` in `cache-ARCH.txt`): `first`, `resave`, or `none`; on a branch that pulled enough to justify a save, a notice says what a run on `main` would do.
 
+## A test job's time limit
+
+A test job is ended at about three times its longest measured part: accounts 75 minutes (longest part 24), updates 100 (34), integrity 90 (28). The limits were 355, 240 and 180, from when each was one long job.
+
+Why: on 2026-12-22 the containers part of the accounts tests, which takes 7 minutes, ran for 46 on `main` until GitHub lost the runner. It left no log, and with the old limit a runner that stayed up would have held the run for six hours.
+
+When a part grows past a third of its limit, the limit moves with it, in the same commit, with the new measurement here.
+
+A job that fails with "the hosted runner lost communication" has no log to read. It is run again once by itself (`gh run rerun RUN --failed`). If the same part is lost a second time, it is a fault of the test (memory or a hang) and gets a task.
+
 ## Fetch failures
 
 The build runs through `os/tools/bst-fetch-retry`: when BuildStream's summary shows a failed fetch and no failed build, the build is run again, up to three attempts in all, 20 seconds apart. BuildStream's own `network-retries` (four, in `os/tools/buildstream.conf`) retry a download in the same second and do not retry a fetch that ends in a plugin error; run 50210484107 failed so on one crate.

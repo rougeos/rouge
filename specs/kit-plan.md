@@ -117,6 +117,8 @@ Placed on 2026-12-21, in this order after what is already in work:
 
 - **Lists: a list at its end sends Range about 190 times a second (T471), started 2026-12-22, from T444:** now, by a free agent: it costs CPU in every app with a list at its end, and the held input (T444) cannot be judged cleanly while an app is sent a stream it should not get.
 
+- **Idle cost: a focused field in Messages uses 25 to 45% of a processor (T476), from T471's measurements, 2026-12-22:** right after T471, by the same agent: it is battery spent in any app left open with the caret in a field, which is how people leave apps.
+
 ## Waiting
 
 - **Type-ahead across a window opening (T455):** keys typed after the key that opens a window go to that window. The compositor's half of T444; design first, both outside readers. After T444 is on main.

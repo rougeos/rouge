@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-22T12:06Z
+updated: 2026-12-22T12:43Z
 ---
 
 ## Goal
@@ -36,3 +36,11 @@ Requires explicit per-method caller authorization (peer UID / seat checks), os-c
   - Sent back as must-fix: any local process could stop the service with one valid message, or make it refuse every caller with one signal; a verification could accept another person's finger on a kernel without the per-account check; results and new enrollment ids were broadcast to every client of the bus; the finger count was over all users.
   - Accepted for the first landing and to be written in its README: the one capability is held all the time (the fix is in the driver, a task for the next kernel revision), and the person at the seat is told by user id, not by session.
   - What held: no input found that panics the parser, the unsafe blocks, refusal of enroll, delete and list for another person, refusal of a sandboxed app
+- 2026-12-22T12:22Z Round-2 security fixes staged on base/variant-apple (f4ab5146 + 2de05837, unpushed) closing all findings from os-coordinator #1911:
+  - Header-before-body signature pre-check, stream-aligned draining, MAX_DECODED_VALUES=512 heap bound, control-connection signal discard + auto-reconnect, cross-user match prevention, unicast signals, per-user EnrolledCount, ListEnrolled busy check, human UID range (1000..=60000), pure D-Bus activation, dbus-daemon wording, follow-up T470 logged, and D193 cleanup
+  - 27/27 default + 32/32 mock tests pass (debug + release, -D warnings, 453.7 KiB stripped ELF, real mock-string guard verified), live M1 verified (1.1 OK); handed to os-coordinator for pre-push clearance
+- 2026-12-22T12:43Z OS coordinator: round two read by the same reader. Not cleared yet.
+  - Fixed and shown so, each with a test that goes red when the fix is reverted: another person's finger no longer matches, results go to the caller only, the count is per person, the connection used to identify callers can no longer be poisoned, and a bad message no longer ends the running service.
+  - Left, as a closed list for the next pass, which the coordinator reads: the same crash is still reachable while the service starts (a local process can leave a bad message waiting for it, each time it restarts); a frame larger than the drain's cap; a stall of about 20 s when a genuine reply cannot be decoded; one refusal text that tells a person someone else is enrolled; three tests that do not prove what they name.
+  - After that pass: the two outside reviews, then one variant build with the firmware extractor
+- 2026-12-22T12:43Z OS coordinator: an open point for when a verification is given a use: a print is bound to a user number, and the account service can give a removed account's number to a new person after a restart. Prints must then be deleted when their account is removed; that hook is the account service's. Nothing consumes a verification today

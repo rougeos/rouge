@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T11:34Z
+updated: 2026-12-22T12:41Z
 ---
 
 ## Goal
@@ -146,3 +146,8 @@ Lean: 1
 - 2026-12-22T09:54Z Coordinator: main's run with the rollback commands is read (51011698480 on bc56c706: every job green, B1 to B6 pass) and the lab PC runs that image (update staged in 5.7 s, one restart, no failed unit). 'rouge-update status' there: runs 1e6751c3, kept to go back to 0f4a8d37, follows rouge-dev:latest, nothing set aside.
   - 'back' and '--again' are not tried on the lab PC yet, on purpose: the kept version predates the commands, so '--again' could not be run from it. Tried when the next published image arrives and both versions hold them
 - 2026-12-22T11:34Z Coordinator: not stalled. The lab PC's try of 'back' and '--again' waits for main's run on 2d1085a0 (51037532333, in progress): its image is the first that gives the machine two versions that both hold the commands. Stage B of this task waits on the owner (Q129, Q172 b)
+- 2026-12-22T12:41Z Coordinator: going back and forward again tried on the lab PC (the real machine, RTX 5080), from main's published images, three restarts, no failed unit at any of them.
+  - 'rouge-update back' said which version it returns to and that the one it leaves is set aside; after the restart the machine ran the earlier version.
+  - A plain 'rouge-update' then installed nothing and said why in two lines, naming '--again'. That is the owner's first rule seen on hardware: the version gone back from is not installed again by itself.
+  - 'rouge-update --again' brought it back with nothing downloaded; after the restart the machine ran it, nothing set aside.
+  - Two things a person would trip on, both for later stages: every version reads '0.1', so only the digest tells them apart (the version scheme, T325), and after '--again' the status line says 'the version kept to go back to' for a version one is going forward to

@@ -195,6 +195,9 @@ pub struct Comp {
     pub viewporter_state: ViewporterState,
     pub presentation_state: PresentationState,
     pub cursor_shape_state: CursorShapeManagerState,
+    /// The touchpad's gestures (T449): only the hold is forwarded (udev.rs), to the surface under
+    /// the pointer, so that fingers resting on the pad can stop a glide.
+    pub pointer_gestures_state: smithay::wayland::pointer_gestures::PointerGesturesState,
     pub seat: Seat<Comp>,
 
     pub cursor_status: CursorImageStatus,
@@ -293,6 +296,8 @@ pub struct Comp {
     pub grips_show: bool,
     pub grip_tints: crate::grips_show::Tints,
     pub scroll_speed: crate::scroll::Speed,
+    /// The touchpad hold in progress, as sent to clients (scroll.rs, T449).
+    pub holds: crate::scroll::Holds,
     /// The touchpads' settings and the touchpads the input library has
     /// (touchpad.rs; none headless).
     pub touchpads: crate::touchpad::Pads<smithay::reexports::input::Device>,
@@ -382,6 +387,7 @@ impl Comp {
         // (render.rs, `Rounded`; T377). Offering it needs that path first.
         let presentation_state = PresentationState::new::<Self>(&dh, clock.id() as u32);
         let cursor_shape_state = CursorShapeManagerState::new::<Self>(&dh);
+        let pointer_gestures_state = smithay::wayland::pointer_gestures::PointerGesturesState::new::<Self>(&dh);
         // The painter's protocol: the shell's processes only (painter.rs).
         let painter = crate::painter::Painter::new(&dh);
         let shape_global = crate::shape::ShapeGlobal::new(&dh);
@@ -434,6 +440,7 @@ impl Comp {
             viewporter_state,
             presentation_state,
             cursor_shape_state,
+            pointer_gestures_state,
             seat,
             cursor_status: CursorImageStatus::default_named(),
             grab_cursor: None,
@@ -472,6 +479,7 @@ impl Comp {
             grips_show: false,
             grip_tints: Default::default(),
             scroll_speed: Default::default(),
+            holds: Default::default(),
             touchpads: crate::touchpad::Pads::new(crate::touchpad::Settings::DEFAULT),
             pings: Default::default(),
             ping_delay: PING_DELAY,
@@ -1138,9 +1146,13 @@ impl Comp {
         match xdg_toplevel::ResizeEdge::try_from(edges) {
             Ok(e) if edges != 0 => {
                 let grab = ResizeGrab::start(start_data, w.clone(), e, rect);
+                // Smithay's leave at Focus::Clear cancels a hold too; this does not depend on it (T449).
+                self.cancel_hold();
                 pointer.set_grab(self, grab, serial, Focus::Clear);
             }
             _ => {
+                // Smithay's leave at Focus::Clear cancels a hold too; this does not depend on it (T449).
+                self.cancel_hold();
                 pointer.set_grab(self, MoveGrab::new(start_data, w.clone(), loc), serial, Focus::Clear);
             }
         }
@@ -2051,6 +2063,7 @@ impl XdgShellHandler for Comp {
             keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
         }
         if let Some(pointer) = seat.get_pointer() {
+            self.cancel_hold();
             pointer.set_grab(self, PopupPointerGrab::new(&grab), serial, Focus::Keep);
         }
         if let Some(c) = surface.wl_surface().client() {
@@ -2077,6 +2090,8 @@ impl XdgShellHandler for Comp {
         }
         self.activate_for(serial);
         let pointer = seat.get_pointer().unwrap();
+        // Smithay's leave at Focus::Clear cancels a hold too; this does not depend on it (T449).
+        self.cancel_hold();
         pointer.set_grab(self, MoveGrab::new(start_data, window.clone(), initial), serial, Focus::Clear);
         self.grab_window = Some(window);
         self.note_client_grab(surface.wl_surface(), serial);
@@ -2101,6 +2116,8 @@ impl XdgShellHandler for Comp {
         self.activate_for(serial);
         let grab = ResizeGrab::start(start_data, window.clone(), edges, rect);
         let pointer = seat.get_pointer().unwrap();
+        // Smithay's leave at Focus::Clear cancels a hold too; this does not depend on it (T449).
+        self.cancel_hold();
         pointer.set_grab(self, grab, serial, Focus::Clear);
         self.grab_window = Some(window);
         self.note_client_grab(surface.wl_surface(), serial);
@@ -2305,6 +2322,7 @@ impl WaylandDndGrabHandler for Comp {
                     return;
                 }
                 let grab = DnDGrab::new_pointer(&self.dh, start_data, source, seat);
+                self.cancel_hold();
                 ptr.set_grab(self, grab, serial, Focus::Keep);
                 // A drag out of a window behind leaves it behind, through
                 // the drop (D213).
