@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:10Z
+updated: 2026-12-22T20:26Z
 ---
 
 ## Goal
@@ -159,3 +159,7 @@ What is not known yet and comes first, as a short written design: where each val
   - T573's design (a private shell-piece protocol for the drawn part, cropping in the compositor) sent to the coordinator for review before any code.
 - 2026-12-22T20:10Z Coordinator on T573's design: yes, but the piece declares its drawn part itself (a ShellSurface prop, proposed as drawnAreas), with no renderer patch.
   - Nothing of T573 starts before the bar's half has landed.
+- 2026-12-22T20:26Z Run 51157398396: one failure, menubar.caps-lock-pill. The pill's point read white though its words were in the tree; the same check passed on the remote machine.
+  - The check now reads until the pill's black is there (up to 1.5 s) and reports where it read and the pill's bounds: cebfd573, [skip ci].
+  - Waiting for the coordinator's word for another run.
+- 2026-12-22T20:26Z The bar's run 51157398396 failed on one line, the new Caps Lock pill check on arm64: the words were in the bar's tree, but 0.6 s later the screen at the pill's point was not yet black. It had passed on the remote machine. Asked by the coordinator before any new run: twenty rounds pinned at 2 and 4 CPUs with the time to black, and a picture of a failing round, to tell late from absent from misplaced; a bound only if argued from those.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:25Z
+updated: 2026-12-22T20:26Z
 ---
 
 ## Goal
@@ -164,3 +164,4 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - New checks: typeahead, focus-back, triangle, triangle-out, wider, follows.
   - Run 20261222-202513-bbef.
 - 2026-12-22T20:25Z The renderer pin with this task's patches (pin-2026-12-22m) is on main as 9fe20931, from run 51151275230 read by the coordinator: every job green on both architectures, the same counts as main, no failure, and its 808 pictures identical to main's byte for byte. Nothing on main uses the new calls yet.
+- 2026-12-22T20:26Z With the switch on, a popup menu's items are in no inspect or accessibility tree (they never were: the window's copy was inert), so a screen reader cannot read such a menu. Recorded by the coordinator as a condition of the default, with the safe triangle: the items come into the tree, once and in window points, before the switch can be on by default. The copy is gone on the switched-on path; new checks: type-ahead, focus back, the triangle and its opposite, a menu that widens, a menu that follows a resize.

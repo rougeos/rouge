@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:25Z
+updated: 2026-12-22T20:26Z
 ---
 
 ## Goal
@@ -176,3 +176,5 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - New cases: a divided-layout window occluding a material window, and a resize with no stale pixels.
   - The compositor branch is merged into the app branch (8b0da11fa).
 - 2026-12-22T20:25Z The renderer pin with this task's patches (pin-2026-12-22m) is on main as 9fe20931, from run 51151275230 read by the coordinator: every job green on both architectures, the same counts as main, no failure, and its 808 pictures identical to main's byte for byte. Nothing on main uses the new calls yet.
+- 2026-12-22T20:26Z The renderer resets a window's opaque region from its own event loop, so the backend's declaration is overridden at every activation and resize. Approved by the coordinator: a small patch to our fork by which the host owns the opaque region of a window opened with alpha; it goes into the next pin. The one-frame lag when a material's area changes is to be decided on evidence: a cheap conservative rule first, and a check with a material that jumps 200 pt in one frame.
+  - The compositor half compiled at its first try: 19 unit tests pass, the scheduler's cases and randomized invariants among them; the materials step 99 of 102, the three being fixed or traced.
