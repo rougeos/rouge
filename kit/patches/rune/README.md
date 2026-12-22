@@ -260,7 +260,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | Patch (fork commit) | The check | Named by |
 | --- | --- | --- |
 | A soft clip's inset and bands, a clamp that fades its last line (`c1e61dbb`) | behaviour `edge-fade` (`ef.*`), `truncate-fade` (`tf.*.clamp`) | T315 |
-| A lift past an end carries its own share of the speed; only while pulling away (`7a0aeb0b`, `d4eb1a3f`) | conformance `mac-list`: `scroll.edge.lifts` (seen to fail without it), `scroll.edge.lifts.earlier`. At the port (`patched-2026-12-21`): `d3c6b3cc`, `43560130` | T331 |
+| A lift past an end carries its own share of the speed; only while pulling away (`7a0aeb0b`, `d4eb1a3f`) | conformance `mac-list`: `scroll.edge.lifts` (seen to fail without it). At the port (`patched-2026-12-21`): `d3c6b3cc`, `43560130` | T331 |
 | A presence blur can trail the opacity (`fa381538`) | behaviour: `animated-number.trail`, `cross-fade.blur.trail`; `blur-fade.in`, `.out` for the default | T283 |
 | Spelling: whether loaded dictionaries accept a list of words (`87c72d6d`) | behaviour `autocorrect` (`autocorrect.*.corrects`: the rule corrects only with the dictionary's answer); at the port it is `abdd0afa`, applied clean | T343 |
 | Text editing: a spelling corrector for typed words, Backspace gives the word back (`6e15acfd`) | behaviour `autocorrect` (`autocorrect.*`), seen to fail before the pin carried it; at the port it is `9f58fe70`, applied clean | T343 |
@@ -1294,11 +1294,11 @@ This is the renderer's part of the running list of patches that their own projec
   to go way farther than macOS." After a flick lifted past an end, ours went a median 9% deeper
   than a native list under real fingers, on 36 of its 37 recorded lifts; one factor on the speed
   term fits its whole returns (T331; kit/docs/scrolling.md, "A lift past an end").
-- **Used by**: `kit-backend-rune`: 0.273 by default, 0.31 on the canvas's switch (`with_lift`).
+- **Used by**: `kit-backend-rune`, through the `APPKIT_NATIVE` preset's 0.273 (the canvas's switch
+  for 0.31 is gone since the owner's choice, 2026-12-22).
 - **Defaults**: only `APPKIT_NATIVE` changes, and only after a lift past an end.
 - **Tests**: none in the renderer. In the framework: `scroll.edge.lifts` (`tests/lib/
-  scroll_edge.py`) fails with the earlier pin and passes with the patch;
-  `scroll.edge.lifts.earlier` holds the switch's other side.
+  scroll_edge.py`) fails with the earlier pin and passes with the patch.
 - **Upstream**: ours.
 - **In the pin** since 2026-12-21: d4eb1a3f (tag pin-2026-12-21h), the outward-only revision, on
   7a0aeb0b (tag pin-2026-12-21g, the first version, which carried `lift_carry` for a lift in either

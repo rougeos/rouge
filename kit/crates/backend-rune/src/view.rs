@@ -1,7 +1,6 @@
 //! The view that turns the core's tree into Rune elements. The app state it reads is in host.rs.
 
 use std::borrow::Cow;
-use std::cell::Cell;
 use std::time::Instant;
 
 use kit_core::NodeId;
@@ -167,7 +166,6 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             let count = p.count.unwrap_or(0);
             let est = p.estimate.unwrap_or(theme::VLIST_DEFAULT_ESTIMATE);
             let inh3 = inh2.clone();
-            let range = Cell::new((usize::MAX, usize::MAX));
             let list = col()
                 .w_full()
                 .growth(rune::GrowthSpec::default())
@@ -198,12 +196,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 .on_scroll_offset(move |pos| {
                     shared().scrolls.insert(id, pos.offset);
                     crate::rows::scrolled(id, &list_key, pos.offset[1], pos.viewport[1], est, count);
-                    let (first, last) = kit_core::bindings::visible_rows(pos.offset[1], pos.viewport[1], est);
-                    if range.get() != (first, last) {
-                        range.set((first, last));
-                        crate::rows::range_sent(id, first, last.min(count));
-                        emit(Event::Range { id, first, last: last.min(count) });
-                    }
+                    crate::rows::report_range(id, pos.offset[1], pos.viewport[1], est, count);
                 })
                 .child(list)
         }

@@ -26,7 +26,7 @@ Containers are how development happens on Rouge: the vision's sixth pillar puts 
 
 Already on in the image, read on the lab desktop on 2026-12-22: each person's API socket (C3), through the per-user preset (`os/files/presets/10-rouge-user.preset`). It is on demand: nothing runs until a program connects.
 
-To correct: the image also turns on root's API socket (`/run/podman/podman.sock`, root only), from the first list of presets, where it was marked unsure. D400 has containers per person only, so it is removed with the next change to the image.
+Root's API socket (`/run/podman/podman.sock`) is not turned on: the first list of presets enabled it, marked unsure, and D400 has containers per person only, so the line was removed on 2026-12-22.
 
 Not built yet, of what is decided: the graphics card's device description (C4).
 

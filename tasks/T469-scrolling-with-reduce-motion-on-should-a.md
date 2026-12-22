@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:33Z
+updated: 2026-12-22T15:22Z
 ---
 
 ## Goal
@@ -68,3 +68,6 @@ Lean: 1
 - 2026-12-22T14:33Z Pin moved to the fork's 0642cfaf (pin-2026-12-22l) on kit/t469-reduce-motion-glide (9913a638), with the patch's record, scrolling.md and changes.md.
   - New headless check for snap points (tests/lib/scroll_reduced.py, conformance mac-list). At pin k without the switch scroll.reduced.snap-flick-glides FAILs (no frame moves after the lift); at pin l with it, it PASSes (62 frames, the same snap point as with reduced motion off). scroll.reduced.code-snap-jumps passes on both. Remote run 20261222-142742-f122.
   - Kit run 51083577605 started by hand, with x86_64 and macOS.
+- 2026-12-22T15:22Z Main merged into the branch, as the coordinator asked (changes.md, both entries kept), as f789b74a on a scratch branch. Not pushed to the branch while run 51083577605 is queued.
+  - Remote run 20261222-151426-de5d on f789b74a: build and type check pass.
+  - Conformance scroll groups 109 PASS. Behaviour flick, hold, scroll-points, canvas-pan, range and autocorrect 67 PASS. Nothing failed.

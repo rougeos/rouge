@@ -7617,8 +7617,8 @@ def shadow_reach(renderer, target, work):
     """T329: the design's window shadow is accepted, and a shadow refused or
     missing still leaves one. The test painter answers a band reaching
     `--shadow-reach` points (black, clear inside); at scale 1 and 2:
-    - the design's largest reach (104 points, the active window's token in
-      light) is accepted and drawn all the way;
+    - the design's largest reach (59 points, the active window's token, T155)
+      is accepted and drawn all the way;
     - a reach over the compositor's limit is refused (a "could not paint"
       line), and the window has the shadow made in code all the same;
     - with no painter, the shadow made in code; it reaches no further than
@@ -7659,10 +7659,10 @@ def shadow_reach(renderer, target, work):
         return open(log.name, errors="replace").read()
 
     def accepted(what, at, log):
-        ok = wait_for(lambda: close(at(100), BLACK), 5)
-        got = (at(100), at(106))
+        ok = wait_for(lambda: close(at(55), BLACK), 5)
+        got = (at(55), at(61))
         check(ok and close(got[1], BACK) and "could not paint" not in text(log),
-              f"{what}: the design's shadow reach (104 points) is accepted and drawn: 100 points out {got[0]}, 106 out {got[1]} (T329)")
+              f"{what}: the design's shadow reach (59 points) is accepted and drawn: 55 points out {got[0]}, 61 out {got[1]} (T329, T155)")
 
     def made_in_code(why):
         def body(what, at, log):
@@ -7675,7 +7675,7 @@ def shadow_reach(renderer, target, work):
         return body
 
     for scale in (1, 2):
-        case("design", scale, f"{tp} --set a --shadow-reach 104", accepted)
+        case("design", scale, f"{tp} --set a --shadow-reach 59", accepted)
         case("refused", scale, f"{tp} --set a --shadow-reach 140", made_in_code("a shadow refused"))
         case("none", scale, None, made_in_code("no painter"))
 
@@ -9259,6 +9259,9 @@ def touchpad(renderer, target, work):
         # This compositor runs without the check's test input: a hold (T449) cannot be made through the socket.
         r = ask(ctl, {"cmd": "test_hold", "phase": "begin", "fingers": 2})
         check(r.get("ok") is False and r.get("error") == "test input is off", f"{name}: test_hold refused without the test input: {r}")
+        # Nor a raw axis frame (T479's toolkit check).
+        r = ask(ctl, {"cmd": "test_axis", "source": "finger", "dy": 10.0})
+        check(r.get("ok") is False and r.get("error") == "test input is off", f"{name}: test_axis refused without the test input: {r}")
     finally:
         stop(comp, log)
 
@@ -9849,6 +9852,118 @@ def focus_feed(renderer, target, work):
         for ls in listeners.values():
             ls.close()
 
+def touchpad_replay(renderer, target, work):
+    """T478 (D222, stage 1): a touchpad trace replayed into the compositor at
+    its recorded timing, twice, gives the client the same events both times.
+
+    The trace is the synthetic `replay-check` of desktop/touchpad (an invented
+    pad, and the generator's stand-in for the input library's events), made
+    and read back by rouge-touchpad-trace and sent by rouge-touchpad-replay
+    through the test requests. The client is the probe, which writes what it
+    receives in the probe log (desktop/touchpad/docs/probe-log.md, protocol
+    level). The two logs are compared line by line: each event's own time
+    counted from the first, arrival times left out. Then what the log holds:
+    two fingers resting (a hold and its end), two finger scrolls each with
+    its stop (up, then down, each with the hold it cancelled), the pointer
+    moved right and down by the motion's amounts, two clicks (the tap's and
+    the press's); and the pinch, left out by the replay, which counts it.
+
+    Both logs start from the same state: before each replay the pointer is
+    put at the window's middle, and the probe's `log` starts with a
+    roundtrip, so the move there is read before the log begins (on run
+    51072780593 the second log began with that move: the check had started
+    the log before the probe had read it). `log-stop` ends with a roundtrip
+    too, so each log holds every event sent before it.
+
+    Not in the four parts: its tools are built in their own workspace, by the
+    workflow's touchpad job, which runs this step by name (`--only
+    touchpad_replay --touchpad-target DIR`)."""
+    tools = TOUCHPAD_TARGET[0]
+    rt = os.path.join(work, renderer + "-touchpad-replay")
+    os.mkdir(rt, 0o700)
+    name = f"{renderer}: touchpad replay"
+    comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-touchpad-replay", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    pr = Probe(target, cenv)
+    try:
+        trace = os.path.join(rt, "replay-check.jsonl")
+        with open(trace, "w") as f:
+            made = subprocess.run([os.path.join(tools, "rouge-touchpad-trace"), "synth", "replay-check"], stdout=f, timeout=30)
+        read = subprocess.run([os.path.join(tools, "rouge-touchpad-trace"), "check", trace], capture_output=True, text=True, timeout=30)
+        summary = json.loads(read.stdout or "{}")
+        check(made.returncode == 0 and summary.get("ok") and summary.get("invented") and summary.get("lib", 0) > 0,
+              f"{name}: the synthetic trace is made and read back, its pad invented: {summary}")
+        pr("toplevel 600 400 3355aa")
+        check(pr("hold") == "ok", f"{name}: the probe holds a pointer-gestures hold object")
+        w = window(ctl)
+        centre = (w["x"] + 300, w["y"] + 200)
+        runs = []
+        for i in range(2):
+            # The same known state before each replay: the pointer at the
+            # window's middle, and the client has read the move there (`log`
+            # starts with a roundtrip, so nothing sent before it is logged).
+            ask(ctl, {"cmd": "test_motion", "x": centre[0], "y": centre[1]})
+            path = os.path.join(rt, f"probe-{i}.jsonl")
+            check(pr(f"log {path}") == "ok", f"{name}: the probe's log {i + 1} started")
+            seen = pr("pointer")
+            check(seen.endswith(" at 300 200"), f"{name}: before replay {i + 1} the client has the pointer at the window's middle: {seen}")
+            r = subprocess.run([os.path.join(tools, "rouge-touchpad-replay"), trace, "--socket", ctl],
+                               capture_output=True, text=True, timeout=60)
+            pr("log-stop")
+            out = json.loads((r.stdout.strip().splitlines() or ["{}"])[-1])
+            check(r.returncode == 0 and out.get("ok"), f"{name}: replay {i + 1} sent its events: {out} {r.stderr.strip()[:300]}")
+            with open(path) as f:
+                runs.append((out, [json.loads(l) for l in f if l.strip()]))
+            print(f"    NOTE {name}: replay {i + 1} sent {out.get('sent')} requests, the latest {out.get('late_max_us')} us late (not judged)", flush=True)
+
+        heads = [lines[0] if lines else {} for _, lines in runs]
+        check(all(h.get("k") == "probe" and h.get("level") == "protocol" and h.get("v") == 1 for h in heads),
+              f"{name}: each log names its writer and its level: {heads}")
+
+        def events(lines):
+            evs = [dict(e) for e in lines[1:]]
+            t0 = evs[0]["t"] if evs else 0
+            for e in evs:
+                e.pop("arr", None)
+                e["t"] -= t0
+            return evs
+        a, b = events(runs[0][1]), events(runs[1][1])
+        diff = next(((i, x, y) for i, (x, y) in enumerate(zip(a, b)) if x != y), None)
+        check(a == b and len(a) > 20,
+              f"{name}: the two replays gave the client the same {len(a)} and {len(b)} events, times from the first: first difference {diff}")
+
+        holds = [(e["phase"], e.get("fingers"), e.get("cancelled")) for e in a if e["k"] == "hold"]
+        check(holds == [("begin", 2, None), ("end", None, False)] + [("begin", 2, None), ("end", None, True)] * 2,
+              f"{name}: two fingers resting are a hold and its end; each scroll cancels the hold of its touch: {holds}")
+        scrolls = [e for e in a if e["k"] == "scroll"]
+        ends = [i for i, e in enumerate(scrolls) if e["phase"] == "end"]
+        up = sum(e.get("dy", 0) for e in scrolls[:ends[0]]) if ends else 0
+        down = sum(e.get("dy", 0) for e in scrolls[ends[0] + 1:ends[1]]) if len(ends) == 2 else 0
+        check(len(ends) == 2 and all(scrolls[i].get("stop") == ["y"] for i in ends) and all(e["source"] == "finger" for e in scrolls)
+              and up < 0 < down and not any("dx" in e for e in scrolls),
+              f"{name}: two finger scrolls, up ({up:.2f} points) then down ({down:.2f}), each ending in its stop on the vertical axis: "
+              f"{len(scrolls)} scroll lines, ends at {ends}")
+        moves = [e for e in a if e["k"] == "move"]
+        last = (moves[-1]["x"], moves[-1]["y"]) if moves else None
+        check(last is not None and abs(last[0] - 500) < 1 and abs(last[1] - 250) < 1,
+              f"{name}: the motion moved the pointer from the window's middle (300, 200) by its amounts, 200 and 50: at {last}")
+        buttons = [(e["button"], e["state"]) for e in a if e["k"] == "button"]
+        check(buttons == [(0x110, "press"), (0x110, "release")] * 2, f"{name}: the tap's click and the press's: {buttons}")
+        skipped = runs[0][0].get("skipped", {})
+        check(skipped.get("pinch_begin") == 1 and skipped.get("pinch_end") == 1 and skipped.get("pinch_update", 0) > 0
+              and not any(e["k"] == "pinch" for e in a),
+              f"{name}: the pinch is left out, and the replay says so: {skipped}")
+    finally:
+        pr.close()
+        stop(comp, log)
+
+
+# Steps run only when named with --only: their tools are built by a job of
+# their own (the workflow's touchpad job builds desktop/touchpad and runs
+# touchpad_replay), so the four parts do not count or run them.
+ASKED = [touchpad_replay]
+TOUCHPAD_TARGET = [os.path.join("..", "touchpad", "target", "checked")]
+
+
 # Each step's time on a hosted arm64 runner, pixman and gles, in seconds
 # (T365: measured on run 50933242678; the first gles step of each part there
 # paid llvmpipe's first start, and has its earlier time). Only for sharing
@@ -9884,6 +9999,10 @@ STEP_SECONDS = {
     # T448, second round: 47.9 s pixman, 48.6 s gles on run 51032730457; the
     # tint's three pictures a scale since, about a second in all.
     "grip_band": (50, 50),
+    # T478: run by the touchpad job only (ASKED); not yet measured on a
+    # runner: 5.1 s with each renderer on the remote build machine (two
+    # replays of a 2.3 s trace, and a compositor's start).
+    "touchpad_replay": (8, 8),
 }
 DEFAULT_SECONDS = 15
 SHARD_TOTAL = [0]
@@ -9971,10 +10090,13 @@ def main():
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
+    ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
     steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
+    if a.touchpad_target:
+        TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.only:
-        steps = [f for f in steps if f.__name__ in a.only.split(",")]
+        steps = [f for f in steps + ASKED if f.__name__ in a.only.split(",")]
     renderers = ["pixman", "gles"] if a.renderer == "all" else [a.renderer]
     units = ([] if a.only else [(None, bad_options)]) + [(r, s) for r in renderers for s in steps]
     if a.shard:
