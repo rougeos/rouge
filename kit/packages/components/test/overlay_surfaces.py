@@ -300,22 +300,25 @@ def run(work, surfaces, offsets):
         # The window's focus came back to it, if the press took it away.
         close_menu(a, ctl)
 
-        # Rows added while it is open: it grows to show them. The popup only: the in-window menu
-        # is modal in its window, and the button the check presses is under it.
-        if surfaces:
-            a.action("longer")  # the app makes the rows longer 1.5 s later (LONGER_AFTER_MS)
-            open_menu(a, ctl, w)
-            h0 = (menu_rect(a, w, surfaces) or [0, 0, 0, 0])[3]
-            wait_for(lambda: find(a.tree(), "edge-menu-india"), 4)
-            time.sleep(0.3)
-            settle(a)
-            r1 = menu_rect(a, w, surfaces)
-            h1 = (r1 or [0, 0, 0, 0])[3]
-            check(f"os.{path}.longer", h1 > h0 + 40 and is_open(a), {"height": [h0, h1], "menu": r1, "open": is_open(a)})
-            result["longer"] = [h0, h1]
-        else:
-            close_menu(a, ctl)
-            open_menu(a, ctl, w)
+        # Rows added while it is open, with no press meanwhile: it grows to show them. The press
+        # on Longer is the inspect interface's, made before the menu opens; the rows change 1.5 s
+        # later (LONGER_AFTER_MS in the app).
+        a.action("longer")
+        open_menu(a, ctl, w)
+        h0 = (menu_rect(a, w, surfaces) or [0, 0, 0, 0])[3]
+        seen = []
+        end = time.monotonic() + 4
+        while time.monotonic() < end and not find(a.tree(), "edge-menu-india"):
+            seen.append(is_open(a))
+            time.sleep(0.2)
+        time.sleep(0.3)
+        settle(a)
+        r1 = menu_rect(a, w, surfaces)
+        h1 = (r1 or [0, 0, 0, 0])[3]
+        check(f"os.{path}.longer", h1 > h0 + 40 and is_open(a), {"height": [h0, h1], "menu": r1, "open": is_open(a), "open-while-waiting": "".join("o" if x else "-" for x in seen), "wall": time.time() * 1e3})
+        result["longer"] = [h0, h1]
+        close_menu(a, ctl)
+        open_menu(a, ctl, w)
 
         # The window closed with the menu open: the app ends, cleanly.
         t = time.monotonic()
