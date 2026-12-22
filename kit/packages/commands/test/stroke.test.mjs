@@ -64,16 +64,16 @@ test("what our key events do not carry yet: key up never matches; repetition is 
 test("the table: an entry for every command, a macOS variant, alternates, the first stroke shown", () => {
   const a = command("file.new", { title: "New" });
   const b = command("file.print", { title: "Print" });
-  const c = command("view.zoom-in", { title: "Zoom In" });
+  const c = command("view.zoomIn", { title: "Zoom In" });
   const km = defineShortcuts([a, b, c], {
     "file.new": "Mod+N",
     "file.print": { default: "Mod+P", mac: ["Mod+P", "Mod+Alt+P"] },
-    "view.zoom-in": "none",
+    "view.zoomIn": "none",
   }, { "file.new": "Ctrl+Alt+N" });
   assert.equal(km.shortcut("file.new", "mac"), "Mod+N");
   assert.deepEqual(km.strokes("file.new", "other").map(notation), ["Mod+N", "Ctrl+Alt+N"]);
   assert.deepEqual(km.strokes("file.print", "mac").map(notation), ["Mod+P", "Alt+Mod+P"]);
-  assert.equal(km.shortcut("view.zoom-in", "mac"), undefined);
+  assert.equal(km.shortcut("view.zoomIn", "mac"), undefined);
   // A command missing from the table, a table naming another, a bad stroke: each fails at once.
   assert.throws(() => defineShortcuts([a, b], { "file.new": "Mod+N" }), /file\.print has no entry/);
   assert.throws(() => defineShortcuts([a], { "file.new": "Mod+N", "file.other": "none" }), /names file\.other/);

@@ -14,7 +14,7 @@ kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
   canvas-reload windows inline-text table-columns shell shell-feed images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling shell-appearance patches blur min-size focus-at-start assistive session-start
-  fallback-fonts template scroll-points flick drawn-on word-breaks gpu-pictures pseudo-entries start-failures live-query window-size)
+  fallback-fonts template scroll-points flick drawn-on word-breaks gpu-pictures pseudo-entries start-failures live-query window-size commands)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -62,6 +62,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry spelling.tsx --c
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry fallbackFonts.tsx --css app.css --out dist/fallbackFonts.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry wordBreaks.tsx --css app.css --out dist/wordBreaks.mjs
 (cd "$kit/packages/live-query/test/app" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry oneRender.tsx --css "$kit/packages/components/test/app/app.css" --out dist/oneRender.mjs)
+(cd "$kit/apps/canvas/test/app" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry panelCommands.tsx --css "$kit/packages/components/test/app/app.css" --out dist/panelCommands.mjs)
 (cd "$kit/apps/shell-background" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 (cd "$kit/apps/shell-painter" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 (cd "$kit/apps/dev-strip" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
@@ -198,6 +199,10 @@ if want patches; then timeout 300 python3 packages/components/test/patches.py ||
 # One click that writes two rows in one transaction is drawn whole in the next frame, by every
 # live query that reads them, with one render each (T396; the live-query package's own check).
 if want live-query; then timeout 300 python3 packages/live-query/test/one_render.py || failed=$((failed + $?)); fi
+# Focus scopes: two panels of one window each handle Delete and Select All; a key and the menu bar
+# run the panel the focus is in, or was in last, and the first panel has the focus at start, in a
+# window that is active and in one that opens without the keyboard (T094, D220).
+if want commands; then timeout 300 python3 apps/canvas/test/commands.py || failed=$((failed + $?)); fi
 # A window that loses focus with the pointer resting over it still scrolls, and cancels a held
 # press (T071). Last: it takes the session's keyboard away and gives it back.
 if want blur; then timeout 300 python3 packages/components/test/blur.py || failed=$((failed + $?)); fi

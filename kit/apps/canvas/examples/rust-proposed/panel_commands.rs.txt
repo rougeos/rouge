@@ -1,0 +1,127 @@
+use kit::commands::{command, item, role, shortcuts, Command, CommandScope, CommandWindow, MenuBarMenu, SELECT_ALL};
+use kit::components::{Button, Column, CommandMenuBar, List, ListItem, Row};
+use kit::prelude::*;
+
+//
+// Constants.
+//
+
+// One command of the app's own; Select All is a standard one.
+static DELETE: Command = command("edit.delete", "Delete");
+
+fn keymap() -> Keymap {
+    shortcuts![
+        DELETE => { default: "Delete", mac: "Mod+Backspace" },
+        SELECT_ALL => "Mod+A",
+    ]
+}
+
+// The menu bar runs a command in the panel that has the focus, or had it last.
+fn menus() -> Vec<MenuBarMenu> {
+    vec![MenuBarMenu::new("Edit", vec![item(&DELETE), role(Role::SelectAll)])]
+}
+
+fn drafts() -> Vec<ListItem> {
+    vec![
+        ListItem::new("d1", "Quarterly report"),
+        ListItem::new("d2", "Meeting notes"),
+        ListItem::new("d3", "Budget"),
+        ListItem::new("d4", "Travel plan"),
+    ]
+}
+
+fn archive() -> Vec<ListItem> {
+    vec![
+        ListItem::new("a1", "Old invoice"),
+        ListItem::new("a2", "Last year's report"),
+        ListItem::new("a3", "Draft contract"),
+        ListItem::new("a4", "Receipts"),
+    ]
+}
+
+//
+// Props.
+//
+
+pub struct PanelProps {
+    pub name: &'static str,
+    pub label: &'static str,
+    pub default_items: Vec<ListItem>,
+    pub default_selected: Vec<&'static str>,
+    /// The panel the window starts in: its list takes the focus as the window opens.
+    pub should_auto_focus: bool,
+    pub test_id: &'static str,
+}
+
+//
+// Style.
+//
+
+tiwi! {
+    Layout = Column "
+        gap-2
+        w-[480px]
+    "
+
+    Panels = Row "
+        gap-3
+        h-48
+    "
+}
+
+//
+// Component.
+//
+
+// The panel's handlers, inside its scope: each panel handles Delete and Select All its own way.
+fn panel_handlers(has_items: bool, has_selection: bool, on_delete: Callback<()>, on_select_all: Callback<()>) -> Element {
+    use_command_handler(&DELETE, move |_| on_delete.call(())).is_enabled(has_selection);
+    use_command_handler(&SELECT_ALL, move |_| on_select_all.call(())).is_enabled(has_items);
+    Element::empty()
+}
+
+// A panel is a focus scope: its handlers count for keys and the menu bar while the focus is in
+// it, or was in it last. Two panels each handling Delete are not a conflict.
+fn panel(props: PanelProps) -> Element {
+    let items = use_state(|| props.default_items.clone());
+    let selected = use_state(|| props.default_selected.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+
+    CommandScope::new(props.name)
+        .is_focus_scope(true)
+        .class("grow")
+        .child(panel_handlers(
+            !items.get().is_empty(),
+            !selected.get().is_empty(),
+            Callback::new(move |_| {
+                items.update(|all| all.into_iter().filter(|it| !selected.get().contains(&it.id)).collect());
+                selected.set(Vec::new());
+            }),
+            Callback::new(move |_| selected.set(items.get().iter().map(|it| it.id.clone()).collect())),
+        ))
+        .child(
+            List::new(props.label, items.get())
+                .multiple()
+                .selected(selected.get())
+                .should_auto_focus(props.should_auto_focus)
+                .test_id(props.test_id)
+                .on_selection_change(move |ids| selected.set(ids)),
+        )
+        .into()
+}
+
+// One registry for the window; the menu bar above the two panels is drawn from it.
+pub fn panel_commands() -> Element {
+    let registry = use_command_registry(keymap(), menus());
+
+    CommandWindow::new(registry.clone())
+        .child(
+            Layout::new()
+                .child(CommandMenuBar::new(registry).test_id("panels-bar").title(|menu, props| Button::new(menu.title()).opens(props)))
+                .child(
+                    Panels::new()
+                        .child(panel(PanelProps { name: "drafts", label: "Drafts", default_items: drafts(), default_selected: vec!["d2"], should_auto_focus: true, test_id: "panels-drafts" }))
+                        .child(panel(PanelProps { name: "archive", label: "Archive", default_items: archive(), default_selected: vec!["a2"], should_auto_focus: false, test_id: "panels-archive" })),
+                ),
+        )
+        .into()
+}
