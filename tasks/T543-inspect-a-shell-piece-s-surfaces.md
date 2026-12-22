@@ -5,7 +5,7 @@ status: in-progress
 owner: shell surfaces agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:50Z
+updated: 2026-12-22T17:12Z
 ---
 
 ## Goal
@@ -21,9 +21,9 @@ Wanted: a shell app's inspect tree describes each surface's content as a window'
 ## Done when
 
 - [ ] A shell piece's tree holds its content; the smallest example finds the clock
-- [ ] The requests that take a window take a shell surface, with a check for each
+- [x] The requests that take a window take a shell surface, with a check for each
 - [ ] The menu bar's checks read the mark, the app's name, the clock's text and the battery as text; the pixel checks that stood in for them are removed
-- [ ] kit/docs/changes.md says it, for the authors of shell pieces
+- [x] kit/docs/changes.md says it, for the authors of shell pieces
 
 ## Log
 
@@ -42,3 +42,19 @@ Wanted: a shell app's inspect tree describes each surface's content as a window'
   - snapshot on a surface answers an error; kitapp.surface_picture takes what the display shows there, checked against the surface's size.
   - Check: behaviour part shell-inspect (shard 3), shell_inspect.py; docs/backend.md, shell-surfaces.md, changes.md; the renderer candidate noted in patches/rune/README.md, Open.
   - One remote job started: 20261222-165049-e2f6 (build, unit, shell, shell-inspect, switch, then shell_inspect 5 times).
+- 2026-12-22T17:03Z Reported to the coordinator for review; the menu bar item waits for the bar on main.
+- 2026-12-22T17:03Z checked: The requests that take a window take a shell surface, with a check for each
+- 2026-12-22T17:03Z checked: kit/docs/changes.md says it, for the authors of shell pieces
+- 2026-12-22T17:03Z Remote job 20261222-165049-e2f6 on 0fc5edfe passed (267 s):
+  - build passed (no new warning: the two in the backend are in scroll_record.rs and drags.rs, untouched); unit: typecheck, cargo test (a_request_takes_the_surface_named_or_the_one_shown ok), npm test, style conformance, all pass.
+  - behaviour --only shell,shell-inspect,switch: 44 PASS, 0 FAIL. shell_inspect.py 5 more times: 13 PASS, 0 FAIL each.
+  - Readings: the tree finds si-clock ("12:34", text, inside the 40-pt surface) and si-press; idle at rest answers in 0.02 s, named or not; right after the press, idle 0.5 s answers "not idle" (frame 26 to 29); idle 10 s answers 2.5 s later with the fader at opacity 1; the press sets "pressed 1"; focus, an unknown surface, a surface in a window app and snapshot on a surface each answer their error; the surface's picture is 1920x40, the bar's #c02040 at its end.
+  - The first Done-when item's smallest example is the menu bar's clock: it is read once the bar is on main (the third item). Head 3514d724 (doc references only). Reported to the coordinator for review.
+- 2026-12-22T17:03Z Stage 1 and the picture are written (kit/t543-shell-inspect, 3514d724): a shell surface's content in the tree, act, idle and drawn by the surface's name, the picture as what the display shows there. Remote job 165049-e2f6: build and unit tests pass, the shell parts 44 PASS, the new part's 13 checks pass 5 times more. The coordinator read the core's and the backend's diff whole: as ruled. Asked before the run: the new part ten times at 2 CPUs and ten at 4, since idle's two reads 16 ms apart are argued for a quiet machine; and no task id in an error text.
+- 2026-12-22T17:05Z Coordinator's review: prove idle's two reads at 2 and 4 CPUs, and no task id in a run-time message.
+  - The idle comment now says which condition closes which gap: a batch counts as outstanding until the overlay's loop has applied it (busy::batch_applied runs inside the update that marks the overlay changed), and that count is now asked before the overlay's state, so one read covers the app's batches; the second read guards only the renderer's own wakes. With KIT_SHELL_TRACE each read is said (idle, frame, outstanding, loading).
+  - act's message on a surface no longer holds a task id.
+  - Merged origin/main (changes.md: both entries kept). Head 6968c044. Job 20261222-170523-5d5d: the part once, then ten runs pinned to 2 CPUs and ten to 4, every line.
+- 2026-12-22T17:12Z Proof job 20261222-170523-5d5d at 6968c044 passed: the part once (13 PASS), then shell_inspect.py 10 times at 2 CPUs and 10 at 4 (taskset, the session pinned too): 260 lines PASS, 0 FAIL.
+  - At rest, idle answered in 0.016 to 0.025 s. Right after a press, idle 0.5 s answered not idle in all 20 (frame 27 to 33). Idle answered 2.51 to 2.54 s later, with the fader at opacity 1.
+  - Sent to the coordinator; waiting for the go for the one workflow run.

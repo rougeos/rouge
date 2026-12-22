@@ -5,7 +5,7 @@ status: done
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:45Z
+updated: 2026-12-22T17:11Z
 ---
 
 ## Goal
@@ -57,6 +57,11 @@ Also to answer with a measurement, not to build yet: what a third slot would nee
   - Stub test of the line, run again: the proof first, then 0001 to 0005 in order.
 - 2026-12-22T16:45Z Landed on main as bde108aa from 4c3e8ade, on the coordinator's reading of the whole diff and the agent's tests (the workflow does not exercise this tool): the line's stub test (a proof first, then five waiters in order, a killed one passed over within 10 s), one real run through the line, a call against the full session (exit 5 after 274 s), and the sweep run against the real session with closing intercepted (none of its 8 windows closed; the idle shell left). Not seen: a start whose answer is lost, and the sweep closing a real window. Sixteen agents and the apps coordinator are told to merge main before their next call. A third slot would cost about 11 GB of disk and up to 6.5 GB of memory, and memory is the limit (the host holds 21.7 GB compressed with the macOS test VM up).
 - 2026-12-22T16:45Z done
+- 2026-12-22T17:11Z Run 20261222-170341-36c4 (kit/t061-frost, --proof) failed after 55 s. The cause is its own command, not the tool or an older copy of it.
+  - The command is 'echo <base64> | base64 -d > /tmp/t061-job.sh && bash /tmp/t061-job.sh'. The base64 decodes to the tool's own job.sh, identical to main's (sha256 bfc78348c559357c).
+  - So the set-up ran properly as root: it took a slot, and job-ci.sh printed its lines. Then the command ran job.sh a second time as the user ci. That second copy queued again ('place 1 of 7'), and could not replace /src or use runuser.
+  - The exit 1 is the command's own verdict. Two more runs carry the same command: 20261222-164316-b95b and 20261222-170943-1b36.
+  - The machine's job.sh was written at 17:10Z and matches main's, so no older copy had rewritten it.
 
 ## Result
 
