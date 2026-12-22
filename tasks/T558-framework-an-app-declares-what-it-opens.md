@@ -1,11 +1,11 @@
 ---
 id: T558
 title: Framework: an app declares what it opens; an open launch for anything else is refused
-status: queued
-owner: coordinator
+status: in-progress
+owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:55Z
+updated: 2026-12-22T18:21Z
 ---
 
 ## Goal
@@ -28,3 +28,6 @@ Two parts, the first small:
 ## Log
 
 - 2026-12-22T17:55Z From the apps coordinator, 2026-12-22: the declaration must allow for an app that opens some folders and not every folder (Files opens folders under Home). So the declaration says kinds, and the app itself may still refuse a given path after it is started: that refusal needs a way back to the caller, or at least must leave the app's view as it was. Defaults by kind of file stay a separate design with Settings and the OS coordinator.
+- 2026-12-22T18:21Z assigned: app lifetime agent
+- 2026-12-22T18:21Z started
+- 2026-12-22T18:21Z Given to the agent that built the launch. Its plan: a short reading first, since a refusal before the app is started must sit where the start happens (the launcher and the service file the bus starts the app from), not only in the running app; the options and a recommendation come to the coordinator before any code.
