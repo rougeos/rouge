@@ -295,7 +295,7 @@ impl Comp {
         // The outline's radius: ours for a server frame, the shape's own
         // (0 when maximized) for a shaped window. grips.rs decides.
         let (bar, radius) = if deco { (Some(bar_rect(content)), FRAME_RADIUS) } else { (None, self.shape_radius(w).unwrap_or(0)) };
-        crate::grips::grip(f, radius as f64, bar, !is_maximized(w), pos)
+        crate::grips::grip(&self.grips, f, radius as f64, bar, !is_maximized(w), pos)
     }
 
     /// A window's three buttons, where they are (global): a server frame's

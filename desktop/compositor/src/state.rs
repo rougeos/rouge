@@ -285,6 +285,9 @@ pub struct Comp {
     /// How a finger's travel becomes scroll distance (scroll.rs), and the
     /// finger's recent movements it is measured from.
     pub scroll_feel: crate::scroll::Feel,
+    /// Where a window's frame resizes it (grips.rs): the values in force,
+    /// `set_grips` on the control socket.
+    pub grips: crate::grips::Grips,
     pub scroll_speed: crate::scroll::Speed,
     /// The touchpads' settings and the touchpads the input library has
     /// (touchpad.rs; none headless).
@@ -461,6 +464,7 @@ impl Comp {
             test_input: false,
             test_fault: None,
             scroll_feel: crate::scroll::Feel::DEFAULT,
+            grips: crate::grips::Grips::DEFAULT,
             scroll_speed: Default::default(),
             touchpads: crate::touchpad::Pads::new(crate::touchpad::Settings::DEFAULT),
             pings: Default::default(),
