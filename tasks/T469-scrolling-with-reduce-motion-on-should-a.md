@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:23Z
+updated: 2026-12-22T14:33Z
 ---
 
 ## Goal
@@ -65,3 +65,6 @@ Lean: 1
   - Snap points: a gesture's settle onto a snap point runs too; no check exists for it yet, asked for.
   - macOS: no check judged the no-glide path before (UNJUDGED at once under Reduce Motion), so no bound moves; the check now judges twice. Not run yet: it needs a macOS build at the new pin.
   - Next: the branch's pin to l, its run on both architectures and macOS, read by the coordinator.
+- 2026-12-22T14:33Z Pin moved to the fork's 0642cfaf (pin-2026-12-22l) on kit/t469-reduce-motion-glide (9913a638), with the patch's record, scrolling.md and changes.md.
+  - New headless check for snap points (tests/lib/scroll_reduced.py, conformance mac-list). At pin k without the switch scroll.reduced.snap-flick-glides FAILs (no frame moves after the lift); at pin l with it, it PASSes (62 frames, the same snap point as with reduced motion off). scroll.reduced.code-snap-jumps passes on both. Remote run 20261222-142742-f122.
+  - Kit run 51083577605 started by hand, with x86_64 and macOS.

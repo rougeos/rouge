@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:33Z
+updated: 2026-12-22T14:34Z
 ---
 
 ## Goal
@@ -71,3 +71,4 @@ Could you look at the enterprise's settings for Actions (the budget, and the hos
   - So the limit shown for the account is 180 (not the plan's published 500; the same 180 the public report saw), and 11 jobs ran at once at that moment, which agrees with the 10 measured from the job records at 14:25Z.
   - At the rate measured so far, about one more every ten minutes, the old level of 60 at once would be reached in about eight hours; that rate is an hour's observation, not a promise. Until then the queue discipline agreed with the base system's coordinator stands.
 - 2026-12-22T14:33Z The owner, 2026-12-22, to the coordinator: "Not sure why the total is 180 and not 500, but still, if we slowly reach 180 that would be a good start." Taken as: no action on the account for now; 180 at once is three times what the Team plan gave. Why 180 and not 500 is not documented anywhere I found. The coordinator keeps measuring the number at each run it reads, and says so if the rise stops.
+- 2026-12-22T14:34Z The owner, 2026-12-22, to the coordinator: "We'll email support if we don't get 500 after a while." The email is the owner's to send. The coordinator keeps the measurements ready for it: the time of the plan change, the number of jobs at once every five minutes since (from the job records), the limit the account's page shows (180), and the published limit (500).
