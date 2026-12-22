@@ -1,11 +1,11 @@
 ---
 id: T547
 title: CrossFade: a text longer than its box is cut with an ellipsis
-status: queued
-owner: coordinator
+status: in-progress
+owner: cross-fade agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:05Z
+updated: 2026-12-22T17:16Z
 ---
 
 ## Goal
@@ -24,3 +24,16 @@ The round's branch carries a two-line fix (the layer may shrink; the words may s
 ## Log
 
 - 2026-12-22T17:05Z From the header navigation round, second iteration: the fix to the layer and the words is not enough alone. CrossFade's outer box does not shrink either, so the prototype passes it className='shrink'. To settle here: whether the box shrinks by default, with the existing cross-fade checks and pictures counted for any change.
+- 2026-12-22T17:13Z assigned: cross-fade agent
+- 2026-12-22T17:13Z started
+- 2026-12-22T17:13Z started
+- 2026-12-22T17:16Z Branch kit/t547-crossfade-truncate from main. 7b82176a ([skip ci]):
+  - CrossFade's box, its layer and its text shrink by default, with no class from the author (the round's fix plus the box). The text has no minimum width and ends in an ellipsis.
+  - resize animated is unchanged: the box's spring now heads for the room it is given.
+  - AnimatedNumber is untouched: its row is shrink-0 and is not CrossFade's.
+  - An element in a CrossFade does not shrink below its own size.
+  - The text gets a test id (<id>-<n>-text) for the check.
+  - The check, cross-fade.truncate.*: a 200 pt row.
+  - At rest: the text is cut to the row and matches a plain truncated text, picture for picture.
+  - In every frame of a change to another long text, to a short one, and back: every text drawn is inside the row.
+  - One batched remote job, 20261222-171602-4f7f: the build, the pictures suite, the cross-fade part, and the same part with the fix's lines removed, to see it fail.

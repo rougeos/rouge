@@ -5,7 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T17:11Z
+updated: 2026-12-22T17:17Z
 preview: canvas kit/t061-frost: Materials
 ---
 
@@ -283,3 +283,8 @@ Lean: 1
 - 2026-12-22T17:10Z The proof job resubmitted with the new remote tool (170341-36c4) failed after 55 s in the tool's own container set-up, before the agent's command ran (permission errors on the job's source link). Resubmitted once more. The tool's agent is asked to find the cause: likely the shared job script rewritten by an older copy of the tool while this run waited.
 - 2026-12-22T17:11Z Proof job 20261222-170341-36c4 failed in the remote tool's own container set-up (permission denied on /src, runuser as non-root) before the script ran. Resubmitted once on the coordinator's word: 20261222-170943-1b36, first in the line.
 - 2026-12-22T17:11Z Correction: the 55 s failure was not the tool. The agent's command held the remote tool's own job script instead of its own (the same bytes as the copy on the machine), so the set-up script ran a second time inside the container and failed; the agent's stages never ran, in this job or the one before. The agent is told to stop the third copy and submit its own script. The tool gets a guard that names this mistake.
+- 2026-12-22T17:14Z The remote proof jobs 164316-b95b, 170341-36c4 and 170943-1b36 never ran my script. Its file in the session's shared scratchpad (job.sh) had been overwritten by another session with the remote tool's own job.sh.
+  - The script now lives in the worktree's gitignored build/ under its own name, its decoded first line checked.
+  - Submitted once with --proof on the coordinator's word: 20261222-171450-b7be.
+- 2026-12-22T17:15Z The cause of the three lost jobs: the agent's script was in the session's shared scratch folder under a common name, and another agent wrote a file of the same name over it. The script now lives in the agent's own worktree, its first line is checked before submitting, and job 171450-b7be is submitted. Every agent at work is told the rule.
+- 2026-12-22T17:17Z Which file overwrote the agent's script: the remote tool's own test files, extracted to the shared scratch folder under the same plain name at the times of the three runs. Its author removed them and keeps its files in its own worktree.

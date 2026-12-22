@@ -5,7 +5,7 @@ status: in-progress
 owner: shell surfaces agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:12Z
+updated: 2026-12-22T17:14Z
 ---
 
 ## Goal
@@ -58,3 +58,5 @@ Wanted: a shell app's inspect tree describes each surface's content as a window'
 - 2026-12-22T17:12Z Proof job 20261222-170523-5d5d at 6968c044 passed: the part once (13 PASS), then shell_inspect.py 10 times at 2 CPUs and 10 at 4 (taskset, the session pinned too): 260 lines PASS, 0 FAIL.
   - At rest, idle answered in 0.016 to 0.025 s. Right after a press, idle 0.5 s answered not idle in all 20 (frame 27 to 33). Idle answered 2.51 to 2.54 s later, with the fader at opacity 1.
   - Sent to the coordinator; waiting for the go for the one workflow run.
+- 2026-12-22T17:12Z The new part ten times at 2 CPUs and ten at 4 (remote job 170523-5d5d): 260 of 260 lines pass; at rest idle answers in 0.016 to 0.025 s, right after a press it answers not idle in all 20 rounds, and idle comes 2.51 to 2.54 s later. The comment now says what the second read guards: the renderer's own wakes between two loop turns; the app's batches are counted until applied. The task id is out of the error text. The coordinator gave the go for the one workflow run.
+- 2026-12-22T17:14Z Coordinator's go: one workflow run, 51119854283 on 2b2a4f4a (6968c044 merged with main, cleanly). The pinned rounds of 170523-5d5d already had the reorder (880314ed is in 6968c044).

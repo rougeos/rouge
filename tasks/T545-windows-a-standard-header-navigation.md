@@ -5,7 +5,7 @@ status: in-progress
 owner: header navigation agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:05Z
+updated: 2026-12-22T17:16Z
 waiting: the owner
 preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: a long title, scrolled (compare)
 ---
@@ -66,3 +66,4 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
 - 2026-12-22T17:01Z checked: A short study of how other systems do it, from their public guidelines, with what each gets right and wrong, in the task's log
 - 2026-12-22T17:05Z Iteration 2 posted (8th commit on the branch, see git log): D's centered title slides off center before it is cut (flex only: the renderer has no grid and no flex basis, so a transparent stand-in as wide as Back balances it); a second switch puts the header on the content column's edge or the card's. The coordinator's rulings: CrossFade truncation is T547 (the fix stays on this branch for the round), mouse back and swipe T548, scroll position T549, a Button's label holding a CrossFade only if the owner leans to D.
 - 2026-12-22T17:05Z Correction to the last entry: iteration 2 is commit 46a5bb8a on kit/t545-header-navigation.
+- 2026-12-22T17:16Z T547 (CrossFade truncation) carries the fix in the library on kit/t547-crossfade-truncate (7b82176a): the box, its layer and its text shrink by default. When it lands, this branch drops its copy of the change and className="shrink" at its next merge of main.
