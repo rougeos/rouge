@@ -13,6 +13,8 @@
 //   cw   the same text inside a plain box, between cw-before and cw-after: a box between the
 //        cross-fade and its row, as the scroll fade around the now-playing title (T532)
 //   cws  the same, the box between given the cross-fade's spring
+//   ct   texts longer than its row, 200 points wide (ct-box), and then a short one, in turn (c-long;
+//        T547); ct-ref the first of them in a plain text that shrinks and truncates, the same row
 // The texts are "Short" and "A much longer title" in turn. Buttons:
 //   c-next the other text; c-flood 200 changes in one second (one every 5 ms); c-frames a change
 //   every 16 ms for one second; c-many 500 changes, one every 2 ms; each stream ends on
@@ -31,6 +33,8 @@ import { Button, Column, CrossFade, Row } from "../../src/index.ts";
 const TEXTS = ["Short", "A much longer title"] as const;
 
 const LAST = "Last of the stream";
+
+const LONGS = ["A title much too long for its row", "Another title, longer than the row as well", "Short"] as const;
 
 const QUICK = ["Quick one", "Quick two, a longer one", "Quick three"] as const;
 
@@ -98,6 +102,21 @@ const SpringWrap = tiwi(Wrap)`
   spring-settle
 `;
 
+const Narrow = tiwi(Row)`
+  items-center
+  w-[200px]
+  h-7
+  text-lg
+  text-primary
+  bg-white
+`;
+
+const Plain = tiwi.text`
+  truncate
+  min-w-0
+  shrink
+`;
+
 const Square = tiwi.view`
   size-6
   bg-black
@@ -134,6 +153,7 @@ const App: FC = () => {
   const [text, setText] = useState<string>(TEXTS[0]);
   const [isCard, setIsCard] = useState(false);
   const [isLateShown, setIsLateShown] = useState(false);
+  const [long, setLong] = useState(0);
   const [generation, setGeneration] = useState(0);
   // `count` changes, one every `every` ms, the last to LAST.
   const run = (count: number, every: number) => {
@@ -178,6 +198,12 @@ const App: FC = () => {
         </SpringWrap>
         <Words testID="cws-after">end</Words>
       </Line>
+      <Narrow testID="ct-box">
+        <CrossFade testID="ct">{LONGS[long]}</CrossFade>
+      </Narrow>
+      <Narrow testID="ct-ref">
+        <Plain>{LONGS[0]}</Plain>
+      </Narrow>
       <Line>
         <Words testID="ce-before">Item</Words>
         <CrossFade contentKey={isCard ? "card" : "square"} label={isCard ? "Card" : "Square"} testID="ce">
@@ -187,6 +213,7 @@ const App: FC = () => {
       </Line>
       {isLateShown ? <TextLine text={text} testID="cm" /> : undefined}
       <Buttons>
+        <Button testID="c-long" onPress={() => setLong((n) => (n + 1) % LONGS.length)}>Long</Button>
         <Button testID="c-next" onPress={() => setText((t) => (t === TEXTS[0] ? TEXTS[1] : TEXTS[0]))}>Next</Button>
         <Button testID="c-flood" onPress={() => run(200, 5)}>Flood</Button>
         <Button testID="c-frames" onPress={() => run(60, 16)}>Every frame</Button>

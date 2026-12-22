@@ -42,6 +42,12 @@ frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lists`). A la
   FLOOR; lowest drawn 0.50, T342), where starting every change at once left the box under half
   in 53 of 68 frames. Printed: how many changes were shown, and the lowest and the median of the
   most opaque layer.
+- `cross-fade.truncate.*` (T547): a text longer than its row (200 points) stays inside it and
+  ends in an ellipsis, with no class from its author. `.rest`: at rest the text is cut to the row,
+  and the row's picture is the picture of the same text in a plain text that shrinks and
+  truncates (at most 1% of its pixels differ). `.long`, `.shorter`, `.longer`: in every frame of
+  a change to another long text, to a short one and back to a long one, every text drawn (both
+  layers) is inside the row; at rest a long text fills the row and a short one is whole.
 - `cross-fade.quick.latest`, `.continues`, `.layers`, `.width` (T342): three changes 60 ms apart,
   inside one fade, as quick presses make (see `quick`). Printed frame by frame.
 - `cross-fade.leak`: 500 changes, one every 2 ms: the app's tree has as many nodes after as before,
@@ -64,6 +70,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import App, find  # noqa: E402
+import caret as C  # noqa: E402
 
 OUT = os.path.join(KIT, "tests", "results", "cross-fade")
 LAST = "Last of the stream"
@@ -234,8 +241,8 @@ def quick(a, pre, frames):
 def main():
     os.makedirs(OUT, exist_ok=True)
     bundle = os.path.join(HERE, "app", "dist", "crossFade.mjs")
-    watch = ",".join(f"{b},{b}-*" for b in ("cf", "ci", "cl", "cc", "ccs", "cw", "cws", "ce", "cm", "ca-start", "ca-center", "ca-end"))
-    a = App(bundle=bundle, size="720x960", env={"KIT_WATCH_DRAWN": watch})
+    watch = ",".join(f"{b},{b}-*" for b in ("cf", "ci", "cl", "cc", "ccs", "cw", "cws", "ct", "ce", "cm", "ca-start", "ca-center", "ca-end"))
+    a = App(bundle=bundle, size="720x1040", env={"KIT_WATCH_DRAWN": watch})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -351,6 +358,45 @@ def main():
         both = [1 for _, f in frames if len(inked(f, "ce")) == 2]
         xs = xs_of(frames, "ce-after")
         check("cross-fade.element", bool(both) and len(between(xs)) >= 2, {"frames with both": len(both), "after": [xs[:1], xs[-1:]], "between": len(between(xs))})
+
+        # A text longer than its row: inside it, with an ellipsis, at rest and in every frame of a
+        # change (T547).
+        def outside(frames):
+            out = []
+            for t, f in frames:
+                row = f.get("ct-box")
+                if not row:
+                    continue
+                r0, r1 = row["rect"][0], row["rect"][0] + row["rect"][2]
+                for k, n in f.items():
+                    if k == "ct" or (k.startswith("ct-") and k.endswith("-text") and n["opacity"] > 0.01):
+                        x0, x1 = n["rect"][0], n["rect"][0] + n["rect"][2]
+                        if x0 < r0 - 0.5 or x1 > r1 + 0.5:
+                            out.append([round(t), k, round(x0, 1), round(x1, 1), round(r0, 1), round(r1, 1)])
+            return out
+        def shown_width(frames):
+            last = frames[-1][1] if frames else {}
+            texts = [(k, n) for k, n in last.items() if k.startswith("ct-") and k.endswith("-text") and not n["exiting"]]
+            return round(texts[-1][1]["rect"][2], 1) if texts else None
+        settle(a)
+        frames = record(a, lambda: None, 0.1)
+        w = shown_width(frames)
+        p1, p2 = os.path.join(OUT, "truncate-crossfade.png"), os.path.join(OUT, "truncate-plain.png")
+        a.inspect.call("snapshot", path=p1, id="ct-box")
+        a.inspect.call("snapshot", path=p2, id="ct-ref")
+        (w1, h1, r1), (w2, h2, r2) = C.read_png(p1), C.read_png(p2)
+        differ = sum(1 for y in range(min(h1, h2)) for x in range(min(w1, w2)) if max(abs(r1[y][x][i] - r2[y][x][i]) for i in range(3)) > 8) if (w1, h1) == (w2, h2) else -1
+        seen = {"text width": w, "outside": outside(frames)[:6], "pixels differing from a plain truncated text": differ, "of": w1 * h1}
+        print(f"MEASURE cross-fade.truncate.rest: {json.dumps(seen)}", flush=True)
+        check("cross-fade.truncate.rest", w is not None and 170 <= w <= 200.5 and not seen["outside"] and 0 <= differ <= 0.01 * w1 * h1, seen)
+        for name, is_long in (("long", True), ("shorter", False), ("longer", True)):
+            frames = record(a, lambda: press(a, "c-long"))
+            w, out = shown_width(frames), outside(frames)
+            both = sum(1 for _, f in frames if sum(1 for k, n in f.items() if k.startswith("ct-") and k.endswith("-text") and n["opacity"] > 0.01) == 2)
+            seen = {"frames": len(frames), "with both texts": both, "outside": out[:6], "text width at rest": w}
+            print(f"MEASURE cross-fade.truncate.{name}: {json.dumps(seen)}", flush=True)
+            fits = w is not None and (170 <= w <= 200.5 if is_long else w < 120)
+            check(f"cross-fade.truncate.{name}", both > 0 and not out and fits, seen)
 
         # Three changes inside one fade.
         settle(a)
