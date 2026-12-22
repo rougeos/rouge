@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:36Z
+updated: 2026-12-22T22:00Z
 ---
 
 ## Goal
@@ -180,3 +180,4 @@ What is not known yet and comes first, as a short written design: where each val
   - menubar.caps-lock-pill: the pill is drawn within 6 s.
   - menubar.caps-lock-pill.on-time: within 1.5 s, KNOWN on an empty shader cache until T577.
   - Commit 7e15979c; remote check passed (drawn at 0.79 s). Kit run 51176018916 on e061bf55 started, with x86_64 after arm64.
+- 2026-12-22T22:00Z Run 51176018916 (e061bf55), arm64 behaviour-1 green. On the hosted runner the pill is late, not never: black at 1.91 s, words at 1.82 s; on-time KNOWN. The rest of the run was still going when read.

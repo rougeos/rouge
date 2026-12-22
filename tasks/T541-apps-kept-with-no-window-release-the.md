@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:18Z
+updated: 2026-12-22T22:02Z
 ---
 
 ## Goal
@@ -262,3 +262,10 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - React unit cases 37/37; types clean; lifetime and launches whole: 62 PASS, 0 FAIL, 1 UNJUDGED (lifetime.ours: no compositor in the container).
   - At 2 CPUs, kept-release and rest PASS.
   - Workflow run 51172273542 started on 88325d81, on the coordinator's word: x86_64 after arm64, and macOS.
+- 2026-12-22T22:01Z Run 51172273542 on 88325d81 passed, every job.
+  - lifetime.sway.rest +1.1 and +3.5 MB (arm64, x86_64) against the 16 MB room; worst pause on a runner 19.4 ms.
+  - kept-release PASS on both; cycles and list-cycles PASS.
+  - Counts, arm64: unit-pictures 838, conformance 252, behaviour 411/492/596/457 PASS; no FAIL.
+  - behaviour-2 (x86_64) has 13 UNJUDGED, all 'no compositor'.
+  - The lines went to the kit coordinator and the apps coordinator. The second landing is ready for the kit coordinator to land.
+- 2026-12-22T22:02Z The second part is on main as 6b4b4ca7: a kept app at rest runs the collection that gives its heap back, held off while a window is opening. From run 51172273542, read by the coordinator: no failure on either architecture or on macOS; at rest an app grows 1.1 MB (arm64) and 3.5 MB (x86_64) over 60 closes against 16 MB of room; the worst pause 19.4 ms, with no window open. The apps side repeats its Files workload on it.
