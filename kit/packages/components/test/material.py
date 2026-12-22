@@ -71,7 +71,14 @@ def run(scale, work):
 
         got = settled(True)
         m, fill = got or state(a)
-        comp_side = ask(ctl, {"cmd": "material"})
+
+        def planned():
+            # The app tells its rectangles after a frame; the compositor draws them with the
+            # next commit.
+            c = ask(ctl, {"cmd": "material"})
+            st = c.get("stats") or {}
+            return c if st.get("materials") == 1 and st.get("kept", 0) >= 1 else None
+        comp_side = wait_for(planned, 5, 0.1) or ask(ctl, {"cmd": "material"})
         check(f"{tag}.told", got is not None and m.get("rects") == [[0, 0, w, h, 0]],
               {"material": m, "window": [w, h]})
         check(f"{tag}.translucent", got is not None and alpha(fill) is not None and alpha(fill) < 1,

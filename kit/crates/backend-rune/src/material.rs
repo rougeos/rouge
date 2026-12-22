@@ -13,7 +13,9 @@
 //! leaves the state off, and the material's opaque form is painted.
 //!
 //! The objects are made on the window's own Wayland connection, for the window's own surface
-//! (`rune::wayland_surface`), and made again for a new one.
+//! (`rune::wayland_surface`), and made again for a new one. Their events go to a queue of ours,
+//! which a thread of ours reads (`kit-material`): the compositor's answer can change while the
+//! window draws nothing (its blur turned off or on), and the view is then run again at once.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -93,24 +95,42 @@ pub(crate) fn frame_drawn() {
     #[cfg(target_os = "linux")]
     {
         let (told, drawn) = wl::declare(current);
+        if !told && drawn.is_none() {
+            return;
+        }
         let Some(h) = crate::HANDLE.get() else { return };
-        if let Some(drawn) = drawn {
-            h.update_if(move |s: &mut Host, tx: &mut rune::Tx| {
-                if s.translucent == drawn {
-                    return false;
-                }
+        h.update_if(move |s: &mut Host, tx: &mut rune::Tx| {
+            let mut again = false;
+            if let Some(drawn) = drawn
+                && s.translucent != drawn
+            {
                 s.translucent = drawn;
                 tx.instant();
-                true
-            });
-        } else if told {
-            h.update_if(|_h: &mut Host, tx: &mut rune::Tx| {
-                // Drawn even with nothing changed (present.rs).
+                again = true;
+            }
+            if told {
+                // Drawn even with nothing changed (present.rs): its commit carries the rectangles.
                 tx.after_presented(|_h: &mut Host, _o, _tx: &mut rune::Tx| {});
-                true
-            });
-        }
+                again = true;
+            }
+            again
+        });
     }
+}
+
+/// The compositor's answer changed while the window may be drawing nothing (wl's reading
+/// thread): the view runs again with it.
+#[cfg(target_os = "linux")]
+fn answered(drawn: bool) {
+    let Some(h) = crate::HANDLE.get() else { return };
+    h.update_if(move |s: &mut Host, tx: &mut rune::Tx| {
+        if s.translucent == drawn {
+            return false;
+        }
+        s.translucent = drawn;
+        tx.instant();
+        true
+    });
 }
 
 /// The inspect interface's `window` request: what was last told, and the compositor's answer.
@@ -126,6 +146,8 @@ pub(crate) fn report() -> serde_json::Value {
 mod wl {
     use std::cell::RefCell;
     use std::ptr::NonNull;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
     use wayland_client::backend::{Backend, ObjectId};
     use wayland_client::globals::{GlobalListContents, registry_queue_init};
@@ -153,8 +175,10 @@ mod wl {
     /// Our objects on the window's own connection.
     struct Marked {
         conn: Connection,
-        queue: EventQueue<Answer>,
-        answer: Answer,
+        /// The compositor's answer as the reading thread last had it: 0 not yet, 1 off, 2 on.
+        answer: Arc<AtomicU8>,
+        /// Tells the reading thread to stop (it does at its next wake).
+        stop: Arc<AtomicBool>,
         _manager: RougeMaterialManagerV1,
         surface_ptr: NonNull<std::ffi::c_void>,
         material: RougeMaterialV1,
@@ -164,15 +188,20 @@ mod wl {
     }
 
     /// The compositor's answer: whether it draws the blur.
-    #[derive(Default)]
     struct Answer {
-        drawn: Option<bool>,
+        shared: Arc<AtomicU8>,
+        /// Whether a change is handed to the view at once (on the reading thread; at the
+        /// first roundtrip, the window's own thread reads it in `declare`).
+        wake: bool,
     }
 
     impl Dispatch<RougeMaterialManagerV1, ()> for Answer {
         fn event(s: &mut Self, _: &RougeMaterialManagerV1, e: mgr::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
             let mgr::Event::State { drawn } = e;
-            s.drawn = Some(drawn != 0);
+            let v = if drawn != 0 { 2 } else { 1 };
+            if s.shared.swap(v, Ordering::AcqRel) != v && s.wake {
+                super::answered(drawn != 0);
+            }
         }
     }
     delegate_noop!(Answer: ignore RougeMaterialV1);
@@ -204,14 +233,31 @@ mod wl {
             let material = manager.get_material(&surface, &qh, ());
             // The compositor's answer comes with the bind: read it now, so that the first
             // frames already know which form to paint.
-            let mut answer = Answer::default();
+            let shared = Arc::new(AtomicU8::new(0));
+            let mut answer = Answer { shared: shared.clone(), wake: false };
             queue.roundtrip(&mut answer).ok()?;
-            Some(Marked { conn, queue, answer, _manager: manager, surface_ptr, material, told: None, drawn: false })
+            // Then on a thread of ours, which reads the connection with the renderer's own
+            // (the library's prepared reads), and hands each change to the view.
+            let stop = Arc::new(AtomicBool::new(false));
+            let stopped = stop.clone();
+            answer.wake = true;
+            std::thread::Builder::new()
+                .name("kit-material".into())
+                .spawn(move || {
+                    while !stopped.load(Ordering::Acquire) {
+                        if queue.blocking_dispatch(&mut answer).is_err() {
+                            break;
+                        }
+                    }
+                })
+                .ok()?;
+            Some(Marked { conn, answer: shared, stop, _manager: manager, surface_ptr, material, told: None, drawn: false })
         }
     }
 
     impl Drop for Marked {
         fn drop(&mut self) {
+            self.stop.store(true, Ordering::Release);
             self.material.destroy();
             let _ = self.conn.flush();
         }
@@ -243,8 +289,7 @@ mod wl {
                 }
             }
             let marked = m.as_mut().unwrap();
-            let _ = marked.queue.dispatch_pending(&mut marked.answer);
-            let drawn = marked.answer.drawn.unwrap_or(false);
+            let drawn = marked.answer.load(Ordering::Acquire) == 2;
             let changed = (drawn != marked.drawn).then_some(drawn);
             marked.drawn = drawn;
             let rects = current();
