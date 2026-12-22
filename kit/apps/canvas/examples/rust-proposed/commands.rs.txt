@@ -8,9 +8,9 @@ use kit::prelude::*;
 //
 
 // Three commands: what the app can do, declared once. An input is a type.
-static NEW_NOTE: Command = command("file.new-note", "New Note");
-static TOGGLE_STAR: Command = command("note.toggle-star", "Star");
-static SET_COLOR: Command<Color> = command("note.set-color", "Color").input::<Color>();
+static NEW_NOTE: Command = command("file.newNote", "New Note");
+static TOGGLE_STAR: Command = command("note.toggleStar", "Star");
+static SET_COLOR: Command<Color> = command("note.setColor", "Color").input::<Color>();
 
 #[derive(Clone)]
 pub struct Color(pub &'static str);

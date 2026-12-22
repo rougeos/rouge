@@ -2,11 +2,12 @@
 
 The apps we ship use the [app framework](13-app-framework.md). This list (D92) sets out what they need from the framework. The apps coordinator keeps the [working plan](apps-plan.md) and tracks the order of work in T118.
 
-## Decided (D92, owner, 2026-12-17)
+## Decided (D92 and later additions)
 
 | App | What the owner asked for | Also decided elsewhere |
 | --- | --- | --- |
 | Files | "File explorer. Quick look. Preview, etc." | Nothing hidden (D90); a folder opens instantly (D91); `16-files-app.md`. Quick Look and Preview: D168, tasks T102, T103. |
+| Onboarding | Guide the user through setup. After a restart, resume from saved answers and unfinished input ([D501](../decisions/D501-restoring-work-in-apps.md)). | Added on 2026-12-22 (T461). The screens and timing relative to sign-in remain open (Q502). |
 | Settings | Settings, with an accounts section: "An accounts section makes it possible to add accounts that populate multiple apps (Apple ID will be one, Google will be another)." | The backup service is integrated in Settings, as simple as Time Machine (D100, `20-backup.md`). |
 | Web browser | "Based on the Chromium webview. With a choice of Arc style layout of Chrome style layout." | Built on the framework's Chromium web view, for this OS, macOS and Windows (D69). |
 | Mail and Calendar | "With an adapter model so that we can then support many providers, including IMAP/JMAP, iCloud, Gmail, etc." | |
@@ -15,6 +16,8 @@ The apps we ship use the [app framework](13-app-framework.md). This list (D92) s
 | Notes | "Same: ability to have multiple libraries with different adapters." | |
 | Video player | "Video player for local files. Inspired by INAA." | Media and DRM in the browser are a separate matter (D145). |
 | Passwords manager | "Simple passwords manager. With agent transparent access." | Our own password manager and an autofill API (D148). |
+| Task Manager (working title) | A task manager, added by the owner on 2026-12-22 (T464). | The proposed first view shows running apps and their resource use. The scope is open (Q503). The existing Tasks app is the project board. |
+| Terminal | Only development images may offer a system terminal. In the product, Terminal opens into development sandboxes. | Planned with the developer experience ([D502](../decisions/D502-terminal-and-development-images.md)). libghostty and built-in multiplexing like Rex are candidates (Q150). |
 | App store | Added by the owner on 2026-12-18: "Other app to add to the list: app store." | Apps are Flatpaks (D21) and the catalog includes all of Flathub (D124); the app model (`03-app-model.md`), its permissions and updates are the OS coordinator's, and the store is the app that shows them. |
 
 Across the apps:

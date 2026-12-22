@@ -1,0 +1,144 @@
+"""Focus scopes (T094, D220): the canvas's Focus scopes example (examples/tsx/panelCommands.tsx)
+in a window of its own (test/app/panelCommands.tsx), driven with real pointer and keyboard input
+and read through the inspect interface (the tree, and the `commands` document the window
+publishes). Two lists side by side, Drafts and Archive, each a focus scope with its own handlers of
+one Delete and one Select All; the menu bar above is built from the declarations.
+
+- commands.first-panel-at-start: as the window opens, the first list takes the focus
+  (`shouldAutoFocus`), so its panel is the current one and Delete is enabled in the published
+  document, before any click; no conflict is reported though both panels handle Delete.
+- commands.delete-key-in-focused-panel: a click on a row of the second list, then the Delete key:
+  that row goes, the first list keeps all its rows and its selection.
+- commands.menu-select-all-in-focused-panel: Edit > Select All from the menu bar selects every row
+  of the second list (the focus was in it last) and nothing in the first.
+- commands.menu-delete-in-focused-panel: Edit > Delete then empties the second list; the first is
+  untouched.
+- commands.back-to-first-panel: a click in the first list, then Delete: its row goes, and the
+  second list stays empty.
+- commands.inactive-window-panel-current: a window that opens behind another (it never has the
+  keyboard) still makes its first panel current, so its menu is right when it becomes active.
+
+Run inside a headless session (tests/lib/session.sh), from kit/, after building the app
+(packages/components/test/behaviour.sh, part `commands`):
+
+    python3 apps/canvas/test/commands.py
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
+import os, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
+from kitapp import App, blurred  # noqa: E402
+from behaviour import check, click, failures, focused, key, node, wait_for, walk  # noqa: E402
+
+BUNDLE = os.path.join(HERE, "app", "dist", "panelCommands.mjs")
+DRAFTS = ["d1", "d2", "d3", "d4"]
+ARCHIVE = ["a1", "a2", "a3", "a4"]
+
+
+def rows(a, panel):
+    """The row ids a list draws, in order (`d1`… for panels-drafts)."""
+    lst = node(a, f"panels-{panel}")
+    prefix = f"panels-{panel}-"
+    return [str(n["id"])[len(prefix):] for n in walk(lst) if str(n.get("id", "")).startswith(prefix)
+            and n.get("role") == "option"] if lst else []
+
+
+def selected(a, panel):
+    lst = node(a, f"panels-{panel}")
+    prefix = f"panels-{panel}-"
+    return [str(n["id"])[len(prefix):] for n in walk(lst) if str(n.get("id", "")).startswith(prefix)
+            and n.get("role") == "option" and "selected" in (n.get("states") or [])] if lst else []
+
+
+def doc(a):
+    return a.inspect.call("commands") or {}
+
+
+def command(d, id):
+    return next((c for c in d.get("commands") or [] if c.get("id") == id), {})
+
+
+def in_panel(a, panel):
+    return any(str(i or "").startswith(f"panels-{panel}") for i in focused(a))
+
+
+def start(a):
+    a.wait_first_frame()
+    a.wait_sockets()
+    a.inspect.idle(5)
+    time.sleep(0.3)
+
+
+def menu(a, item):
+    """Edit > `item` from the menu bar, by the item's value (the command's id)."""
+    click(a, "panels-bar-edit")
+    opened = wait_for(lambda: node(a, f"panels-bar-edit-menu-{item}"))
+    click(a, f"panels-bar-edit-menu-{item}")
+    time.sleep(0.3)
+    return bool(opened)
+
+
+def panels_checks(a):
+    d = wait_for(lambda: (lambda x: x if x.get("focus") == ["drafts"] else None)(doc(a)), tries=20) or doc(a)
+    check("commands.first-panel-at-start", in_panel(a, "drafts") and d.get("focus") == ["drafts"] and command(d, "edit.delete").get("isEnabled")
+          and not d.get("errors"),
+          {"focused": focused(a), "focus": d.get("focus"), "edit.delete": command(d, "edit.delete"), "errors": d.get("errors")})
+
+    click(a, "panels-archive-a3")
+    wait_for(lambda: in_panel(a, "archive") and selected(a, "archive") == ["a3"])
+    key("Delete")
+    gone = wait_for(lambda: "a3" not in rows(a, "archive"))
+    check("commands.delete-key-in-focused-panel", bool(gone) and rows(a, "archive") == ["a1", "a2", "a4"] and rows(a, "drafts") == DRAFTS
+          and selected(a, "drafts") == ["d2"] and doc(a).get("focus") == ["archive"],
+          {"archive": rows(a, "archive"), "drafts": rows(a, "drafts"), "drafts selected": selected(a, "drafts"), "focus": doc(a).get("focus"), "errors": doc(a).get("errors")})
+
+    opened = menu(a, "edit.selectAll")
+    every = wait_for(lambda: selected(a, "archive") == ["a1", "a2", "a4"])
+    check("commands.menu-select-all-in-focused-panel", opened and bool(every) and selected(a, "drafts") == ["d2"],
+          {"menu opened": opened, "archive selected": selected(a, "archive"), "drafts selected": selected(a, "drafts"), "focused": focused(a)})
+
+    opened = menu(a, "edit.delete")
+    empty = wait_for(lambda: rows(a, "archive") == [])
+    check("commands.menu-delete-in-focused-panel", opened and bool(empty) and rows(a, "drafts") == DRAFTS,
+          {"menu opened": opened, "archive": rows(a, "archive"), "drafts": rows(a, "drafts")})
+
+    click(a, "panels-drafts-d4")
+    wait_for(lambda: in_panel(a, "drafts") and selected(a, "drafts") == ["d4"])
+    key("Delete")
+    gone = wait_for(lambda: "d4" not in rows(a, "drafts"))
+    check("commands.back-to-first-panel", bool(gone) and rows(a, "drafts") == ["d1", "d2", "d3"] and rows(a, "archive") == [] and doc(a).get("focus") == ["drafts"],
+          {"drafts": rows(a, "drafts"), "archive": rows(a, "archive"), "focus": doc(a).get("focus"), "errors": doc(a).get("errors")})
+
+
+def main():
+    a = App(bundle=BUNDLE, size="560x320")
+    try:
+        start(a)
+        panels_checks(a)
+    except Exception as e:
+        check("commands.panels", False, {"error": str(e)[:800]})
+    finally:
+        a.stop()
+
+    # Behind another window: the session's windows all lose the keyboard while it opens and stays.
+    b = None
+    try:
+        with blurred():
+            b = App(bundle=BUNDLE, size="560x320")
+            start(b)
+            d = wait_for(lambda: (lambda x: x if x.get("focus") == ["drafts"] else None)(doc(b)), tries=20) or doc(b)
+            check("commands.inactive-window-panel-current", d.get("focus") == ["drafts"] and command(d, "edit.delete").get("isEnabled") and in_panel(b, "drafts"),
+                  {"focus": d.get("focus"), "edit.delete": command(d, "edit.delete"), "focused": focused(b)})
+    except Exception as e:
+        check("commands.inactive-window-panel-current", False, {"error": str(e)[:800]})
+    finally:
+        if b:
+            b.stop()
+    sys.exit(len(failures))
+
+
+if __name__ == "__main__":
+    main()

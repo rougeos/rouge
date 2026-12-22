@@ -457,6 +457,31 @@ momentum, stopping dead at the ends). The inspect request that switched them
 (`{op: "scrolling"}`), `KIT_PLATFORM_SCROLLING` and the classic physics were removed with the
 choice (T080). The measurements made with them stay above and below, marked.
 
+## The system's momentum on macOS
+
+After a flick on a trackpad, macOS sends its own momentum: a begin a few milliseconds after the
+fingers lift (6 ms median, 17 at p90, in the owner's recordings), then about one event a frame
+until its end. We drop all of it, on every window, in `crates/backend-rune/src/platform.rs`
+(`on_scroll_event`, which tells it apart by the event's momentum phase), and the glide after the
+lift is our own, from the fingers' speed and our physics ("As a native Mac list"). The physics
+also tells the renderer so (`ScrollPhysics::own_glide`, our patch): its macOS host otherwise
+chooses the system's momentum over its own glide, and with that momentum dropped a flick stopped
+where the fingers left it, which is what the owner met on 2026-12-22 after the move to upstream's
+head (T457). `scroll.mac-flick.glides` (`tests/conformance/mac_flick.py`, in the macOS job)
+posts a flick through the system with its momentum after the lift and fails if the list does not
+go on by our glide's distance for the launch the window measured (within 5%), or if any momentum
+event is not dropped; where the machine's session does not take posted input it says UNJUDGED,
+and the fork's gate runs it in the macOS test VM instead (`patches/rune/README.md`, step 5).
+
+Against the older pin (before the move to upstream's head), for the same strokes: in the owner's
+recording at that pin (2026-12-21), each fast lift went on, until the next touch, by what our
+physics gives for the movements the window took (within 10% for 11 lifts of 1,600 to 3,400 pt/s;
+less where the list's end came first), and the fixed window matches that physics within a point.
+Replayed through a real window in the macOS test VM, the owner's strokes of 2026-12-22 glide 250
+to 1,650 pt past the fingers at the fixed pin and 0 at the port's pin without the patch. A replay
+is not an exact copy: the system merges and re-times posted events, which changes the speed a
+stroke is measured at, so a few replayed lifts went much further than the recording's.
+
 ## The system's glide events (history)
 
 Measured on the owner's recordings of a real trackpad (2026-12-16; 842 flicks across six

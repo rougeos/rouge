@@ -144,8 +144,9 @@ color, only what lies below the bar's lower edge: the pill, and the bar's edge w
 it. The bar itself, and anything in it, is the interface's.
 
 The outline is a distance field: the bar's edge (a line, dipped where the pill goes back in) and
-the pill (a rectangle whose ends are the superellipse `corner-continuous` draws on a pill, exponent
-2^1.1, so its curvature is continuous) joined by a polynomial smooth minimum whose radius is wide
+the pill (a rectangle whose ends are the bar's black pills', `corner-smoothing-bar-pill`: each
+runs 1.25 times the half height along the long edge and leaves it with exponent 2.5, read from the
+same theme value as the element's, so its curvature is continuous; T347) joined by a polynomial smooth minimum whose radius is wide
 only near the middle, so they are one surface with a neck there and nowhere else
 (`crates/backend-rune/src/scene/liquid.wgsl`), antialiased from the distance. Once the neck is gone
 the outline is the pill's own. The motion is worked out each frame from the time alone

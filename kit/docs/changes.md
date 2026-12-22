@@ -29,6 +29,76 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. A text selection's highlight has square corners** (T207; docs/caret.md, "Selection").
+  Nothing to change.
+  - The owner, 2026-12-22: "Let's not round text selection."
+  - Everywhere: within one line and over several lines, in text inputs, text areas and search
+    fields, and in selectable text that is not a field. Over several lines the selection is still
+    one shape, each line it runs past the end of still reaches the text's edge, and the highlight
+    is still as tall as the line.
+  - It is the framework's one look (a constant of the core, `theme::SELECTION_RADIUS`), not a
+    prop or a token: an app's pictures of a selection change at its corners only.
+- **Note. A behaviour part is a file of its own** (T436). A part of
+  `packages/components/test/behaviour.sh` is now a file in `packages/components/test/parts/`,
+  `NNN-NAME.sh`, that declares its name and shard (`part NAME SHARD`), may build its test app
+  (`build`) and says how it runs (`run`). `tests/ci/behaviour-shards` is gone. Two branches that
+  each add a part add a file each and no longer conflict. An app's behaviour check is added the
+  same way ([making-an-app.md](making-an-app.md), "Checked in the workflow"). The parts are now in
+  four shards, one more job a run on each architecture, for about 3 minutes off a run's verdict.
+- **Note. Fix: on macOS a flick glides again after the fingers lift** (T457;
+  `crates/backend-rune/src/platform.rs`, the renderer's patch `own-glide.patch`). Since the
+  renderer's move to upstream's head on 2026-12-21, a list on macOS stopped where the fingers
+  left it. Nothing to change in an app; [scrolling.md](scrolling.md#the-systems-momentum-on-macos)
+  says what is done with the system's momentum.
+- **Note. The app's language reaches the text engine** (T371, D217). The renderer sends it before
+  the first commit and on each change (`onLanguageChange` and `languageTag` in `@rouge-kit/intl`;
+  the protocol's `language` request). Nothing to change: the interface is in English today, so
+  nothing drawn moves. With a language of its own, Han text takes that language's forms.
+- **Note. A script that Inter lacks is drawn in the system's sans-serif face for it** (T371; the
+  renderer's pin `pin-2026-12-22e`). On the image, Arabic, Hebrew, Thai and Devanagari came out in
+  DejaVu Sans, FreeSerif or FreeSans, at the wrong weights; they now come out in their Noto Sans
+  face at the weight asked. Nothing to change. The behaviour part `image-fonts` checks it against
+  the image's own fonts.
+- **Act. A command's id and a menu role are written in camelCase inside a part** (T094, D220;
+  [commands.md](commands.md), "Ids"). The id stays lower case and dotted: `file.new-folder` is now
+  `file.newFolder`, `go.enclosing-folder` is `go.enclosingFolder`, and the standard Select All is
+  `edit.selectAll` (it was `edit.select-all`). What an app's author changes:
+  - every `command("…")` id with a hyphen or an underscore inside a part, and the same id's key
+    in the shortcut table (`defineShortcuts`) and its alternates;
+  - `role("select-all")` becomes `role("selectAll")`; the other roles are one word and do not
+    change;
+  - a check, a test or a tool that names an id: the inspect document's `commands[].id`, a menu
+    item's value (`edit.selectAll`, `go.place:documents`; the title after the colon keeps its
+    hyphens), and a test id built from a value (`…-menu-file.newFolder`).
+
+  The type checker refuses the old spelling where the id is written in the call, and the module
+  throws as it loads, with the spelling to write:
+  `kit: commands: "file.new-folder" is not a command id (D220: lower case and dotted, at least two
+  parts, each starting lower case and holding only letters and digits, camelCase inside a part):
+  write "file.newFolder"`.
+- **Act. Two enabled handlers for one command at one depth throw in a development build** (T094,
+  D220; [commands.md](commands.md), "Resolution"). An app that had such a conflict, which was
+  only logged, now fails in development as soon as the commit that made it is done, with a
+  message naming the command and the scopes. A release build logs it once, runs nothing and
+  draws the command disabled, as before. A panel swapped in one commit, a list re-keyed and a
+  strict-mode double mount are not conflicts. Two panels that each handle one command are not
+  either, once each is a focus scope (below).
+- **New. Focus scopes: two panels of one window, each with its own Delete or Select All** (T094,
+  D220; [commands.md](commands.md), "Focus scopes"). `<CommandScope name="…" isFocusScope
+  className="grow">` makes a panel that keys and the menu bar reach only while the focus is in
+  it, or was in it last; a button or a context menu inside it runs its command whatever the
+  focus. It draws one element (a column) around its children; `className` is that element's one
+  adjustment in its parent's layout. The inspect document's new `focus` names the current panels.
+  The canvas has a page for them, Focus scopes: two lists side by side. Note for the
+  lock file: `@rouge-kit/commands` now depends on `@rouge-kit/style` (one line of
+  `package-lock.json`).
+- **New. A list or a table can take the focus at start: `shouldAutoFocus`** (T094), with a
+  field's rule: as it appears, the first element of the change that asks, only when nothing in
+  the window has the focus, never inside an `ignoresAutoFocus` container (a canvas entry). It is
+  how a window names the panel it starts in. `autoFocus` on a host element is no longer for
+  fields only: any focusable element may ask (docs/protocol.md, `autofocus`).
+- **Note. `Table`'s `shouldAutoFocus` follows that rule now** (T094). It used to take the focus
+  in any case, a canvas entry's included; no app of ours used it.
 - **Note. The inspect interface's `act` acts on what the app has answered** (T440;
   `crates/backend-rune/src/inspect.rs`, docs/backend.md). Nothing to change.
   - An `act` now waits, up to 2 s, until the app has answered every event sent before it, then
@@ -40,6 +110,18 @@ Each entry says what changed, and one of:
 - **Note. A part of the behaviour suite whose script stops says so** (T440;
   `packages/components/test/behaviour.sh`). A script that ends on an error or its timeout gets a
   FAIL line naming it, the error, its line and the last check it printed.
+- **New. `corner-smoothing-bar-pill`: the longer, smoother end of the black pills that grow out
+  of the bar** (T347; [design/tokens.md](../design/tokens.md), "The bar's black pills").
+  - What it does: written beside `rounded-full corner-continuous`, each end of the pill runs 1.25
+    times its half height along the long edge instead of once, its curvature growing from nothing
+    where it leaves the edge; the tip stays round. It applies only while the radius is a pill's.
+  - Where it is used: the overlay's pill and the now-playing pill that grow out of the black bar,
+    and the liquid scene's pill, by the owner's choice (owner, 2026-12-22: "Let's go with 0.25
+    for the bigger black pills. Let's keep what we had before for the rest."). It is not a general
+    recommendation: every other pill (buttons, switches, badges, tracks) keeps `rounded-full`
+    as it is.
+  - The utility takes theme values only (`--corner-smoothing-*` in `design/theme.css`); there is
+    no arbitrary `corner-smoothing-[…]` value, and Rust's `tiwi!` takes the same classes.
 - **Act. A write an app holds is finished in `onClosing`, and nothing else runs as the process
   ends** (T432; [app-structure.md](app-structure.md#when-the-process-ends)).
   - What runs: `onClosing(handler)` from `@rouge-kit/react` is called once when the last window

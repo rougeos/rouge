@@ -178,6 +178,14 @@ pub fn with_lift(p: rune::ScrollPhysics, lift: kit_core::backend::LiftReturn) ->
     platform::with_lift(p, lift)
 }
 
+/// Our scrolling on a window of the renderer's, of any state, as every app's window has it: the
+/// default physics, the wheel, and on macOS the system's momentum dropped (platform.rs), for the
+/// macOS flick check (examples/mac_flick.rs).
+#[doc(hidden)]
+pub fn with_our_scrolling<S: 'static>(app: rune::App<S>) -> rune::App<S> {
+    platform::scrolling(app, kit_core::backend::ScrollPhysics::default()).on_window_event(platform::on_scroll_event::<S>)
+}
+
 /// Points one mouse-wheel line scrolls in the framework's own scrolling on macOS, shown at once
 /// (no easing), for the same example and check.
 #[doc(hidden)]
@@ -279,6 +287,8 @@ fn run_loop(w: WindowSpec) {
     // A fallback font that is not cached (a script no loaded font covers) loads before the frame
     // that needs it is drawn: the first frame shows the text in it, never missing-glyph boxes
     // that a later frame corrects (D70; the renderer's patch, patches/rune; T356).
+    // Square selection highlights (paint::selection_look), set before the first frame.
+    paint::selection_look();
     let app = App::new(spec).presence_opt_in(true).fallback_fonts_before_drawing(true).effect_compositor(scene::Scenes::default());
     // The app's last moment as its process ends (closing.rs, docs/app-structure.md): a close the
     // person asked for is noted for the reason, and the renderer waits for the app's answer to
@@ -444,6 +454,12 @@ impl Backend for RuneBackend {
             Request::Rect { id } => json!(live::shared().rects.get(&id).map(|l| l.get())),
             Request::Scroll { id } => json!(live::shared().scrolls.get(&id)),
             Request::Value { name } => json!(live::shared().values.get(&name)),
+            Request::Language { tag } => {
+                // Process-wide: every text system drops what it shaped in the old language
+                // before its next layout. A tag the engine cannot read counts as none.
+                rune::text::set_language(tag.as_deref());
+                Value::Null
+            }
             Request::Appearance { dark } => {
                 // Re-runs the view only: dark variants and light-dark tokens resolve there.
                 if let Some(h) = HANDLE.get() {

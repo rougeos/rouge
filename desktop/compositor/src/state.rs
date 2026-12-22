@@ -288,6 +288,13 @@ pub struct Comp {
     /// How a finger's travel becomes scroll distance (scroll.rs), and the
     /// finger's recent movements it is measured from.
     pub scroll_feel: crate::scroll::Feel,
+    /// Where a window's frame resizes it (grips.rs): the values in force,
+    /// `set_grips` on the control socket.
+    pub grips: crate::grips::Grips,
+    /// Whether the grips are tinted over every window (grips_show.rs,
+    /// `set_grips` `"show"`), and the tints.
+    pub grips_show: bool,
+    pub grip_tints: crate::grips_show::Tints,
     pub scroll_speed: crate::scroll::Speed,
     /// The touchpad hold in progress, as sent to clients (scroll.rs, T449).
     pub holds: crate::scroll::Holds,
@@ -468,6 +475,9 @@ impl Comp {
             test_input: false,
             test_fault: None,
             scroll_feel: crate::scroll::Feel::DEFAULT,
+            grips: crate::grips::Grips::DEFAULT,
+            grips_show: false,
+            grip_tints: Default::default(),
             scroll_speed: Default::default(),
             holds: Default::default(),
             touchpads: crate::touchpad::Pads::new(crate::touchpad::Settings::DEFAULT),

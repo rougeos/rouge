@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T08:33Z
+updated: 2026-12-22T11:34Z
 ---
 
 ## Goal
@@ -143,3 +143,6 @@ Lean: 1
   - Left on this task, the second stage: nothing before the owner's answers on the report (Q129) and the error signature (Q172 b). Settings' warning is the apps' work, from status --json
 - 2026-12-22T08:30Z Coordinator: no agent is at work here. The first stage is on main (8b889f27); its run there (50994435055) started late because it queued behind the run before it, and is in progress; I read it when it ends, then try back and --again on the lab PC. The second stage (the report, the error signature) does not start before the owner's answers (Q129, Q172 b)
 - 2026-12-22T08:33Z Coordinator: main's run on the merge (50994435055 on 8b889f27) failed, and not in the update command: every updates job passed, B1 to B6 included; the one failure is G7 in the graphics job, 'a double-click selects one Japanese word': the test clicked before the new window had a place (listed with no position yet), a race of the test's own, seen once before on the resume branch and fixed there (it waits for a placed window). That fix is on main since bc56c706, so the next run (51011698480) covers this merge and the resume fix together. Not run again: the image of 8b889f27 is simply never published, the next one is
+- 2026-12-22T09:54Z Coordinator: main's run with the rollback commands is read (51011698480 on bc56c706: every job green, B1 to B6 pass) and the lab PC runs that image (update staged in 5.7 s, one restart, no failed unit). 'rouge-update status' there: runs 1e6751c3, kept to go back to 0f4a8d37, follows rouge-dev:latest, nothing set aside.
+  - 'back' and '--again' are not tried on the lab PC yet, on purpose: the kept version predates the commands, so '--again' could not be run from it. Tried when the next published image arrives and both versions hold them
+- 2026-12-22T11:34Z Coordinator: not stalled. The lab PC's try of 'back' and '--again' waits for main's run on 2d1085a0 (51037532333, in progress): its image is the first that gives the machine two versions that both hold the commands. Stage B of this task waits on the owner (Q129, Q172 b)

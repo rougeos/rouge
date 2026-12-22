@@ -1,0 +1,28 @@
+=== e10b
+[00:17:36] E10 part b []; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:17:37] outer: 17179869184 on /dev/loop3, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:17:43] b b1 large files to the limit: quota usage 2047.8 MiB, image allocated 2070.1 MiB, over the limit 22.1 MiB (1.1 %); over the usage 22.3 MiB; discard queue 0; stopped by No space left on device after 32 files
+[00:17:46] b b2 50000 tiny files with a 3000-byte xattr each: quota usage 266.7 MiB, image allocated 563.8 MiB, over the limit -1484.2 MiB (-72.5 %); over the usage 297.1 MiB; discard queue 0
+[00:17:48] b b2 100000 tiny files with a 3000-byte xattr each: quota usage 533.6 MiB, image allocated 1098.6 MiB, over the limit -949.4 MiB (-46.4 %); over the usage 565.0 MiB; discard queue 0
+[00:17:53] b b2 150000 tiny files with a 3000-byte xattr each: quota usage 800.8 MiB, image allocated 1663.9 MiB, over the limit -384.1 MiB (-18.8 %); over the usage 863.1 MiB; discard queue 0
+[00:17:57] b b2 200000 tiny files with a 3000-byte xattr each: quota usage 1067.6 MiB, image allocated 2215.1 MiB, over the limit 167.1 MiB (8.2 %); over the usage 1147.4 MiB; discard queue 0
+[00:18:00] b b2 250000 tiny files with a 3000-byte xattr each: quota usage 1334.9 MiB, image allocated 2827.1 MiB, over the limit 779.1 MiB (38.0 %); over the usage 1492.3 MiB; discard queue 0
+[00:18:04] b b2 300000 tiny files with a 3000-byte xattr each: quota usage 1602.3 MiB, image allocated 3587.9 MiB, over the limit 1539.9 MiB (75.2 %); over the usage 1985.6 MiB; discard queue 0
+[00:18:08] b b2 350000 tiny files with a 3000-byte xattr each: quota usage 1868.8 MiB, image allocated 4099.9 MiB, over the limit 2051.9 MiB (100.2 %); over the usage 2231.1 MiB; discard queue 0
+[00:18:15] b b2 tiny files: 383903 made in 32 s, then No space left on device: quota usage 2047.9 MiB, image allocated 4598.6 MiB, over the limit 2550.6 MiB (124.5 %); over the usage 2550.7 MiB; discard queue 0
+[00:18:17] b b3 before snapshots: quota usage 1372.6 MiB, image allocated 1383.2 MiB, over the limit -664.8 MiB (-32.5 %); over the usage 10.6 MiB; discard queue 0
+[00:18:49] b b3 after 25 snapshots: quota usage 1636.8 MiB, image allocated 1713.3 MiB, over the limit -334.7 MiB (-16.3 %); over the usage 76.5 MiB; discard queue 15806464
+[00:19:25] b b3 after 50 snapshots: quota usage 1917.2 MiB, image allocated 2057.1 MiB, over the limit 9.1 MiB (0.4 %); over the usage 139.9 MiB; discard queue 15806464
+[00:22:21] b b3 snapshots, end (No space left on device): quota usage 2047.8 MiB, image allocated 2204.2 MiB, over the limit 156.2 MiB (7.6 %); over the usage 156.3 MiB; discard queue 0
+[00:24:24] b b4 files deleted, snapshots kept: quota usage 2038.2 MiB, image allocated 2197.0 MiB, over the limit 149.0 MiB (7.3 %); over the usage 158.8 MiB; discard queue 0
+[00:25:01] b b4 snapshots deleted, cleaner done: quota usage 0.0 MiB, image allocated 239.1 MiB, over the limit -1808.9 MiB (-88.3 %); over the usage 239.1 MiB; discard queue 0
+[00:25:10] b5 discard=async: 30 rounds of 256 MiB written and deleted at 1536.0 MiB used, in 6 s; image allocated every round (MiB): [1813.4, 1815.1, 1816.9, 1818.6, 1820.3, 1822.0, 1823.7, 1825.5, 1827.2, 1828.9, 1830.6, 1832.3, 1834.1, 1835.8, 1837.5, 1839.2, 1840.9, 1842.6, 1844.4, 1846.1, 1847.8, 1849.5, 1851.2, 1852.9, 1854.6, 1856.4, 1858.1, 1859.8, 1861.5, 1863.2]
+[00:25:10] b5 discard=async: peak image allocation 1863.2 MiB, over the limit -184.8 MiB (-9.0 %)
+[00:27:08] b b5 discard=async, after the discard queue emptied (118 s): quota usage 1536.0 MiB, image allocated 1607.2 MiB, over the limit -440.8 MiB (-21.5 %); over the usage 71.2 MiB; discard queue 0
+[00:27:17] b5 trim every 60 s: 30 rounds of 256 MiB written and deleted at 1536.0 MiB used, in 7 s; image allocated every round (MiB): [1813.4, 1815.1, 1816.9, 1818.6, 1820.3, 1822.0, 1823.7, 1825.5, 1827.2, 1828.9, 1830.6, 1832.3, 1834.1, 1835.8, 1837.5, 1839.2, 1840.9, 1842.6, 1844.4, 1846.1, 1847.8, 1849.5, 1851.2, 1853.0, 1854.7, 1856.4, 1858.1, 1859.8, 1861.6, 1863.3]
+[00:27:17] b5 trim every 60 s: peak image allocation 1863.3 MiB, over the limit -184.7 MiB (-9.0 %)
+[00:27:17] b b5 trim every 60 s, after the discard queue emptied (0 s): quota usage 1536.0 MiB, image allocated 1863.3 MiB, over the limit -184.7 MiB (-9.0 %); over the usage 327.3 MiB; discard queue 0
+[00:27:17] b b5 trim every 60 s, after a last trim: quota usage 1536.0 MiB, image allocated 1540.5 MiB, over the limit -507.5 MiB (-24.8 %); over the usage 4.5 MiB; discard queue 0
+[00:27:17] b worst overshoot by workload (MiB over the 2048 MiB limit): large files to the limit: 22.1 (1.1 %); tiny files and xattrs: 2550.6 (124.5 %); snapshots (25): -334.7 (-16.3 %); snapshots (50): 9.1 (0.4 %); snapshots: 156.2 (7.6 %); deleted under snapshots: 149.0 (7.3 %); churn, discard=async: -184.8 (-9.0 %); churn, trim every 60 s: -184.7 (-9.0 %)
+[00:27:18] teardown done; loops left: 0, maps left: 0
+
