@@ -6,6 +6,7 @@ import type { FC } from "react";
 import type { ControlSize } from "./scale.ts";
 import { strings } from "./strings.ts";
 import { TextInput } from "./textInput.tsx";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -15,8 +16,8 @@ export interface SearchFieldProps {
   readonly value?: string;
   readonly defaultValue?: string;
   /** The accessible name and the placeholder (strings.ts: "Search"). */
-  readonly label?: string;
-  readonly placeholder?: string;
+  readonly label?: Text;
+  readonly placeholder?: Text;
   /** `light` (a fill-2 field with no edge, surface-2 while focused) sits with a toolbar's filled buttons. */
   readonly variant?: "base" | "light";
   readonly size?: ControlSize;

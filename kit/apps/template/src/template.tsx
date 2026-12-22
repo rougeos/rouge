@@ -4,7 +4,7 @@
 import { useState, type FC } from "react";
 import { Button, Column, List, Row, TextInput, WindowFrame } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
-import { strings } from "./strings.ts";
+import { t, Tr } from "@rouge-kit/intl";
 import { useNotes } from "./useNotes.ts";
 
 //
@@ -66,19 +66,19 @@ export const Template: FC<TemplateProps> = props => {
   };
 
   return (
-    <WindowFrame title={strings.title} isAppWindow={isAppWindow} width={width} height={height} testID={testID}>
+    <WindowFrame title={t`Template`} isAppWindow={isAppWindow} width={width} height={height} testID={testID}>
       <Body>
         <AddRow>
           <FieldBox>
-            <TextInput label={strings.newNote} placeholder={strings.newNote} value={draft} testID={`${testID}-field`} onChange={setDraft} onSubmit={addDraft} />
+            <TextInput label={t`New note`} placeholder={t`New note`} value={draft} testID={`${testID}-field`} onChange={setDraft} onSubmit={addDraft} />
           </FieldBox>
-          <Button isDisabled={!canAdd} testID={`${testID}-add`} onPress={addDraft}>{strings.add}</Button>
+          <Button isDisabled={!canAdd} testID={`${testID}-add`} onPress={addDraft}><Tr>Add</Tr></Button>
         </AddRow>
         <List
-          label={strings.notes}
+          label={t`Notes`}
           items={notes.map((note) => ({ id: String(note.id), title: note.title }))}
           selected={selectedId === undefined ? [] : [selectedId]}
-          emptyText={strings.noNotes}
+          emptyText={t`No notes yet`}
           className="flex-1"
           testID={`${testID}-notes`}
           onSelectionChange={(ids) => setSelectedId(ids[0])}
@@ -94,7 +94,7 @@ export const Template: FC<TemplateProps> = props => {
               }
             }}
           >
-            {strings.remove}
+            <Tr>Remove</Tr>
           </Button>
         </Footer>
       </Body>

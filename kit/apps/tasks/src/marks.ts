@@ -1,4 +1,6 @@
-// A task's mark (taskList.tsx, details.tsx): a shape, not only a colour, for its state.
+// A task's mark (taskList.tsx, details.tsx): a shape, not only a colour, for its state; and the
+// names of its states.
+import { t, type Msg } from "@rouge-kit/intl";
 import type { ListRow } from "./store.ts";
 
 export type Mark = "queued" | "in-progress" | "done" | "blocked" | "waiting" | "broken";
@@ -10,3 +12,12 @@ export function markOf(r: Pick<ListRow, "error" | "status" | "blocked" | "waitin
   if (r.blocked) return "blocked";
   return r.status ?? "queued";
 }
+
+const STATUS_NAMES: Readonly<Record<"queued" | "in-progress" | "done", Msg>> = {
+  queued: t`Queued`,
+  "in-progress": t`In Progress`,
+  done: t`Done`,
+};
+
+/** A status's name, as the list and the details show it. */
+export const statusName = (status: ListRow["status"]): Msg => STATUS_NAMES[status ?? "queued"];

@@ -14,7 +14,7 @@ import { triangleExclamationPoint } from "@rouge-kit/icons";
 import { useEffect, useState, type FC } from "react";
 import type { Creator } from "./folder.ts";
 import type { AreaRow } from "./store.ts";
-import { strings } from "./strings.ts";
+import { t, Tr } from "@rouge-kit/intl";
 import { useNewTask } from "./useNewTask.ts";
 import type { TaskFile } from "./useTaskFolder.ts";
 
@@ -91,9 +91,9 @@ export const NewTaskDialog: FC<NewTaskDialogProps> = props => {
 
   return (
     <Dialog
-      title={strings.newTask}
-      description={strings.newTaskHint}
-      confirmLabel={strings.create}
+      title={t`New Task`}
+      description={t`The area's coordinator picks it up and gives it to an agent.`}
+      confirmLabel={t`Create`}
       isConfirmDisabled={isBusy || !canCreate || !title.trim() || !area}
       onConfirm={create}
       onCancel={() => { if (!isBusy) onCancel(); }}
@@ -102,18 +102,18 @@ export const NewTaskDialog: FC<NewTaskDialogProps> = props => {
     >
       <Form role="none">
         <Field role="none">
-          <Label>{strings.taskTitle}</Label>
-          <TextInput label={strings.taskTitle} placeholder={strings.taskTitleHint} value={title} onChange={setTitle} onSubmit={create}
+          <Label><Tr>Title</Tr></Label>
+          <TextInput label={t`Title`} placeholder={t`What needs doing`} value={title} onChange={setTitle} onSubmit={create}
             isDisabled={isBusy} shouldAutoFocus testID={`${testID}-title`} />
         </Field>
         <Field role="none">
-          <Label>{strings.area}</Label>
-          <Select label={strings.area} options={areas.map((a) => ({ value: a.aid, label: a.name }))} value={area} onChange={setArea}
+          <Label><Tr>Area</Tr></Label>
+          <Select label={t`Area`} options={areas.map((a) => ({ value: a.aid, label: a.name }))} value={area} onChange={setArea}
             isDisabled={isBusy} testID={`${testID}-area`} />
         </Field>
         <Field role="none">
-          <Label>{strings.goal}</Label>
-          <TextArea label={strings.goal} placeholder={strings.goalHint} value={goal} onChange={setGoal} minLines={3} maxLines={8}
+          <Label><Tr>Goal</Tr></Label>
+          <TextArea label={t`Goal`} placeholder={t`Optional: what done looks like`} value={goal} onChange={setGoal} minLines={3} maxLines={8}
             isDisabled={isBusy} testID={`${testID}-goal`} />
         </Field>
         {error !== undefined ? (
