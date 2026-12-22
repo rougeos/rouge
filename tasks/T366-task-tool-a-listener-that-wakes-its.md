@@ -5,7 +5,7 @@ status: in-progress
 owner: board tool agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T23:58Z
+updated: 2026-12-22T00:17Z
 ---
 
 ## Goal
@@ -24,7 +24,7 @@ The aim, on agentcom's model: one command that blocks and exits when there is so
 - [x] tools/task listen (or the name agreed): blocks, and exits printing what needs its caller: a task the owner created or answered in the given areas, a message in a thread for an agent's task, a task with an agent at work and no log entry for a given time; nothing is lost between two runs, nothing is told twice, and no filter is needed for the caller's own new tasks
 - [x] Read commands with no pipe needed, each with --json: what waits on the owner (the inbox), what is in progress with its owner, last entry's age, open items and whose turn, and what looks finished or abandoned
 - [x] The tool's own tests cover each, including two listeners at once and a task file caught half written
-- [ ] specs/14-task-board.md describes them; the sentences for AGENTS.md proposed to the coordinator; the three coordinators told how to move from their watch
+- [x] specs/14-task-board.md describes them; the sentences for AGENTS.md proposed to the coordinator; the three coordinators told how to move from their watch
 - [ ] Checked by the coordinator in its own session for a day; landed on main
 
 ## Log
@@ -53,3 +53,7 @@ The aim, on agentcom's model: one command that blocks and exits when there is so
 - 2026-12-21T23:58Z checked: tools/task listen (or the name agreed): blocks, and exits printing what needs its caller: a task the owner created or answered in the given areas, a message in a thread for an agent's task, a task with an agent at work and no log entry for a given time; nothing is lost between two runs, nothing is told twice, and no filter is needed for the caller's own new tasks
 - 2026-12-21T23:58Z checked: Read commands with no pipe needed, each with --json: what waits on the owner (the inbox), what is in progress with its owner, last entry's age, open items and whose turn, and what looks finished or abandoned
 - 2026-12-21T23:58Z checked: The tool's own tests cover each, including two listeners at once and a task file caught half written
+- 2026-12-22T00:17Z checked: specs/14-task-board.md describes them; the sentences for AGENTS.md proposed to the coordinator; the three coordinators told how to move from their watch
+- 2026-12-22T00:17Z Kit run 50930391082 on 68ade039 passed (arm64; the task tool's tests run in its unit job).
+  - The three coordinators told how to move from watch, in three steps; the sentences for AGENTS.md proposed to the kit coordinator.
+  - Left: the coordinator's day with it in its own session, then landing.

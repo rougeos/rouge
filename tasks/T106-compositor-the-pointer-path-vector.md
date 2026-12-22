@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T23:49Z
+updated: 2026-12-22T00:14Z
 parent: T101
 ---
 
@@ -91,3 +91,11 @@ Lean: 1
   - Its --check renders nothing and holds the sources and files to the manifest. Seen failing on a changed SVG, a changed file and a stray name; it runs first in the desktop workflow.
   - Proved with GTK3, Qt6 and SDL3 (cursor-shape hidden, the theme installed as the image would): all three send our frames.
   - The image patch (the theme's install, default/index.theme, XCURSOR_THEME and XCURSOR_SIZE in environment.d) went to the image agent, with a copy to the OS coordinator.
+- 2026-12-22T00:13Z Push 2 of D218 on kit/t106-recognize (b46ea072, on a merge of main): the compositor recognizes a picture from our theme and draws our cursor of that kind.
+  - --cursor-theme DIR; the table is built at start from the installed files, keyed SipHash; shm ARGB8888 of a frame's size only, copied once a commit inside Smithay's guard.
+  - Exact size in points, hot spot within a point, drawn at our hot spot.
+  - ROUGE_CURSOR_RECOGNITION=off; a missing theme recognizes nothing; each said once in the log. Debug target rouge_compositor::cursor_recognize.
+  - Check cursor_pictures: 34 failures on pixman before recognition was consulted; passes on pixman and gles.
+  - GTK3, Qt6 and SDL3 recognized at 1, 1.5 and 2 in the build machine.
+  - Waits for the two outside readings before it merges.
+- 2026-12-22T00:14Z The theme is on main (the commit above the board's next sync): desktop/cursor-theme, 17 cursors under 89 names at 24, 36, 48 and 72 pixels, 2.7 MB, with its manifest and the check that holds the committed files to their sources. Read by the coordinator: desktop run 50928856956 green on b188f024; the README and how the check works; the check run on the merged tree (PASS, 17 cursors, 89 names). The workflow's conflict with the two-job change was resolved by hand: the theme's check runs in the pixman job only. The OS coordinator's image patch follows through the image agent on the next pin.

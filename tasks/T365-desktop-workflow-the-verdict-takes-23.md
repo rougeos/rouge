@@ -5,7 +5,7 @@ status: in-progress
 owner: desktop checks agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:01Z
+updated: 2026-12-22T00:15Z
 ---
 
 ## Goal
@@ -41,3 +41,8 @@ The cut: the two renderers run as two jobs side by side, and the check's own ste
 - 2026-12-22T00:01Z Stage 1 on main: the two renderers run as two jobs side by side. Read by the coordinator on run 50928386798 (a30baf45): both jobs green, pixman 11m05s and gles 12m27s, where main's last run took 23 minutes in one job. The OS coordinator was given notice of the workflow change.
   - Ruled on the agent's plan: yes to the faster picture decoder with the same bytes (cross-checked on every real picture of one run) and to reusing a decoding; the sleeps that prove something does not happen stay; yes to two shards a renderer, with the step list partitioned by the tool so that no step can be lost and a line in the log saying how many steps each shard ran of how many.
 - 2026-12-22T00:01Z A fault of the coordinator's at the landing, corrected within minutes: the landing took the branch's head, which had moved on by two commits since it was read (a new picture decoder, and a temporary double decoding to compare it, neither with a finished run). A second commit on main (c0b83dbb) took exactly those two out again; what is on main is what was read and run (the two-job workflow and the step times). The landing script now refuses a branch whose head is not the commit named as read.
+- 2026-12-22T00:15Z The faster PNG decoder (a2d37d5b) proved on the runner: run 50930817081 decoded every picture with the old decoder too. 243 (pixman) and 242 (gles) pictures compared, 0 differ; all checks pass.
+  - Decoding went from 357 pictures in 131 / 186 s to 243 pictures in 48 / 48 s per renderer (the repeats of a still screen are decoded once).
+  - The temporary comparison is reverted (b365458e); main merged into the branch with the decoder kept (the file equals main plus exactly the decoder change).
+  - Pushed f43d89c8: --shard K/N in the check (the (renderer, step) pairs shared out by measured time, each in exactly one part by construction) and the workflow as four parts side by side, unit tests and clippy in the first. The protocol and faults steps wait for their first frame within the second they slept.
+  - Most fixed sleeps are left: they prove something does not happen in a time, or wait out the compositor's own timers (1 s ping rate, 10 s quiet time, 5 s stalled-client drop, ping timeouts).

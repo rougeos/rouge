@@ -5,7 +5,7 @@ status: in-progress
 owner: localization build agent (the checks agent)
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T00:06Z
+updated: 2026-12-22T00:15Z
 parent: T165
 ---
 
@@ -60,3 +60,10 @@ Stage 1 of the localization build plan (kit/docs/proposals/localization.md, sect
   - Step 5: component-style.md has a Text section; the review checklist and app-structure.md say new text is written localized. AGENTS.md's line is proposed to the coordinator.
   - Workflow run started on 019fc9be with the x86_64 jobs (the lock file changed).
 - 2026-12-22T00:06Z checked: The reconciler and our text props accept a message value; an English run time; a pseudo-language made from the English
+- 2026-12-22T00:15Z Main merged into kit/t170-intl (a49d9311). The template app landed there tonight, and is now written localized (97932bdf), as the coordinator asked:
+  - its strings.ts is gone; its words are t and Tr;
+  - kit-react create turns t`Template` into the new app's name. A message's id is computed at build from its text, so no id is written in a file;
+  - the List's label and emptyText props take Text;
+  - making-an-app.md's table now says so.
+  - Remote run: tsc is clean, create's 14 tests pass, and template.sh passes, with the template's check and the created Hello Notes app's check (10 PASS).
+  - The workflow run on 97932bdf is in progress.

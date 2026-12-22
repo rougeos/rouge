@@ -5,7 +5,9 @@ status: in-progress
 owner: scroll edge agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:48Z
+updated: 2026-12-22T00:23Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -19,6 +21,19 @@ Our scrolling is meant to be a native Mac list's (D62; kit/docs/scrolling.md), a
 Find where: from the recordings of the owner's own gestures in the canvas (the gesture recorder has been on all day), which views and which kind of arrival at an edge go deeper than a native list would for the same input (a pull while at the edge; a flick whose glide reaches the edge; a view whose content fits and bounces all the same; a view that pans both ways; a second pull before the return has ended), and by how much.
 
 Then make it match, and add the case to the fixtures so it stays matched.
+
+## Choice
+
+The stretch past an edge, after your remark that ours went farther than macOS.
+
+It is fixed on main: on your recorded flicks the old setting went 7 to 12% deeper than a native list, and the new one matches it.
+
+To try: Scrolling / "Glide and stretch". Flick hard toward the top several times, each flick while the last is still springing back. The switch "Lift past an edge" compares the two.
+
+1. The native setting feels right: remove the switch
+2. Still too far (say which view and which gesture)
+
+Lean: 1
 
 ## Done when
 
@@ -81,3 +96,4 @@ Then make it match, and add the case to the fixtures so it stays matched.
   - Left for the coordinator: landing, the Mac module rebuilt on the new pin, and the owner trying the switch (the fourth Done when item).
 - 2026-12-21T11:48Z Landed on main (899e233d), run 50786462531 read by the coordinator (every job green on arm64, x86_64 and macOS) and the code read. The main checkout's module is rebuilt on the new pin (277 s) and the owner's canvas swapped onto it; an off-screen render of 'Glide and stretch' from main draws the new 'Lift past an edge' switch (looked at). Left: the owner tries it.
 - 2026-12-21T11:48Z checked: From the owner's recordings: each arrival at an edge, its deepest stretch against what a native list gives for the same input, by kind of arrival and by view; the cases where ours is deeper named, with numbers
+- 2026-12-22T00:23Z asked: The stretch past an edge, after your remark that ours went farther than macOS. It is fixed on main: on your recorded flicks the old setting went 7 to 12% deeper than a native list, and the new one matches it. To try: Scrolling / "Glide and stretch". Flick hard toward the top several times, each flick while the last is still springing back. The switch "Lift past an edge" compares the two. (1: The native setting feels right: remove the switch; 2: Still too far (say which view and which gesture))

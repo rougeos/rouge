@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T23:51Z
+updated: 2026-12-22T00:22Z
 ---
 
 ## Goal
@@ -45,3 +45,6 @@ To do: one part a line (or one file a part) in both places, so that two branches
 - 2026-12-21T22:54Z Product figure for the weekly performance review, from T356's traces: switching to the canvas's heaviest entry builds 1,667 elements in 39 ms of React render on a CI arm64 core (about 23 microseconds an element), half of the whole switch; a young-generation collection of 2 to 7 ms falls in most such switches.
 - 2026-12-21T23:39Z Bottleneck found 2026-12-21 23:40Z: the coordinator's board watch could not wake it. Its filter (dropping 'new' lines of tasks the coordinator had created) ran through the harness's shell function for grep, which held every line until its input ended; measured: a line arrived after 4 s when the input closed, and at once through the system's own grep. The owner's answer on T106 sat about a minute and the owner said so. Not known how long the watch had been deaf: at least since the session's restart at 22:30Z; no other answer was waiting when checked. Fixed (the system's grep), tried with a test line, and written into AGENTS.md's rule.
 - 2026-12-21T23:51Z Bottleneck noted 2026-12-21 23:51Z: a pin move for the play image takes two workflow runs one after the other (a first run that names its jobs, then the full run the merge is on). base/kit-pins: first run at 67 minutes and still in its graphics group (image build 39 minutes, integrity from 23:23Z); the full run follows. For a branch expected to be right the first time, the image agent now pushes with no job named, so one run serves; the figure from first push to merge is logged on T299 when it merges.
+- 2026-12-22T00:22Z 2026-12-22 00:21Z, measured by the OS coordinator: the organization's 60-job limit reached, 34 jobs waiting, 20 runs in flight (5 base, 15 kit and desktop); kit runs created at 00:12 to 00:17 still waiting to start.
+  - On the desktop's side: three of its 16 runs tested nothing their branch changed, because a merge of main into a branch starts the other workflow's run (the path filter reads the push's files). Cancelled by hand; the cause is T375.
+  - Also asked of agents: one push for several changes while the queue is long.

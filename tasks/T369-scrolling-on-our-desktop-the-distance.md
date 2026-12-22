@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:03Z
+updated: 2026-12-22T00:23Z
 ---
 
 ## Goal
@@ -39,3 +39,29 @@ This stage: measure what a finger's travel gives on each system, then give the c
 - 2026-12-22T00:03Z Asked the Mac coordinator for one recording on the hardware (five minutes): the input library's scroll amounts for two-finger strokes over a measured distance, slow, medium and fast. Raw trace to stay untracked. Waiting at most 20 minutes for it, working on the check meanwhile.
 - 2026-12-22T00:03Z Found by the agent within minutes, by reading (the check that proves it is being written): the renderer multiplies every finger scroll amount it receives from the compositor by 12 before our scroll code sees it (a constant copied from a browser's wheel handling, in the window path and in the shell-surface path). The compositor's amounts are already in points, which other toolkits take as they are. So every finger scroll on our desktop went 12 times as far as sent. The display scale is ruled out as a cause (multiplied and divided by the same factor).
   - The fix is a change to our renderer fork (the factor becomes 1 for a finger; a wheel untouched), pushed by the coordinator from the agent's patch after its check is seen to fail. Any further gain or curve then lives in the compositor.
+- 2026-12-22T00:11Z Measured on the hardware (with the Mac coordinator; raw traces untracked): what the input library reports to the compositor for two-finger scrolling, against the fingers' travel read from the touch sensor at the same time.
+  - 17 vertical strokes, 9 to 38 mm, at 9 to 690 mm/s.
+  - About 10.5 units per millimeter of travel, the same at every speed: median 10.4 at under 20 mm/s, 10.6 at 20 to 50, 10.8 at 50 to 100, 11.0 at 100 to 200 (the few faster windows scatter, 8 to 12, from sampling). So no acceleration: a constant gain.
+  - The first 1.3 to 1.8 mm of each stroke give nothing (the library's start threshold).
+  - Our compositor passes these on unchanged, and the renderer multiplies them by 12: about 126 points of scrolling per millimeter of finger travel in our apps. A 25 mm stroke moved about 3,000 points.
+  - The owner, relayed the same evening: "Even slow strokes moved way too much content at once."
+- 2026-12-22T00:15Z Commit 98941165 on kit/t369-scroll-distance: the check and the patch.
+  - The compositor has one way in for a scroll (desktop/compositor/src/scroll.rs), used by the input library's events and by a test-only control command, test_scroll. That command answers only on the headless backend started with the test-input switch, as the other test inputs.
+  - The check scroll-points (behaviour shard 2, under our compositor, scale 1 and 2): 8 finger amounts of 6 points, a rest, the stop; the list must move 48 points. A wheel click must move 120 (today's line).
+  - Validated on the remote machine through the session's virtual pointer, same app and same reading: 48 sent, 576 moved (12 times); the reading works.
+  - The renderer's fix as a patch file for the coordinator to commit on the fork: kit/patches/rune/proposed/finger-scroll-points.patch (both paths; the vendored library's patch record kept so its script remakes the same tree).
+  - Pushed without skip to get the run that shows the check failing at today's pin.
+- 2026-12-22T00:16Z The fix is on the fork: patched at 8a60ba7f, tag pin-2026-12-22a (the agent's patch, read by the coordinator: the factor 12 becomes 1 in the window path and the shell-surface path, the vendored library's patch record changed to match, two unit tests' literals; a wheel untouched).
+  - The check is the behaviour part scroll-points in shard 2: 48 points sent as finger amounts at scale 1 and 2 must move a list 48; today it moves 576 (seen on the remote machine). A wheel click must move 120, as today.
+  - Measured on the hardware with the Mac coordinator: the input library gives about 10.5 units a millimeter of finger travel, the same at every speed. So apps were getting about 126 points a millimeter.
+  - A consequence to handle at the pin move: the checks that drive fingers through the session's virtual pointer were all getting 12 times their numbers.
+- 2026-12-22T00:18Z macOS, without the owner's time.
+  - The owner's strokes in our apps on macOS (3,288 in the recordings): about 140 points a stroke at the median, nearly the same at every duration (146 under 0.08 s, 133 at 0.4 to 0.8 s).
+  - Sent the coordinator the proposal for the mapping (a gain and a half-speed, out = amount x gain x v / (v + v_half)); building it after 15 minutes unless told otherwise.
+- 2026-12-22T00:21Z The coordinator took two lines out of the entry of 00:18Z before the board was committed: they held observations of another system's own internals, which do not belong in a public file, and which are not used (the owner's direction on T271 is clean room: values from behavior observed from outside).
+  - The agent deleted its untracked copy and used none of it: the built-in default is linear, the values to try are a plain grid, and the owner's hand on the hardware settles them.
+- 2026-12-22T00:23Z Change of plan, from the coordinator: the mapping's values come from behavior seen from outside only (our own recordings of what our apps received, the Linux measurement, public documents, the owner's trial), never from the system's own tables.
+  - The data read from the Mac's system properties is deleted, unused; my entry above that describes it is for the coordinator to take out.
+  - The built-in default is linear: gain 1, v_half 0, exactly the points the input library gives.
+  - Damping slow strokes is a hypothesis from the owner's remark ("even slow strokes moved way too much"), to be tried on the hardware with a plain grid: v_half 0, 60, 130, 300 at gain 1; gain 0.5, 0.7, 1 linear.
+  - Built (not yet committed): the mapping in the compositor's scroll.rs (gain x v / (v + v_half), finger source only), the control socket's scrolling and set_scrolling, unit checks of the function and the speed window, and a headless check step, scrolling.
