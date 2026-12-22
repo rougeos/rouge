@@ -5,7 +5,7 @@ status: in-progress
 owner: resume agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:32Z
+updated: 2026-12-22T08:34Z
 ---
 
 ## Goal
@@ -88,3 +88,11 @@ Why it matters: after closing and opening a lid, or any sleep, a person would se
   - G7's console switch on the fixed pin, as the image agent reports and the kept results show: the control socket answers 0.3 s after the return; the frame count grows; the picture before and after is the same; what is on screen is the desktop, 0% near black (99% on the old pin); the journal says 'session taken back' and 'the first frame after the session's return is on the screen, 14 ms after it', with no page flip lost.
   - The coordinator looked at G7's picture after the return: the desktop whole, five windows and the strip.
   - Told to the OS coordinator as checked and ready to merge. Still not verified: a real display. The lab machine (a console switch, then sleep) and the laptop are next; the task stays open until one of them has shown it.
+- 2026-12-22T08:33Z Resume agent: the session test's console-switch step is green with the fix, read by its author. Image run 51002066856 on base/kit-resume pins aa58988a; every job passed.
+  - The control socket answered in 0.3 s after the return. drawn and flips each grew by the one frame drawn on return.
+  - The socket's picture is unchanged in 393 still areas.
+  - The scanout dump matches the earlier one (mean difference 0.0, 0% near black; the red run had 124.8 and 99%).
+  - The journal has the fix's lines in order: 'session taken back: ... the kernel's state of Virtual-1 is ours: the first frame is a page flip', then the first frame queued 8 ms after the return and on the screen 14 ms after it. No 'page flip lost'.
+  - The step is not on main until the OS coordinator merges base/kit-resume. The test PC and the laptop confirm once main's published image holds the pin.
+- 2026-12-22T08:33Z t257-image: base/kit-resume merged to main as bc56c706 by the OS coordinator (pins aa58988a; G7's console switch in every build).
+- 2026-12-22T08:34Z base/kit-resume is merged into main by the OS coordinator as bc56c706 (the desktop's elements at aa58988a; G7's console switch in every build). The published image holds it in about two hours; the lab machine's console switch and sleep follow.
