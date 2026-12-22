@@ -19,8 +19,7 @@ import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
 import { ROW_INKS, rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
-import { strings as defaultStrings } from "./strings.ts";
-import type { Text } from "@rouge-kit/intl";
+import { t, type Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -28,8 +27,8 @@ import type { Text } from "@rouge-kit/intl";
 
 export interface ListItem {
   readonly id: string;
-  readonly title: string;
-  readonly subtitle?: string;
+  readonly title: Text;
+  readonly subtitle?: Text;
   readonly icon?: IconData;
   /** Short text at the row's end, in secondary ink with digits of equal width. */
   readonly accessory?: string | number;
@@ -39,7 +38,7 @@ export interface ListItem {
   readonly badge?: number;
   /** What the badge counts, announced after the title ("2 unread"); without it the count is
    *  only drawn. */
-  readonly badgeLabel?: string;
+  readonly badgeLabel?: Text;
   readonly isDisabled?: boolean;
 }
 
@@ -529,7 +528,7 @@ export const List: FC<ListProps> = props => {
   const {
     label, items, selectionMode = "single", selected, defaultSelected, size = DEFAULT_SIZE, rowHeight: rowHeightGiven,
     isAlternating = false, accessoryPlacement = "center", reveal, contentKey, look: ownLook = "fill",
-    emptyText = defaultStrings.noItems, shouldBounce = false, focusRing = "row", forceState, className, testID = "list",
+    emptyText = t`No Items`, shouldBounce = false, focusRing = "row", forceState, className, testID = "list",
     onSelectionChange,
   } = props;
   const forced = useForced(forceState);

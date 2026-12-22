@@ -618,6 +618,99 @@ export function intlPass({ code, id, program, s, diagnostics }) {
   return { count: messages.length, header: messages.length ? `import { msg as __intlMsg } from "${INTL_MODULE}";\n` : "", messages };
 }
 
+/** How loud a text written outside a message is, by where the file is (the proposal's question
+ *  14, as recommended): an error in the component library, whose words every app shows; a
+ *  warning in an app; nothing in a canvas entry or a test, which keep their own text as data.
+ *  The one place this is decided. */
+export function unwrappedLevel(id) {
+  const path = id.replace(/\\/g, "/");
+  if (/\.(canvas|test)\.[jt]sx?$/.test(path) || /\/(test|tests|entries|examples)\//.test(path)) {
+    return undefined;
+  }
+  return /\/packages\/components\/src\//.test(path) ? "error" : "warning";
+}
+
+/** The props whose value is shown or announced as text. */
+const TEXT_PROPS = /^(label|title|subtitle|placeholder|description|alt|emptyText|aria-label|aria-description|[a-z][A-Za-z]*Label)$/;
+const HAS_LETTER = /\p{L}/u;
+
+/**
+ * Text written outside a message (the proposal's question 14): a JSX text with a letter in it, or
+ * a string written as a text prop's value (`label="Search"`) or as a child (`{"Search"}`), in a
+ * file whose level is not nothing (`unwrappedLevel`). Inside `<Tr>`, `<Plural>`, `<Select>` and
+ * `<Ordinal>` text is a message's.
+ */
+export function unwrappedTextPass({ code, id, program, diagnostics }) {
+  const level = unwrappedLevel(id);
+  if (!level || !/\.[jt]sx$/.test(id)) {
+    return 0;
+  }
+  const ours = new Set();
+  program.body.forEach((st) => {
+    if (st.type === "ImportDeclaration" && st.source.value === INTL_MODULE) {
+      st.specifiers.forEach((sp) => {
+        const name = sp.imported?.name ?? sp.imported?.value;
+        if (["Tr", "Plural", "Select", "Ordinal"].includes(name)) {
+          ours.add(sp.local.name);
+        }
+      });
+    }
+  });
+  let count = 0;
+  const report = (node, what) => {
+    count++;
+    diagnostics.push({ file: id, ...lineCol(code, node.start), level, message: `${what} is not a message: write it as <Tr>…</Tr>, or t\`…\` in a prop, so that it is translated (D95; kit/docs/component-style.md, "Text")` });
+  };
+  const isString = (e) => e && ((e.type === "Literal" && typeof e.value === "string") || e.type === "StringLiteral"
+    || (e.type === "TemplateLiteral" && !e.expressions.length));
+  const stringOf = (e) => (e.type === "TemplateLiteral" ? e.quasis.map((q) => q.value.cooked).join("") : e.value);
+  const visit = (node) => {
+    if (node.type === "JSXElement") {
+      const n = node.openingElement.name;
+      if (n.type === "JSXIdentifier" && ours.has(n.name)) {
+        return;
+      }
+      node.openingElement.attributes.forEach((a) => {
+        if (a.type !== "JSXAttribute" || a.name.type !== "JSXIdentifier" || !TEXT_PROPS.test(a.name.name) || !a.value) {
+          return;
+        }
+        const v = a.value.type === "JSXExpressionContainer" ? a.value.expression : a.value;
+        if (isString(v) && HAS_LETTER.test(stringOf(v))) {
+          report(a, `${a.name.name}="${stringOf(v)}"`);
+        }
+      });
+      node.children.forEach((c) => {
+        if (c.type === "JSXText" && HAS_LETTER.test(c.value)) {
+          report(c, `The text "${cleanJsxText(c.value).trim()}"`);
+        } else if (c.type === "JSXExpressionContainer" && isString(c.expression) && HAS_LETTER.test(stringOf(c.expression))) {
+          report(c, `The text "${stringOf(c.expression)}"`);
+        }
+      });
+    } else if (node.type === "JSXFragment") {
+      node.children.forEach((c) => {
+        if (c.type === "JSXText" && HAS_LETTER.test(c.value)) {
+          report(c, `The text "${cleanJsxText(c.value).trim()}"`);
+        }
+      });
+    }
+    childNodes(node).forEach((c) => visit(c));
+  };
+  visit(program);
+  return count;
+}
+
+/** The unwrapped-text check on a module's source alone, for checks and tools: its diagnostics. */
+export function checkUnwrapped(code, id) {
+  const lang = id.endsWith(".tsx") ? "tsx" : "jsx";
+  const { program, errors } = parseSync(id, code, { lang, sourceType: "module" });
+  if (errors?.length) {
+    return errors.map((e) => ({ file: id, line: 0, column: 0, level: "error", message: e.message }));
+  }
+  const diagnostics = [];
+  unwrappedTextPass({ code, id, program, diagnostics });
+  return diagnostics;
+}
+
 /** The pass on its own: `{ code, messages, diagnostics }`, the code unchanged when nothing was found. */
 export function transformIntl(code, id) {
   if (!code.includes(INTL_MODULE)) {

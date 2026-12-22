@@ -39,14 +39,13 @@
 import { tiwi } from "@rouge-kit/style";
 import { useContext, useState, type FC, type ReactNode } from "react";
 import { TOOLBAR_SIZE, ToolbarSizeContext, useMetrics, type ControlSize } from "./scale.ts";
-import { strings } from "./strings.ts";
 import {
   barMetrics, TOOLBAR_INSET, WINDOW_RADIUS, WindowChromeContext, WindowChromePreviewContext, WindowLayoutContext,
   type WindowChromePreview, type WindowLayout,
 } from "./window-context.ts";
 import { WindowControl } from "./windowControl.tsx";
 import { WindowTitle } from "./windowTitle.tsx";
-import type { Text } from "@rouge-kit/intl";
+import { t, type Text } from "@rouge-kit/intl";
 
 //
 // Constants.
@@ -86,11 +85,11 @@ export interface WindowFrameProps {
   readonly toolbarSize?: ControlSize;
   readonly width?: number;
   readonly height?: number;
-  /** The announced names of the controls and their group (strings.ts holds the English defaults). */
-  readonly closeLabel?: string;
-  readonly minimizeLabel?: string;
-  readonly zoomLabel?: string;
-  readonly controlsLabel?: string;
+  /** The announced names of the controls and their group (defaults: "Close", "Minimize", "Zoom", "Window Controls"). */
+  readonly closeLabel?: Text;
+  readonly minimizeLabel?: Text;
+  readonly zoomLabel?: Text;
+  readonly controlsLabel?: Text;
   readonly testID?: string;
   /** The toolbar area, joined with the title bar: a <Toolbar> (toolbar.tsx), which then shows the
    *  title itself (ToolbarTitle); `title` stays the window's accessible name. */
@@ -248,8 +247,8 @@ const Body = tiwi.view`
 export const WindowFrame: FC<WindowFrameProps> = props => {
   const {
     title, isActive = true, isAppWindow, shouldShowGlyphs, layout = "divided", controls = "start", chromePreview,
-    toolbarSize = TOOLBAR_SIZE, width = 480, height = 320, closeLabel = strings.close, minimizeLabel = strings.minimize,
-    zoomLabel = strings.zoom, controlsLabel = strings.windowControls, testID, toolbar, menuBar, children, onClose, onMinimize, onZoom,
+    toolbarSize = TOOLBAR_SIZE, width = 480, height = 320, closeLabel = t`Close`, minimizeLabel = t`Minimize`,
+    zoomLabel = t`Zoom`, controlsLabel = t`Window Controls`, testID, toolbar, menuBar, children, onClose, onMinimize, onZoom,
   } = props;
   const [isOver, setIsOver] = useState(false);
   const chrome = useContext(WindowChromeContext);

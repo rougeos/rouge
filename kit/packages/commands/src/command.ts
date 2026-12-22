@@ -1,6 +1,7 @@
 // A command: what an app can do, declared once, with no behaviour in it (docs/commands.md,
 // "Declaring commands"). Its behaviour is supplied by whatever part of the interface is on screen
 // (useCommandHandler); its shortcuts live in a table beside the declarations (shortcuts.ts).
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -14,7 +15,7 @@ export interface InputType<I> {
 /** A declared command: a dotted id, a title, and the type of its input (`void` for none). */
 export interface Command<K extends string = string, I = any> {
   readonly id: K;
-  readonly title: string;
+  readonly title: Text;
   /** Whether it was declared with an input: then it runs only with one (docs/commands.md,
    *  "Inputs"), so a key, a bare menu item or a control without an input cannot run it. */
   readonly hasInput: boolean;
@@ -35,9 +36,9 @@ export type IdsOf<L extends readonly Command<string, any>[]> = L[number]["id"];
 
 /** What declares a command besides its id. */
 export interface CommandDeclaration<I> {
-  /** In title case, as a menu item shows it (D63). Written in English where it is declared, so
-   *  that the localization's extraction finds it (D95): only `titleOf` reads it. */
-  readonly title: string;
+  /** In title case, as a menu item shows it (D63): a message, `` t`New Folder` `` (D95, D217).
+   *  Only `titleOf` reads it. */
+  readonly title: Text;
   /** `input<T>()`: the command takes a value of type T (which tab, which place). */
   readonly input?: InputType<I>;
 }
@@ -54,7 +55,7 @@ export function command<const K extends string, I = void>(id: K, declaration: Co
   if (!ID.test(id)) {
     throw new Error(`kit: commands: "${id}" is not a command id: dotted lower-case words, such as "file.new-folder"`);
   }
-  if (!declaration.title.trim()) {
+  if (!String(declaration.title).trim()) {
     throw new Error(`kit: commands: ${id} has no title`);
   }
   return Object.freeze({ id, title: declaration.title, hasInput: declaration.input !== undefined });
@@ -65,8 +66,8 @@ export function input<I>(): InputType<I> {
   return {};
 }
 
-/** A command's title as shown. The one place a title is read, so that localization (D95) has one
- *  place to change. */
-export function titleOf(c: Command): string {
+/** A command's title as shown: a message, formatted where it is drawn. The one place a title is
+ *  read. */
+export function titleOf(c: Command): Text {
   return c.title;
 }

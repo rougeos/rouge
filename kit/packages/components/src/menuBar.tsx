@@ -7,6 +7,7 @@ import { isMenuItem, MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
 import { isInside, useHold, type Pt } from "./menu-hold.ts";
 import { MenuList } from "./menuList.tsx";
 import { PressableContext } from "./usePressable.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -14,7 +15,7 @@ import { PressableContext } from "./usePressable.ts";
 
 /** One menu of a menu bar: its title and its entries. */
 export interface MenuBarMenu {
-  readonly title: string;
+  readonly title: Text;
   readonly entries: MenuEntry[];
 }
 
