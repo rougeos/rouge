@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T15:17Z
+updated: 2026-12-22T15:18Z
 ---
 
 ## Goal
@@ -26,3 +26,7 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
 - [ ] An app under a reserved id from another source: refused at start by the ceiling, shown by a test on the image
 - [ ] The same app cannot take the ceiling's grants of the real one, shown by a test
 - [ ] The apps and desktop coordinators told what the store and the launcher may rely on
+
+## Log
+
+- 2026-12-22T15:18Z Coordinator: the namespace of our ids is not decided: 'io.rouge' in the prototypes is a placeholder, and the desktop coordinator has put the question to the owner as T528 (it should be a domain the project holds; changing it after a release is a migration). So here the reserved namespace is a value the image carries, read by the ceiling and the store, never a constant in code
