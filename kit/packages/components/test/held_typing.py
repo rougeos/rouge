@@ -26,7 +26,7 @@ TASKS_TEST = os.path.join(KIT, "apps", "tasks", "test")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 sys.path.insert(0, TASKS_TEST)
-from kitapp import RUN, App, centre, find, loadavg, pointer  # noqa: E402
+from kitapp import RUN, App, centre, find, pointer  # noqa: E402
 from key_delay import FIELD, TEXT, TOOL, prepare  # noqa: E402
 
 KEYS = 45
@@ -58,14 +58,19 @@ def clear():
     time.sleep(0.5)
 
 
-def holds(a, since):
+def trace(a, since, what):
     out = []
     for line in open(a.err_path, errors="replace"):
-        for m in re.finditer(r'\{[^{}]*"event":"hold"[^{}]*\}', line):
+        for m in re.finditer(r'\{[^{}]*"event":"' + what + r'"[^{}]*\}', line):
             e = json.loads(m.group(0))
             if e["at"] >= since:
                 out.append(e)
     return out
+
+
+def cpu():
+    f = [int(x) for x in open("/proc/stat").readline().split()[1:9]]
+    return sum(f) - f[3] - f[4], sum(f)
 
 
 def spread(xs):
@@ -75,8 +80,18 @@ def spread(xs):
     return {"median": round(xs[len(xs) // 2], 2), "p95": round(xs[min(len(xs) - 1, int(len(xs) * 0.95))], 2), "worst": round(xs[-1], 2)}
 
 
-def summary(es):
+def summary(es, answers):
     out = {}
+    # How long the app took to answer each key: to the first moment after it when it had
+    # answered everything.
+    ats = sorted(e["at"] for e in answers)
+    took = []
+    for e in es:
+        if e["kind"] == "key":
+            nxt = next((t for t in ats if t >= e["at"] + e["waited"]), None)
+            if nxt is not None:
+                took.append(nxt - e["at"])
+    out["answer_ms"] = spread(took)
     for kind in ("key", "key-up", "repeat"):
         ks = [e for e in es if e["kind"] == kind]
         if not ks and kind == "repeat":
@@ -139,18 +154,21 @@ class Load:
             p.wait()
 
 
-def case(a, name, loaded, must_be_zero):
+def case(a, name, field, loaded, must_be_zero):
     clear()
     since = now()
+    c0 = cpu()
     if loaded:
         with Load():
             type_keys(KEYS)
-            load = loadavg()
+            c1 = cpu()
     else:
         type_keys(KEYS)
-        load = loadavg()
-    s = summary(holds(a, since))
-    s["load"] = load
+        c1 = cpu()
+    s = summary(trace(a, since, "hold"), trace(a, since, "answered"))
+    s["cores_busy"] = round((c1[0] - c0[0]) / max(1, c1[1] - c0[1]), 2)
+    s["cores"] = os.cpu_count()
+    s["typed"] = len((find(a.tree(), field) or {}).get("value") or "")
     keys = s["key"]
     seen_all = keys["n"] == KEYS
     ok = seen_all and (keys["held"] == 0 if must_be_zero else True)
@@ -177,8 +195,8 @@ def main():
         pointer("click")
         time.sleep(0.5)
         select(a, short)
-        failed += not case(a, "tasks-idle", False, True)
-        failed += not case(a, "tasks-loaded", True, False)
+        failed += not case(a, "tasks-idle", FIELD, False, True)
+        failed += not case(a, "tasks-loaded", FIELD, True, False)
     finally:
         a.stop()
     b = App(bundle=os.path.join(HERE, "app", "dist", "backToBack.mjs"), size="600x300", env={"KIT_HOLD_TRACE": "1"})
@@ -191,8 +209,8 @@ def main():
         pointer("move", int(x), int(y))
         pointer("click")
         time.sleep(0.4)
-        failed += not case(b, "slow-idle", False, False)
-        failed += not case(b, "slow-loaded", True, False)
+        failed += not case(b, "slow-idle", "b2b-slow-field", False, False)
+        failed += not case(b, "slow-loaded", "b2b-slow-field", True, False)
     finally:
         b.stop()
     return failed

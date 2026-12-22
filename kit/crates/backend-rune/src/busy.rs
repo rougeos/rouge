@@ -106,6 +106,7 @@ pub fn sent(e: &kit_core::protocol::Event) -> bool {
         return false;
     }
     SENT.fetch_add(1, Ordering::AcqRel);
+    ANSWERED_ALL.store(false, Ordering::Release);
     let _ = WAITING_SINCE.compare_exchange(0, now_ms() as u64, Ordering::AcqRel, Ordering::Acquire);
     // With the app on the interface thread these events arm nothing ([`armed`]).
     if !crate::rows::js_here() {
@@ -190,7 +191,9 @@ pub fn outstanding() -> (u64, u64) {
 //     {"event":"hold","kind":"key","at":<arrival, wall ms>,"waited":<ms>,"held":<ms>}
 //
 // `waited` is from its arrival to the hook, `held` from the hook to that answer (0 when nothing
-// was outstanding). Strict order holds the input for their sum.
+// was outstanding). Strict order holds the input for their sum. Each time the app has answered
+// everything sent to it, `{"event":"answered","at":<wall ms>}`: how long the app took to answer
+// an input, whether or not the next one came in time to wait for it.
 
 /// The trace is on (`KIT_HOLD_TRACE`).
 pub fn hold_trace() -> bool {
@@ -206,6 +209,8 @@ struct Held {
 }
 
 static HELD: Mutex<Vec<Held>> = Mutex::new(Vec::new());
+/// Every event sent has been answered since the last `answered` line.
+static ANSWERED_ALL: AtomicBool = AtomicBool::new(true);
 
 /// An event the app counts was handed to it: a ping behind it, while the trace is on.
 pub fn trail() {
@@ -234,6 +239,9 @@ fn settle_held() {
     }
     let done = std::mem::take(&mut *HELD.lock().unwrap());
     let at = now_ms();
+    if !ANSWERED_ALL.swap(true, Ordering::AcqRel) {
+        eprintln!("{}", json!({"event": "answered", "at": (at * 100.0).round() / 100.0}));
+    }
     for h in done {
         log_held(h.kind, h.arrived, h.reached, at);
     }
