@@ -303,10 +303,10 @@ def run(work, surfaces, offsets):
         # Rows added while it is open: it grows to show them. The popup only: the in-window menu
         # is modal in its window, and the button the check presses is under it.
         if surfaces:
+            a.action("longer")  # the app makes the rows longer 1.5 s later (LONGER_AFTER_MS)
             open_menu(a, ctl, w)
             h0 = (menu_rect(a, w, surfaces) or [0, 0, 0, 0])[3]
-            a.action("longer")
-            wait_for(lambda: find(a.tree(), "edge-menu-india"), 3)
+            wait_for(lambda: find(a.tree(), "edge-menu-india"), 4)
             time.sleep(0.3)
             settle(a)
             r1 = menu_rect(a, w, surfaces)

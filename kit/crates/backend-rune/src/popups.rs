@@ -367,6 +367,9 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
                 PopupNotification::Dismissed { id: popup, reason } => {
                     let Some(node) = s.shown.iter().find(|(_, sh)| sh.popup == popup).map(|(n, _)| *n) else { continue };
                     s.shown.remove(&node);
+                    if tracing() {
+                        eprintln!("kit: overlay-dismissed id={node} reason={reason:?}");
+                    }
                     if reason != PopupDismissReason::Programmatic {
                         emit(Event::Dismiss { id: node });
                         changed = true;
