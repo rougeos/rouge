@@ -8332,7 +8332,7 @@ STEP_SECONDS = {
     # the fifth scale; pixman has no comparison.
     "corners_any": (5, 10),
     # T377, the readings' checks: pixman 1.2 s, gles 10.2 s on the remote
-    # build machine.
+    # build machine (with the 6,000 subsurfaces of the overlap bound).
     "corners_review": (2, 15),
     # T369: not yet measured on a runner; 1.5 s and 1.4 s on an arm64 build machine.
     "scrolling": (2, 2),
