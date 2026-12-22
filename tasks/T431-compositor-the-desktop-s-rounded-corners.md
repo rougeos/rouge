@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:11Z
+updated: 2026-12-22T05:21Z
 ---
 
 ## Goal
@@ -61,3 +61,7 @@ And one thing a bar needs: which window has the focus (its app and its title), g
   - The focus could be stale or wrong (a popup of another window, an unmapped window, a dead surface). Ruled: the focus is the window that owns the surface with the keyboard, and it ends when the window is unmapped.
   - Titles carry control and direction characters. Ruled: removed by the compositor before the cut.
   - Each fix has its check written first and seen to fail. Nothing of the feed merges before the security list is closed.
+- 2026-12-22T05:21Z Proven on Linux by the menu bar's agent, with a probe piece handed both descriptors the way the compositor hands them: an app started by a piece does not hold the piece's display connection or its feed, early (before the piece has connected) or late. The runtime marks every inherited descriptor above the standard three close-on-exec before the first line of the piece's code. So the development strip in the image has no such hole today, and the outside reader's main finding was wrong on that point for our runtime.
+  - What is real: both variables that name the descriptors reach a child started with the default environment. A child that is a Wayland client would then take its own descriptor of that number for its display connection and fail or talk to the wrong thing. The strip's opener passes a short environment of its own and is not affected.
+  - The fix stays as ruled, not relying on the runtime: the launcher marks both descriptors close-on-exec itself, removes both variables before the worker starts, and hands the feed's number through the framework. The probe becomes a behaviour check.
+  - The scroll fix landed meanwhile (main 8af969d2), and the image's next pin is that commit.

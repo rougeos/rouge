@@ -121,3 +121,6 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
   - A scroll on Linux is now timed by the compositor's time for it, so a flick glides the same however late the app reads it: the same flick that travelled 972 to 4747 points at the old pin travels 2099 three times out of three.
   - The compositor's mapping can grow with the fingers' speed; its default is unchanged until the owner has tried it.
   - What is left: the image takes this pin (pushed to the image branch now), the laptop gets that image, then one message to the owner with the curve to try and its table.
+- 2026-12-22T05:21Z The landing run on the branch, kit 50976026007 (ea3e109e), is green but did not judge the flick part: no compositor is built on a branch unless the painter changes.
+  - The coordinator landed it on main as 8af969d2, with the renderer pin at de03c1af.
+  - The flick part is judged first in main's kit run 50980107498, where a missing compositor is a failure. I read it there.
