@@ -725,14 +725,19 @@ impl Comp {
                 let kb = self.seat.get_keyboard().unwrap();
                 for code in kb.pressed_keys() {
                     let serial = SERIAL_COUNTER.next_serial();
-                    // A system key kept for the shell was never the client's.
+                    // A key whose press was kept (a VT key, a system key) was
+                    // never the client's: its release is not either, as in
+                    // `key_input`.
                     kb.input::<(), _>(self, code, smithay::backend::input::KeyState::Released, serial, time, |data, _, keysym| {
-                        if data.system_keys.contains_key(&keysym.raw_code()) { FilterResult::Intercept(()) } else { FilterResult::Forward }
+                        if data.release_is_kept(keysym.raw_code()) { FilterResult::Intercept(()) } else { FilterResult::Forward }
                     });
                 }
                 self.vt_keys.clear();
                 self.system_keys.clear();
                 self.key_repeat_stop();
+                // Caps Lock as the keyboard holds it after those releases.
+                let caps = kb.modifier_state().caps_lock;
+                self.feed_caps_lock(caps);
                 kb.unset_grab(self);
                 let pointer = self.seat.get_pointer().unwrap();
                 pointer.unset_grab(self, SERIAL_COUNTER.next_serial(), time);
@@ -888,6 +893,11 @@ impl Comp {
                 }
             }
             InputEvent::DeviceRemoved { device } => {
+                // A key held on it never sends its release: a system key's
+                // repeat ends now (state.rs, `key_repeat_start`).
+                if device.has_capability(smithay::reexports::input::DeviceCapability::Keyboard) {
+                    self.key_repeat_stop();
+                }
                 self.hold_device_removed(device.sysname());
                 self.touchpads.remove(&device);
             }

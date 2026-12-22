@@ -183,6 +183,11 @@ impl ShellProc {
         Self::with(name, Launch::Argv(argv), reserves, feed, keys)
     }
 
+    /// Its process runs now (not between two starts, not stopped).
+    pub fn is_running(&self) -> bool {
+        self.child.is_some()
+    }
+
     /// Its name in the logs.
     pub fn name(&self) -> &str {
         &self.name
@@ -444,6 +449,7 @@ fn died(state: &mut Comp, i: usize, status: Option<std::process::ExitStatus>) {
     if status.and_then(|s| s.code()) == Some(EXIT_DO_NOT_RESTART) {
         p.stopped = true;
         tracing::warn!("shell process `{}` ended ({how}), asking not to be started again: {}", p.name, p.last_line);
+        keys_given_back(state, i);
         state.release_held_zones(i);
         ready_in(state, i, "it is left stopped");
         return;
@@ -462,6 +468,7 @@ fn died(state: &mut Comp, i: usize, status: Option<std::process::ExitStatus>) {
             WINDOW.as_secs(),
             p.last_line
         );
+        keys_given_back(state, i);
         state.release_held_zones(i);
         ready_in(state, i, "it is left stopped");
         return;
@@ -485,8 +492,19 @@ fn died(state: &mut Comp, i: usize, status: Option<std::process::ExitStatus>) {
         let p = &mut state.shell[i];
         p.stopped = true;
         tracing::warn!("shell process `{}`: the restart timer could not be registered ({e}): left stopped", p.name);
+        keys_given_back(state, i);
         state.release_held_zones(i);
         ready_in(state, i, "it is left stopped");
+    }
+}
+
+/// A piece that took the system keys is left stopped: they are the focused
+/// client's again (state.rs, `system_keys_kept`), said in one line. A key
+/// held now stays kept until its release, and its repeat has ended with the
+/// piece's feed.
+fn keys_given_back(state: &mut Comp, i: usize) {
+    if state.shell[i].keys {
+        tracing::warn!("shell process `{}` is left stopped: the system keys go to the focused window again", state.shell[i].name);
     }
 }
 

@@ -280,7 +280,9 @@ pub struct Comp {
     /// their release is not forwarded either.
     pub system_keys: std::collections::HashMap<smithay::input::keyboard::Keycode, crate::feed::SystemKey>,
     /// The held system key that repeats, and its timer.
-    pub key_repeat: Option<(smithay::input::keyboard::Keycode, RegistrationToken)>,
+    pub key_repeat: Option<KeyRepeat>,
+    /// The longest a held system key repeats (`key_repeat_start`).
+    pub repeat_limit: std::time::Duration,
     /// The control socket's open connections, and whether a picture is
     /// being sent on one of them.
     pub control_conns: usize,
@@ -478,6 +480,7 @@ impl Comp {
             vt_keys: Default::default(),
             system_keys: Default::default(),
             key_repeat: None,
+            repeat_limit: REPEAT_LIMIT,
             control_conns: 0,
             control_picture_busy: false,
             test_input: false,
@@ -1187,48 +1190,85 @@ impl Comp {
         use smithay::input::keyboard::{FilterResult, keysyms};
         let pressed = state == smithay::backend::input::KeyState::Pressed;
         let kb = self.seat.get_keyboard().unwrap();
-        if pressed && let Some(w) = kb.current_focus().and_then(|f| self.window_of(&f)) {
+        let focus = kb.current_focus();
+        if pressed && let Some(w) = focus.as_ref().and_then(|f| self.window_of(f)) {
             self.ping_window(&w);
         }
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-        if pressed {
-            self.note_input(serial, kb.current_focus().as_ref());
-        }
         let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, _, keysym| {
-            let sym = keysym.modified_sym().raw();
             let code = keysym.raw_code();
-            if !pressed && data.vt_keys.remove(&code) {
-                // The release of a key whose press we kept.
-                FilterResult::Intercept(0)
-            } else if !pressed && data.system_keys.remove(&code).is_some() {
-                // The release of a system key we kept: its repeat ends.
-                if data.key_repeat.as_ref().is_some_and(|(c, _)| *c == code) {
-                    data.key_repeat_stop();
-                }
-                FilterResult::Intercept(0)
-            } else if pressed && (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
+            if !pressed {
+                // The release of a key whose press we kept is not forwarded either.
+                return if data.release_is_kept(code) { FilterResult::Intercept(0) } else { FilterResult::Forward };
+            }
+            let sym = keysym.modified_sym().raw();
+            // Who gets a system key is decided by the key's first-level
+            // symbol: no modifier changes it (Shift+Play is XF86AudioPause on
+            // the standard layouts, and still the bar's).
+            let first = keysym.raw_syms().first().map(|s| s.raw());
+            if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
                 data.vt_keys.insert(code);
                 FilterResult::Intercept((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32)
-            } else if pressed
-                && let Some(key) = crate::feed::SystemKey::from_sym(sym)
-                && data.shell.iter().any(|p| p.keys)
+            } else if let Some(key) = first.and_then(crate::feed::SystemKey::from_sym)
+                && data.system_keys_kept()
             {
                 data.system_keys.insert(code, key);
-                data.feed_key(key, false);
-                data.key_repeat_start(code, key);
+                if data.feed_key(key, false) {
+                    data.key_repeat_start(code, key);
+                } else {
+                    // No feed took it: no repeat of a press nobody saw.
+                    data.key_repeat_stop();
+                }
                 FilterResult::Intercept(0)
             } else {
                 FilterResult::Forward
             }
         });
+        // A key's serial is remembered for its client only when the key went
+        // to it: a kept key gives no client a serial of input to present.
+        if pressed && kept.is_none() {
+            self.note_input(serial, focus.as_ref());
+        }
         let caps = kb.modifier_state().caps_lock;
         self.feed_caps_lock(caps);
         kept
     }
 
-    /// A system key was pressed: if it is a level, it steps again after the
-    /// keyboard's delay, then at its rate, while it is held; a press of
-    /// another key ends the repeat of the one before, as a client's does.
+    /// The release of `code`: whether its press was kept (a VT key, a system
+    /// key), so that the release is not forwarded either; a system key's
+    /// repeat ends with it. One decision for the ordinary release and for
+    /// the releases made when the session pauses (udev.rs).
+    pub fn release_is_kept(&mut self, code: smithay::input::keyboard::Keycode) -> bool {
+        if self.vt_keys.remove(&code) {
+            return true;
+        }
+        if self.system_keys.remove(&code).is_some() {
+            if self.key_repeat.as_ref().is_some_and(|r| r.code == code) {
+                self.key_repeat_stop();
+            }
+            return true;
+        }
+        false
+    }
+
+    /// Whether the system keys are kept from clients now: a piece that takes
+    /// them runs with its feed open, or is between two starts (its first
+    /// included). One left stopped, or running with its feed closed, gives
+    /// them back to the focused client.
+    pub fn system_keys_kept(&mut self) -> bool {
+        // One piece has the keys (pieces.rs).
+        let Some(i) = self.shell.iter().position(|p| p.keys) else { return false };
+        let p = &self.shell[i];
+        !p.stopped && (!p.is_running() || self.feed_is_open(i))
+    }
+
+    /// A system key was pressed and told: if it is a level, it steps again
+    /// after the keyboard's delay, then at its rate, while it is held; a press
+    /// of another system key ends the repeat of the one before. It also ends
+    /// when the feed that was told goes, when a keyboard is unplugged, and
+    /// after `repeat_limit` (10 s: a level's whole range is about 4 s of
+    /// repeats), in one line of the log: a release that never comes (a sleep
+    /// with no pause of the session) cannot make it repeat for ever.
     fn key_repeat_start(&mut self, code: smithay::input::keyboard::Keycode, key: crate::feed::SystemKey) {
         use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
         self.key_repeat_stop();
@@ -1237,24 +1277,36 @@ impl Comp {
         }
         let delay = std::time::Duration::from_millis(REPEAT_DELAY_MS as u64);
         let every = std::time::Duration::from_millis(1000 / REPEAT_RATE as u64);
+        let since = std::time::Instant::now();
         let t = self.handle.insert_source(Timer::from_duration(delay), move |_, _, state: &mut Comp| {
-            if !state.system_keys.contains_key(&code) || !state.key_repeat.as_ref().is_some_and(|(c, _)| *c == code) {
+            // Ours still (the same press), or it ends.
+            if !state.key_repeat.as_ref().is_some_and(|r| r.code == code && r.since == since) || !state.system_keys.contains_key(&code) {
                 return TimeoutAction::Drop;
             }
-            state.feed_key(key, true);
+            // Taken while it runs: what it calls may end it, and this source
+            // is not removed from inside its own callback.
+            let r = state.key_repeat.take();
+            if since.elapsed() > state.repeat_limit {
+                tracing::warn!("a system key held for more than {} s: its repeat ends (its release did not come)", state.repeat_limit.as_secs_f32());
+                return TimeoutAction::Drop;
+            }
+            if !state.feed_key(key, true) {
+                return TimeoutAction::Drop;
+            }
+            state.key_repeat = r;
             TimeoutAction::ToDuration(every)
         });
         match t {
-            Ok(t) => self.key_repeat = Some((code, t)),
+            Ok(token) => self.key_repeat = Some(KeyRepeat { code, token, since }),
             Err(e) => tracing::warn!("a held system key cannot repeat: {e}"),
         }
     }
 
-    /// The held system key's repeat ends (its release, another key, the
-    /// session leaving the VT).
+    /// The held system key's repeat ends (its release, another system key,
+    /// its feed gone, a keyboard unplugged, the session leaving the VT).
     pub fn key_repeat_stop(&mut self) {
-        if let Some((_, t)) = self.key_repeat.take() {
-            self.handle.remove(t);
+        if let Some(r) = self.key_repeat.take() {
+            self.handle.remove(r.token);
         }
     }
 
@@ -1511,6 +1563,16 @@ impl Comp {
 /// milliseconds, and the repeats a second.
 pub const REPEAT_DELAY_MS: i32 = 600;
 pub const REPEAT_RATE: i32 = 25;
+/// The longest a held system key repeats, its release not come.
+pub const REPEAT_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// A held system key's repeat: the key, its timer, and when it was pressed
+/// (which press it is).
+pub struct KeyRepeat {
+    pub code: smithay::input::keyboard::Keycode,
+    pub token: RegistrationToken,
+    pub since: std::time::Instant,
+}
 
 /// How long a client has to answer a ping before it is "not answering"
 /// (docs/window-frames.md; a default awaiting the owner).

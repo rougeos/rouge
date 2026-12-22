@@ -9889,7 +9889,12 @@ def system_keys(renderer, target, work):
     - a second piece that asks, later in the order, is refused the keys in
       one line of the log, and starts with its feed and without them;
     - with no piece that says `keys = system`, the system keys go to the
-      focused window as any key."""
+      focused window as any key;
+    - the outside readings' cases: Shift+Play is the bar's; no serial of a
+      kept key lets the window grab; a held key is in no keyboard enter; a
+      bar started again under a held key is told no repeat; a repeat ends at
+      its bound in one line; a bar that closes its feed, and one left
+      stopped, give the keys back, each in one line."""
     rt = os.path.join(work, renderer + "-system-keys")
     os.mkdir(rt, 0o700)
     folder = os.path.join(rt, "shell.d")
@@ -9928,7 +9933,8 @@ def system_keys(renderer, target, work):
         r = o("keys").split()
         return int(r[1]) if len(r) > 1 and r[1].isdigit() else -1
 
-    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-keys", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-keys",
+                                 {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_REPEAT_LIMIT_MS": "1500"},
                                  ("--shell-folders", folder))
     probes, shells = [], {}
     try:
@@ -9998,6 +10004,99 @@ def system_keys(renderer, target, work):
         check(state.get("focus", {}).get("title") == "probe", f"{renderer}: the state line keeps the focus: {state} (T555 keys)")
         check(window_keys(o) == before + 2, f"{renderer}: Caps Lock reaches the window as any key: {before} then {window_keys(o)} (T555 keys)")
         check(len(lines_of(strip)) == strip_before, f"{renderer}: a piece with the feed only is told nothing of Caps Lock (T555 keys)")
+
+        # The outside readings (T555), each a check that fails without its fix.
+        SHIFT = 42
+        # 4. A modifier does not change who gets a system key: Shift+Play is
+        # XF86AudioPause on the standard layouts, and still the bar's.
+        n, before = len(key_lines(lines_of(bar))), window_keys(o)
+        ask(ctl, {"cmd": "test_key", "code": SHIFT, "state": "press"})
+        ask(ctl, {"cmd": "test_key", "code": 164})
+        ask(ctl, {"cmd": "test_key", "code": SHIFT, "state": "release"})
+        got = (wait_for(lambda: (lambda v: v if v else None)(key_lines(lines_of(bar))[n:]), 3) or [])
+        check(got == [{"key": "play", "repeat": False}] and window_keys(o) == before + 1,
+              f"{renderer}: Shift+Play is the bar's, by the key's first symbol: {got}, the window's keys {before} then {window_keys(o)} (Shift only) (T555 keys, reading 4)")
+
+        # 1. A kept key gives the focused client no serial of input: a popup
+        # grab with any serial from its own last key to the kept key's release
+        # is refused.
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        s0 = int(o("serial").split()[-1])
+        ask(ctl, {"cmd": "test_key", "code": 115})
+        taken = []
+        for sv in range(s0 + 1, s0 + 5):
+            r = o(f"popup 40 40 ff0000 grab {sv}")
+            if r == "ok done 0":
+                taken.append(sv)
+            o("popup-destroy")
+        check(taken == [], f"{renderer}: no serial of a kept key lets the client grab: serials {s0 + 1} to {s0 + 4}, taken {taken} (T555 keys, reading 1)")
+
+        # 7. A system key held when the focus moves: no enter lists it, by a
+        # new window or by a press on another.
+        ask(ctl, {"cmd": "test_key", "code": 115, "state": "press"})
+        o2 = Probe(target, cenv)
+        probes.append(o2)
+        o2("toplevel 120 90 aa5533")
+        wait_for(lambda: any('"title":"probe"' in l for l in lines_of(bar)[-1:]), 3)
+        held_new = o2("enter-keys")
+        wins = sorted((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]), key=lambda w: w["id"])
+        wo, w2 = wins[0], wins[-1]
+        inside = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]
+        free = next((x, y) for y in range(wo["y"] + 2, wo["y"] + wo["height"], 4)
+                    for x in range(wo["x"] + 2, wo["x"] + wo["width"], 4) if not inside(w2, x, y))
+        ask(ctl, {"cmd": "test_click", "x": free[0], "y": free[1]})
+        held_back = o("enter-keys")
+        ask(ctl, {"cmd": "test_key", "code": 115, "state": "release"})
+        held = lambda r: [c for c in r.split()[-1].split(",") if c] if r.startswith("held") else ["?"]
+        check("115" not in held(held_new) and "115" not in held(held_back) and held_new.startswith("held") and held_back.startswith("held"),
+              f"{renderer}: a held system key is in no enter: a new window's {held_new!r}, a window pressed {held_back!r} (T555 keys, reading 7)")
+        o2.close()
+        probes.remove(o2)
+
+        # 3. A bar started again under a held key is told no repeat of a press
+        # it never saw; the key stays kept until its release.
+        before = window_keys(o)
+        ask(ctl, {"cmd": "test_key", "code": 115, "state": "press"})
+        bar("exit 1 restart under a held key")
+        bar.close()
+        shells["bar"] = bar = ShellProbe(listeners["bar"])
+        time.sleep(1.0)
+        again = key_lines(lines_of(bar))
+        ask(ctl, {"cmd": "test_key", "code": 115, "state": "release"})
+        time.sleep(0.1)
+        check(again == [] and window_keys(o) == before,
+              f"{renderer}: a bar started again under a held key gets no repeat, and the key stays kept: {again[:3]}, the window's keys {before} then {window_keys(o)} (T555 keys, reading 3)")
+
+        # 6. A release that never comes: the repeat ends after the bound (1.5 s
+        # here, 10 s in the product), in one line of the log.
+        ended = lambda: [l for l in open(os.path.join(rt, "wayland-keys.log")).read().splitlines() if "its repeat ends (its release did not come)" in l]
+        n, b0 = len(key_lines(lines_of(bar))), len(ended())
+        ask(ctl, {"cmd": "test_key", "code": 115, "state": "press"})
+        time.sleep(2.5)
+        long = key_lines(lines_of(bar))[n:]
+        ask(ctl, {"cmd": "test_key", "code": 115, "state": "release"})
+        bounded = ended()[b0:]
+        # The press, then a repeat every 40 ms from 0.6 s to 1.5 s: about 23.
+        check(18 <= len(long) <= 27 and len(bounded) == 1,
+              f"{renderer}: a held key's repeat ends at the bound, in one line: {len(long)} lines in 2.5 s, {bounded[:1]} (T555 keys, reading 6)")
+
+        # 2. The keys go back to the focused window when the bar's feed closes
+        # while it lives, and when it is left stopped, each in one line.
+        bar("feed-close")
+        time.sleep(0.2)
+        before = window_keys(o)
+        ask(ctl, {"cmd": "test_key", "code": 115})
+        text = open(os.path.join(rt, "wayland-keys.log")).read()
+        closed = [l for l in text.splitlines() if "shell process `bar`: its feed is closed: the system keys go to the focused window again" in l]
+        check(wait_for(lambda: window_keys(o) == before + 1, 3) and len(closed) == 1,
+              f"{renderer}: a bar alive with its feed closed gives the keys back: the window's keys {before} then {window_keys(o)}, {closed[:1]} (T555 keys, reading 2)")
+        bar("exit 69 done")
+        said = wait_for(lambda: any("shell process `bar` is left stopped: the system keys go to the focused window again" in l
+                                    for l in open(os.path.join(rt, "wayland-keys.log")).read().splitlines()), 5)
+        before = window_keys(o)
+        ask(ctl, {"cmd": "test_key", "code": 114})
+        check(said and wait_for(lambda: window_keys(o) == before + 1, 3),
+              f"{renderer}: a bar left stopped gives the keys back, in one line: said {said}, the window's keys {before} then {window_keys(o)} (T555 keys, reading 2)")
     finally:
         for pr in probes:
             pr.close()
@@ -10174,8 +10273,9 @@ STEP_SECONDS = {
     # T431: not yet measured on a runner.
     "desktop_corners": (8, 10),
     "focus_feed": (8, 8),
-    # T555: not yet measured; about 2.5 s of fixed waits, two starts.
-    "system_keys": (5, 5),
+    # T555: 3.6 s pixman, 3.5 s gles on the remote build machine before the
+    # readings' checks, which add about 6 s of fixed waits.
+    "system_keys": (12, 12),
     "focus_after_menu": (8, 8),
     # T448: measured on run 51007547152 (16.5 s pixman, 16.7 s gles).
     "corner_grips": (17, 17),

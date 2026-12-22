@@ -71,13 +71,17 @@
 //!   `keys = system` (pieces.rs) is told of the keys the compositor keeps
 //!   for the system (state.rs, `key_input`): volume up, down and mute, the
 //!   microphone's mute, the screen's and the keyboard's light up and down,
-//!   play, next and previous. While such a piece is declared, those keys go
-//!   to no client; with none declared, they go to the focused client as any
-//!   key. A key is one line, `{"key":"volumeUp","repeat":false}`, sent at
+//!   play, next and previous (by the key's first-level symbol: no modifier
+//!   changes who gets one). While that piece runs with its feed open, or is
+//!   between two starts, those keys go to no client; left stopped, or running
+//!   with its feed closed, it gives them back to the focused client, in one
+//!   line; with none declared, they go to the focused client as any key. A
+//!   kept key's press records no serial of input for any client. A key is one line, `{"key":"volumeUp","repeat":false}`, sent at
 //!   once (not held to `SPACING`) and in order: two presses are two steps,
 //!   so key lines are events, not state. A key held repeats, from the
 //!   compositor, at the keyboard's delay and rate (`repeat: true`); the
-//!   media and mute keys do not repeat. For a piece that does not read, at
+//!   media and mute keys do not repeat. A repeat ends with the feed that was
+//!   told, and after 10 s in any case (state.rs, `key_repeat_start`). For a piece that does not read, at
 //!   most `EVENTS_MAX` key lines wait, the oldest dropped past that, in one
 //!   line of the log until it reads again. A key pressed while no such
 //!   piece runs (between its starts) is lost: nothing owns the levels but
@@ -429,14 +433,41 @@ impl Comp {
         self.feed_flush(i);
     }
 
-    /// The piece's end closed (it stopped, or starts again).
+    /// The piece's end closed (it stopped, or starts again). The repeat of a
+    /// held system key ends with the feed of the piece that took it: a piece
+    /// started again is told no repeat of a press it never saw.
     pub fn feed_detach(&mut self, i: usize) {
         if let Some(c) = self.feed.conns.remove(&i) {
             if let Some(t) = c.watch {
                 self.handle.remove(t);
             }
             close(c.stream);
+            if c.keys {
+                self.key_repeat_stop();
+            }
         }
+    }
+
+    /// The piece's end is broken while it runs (it closed its end, or the
+    /// compositor cannot wait for it): the feed goes, and the piece lives on
+    /// without one, not started again. If it took the system keys, they are
+    /// the focused client's again from now, said in one line.
+    fn feed_dropped(&mut self, i: usize) {
+        let keys = self.feed.conns.get(&i).is_some_and(|c| c.keys);
+        self.feed_detach(i);
+        if keys {
+            tracing::warn!("shell process `{}`: its feed is closed: the system keys go to the focused window again", self.shell[i].name());
+        }
+    }
+
+    /// Whether piece `i` has a feed open. A feed with the keys whose piece
+    /// closed its end is dropped first (`feed_dropped`, in one line), without
+    /// waiting for a write to find it: a key is then the focused client's.
+    pub fn feed_is_open(&mut self, i: usize) -> bool {
+        if self.feed.conns.get(&i).is_some_and(|c| c.keys && hung_up(&c.stream)) {
+            self.feed_dropped(i);
+        }
+        self.feed.conns.contains_key(&i)
     }
 
     /// Every piece's end closed (the compositor's clean exit).
@@ -458,12 +489,14 @@ impl Comp {
     }
 
     /// A system key the compositor kept (state.rs, `key_input`): a line to
-    /// every piece whose file says `keys = system`, at once, after the key
-    /// lines before it. With none running, it is lost.
-    pub fn feed_key(&mut self, key: SystemKey, repeat: bool) {
+    /// the piece that took the keys (pieces.rs: one), at once, after the key
+    /// lines before it. With none running, it is lost. True when it was
+    /// queued for an open feed.
+    pub fn feed_key(&mut self, key: SystemKey, repeat: bool) -> bool {
         let line = serde_json::json!({"key": key.name(), "repeat": repeat}).to_string();
         self.feed.keys += 1;
         let ids: Vec<usize> = self.feed.conns.iter().filter(|(_, c)| c.keys).map(|(&i, _)| i).collect();
+        let mut queued = false;
         for i in ids {
             let Some(c) = self.feed.conns.get_mut(&i) else { continue };
             if c.queue.push_event(line.clone()) {
@@ -472,7 +505,9 @@ impl Comp {
             if c.watch.is_none() {
                 self.feed_flush(i);
             }
+            queued |= self.feed.conns.contains_key(&i);
         }
+        queued
     }
 
     /// Caps Lock as the keyboard holds it now: a state line, to the pieces
@@ -589,14 +624,15 @@ impl Comp {
         if self.feed.conns.is_empty() {
             return;
         }
-        let plain = self.feed_line(false);
+        let plain = self.feed.conns.values().any(|c| !c.keys).then(|| self.feed_line(false));
         let keyed = self.feed.conns.values().any(|c| c.keys).then(|| self.feed_line(true));
         self.feed.built += 1;
         self.feed.last_sent = Some(Instant::now());
         let ids: Vec<usize> = self.feed.conns.keys().copied().collect();
         for i in ids {
             let Some(c) = self.feed.conns.get_mut(&i) else { continue };
-            c.queue.offer(if c.keys { keyed.as_deref().unwrap_or(&plain) } else { &plain });
+            let Some(line) = (if c.keys { keyed.as_deref() } else { plain.as_deref() }) else { continue };
+            c.queue.offer(line);
             if c.watch.is_none() {
                 self.feed_flush(i);
             }
@@ -639,7 +675,7 @@ impl Comp {
                 }
             }
             // Its end is closed: the piece went, or closed it.
-            Err(_) => self.feed_detach(i),
+            Err(_) => self.feed_dropped(i),
         }
     }
 
@@ -662,10 +698,9 @@ impl Comp {
                             Ok(PostAction::Remove)
                         }
                         Wake::Drop => {
+                            // This source ends itself: the connection goes without removing it.
                             c.watch = None;
-                            if let Some(c) = state.feed.conns.remove(&i) {
-                                close(c.stream);
-                            }
+                            state.feed_dropped(i);
                             Ok(PostAction::Remove)
                         }
                     }
@@ -680,7 +715,7 @@ impl Comp {
             }
             Err(e) => {
                 tracing::warn!("shell process `{}`: its feed of the focused window is closed: it cannot wait for the piece to read ({e})", self.shell[i].name());
-                self.feed_detach(i);
+                self.feed_dropped(i);
             }
         }
     }
