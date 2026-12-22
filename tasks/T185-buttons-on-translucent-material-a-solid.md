@@ -5,8 +5,8 @@ status: in-progress
 owner: t185-material-buttons
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T17:06Z
-preview: canvas kit/t185-dark-buttons: Buttons on a material: solid and raised (try)
+updated: 2026-12-22T18:00Z
+preview: canvas kit/t185-dark-buttons: Buttons on a material
 ---
 
 ## Goal
@@ -220,3 +220,9 @@ Lean: 1
   - Waiting: T061 on main for the chrome token (#e5e5e5), then the picture count; the workflow run on the coordinator's word.
 - 2026-12-22T17:06Z Step 1 is done on kit/t185-dark-buttons (e478370a): a context set by the window's frame and reset by the card, a popover and a dialog; Button, IconButton, the joined group and the segmented control read it; tokens for the fills and the shadow replace the trial's literal grays. Remote job 165136-59a4: 61 unit tests, the new check 118 PASS (55 of its checks seen to fail on today's look; two cannot, as today's look passes them too). What the entry did not show keeps today's look and is T550. Step 2 (merge with the material, the light chrome's #e5e5e5, pictures counted) waits for T061 on main.
 - 2026-12-22T17:06Z The coordinator, 17:06Z: step 1 is as ruled; the seven unshown items are T550, a round of their own. For step 2: rename the entry without '(try)' and move the preview with it, and measure the light selected segment. The measure is in (the short shadow under the segment, 8 levels at least, blind-tested), to run with step 2. Step 2 waits for T061 on main.
+- 2026-12-22T18:00Z preview: canvas kit/t185-dark-buttons: Buttons on a material
+- 2026-12-22T18:00Z Step 2 started on the coordinator's word (T061 on main, bacd3199).
+  - Merged origin/main (ee868a96): main's side of window-context.ts and windowContent.tsx (contentFill gone), the card still sets the material context back; the entry uses main's MATERIAL.
+  - The light chrome token is #e5e5e5 (theme.css, tokens.md), the owner's words cited.
+  - The entry is renamed 'Buttons on a material'; the preview set to it; the check follows.
+  - Remote job 20261222-180050-d94a: the checks, and every picture before (main) and after, to count what changes.

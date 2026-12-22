@@ -3,9 +3,9 @@
 // over each other, and the one pressed comes to the front, as a window manager would do it; here
 // the example does it itself. Each window's background outside its content (the title bar, the
 // toolbar, the sidebar, the frame around the content) is a translucent material over a blur of
-// what is behind the window; the content stays opaque. The material is one of T061's candidates,
-// chosen with the control in the menu bar (A by default, as macOS's menu material measured), or
-// one of T127's less gray ones (D to G). A palette at the top end switches how selected rows are
+// what is behind the window; the content stays opaque. The material is the theme's (T061); the
+// control in the menu bar sets the windows opaque instead (the chrome tone), as a real window is
+// drawn until the compositor blurs behind windows (T530). A palette at the top end switches how selected rows are
 // drawn in the windows' lists, tables and sidebars (look-choices.ts; Today by default).
 //
 // A drag places the window at its place at the press plus the pointer's travel since the press
@@ -23,7 +23,7 @@ import { SegmentedControl, WindowChromeContext } from "@rouge-kit/components";
 import { Files } from "../files/files.tsx";
 import { Messages } from "../messages/messages.tsx";
 import type { BarFrame } from "../desktop/screen-corners.ts";
-import { POPUP, material } from "./material.ts";
+import { MATERIAL } from "./material.ts";
 import { Poster } from "./poster.tsx";
 import { Looks } from "./looks.tsx";
 import { LookSwitches } from "./lookSwitches.tsx";
@@ -200,7 +200,7 @@ const Dock = tiwi.view`
 
 export const MaterialsDesktop: FC<MaterialsDesktopProps> = props => {
   const {
-    bar = material(POPUP, 0.8, 30, 1), initialChrome = "a", answerMs = 0, hasPlainChrome = false, barFrame, windows, switches,
+    bar = MATERIAL, initialChrome = "material", answerMs = 0, hasPlainChrome = false, barFrame, windows, switches,
     shouldFollow = true, hasFollowLimits = true,
   } = props;
   const start: Record<WindowId, Place> = { files: windows?.files?.at ?? START.files, messages: windows?.messages?.at ?? START.messages };

@@ -23,7 +23,12 @@
 // to the background at the curve, the sum is a·w + b·o and the first moment −a·w²/2 + b·o²/2,
 // with w the hairline's width, o the outline's, a and b their contrast with the fill and the
 // background (read on the straight edges, where they are whole pixels): two equations for the
-// two widths, whatever the anti-aliasing.
+// two widths, whatever the anti-aliasing. Each point of the corner is the mean of nine
+// crossings, 0.5° apart over ±2° of the curve's parameter: one crossing is a 1-D bilinear slice
+// through the pixels, and its reading swings with the slice's sub-pixel phase (the card's line in
+// light at scale 3, T061: 0.97 at 41°, 1.13 at 42°, 1.23 at 45°, the ink over the whole corner
+// 0.98 of the straight edges'; dark read 1.18 at 45°). The mean keeps the line's width and loses
+// the phase; a line on another curve is off over tens of degrees, so it still shows.
 //
 // Not measured: the window itself, whose blurred shadows lie under the outline and cannot be
 // taken apart this way, and the blurred layers, which keep circular corners (the renderer's
@@ -114,7 +119,11 @@ function measure(pic, s, [cx, cy], dx, dy, r, hasOutline) {
   }
   const straight = edges.map(({ p, n }) => widths(crossing(pic, p, n, reach), a, b));
   const ref = { w: (straight[0].w + straight[1].w) / 2, o: (straight[0].o + straight[1].o) / 2 };
-  const round = ANGLES.map((deg) => { const c = cornerPoint(cx, cy, dx, dy, e, deg); return { deg, ...widths(crossing(pic, c.p, c.n, reach), a, b) }; });
+  const crossAt = (deg) => { const c = cornerPoint(cx, cy, dx, dy, e, deg); return widths(crossing(pic, c.p, c.n, reach), a, b); };
+  const round = ANGLES.map((deg) => {
+    const each = Array.from({ length: 9 }, (_, i) => crossAt(deg - 2 + i * 0.5));
+    return { deg, w: each.reduce((t, x) => t + x.w, 0) / 9, o: each.reduce((t, x) => t + x.o, 0) / 9 };
+  });
   return { a, b, ref, round };
 }
 

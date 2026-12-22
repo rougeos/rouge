@@ -2,7 +2,7 @@
 # One CI job's work, as stages (tests/ci/stage.sh), in the container that tests/ci/box.sh started.
 # Every stage runs even when an earlier one failed, except where a later one cannot (no
 # packages installed, nothing built); the exit status is non-zero when any stage failed.
-#   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures|autocorrect
+#   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures|autocorrect|debug-check
 # unit-pictures is unit then pictures in one job (the workflow's; T152), with one setup.
 # behaviour runs every behaviour suite; behaviour-SHARD only the parts that declare that shard
 # (tests/ci/shards.py parts SHARD), in one session for the components' parts.
@@ -82,11 +82,17 @@ autocorrect)
   # The rule's floors with a real dictionary (crates/autocorrect/tests/floors.sh); needs no npm.
   stage autocorrect-floors "bash crates/autocorrect/tests/floors.sh" || failed=1
   ;;
+debug-check)
+  # The native module checked without the release profile (T480): the renderer's verify code and
+  # whatever else is compiled only with debug assertions, which every other job builds without.
+  # Needs no npm.
+  stage debug-check "cargo check --locked -p kit-node-host" || failed=1
+  ;;
 conformance)
   setup
   stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh" || failed=1
   ;;
-*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures|autocorrect" >&2; exit 2 ;;
+*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures|autocorrect|debug-check" >&2; exit 2 ;;
 esac
 }
 case "${1:-}" in

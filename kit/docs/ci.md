@@ -218,6 +218,16 @@ workflow's own token, not the agents' shared budget). Its lists:
   the floors move only with the rule or its lists, which a branch has already shown. `[autocorrect]`
   in a commit message, or the Actions page with `autocorrect` ticked (on `main` too: the weekly
   performance review runs it so), asks for it.
+- **debug** (T480; the job `debug check (arm64)`, which needs no other job: it starts the
+  container and runs `cargo check --locked -p kit-node-host` in the dev profile,
+  `tests/ci/suite.sh debug-check`): the macOS list above, since it is what the native module is
+  compiled from. On `main` always. `[debug]` in a commit message asks for it. Every other job
+  builds with the release profile, so code compiled only with debug assertions (the renderer's
+  verify code, `debug_assert!`, `cfg(debug_assertions)`) is checked nowhere else: a move of the
+  renderer on 2026-12-22 left it uncompilable, unseen for a day. 2m17s a job, the check 85 s
+  with an empty cargo home (run 51118089540; where it failed at that pin, as it should, it
+  stopped at 43 s, 1m27s a job, run 51070372088): beside the build, so no time to a verdict,
+  about 2.3 runner-minutes a run.
 
 If the comparison cannot be read, or lists 300 files or more, all of them run. The run's summary page
 says which reason applied to each.
