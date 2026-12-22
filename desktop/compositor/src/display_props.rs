@@ -22,7 +22,7 @@
 //! what can be read and says what could not.
 
 use serde_json::{Value, json};
-use smithay::reexports::drm::control::{Device as ControlDevice, ResourceHandle, connector, crtc, plane, property};
+use smithay::reexports::drm::control::{Device as ControlDevice, ResourceHandle, crtc, plane, property};
 
 /// The answer for a device: each connector, with `ours` the CRTC and plane
 /// the compositor drives (named so in the answer).
@@ -111,7 +111,7 @@ fn properties<H: ResourceHandle>(dev: &impl ControlDevice, h: H) -> (Vec<Value>,
         let name = info.name().to_string_lossy().into_owned();
         let mut p = json!({"name": name, "mutable": info.mutable(), "atomic": info.atomic()});
         let ty = info.value_type();
-        match ty {
+        match &ty {
             property::ValueType::Unknown => {
                 p["kind"] = json!("unknown");
                 p["value"] = json!(raw);
