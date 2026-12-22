@@ -14,6 +14,8 @@ held write 30 ms after the event and writes why to a file, one throws. Checked:
   the log.
 - **second-signal**: a second SIGTERM while the first waits ends the process at once, by the
   signal, as it would have without the framework.
+- **interface**: the closed window and SIGTERM again with the app on the drawing thread
+  (KIT_THREAD=interface, docs/threads.md), where Node's loop is pumped from the renderer's.
 
 Our compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
 target/compositor/rouge-compositor; without one its half prints UNJUDGED, except on main, where
@@ -118,6 +120,17 @@ def on_sway(work):
             code, ms = ended(a, t)
             check(f"closing.sway.bound.{mode}", code == 0 and ms is not None and BOUND_MS <= ms <= BOUND_MS + BOUND_LATE_MS and bool(log_lines(a, LATE_LINE)),
                   {"status": code, "ms": ms, "bound": BOUND_MS, "log": log_lines(a, LATE_LINE)[:1]})
+        finally:
+            a.stop()
+    for label, end in (("closed", sway_close), ("ended", lambda a: os.kill(a.p.pid, signal.SIGTERM))):
+        a, out = start(work, f"sway-interface-{label}", env={"KIT_THREAD": "interface"})
+        try:
+            t = time.monotonic()
+            end(a)
+            code, ms = ended(a, t)
+            w = written(out)
+            check(f"closing.sway.interface.{label}", code == 0 and ms is not None and ms <= QUICK_MS and w is not None and w.get("reason") == label,
+                  {"status": code, "ms": ms, "written": w})
         finally:
             a.stop()
     a, out = start(work, "sway-second-signal", mode="never")
