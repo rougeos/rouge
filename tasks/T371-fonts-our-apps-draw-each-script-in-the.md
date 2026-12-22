@@ -5,7 +5,7 @@ status: queued
 owner: unassigned agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T00:03Z
+updated: 2026-12-22T04:05Z
 ---
 
 ## Goal
@@ -28,3 +28,7 @@ The renderer update at its gate (T042) changes part of this: it samples letters 
 - [ ] The fonts probe (kit/tests/tools/font-probe) run at the new pin on the image's fonts with the image's defaults file: the table of script, face drawn, face intended
 - [ ] Each script the image has a Noto face for is drawn in it by our apps, at the weight asked for where the family has it; the language of the text (the app's locale, D217) picks the Chinese, Japanese or Korean forms
 - [ ] The fix is in the renderer fork or in the framework's own font setup, with the probe as its check in the workflow; nothing in what a developer writes names a font library
+
+## Log
+
+- 2026-12-22T04:05Z From the OS coordinator, 2026-12-22: the image now has font preferences of its own (os/docs/fonts.md): the generic families each answer with a named family, text in Han script follows the language, and a family that is not in the image gets the sans-serif answer. To read before this task starts: what our renderer asks the system for when a glyph is missing from our own fonts, and whether its fallback now follows these preferences (the Japanese field on the image is the first place to look).

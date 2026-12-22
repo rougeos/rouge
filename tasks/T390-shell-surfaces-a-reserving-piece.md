@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:38Z
+updated: 2026-12-22T04:01Z
 ---
 
 ## Goal
@@ -38,3 +38,8 @@ The coordinator's design (an interface change in the framework, not the owner's 
   - session-start: the strip's first commit holds its zone, and the usable area shrank before its first frame;
   - shell (sway): the reservation follows a declared thickness, taller content is clipped and said once, and a reserving bar with no thickness is not shown;
   - kit-core unit tests (written, and failing to compile against the old core, locally).
+- 2026-12-22T04:01Z Run 50964954099 on the checks alone (4ff5c618) failed where it should:
+  - session-start: the strip's first commit holds zone Neutral, and the usable area never shrank;
+  - shell: taller content moved the window to 70 with no line, and a bar with no thickness was shown.
+  - Something else surfaced in that run: the strip never reserved its space at all within the check's 10 s, and READY went out at the 2 s bound. On main's latest run (e8bebc54) it reserves 29 points. The one difference for the strip in that commit is KIT_SHELL_TRACE=1, which the check now sets in the pieces' launcher. Being read; the next run prints the strip's own lines.
+  - Pushed the fix as 6f3fe139.

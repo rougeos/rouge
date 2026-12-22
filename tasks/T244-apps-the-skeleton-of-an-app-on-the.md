@@ -5,7 +5,7 @@ status: in-progress
 owner: app skeleton agent (the prototype windows agent)
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T03:38Z
+updated: 2026-12-22T04:00Z
 blocked: the coordinator: stage 1 is on main; stage 2 (one npm workspace at the repository's root) moves the lock file under every branch in flight and the image's element, so it waits until the renderer update and the play image's pins have landed, and for a time agreed with the base system's coordinator
 ---
 
@@ -248,3 +248,13 @@ Lean: 1
   - typecheck passes. lock-check: 18 workspace packages. The CLI's tests: 15 pass, 1 of them new (an app in apps/).
   - npm run from kit/ takes the repository's root as its prefix. No apps/ folder is left behind.
   - Sent t257-image the list for the image's elements: the root argument in play, launcher and painter; the resolver expanding apps/*; the lock's new path in npm-packages.bst's comment, with unchanged refs.
+- 2026-12-22T04:00Z Merged main (localization stage 2, a18bebed) at a257e880. The root lock was made again from main's kit lock: 127 external packages, versions, URLs and integrity identical; npm regenerates it byte-identical.
+  - Remote machine, branch against main (6476e257):
+  - the same 9 bundles are byte-identical; the launcher differs only by the two CLI files this change edits
+  - canvas snapshot of apps/prototypes and apps/tasks: 133 entries; index digest identical (83a68085…), including each entry's light and dark picture hash
+  - the entry files the canvas finds by default are identical (56)
+  - typecheck passes; npm test exit 0 (lock-check 18; every workspace's tests pass)
+  - part template: 10 PASS, with hello-notes created under apps/
+  - clean-install: PASS clean-install.sibling (the install adds exactly the app's two lock lines, linked) and PASS clean-install (294 entries, 0 failed, the sibling's 3)
+  - no apps/ left behind
+  - Pushed dda95cdd without [skip ci]: kit workflow run started.

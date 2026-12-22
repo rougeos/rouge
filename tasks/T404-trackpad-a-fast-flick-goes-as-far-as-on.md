@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:58Z
+updated: 2026-12-22T04:08Z
 ---
 
 ## Goal
@@ -61,3 +61,12 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
   - The speed window does not start low; it lags up to 40 ms as a flick speeds up, 3 to 11% of a flick's total. Minor.
   - The setting that damps slow strokes costs flicks almost nothing at the launch: it felt slow because it is flat at speed.
   - The macOS reference is weak in one way, to be said with the result: the owner's recordings are on short lists, so the class's median mixes nudges; the fit is to a band (p75 to p90), and the owner's one trial is the judge.
+- 2026-12-22T04:06Z Rig, first part (commit fc224b39, pushed without a run): the check flick (kit's behaviour, shard 2) and its long-list test app.
+  - It replays made-up flicks under our compositor, each movement with its own time. Each flick is sent three ways: as an idle app reads it, as an app drawing a frame every 25 ms reads it, and all at once after the lift. The late readings must travel within 10% of the first.
+  - The renderer patch is proposed beside it, under kit/patches/rune/proposed/: Wayland scrolls take the compositor's time for each event.
+  - Running on the remote machine at the pin and with the patch: run 20261222-040554-e6bf.
+- 2026-12-22T04:08Z The trackpad agent's proposal for the curve, approved in form by the coordinator: today's damping of slow strokes, times a growth term that rises with the square of finger speed toward a ceiling (two new named parameters, settable on a running session; a ceiling of 1 is today's curve exactly).
+  - From the model with event times right: against the owner's macOS strokes of the same duration, flat and the slow-damping preset put a flick at the middle of the reference; G puts it 20 to 30% beyond the reference's top; a ceiling of about 2 puts it inside the band.
+  - So the curve offered will be gentler than G: once flicks keep their glide when an app is busy, G would go further than what the owner called better.
+  - Constraint added by the coordinator: the ordinary deliberate scroll (a stroke of a fifth to a third of a second) must stay within about 15% of what the owner called good under the slow-damping preset; the growth is to start later if needed, and if no value does both, that is reported, not chosen around.
+  - Known weak points, to be given with the result: the macOS recordings are on short lists; the shortest flicks rest on few reference strokes; the laptop's real frame times are not known yet.

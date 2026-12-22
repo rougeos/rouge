@@ -5,7 +5,7 @@ status: in-progress
 owner: performance review agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:57Z
+updated: 2026-12-22T04:05Z
 ---
 
 ## Goal
@@ -54,3 +54,9 @@ The review changes nothing. It ends in a ranked list of cuts, each with its meas
   - About 3 s more on each of 16 requests that open an entry or change the stage. Not the inspect idle (0 to 1 ms on both, no frames at rest).
   - Cause found: since the update, a headless window does not grow through the inspect resize (700x500 to 900x640 never reaches the layout; at once before), and stage.mjs resizeTo() waits 2 s for it, then goes on silently. After an open the fitted window is 528x400 instead of 528x288.
   - Sent to the coordinator with the code paths (fitWindow from every stage change and the agent canvas's start).
+- 2026-12-22T04:05Z Product, more figures (remote machine, main):
+  - Tasks app: first frame 88 to 97 ms median, its rows in the tree by 101 ms; 185 to 188 MB resident once idle. No earlier reference.
+  - A window's open and close (window_frames.mjs): every row a third to a half cheaper than on 2026-12-18; the translucent fade at scale 2 still 68 ms a frame (11 a second) on the CPU painter.
+  - threads.py as changed for T369: every row at or better than docs/threads.md; a press reaches the tree in 6.7 ms (26 in the reference).
+  - Compositor (its check's own lines, run 50961888053): six windows at 800x600, 0.73 ms pixman, 5.97 ms GLES on llvmpipe; a whole 3840x2160 frame at 1.5, 10 ms pixman and 24 ms GLES the exact way, 185 and 83 ms the shrink way. Scale 2 is not measured by the check.
+  - The shipped painter costs 30 MB PSS and 14 ms of CPU to first frame more than the CPU painter on a machine without a GPU (nothing sets RUNE_CPU_FIRST=only today).
