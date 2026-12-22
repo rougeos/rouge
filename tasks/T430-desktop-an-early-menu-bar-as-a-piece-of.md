@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:34Z
+updated: 2026-12-22T04:35Z
 ---
 
 ## Goal
@@ -36,3 +36,5 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
 ## Log
 
 - 2026-12-22T04:34Z started
+- 2026-12-22T04:35Z From the Mac hardware's coordinator: the laptop's image holds a framework from 286 commits before main (before the localization package and the renderer update); a trial bundle goes under a folder that does not survive a restart, with a piece file in the machine's shell.d folder, removed after; the battery shows under the kernel's generic power-supply files (level and charging state), with nothing specific to the machine.
+  - Ruled by the coordinator: the bar is written on main and not built against the old commit. Order for the owner: the bar in the focused canvas first; the rounded corners on the laptop as soon as T431's commit is green (they need only the trial compositor); the bar on the laptop when the laptop's image has the new framework pin.

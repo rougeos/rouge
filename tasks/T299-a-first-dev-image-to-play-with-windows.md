@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T04:25Z
+updated: 2026-12-22T04:36Z
 ---
 
 ## Goal
@@ -355,3 +355,10 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - node-host's run-time dependencies and licence step for the renderer update; the --cursor-theme line; G7's new readings (drawnOn, typed keys read back, Japanese double-click, cursor recognition, the strip's trace) and its fixes.
   - The branch's first push was 22:44:05Z on 2026-12-21.
 - 2026-12-22T04:25Z From the OS coordinator, 2026-12-22T04:24Z: Linux 7.4 is on main (the image moves from 7.3.8). The pin's run in progress was built on the earlier kernel; once the pin is merged, main's image carries both changes at once. So the coordinator's look at the image after the merge is on the new kernel, and a graphics or input difference seen there is first compared with the pin run's own gate before it is put down to the desktop.
+- 2026-12-22T04:36Z Run 50965668633 (base/kit-pins 9edc853c, pins 3c5ef172): red on integrity graphics only; every other job green. G7: 16 of 18 checks true.
+  - Passed: the typed words read back; the Japanese double-click; ours' cursor recognition line (188 frames of 17 cursors); the cursor step; the first windows above the strip; the tall window fitted.
+  - Failed: drawnOn on Messages read cpu with no reason given. Under the shipped painter setting kit's own check only reports this; the strip on the same image reads gpu-software on llvmpipe.
+  - Failed: the shadow, darker by 5.5 where 6 is asked. Messages' edge is now over the desktop; relatively it is the same shadow as before (5.7% now, 5.8% then).
+  - The strip reserved its space with the trace variable set: zone 4247 ms after ours started, READY at the 2 s bound.
+  - The VM booted Linux 7.3.8. The report and pictures are kept under build/ for the comparison with 7.4.
+  - Both readings sent to kit-coordinator and os-coordinator with a proposed fix for each; no change until they answer.
