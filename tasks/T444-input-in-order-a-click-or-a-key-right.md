@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T09:51Z
+updated: 2026-12-22T09:56Z
 ---
 
 ## Goal
@@ -104,3 +104,9 @@ The first step is a design, not code: what waits for what (presses and keys held
   - No jump: the largest step between two changes is 16 thousandths of the range in both.
   - The release takes 37 ms (median) with the hold and 26 ms without. It waits for the one answer outstanding.
   - Frame intervals: 17.7 ms median in both. The worst is 23.5 ms with the hold and 20.1 ms without.
+- 2026-12-22T09:56Z Scrolling with the hold and without, the 10,000-row list (tests/bench/lists.py, 800x600), 3 launches each, alternating, on the remote machine (20261222-095203-1bba). Frame work in ms, median of each launch:
+  - Wheel: 1.09, 1.78, 1.84 with the hold; 1.85, 1.51, 1.86 without.
+  - Fling: 2.05, 2.24, 2.10 with the hold; 2.20, 2.20, 2.22 without.
+  - Slow scroll: 2.01, 2.45, 2.26 with the hold; 2.48, 2.35, 2.21 without.
+  - No blank frames in any launch. Frames over budget in the fling: 3, 5, 4 with the hold; 6, 4, 6 without.
+  - Not explained: in two of the three fling launches with the hold, one frame's work was 17 and 21 ms. The worst without the hold was 6 ms. The p95 is the same (4.0-4.4 ms). A scroll starts no hold, so this is probably noise on the shared machine, but it is not shown to be.

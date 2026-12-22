@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T09:16Z
+updated: 2026-12-22T09:57Z
 ---
 
 ## Goal
@@ -104,3 +104,7 @@ The renderer update at its gate (T042) changes part of this: it samples letters 
   - Reading the image the first time took 90 s in behaviour-3 (arm64).
   - Then I merged origin/main again (T440: back-to-back, now in shard 3 beside image-fonts). The new head is 6d814a3e, pushed with [x86_64].
   - This merge also removes conflict markers that the previous merge had left in changes.md.
+- 2026-12-22T09:57Z Landed on main as 385341ad, from run 51019928810 on 6d814a3e, read by the coordinator on both architectures.
+  - Arabic, Hebrew, Thai and Devanagari are drawn in their Noto Sans face at 400, 500 and 600 (Regular, Medium, Bold), on a page and in a window's first frame; Japanese, Chinese (both), Korean and emoji pass.
+  - The third shard: 567 PASS, no FAIL, nothing UNJUDGED, on arm64 and on x86_64. Pictures: 772 of 772 unchanged against main on arm64, as reported by the agent.
+  - Still to answer before the task closes: where the probe's table at the new pin is kept, and whether a line judges the Han forms with a language set.
