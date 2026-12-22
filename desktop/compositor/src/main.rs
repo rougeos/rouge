@@ -328,6 +328,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     // goes through the same check as set_scale; what is kept is what is in
     // effect.
     state.max_texture = state.backend.max_texture();
+    state.shader_corners = state.backend.round_program();
     if let Some(why) = state.logical_refusal(state.scale()) {
         tracing::warn!("{why}: 1 instead");
         let _ = state.set_scale(1.0, None);

@@ -407,7 +407,11 @@ impl Comp {
         let recomputes = with_data(tl.wl_surface(), |d| d.recomputes);
         let (gw, gh) = size_of(w);
         let controls = self.controls_rect(w).map(|r| [r.loc.x, r.loc.y + CONTROLS_H / 2]);
-        let radius_drawn = self.shape_radius(w);
+        // What is drawn: square (0) where the mask path cannot read the
+        // buffer (pixman; frames.rs), within the painter's largest radius.
+        let radius_drawn = self.shape_radius(w).map(|r| {
+            if r > 0 && (self.shader_corners || crate::frames::mask_refusal(tl.wl_surface()).is_none()) { r.min(crate::painter::RADIUS_MAX) } else { 0 }
+        });
         self.with_shape(w, |s| {
             let drag = s.drag.as_ref().map(|rects| {
                 rects

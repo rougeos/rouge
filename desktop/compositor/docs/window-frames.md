@@ -307,6 +307,11 @@ buffer through the mask. A dmabuf window (only offered on a real GPU) keeps squa
 the GLES shader path, which is measured with it on the lab's GPU. Each window has its own copies of
 the slices it draws, so that no two elements of a frame share a buffer.
 
+Since T377 (2026-12-21), on GLES the corners are cut in a shader instead (`src/render.rs`,
+`Rounded`; README, "Shadows and rounded corners"): every window's surfaces, whatever the buffer,
+at the design's continuous corner. The mask path above is pixman's alone; there a buffer it cannot
+read keeps square corners, and the log says so once for the window.
+
 The check's timing, six framed windows at 800x600 drawn in full, 100 frames, on the 10-core build
 machine: pixman 0.5 ms p95 without frames, 1.0 to 1.1 with; GLES on llvmpipe 2.2 and 5.5 to 5.7.
 The check's bounds are 5 ms (pixman) and 16.7 ms (GLES on llvmpipe).
@@ -725,4 +730,5 @@ button held, a press on a stuck window moves neither kind (S8).
   global, and a new one replaces the painter. Every shell process is declared by a root-owned file,
   so this stays inside the trusted tier. When the real painter exists, the global is to be offered
   to the piece declared as the painter, and to no other.
-- **GLES corners for dmabuf windows**: the shader path, measured on the lab's GPU (above).
+- **GLES corners for dmabuf windows**: the shader path is built (T377); still to be seen on a
+  real GPU (the laptop, and the image in the GPU virtual machine).

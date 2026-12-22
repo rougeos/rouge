@@ -209,6 +209,10 @@ pub struct Comp {
     /// The renderer's largest texture side (the shrink way's bound; set
     /// from the backend at the start, lowered by `test_max_texture`).
     pub max_texture: i32,
+    /// Windows' corners are cut in a shader (OpenGL ES, its program
+    /// compiled; frames.rs), else by the mask path (pixman). Set from the
+    /// backend at the start.
+    pub shader_corners: bool,
     pub backend: Backend,
     pub frames: FrameLog,
     pub control_path: Option<PathBuf>,
@@ -411,6 +415,7 @@ impl Comp {
             cursor_arrow: crate::cursor::arrow(scale),
             drag_icon: None,
             max_texture: crate::scale::SHRINK_MAX_SIDE as i32,
+            shader_corners: false,
             backend,
             frames: FrameLog::default(),
             control_path,

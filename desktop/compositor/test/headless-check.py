@@ -6882,14 +6882,16 @@ def corners_any(renderer, target, work):
     if renderer != "gles":
         return
     # The shader's corner against the mask path's, the same shared-memory
-    # window over the same background, at 1 and 2.
+    # window over the same background, at 1 and 2. The window draws at the
+    # scale (`whole`): the mask path's corners are copies of the client's
+    # pixels, as fine as its buffer.
     for scale in (1, 2):
         pics = {}
         for r in ("gles", "pixman"):
             comp, ctl, cenv, log = comp_at(r, scale)
             pr = None
             try:
-                pr, w = opened(ctl, cenv, f"toplevel {W} {H} 3355aa")
+                pr, w = opened(ctl, cenv, f"toplevel {W} {H} 3355aa whole")
                 mid = (int((w["x"] - 3) * scale), int((w["y"] + H // 2) * scale))
                 pic = lambda: png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
                 wait_for(lambda: close(pixel(pic(), *mid), BLACK) and close(pixel(pic(), *corners_px(w, scale, 2)[0]), BACK), 5)
@@ -6911,8 +6913,11 @@ def corners_any(renderer, target, work):
                         worst, at = d, (x, y, pixel(a, x, y), pixel(b, x, y))
         print(f"MEASURE gles at {scale}: the shader's corners against the mask path's (pixman), {side}x{side} device pixels a corner: "
               f"largest difference {worst} of 255{f' at {at}' if at else ''} (T377)", flush=True)
-        check(wa == wb and ra == rb == R and worst <= 40,
-              f"gles at {scale}: the shader's corners are the mask path's within 40 of 255 (largest {worst}), radius_drawn {ra} and {rb} (T377)")
+        # The two differ where the mask path stops: its piece is the radius
+        # a side, the curve reaches 1.25 times it (a fifth of a pixel at
+        # most there), and in 8-bit rounding.
+        check(wa == wb and ra == rb == R and worst <= 24,
+              f"gles at {scale}: the shader's corners are the mask path's within 24 of 255 (largest {worst}), radius_drawn {ra} and {rb} (T377)")
 
 
 def stuck(renderer, target, work):

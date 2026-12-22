@@ -115,6 +115,21 @@ impl Backend {
         }
     }
 
+    /// Whether windows' corners are cut in a shader: OpenGL ES, with its
+    /// program compiled (render.rs, `round_program`); never pixman.
+    pub fn round_program(&mut self) -> bool {
+        match self {
+            Backend::Headless(h) => match &mut h.gfx {
+                HeadlessGfx::Gles { renderer, .. } => crate::render::round_program(renderer),
+                HeadlessGfx::Pixman { .. } => false,
+            },
+            Backend::Udev(u) => match &mut u.renderer {
+                ScreenRenderer::Gles(r) => crate::render::round_program(r),
+                ScreenRenderer::Pixman(_) => false,
+            },
+        }
+    }
+
     pub fn describe(&self) -> String {
         match self {
             Backend::Headless(h) => format!("headless, {}", h.desc),

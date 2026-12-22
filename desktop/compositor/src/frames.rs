@@ -13,16 +13,23 @@
 //!   corners drawn as they are, its four edges stretched, its center never
 //!   drawn. The painter says how far it reaches outside the window (the
 //!   piece's `b`) and how large its corners are (`a`).
-//! - **The corners.** Neither renderer here can clip a surface by a
-//!   picture (Smithay's pixman frame takes masks for opacity only), so the
-//!   window's body is drawn as three rectangles of its own surfaces (the
-//!   strip between the top corners, the full-width middle, the strip
-//!   between the bottom corners), and each corner from a small copy of the
-//!   client's pixels there, multiplied by the painter's corner mask. The
-//!   copies are remade when the window commits. A window whose buffer is
-//!   not shared memory (dmabuf, on a real GPU only), or is cropped or
-//!   scaled by a viewport, keeps square corners: the GLES path that clips
-//!   in a shader is to come with the lab's measurement.
+//! - **The corners**, on OpenGL ES (T377): the window's surfaces (its
+//!   subsurfaces too, not its popups) are cut to its rounded rectangle as
+//!   they are drawn, in a shader (render.rs, `Rounded`): the design's
+//!   continuous corner at the radius in the output's pixels, anti-aliased,
+//!   whatever the buffer (shared memory, dmabuf, through a viewport) and
+//!   whatever the scale. Only the squares at the corners go through that
+//!   program, in the frame's own pass; the painter's mask is not asked.
+//! - **The corners**, on pixman (the mask path): pixman cannot clip a
+//!   surface by a picture (Smithay's pixman frame takes masks for opacity
+//!   only), so the window's body is drawn as three rectangles of its own
+//!   surfaces (the strip between the top corners, the full-width middle,
+//!   the strip between the bottom corners), and each corner from a small
+//!   copy of the client's pixels there, multiplied by the painter's corner
+//!   mask. The copies are remade when the window commits. A window whose
+//!   buffer is not shared memory shown whole (a dmabuf, which pixman is
+//!   never given on a screen; a viewport's crop or scale; a buffer
+//!   transform) keeps square corners, and the log says so once for it.
 //!
 //! Each window has its own copies of what it draws, so that no two
 //! elements of a frame share a buffer (the damage tracker follows
@@ -127,8 +134,13 @@ pub fn place(render_loc: Point<i32, Physical>, anchor: Point<i32, Logical>, r: R
 pub struct Frame {
     /// Behind the window.
     pub shadow: Vec<Slice>,
-    /// Over the window's corners.
+    /// Over the window's corners (the mask path).
     pub corners: Vec<Slice>,
+    /// Its surfaces cut to its rounded rectangle in a shader (OpenGL ES).
+    pub round: Option<Round>,
+    /// The dark layer of a stuck window, cut the same (with `round`):
+    /// where, and its one black pixel.
+    pub dim_round: Option<(Rectangle<i32, Logical>, MemoryRenderBuffer)>,
     /// A server frame's bar, its buttons and its title (decorations.rs),
     /// over the window.
     pub bar: Vec<Slice>,
@@ -164,6 +176,7 @@ impl Frame {
     pub fn draws(&self) -> bool {
         !self.shadow.is_empty()
             || !self.corners.is_empty()
+            || self.round.is_some()
             || !self.bar.is_empty()
             || !self.body.is_empty()
             || self.clip.is_some()
@@ -197,6 +210,17 @@ type SpinCopy = (MemoryRenderBuffer, i32, Option<(Option<(u64, u32)>, bool)>);
 /// A content smaller than this a side (points) gets no spinner (S7).
 pub const SPINNER_MIN: i32 = 16;
 
+/// A window cut to its rounded rectangle in a shader (render.rs,
+/// `RoundClip`): its geometry (logical, absolute), its radius in points,
+/// and whether only its bottom corners are round (a server frame's bar
+/// rounds its own top).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Round {
+    pub rect: Rectangle<i32, Logical>,
+    pub radius: u32,
+    pub bottom_only: bool,
+}
+
 /// What a window is rounded and shadowed by: its radius, the rectangle the
 /// shadow goes around, and whether only the bottom corners are cut (a
 /// server frame's bar rounds its own top).
@@ -228,12 +252,20 @@ pub struct WinFrame {
     /// The dark layer's buffers, one a rectangle, kept so that they keep
     /// their ids (at most the body's three).
     dim: Vec<SolidColorBuffer>,
+    /// A rounded window's dark layer: one black pixel, stretched.
+    dim_px: Option<MemoryRenderBuffer>,
+    /// How it was cut in the last frame (its radius and corners), so that
+    /// a change is drawn in full.
+    round_was: Option<(u32, bool, Point<i32, Logical>)>,
+    /// Whether the log has said that its corners cannot be rounded.
+    told_square: bool,
 }
 
 impl WinFrame {
     /// Its app answers again: what it kept for the stuck look goes.
     pub fn stuck_ended(&mut self) {
         self.dim = Vec::new();
+        self.dim_px = None;
     }
 }
 
@@ -271,6 +303,15 @@ impl Comp {
             };
             if let Some(shape) = shape {
                 self.shadow_and_corners(w, data, shape, scale, s120, &mut frame);
+            }
+            // A change of how it is cut in a shader shows in no element's
+            // damage (the same surfaces, the same commits): drawn in full.
+            // (A change of size moves the element, which the damage
+            // tracker follows.)
+            let round_now = frame.round.and_then(|r| Some((r.radius, r.bottom_only, r.rect.loc - self.space.element_location(w)?)));
+            if data.borrow().frame.round_was != round_now {
+                self.backend.redraw_all();
+                data.borrow_mut().frame.round_was = round_now;
             }
             frame.clip = self.mode_clip(w);
             frame.backdrop = self.mode_backdrop_draw(w);
@@ -321,7 +362,22 @@ impl Comp {
             None => Some(content),
         };
         let Some(content) = content.filter(|c| !c.is_empty()) else { return false };
-        let mut rects: Vec<Rectangle<i32, Logical>> = if frame.body.is_empty() { vec![content] } else { frame.body.clone() };
+        // A window cut in a shader: its dark layer is one rectangle, cut the
+        // same (render.rs).
+        if frame.round.is_some() {
+            let mut wd = data.borrow_mut();
+            let wf = &mut wd.frame;
+            wf.dim = Vec::new();
+            let px = wf.dim_px.get_or_insert_with(|| MemoryRenderBuffer::from_slice(&[0, 0, 0, 255], Fourcc::Argb8888, (1, 1), 1, Transform::Normal, None));
+            frame.dim_round = Some((content, px.clone()));
+        }
+        let mut rects: Vec<Rectangle<i32, Logical>> = if frame.round.is_some() {
+            Vec::new()
+        } else if frame.body.is_empty() {
+            vec![content]
+        } else {
+            frame.body.clone()
+        };
         if let Some(c) = frame.clip {
             rects = rects.iter().filter_map(|r| r.intersection(c)).collect();
         }
@@ -341,7 +397,7 @@ impl Comp {
         // On a rounded window it is drawn only whole: centered on a content
         // of at least its size, its disc is inside the rounded body; cut by
         // a smaller one, it would reach into the cut corners (F8).
-        let min = if frame.body.is_empty() { SPINNER_MIN } else { SPINNER_SIDE };
+        let min = if frame.body.is_empty() && frame.round.is_none() { SPINNER_MIN } else { SPINNER_SIDE };
         if content.size.w < min || content.size.h < min {
             return false;
         }
@@ -458,11 +514,30 @@ impl Comp {
             frame.shadow = place_slices(&wf.shadow, 0, wf.shadow_a, wf.shadow_b, around, scale);
         }
 
-        // The corners.
+        // The corners: in a shader (OpenGL ES), cut as the surfaces are
+        // drawn; nothing is copied and no mask is asked.
+        if self.shader_corners {
+            let mut wd = data.borrow_mut();
+            wd.frame.corners = None;
+            wd.frame.corners_from = None;
+            frame.round = Some(Round { rect: g, radius: r, bottom_only });
+            return;
+        }
+        // Else the mask path, for a buffer it can read.
+        let surface = tl.wl_surface().clone();
+        if let Some(why) = mask_refusal(&surface) {
+            let mut wd = data.borrow_mut();
+            wd.frame.corners = None;
+            wd.frame.corners_from = None;
+            if !wd.frame.told_square {
+                wd.frame.told_square = true;
+                tracing::info!("window {}: cannot round its corners on this renderer ({why}): they stay square", wd.id);
+            }
+            return;
+        }
         let side = px(r);
         if let Some(key) = Key::new(CORNER_MASK, r, side, side, s120, Appearance::Light, "") {
             self.painter.want(&key);
-            let surface = tl.wl_surface().clone();
             let mask = self.painter.current(&key).and_then(|p| Some((p.px()?.to_vec(), p.number)));
             let mut wd = data.borrow_mut();
             let wf = &mut wd.frame;
@@ -589,6 +664,32 @@ fn place_slices(slices: &[(MemoryRenderBuffer, i32, i32)], _n: i32, a: i32, b: i
             (buf.clone(), src, Rectangle::new(at, size.into()))
         })
         .collect()
+}
+
+/// Why the mask path cannot round a surface's corners, if it cannot: its
+/// buffer is not shared memory (a dmabuf), is transformed, is cropped or
+/// scaled by a viewport, or has a buffer scale over 4. None too when it
+/// has no buffer yet (nothing is drawn).
+pub fn mask_refusal(surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) -> Option<&'static str> {
+    use smithay::backend::renderer::{BufferType, buffer_type};
+    with_renderer_surface_state(surface, |s| {
+        let buffer = s.buffer()?;
+        if !matches!(buffer_type(buffer), Some(BufferType::Shm)) {
+            return Some("its buffer is not shared memory");
+        }
+        if s.buffer_transform() != Transform::Normal {
+            return Some("its buffer is transformed");
+        }
+        let (size, view) = (s.buffer_size()?, s.view()?);
+        if view.src != Rectangle::from_size(size.to_f64()) || view.dst != size {
+            return Some("its buffer is cropped or scaled by a viewport");
+        }
+        if !(1..=4).contains(&s.buffer_scale()) {
+            return Some("its buffer scale is over 4");
+        }
+        None
+    })
+    .flatten()
 }
 
 /// The client's pixels at the four corners of its geometry, multiplied by

@@ -383,13 +383,25 @@ shares no build with the renderer.
   `SHADOW_REACH_MAX` (104 points, the active window's token in light: `0 24px 80px`; T329), in the
   protocol's 512 pixels a side (a radius up to 23 points at scale 2). Without a shadow piece (none
   yet, no painter, one refused, or a radius and scale over the bound), a plain shadow made in code,
-  16 points deep: a window is never left without one. The corners: the window's surfaces are drawn cut to three
-  rectangles, and each corner from a copy of the client's pixels there multiplied by the
-  painter's corner mask, remade when the window commits (neither renderer here can clip by a
-  picture). A window whose buffer is not shared memory (dmabuf, on a real GPU only) or is cropped
-  or scaled by a viewport keeps square corners until the GLES path that clips in a shader. Without
-  the mask, square corners. Subsurfaces outside the window's geometry are cut
-  away on a framed window; its popups are not cut.
+  16 points deep: a window is never left without one. The corners (T377) depend on the renderer:
+  - On OpenGL ES, the window's surfaces (its subsurfaces too) are cut to its rounded rectangle as
+    they are drawn, in a shader (`src/render.rs`, `Rounded`): the design's continuous corner
+    (a superellipse spanning 1.25 times the radius, as `corner-continuous` draws it), at the
+    radius times the scale in device pixels, anti-aliased, whatever the buffer (shared memory,
+    dmabuf, through a viewport) and whatever the scale. Only the squares at the corners go
+    through that program, in the frame's own pass; nothing is copied, and the painter's mask
+    is not asked. A stuck window's dark layer is cut the same.
+  - On pixman (the mask path), the window's surfaces are drawn cut to three rectangles, and
+    each corner from a copy of the client's pixels there multiplied by the painter's corner
+    mask, remade when the window commits (pixman cannot clip by a picture). A window whose
+    buffer is not shared memory shown whole (a dmabuf, a viewport's crop or scale, a buffer
+    transform) keeps square corners, and the log says so once for it ("cannot round its
+    corners"). Without the mask, square corners.
+  - The control socket's `windows` answer gives, for a window with a shape object,
+    `radius_drawn`: the radius its corners are drawn with, 0 where they are square.
+
+  Subsurfaces outside the window's geometry are cut away on a framed window; its popups are not
+  cut.
 - **Server frames** (task T120, stage 3; `src/decorations.rs`), for a window that asks for them
   through xdg-decoration. A title bar 28 points high (`BAR`) is drawn above the client's surface,
   from the painter's pieces: the bar's start, its middle (stretched) and its end, three buttons on
