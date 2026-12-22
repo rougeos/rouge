@@ -2812,6 +2812,11 @@ ws = r.get("windows", []) if isinstance(r, dict) else r
 print(json.dumps([{k: w.get(k) for k in ("id", "app_id", "title", "x", "y", "width", "height", "frame")} for w in ws]))
 """
 
+# The design's window radius in points (T450): a framed window's corners,
+# which G7 reads from the screen at the second demo window's lower corners.
+# Before T450 the compositor's frame used 10, and no picture showed it.
+G7_FRAME_RADIUS = 18
+
 # Ours' control socket for the console switch (T443): `return.py frames`:
 # the frame log's drawn and flips, or the error, asked with a 5 s limit;
 # `return.py picture OUT`: the socket's picture (PNG, RGBA) written to OUT;
@@ -2954,7 +2959,8 @@ def t_play():
     typed are read back as its value; a window started with the GPU asked
     for is drawn on a GPU, a software one counting (drawnOn, T042), and
     what the shipped setting draws on is recorded; a double-click on Japanese
-    words selects one word, through the system's ICU (T042); the pointer
+    words selects one word, through the system's ICU (T042); a framed
+    window's lower corners have the design's radius (T450); the pointer
     shows our resize shape over a window's edge and the arrow over nothing
     (T312); our cursors are installed as the default Xcursor theme and
     named in the session's environment, and ours reads them to recognize a
@@ -2995,7 +3001,9 @@ def t_play():
             "RUNE_CPU_FIRST=off: the GPU asked for from the first frame, as kit's drawn-on.gpu check does) is listed within "
             "60 s; within 30 s its inspect window request's drawnOn reads gpu or gpu-software with the adapter named (T042); and after a click on its field ja-field (東京 five "
             "times), a double-click on the field's third ideograph and x typed on the VM's keyboard, the field reads 東京 "
-            "five times with exactly one 東京 replaced by x, within 10 s (the system's ICU; T042). With the pointer moved by the VM's USB tablet, the pixels "
+            "five times with exactly one 東京 replaced by x, within 10 s (the system's ICU; T042). That window is 1000x680, so its "
+            "lower edge lies above the strip: in G7-japanese.png each of its lower corners with no other window within 40 points "
+            "reads a radius within 3 of G7_FRAME_RADIUS (18, T450), fitted to how far the outline is cut in its 10 lowest rows. With the pointer moved by the VM's USB tablet, the pixels "
             "that differ around it from a dump with the pointer far away (Tasks closed first, so that the screen has an empty "
             "place) read as the arrow (its hot spot near the top "
             "left) over the empty desktop, and as a resize shape of the edge's direction 4 points outside Demo's frame, "
@@ -3424,7 +3432,7 @@ def t_play():
         rc, out = rcrun(f"{mgr} systemd-run --user --quiet --collect --slice=app.slice --unit={ja_unit} "
                         f"--setenv=KIT_INSPECT={ja_sock} --setenv=DEMO_TAB=text --setenv=DEMO_DB=/run/user/{uid}/g7-ja.db "
                         f"--setenv=RUNE_CPU_FIRST=off "
-                        f"/usr/bin/kit-react start --app /usr/lib/rouge/apps/demo --size 1000x700 --title-bar hidden",
+                        f"/usr/bin/kit-react start --app /usr/lib/rouge/apps/demo --size 1000x680 --title-bar hidden",
                         timeout=60, lines=3)
         ja_win, field, ja_value, end = None, None, None, time.time() + 60
         while time.time() < end and not (ja_win and field):
@@ -3485,9 +3493,62 @@ def t_play():
                 time.sleep(1)
         checks["a double-click selects one Japanese word (the system's ICU)"] = (
             isinstance(ja_value, str) and ja_value.count("x") == 1 and ja_value.replace("x", "東京") == "東京" * 5)
-        ev.append(f"--- the demo on its text screen (rc {rc}) {out}\n--- its window {ja_win and {k: ja_win.get(k) for k in ('x', 'y', 'width', 'height')}}; "
+        ev.append(f"--- the demo on its text screen (rc {rc}) {out}\n--- its window {ja_win and {k: ja_win.get(k) for k in ('x', 'y', 'width', 'height', 'frame')}}; "
                   f"ja-field {field}; after a click, a double-click on its third ideograph and x typed: {ja_value!r}")
-        screendump(qsock, "G7-japanese")
+        jw, jh, jpx = screendump(qsock, "G7-japanese")
+
+        # A framed window's lower corners (T450): the window is 680 points
+        # tall, so its lower edge lies above the strip, and each lower corner
+        # with no other window within 40 points is read from G7-japanese.
+        # Up from the edge, row by row (1 to 10), the first pixel in from the
+        # side that has the window's own colour (within 20 of the colour 24
+        # points inside the corner) gives how far the outline is cut there;
+        # the radius is the one whose circle fits those cuts best (a quarter
+        # circle, a half pixel of antialiasing). Judged against
+        # G7_FRAME_RADIUS, within 3: before T450 it read 10.
+        corners = {}
+        jr = (ja_win or {}).get("frame") if isinstance((ja_win or {}).get("frame"), dict) else ja_win
+        if jr and all(isinstance(jr.get(k), int) for k in ("x", "y", "width", "height")):
+            fx, fy, fw_, fh_ = jr["x"], jr["y"], jr["width"], jr["height"]
+            bottom = fy + fh_
+            others = []
+            for w in windows():
+                if w.get("id") == ja_win.get("id"):
+                    continue
+                r = w.get("frame") if isinstance(w.get("frame"), dict) else w
+                if all(isinstance(r.get(k), int) for k in ("x", "y", "width", "height")):
+                    others.append((r["x"], r["y"], r["width"], r["height"]))
+
+            def jpix(x, y):
+                i = (y * jw + x) * 3
+                return tuple(jpx[i:i + 3])
+            for side in ("left", "right"):
+                cx = fx if side == "left" else fx + fw_
+                if any(ox < cx + 40 and cx - 40 < ox + ow_ and oy < bottom + 40 and bottom - 40 < oy + oh_
+                       for ox, oy, ow_, oh_ in others) or not (0 <= fx and fx + fw_ <= jw and bottom + 2 <= jh):
+                    corners[side] = "covered, or off the screen: not read"
+                    continue
+                ix = fx + G7_FRAME_RADIUS + 24 if side == "left" else fx + fw_ - 1 - G7_FRAME_RADIUS - 24
+                inner = jpix(ix, bottom - 3)
+                cuts = []
+                for d in range(1, 11):
+                    for k in range(48):
+                        x = fx + k if side == "left" else fx + fw_ - 1 - k
+                        if max(abs(a - b) for a, b in zip(jpix(x, bottom - d), inner)) <= 20:
+                            cuts.append((d, k))
+                            break
+
+                def model(r, d):
+                    h = d - 0.5
+                    return (r - (r * r - (r - h) ** 2) ** 0.5 if h < r else 0) + 0.5
+                best = None
+                if len(cuts) >= 5:
+                    best = min((sum((k - model(r / 4, d)) ** 2 for d, k in cuts), r / 4) for r in range(8, 161))[1]
+                corners[side] = {"inner colour": inner, "cuts (row, pixels in)": cuts, "radius": best}
+        read = [c["radius"] for c in corners.values() if isinstance(c, dict) and c.get("radius") is not None]
+        checks["a framed window's lower corners have the design's radius"] = (
+            bool(read) and all(abs(r - G7_FRAME_RADIUS) <= 3 for r in read))
+        ev.append(f"--- the second demo window's lower corners in G7-japanese (radius asked {G7_FRAME_RADIUS}, within 3): {corners}")
         v.run(f"{mgr} systemctl --user stop {ja_unit}", timeout=60)
         end = time.time() + 30
         while time.time() < end and any(w.get("app_id") == "io.rouge.Demo" and w.get("id") not in before for w in windows()):

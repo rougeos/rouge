@@ -24,7 +24,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: aa58988af667e4bb32333d2a3df65d7c4252ae64
+  ref: 152a54620a4ca375bcd49c98779e951375e14228
 - kind: local
   path: files/kit-play
   directory: os-play
@@ -66,7 +66,9 @@ config:
       exit 1
     fi
     echo "play set and module both at commit $h"
-  - node os-launcher/node-modules.mjs kit "%{kitbuild}/node_modules"
+  # The npm workspace is the repository's root (T244): its package.json
+  # lists the framework's packages and apps by folder, and apps/* (none yet).
+  - node os-launcher/node-modules.mjs . "%{kitbuild}/node_modules"
   # Each app as its own package.json's build script says: an app's folder,
   # its entry and its styles.
   - |
