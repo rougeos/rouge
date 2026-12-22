@@ -21,6 +21,7 @@ await build({
     contents: `
       export { LiveDb } from "@rouge-kit/live-query";
       export { openFilesDb } from "./src/openFilesDb.ts";
+      export { FolderCacheContext, useFolder } from "./src/useFolder.ts";
       export { FilesWindowContext, useWindowState } from "./src/useWindowState.ts";
     `,
     resolveDir: fileURLToPath(new URL("..", import.meta.url)),
@@ -34,7 +35,7 @@ await build({
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 });
 const liveUrl = pathToFileURL(bundle).href;
-const { LiveDb, openFilesDb, FilesWindowContext, useWindowState } = await import(liveUrl);
+const { LiveDb, openFilesDb, FilesWindowContext, useWindowState, FolderCacheContext, useFolder } = await import(liveUrl);
 const left = { path: "work", selected: [".draft", "gone"], direction: "descending" };
 const right = { path: "work", selected: ["second"], direction: "ascending" };
 
@@ -285,4 +286,43 @@ test("the first notified window can read the other window's committed view", asy
   a.finish("quit");
   assert.throws(() => a.update(right));
   b.finish("closed");
+});
+
+test("only a reader that already displayed this folder can retain rows during refresh", async t => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  t.after(() => { delete globalThis.IS_REACT_ACT_ENVIRONMENT; });
+  const home = { entries: [{ name: "Documents", kind: "directory" }] };
+  const previous = { entries: [{ name: "old", kind: "file" }] };
+  const current = { entries: [{ name: "new", kind: "file" }] };
+  let listing = previous;
+  let isRefreshing = false;
+  let changed;
+  const cache = {
+    get: (path, isCurrentReader) => path === "" ? home : isRefreshing && !isCurrentReader ? undefined : listing,
+    subscribe: (_, notify) => { changed = notify; return () => {}; },
+  };
+  const displayed = [];
+  function Reader({ path }) {
+    displayed.push(useFolder(path).snapshot);
+    return null;
+  }
+  const element = path => createElement(FolderCacheContext.Provider, { value: cache }, createElement(Reader, { path }));
+  let root;
+  await act(() => { root = create(element("Documents")); });
+  assert.equal(displayed.at(-1), previous);
+  isRefreshing = true;
+  await act(() => { root.update(element("Documents")); });
+  assert.equal(displayed.at(-1), previous);
+  await act(() => { root.update(element("")); });
+  assert.equal(displayed.at(-1), home);
+  displayed.length = 0;
+  await act(() => { root.update(element("Documents")); });
+  assert.ok(displayed.length > 0 && displayed.every(value => value === undefined));
+  await act(() => {
+    listing = current;
+    isRefreshing = false;
+    changed();
+  });
+  assert.equal(displayed.at(-1), current);
+  await act(() => { root.unmount(); });
 });

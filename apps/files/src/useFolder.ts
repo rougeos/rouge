@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { controller } from "@rouge-kit/react";
 import type { FolderCache, FolderSnapshot } from "./folderCache.ts";
 
@@ -15,6 +15,12 @@ export const useFolder = controller(function useFolder(path: string): FolderCont
     throw new Error("Files requires a folder cache.");
   }
   const subscribe = useCallback((notify: () => void) => cache.subscribe(path, notify), [cache, path]);
-  const snapshot = useSyncExternalStore(subscribe, () => cache.get(path));
+  // A held refresh may leave an existing reader on its last complete rows.
+  // Subscribe alone is too early: a new visit must first commit fresh rows.
+  const displayed = useRef<string | undefined>(undefined);
+  const snapshot = useSyncExternalStore(subscribe, () => cache.get(path, displayed.current === path));
+  useLayoutEffect(() => {
+    displayed.current = snapshot === undefined ? undefined : path;
+  }, [path, snapshot]);
   return { snapshot, preload: target => { void cache.preload(target); } };
 });
