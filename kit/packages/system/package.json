@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "description": "System values for a TSX app: typed sources (the battery first) read with useSystemValue, fed by the framework's helper process, kit-system (D228)",
+  "description": "System values for a TSX app: typed sources (the battery, the sound output) read with useSystemValue and set with useSystemWrite, fed by the framework's helper process, kit-system (D228)",
   "exports": {
     ".": "./src/index.ts"
   },
