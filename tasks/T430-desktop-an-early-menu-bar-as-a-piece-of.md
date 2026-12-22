@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:45Z
+updated: 2026-12-22T18:16Z
 blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
@@ -113,10 +113,10 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
 
 ## Done when
 
-- [ ] A canvas entry shows the bar over fake data, and the task's preview opens it; the owner's remarks are answered in the task's thread.
+- [x] A canvas entry shows the bar over fake data, and the task's preview opens it; the owner's remarks are answered in the task's thread.
 - [ ] The piece runs on the laptop in the owner's session, started as a piece of the shell, with the focused app's name, the time and the battery true.
-- [ ] The owner says the design is right; then: its checks, its place in the image's session, and the workflow's verdict.
-- [ ] Checked by the coordinator and on main.
+- [x] The owner says the design is right; then: its checks, its place in the image's session, and the workflow's verdict.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -277,3 +277,7 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
 - 2026-12-22T17:40Z Landed by the coordinator as 3f948386 on run 51116298447. The packaging list is with the image's agent. Staying reachable for the laptop trial.
 - 2026-12-22T17:40Z Laptop trial: the bar comes with the image's pin, prepared by the image's agent; this agent builds nothing for it and answers the Mac coordinator's findings (coordinator's word).
 - 2026-12-22T17:45Z The image's agent prepared the next desktop pin (3f948386) on a base branch: the launcher's element builds the menu bar and installs its piece (order 20, reserving its height), the autocorrect lists and their notice are installed with it, and the image's integrity test gains a check for the bar (black at the screen's middle column for 20 to 40 rows, the first windows' tops at or under it). The OS coordinator reads the files before the push.
+- 2026-12-22T18:16Z checked: A canvas entry shows the bar over fake data, and the task's preview opens it; the owner's remarks are answered in the task's thread.
+- 2026-12-22T18:16Z checked: The owner says the design is right; then: its checks, its place in the image's session, and the workflow's verdict.
+- 2026-12-22T18:16Z checked: Checked by the coordinator and on main.
+- 2026-12-22T18:16Z On main and read on main's run 51129720537. What is left is the laptop: the bar in the owner's session there, which waits for the image that carries it (the base branch is prepared and held for the OS coordinator's word) and for the laptop to be back online.

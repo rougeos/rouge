@@ -5,7 +5,7 @@ status: queued
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T17:54Z
+updated: 2026-12-22T17:55Z
 parent: T117
 ---
 
@@ -19,3 +19,7 @@ Coordinate the request format, focus rules and limits with Kit T486. The visibil
 
 - [ ] A request for a supported Home folder opens the intended folder on a fresh launch and in a running process without a window.
 - [ ] Verify behavior for missing, unsupported and out-of-scope locations, including a request made while another view is open. Show that an unsupported request leaves that view intact.
+
+## Log
+
+- 2026-12-22T17:55Z Kit T558 will add a declaration for supported requests and refuse unsupported ones before launch. Until then, Kit T486 acknowledges delivery on the bus even when the app cannot open a path. T552 handles that as activation only, leaving the supplied paths untouched and preserving any existing view.

@@ -1,11 +1,11 @@
 ---
 id: T155
 title: Window shadows: as large as macOS's for the selected window, in dark first
-status: in-progress
+status: done
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T17:53Z
+updated: 2026-12-22T18:16Z
 ---
 
 ## Goal
@@ -35,15 +35,15 @@ Lean: 1
 
 ## Done when
 
-- [ ] macOS's window shadow measured, not guessed: for the selected (key) and the unselected window, in the light and the dark appearance, its extent on each side, its downward offset and its darkness by distance from the edge, as numbers;
+- [x] macOS's window shadow measured, not guessed: for the selected (key) and the unselected window, in the light and the dark appearance, its extent on each side, its downward offset and its darkness by distance from the edge, as numbers;
   - ours today beside them
-- [ ] The window shadow tokens (selected and unselected) in dark give the same general feel as macOS's: about as large, about as dark, with the same clear difference between the selected window and the others;
+- [x] The window shadow tokens (selected and unselected) in dark give the same general feel as macOS's: about as large, about as dark, with the same clear difference between the selected window and the others;
   - in numbers beside macOS's
-- [ ] The other elevations (menus, popovers, tooltips, cards) are not changed;
+- [x] The other elevations (menus, popovers, tooltips, cards) are not changed;
   - the light window shadow is changed only if the owner says so (shown as a proposal if it is as far from macOS's as the dark one was)
-- [ ] A canvas entry shows a selected window over an unselected one, before and after, light and dark, on a plain ground and a wallpaper;
+- [x] A canvas entry shows a selected window over an unselected one, before and after, light and dark, on a plain ground and a wallpaper;
   - the cost of the larger shadow per frame stated for the software and the GPU painter
-- [ ] kit/design/tokens.md updated; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer by the coordinator
+- [x] kit/design/tokens.md updated; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer by the coordinator
 
 ## Log
 
@@ -129,3 +129,19 @@ Lean: 1
 - 2026-12-22T16:04Z Main's desktop run 51094405002 on d33469c7, read by the coordinator: the four parts 524, 653, 523 and 739 PASS, no FAIL; the shadow lines pass on both renderers (the active frame's shadow 24 points and no further, the inactive 12, none when maximized). One UNJUDGED, not of this change: the frame-time gauge would not judge on a loaded runner (it measured 2.58 ms mean, 3.11 ms at p95, against a bound of 16.7). The framework's half waits for main's kit run 51094405084, in progress.
 - 2026-12-22T16:13Z Main's kit run 51094405084 on d33469c7 read by the coordinator: every job green on arm64, x86_64 and macOS; per job no FAIL and nothing unjudged on arm64 (on x86_64 the parts that need our compositor are not judged, by design: the compositor is built for arm64 only). Main's two desktop runs (51094405002, 51094517999) green, no FAIL. The task stays open only for the coordinator's own look at the entry from the Mac's renderer, at the next rebuild of the owner's canvas.
 - 2026-12-22T17:53Z Still open on purpose: the shadows landed (the owner: "For now we can go with the proposed values.") and the coordinator's own look at them in the owner's canvas waits for the next rebuild of it, held for the frost material (T061), whose landing run is in flight, so that the Mac compiles once. No agent is at work on this task.
+- 2026-12-22T18:16Z checked: macOS's window shadow measured, not guessed: for the selected (key) and the unselected window, in the light and the dark appearance, its extent on each side, its downward offset and its darkness by distance from the edge, as numbers;
+- 2026-12-22T18:16Z checked: The window shadow tokens (selected and unselected) in dark give the same general feel as macOS's: about as large, about as dark, with the same clear difference between the selected window and the others;
+- 2026-12-22T18:16Z checked: The other elevations (menus, popovers, tooltips, cards) are not changed;
+- 2026-12-22T18:16Z checked: A canvas entry shows a selected window over an unselected one, before and after, light and dark, on a plain ground and a wallpaper;
+- 2026-12-22T18:16Z checked: kit/design/tokens.md updated; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer by the coordinator
+- 2026-12-22T18:16Z done
+
+## Result
+
+Window shadows are sized against macOS's, in light and in dark, for the selected and the unselected window.
+
+The owner, 2026-12-22: "For now we can go with the proposed values." A later round on them is the owner's to open.
+
+The selected window's shadow is 0 18 41 at 42% in light (it ends 51 pt below the window, against 52 measured on macOS; it was 83) and the same shape at 73% with a dark outline in dark. The unselected one is 0 7 17. The other elevations are unchanged.
+
+Main's run 51129720537 on bacd3199, read by the coordinator: every job green on both architectures; 717 picture lines, 252 conformance lines and the four behaviour shards pass with nothing failing; the only unjudged lines are the parts that run under our compositor on x86_64, which never gets one there (kit/docs/ci.md). The coordinator looked at the entry "Window shadows: macOS's size, before and after" from the Mac's renderer, light and dark, on 2026-12-22. One wart left in that entry: its first panel keeps a white ground and its light caption in the dark picture.

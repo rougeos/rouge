@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:53Z
+updated: 2026-12-22T18:02Z
 ---
 
 ## Goal
@@ -66,3 +66,20 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - Measured by the agent on the shared remote machine (figures moved by up to a quarter between jobs): one blur 3 to 5 ms at scale 1 and 9 to 15 ms at scale 2; a blur that is kept costs about nothing; one second at rest draws no frame and blurs nothing; 2.5 to 3.1 MB a window at scale 1, 10 to 12 MB at scale 2. Dragging on the cpu painter: 4.3 ms a frame at scale 1, 16.4 ms at scale 2 live and 4.4 ms with the blur frozen while moving.
   - Ruled by the coordinator: on the cpu painter the blur is frozen during a move when a blur costs over 4 ms, chosen once when the move starts; the blur reaches what is beside the window, and the match with the in-window material is judged inside the blur's reach from the edge; the test window gets the product's frame shadow before the owner is shown a picture; the per-surface request goes to both outside readers.
   - Not verified: a real GPU, a slower processor, fractional scales.
+- 2026-12-22T17:55Z Coordinator's rulings on the pictures (agentcom #2673): it is a real blur on both painters and scales, corners clean, the material in front of its shadow.
+  - CPU painter: frozen while moving when the median of that window's last blurs is over 4 ms (a quarter of a 60 Hz frame, a named value), chosen once when a move starts and held until it ends; the refresh at the stop is the next frame, no fade. GPU painter always live.
+  - The blur reaching beyond the window's edge is right and stays. The match with the in-window material is judged over the material's area inset by 30 pt, mean and worst channel difference with the bound argued; the edge band is shown and named, not judged. The in-window picture is a kit canvas entry written from main once T061 lands, on the framework-half branch.
+  - Before the owner sees pictures: the test window gets the product's frame shadow (T155's values, straight down), and one pair at scale 1.5.
+  - The outside readers: protocol XML, handler, limits and a hostile client's cost bound, with a prompt naming nothing of ours; the coordinator starts them.
+  - Checks now: picture checks (light, dark, off, both painters, scale 1 and 2), the idle line, the hostile-client bound, and one blur's time at scale 2 on pixman recorded, not judged.
+- 2026-12-22T18:02Z Since the rulings:
+  - pixman's move rule as ruled: FREEZE_OVER_MS = 4, chosen once a move starts from the median of the window's last five blurs, held while the pointer grab holds, the refresh asked at the grab's end; OpenGL ES always live.
+  - The test painter draws the design's window shadow (0 18 41 black 42% active, 0 7 17 24% inactive) for the pictures.
+  - A bound found while writing the outside readers' brief: many stacked translucent materials could cost one full-output blur each a frame, and their kept pictures could grow without bound. Now bounded over all clients: two outputs' worth of area blurred a frame (AREA_OUTPUTS; past it the old picture is kept, owed, served first next frame) and four outputs' worth of kept pixels (KEPT_OUTPUTS).
+  - Asked the coordinator: the names for the framework half, landing the renderer accessor patch, the branch.
+- 2026-12-22T18:02Z Ruled by the coordinator, 2026-12-22: the prop is isWindowMaterial and the style variant is translucent: (it states the condition: the compositor draws what is behind this window). The renderer's accessor to its Wayland surface goes to the fork as its own small pin, covering a window, a shell piece's surface and a popup if its shape is ready, so that the blur's app half, the menus that leave their window (T535) and the bar's center (T555) all build on one pin move. The agent bounded the blur over all clients: two outputs' worth of blurred area a frame and four of kept pixels.
+- 2026-12-22T18:02Z Coordinator's answers (#2694):
+  - Names: the prop isWindowMaterial; the variant translucent: (not material:), at the rank of dark: and inactive:. Both into kit/docs/changes.md as New when the framework half lands, and the component style notes.
+  - The renderer accessor goes to the fork now as its own pin: one patch (window, shell piece layer surface, popup if ready within the hour), compiled at the pin and run on the remote through the parts that touch windows and shell pieces, with its note; the fork's commit message names nothing of ours. Then branch kit/pin-m from main.
+  - The framework half on kit/t530-material-app from kit/t530-blur-behind. The compositor half lands first, after the readers.
+  - The readers' brief keeps the owed rule with its starvation case.

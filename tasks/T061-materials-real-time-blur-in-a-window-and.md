@@ -5,7 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T17:39Z
+updated: 2026-12-22T18:16Z
 preview: canvas kit/t061-frost: Materials
 ---
 
@@ -124,7 +124,7 @@ Lean: 1
 
 - [ ] Frame cost of in-window blur measured in the four setups, with a canvas entry (a bar over scrolling content, a popup).
 - [ ] A design note for blur behind the window: the protocol, the compositor's part, the fallback; Q96 updated.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -295,3 +295,16 @@ Lean: 1
   - Sent to the coordinator; waiting for the go for the landing run.
 - 2026-12-22T17:34Z The proof ran at last (remote 171450-b7be, 833 s) and passed: build, type check, the pictures suite whole (614 PASS, 0 FAIL), behaviour shard 3 whole (584 PASS, 0 FAIL). The card's line measured as the mean over two degrees each side: worst point 1.04 to 1.07 on both interim chromes, against 1.11 to 1.18 with the single crossing. T168's fault is still caught: 15 checks fail with it, before and after. The coordinator gave the go for the second landing run, on the head merged with main, both architectures side by side.
 - 2026-12-22T17:39Z Landing run 51125261281 on 6a861fe5 ([x86_64-now]), after merging main (66700f26; only changes.md conflicted, both sides kept; tsc clean).
+- 2026-12-22T17:57Z Landing run 51125261281 on 6a861fe5 passed: every job green on arm64 and x86_64 (build, macOS, compositor, conformance, unit-pictures, behaviour 1-4).
+  - window-edge 18/18 on both architectures, identical readings; worst card point 1.11 against 1.00 (bound 0.2).
+  - Reported to the coordinator for landing.
+- 2026-12-22T17:58Z Landed on main as bacd3199, on run 51125261281 (head 6a861fe5, both architectures side by side, every job green). The coordinator read eight test logs: 0 FAIL, 0 UNJUDGED; the pictures and unit job 717 PASS on each architecture; the window edge's 18 lines pass on each, and the card's hairline reads the same on arm64 and x86_64 (round the corner 0.91 to 1.11 px against 1.00 on the straight edges, bound 0.2).
+  - One conflict at the landing: main had removed the earlier overlay explorations (T194), which this branch still changed; they stay removed. The coordinator searched the merged tree for the removed token names: none left in code.
+  - Open: the owner's look in their canvas after its rebuild, and main's run on the merged tree (51129720537, and 51129742704 on the apps' merge on top of it).
+- 2026-12-22T18:00Z Landed on main by the coordinator (bacd3199, run 51125261281). Leftovers reported to the coordinator; the task stays open for the owner's look and main's run.
+- 2026-12-22T18:00Z From the agent's closing report, what is not done and who has it:
+  - The frame cost of the material on a GPU is not measured. On the cpu painter a frame of the windows' bench costs 20 to 24 ms with the material against 10 to 12 ms opaque (the agent's figures, passed to the blur's agent, T530).
+  - In light, the chrome is white and so is the content card, and the toolbar's white buttons sit on white, until the buttons' step 2 (T185) puts the owner's #e5e5e5 in the light chrome token. That step started when this landed.
+  - Leftovers for the weekly sweep: two picture folders in the agent's worktree (353 MB) and the proof job's logs on the remote machine.
+- 2026-12-22T18:16Z checked: Checked by the coordinator and on main.
+- 2026-12-22T18:16Z Read on main's run 51129720537: green on both architectures. The coordinator looked at the desktop's material entry from the Mac's renderer, light and dark. Kept open for the owner's look in their rebuilt canvas, and for the frame cost on a GPU, which the laptop will give.

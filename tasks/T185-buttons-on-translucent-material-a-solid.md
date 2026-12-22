@@ -5,8 +5,8 @@ status: in-progress
 owner: t185-material-buttons
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T17:06Z
-preview: canvas kit/t185-dark-buttons: Buttons on a material: solid and raised (try)
+updated: 2026-12-22T18:16Z
+preview: canvas kit/t185-dark-buttons: Buttons on a material
 ---
 
 ## Goal
@@ -220,3 +220,14 @@ Lean: 1
   - Waiting: T061 on main for the chrome token (#e5e5e5), then the picture count; the workflow run on the coordinator's word.
 - 2026-12-22T17:06Z Step 1 is done on kit/t185-dark-buttons (e478370a): a context set by the window's frame and reset by the card, a popover and a dialog; Button, IconButton, the joined group and the segmented control read it; tokens for the fills and the shadow replace the trial's literal grays. Remote job 165136-59a4: 61 unit tests, the new check 118 PASS (55 of its checks seen to fail on today's look; two cannot, as today's look passes them too). What the entry did not show keeps today's look and is T550. Step 2 (merge with the material, the light chrome's #e5e5e5, pictures counted) waits for T061 on main.
 - 2026-12-22T17:06Z The coordinator, 17:06Z: step 1 is as ruled; the seven unshown items are T550, a round of their own. For step 2: rename the entry without '(try)' and move the preview with it, and measure the light selected segment. The measure is in (the short shadow under the segment, 8 levels at least, blind-tested), to run with step 2. Step 2 waits for T061 on main.
+- 2026-12-22T18:00Z preview: canvas kit/t185-dark-buttons: Buttons on a material
+- 2026-12-22T18:00Z Step 2 started on the coordinator's word (T061 on main, bacd3199).
+  - Merged origin/main (ee868a96): main's side of window-context.ts and windowContent.tsx (contentFill gone), the card still sets the material context back; the entry uses main's MATERIAL.
+  - The light chrome token is #e5e5e5 (theme.css, tokens.md), the owner's words cited.
+  - The entry is renamed 'Buttons on a material'; the preview set to it; the check follows.
+  - Remote job 20261222-180050-d94a: the checks, and every picture before (main) and after, to count what changes.
+- 2026-12-22T18:16Z Remote job 20261222-180050-d94a at ee868a96 (290 s): every picture of the pictures job's folders, plus apps/files, before (main) and after.
+  - 181 of 758 differ: components 8+8, code examples 2+2, apps/files 2, prototypes 79 (2 of them the renamed entry, new), Tasks 40+40.
+  - Light: every unified window's chrome (255 to 229, max 26 where only the chrome changed); light and dark: the buttons on it (max 43 to 67).
+  - Two checks failed, both fixed in b40d8806: the light segment's blind test (shadow-xs darkens the track 9 levels, the new shadow 38: threshold 8 raised to 20), and window-layout's light inset (the card's line-1 hairline over white is #e5e5e5, the chrome's tone, so the card shows a device pixel further in; the check now allows that one pixel when the hairline is the chrome's tone). The inset fix was tried on a local render of both window layout entries.
+  - Everything else passed: unit tests 61, material-buttons 119 PASS, checks.mjs on the prototypes and the components, toolbar-size.
