@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T12:48Z
+updated: 2026-12-22T12:49Z
 ---
 
 ## Goal
@@ -79,3 +79,6 @@ Lean: 1
 - 2026-12-22T12:48Z answered: option 1 (Keep dark, and take the proposed light too); We'll tweak further later.
 - 2026-12-22T12:48Z The owner answered, 2026-12-22T12:48Z: "Keep dark, and take the proposed light too; We'll tweak further later."
   - So the proposed light window shadow becomes the default, for the selected and the unselected window. Given to the painter agent: the tokens, the canvas entry without its switch, the design notes, the pictures that change read one by one, and a run on both architectures. The real windows on our desktop take the same tokens through the painter's piece, so its pictures change too.
+- 2026-12-22T12:48Z started
+- 2026-12-22T12:49Z The owner, 2026-12-22, to the coordinator, on their answer: "I meant 'we'll tweak further later TOO'. For now we can go with the proposed values."
+  - So the proposed light values land as they are; a later round on the window shadows, light and dark, is the owner's to open.
