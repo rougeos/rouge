@@ -10,8 +10,9 @@
 //
 // --reserves: the app's shell surface keeps space from windows (ShellSurface's isSpaceReserved),
 // written as `reserves = yes`. The compositor then holds the session's READY=1 until that space
-// counts, so that the session's first windows are placed above it (T351): it cannot tell from the
-// surface's first commit, which carries no reserved space until the app has laid it out.
+// counts, so that the session's first windows are placed above it (T351). The surface's declared
+// thickness puts that space in its first commit (T390); without `reserves = yes` the compositor
+// would not wait for the piece to start at all.
 //
 // The command it writes is `<launcher> start --app <installed> --bundle <installed>/<bundle>`.
 // The compositor splits a command on blanks and runs it with no shell, so every path must be

@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Act. A shell surface that reserves space declares its thickness** (T390): `thickness`, its
+  size across its edge in points, beside `isSpaceReserved`
+  (`<ShellSurface edge="bottom" isSpaceReserved thickness={33}>`). Its space then reaches the
+  compositor with the surface's first commit, before it has drawn, so the session's first windows
+  are never placed behind it. Without a thickness the surface is not shown, and a line says why.
+  Content taller than the thickness is clipped, and said once. The development strip declares 33.
+  The rules are in [shell-surfaces.md](shell-surfaces.md).
+
 - **Note. A start that cannot load the app ends with one line and status 1** (T384). A bundle that
   is missing, unreadable or throws while it loads used to leave a process running with no window.
   It now writes `kit-react start: …` with the bundle's path and exits with status 1 within a
