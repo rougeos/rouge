@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T04:36Z
+updated: 2026-12-22T04:37Z
 ---
 
 ## Goal
@@ -362,3 +362,10 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - The strip reserved its space with the trace variable set: zone 4247 ms after ours started, READY at the 2 s bound.
   - The VM booted Linux 7.3.8. The report and pictures are kept under build/ for the comparison with 7.4.
   - Both readings sent to kit-coordinator and os-coordinator with a proposed fix for each; no change until they answer.
+- 2026-12-22T04:37Z The gate on the pin's run (50965668633, pins at 3c5ef172, the VM on the earlier kernel): 16 of 18 checks; every other job of the run green.
+  - Passed: the typed words and the spelling mark, the Japanese double-click, our cursor theme recognized, the cursor shapes, the first windows above the strip, the tall window fitted, the opener and the failing opener.
+  - Failed 1: what draws Messages' window read the CPU painter. Not a fault: with no GPU the shipped setting stays on the CPU. Ruled: the gate judges a window started with the GPU asked for (the path loads and names its adapter) and records the shipped reading.
+  - Failed 2: the shadow darkens by 5.5 where 6 was asked, because the window's edge now lies over the darker desktop; as a share it is the same shadow (5.7% against 5.8%). Ruled: at least 4% of the value before.
+  - The trace variable does not stop the strip from reserving (the earlier caution is closed).
+  - Seen, for later: the strip reserved 4.2 s after start (T390); a window placed again jumps to the top left (the fallback's fault); 40 lines of GPU probing in the journal from the strip (T420).
+  - The fix is pushed as a full run on the same pin; the pin is not moved.

@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:21Z
+updated: 2026-12-22T04:37Z
 ---
 
 ## Goal
@@ -50,3 +50,4 @@ The coordinator's design (an interface change in the framework, not the owner's 
   - The one failure: zone-before-first-frame read the log about 100 ms after the strip's first commit, before any frame. d9a02b7a makes it wait for the frame, bounded at 10 s.
 - 2026-12-22T04:20Z checked: A reserving shell surface declares its thickness; the reservation is in the compositor at the surface's first commit, seen in a check that reads when the usable area shrank against when the first frame was presented.
 - 2026-12-22T04:21Z Correction: I ticked the first 'Done when' item one step early. Its frame half (the usable area shrank before the first frame was presented) is not yet seen passing; that is d9a02b7a's run. The tool has no way to untick, so this line stands for it until that run is read.
+- 2026-12-22T04:37Z From the image's gate (run 50965668633): on the image the strip reserved its space 4.2 s after the compositor started, READY went at its 2 s bound, and the first window was then placed again from 172,40 to 8,36: it jumps to the top left instead of keeping its place. With this task's fix the session's start no longer meets that. The fallback itself is still wrong and is owed after: a window that still fits does not move, one that does not moves the least.
