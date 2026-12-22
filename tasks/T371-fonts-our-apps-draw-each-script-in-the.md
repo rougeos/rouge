@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:35Z
+updated: 2026-12-22T07:36Z
 ---
 
 ## Goal
@@ -60,3 +60,8 @@ The renderer update at its gate (T042) changes part of this: it samples letters 
   - Add either the script's language or the family sans-serif to that query and each of the four comes out as its Noto face.
   - On top of that, DejaVu Sans is in the symbol families, which come before a script's fallback. So Hebrew and Arabic need both changes.
   - The image has a Noto face for every script on the probe's page.
+- 2026-12-22T07:36Z Second reading, on the image's own font files (read from the published image, by its digest): Chinese, Japanese, Korean and emoji are right; Arabic and Hebrew come out in a general symbol font, Thai and Devanagari in a general-purpose face, although the image has a proper face for each.
+  - Cause, measured with the renderer's own query: its question for a script's fallback names no family and no language, so the first face that covers the characters wins. The earlier theory about 16 files per family does not apply to the image, and that patch is dropped.
+  - Fix agreed with the coordinator: two small commits on our renderer fork (a script's own fallback before the symbol fonts; the fallback query asks for a generic family), and in the framework the app's language is passed to the text engine.
+  - The image lacks no face: nothing is asked of the OS side.
+  - Not covered yet: a person with an English interface who reads Japanese gets the default Han forms until the system has a list of preferred languages.

@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:31Z
+updated: 2026-12-22T07:35Z
 ---
 
 ## Goal
@@ -58,3 +58,4 @@ Two things to find out: why a click is declined at that moment (the control bein
   - The stopped-script line on stand-in scripts: one that raises prints FAIL stopped.<script> with the last check, its line and the error; one that hangs past its timeout prints it with stopped by its timeout; a script with one FAIL and exit 1, and a passing one, print nothing more.
   - Started the branch's workflow run with the x86_64 jobs.
 - 2026-12-22T07:31Z Branch run 50997646319 (arm64): one FAIL, images.resize-timers-bounded (11 timers against a bound of 10, resizing 1.73 s). Caused by the fix: each act waited for the watchdog's next ping, at most every 50 ms, which spread the check's 30 presses in a row over 1.7 s, and the check's bound assumes presses close together. The act now sends a ping of its own while it waits, so the wait is the app's answer time. x86_64 did not run (arm64 failed first).
+- 2026-12-22T07:35Z On the remote build machine at 854e7515, parts images and back-to-back three times: images.resize-timers-bounded PASS each time (6 timers, bound 6, resizing 0.84 to 0.88 s; on main's run 50980107498 it was 5 and 5 in 0.65 s, at its bound there too); act-fast 0 of 30 and act-slow 0 of 15 refused each time. Started the branch run again with the x86_64 jobs.

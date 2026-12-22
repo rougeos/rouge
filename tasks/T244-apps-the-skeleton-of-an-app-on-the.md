@@ -5,7 +5,7 @@ status: in-progress
 owner: app skeleton agent (the prototype windows agent)
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T06:59Z
+updated: 2026-12-22T07:35Z
 blocked: the coordinator: stage 1 is on main; stage 2 (one npm workspace at the repository's root) moves the lock file under every branch in flight and the image's element, so it waits until the renderer update and the play image's pins have landed, and for a time agreed with the base system's coordinator
 ---
 
@@ -282,3 +282,8 @@ Lean: 1
   - Main's kit lock is unchanged. The root package.json and lock are byte-identical to a fresh rebuild from it.
   - Nothing new on main names kit/node_modules or kit's lock.
   - Pushed with [x86_64]: the landing run.
+- 2026-12-22T07:35Z Landing run 50995502529 on 82ceaeda passed: every job on arm64 and x86_64, plus macOS and the compositor, with no FAIL line in the logs read.
+  - behaviour-3, both architectures: template 5 PASS, hello-notes 5 PASS (made under the root's apps/).
+  - conformance, both architectures: clean-install.sibling PASS (exactly the app's two lock lines, linked); clean-install PASS (57 entry files one-per-file, 0 failed, the sibling's drawn).
+  - unit, both architectures: lock-check 18.
+  - Ready for the coordinator to land.
