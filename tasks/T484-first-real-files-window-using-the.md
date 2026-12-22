@@ -1,11 +1,11 @@
 ---
 id: T484
 title: First real Files window using the existing prototype design
-status: in-progress
+status: done
 owner: Files window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T18:00Z
+updated: 2026-12-22T18:05Z
 parent: T117
 preview: canvas kit/files-window: Browse Home
 ---
@@ -177,3 +177,14 @@ Begin the real app in apps/files using Kit. Reuse the Files design for browsing 
 - 2026-12-22T17:59Z unblocked: Merged to main at 02a85204 after all jobs passed in 51116698218, including the x86_64 retry. Checking a clean install of that commit.
 - 2026-12-22T17:59Z The landing retained the new Kit menu bar package and added only the two Files lock entries. Files uses the framework window and content colors directly. Main push run 51129742704 follows Kit’s material update on bacd3199.
 - 2026-12-22T18:00Z Fresh npm ci installed 57 packages on Linux. T509 is an ancestor of 02a85204. The Mac-backed mount collapsed distinct byte names, as expected for that mount. Repeated on native Linux tmpfs under the worktree build folder. All 26 unit checks passed including T509 rollback, killed process, restart, key retirement and invalid byte names. TypeScript and the shipping bundle build passed. The existing app-id advisory remains.
+- 2026-12-22T18:03Z Verified the isolated headless seat after providing private writable temporary mounts. The fresh native Kit build is in its final crates. Prepared a second check for saved selection and sort order across termination, a fresh launch and explicit close.
+- 2026-12-22T18:04Z Clean main 02a85204 passed all 26 shipping-window checks on isolated Linux arm64. Inspected both 980 by 600 screenshots. Home shows six generated entries and keeps Music and Pictures out of Favorites. The first changed draw showed both Documents rows 6.47 ms after the second press. Search, sort, back and forward, watcher updates, dotfiles and four ambiguous byte names passed.
+  - A separate run of the shipping entry saved Z.txt in descending order through SIGTERM. A normal restart created a fresh ascending view with no selection, preserving the original key. An explicit close retired only the new key. SQLite integrity passed. Saved both trees, the row trace, database, pictures and logs for coordinator inspection. No image installation tested.
+- 2026-12-22T18:05Z Ran the real bundle myself on arm64 Linux on main at 02a85204 using a clean install and generated Home. All 26 unit and 26 mounted checks passed. I compared the two independent sets of light and dark images. Each pair matched byte for byte. The row trees include dotfiles, Music and Pictures. The sidebar correctly omits Music and Pictures.
+  - The content area has the new T061 colors. Kit still warns about the namespace until T533. Inclusion in an OS image has not been tested.
+- 2026-12-22T18:05Z done
+
+## Result
+
+The approved read-only Files window is on main at 02a85204. Verified both appearances, navigation, selection, search, sorting, live changes and Linux filenames from a clean install.
+This is the first window. Keeping the process alive after close is separate in T552, as are desktop folder requests in T557.
