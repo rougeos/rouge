@@ -5,7 +5,7 @@ status: in-progress
 owner: app-launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:14Z
+updated: 2026-12-22T20:35Z
 ---
 
 ## Goal
@@ -87,3 +87,6 @@ Their guess, not confirmed: the window's close reaches the reconciler before the
 - 2026-12-22T20:09Z The apps side accepts the sources at 09184387: the original test five of five on a real compositor, four orders with the real Files start (full component and minimal view), 26 of 26 unit tests with the strict mode and early removal cases.
 - 2026-12-22T20:14Z Job 20261222-200726-4ff3 passed at 09184387: lifetime 45 PASS, 0 FAIL in each round; launches and closing 39 PASS, 0 FAIL; held-order unit cases passed. The apps side accepted 09184387 (#3010).
   - Landing head 9517a7ef, pushed with [x86_64-now]: kit run 51158887700.
+- 2026-12-22T20:34Z The landing run (51158887700 on 9517a7ef) is green and read by the coordinator: the 14 early-close cases under both compositors on arm64 and under the reference compositor on x86_64, the reconciler's 26 unit cases, no failure. It does not land yet: the memory fix landed on main meanwhile and both changed the lifetime check's two test files. The agent merges main, keeps both sides and runs the lifetime part on the merged tree in one remote job; the coordinator lands on that.
+- 2026-12-22T20:35Z Run 51158887700 on 9517a7ef: green on every job, 0 FAIL; the kit coordinator read it. It does not land as is because main moved: the memory fix (88012e40) conflicts in the lifetime test app and check.
+  - Merged main, both sides kept (e9643a19); remote job 20261222-203520-a9a0 on the merged tree.

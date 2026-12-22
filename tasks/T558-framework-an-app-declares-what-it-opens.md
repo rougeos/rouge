@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:20Z
+updated: 2026-12-22T20:29Z
 ---
 
 ## Goal
@@ -106,3 +106,10 @@ Two parts, the first small:
 - 2026-12-22T20:18Z Correction: I ticked the third Done-when item too early. The design has both reviews in it, but the kit coordinator has not yet said it has read the third draft. The tool has no way to untick.
 - 2026-12-22T20:18Z The second part's design (kit/docs/proposals/default-apps.md, third draft) is read whole by the coordinator and accepted by the three coordinators as the design to build from; what the OS side has not yet tried on an image stays marked untried. Decided by the coordinator, from the owner's earlier rule that behaviour follows the classic macOS guidelines: opening a file from Files asks no extra confirmation. The way back to the system's choice is T575. Nothing of it is built before the first part is on main and the owner has answered T572.
 - 2026-12-22T20:20Z Part 2 accepted by the kit coordinator as the design to build from (#3040), at aa17e74d. 3e821bfa records the acceptance and the coordinator's decision: no confirmation for our own apps' opens (D63). The way back is T575. Nothing of part 2 is built before part 1 is on main and T572 is answered.
+- 2026-12-22T20:29Z Remote job 20261222-201435-66ac (steps 2 to 5, first build):
+  - cargo check clean; launcher tests 30 of 30; addon and type check OK;
+  - kit-core: 33 of 34. One rule was wrong: a name's kind must try the globs that keep case first, as the MIME specification says (x.C is C++, not C). Fixed;
+  - launches: 38 PASS, 3 FAIL. Two refused cases hit the caller's rate (the new cases made twelve calls in a row), now paused; from-bus.no-call read the app's launches before it wrote them, now waited for;
+  - the new from-bus refused and accepted cases passed. The refused open answered the error, the start ended and no bundle was evaluated; the held call came 0.46 ms after the name was owned;
+  - the bound did not run: the session's bus had gone after the behaviour part. The next job starts a fresh session first.
+  - Second job 20261222-202925-05b7 at e600ecd5.
