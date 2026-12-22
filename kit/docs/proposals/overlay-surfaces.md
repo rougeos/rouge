@@ -235,8 +235,8 @@ Written under `kit/patches/rune/proposed/` once ruled on, each with its reason a
 - **P2, popup-a11y** (needed): a popup's nodes are seen by AT-SPI and VoiceOver, as a window of
   the app holding a menu. The popup host has no accessibility at all at our pin. Check: the
   `assistive` part reads a menu opened in its own surface.
-- **P3, popup-size-from-content** (optional): open at the content's laid-out size, within a
-  maximum. Saves the frame of section 4. Check: press to first frame, before and after.
+- **P3, popup-size-from-content** (needed before the default): open at the content's laid-out
+  size, within a maximum. Saves the frame of section 4; its design and numbers are in section 13.
 - **P4, popup-surface-handle**: the popup's `wl_surface`, for the material request, set before its
   first commit. T530 proposes the same for a toplevel.
 - **P5, popup-of-layer** (for T430): a popup whose parent is a layer surface of the shell overlay.
@@ -250,19 +250,57 @@ Written under `kit/patches/rune/proposed/` once ruled on, each with its reason a
 
 ## 13. Cost
 
-Nothing measured yet; the numbers below are worked out, not taken.
+Measured by the spike (`kit/packages/components/test/overlay_surfaces.py`): one menu at the bottom
+right of a 360 by 240 pt window, under our compositor headless, on the GPU painter, which is
+lavapipe on the remote build machine. 20 opens a path, medians. Lavapipe's numbers bound nothing
+on a real GPU: only the difference between the paths is read, and the default's bound is taken
+on the laptop's GPU.
 
-- **Time to the first frame.** Today a menu is in the frame that answers the press's batch. In a
-  surface add: the measuring frame (until P3), a round trip for the first configure, a new
-  swapchain (a few ms on a GPU, more on software Vulkan), the popup's own layout and paint.
-  Expected one to two frames later than today at 60 Hz.
-- **Memory.** A 220 by 280 pt menu with its 24 pt margin, at scale 2: 536 by 656 pixels, 1.4 MB a
-  buffer, about 4.2 MB with three, plus the popup's runtime; freed when it closes. Keeping a
-  surface for the next menu would save the swapchain's creation; the popup's role object is made
-  again each time anyway.
-- **To measure after building**, one bench on both paths, so that the comparison is like for
-  like: press to the popup's first presented frame, 20 opens cold and warm, scales 1 and 2, GPU
-  and software Vulkan; memory closed, open, and after 50 opens. On macOS the same in the VM.
+- **Press to first frame:** 23.1 ms in the window, 52.7 ms in a popup: +29.6 ms, 1.8 frames at
+  60 Hz (runs of the same day: +36.0 and +39.5 ms).
+- **Memory:** a warm app's resident memory, menu open against closed: +0.1 MB in the window,
+  +0.9 MB in a popup (its runtime and buffers), all given back when it closes.
+
+### Where the time goes, and P3
+
+From the view that asks for the menu (the press to the view is 18.8 ms in the window, 21.7 ms
+on the popup path; those 2.9 ms are not explained yet):
+
+| Step | ms from the view |
+| --- | --- |
+| The window's frame, with the menu laid out invisibly in it | 1.6 |
+| The menu's size read: its layout handler runs at the window's next frame | 20.4 |
+| Its anchor read, the popup asked for (its role made, a commit with no buffer) | 20.7 |
+| The configure's round trip, the popup runtime's first layout and paint, a new swapchain, the commit | 30.5 |
+
+In the window the same view reaches its first frame in 3.3 ms.
+
+- **The 18.8 ms wait is one window frame.** The size of the measured copy reaches the backend
+  only when its layout handler runs, at the frame after the one that laid it out, and the
+  compositor paces that frame (60 Hz here). P3 removes it.
+- **The first frame is already sent with the configure's ack.** The popup host acks the
+  configure, sets its geometry and scale, and commits its first buffer in one commit
+  (`present.rs`). No frame is lost there; what remains of those 10 ms is the round trip and a
+  new runtime's first frame on lavapipe.
+
+**P3, popup-size-from-content.** `PopupHost::open` takes the content with a maximum size instead
+of a size. Before it sends `get_popup`, the host lays the content out in the popup's own runtime
+(a layout with no paint), and takes the root's size for the positioner.
+
+- The window then keeps no copy of the menu: its size and its content come from one layout, in
+  the popup's runtime.
+- The backend opens the popup in the view that asks for it. The anchor comes from the window's
+  last layout (the trigger was laid out before the press).
+- A later change of size (rows added) is a `reposition`, as today.
+- Check: the spike's steps line, the "sized" step gone and "opened" within 1 ms of the view.
+
+**What remains after P3,** from the view: about 0.3 ms to ask, then the round trip and the first
+frame, about 10 ms on lavapipe. That is about 7 ms more than the window's 3.3 ms, plus the
+unexplained 2.9 ms before the view: under a frame at 60 Hz on lavapipe. Next is P0, the CPU
+painter, then the same steps on a real GPU.
+
+- **Not kept:** a surface kept for the next menu would save the swapchain's creation, but its
+  role object is made again each time anyway. It is measured only if P3 leaves more than a frame.
 
 ## 14. Open, for the coordinator and the owner
 
