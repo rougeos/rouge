@@ -38,20 +38,43 @@ shares no build with the renderer.
     (`v_half`: the speed given half the gain; 0, the gain at every speed). The second makes fast
     ones go further than the finger moved, as a flick does on macOS (T404): the factor grows
     toward `gain * top`, half of the growth at `v_grow`, squared so that it stays out of slow
-    strokes; `top` 1 is no growth. The default is linear, gain 1, `v_half` 0 and `top` 1: the
-    points libinput gives. A wheel's clicks, a continuous source and the stop at the end of a
-    finger scroll are sent as they come. Change the values on a running session through the
+    strokes; `top` 1 is no growth. The default is T404's curve, gain 1, `v_half` 130, `top` 2.5
+    and `v_grow` 5000: a slow stroke (10 mm/s) gets 0.45 of the points libinput gives, an
+    ordinary one (70 mm/s) 0.88, a brisk one (190 mm/s) 1.13 and a flick (480 mm/s) 1.71, toward
+    2.5. The owner tried it on the laptop and found fast scrolling better (relayed, 2026-12-22:
+    "Fast scrolling: yes better."); before it the default was linear, gain 1, `v_half` 0 and `top`
+    1, the points libinput gives. A wheel's clicks, a continuous source and the stop at the end
+    of a finger scroll are sent as they come. Change the values on a running session through the
     control socket (`set_scrolling`, below; the control socket must be on, as in the test image's
-    session), for example `gain 1, v_half 130` to damp slow strokes, with `top 2.5, v_grow 5000`
-    for flicks that go further:
+    session), for example back to linear:
 
     ```sh
     python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(sys.argv[2].encode()+b"\n"); print(s.makefile().readline())' \
-      "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control" '{"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}'
+      "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control" '{"cmd":"set_scrolling","gain":1,"v_half":0,"top":1}'
     ```
 
-    The values last until the compositor stops. They are not settled: the owner settles them by
-    trial on the hardware (T369, T404).
+    The values last until the compositor stops; `"gain":"default"` alone puts the default back.
+    The slow end is still the owner's to settle by trial on the hardware (T369, T404).
+  - Fingers resting on a touchpad (T449; `src/scroll.rs`, `Holds`): libinput's hold gesture
+    (fingers down without moving, which it reports about 40 ms after they land) is forwarded as
+    the pointer-gestures protocol's hold (`zwp_pointer_gestures_v1`, version 3, Smithay's), begin
+    with its finger count and end with its cancelled flag, to the pointer's focus. That is how an
+    app stops a glide when fingers come down on the pad; our apps stop one for two fingers, not
+    for one (`kit/docs/scrolling.md`).
+    - Only holds of one or two fingers are forwarded. Three and more stay with the compositor
+      until its own gestures are designed. Swipes and pinches are not forwarded.
+    - One hold at a time: a client gets a begin, then exactly one end for it. Smithay keeps each
+      client's hold paired as the focus moves (a cancel when the pointer leaves the surface, and
+      no end with no begin). The compositor keeps which touchpad's hold is in progress, and the
+      latest begin wins: any begin, from that touchpad or another, ends the hold in progress
+      (cancelled) and starts its own, so nothing waits on an end that never comes. An end is
+      forwarded only from the touchpad whose hold is in progress. The hold in progress also ends
+      cancelled when a grab starts (a move, a resize, a menu, a drag), when its touchpad goes
+      away and when the session is paused; the touchpad's own end after that is dropped.
+    - While a client's menu holds the pointer, a begin is not forwarded if the pointer's focus is
+      another client's surface: a menu opened from the keyboard keeps the focus where the pointer
+      rested, until it moves. Over the menu's own client, holds go on, so a long menu that glides
+      still stops under resting fingers.
   - Touchpads (T370; `src/touchpad.rs`): tap to click, tap and drag, natural scrolling and
     disable while typing are applied through libinput to every touchpad (a device libinput can
     tap on): at start, and to one plugged in later with the values in force then. By default
@@ -706,7 +729,7 @@ shares no build with the renderer.
   the compositor lay out and draw everything again as often as it asks: that is accepted, as it
   is the same user, the socket is mode 0600, and the product session never passes `--control`
   (the test image's session does). The check's `test_click`, `test_key`, `test_motion`,
-  `test_scroll` and `test_focus` (the keyboard on a window by its id, mapped or not) answer only on
+  `test_scroll`, `test_hold` and `test_focus` (the keyboard on a window by its id, mapped or not) answer only on
   the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`.
 
   | Request | Answer |
@@ -745,6 +768,13 @@ What a client can and cannot do today:
 - Every client that can open the Wayland socket gets every global. Nothing privileged is
   exposed: no screen capture (screencopy, image copy), no virtual keyboard or pointer, no input
   injection, no output management, no session lock.
+- **A touchpad's hold** (T449, pointer-gestures, offered to every client): a client that asks for
+  a hold object learns, while the pointer's focus is one of its surfaces, that fingers rest on the
+  touchpad without moving, whether one or two, and when they lift or start to move (the event
+  times are libinput's, in milliseconds). Scrolling does not tell that: a resting hand sends no
+  scroll. Delivery follows the pointer's focus, which a grab or a pointer lock can keep on a
+  surface the pointer is no longer over. While the focus is elsewhere the client gets nothing,
+  and no client can cause a hold. Holds of three or more fingers are not sent to any client.
 - layer-shell, with which a client can put a surface above or below every window and take the
   keyboard while it is there, is offered only on the shell's connections: those the compositor
   made itself for the processes it started (`--shell`). An ordinary client, connected through
@@ -1292,13 +1322,34 @@ design's tokens that way.
 
 Then scrolling (T369, `scrolling`), with the probe summing the `wl_pointer.axis` it receives and
 the control socket's `test_scroll` (test input only; each event may carry its own time,
-`time_us`, so a stroke's speed is exact): the feel read back, linear by default, where a finger's
-60 units arrive as 60 points and then its stop; at gain 0.5 and `v_half` 750, a stroke at 750
+`time_us`, so a stroke's speed is exact): the feel read back, T404's curve by default, where a
+finger's 60 units at 750 a second arrive as 52.82 points and then its stop, 20 at 250 a second
+as 13.21 and 400 at 5000 a second as 682.26, and a wheel's click untouched; set linear, the 60
+units arrive as 60 points; at gain 0.5 and `v_half` 750, a stroke at 750
 units a second gets a quarter and one at 250 an eighth; a wheel's click (15 points, one step) and
 a continuous source arrive as they came; with `top` 2 and `v_grow` 750 (T404), a stroke at 750
 units a second gets one and a half times its units and one at 250 1.1 times; values out of bounds
 refused, changing nothing; `v_half` set alone keeps the gain; and `"default"` puts the defaults
-back.
+back. Then a touchpad's hold (T449) with `test_hold` (`{"phase":"begin","fingers":2}`, then
+`{"phase":"end","cancelled":false}`; `"device"` names one of the check's touchpads, 0 by
+default), the probe holding a pointer-gestures hold object: the global is offered at version 3;
+a two-finger hold's begin and end, and a one-finger one's begin and cancel, reach the surface
+under the pointer as they came; none reaches it with the pointer elsewhere; a malformed hold is
+refused. The touchpad step checks that `test_hold` is refused without the test input.
+
+Then holds in progress (T449, `holds`), with probes that count what they get and say when a begin
+is still open or an event came out of order: two begins in a row (the first cancelled at the
+second) and an end with none in progress; the pointer leaving mid-hold and coming back before the
+end; a hold begun over no surface with a window mapped under the pointer before its end; a window
+mapped on top mid-hold; the surface destroyed mid-hold and a move grab and a menu's grab starting
+mid-hold, each read before the touchpad's end (the cancel has come, and the end adds nothing); a
+menu opened from the keyboard while the pointer rests on another client's window (neither gets
+the hold; that window gets them again once the menu is gone and the pointer has moved); two
+touchpads' holds overlapping (the latest begin wins); three and four fingers; a time of 2^64 - 1
+microseconds. In each, no client is left with a begin open and none gets an end with no begin or
+another surface's hold. Seen to fail: without the menu's `cancel_hold` its check had a begin left
+open, and without the menu rule the other window got the hold. A pause of the session cannot be
+made headless: the unit tests of `Holds` cover what it does.
 
 Then the touchpads' settings (T370, `touchpad`): read back, all on by default and no device
 headless; one or two set keep the others; wrong values refused, changing nothing; `default` puts

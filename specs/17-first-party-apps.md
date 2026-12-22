@@ -33,7 +33,7 @@ Across the apps:
 
 ## Account packages and protocol adapters (D500, owner, 2026-12-21)
 
-Apple and Google each have a provider package, with multiple accounts per provider wherever possible. Our own future adapters use the signed-in system account without adding another account. Mail communicates with reusable OS protocol adapters according to the configured accounts. [D500](../decisions/D500-account-providers-and-protocol-adapters.md) records the direction. The [adapter proposal](19-adapters.md) also covers Messages, Calendar, Notes, Photos, cloud storage in Files and potentially Music. Delivery of shared protocols remains open (Q500).
+Apple and Google each have a provider package, with multiple accounts per provider wherever possible. Our own future adapters use the signed-in system account without adding another account. Mail communicates with reusable OS protocol adapters according to the configured accounts. [D500](../decisions/D500-account-providers-and-protocol-adapters.md) records the direction. The [adapter proposal](19-adapters.md) also covers Messages, Calendar, Notes, Photos, cloud storage in Files and potentially Music. Shared protocols ship as signed Flatpaks with an offline copy in the image ([D503](../decisions/D503-offline-protocol-adapters.md)).
 
 ## How they are built and delivered (D203, owner, 2026-12-21)
 

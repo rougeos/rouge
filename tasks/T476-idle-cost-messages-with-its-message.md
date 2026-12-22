@@ -1,0 +1,41 @@
+---
+id: T476
+title: Idle cost: Messages with its message field focused uses 25 to 45% of a processor while nothing moves
+status: in-progress
+owner: t042-rebase
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T13:11Z
+---
+
+## Goal
+
+Found while measuring the list's Range events (T471), on main: the Messages prototype at rest, with its message field focused and nothing moving, uses 25 to 45% of a processor.
+
+Measured by the agent on the remote machine: about 10 frames a second, each taking 5 to 8 ms to encode. With the search field focused instead: 1 to 4% (0.2 ms a frame). A small app with a focused growing field: 0.3 to 1%.
+
+So a focused field keeps frames coming (the caret, most likely), and in Messages each of those frames costs a whole expensive scene. An app left open with the caret in its field would drain a laptop's battery for nothing.
+
+## Done when
+
+- [ ] The cause named with measurements: what asks for the frames (the caret's blink, something else), and what makes each frame cost 5 to 8 ms in Messages and 0.2 ms elsewhere (the long list, the translucent header's blur, a whole-window repaint for a caret-sized change).
+- [ ] Fixed in the library where the fault is general: a blinking caret repaints what it must and no more; an idle app with a focused field stays near the small app's 1% in Messages too.
+- [ ] A check that fails before the fix: CPU time of the app's process over a few idle seconds with a field focused, in Messages or a fixture with the same expensive parts; in a part and a shard, unjudged on a runner the speed gauge finds slow.
+- [ ] Checked by the coordinator and on main; the apps' coordinator told.
+
+## Log
+
+- 2026-12-22T13:02Z started
+- 2026-12-22T13:02Z Started on kit/T476-idle-caret (from origin/main).
+  - What is known before measuring:
+  - The caret's blink is a 1 s cycle with four held steps in each fade (docs/caret.md): about 10 changes a second, which matches the 10 frames a second seen in both fields. So the frames are most likely the caret's, in either field; what differs is the cost of each.
+  - The T471 measurements used the CPU painter (the checks' default). Part of the question is whether the shipped painter pays the same.
+  - First measurement (remote run 20261222-130239-3dab): Messages at rest, message field or search field focused, long or short thread, nothing focused; CPU, GPU and shipped painters. Each frame recorded with the renderer's path, damage, paint hits and misses, through a scratch line in the probe on the remote only.
+- 2026-12-22T13:11Z What asks for the frames: the caret. 10 frames a second with a field focused (the blink's 1 s cycle, four held steps in each fade), none with nothing focused; no run of the view in them (views 0, update 0.02 ms).
+  - What makes them cost: the header's backdrop blur (remote 20261222-130801-2949, Messages with one line changed at a time, CPU painter):
+  - as it is: message field focused 38.5% CPU, 7.95 ms of encoding a frame; search field 0.8%, 0.76 ms.
+  - the header without backdrop-blur-[12px]: message field 1.0%, 0.6 ms.
+  - the field not growing: 41.3%, unchanged. The long thread against a short one: unchanged (run 20261222-130239-3dab).
+  - So each blink step of a caret in the header's column redoes the header's 12 pt blur, though the caret is far below the header; a caret in the other column (the search field) does not.
+  - Painters (20261222-130239-3dab): CPU and shipped (on Linux, the CPU path) 20 to 24%; GPU (a software GPU on the remote) 13 to 14% against 2.2% for the search field.
+  - Next: a small fixture (a blurred header over a column, a field under it or in the other column) to confirm, then where in the renderer the blur's dependency is decided (remote 20261222-131148-ad30).

@@ -98,7 +98,7 @@ Placed on 2026-12-21, in this order after what is already in work:
 - **A cursor's hot spot moved by a buffer offset (T382), started:** a gap found by the outside reading of T106, for cursors drawn as sent and for the recognition alike; small, by the compositor agent after T106 lands.
 - **A reserving shell piece declares its thickness (T390), started 2026-12-22:** on the play image the strip reserved its space more than 2 seconds after the session's start, so the first windows were placed on the whole screen and then moved. The space is reserved at the piece's first commit, from a declared size, before anything is drawn. It is on the path of the bar and the dock, which reserve space the same way.
 - **For the apps, ahead of work that only makes a brick better (2026-12-22):** the live-query package's faults found by the apps' side (T394: a transaction after a failed begin, and a failed refresh after a commit read as a failed write; T393: two readers of one query with different table lists), and the acceptance check that one click gives one consistent next frame (T396; owner: "everything updates in a single cycle after a click"); one agent, one branch. The workspace at the repository's root (T244 stage 2) for the first app under `apps/`.
-- **Hybrid apps (T395), a study:** asked by the owner on 2026-12-21: components written in Rust inside an app, used fully typed from TypeScript. A proposal with options; nothing lands from it.
+- **Hybrid apps (T395), a study:** asked by the owner on 2026-12-21: components written in Rust inside an app, used fully typed from TypeScript. A proposal with options; nothing lands from it. **Deferred by the owner on 2026-12-22 (D224):** an app is all TSX or all Rust for now; the study is kept.
 - **A missing app bundle fails loudly (T384), queued:** an app started on a bundle that is not there opens a blank window, prints nothing and never exits; it cost the renderer update two full runs on 2026-12-22. Small, by the framework agent, on a branch of its own; it lands after the renderer update so that no branch in flight is broken.
 - **Runs for nothing (T375):** a merge of main into a branch starts the other workflow's run though the branch changed nothing there; after the desktop workflow's four parts (T365), by the same agent.
 - **A smoother, longer end for pills (T347):** asked by the owner in the overlays round; a renderer change and a design round, beside the bricks, by its own agent.
@@ -114,6 +114,20 @@ Placed on 2026-12-21, in this order after what is already in work:
 - **Commands: Messages, the desktop prototype's menus and the Tasks app moved onto the command system (T468), queued 2026-12-22, from T094:** before the menu bar on our desktop is shown for real (T430), since the bar draws an app's menus from its commands; behind the landings in flight.
 
 - **Scrolling with Reduce Motion on (T469), queued 2026-12-22, from T457:** the owner's question first; the change is small either way and goes behind the landings in flight.
+
+- **Lists: a list at its end sends Range about 190 times a second (T471), started 2026-12-22, from T444:** now, by a free agent: it costs CPU in every app with a list at its end, and the held input (T444) cannot be judged cleanly while an app is sent a stream it should not get.
+
+- **Idle cost: a focused field in Messages uses 25 to 45% of a processor (T476), from T471's measurements, 2026-12-22:** right after T471, by the same agent: it is battery spent in any app left open with the caret in a field, which is how people leave apps.
+
+- **Touchpad, stage 1 (T478) and stage 2 (T479), the owner's go of 2026-12-22 on T271 (D222):** stage 1 (trace format, recorder, replay, probe app) by the design's agent; stage 2 (the glide and the scroll distance on real GTK, Qt, Chromium and Firefox windows) by the scroll agent after T331. Both change nothing a person sees; they come before stage 3, the first a person feels, which waits on stage 2's answer to the owner. Stages 3 to 8 get their tasks as each is reached.
+
+- **Renderer: a debug build does not compile since the port (T480), found 2026-12-22:** after T444 lands (the fork's head already holds its commit), by the autocorrect agent once T343 is in. Release builds are unaffected, so it waits its turn; it comes with a CI step that compiles the verify code, so it cannot return unseen.
+
+- **Other toolkits' apps (D223, the owner's answer of 2026-12-22 on T378):** first the size study (T481: their controls about as large as ours, every way measured, a recommendation to the owner), by the study's agent; then building settings through the portal and the libadwaita colors behind a switch (T482), which waits on it because the size answer may change how the font size and the scale are sent. Neither blocks our own apps; both matter the day a Flatpak app is opened on the image.
+
+- **An app that outlives its last window, and a launch that reaches the running app (T486), started 2026-12-22 on the apps' coordinator's request:** Files is the first app being built (the owner's choice on T118) and its requirement is a window that opens at once with no window open before. The framework has none of it: one window a process, the process ends with its last window, a second launch is a second process. It unblocks someone building on top, so it goes ahead of work that only improves a brick: the design first, then the smallest build in steps.
+
+- **Inter against Noto Sans as the interface font (T251's round), started 2026-12-22 on the owner's word:** "Show me a preview to compare Noto vs Inter for UI." One compare entry in the focused canvas, by its own agent; nothing lands before the owner has chosen.
 
 ## Waiting
 

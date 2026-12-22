@@ -5,7 +5,8 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T11:13Z
+updated: 2026-12-22T13:26Z
+blocked: Waiting for the coordinator's word on the narrower verdict (wait only for the answer to events that came of input).
 ---
 
 ## Goal
@@ -177,3 +178,68 @@ The first step is a design, not code: what waits for what (presses and keys held
   - The let-go moment now belongs to its head only. It is cleared when the head is told to wait again, and when a head is dropped or its window is gone. So the new wake deadline cannot be one already past: a spinning loop.
   - New check held-typing.held-wait-sleeps: the window's thread may run at most 25 ms of CPU over 500 ms of a held click.
   - Remote run of the final patch started, with a probe that makes the deadline spin.
+- 2026-12-22T11:22Z Remote run 20261222-111405-456e: the final patch (a0147d9b) on i, with a compositor built from this branch.
+  - Every line of back-to-back, held-typing, held-drag, held-scroll and held-bar passes. That includes the new held-wait-sleeps, at 0 ms outside the stalled handler's thread.
+  - Probe in the same run, the deadline made to spin: held-wait-sleeps FAIL, the loop's thread at 507 ms of CPU in 500 ms. So the check catches a spin.
+  - main merged again (4a9b3c22).
+  - Sent to the coordinator. Waiting for the fork's tag j to move the pin and run CI with x86_64.
+- 2026-12-22T11:22Z blocked: Waiting for the coordinator to push the input-hold patch to the renderer fork as tag j; then the pin moves on the branch for the CI run.
+- 2026-12-22T11:23Z The patch is on the fork as its next commit (tag pin-2026-12-22j), pushed by the coordinator after reading it twice.
+  - Sent back once for a defect against its own rule: at the cap of held inputs a release was discarded with the rest, which would leave a button or key pressed. A release is now kept past the cap.
+  - Sent back a second time: the wake deadline added for an input let go before its window was rebuilt was not cleared when the app became busy again, so the loop would have turned without rest until the answer. It is cleared now, and a new check (held-typing.held-wait-sleeps) reads the loop's CPU time over a held wait: 0 ms with the patch, 507 ms with a spin put in on purpose.
+  - Compiled and run on the remote machine before the push (the agent's run): all nine back-to-back cases, the held typing, drag, scroll and bar parts pass.
+  - Next: the pin on the branch, the landing run with x86_64, read by the coordinator.
+- 2026-12-22T11:25Z The renderer's pin moves to j (af8e03d0, tag pin-2026-12-22j), which the coordinator pushed with this patch. On the branch (a4a5e595):
+  - the patch file moved out of proposed/;
+  - the README's row and its in-the-pin note;
+  - the script fallback's row in the table fixed to three cells.
+  - Pushed for a full run: x86_64, and macOS because the lock file changed.
+- 2026-12-22T11:25Z started
+- 2026-12-22T11:46Z Main's run 51043655057 (08bfee93) went red on one line of this area: back-to-back.pointer-first-click-slow lost the first click once in 15 tries (second_lost 14, first_lost 1), where every other run of the same tree lost none of the first clicks. Not steady. Given to the agent to explain beside its landing run: the check's own timing, or a click really lost, and whether the hold covers it by design. Main is not rerun for it.
+- 2026-12-22T11:47Z The landing run 51045342957 on a4a5e595 (pin j) is red on arm64, read by the coordinator: two settled checks (a frame between two states in Files and Messages) and seven Messages checks (sending, searching, the field growing, Return, the caret past the fifth line). The remote run before the fork push had passed these parts.
+  - Not landable. This is the third return of the piece (a release dropped at the cap, a loop that would spin, now this), so it is questioned before another round: one cause or several, the checks or the product, and whether to cut the hold to pointer presses and Tab only. The macOS scrolling fix lands first.
+  - The fork's commit j stays where it is, unused by main.
+- 2026-12-22T12:16Z The landing run 51045342957 (pin j) was red on arm64: seven messages lines (behaviour-3) and two settled lines (behaviour-1).
+  - Cause, measured on the remote machine with a diagnostic that logs each event sent, each pong and each verdict:
+  - The hold lets an input go only when nothing at all is outstanding. Messages is sent about 190 Range events a second from its thread list, so a held key waits for a lull: worst 2.9 s.
+  - With the hold trace on, every event is pinged, which hid this in the earlier remote runs.
+  - A person typing in Messages would see it: the rule is wrong, not the check.
+  - Separately, on main too: the thread list and the app loop on Range while the list is at its end (view.rs, the range is compared with a Cell made at each build).
+  - Proposed to the coordinator: wait only for the answer to the events that came of input. Waiting for the coordinator's word before code.
+- 2026-12-22T12:16Z blocked: Waiting for the coordinator's word on the narrower verdict (wait only for the answer to events that came of input).
+- 2026-12-22T12:17Z The failed run explained, 12:16Z (the agent's measurements on the remote machine; both of the coordinator's guesses refuted):
+  - One cause, and it is the product: the hold let an input go only when nothing at all was outstanding, and an app that is sent a steady stream of events that are not input almost never gets there. In Messages 257 inputs were held, most for 6 ms, the worst for 2.9 s: a person typing would have seen their keys arrive seconds late. The earlier remote runs passed because the trace itself pinged the app after every event and hid it.
+  - Decided by the coordinator: the hold waits only for the app's answer to the events that came of input; streams do not count. A check first, which fails on today's code: keys and clicks typed through a stream must arrive within 50 ms. The narrower rule (pointer presses and Tab only) is dropped: it would not have fixed this.
+  - Found on the way, true on main: a list at its end sends its app the same Range event about 190 times a second (T471).
+  - Main's lost first click (run 51043655057): by the agent's reading the check's own timing, a read racing the app's 150 ms answer; one probe run is to prove it.
+- 2026-12-22T12:18Z started
+- 2026-12-22T12:18Z The coordinator's word: the hold will wait only for the app's answer to the events that came of input (the streams do not count).
+  - Order:
+  - first a stream check, seen to fail on j as it is;
+  - then the prototypes parts on the remote machine without the trace;
+  - then the landing run.
+  - The Range loop is T471, another agent's. A probe on main's tree for the first_lost line.
+- 2026-12-22T12:30Z New part held-stream (shard 2), commit 54fe7f67:
+  - The app scrolls its own view every 16 ms and works 12 ms on each scroll event.
+  - Keys and clicks are made through that stream; each must reach the app within 50 ms.
+  - With j's verdict, on remote run 20261222-122405-1da0: FAIL. Not one of 10 keys or 10 clicks reached the app during the phase (stream at 45 events a second). With the stream off, all arrived within 0 to 24 ms.
+  - The fix is 82398a89: the verdict, act and idle wait only for the answer to the last input (busy.rs, input_made). The run with it is in progress.
+- 2026-12-22T13:03Z The Range stream in Messages comes from the hold at j's verdict, not from main (remote run 20261222-124601-7f92):
+  - A held click makes the verdict ask the app. The pong calls a redraw that rebuilds the tree, and the rebuilt list sends its Range again (T471's fault: one Range a build). That Range makes the next verdict wait and ask again: about one turn a millisecond.
+  - Without the hold, and with the new verdict, no process sent even 300 Range events, and the prototypes part had no FAIL line.
+  - After the fix (82398a89), on remote runs 20261222-122405-1da0 and 20261222-123905-57ce:
+  - the prototypes, prototypes-settled, settled, back-to-back and held parts pass;
+  - held-stream: keys reach the app in 0 to 23 ms and clicks in 17 to 47 ms, through a stream of 45 events a second. With j's verdict, keys arrived 6 s late or not at all, and no click arrived.
+- 2026-12-22T13:03Z The stream of Range events explained, 13:03Z (the agent's remote runs, read from the log of every event, batch and answer): it happens only with the hold as first built, never on main. A held click made the hold ask the app; the answer found nothing outstanding and rebuilt the window's tree; the rebuilt list sent its Range again (one for each build, T471's fault); that unanswered Range made the hold wait and ask again. One turn a millisecond, up to 1,228 Range events in a second, while the app committed 55 times in its whole life.
+  - With the hold off, or with the new rule (a Range never makes an input wait), no process sent even 300 and the prototypes part had no failing line.
+  - Decided by the coordinator: the hold's wake becomes a plain wake of the loop and not a rebuild, with a check that bounds the tree builds over a held wait; the stream check gets a margin a hosted runner can hold.
+- 2026-12-22T13:09Z Following the coordinator's three points (branch a0c1542c):
+  - The hold's wake for a held input is now a turn of the loop without a view rebuild. The answer's own batch rebuilds the tree.
+  - held-typing.held-wait-sleeps also bounds the view's builds over a held wait: at most 6.
+  - held-stream: the stream app no longer commits at each event, and the work is 8 ms an event. A line that would fail on a runner the speed gauge finds slow is UNJUDGED.
+  - Remote run 20261222-130936-d073 in progress: the head's parts, a probe that rebuilds at each verdict, and j's verdict against the stream check.
+- 2026-12-22T13:26Z Remote run 20261222-131304-6e80 on a0c1542c, no trace:
+  - back-to-back 9 PASS; held-typing 12, held-drag 3, held-scroll 4, held-stream 3 PASS.
+  - held-wait-sleeps: the view was built 2 times over a held wait (bound 6). With a probe that rebuilds at every waiting verdict it was built 17,215 times, and the line FAILs.
+  - held-stream through a stream of 46 to 50 events a second, three runs: keys 0 to 21 ms, clicks 16 to 44 ms against 50. With j's verdict the same check fails: keys 0.8 to 5.3 s late or never, no click arrived.
+  - The prototypes part: 312 PASS and no FAIL, UNJUDGED or KNOWN line. The settled and prototypes-settled parts: 37 PASS between them, no FAIL.

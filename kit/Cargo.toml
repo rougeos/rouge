@@ -1,6 +1,6 @@
 [workspace]
-members = ["crates/core", "crates/backend-rune", "crates/node-host", "crates/style-resolve", "crates/kit-macros", "tests/tools/vinput", "crates/web", "crates/web-cef", "tests/tools/web-probe"]
-default-members = ["crates/core", "crates/style-resolve", "crates/kit-macros"]
+members = ["crates/core", "crates/autocorrect", "crates/backend-rune", "crates/node-host", "crates/style-resolve", "crates/kit-macros", "tests/tools/vinput", "crates/web", "crates/web-cef", "tests/tools/web-probe"]
+default-members = ["crates/core", "crates/autocorrect", "crates/style-resolve", "crates/kit-macros"]
 resolver = "3"
 
 [workspace.package]
@@ -10,6 +10,7 @@ publish = false
 
 [workspace.dependencies]
 kit-core = { path = "crates/core" }
+kit-autocorrect = { path = "crates/autocorrect" }
 kit-backend-rune = { path = "crates/backend-rune", default-features = false }
 kit-style-resolve = { path = "crates/style-resolve" }
 kit-macros = { path = "crates/kit-macros" }

@@ -31,6 +31,9 @@ USER_UNIT = "usr/lib/systemd/user"
 # The skeleton's real lists, so that the fixture cannot drift from them.
 REGISTRY = open(os.path.join(REPO, "os/files/services/users"), encoding="utf-8").read()
 ALLOWED = open(os.path.join(REPO, "os/files/services/example/allowed-paths"), encoding="utf-8").read()
+# The real register's reserved lines and the skeleton's own, for cases that
+# write a register of their own.
+VREG = "".join(l + "\n" for l in REGISTRY.splitlines() if l.split()[:1] == ["reserved"] or l.split()[:1] == ["rouge-example"])
 SYSUSERS = '# The skeleton\'s user.\nu rouge-example 850 "Rouge example service" / -\n'
 SERVICE = "[Unit]\nRequires=rouge-example.socket\n\n[Service]\nExecStart=/usr/libexec/rouge-example/rouge-example\nUser=rouge-example\n"
 SOCKET = "[Socket]\nListenStream=/run/rouge-example/socket\n\n[Install]\nWantedBy=sockets.target\n"
@@ -50,6 +53,14 @@ class Fixture:
         self.write(self.repo, "os/files/services/users", REGISTRY)
         self.write(self.repo, "os/files/services/example/allowed-paths", ALLOWED)
         self.write(self.repo, "os/elements/services/example/example.bst", "kind: manual\n")
+        # Every other service the real register names (a variant's own, a
+        # second service): its element exists here too, so that the fixture
+        # stays valid as the register grows.
+        for line in REGISTRY.splitlines():
+            f = line.split("#", 1)[0].split()
+            if len(f) == 3 and f[0] != "reserved" and f[2].endswith(".bst") and ".." not in f[2].split("/"):
+                if not os.path.exists(os.path.join(self.repo, "os/elements", f[2])):
+                    self.write(self.repo, os.path.join("os/elements", f[2]), "kind: manual\n")
         # The skeleton's install (os/elements/services/example/example.bst).
         for f in ("usr/libexec/rouge-example/rouge-example",
                   "usr/libexec/rouge-example/rouge-example-user",
@@ -330,21 +341,23 @@ CASES = [
                  fx.write(fx.repo, "os/elements/services/other/other.bst", "kind: manual\n"), fx.users())[2], 1, "is not an element in services/example/"),
     ("registry: an element path with '..'", "",
      lambda fx: (fx.write(fx.repo, "os/files/services/users", "rouge-example 850 services/example/../example/example.bst\n"), fx.users())[1], 1, "is not an element in services/example/"),
+    # A variant's own service. These write a register of their own: the
+    # real one may already hold these names and numbers.
     ("registry: a variant's service, its element under variants/<variant>/", "",
-     lambda fx: (fx.append(fx.repo, "os/files/services/users", "reserved rouge-apple\nrouge-apple-biometrics 851 variants/apple/biometrics.bst\n"),
-                 fx.write(fx.repo, "os/elements/variants/apple/biometrics.bst", "kind: manual\n"), fx.users())[2], 0, ""),
+     lambda fx: (fx.write(fx.repo, "os/files/services/users", VREG + "reserved rouge-xv\nrouge-xv-sensor 851 variants/xv/sensor.bst\n"),
+                 fx.write(fx.repo, "os/elements/variants/xv/sensor.bst", "kind: manual\n"), fx.users())[2], 0, ""),
     ("registry: an element under variants/ for a user that does not carry the variant's name", "",
-     lambda fx: (fx.append(fx.repo, "os/files/services/users", "rouge-biometrics 851 variants/apple/biometrics.bst\n"),
-                 fx.write(fx.repo, "os/elements/variants/apple/biometrics.bst", "kind: manual\n"), fx.users())[2], 1, "is not an element in services/biometrics/"),
+     lambda fx: (fx.write(fx.repo, "os/files/services/users", VREG + "rouge-sensor 851 variants/xv/sensor.bst\n"),
+                 fx.write(fx.repo, "os/elements/variants/xv/sensor.bst", "kind: manual\n"), fx.users())[2], 1, "is not an element in services/sensor/"),
     ("registry: an element under another variant's folder", "",
-     lambda fx: (fx.append(fx.repo, "os/files/services/users", "rouge-apple-biometrics 851 variants/pages16k/biometrics.bst\n"),
-                 fx.write(fx.repo, "os/elements/variants/pages16k/biometrics.bst", "kind: manual\n"), fx.users())[2], 1, "is not an element in services/apple-biometrics/"),
+     lambda fx: (fx.write(fx.repo, "os/files/services/users", VREG + "rouge-xv-sensor 851 variants/other/sensor.bst\n"),
+                 fx.write(fx.repo, "os/elements/variants/other/sensor.bst", "kind: manual\n"), fx.users())[2], 1, "is not an element in services/xv-sensor/"),
     ("registry: a variant's element path with '..'", "",
-     lambda fx: (fx.append(fx.repo, "os/files/services/users", "rouge-apple-biometrics 851 variants/apple/../apple/biometrics.bst\n"),
-                 fx.write(fx.repo, "os/elements/variants/apple/biometrics.bst", "kind: manual\n"), fx.users())[2], 1, "is not an element in services/apple-biometrics/"),
+     lambda fx: (fx.write(fx.repo, "os/files/services/users", VREG + "rouge-xv-sensor 851 variants/xv/../xv/sensor.bst\n"),
+                 fx.write(fx.repo, "os/elements/variants/xv/sensor.bst", "kind: manual\n"), fx.users())[2], 1, "is not an element in services/xv-sensor/"),
     ("registry: a variant named as the whole of the user's name", "",
-     lambda fx: (fx.append(fx.repo, "os/files/services/users", "rouge-apple 851 variants/apple/x.bst\n"),
-                 fx.write(fx.repo, "os/elements/variants/apple/x.bst", "kind: manual\n"), fx.users())[2], 1, "is not an element in services/apple/"),
+     lambda fx: (fx.write(fx.repo, "os/files/services/users", VREG + "rouge-xv 851 variants/xv/x.bst\n"),
+                 fx.write(fx.repo, "os/elements/variants/xv/x.bst", "kind: manual\n"), fx.users())[2], 1, "is not an element in services/xv/"),
     ("registry: a name without rouge-", "",
      lambda fx: (fx.append(fx.repo, "os/files/services/users", "example2 851 services/example2/example2.bst\n"),
                  fx.write(fx.repo, "os/elements/services/example2/example2.bst", "kind: manual\n"), fx.users())[2], 1, "is not of the form rouge-<name>"),

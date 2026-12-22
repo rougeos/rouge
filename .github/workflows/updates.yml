@@ -75,7 +75,8 @@ jobs:
   updates:
     name: updates ${{ matrix.part }} (x86_64)
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    # Longest part measured: 34 min (I). Three times that, rounded.
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:

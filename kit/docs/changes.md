@@ -29,6 +29,24 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **New. A text area corrects a typing slip on Linux** (T343; D216, D221;
+  `crates/autocorrect/README.md`).
+  - By default a `TextArea` corrects (`spelling="correct"`), a `TextInput` only marks misspelled
+    words (`"check"`), and a `SearchField` does nothing (`"off"`). A secure field is always off,
+    whatever it is given.
+  - What correcting does: when a word ends (a space, Return or punctuation), a slip is replaced
+    only when one correction is near certain ("becasue" becomes "because"). Backspace or Undo
+    right after gives back what was typed, and that word is then left alone in that place.
+  - To turn it off in a field: `spelling="check"` to mark only, or `spelling="off"` for nothing.
+    Do so for a field whose text is not prose, even in a text area (code, a list of names or
+    identifiers). The Rust interface takes the same value.
+  - Where: on our OS (and any Linux with the checker's dictionaries). On macOS nothing is
+    corrected yet: the system's own correction is not built. The canvas entry "Text fields:
+    autocorrect" stands a word list in for the dictionary there, as a dev setting.
+  - In the apps today: the Tasks app's text areas (a new task's goal, the thread's message, a
+    choice's text) and the Messages prototype's draft now correct on Linux; nothing changes for
+    them on a Mac. The fields that already set `spelling="off"` are unchanged.
+
 - **Note. A text selection's highlight has square corners** (T207; docs/caret.md, "Selection").
   Nothing to change.
   - The owner, 2026-12-22: "Let's not round text selection."
@@ -64,6 +82,11 @@ Each entry says what changed, and one of:
   each add a part add a file each and no longer conflict. An app's behaviour check is added the
   same way ([making-an-app.md](making-an-app.md), "Checked in the workflow"). The parts are now in
   four shards, one more job a run on each architecture, for about 3 minutes off a run's verdict.
+- **Note. Fix: on macOS a flick glides again after the fingers lift** (T457;
+  `crates/backend-rune/src/platform.rs`, the renderer's patch `own-glide.patch`). Since the
+  renderer's move to upstream's head on 2026-12-21, a list on macOS stopped where the fingers
+  left it. Nothing to change in an app; [scrolling.md](scrolling.md#the-systems-momentum-on-macos)
+  says what is done with the system's momentum.
 - **Note. The app's language reaches the text engine** (T371, D217). The renderer sends it before
   the first commit and on each change (`onLanguageChange` and `languageTag` in `@rouge-kit/intl`;
   the protocol's `language` request). Nothing to change: the interface is in English today, so
@@ -197,6 +220,13 @@ Each entry says what changed, and one of:
   option, `kit-canvas snapshot --one-per-file`. Two behaviour parts changed shard (`settled` to
   shard 2, `switch` to shard 3). Nothing changes for an app; a check of a prototype that only
   scale 1 would show is now seen on the Mac or in the canvas, not in CI.
+- **Note. Two fingers resting on the touchpad stop a glide, on Linux** (T449): our compositor
+  now forwards the input library's hold (fingers down and still, about 40 ms after they land), and
+  the renderer's Wayland seat takes a two-finger hold as a touchpad scroll's start, which catches
+  a glide as a macOS touch does. One finger does not. A list springing back from past an end is
+  held while the fingers rest, as on macOS in our framework. Nothing to change in an app. The pin
+  moved for it (to `28df50bc`, tag `pin-2026-12-22f`, on T371's `32f51fd9`; `kit/Cargo.lock`
+  changed). A new behaviour part, `hold` (shard 2, under our compositor only), checks it.
 - **Note. A flick on Linux can go further than the finger moved** (T404): our compositor's
   mapping of a finger's travel can now grow with the fingers' speed (`set_scrolling`'s `top` and
   `v_grow`, desktop/compositor/README.md). Its default is unchanged until the owner has tried it on

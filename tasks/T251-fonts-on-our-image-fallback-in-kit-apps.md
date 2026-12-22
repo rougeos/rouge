@@ -5,8 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T03:05Z
-blocked: waiting for the owner's answer
+updated: 2026-12-22T13:26Z
 waiting: the owner
 ---
 
@@ -37,6 +36,26 @@ Two things come with it either way:
 2. Noto Sans throughout: other apps look like other Linux desktops
 
 Lean: 1
+
+## Answer
+
+- 2026-12-22T13:05Z wrote: Why is Noto Sans in the picture at all here? I never mentioned it. Is it because Inter lacks characters? Also, we have a separate task to pick an emoji font.
+
+## Thread
+
+- 2026-12-22T13:05Z agent: Yes: it is only there because Inter lacks characters. Nobody chose Noto as a look.
+  - Inter has Latin, Greek and Cyrillic. It has no Arabic, Hebrew, Thai, Devanagari, Chinese, Japanese or Korean, and no emoji. Something has to draw those when a file name, a message or a web page holds them.
+  - Noto is what the image already carries for that: it is the one set with every script that the base we build on provides, so it came in with no new element of ours (the base system's T231). In our own apps it is never seen unless a character is outside Inter.
+  - The question here is narrower than it reads: what apps of other toolkits get when they ask the system for its interface font. Option 1 gives them Inter, with Noto only behind it for the missing scripts, as in our apps. Option 2 gives them Noto for Latin too.
+  - Emoji: agreed, that is T131's choice and this decides nothing about it. The preferences name the emoji font the image has today, and that one line changes when you pick.
+  - If you would rather a different fallback than Noto for some script, say which: it is an element for the base system to add, and a line here.
+  - your turn: option 1 or 2 for other toolkits' apps, or say what you want changed about the fallback.
+- 2026-12-22T13:10Z owner: Show me a preview to compare Noto vs Inter for UI. That way I can decide if Noto is primary or fallback.
+- 2026-12-22T13:21Z agent: A preview is being made: one entry in the canvas with the same screens (a window with a sidebar and a list, a toolbar, a dialog, a settings form, a menu, text at each size and weight we use) drawn in Inter and in Noto Sans, side by side and by a switch, light and dark.
+  - It is opened from this task's Open Preview when the first iteration is posted here.
+  - Noto Sans is drawn from its public release, kept out of the repository for now: adding its files is your call, and only matters if you pick it.
+  - One thing the preview will say for each: the image has Inter in every weight, and Noto Sans without SemiBold today.
+- 2026-12-22T13:26Z agent, state: needs a rebuild of the branch's native module, about 4 minutes; the preview is not ready yet
 
 ## Done when
 
@@ -87,3 +106,11 @@ Lean: 1
   - The font caches are valid at first use.
   - system-ui ships as proposed; the owner's choice on Inter changes one block.
 - 2026-12-22T03:05Z From the OS coordinator, 2026-12-22: the image now has its font preferences (its T373): system-ui, sans-serif, serif, monospace, emoji and the Han variants by language resolve as its fonts file says, and the font caches are valid at first use. system-ui is as proposed there; the owner's choice of the interface font, when made here, changes one block of that file.
+- 2026-12-22T13:05Z answered: Why is Noto Sans in the picture at all here? I never mentioned it. Is it because Inter lacks characters? Also, we have a separate task to pick an emoji font.
+- 2026-12-22T13:25Z Font compare preview (design round), started on kit/t251-font-compare from origin/main.
+  - Two families in one window need a small framework change: our text style has no named family, though the renderer's does. Proposed the smallest form to the coordinator (an inline-only family property, no Tiwi class) and waiting for its word.
+  - Meanwhile fetching Noto Sans from its public release and writing the entry.
+- 2026-12-22T13:26Z Coordinator's go for the scaffolding on the branch only (no tests; it does not land in this form).
+  - Noto Sans: NotoSans-v2.015 from notofonts/latin-greek-cyrillic (archive NotoSans-v2.015.zip, SHA-256 0c34df072a3fa7efbb7cbf34950e1f971a4447cffe365d3a359e2d4089b958f5).
+  - File: NotoSans/unhinted/slim-variable-ttf/NotoSans[wght].ttf, variable on weight (100 to 900), SHA-256 fb53504de62e767a54695416123d68d67f71c9b69722175184ad56e7dd13547b; OFL.txt beside it. Kept untracked in the worktree's build/t251/fonts.
+  - x-height: Inter 0.546 em, Noto Sans 0.536 em (from the files' OS/2 tables); cap height 0.728 and 0.714.

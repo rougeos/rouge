@@ -5,7 +5,7 @@ status: done
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T11:10Z
+updated: 2026-12-22T13:25Z
 ---
 
 ## Goal
@@ -465,6 +465,13 @@ Lean: 1
 - 2026-12-22T10:45Z t257-image: base/kit-root merged to main as 2d1085a0 by the OS coordinator (desktop at 152a5462; the npm workspace at the root). Main's run is 51037532333.
 - 2026-12-22T10:47Z t257-image: build/t257/ cleaned on the kit coordinator's word: 5.2 GB deleted. Only the last run's report remains (run-51029963631, 7 MB), kept until the lab machine's look at the corners is logged.
 - 2026-12-22T11:10Z t257-image: the owner's pause is lifted (11:10Z). Nothing of mine was waiting on it. Next: the next desktop pin on the kit coordinator's 'pin: go'.
+- 2026-12-22T12:39Z The five elements pinned to 3f53d06b on base/kit-hold; full run 51059433370.
+- 2026-12-22T12:44Z For the pin that brings T343 (OS coordinator, #1945): the element that installs the framework's native module installs each word list's NOTICE as /usr/share/licenses/<that element>/data/<set>/NOTICE, in the same commit, said in the message to the OS coordinator.
+  - 3f53d06b does not bring T343 (no NOTICE file in the tree yet), so nothing for this pin.
+- 2026-12-22T13:25Z T343's autocorrect is on main as 21acae15 (kit coordinator, #1995).
+  - For the first pin that includes it: kit/crates/autocorrect/data/NOTICE goes under /usr/share/licenses/<element>/data/<set>/NOTICE, in the commit that moves the pin.
+  - tests/data/NOTICE is build-time only and does not ship.
+  - No pin is asked for today.
 
 ## Result
 

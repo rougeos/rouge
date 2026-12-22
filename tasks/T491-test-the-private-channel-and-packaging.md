@@ -1,0 +1,32 @@
+---
+id: T491
+title: Test the private channel and packaging for the Settings provider
+status: in-progress
+owner: Settings packaging agent
+area: apps
+created: 2026-12-22
+updated: 2026-12-22T13:31Z
+parent: T489
+---
+
+## Goal
+
+Try a synthetic provider under Flatpak with standard input and output only. Use a disposable test deployment and keep the image, registry, accounts and personal files untouched.
+
+## Done when
+
+- [x] Exercise a two-way exchange with no optional grants or record the first missing dependency on the target.
+- [x] Make the local trial repeatable and report what is needed to test signed version changes.
+
+## Log
+
+- 2026-12-22T13:28Z started
+- 2026-12-22T13:29Z No Flatpak executable on any of the five local Linux machines. Checking local artifacts before trying a standalone pipe test.
+- 2026-12-22T13:30Z Extracted and verified signed distribution packages under build. Flatpak 1.18.6 runs without installing anything on the machine.
+- 2026-12-22T13:30Z Flatpak 1.18.6 in a disposable Linux namespace ran a shell peer with --sandbox and ordinary pipes.
+  - A signed update changed the installed commit and added Calendar to the test row description. Both versions returned Mail off and then on.
+- 2026-12-22T13:30Z checked: Exercise a two-way exchange with no optional grants or record the first missing dependency on the target.
+- 2026-12-22T13:31Z Local signed commit 19f169bc. The host waits for the first state, then requests the change and checks confirmation.
+  - The isolated script passed install, update, rollback and removal on arm64 Fedora with Flatpak 1.18.6. It uses a throwaway signing key on a private memory filesystem.
+  - A shell peer tests the channel. Running the React provider and verifying launch policy on the OS image remain separate.
+- 2026-12-22T13:31Z checked: Make the local trial repeatable and report what is needed to test signed version changes.

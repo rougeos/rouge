@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T10:49Z
+updated: 2026-12-22T13:28Z
 ---
 
 ## Goal
@@ -421,3 +421,14 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-22T10:49Z G7 at the next pin (kit coordinator, #1858), built on 'pin: go':
   - On the framed demo, at the middle of its right edge, the real pointer reads a resize shape 2 points inside the visible edge and the arrow 5 points outside. The picture alone judges; no compositor change.
   - The cursor step's existing spot moves from 4 points outside to 2: since f3dd2aa5 the band runs 4 outside to 3 inside, so 4 sits on the boundary. The step's text will say so.
+- 2026-12-22T12:39Z Pin 3f53d06b on base/kit-hold (b4786c8e), full run 51059433370.
+  - It carries T371, T440, T448's second design, T094, T347, T207 and T449.
+  - node-host's vendored crates follow the renderer's new pin; the compositor's and npm's outside inputs are unchanged.
+  - G7: the edge spot is 2 points outside a framed window; new check on the framed demo's right side, 2 inside reads resize and 5 outside the arrow.
+  - The hold gesture is not driven: the VM has no touchpad.
+- 2026-12-22T13:26Z Run 51059433370 was cancelled about 13:25Z by an outside hand, with no push (kit coordinator, #2001). Not by me.
+  - Holding until the kit coordinator says the run may start again.
+- 2026-12-22T13:28Z Run 51059433370 ended cancelled (outside cancel, 13:25Z). Finished before it and green: both images, both lints, graphics, memory, tamper-1 and 2, updates P, accounts CT.
+  - G7 PASS. The band on the framed demo's right edge: 2 inside reads resize, 5 outside reads the arrow.
+  - The edge step at 2 outside reads resize on Demo's top edge; corners 18.25 and 18.0 against 18.
+  - Twelve test jobs were cancelled before their end; holding before any re-run.

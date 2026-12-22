@@ -5,10 +5,9 @@ status: in-progress
 owner: scroll bar pictures agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:25Z
-blocked: waiting for the owner's answer
+updated: 2026-12-22T13:11Z
 waiting: the owner
-preview: page Scroll bar pictures
+preview: canvas kit/t298-bar-ends: Sidebar: scroll fade (compare)
 ---
 
 ## Goal
@@ -40,6 +39,24 @@ All 38 pictures (translucent, scale 1, other fade lengths) are in the checkout's
 2. Keep it on the panel's lines, as pictured
 3. Other numbers (say which)
 
+## Answer
+
+- 2026-12-22T13:02Z wrote: Could we align it to the bottom of the panel corner radius? (At to the top for the bottom edge).
+
+## Thread
+
+- 2026-12-22T13:11Z agent, iteration 1: Iteration 1: a new switch, Scroll bar ends, in the entry, to put the faded sidebar's bar inside the panel's corners.
+  - Open Preview, then pick Scroll bar ends (right column of switches). Scroll a sidebar to its top or bottom to bring the bar up.
+  - On the panel's lines: as today, the default.
+  - Inside: radius (10): each end 10 pt in from the panel's top and bottom lines, the panel's corner radius. That puts it 18 pt above the window's bottom.
+  - Inside: curve's end (12.5): 12.5 pt in, where the corner's curve meets the straight side on paper (a continuous corner runs 1.25 radii along each side).
+  - Measured on our pictures at scale 2 (the same light and dark, opaque and translucent):
+  - Radius: the thumb's ends are exactly 10.0 pt from the panel's lines. It is 76 pt long instead of 81.
+  - The panel's edge stops curving visibly 10.0 pt from its top and bottom lines: the last 2.5 pt of the curve stay within 2 levels of 255 of the straight side. So Inside: radius is where the curve ends to the eye.
+  - Enlarged crops of both ends are in the checkout's build/t298/round1 folder (index.html).
+  - My reading of your answer: the bar runs only along the panel's straight side, between the two corners.
+  - Your turn: is Inside: radius the alignment you meant? Or the curve's end, or other numbers?
+
 ## Done when
 
 - [x] Pictures at the top and at the bottom, light and dark, opaque and translucent, with the bar showing, in a folder the owner can open
@@ -70,3 +87,17 @@ All 38 pictures (translucent, scale 1, other fade lengths) are in the checkout's
 - 2026-12-22T00:25Z preview: page Scroll bar pictures
 - 2026-12-22T00:25Z asked: The faded sidebar's scroll bar at its very top and very bottom, the pictures you asked for to measure and decide. Open Page shows the ends enlarged four times, light and dark, with the distances in points. - With the fade, the thumb ends exactly on the content panel's top and bottom lines: 8 pt above the window's bottom. - A native Mac list keeps its thumb 3 pt inside the list's top and 10.5 pt above the window's bottom. All 38 pictures (translucent, scale 1, other fade lengths) are in the checkout's build/t298 folder if you want more. (1: Inset like a native Mac list (3 pt at the top, 10.5 pt from the window's bottom); 2: Keep it on the panel's lines, as pictured; 3: Other numbers (say which))
 - 2026-12-22T00:25Z The pictures had been made on 2026-12-21 and never put to the owner (found by the board review of 2026-12-22). Eight of them, read by the coordinator, are now on a private page behind the task's Open Page, with the table, and the choice is in the inbox.
+- 2026-12-22T13:02Z answered: Could we align it to the bottom of the panel corner radius? (At to the top for the bottom edge).
+- 2026-12-22T13:03Z The owner answered, 2026-12-22T13:02Z: "Could we align it to the bottom of the panel corner radius? (At to the top for the bottom edge)."
+  - The coordinator's reading, to be confirmed by the owner in the thread: the scroll bar's top end stops where the content panel's top corner curve ends, and its bottom end where the bottom corner's curve begins, so that the bar travels along the panel's straight side.
+  - Given to the task's agent as a design round: a switch in the entry (today's ends, and inside the corners), pictures at both ends with the distances, then the owner's word.
+- 2026-12-22T13:05Z Design round started on branch kit/t298-bar-ends (079a675c, [skip ci]).
+  - The scroll fade entry has a new switch, Scroll bar ends: On the panel's lines (today, the default), Inside: radius (10), Inside: curve's end (12.5).
+  - The inset comes from the card's radius token (rounded-window-card, 10 = the window's 18 less the 8 toolbar inset) and, for the curve, the continuous corner's 1.25 radii; 0 without the card (no corners there).
+  - Pictures at both ends being made on the remote build machine, as before.
+- 2026-12-22T13:11Z preview: canvas kit/t298-bar-ends: Sidebar: scroll fade (compare)
+- 2026-12-22T13:11Z Iteration 1 posted (branch kit/t298-bar-ends at cdf68a3b, [skip ci]): the switch Scroll bar ends in the entry Sidebar: scroll fade (compare).
+  - Pictures made on the remote build machine, the same method as before, now 24 (3 switch values, opaque and translucent, top and bottom, light and dark, scale 2): thumb at full strength and the list at its true end in each.
+  - Inside: radius: thumb ends 10.0 pt from the card's top and bottom lines (18 above the window's bottom), 76 long. Inside: curve's end: 12.5 (20.5), 75 long. On the panel's lines: 0 (8), 81, as before.
+  - The card's edge matches its straight side within 2 levels from 10.0 pt in at each end (opaque pictures; the translucent ones cannot be read so, the backdrop shows through).
+  - Crops and table in the main checkout's gitignored build/t298/round1/.

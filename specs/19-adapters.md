@@ -4,7 +4,9 @@
 
 [D500](../decisions/D500-account-providers-and-protocol-adapters.md) refines [D92](../decisions/D092-the-starting-set-of-first-party-apps.md). Apple and Google each have an account package. Support multiple accounts per provider wherever possible. Mail uses reusable OS components for different protocols according to the configured accounts. Future adapters for our own services use the signed-in system account without asking the user to add another account.
 
-The rest is a **proposal** for Q209 and Q500. T405 covers the design. No adapter service has been built.
+[D503](../decisions/D503-offline-protocol-adapters.md) settles delivery of the shared adapters. They ship as signed Flatpaks with an offline baseline in the image.
+
+The rest is a **proposal** for Q209. T405 covers the design. No adapter service has been built.
 
 ## One package, several accounts
 
@@ -70,7 +72,7 @@ The alternative of giving adapters direct database access would require cross-pr
 
 ## Delivery and first proof
 
-**Recommendation for Q500.** Keep the service that checks grants in the image. Deliver the shared protocol implementations as signed Flatpaks that can be updated independently. This lets several providers pick up a fix together. It requires version negotiation, deployment verification (T245) and a way to handle missing packages. Shipping the standard protocols in the image would simplify offline availability and tie fixes to OS releases. An offline baseline with independent updates is also possible under [D191](../decisions/D191-core-apps-start-in-the-image-as-flatpaks.md).
+Keep the service that checks grants in the image. Check the selected adapter and its runtime against the signed deployment (T245). Test a new user offline, a newer per-user adapter, an image upgrade past that adapter and rollback (T288). Check the interface version before giving a worker an operation. The protocol list and the service interface are open.
 
 OS work includes a restricted connection under the [service rules](../os/docs/service.md), the [permission ceiling](../os/docs/flatpak-ceiling.md) and Q179. Background scheduling, battery and metered network limits remain open. T398 covers how the provider contributes a page to Settings independently of this choice.
 

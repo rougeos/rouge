@@ -53,6 +53,10 @@ on:
         description: Run the macOS job too (a kit/ branch runs it only when it touches Rust or the native module's build)
         type: boolean
         default: false
+      autocorrect:
+        description: Hold the autocorrect rule to its floors with real dictionaries (a kit/ branch does only when it touches crates/autocorrect)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -197,12 +201,14 @@ jobs:
       x86_64: ${{ steps.plan.outputs.x86_64 }}
       x86_64_now: ${{ steps.plan.outputs.x86_64_now }}
       macos: ${{ steps.plan.outputs.macos }}
+      autocorrect: ${{ steps.plan.outputs.autocorrect }}
     steps:
     - id: plan
       env:
         GH_TOKEN: ${{ github.token }}
         ASK_X86_64: ${{ inputs.x86_64 || false }}
         ASK_MACOS: ${{ inputs.macos || false }}
+        ASK_AUTOCORRECT: ${{ inputs.autocorrect || false }}
         EVENT: ${{ github.event_name }}
         MESSAGE: ${{ github.event.head_commit.message }}
         # What the branch is compared with (three dots: from the merge base).
@@ -251,6 +257,12 @@ jobs:
           esac
           return 1
         }
+        autocorrect() {
+          case "$1" in
+            kit/crates/autocorrect/*|.github/workflows/kit.yml) return 0 ;;
+          esac
+          return 1
+        }
         decide() { # decide KIND ASKED: KIND is also the name of its file matcher above
           local why= f
           # Nothing of kit's runs: neither do these (a list may hold a file the paths leave out).
@@ -280,6 +292,7 @@ jobs:
           echo "x86_64_now=false" >> "$GITHUB_OUTPUT"; echo "x86_64 at once: no (after the arm64 tests have passed, if it runs)"
         fi | tee -a "$GITHUB_STEP_SUMMARY"
         decide macos "$ASK_MACOS"
+        decide autocorrect "$ASK_AUTOCORRECT"
 
   # Our compositor (desktop/compositor), for the behaviour parts that run under it (painter,
   # shape, flick, scroll-points, window-size and others; T258): built beside the build job on the
@@ -322,6 +335,39 @@ jobs:
         path: desktop/compositor/target/checked/rouge-compositor
         retention-days: 1
         if-no-files-found: error
+
+  # The autocorrect rule held to its floors (kit/crates/autocorrect/tests/floors.sh): the shipped
+  # lists, a Tatoeba sample and our own docs, checked with LibreOffice's dictionaries fetched at a
+  # pinned commit (a fetch that fails fails the job). Not on every run, since a fetch is a new way
+  # for an unrelated run to lose time and the floors move only with the rule or its lists: on a
+  # branch when the plan says so (the crate or this workflow changed, [autocorrect] in the head
+  # commit, or asked by hand), and on main only when started by hand with it ticked (the weekly
+  # performance review). Needs no other job.
+  autocorrect-arm64:
+    name: autocorrect floors (arm64)
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.outputs.autocorrect == 'true' || (github.ref == 'refs/heads/main' && inputs.autocorrect)) }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Start the Fedora 44 container
+      timeout-minutes: 25
+      run: kit/tests/ci/box.sh start --rust
+    - name: Run the floors
+      run: kit/tests/ci/suite.sh autocorrect
+    - name: Summary
+      if: ${{ !cancelled() }}
+      run: python3 kit/tests/ci/summary.py "$KIT_CI_LOGS" "autocorrect floors ($RUNNER_ARCH)"
+    - name: Upload logs
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: kit-logs-autocorrect-${{ runner.arch }}
+        path: build/ci-logs
+        retention-days: 14
 
   # x86_64's build, at once: on main always, as the arm64 build; on a branch only when its head
   # commit asks with [x86_64-now]. Otherwise a branch's x86_64 build is the next job, after the
@@ -687,6 +733,39 @@ jobs:
         fi
         echo "$line"
         { echo "### macos (arm64)"; echo; echo "$line"; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
+    - name: A flick through the system, with its momentum after the lift (scroll.mac-flick.glides)
+      # T457: the one check that runs a window on macOS. A gesture posted through the system's
+      # event tap needs the runner's session to take synthetic input; where it does not, the
+      # check says UNJUDGED with the reason, which is not a pass.
+      run: |
+        t=$(date +%s); code=0
+        (cd kit && CARGO_BUILD_JOBS=3 cargo build --release -p kit-backend-rune --example mac_flick) >"$KIT_CI_LOGS/mac-flick-build.log" 2>&1 || code=$?
+        b=$(( $(date +%s) - t ))
+        if [ "$code" != 0 ]; then
+          tail -30 "$KIT_CI_LOGS/mac-flick-build.log"
+          line="FAIL scroll.mac-flick.glides: its window does not build (exit $code, after ${b}s)"
+        else
+          # What the system tells the window about motion, for reading a result (the runtime makes
+          # no glide under reduced motion).
+          # The runner's session has Reduce Motion on, under which a lift makes no glide by design:
+          # turn it off for this check, on a hosted runner only (a throwaway machine; never on a
+          # machine of ours), and say what it reads after. The check itself only reads it.
+          if [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ]; then
+            defaults write com.apple.universalaccess reduceMotion -bool false >>"$KIT_CI_LOGS/mac-flick.log" 2>&1 || true
+          fi
+          echo "reduce motion: $(defaults read com.apple.universalaccess reduceMotion 2>&1 | head -1); $(sw_vers -productVersion)" >>"$KIT_CI_LOGS/mac-flick.log"
+          line=$(MAC_FLICK_KEEP="$KIT_CI_LOGS" python3 kit/tests/conformance/mac_flick.py kit/target/release/examples/mac_flick 2>>"$KIT_CI_LOGS/mac-flick.log" | tail -1) || code=$?
+          # UNJUDGED (2): this runner's session did not let the check judge (the reason is on the
+          # line). Not a pass and not a failure of the change: the job stays green, the line goes
+          # to the summary as a warning, and the fork's gate runs the check in the macOS test VM
+          # (kit/patches/rune/README.md, step 5).
+          if [ "$code" = 2 ]; then echo "::warning title=scroll.mac-flick.glides UNJUDGED::${line:0:900}"; code=0; fi
+          [ -n "$line" ] || line="FAIL scroll.mac-flick.glides: the check printed nothing (exit $code; mac-flick.log)"
+          line="$line (its window built in ${b}s)"
+        fi
+        echo "$line"
+        echo "$line" >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
     - name: Keep the renderer build for later runs
       if: steps.renderer.outputs.run == ''

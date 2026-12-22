@@ -56,7 +56,7 @@ started from the prepared image when there is one.
 | Job | What it runs |
 | --- | --- |
 | build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh`, `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace`; hands the three files to the other jobs |
-| unit-pictures: unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros` (offline, below), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged |
+| unit-pictures: unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect` (offline, below), the autocorrect lists' hashes (`sha256sum -c`), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged |
 | behaviour-1 to -4 | the behaviour checks in four shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
 | unit-pictures: pictures | after unit, in the same job and container (T152), in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh`, `apps/canvas/test/switches.sh` and `packages/components/test/cap-centring.mjs` (labels centered by their cap height, in a headless canvas of its own); the snapshot folders are uploaded as `kit-pictures-<arch>` |
@@ -210,6 +210,14 @@ workflow's own token, not the agents' shared budget). Its lists:
 - **macOS** (what the native module for macOS is compiled from): every `.rs` file and every
   `Cargo.toml` under `kit/`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`,
   `crates/node-host/build-addon.sh`, `tests/ci/renderer.sh`, `.github/workflows/kit.yml`.
+
+- **autocorrect** (T343; the job `autocorrect floors (arm64)`, which needs no other job: it starts
+  the container, fetches LibreOffice's `en_US` and `de_DE_frami` at a pinned commit and hash, and
+  holds the rule to its floors, `crates/autocorrect/tests/floors.sh`; a fetch that fails fails it):
+  anything under `crates/autocorrect/`, and `.github/workflows/kit.yml`. Not on `main`'s pushes:
+  the floors move only with the rule or its lists, which a branch has already shown. `[autocorrect]`
+  in a commit message, or the Actions page with `autocorrect` ticked (on `main` too: the weekly
+  performance review runs it so), asks for it.
 
 If the comparison cannot be read, or lists 300 files or more, all of them run. The run's summary page
 says which reason applied to each.
@@ -459,8 +467,20 @@ one PASS line with the time and the kind of file made (a Mach-O arm64 library).
 
 What it covers: everything of ours that is compiled for macOS into the native module (the
 `#[cfg(target_os = "macos")]` code of the backend and the node host, and the renderer's macOS
-code at the pin), and the link against the system frameworks. What it does not: nothing is run
-or drawn there, no window, no test, no snapshot; the canvas's macOS scripts, the JavaScript
+code at the pin), and the link against the system frameworks. Then one check runs a window
+there: `scroll.mac-flick.glides` (T457; `tests/conformance/mac_flick.py`, its window
+`crates/backend-rune/examples/mac_flick.rs`), a flick posted through the system's event tap with
+the system's momentum after the lift, which must glide on our physics. It needs the runner's
+session to take posted input with its times, and Reduce Motion off: GitHub's macOS runners
+have it on, under which a lift makes no glide by design, so the step turns it off first (and the
+check reads it again). The runner draws on the CPU (its GPU refuses the renderer's shaders) and
+merges posted movements, so the check judges against the launch the window measured from the
+events it took. Where the session does not let it judge, it says UNJUDGED with the
+reason, as a warning on the run and in its summary, and the job stays green: UNJUDGED is not a
+pass, and the fork's gate then runs the check in the macOS test VM (`patches/rune/README.md`,
+step 5). It adds about 3 minutes to the job (its window's build, 140 s on a fresh runner, and
+about 25 s of check). What it
+does not: no other window, no test, no snapshot; the canvas's macOS scripts, the JavaScript
 workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
 it runs, so they are not checked; x86_64 Macs are not built for. A patched renderer
 (`KIT_RUNE_PATCH` in `build-mac`) is a local matter and is not built here.
