@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:20Z
+updated: 2026-12-22T03:26Z
 ---
 
 ## Goal
@@ -35,3 +35,7 @@ A bundle that cannot be read, or that fails while loading, must end the start wi
   - missing, missing through --app, a folder, a file with no read permission, throws, throws after render, dev missing and dev throws all hung (stopped after 20 s);
   - throws-interface exited 0;
   - a bundle that loads starts (pass).
+- 2026-12-22T03:26Z First fix run (70f23f91): the unreadable cases now pass, but the four throw cases ended in a few hundredths of a second with status 0.
+  - Found: at the renderer's new pin, closing a window ends the process itself with status 0 (its fast exit). Nothing after the drawing loop runs, so the launcher's exit code after host.run is never reached.
+  - So a failed start now writes its line and ends the process with status 1 through a new native function, exitNow (_exit, as the shell's no-surface exit does). It is called from the thread that loaded the app; in the worker model the worker loads the bundle through app-worker.mjs.
+  - Pushed as e6330134; checking on the remote machine.
