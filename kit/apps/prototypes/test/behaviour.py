@@ -2575,13 +2575,14 @@ def lock():
 
 
 def lock_bar_checks(a):
-    """The lock screen's layout D (lock-screen/lockScreen.tsx, T232, a trial for T205) with eight
-    people: the chosen person alone in the middle, no row of people; one bar at the top right named
-    "System" that holds the other people, the network, the battery and the menus, and nothing at
-    the bottom; the other people are buttons named by the person, the chosen one not among them,
-    four shown and a menu named for the other three; Left and Right in the field go through
-    everyone, a press on a picture makes that person the one in the middle, and Escape goes back to
-    the first person."""
+    """The lock screen's layout D (lock-screen/lockScreen.tsx, T232) as the owner settled it (T310),
+    with eight people: the chosen person alone in the middle, no row of people; at the top right,
+    the people's pictures and one bar named "System" beside them, which holds the battery, the
+    Wi-Fi menu and the other menus, and nothing at the bottom; everyone is a button named by the
+    person, in order, the chosen one selected, four shown and a "+n" menu for the other four, which
+    lists them and chooses; "Signed in" under the field for a person with a session; the time and
+    the date as one group; Left and Right in the field go through everyone, a press on a picture
+    makes that person the one in the middle, and Escape goes back to the first person."""
     def named():
         return node(a, "lock-secret-group").get("label")
 
@@ -2592,9 +2593,12 @@ def lock_bar_checks(a):
             time.sleep(0.15)
         return False
 
-    def others():
+    def people():
         g = node(a, "lock-others")
-        return [(x.get("id"), x.get("role"), x.get("label")) for x in walk(g)[1:] if x.get("role") == "button"] if g else None
+        return [(x.get("id"), x.get("label"), "selected" in (x.get("states") or [])) for x in walk(g)[1:] if x.get("role") == "button"] if g else None
+
+    def chosen():
+        return [i for i, _, sel in (people() or []) if sel]
 
     for _ in range(14):
         if "lock-field" in focused(a):
@@ -2603,26 +2607,44 @@ def lock_bar_checks(a):
     check("lock-bar.field-named", wait_label("Password for Ada Brennan"), named())
     bar = node(a, "lock-controls")
     inside = [x.get("id") for x in walk(bar)] if bar else []
+    labels = [x.get("label") for x in walk(bar)] if bar else []
     check("lock-bar.one-bar", bool(bar) and bar.get("role") == "toolbar" and bar.get("label") == "System"
-          and "lock-others" in inside and "lock-power" in inside and "lock-layout" in inside and "lock-accessibility" in inside
+          and all(i in inside for i in ("lock-wifi", "lock-accessibility", "lock-layout", "lock-power")) and "Battery: 82%" in labels
           and not node(a, "lock-status") and not node(a, "lock-users"),
-          [bar and bar.get("role"), bar and bar.get("label"), inside, bool(node(a, "lock-status")), bool(node(a, "lock-users"))])
+          [bar and bar.get("role"), bar and bar.get("label"), inside, labels, bool(node(a, "lock-status")), bool(node(a, "lock-users"))])
+    check("lock-bar.wifi-named", (node(a, "lock-wifi") or {}).get("label") == "Wi-Fi: Home", node(a, "lock-wifi"))
+    # The bar at the top right, clear of the screen's rounded corners; the pictures beside it, to
+    # its left, on its middle.
     b = bounds(a, "lock-controls") or [0, 0, 0, 0]
-    check("lock-bar.top-right", b[1] < 60 and b[0] + b[2] > 1380, b)
-    g = node(a, "lock-others")
-    check("lock-bar.others-group", bool(g) and g.get("role") == "group" and g.get("label") == "Other People", [g and g.get("role"), g and g.get("label")])
-    want = [("lock-other-tomas", "button", "Tomás Ruiz"), ("lock-other-mei", "button", "Mei Tanaka, signed in"),
-            ("lock-other-olu", "button", "Olu Adeyemi"), ("lock-other-ines", "button", "Inès Laurent"),
-            ("lock-others-more", "button", "3 more people")]
-    check("lock-bar.others-named", others() == want, others())
-    # Right chooses the next person: Tomás is in the middle, Ada among the others.
+    g = bounds(a, "lock-others") or [0, 0, 0, 0]
+    check("lock-bar.top-right", 16 < b[1] < 60 and 1380 < b[0] + b[2] < 1440 - 16, b)
+    check("lock-bar.people-beside", g[2] > 0 and g[0] + g[2] <= b[0] and b[0] - (g[0] + g[2]) < 16 and abs((g[1] + g[3] / 2) - (b[1] + b[3] / 2)) < 1, [g, b])
+    grp = node(a, "lock-others")
+    check("lock-bar.people-group", bool(grp) and grp.get("role") == "group" and grp.get("label") == "People", [grp and grp.get("role"), grp and grp.get("label")])
+    want = [("lock-other-ada", "Ada Brennan, signed in", True), ("lock-other-tomas", "Tomás Ruiz", False),
+            ("lock-other-mei", "Mei Tanaka, signed in", False), ("lock-other-olu", "Olu Adeyemi", False),
+            ("lock-others-more", "4 more people", False)]
+    check("lock-bar.people-named", people() == want, people())
+    # The settled design's places: "Signed in" under the field, and the time and date as one group.
+    m = node(a, "lock-message")
+    check("lock-bar.signed-in-under-field", m.get("label") == "Signed in", m)
+    check("lock-bar.clock-named", (node(a, "lock-clock") or {}).get("label") == "10:24, Tuesday, March 3", node(a, "lock-clock"))
+    # Right chooses the next person: Tomás is in the middle and selected in the bar.
     click(a, "lock-field")
     key("Right")
     check("lock-bar.arrow-chooses", wait_label("Password for Tomás Ruiz") and "lock-field" in focused(a)
-          and bool(node(a, "lock-other-ada")) and not node(a, "lock-other-tomas"), [named(), focused(a), others()])
+          and wait_for(lambda: chosen() == ["lock-other-tomas"]), [named(), focused(a), people()])
     # A press on a picture makes that person the one in the middle.
     click(a, "lock-other-mei")
-    check("lock-bar.press-chooses", wait_label("Password for Mei Tanaka") and not node(a, "lock-other-mei"), [named(), others()])
+    check("lock-bar.press-chooses", wait_label("Password for Mei Tanaka") and wait_for(lambda: chosen() == ["lock-other-mei"]), [named(), people()])
+    # The "+n" menu lists the other four by name and chooses: the one chosen takes the fourth place.
+    click(a, "lock-others-more")
+    menu = wait_for(lambda: node(a, "lock-others-more-menu"))
+    items = [x.get("label") for x in walk(menu) if x.get("role") == "menuitem"] if menu else []
+    check("lock-bar.more-lists", items == ["Inès Laurent", "Sam Novak", "Priya Raman", "Jonas Berg"], items)
+    click(a, "lock-others-more-menu-5")
+    check("lock-bar.more-chooses", wait_label("Password for Sam Novak") and wait_for(lambda: chosen() == ["lock-other-sam"])
+          and [i for i, _, _ in people() or []] == ["lock-other-ada", "lock-other-tomas", "lock-other-mei", "lock-other-sam", "lock-others-more"], [named(), people()])
     # Escape with the field empty goes back to the first person.
     click(a, "lock-field")
     key("Escape")
