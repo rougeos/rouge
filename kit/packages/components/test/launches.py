@@ -592,6 +592,39 @@ def first_launches(work):
                 p.kill()
         wait_for(lambda: owner_pid() is None, 10, 0.05)
         pause()
+    # `--app` through a link and `..`, relative and absolute: the app the system's folder holds
+    # (the link followed, then `..`), not the one the text names, with the second start and
+    # without it.
+    top = os.path.join(work, "first-app-link")
+    caller, actual = os.path.join(top, "caller"), os.path.join(top, "actual")
+    os.makedirs(os.path.join(actual, "leaf"))
+    os.makedirs(caller)
+    os.symlink(os.path.join(actual, "leaf"), os.path.join(caller, "link"))
+    decoy = ID + "Lexical"
+    for d_, kit in ((os.path.join(actual, "app"), KEPT), (os.path.join(caller, "app"), {**KEPT, "id": decoy})):
+        os.makedirs(d_)
+        with open(os.path.join(d_, "package.json"), "w") as f:
+            json.dump({"name": "launches-app-link", "private": True, "kit": kit}, f)
+    for how, app_arg in (("relative", "link/../app"), ("absolute", caller + "/link/../app")):
+        for label, arenas in (("again", None), ("once", "4")):
+            e = env(LAUNCHES_OUT=os.path.join(top, f"{how}-{label}.jsonl"), **PAINTER_ENV["cpu"])
+            e.pop("MALLOC_ARENA_MAX", None)
+            if arenas:
+                e["MALLOC_ARENA_MAX"] = arenas
+            p = subprocess.Popen([NODE, CLI, "start", "--app", app_arg, "--bundle", BUNDLE, "--size", "400x300"], cwd=caller, env=e,
+                                 stdout=subprocess.DEVNULL, stderr=open(os.path.join(top, f"{how}-{label}.err"), "w"))
+            try:
+                owner = wait_for(lambda: owner_pid() or owner_pid(decoy) or (p.poll() is not None and -1), 30, 0.05)
+                check(f"launches.first.app-link.{how}.{label}", owner == p.pid and owner_pid(ID) == p.pid and owner_pid(decoy) is None,
+                      {"owner": owner, "pid": p.pid, "decoy_owner": owner_pid(decoy),
+                       "stderr": open(os.path.join(top, f"{how}-{label}.err"), errors="replace").read()[-300:]})
+            finally:
+                p.terminate()
+                try:
+                    p.wait(5)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+            wait_for(lambda: owner_pid() is None and owner_pid(decoy) is None, 10, 0.05)
     # Dev mode: the app's id with `.Devel`, one process too.
     d = os.path.join(work, "first-dev")
     os.makedirs(d)

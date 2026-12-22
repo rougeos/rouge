@@ -38,7 +38,7 @@ test("--files: every argument after it is a path, none included, after the --ope
 
 test("a start's places made absolute once, for its start again: --open, --files, --app; the rest kept", () => {
   assert.deepEqual(absoluteStart(["--app", "../files", "--open", "x/../y", "--size", "1x1", "--", "--open", "z"], "/home/p"),
-                   ["--app", "/home/files", "--open", "/home/p/x/../y", "--size", "1x1", "--", "--open", "z"]);
+                   ["--app", "/home/p/../files", "--open", "/home/p/x/../y", "--size", "1x1", "--", "--open", "z"]);
   assert.deepEqual(absoluteStart(["--app", "/a", "--files", "b", "/c"], "/w"), ["--app", "/a", "--files", "/w/b", "/c"]);
   assert.deepEqual(absoluteStart(["--files"], "/w"), ["--files"]);
   assert.deepEqual(absoluteStart(["--windowless", "--from-bus"], "/w"), ["--windowless", "--from-bus"]);

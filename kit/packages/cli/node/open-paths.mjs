@@ -23,8 +23,6 @@
 // What kinds the app opens, and whether each path is one, the native module checks next, with the
 // rules an open on the bus is checked by (kit_core::opens).
 
-import { resolve } from "node:path";
-
 const REPLACEMENT = "\uFFFD";
 
 /** A start's arguments (after `start`) split: its own flags, the paths after `--files` (none
@@ -41,8 +39,9 @@ export function splitStart(argv) {
 const absolute = (p, cwd) => (p.startsWith("/") ? p : `${cwd.endsWith("/") ? cwd : `${cwd}/`}${p}`);
 
 /** A start's arguments with what names a place made absolute against `cwd`, the folder the
- *  person started from: each `--open` path and each after `--files` (nothing folded, as
- *  openPaths), and `--app`'s folder. The start changes folder to `--app`'s, and an app that runs
+ *  person started from, nothing folded (a `..` after a link is the system's to follow, as the
+ *  first process's change of folder follows it): each `--open` path, each after `--files`, and
+ *  `--app`'s folder. The start changes folder to `--app`'s, and an app that runs
  *  without a window starts itself again (launch.mjs, keptArenas): that second process is handed
  *  these, so that it opens what the first was asked to. Call it after openPaths has checked them. */
 export function absoluteStart(argv, cwd) {
@@ -63,7 +62,7 @@ export function absoluteStart(argv, cwd) {
       if (a === "--app" && !v.startsWith("/") && cwd.includes(REPLACEMENT)) {
         throw new Error(`--app ${v}: the name of the folder this start was made in may not be text (it reads with U+FFFD, which stands for bytes that are not UTF-8), so it cannot be told from another folder: give the app's folder in full`);
       }
-      out.push(a === "--app" ? resolve(cwd, v) : absolute(v, cwd));
+      out.push(absolute(v, cwd));
     }
   }
   return out;
