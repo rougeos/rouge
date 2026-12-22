@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T04:37Z
+updated: 2026-12-22T06:31Z
 ---
 
 ## Goal
@@ -369,3 +369,39 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - The trace variable does not stop the strip from reserving (the earlier caution is closed).
   - Seen, for later: the strip reserved 4.2 s after start (T390); a window placed again jumps to the top left (the fallback's fault); 40 lines of GPU probing in the journal from the strip (T420).
   - The fix is pushed as a full run on the same pin; the pin is not moved.
+- 2026-12-22T04:39Z Pushed 39a88921 to base/kit-pins (G7: drawnOn judged with the GPU asked for, the shipped reading recorded; the shadow as a ratio). Full run 50973786937, no job named, main not merged, as both coordinators ordered.
+- 2026-12-22T04:42Z Next pin, after this one merges (kit-coordinator, #1446), no action until the pin's commit is named:
+  - T390: the strip declares 33. G7 prints the time from the session's start to the strip's reservation, which should be at its first commit, with READY well under the bound.
+  - The rounded window corners (6aec579e).
+  - The one-file launcher's start-failure behaviour (36ccbae7): a bundle that cannot load ends with one line and status 1.
+  - The root workspace move (T244 stage 2), already drafted.
+- 2026-12-22T05:18Z Run 50973786937 on base/kit-pins 39a88921 (pins 3c5ef172): green, every job, 37.7 min, no job named. Ready for the OS coordinator's merge.
+  - G7 passes all 18 checks.
+  - The demo window with the GPU asked for reads gpu-software on llvmpipe, adapter named.
+  - Messages under the shipped setting reads cpu (recorded).
+  - The shadow ratio is 0.943, where at most 0.96 is asked.
+- 2026-12-22T05:19Z The image run on the new framework pin is green and checked: run 50973786937 on 39a88921 (pin 3c5ef172), every job, read by the coordinator, who also looked at the gate's pictures from the image as booted in the run's virtual machine (the windows and the other toolkit's framed dialog above the strip, rounded window corners, the pointer drawn).
+  - The gate's 18 checks pass. A window started with the GPU asked for draws on the software GPU, with the adapter named; the shadow darkens the wallpaper by 5.7%.
+  - Given to the OS coordinator to merge.
+  - The next pin is one move, named when the scroll fix's renderer pin is on main.
+- 2026-12-22T05:19Z Kit-coordinator checked run 50973786937 and G7's pictures (#1492); the branch is the OS coordinator's to merge.
+  - The next pin is one move: its commit is named once the scroll fix (renderer pin de03c1af, kit/t404-flick) is on main.
+  - It carries T390, the rounded window corners, the launcher's start failure, the busy watcher (T416), T410 and the flick fix.
+  - build/t257/ is kept until the kit coordinator says.
+- 2026-12-22T05:19Z The OS coordinator read the branch's diff: it merges as it is (#1493).
+  - The merge is pushed to main once main's run has cached the 7.4 kernel, about 06:00 UTC. That is cheaper and earlier than starting a second cold kernel build now.
+  - Waiting on the OS coordinator's line that it is on main.
+- 2026-12-22T05:23Z Pushed the second pin to base/kit-pins: cbbe373d, the five refs to 8af969d2 (T390, T384, T416, T410, T404 with the renderer at de03c1af), and node-host's vendor digest. Full run 50980325407, no job named.
+  - Its merge waits for the kit coordinator's line that main's kit run judged the flick check; otherwise 39a88921 merges alone.
+- 2026-12-22T06:27Z Run 50980325407 on base/kit-pins cbbe373d (pins 8af969d2): green, every job, 65.0 min, no job named. G7 passes all 18 checks.
+  - T390 on the image: the strip's first commit holds its 33 points; READY went 1086 ms after start, where before it waited for the 2 s bound; no window was placed again.
+  - The shadow ratio is 0.950, where at most 0.96 is asked.
+  - Ready for the OS coordinator's merge of both pins.
+- 2026-12-22T06:30Z base/kit-pins merged to main as 4afb77d8 by the OS coordinator (06:29 UTC), with both pin moves (pins 8af969d2).
+  - The branch's wall time from its first push (2026-12-21 22:44 UTC) to the merge: about 7 h 45 min.
+- 2026-12-22T06:30Z The shadow's margin (0.943 then 0.950): the reading with Messages is the same in both runs (90.8). The reference moved.
+  - The spot lies inside Tasks' own shadow in G7-play, and that shadow was about 1 darker in the second run (Tasks 17 px higher).
+  - Proposed to the kit coordinator for later: a reference with Tasks closed, or the bare desktop beside the spot.
+- 2026-12-22T06:31Z For the next desktop pin (T244 stage 2's, named by the kit coordinator when it is on main):
+  - G7's shadow reference becomes the same spot with Tasks closed first, so the same pixels are read before and after (kit coordinator's choice, #1571).
+  - build/t257/ is kept until then.

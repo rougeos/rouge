@@ -1,11 +1,11 @@
 ---
 id: T390
 title: Shell surfaces: a reserving piece declares its thickness, and its space is reserved at its first commit
-status: in-progress
-owner: compositor agent
+status: done
+owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:37Z
+updated: 2026-12-22T06:28Z
 ---
 
 ## Goal
@@ -26,9 +26,9 @@ The coordinator's design (an interface change in the framework, not the owner's 
 ## Done when
 
 - [x] A reserving shell surface declares its thickness; the reservation is in the compositor at the surface's first commit, seen in a check that reads when the usable area shrank against when the first frame was presented.
-- [ ] The strip uses it; its docs (kit/docs/shell-surfaces.md) and an entry in kit/docs/changes.md say so.
-- [ ] On the image: the time from the session's start to the strip's reservation is printed by the graphics check, and READY no longer goes out at the bound for want of the strip.
-- [ ] Checked by the coordinator and on main.
+- [x] The strip uses it; its docs (kit/docs/shell-surfaces.md) and an entry in kit/docs/changes.md say so.
+- [x] On the image: the time from the session's start to the strip's reservation is printed by the graphics check, and READY no longer goes out at the bound for want of the strip.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -51,3 +51,23 @@ The coordinator's design (an interface change in the framework, not the owner's 
 - 2026-12-22T04:20Z checked: A reserving shell surface declares its thickness; the reservation is in the compositor at the surface's first commit, seen in a check that reads when the usable area shrank against when the first frame was presented.
 - 2026-12-22T04:21Z Correction: I ticked the first 'Done when' item one step early. Its frame half (the usable area shrank before the first frame was presented) is not yet seen passing; that is d9a02b7a's run. The tool has no way to untick, so this line stands for it until that run is read.
 - 2026-12-22T04:37Z From the image's gate (run 50965668633): on the image the strip reserved its space 4.2 s after the compositor started, READY went at its 2 s bound, and the first window was then placed again from 172,40 to 8,36: it jumps to the top left instead of keeping its place. With this task's fix the session's start no longer meets that. The fallback itself is still wrong and is owed after: a window that still fits does not move, one that does not moves the least.
+- 2026-12-22T04:40Z Run 50971129504 on d9a02b7a: green, every job (build, macOS, compositor, conformance, unit-pictures, shards 1 to 3).
+  - session-start: READY=1 at 110 ms (pixman) and 181 ms (gles); the strip's first commit carries Exclusive(33), with no buffer; the usable area shrank 2020.8 ms (pixman) and 212.3 ms (gles) before the strip's first frame was presented.
+  - The trace variable: not settled by these runs. My reading is sent to the coordinator; one run on main's code, with and without the variable, would settle it.
+- 2026-12-22T04:41Z Landed on main, read by the coordinator on run 50971129504 (every job green, head d9a02b7a): a reserving surface declares its thickness, and its space reaches the compositor with its first commit. In the check the session is ready at 110 ms on the software renderer and 181 ms on the GPU one, against 1453 and 292 ms before.
+  - The trace variable: closed. On the image's run the strip had it set and still reserved its space; it was only slow, because main's design waited for its first frame. No further run for it.
+  - Still owed after this task: the fallback that places a window again moves it to the top left instead of the least (seen on the image).
+- 2026-12-22T04:42Z checked: The strip uses it; its docs (kit/docs/shell-surfaces.md) and an entry in kit/docs/changes.md say so.
+- 2026-12-22T06:22Z assigned: coordinator
+- 2026-12-22T06:22Z On main since d9a02b7a's landing; the compositor's agent has no more work on it. What is left is the reading on the image: the second pin's image run (50980325407, on base/kit-pins) is the first to hold this change, and the image's agent reads the strip's reservation time in its graphics check when it ends. The coordinator closes the task on that reading.
+- 2026-12-22T06:28Z checked: On the image: the time from the session's start to the strip's reservation is printed by the graphics check, and READY no longer goes out at the bound for want of the strip.
+- 2026-12-22T06:28Z checked: Checked by the coordinator and on main.
+- 2026-12-22T06:28Z done
+
+## Result
+
+On main since the landing of d9a02b7a, and now seen on the image (run 50980325407, read by the coordinator).
+
+A reserving piece of the shell declares its thickness, and its space is reserved at its first commit, before it has drawn anything. On the image the strip's 33 points were reserved 1,130 ms after the compositor started, and the session said it was ready at 1,086 ms, when every piece was in; before, it waited for the 2-second bound and logged a warning.
+
+No window is moved after it opens any more: Tasks and the demo were each placed once.

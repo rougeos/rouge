@@ -14,7 +14,7 @@ its patch is taken off the fork. Linux, in the headless session:
   layer-shell to its own shell process only, exits 69 within 30 s, its last line kit's
   (`kit: no shell surface: `; the renderer may say why on a line of its own before it). Without the patch the renderer falls back to an ordinary window and the
   process stays up. Needs our compositor (KIT_COMPOSITOR or target/compositor/rouge-compositor,
-  as painter.py); without one an UNJUDGED line, except on main, where a missing one is a FAIL.
+  as painter.py); without one an UNJUDGED line, except on arm64 in the workflow, where a missing one is a FAIL.
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import os, shutil, subprocess, sys, tempfile
@@ -48,10 +48,10 @@ def layer_only():
     if not os.access(COMPOSITOR, os.X_OK):
         where = os.path.relpath(COMPOSITOR, KIT)
         if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
-            check("patches.layer-only", False, f"no compositor at {where}, and this run must have one (main)")
+            check("patches.layer-only", False, f"no compositor at {where}, and this run must have one (arm64 in the workflow)")
         else:
             print(f"UNJUDGED patches.layer-only: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the "
-                  "workflow's compositor job builds it on main and on runs that touch the painter, or with `ci painter`)")
+                  "kit workflow builds it with every run of kit's jobs, T437)")
         return
     work = tempfile.mkdtemp(prefix="kit-patches-")
     comp, log, log_path, rt, _ = shape.start(1, work, "wl-patches")

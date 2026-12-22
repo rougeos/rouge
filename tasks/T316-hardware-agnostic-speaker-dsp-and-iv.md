@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T04:29Z
+updated: 2026-12-22T05:18Z
 ---
 
 ## Goal
@@ -77,3 +77,30 @@ Fail-safe on crash/exit (`panic = "abort"`): on Apple Silicon `snd-soc-macaudio`
   - nothing of the private notes in the diff or its message (D193); the test profiles' values are synthetic.
   - Three small points go in one commit on top, none a hazard while the ceiling is continuous-safe: the start state is the warning temperature and must not be called an upper bound; retry or exit must not hang on an error message's text; the clamped retry logs at a change of state, not every 250 ms.
   - Next: one push naming [accounts] after the run on d4017bf5 ends, then a second reading by both outside harnesses, then one full run. What a restart may assume is added to C1b's conditions
+- 2026-12-22T04:32Z Coordinator: the small commit on top (f45e8b8f: a typed capture error with two tests, the retry logged at a change of state, the start state named for what it is) is read before its push and cleared. Both go up together once the run on d4017bf5 has ended
+- 2026-12-22T04:40Z Full unmarked CI run 50967579362 on base/audio-dsp (d4017bf5) passed 100% green in 41.9 min (image x86_64 16.3 min, image products 20.6 min, image aarch64 17.8 min, lint x86_64 11.8 min, lint aarch64 9.2 min, accounts short-2 with AD 21.2 min — shortest of the 4 accounts jobs — plus all integrity, integrity-product, updates, and verdict jobs green).
+  - OS coordinator cleared b7693dee and follow-up polish commit f45e8b8f (typed CaptureOpenError, state-change retry logging, start-state wording; 30/30 tests green; [accounts] in head message) for push (#1414, #1416).
+  - Pushed b7693dee + f45e8b8f to base/audio-dsp; selective [accounts] CI run 50973943305 is in progress alongside the second outside reading on f45e8b8f.
+- 2026-12-22T04:41Z Coordinator: the full run on d4017bf5 passed (50967579362, 41.9 min, every job). b7693dee and f45e8b8f are on the branch; their run naming [accounts] is 50973943305.
+  - The second outside reading is started on f45e8b8f, both harnesses, each from an empty folder outside the repository with only the prompt (the nine source files, the unit; the project's name replaced; input closed). The first lines of the first harness's output show that folder as its working folder, a read-only sandbox and no instructions file loaded.
+  - Asked of both: each of the first reading's eleven findings as fixed or not, by the code path; new faults from the fixes (above all a gain above the ceiling, a renewal without fresh measurements, an exit that leaves the controls unlocked); the kernel structures by hand; the unit
+- 2026-12-22T04:50Z Coordinator: the second outside reading of f45e8b8f is back, and both harnesses end on BLOCK again (their texts and the ruling are in the untracked build/audio-dsp-review/round2/; the second harness's input was cut near the end of the profiles file).
+  - Both now call right: the kernel structures and ioctl numbers on both architectures, the non-finite latch, the stable thermal step, the bounded drain and the absolute deadline, exact matching.
+  - The ruling: no third round on this form. What still blocks is mostly about trusting the model and the sense data, which matters only above a continuous-safe ceiling; the first profile's ceiling is continuous-safe, and under it the model changes no gain in most of its range.
+  - stage C1a is cut down to the lease and the ceiling, the model out of the gain path;
+  - eight invariants are left to prove, each a finding of one or both readings (the raw value at or below the ceiling in real dB, ranges per lock state and no write cache, clamp and revoke first at start, the first unlock as a transaction, stop and failure end safe, lease timing, no silence after a transient fault, the unit);
+  - everything about sensing and the model is the list of conditions for a later stage that raises a ceiling.
+  - Three questions are with the Mac coordinator before any more code: whether the lease needs the sense capture, whether the continuous-safe ceiling is safe with no sensing at all, and what raising the cap in our kernel fork would take, with no service for the first usable speakers
+- 2026-12-22T04:53Z Coordinator: stage C1a's service is parked, by agreement with the Mac coordinator, whose answers were: the kernel's lease needs only the renewal write, not the sense capture; a ceiling chosen for both continuous heat and worst-case excursion is safe with no sensing at all; and the cap can be set in our kernel fork for each supported model in a few lines, with no service for the first usable speakers.
+  - Chosen: the kernel's cap. It avoids a privileged service on every image, a fixed UID, an extra CI part and a third review round, to hold what is a constant; the kernel enforces it across starts, crashes and suspends. It costs a small patch carried in the fork, for this maker only.
+  - Conditions given: the owner's word before the kernel commit is pushed (it departs from the upstream driver's safety design, on real hardware); only a model whose value is derived and checked gets it, the others stay muted by default; the commit read by the OS coordinator before its push; a decision record in the Mac range.
+  - base/audio-dsp is kept, unmerged, for the later stage; no more runs on it.
+  - The later stage (sensing and signal processing above a continuous-safe ceiling, D192) must meet these before any profile raises a ceiling, from the two readings:
+  - sense data proven fresh and valid: the age of samples, no backlog, nothing from before a suspend, a dead or misrouted sensor told from silence, an impedance fault stops the renewal;
+  - what a restart assumes: state kept across a restart of the service, an upper bound when there is none;
+  - idle proven uninterrupted before cooling is credited, and only exactly zero is idle;
+  - the model's attenuations relative to the applied gain, a hard excursion limit, no step up when a clamp clears;
+  - a rate fallback must not change the calibrated model;
+  - the raw value proven at or below the ceiling in real dB from the control's own dB information, integer arithmetic, ranges re-read at every lock transition, no write cache;
+  - clamp and revoke first at start; the first unlock as a transaction; stop and failure end safe; lease timing validated; a transient fault never silences the machine
+- 2026-12-22T05:18Z Selective [accounts] CI run 50973943305 on parked base/audio-dsp (f45e8b8f) finished 100% green in 37.6 min (image x86_64 11.8 min, accounts short-2 with AD 21.9 min, verdict green). Branch remains parked per OS coordinator ruling (#1464) pending T434 and future full-headroom IV-sense stage.

@@ -97,11 +97,14 @@ mkdir -p "$KIT_CANVAS_RUN" "$(dirname "$KIT_CANVAS_STATE")"
 (( ${#KIT_INSPECT} < 95 && ${#KIT_CANVAS_CONTROL} < 95 )) || fail "the window's socket paths are too long for macOS"
 rm -f "$KIT_INSPECT" "$KIT_INSPECT.renderer" "$KIT_CANVAS_CONTROL"
 
+# The framework's entries, and those of the repository's apps (apps/, beside kit/) when it has any.
+folders=("$KIT")
+[[ -d $top/apps ]] && folders+=("$top/apps")
 cd "$KIT"
 # In a session of its own, so that the terminal or the app that ran this script can end without
 # taking the window with it.
 nohup python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' \
-  node packages/canvas/node/cli.mjs dev "$KIT" --size 1440x900 > "$log" 2>&1 < /dev/null &
+  node packages/canvas/node/cli.mjs dev "${folders[@]}" --size 1440x900 > "$log" 2>&1 < /dev/null &
 pid=$!
 echo "$pid" > "$pidfile"
 for _ in $(seq 300); do

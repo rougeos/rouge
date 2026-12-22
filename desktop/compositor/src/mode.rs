@@ -567,12 +567,17 @@ impl Comp {
         }
         if end_keyboard {
             keyboard.unset_grab(self);
-            // The keyboard was on the popup: back to its toplevel (keys
-            // still reach the client, as designed).
-            if let Some(root) = root.filter(|r| r.is_alive()) {
-                let on_popup = keyboard.current_focus().is_some_and(|f| f != root && f.client().map(|c| c.id()).as_ref() == client);
+            // The keyboard was on the popup (or on what is left of it): back
+            // to its toplevel if that is a window on screen (keys still
+            // reach the client, as designed), else on (T441).
+            if let Some(root) = root {
+                let on_popup = keyboard.current_focus().is_some_and(|f| f != root && (!f.is_alive() || f.client().map(|c| c.id()).as_ref() == client));
                 if on_popup {
-                    keyboard.set_focus(self, Some(root), smithay::utils::SERIAL_COUNTER.next_serial());
+                    if root.is_alive() && self.window_of(&root).is_some() {
+                        keyboard.set_focus(self, Some(root), smithay::utils::SERIAL_COUNTER.next_serial());
+                    } else {
+                        self.keyboard_to_top();
+                    }
                 }
             }
         }

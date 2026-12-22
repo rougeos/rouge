@@ -2,10 +2,10 @@
 id: T420
 title: Memory: no software GPU device on a machine without a GPU
 status: queued
-owner: unassigned agent
+owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:37Z
+updated: 2026-12-22T04:58Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ It matters where there is no GPU by design: the agents' own desktops, and every 
 ## Log
 
 - 2026-12-22T04:37Z From the image's gate: a shell piece on a machine with no GPU draws on the software GPU, and writes about 40 lines of GPU probing into the session's journal at each start. Part of this task's ground: what a piece needs the GPU path for, and whether it can do without.
+- 2026-12-22T04:58Z assigned: unassigned

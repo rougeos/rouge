@@ -2109,7 +2109,8 @@ def t_session():
             "manager with no Wayland variable given, and a Flatpak app with only the Wayland socket, each fill "
             "90 to 101 % of their 280x176 window in their colour on the screen and report at least 10 frames. "
             "`rouge-session scale USER 1.5` answers scale 1.5 drawn the exact way, `... shrink` the shrink way, "
-            "`... exact` the exact way again (T352), and `... 1.5x` prints the usage and exits 2. "
+            "`... exact` the exact way again (T352), and `... 1.5x` prints the usage and exits 2, as "
+            "`rouge-session scale --help` does. "
             "`rouge-session stop` ends the compositor and the logind session and returns to virtual terminal 1, and "
             "leaves the compositor's unit inactive with result success and no Wayland socket or lock in the runtime "
             "folder, no background process and nothing in the compositor's cgroup; "
@@ -2462,14 +2463,17 @@ def t_session():
         # session tool (a development aid of the TEST image, over our
         # compositor's control socket, as the user): 1.5, the shrink way,
         # the exact way, each answered as it is set; a scale that is not a
-        # number is refused before anything is sent.
+        # number is refused before anything is sent, and --help is read as a
+        # request for the usage, never as a user's name.
         sc = [rcrun(f"rouge-session scale {user} {a}", timeout=60, lines=4) for a in ("1.5", "shrink", "exact", "1.5x")]
+        sc.append(rcrun("rouge-session scale --help", timeout=60, lines=2))
         checks["the display scale and its way switched at run time (rouge-session scale)"] = (
             sc[0][0] == 0 and "scale 1.5, drawn the exact way" in sc[0][1]
             and sc[1][0] == 0 and "scale 1.5, drawn the shrink way" in sc[1][1]
             and sc[2][0] == 0 and "scale 1.5, drawn the exact way" in sc[2][1]
-            and sc[3][0] == 2)
-        ev.append("--- rouge-session scale 1.5, shrink, exact, 1.5x\n" + "\n".join(f"(rc {rc}) {out}" for rc, out in sc))
+            and sc[3][0] == 2
+            and sc[4][0] == 2 and "ROUGE_SESSION_ENV" in sc[4][1] and "no user" not in sc[4][1])
+        ev.append("--- rouge-session scale 1.5, shrink, exact, 1.5x; rouge-session scale --help\n" + "\n".join(f"(rc {rc}) {out}" for rc, out in sc))
 
         rc, out = rcrun(f"rouge-session stop {user}", timeout=60)
         time.sleep(1)
@@ -2805,38 +2809,44 @@ while not d.endswith(b"\\n"):
     d += c
 r = json.loads(d)
 ws = r.get("windows", []) if isinstance(r, dict) else r
-print(json.dumps([{k: w.get(k) for k in ("app_id", "title", "x", "y", "width", "height", "frame")} for w in ws]))
+print(json.dumps([{k: w.get(k) for k in ("id", "app_id", "title", "x", "y", "width", "height", "frame")} for w in ws]))
 """
 
-# An app's inspect interface (kit/docs/backend.md, "The inspect interface"):
-# its tree, and the text fields that hold words marked as misspelled.
+# An app's inspect interface (kit/docs/backend.md, "The inspect interface").
+# `spelling.py SOCK marks`: the text fields that hold words marked as
+# misspelled; `SOCK node ID`: one node of the tree (role, value, bounds in
+# window points); `SOCK window`: what draws the window (drawnOn: on, gpu,
+# why; T042).
 G7_SPELLING = """import json, socket, sys
-s = socket.socket(socket.AF_UNIX)
-s.settimeout(10)
-s.connect(sys.argv[1])
-if sys.argv[2:3] == ["focus"]:
-    s.sendall(json.dumps({"op": "act", "id": sys.argv[3], "action": "focus"}).encode() + b"\\n")
-    print(s.makefile("r").readline().strip())
-    sys.exit(0)
-s.sendall(b'{"op":"tree"}\\n')
-d = b""
-while not d.endswith(b"\\n"):
-    c = s.recv(65536)
-    if not c:
-        break
-    d += c
-r = json.loads(d).get("ok")
+def ask(op):
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(10)
+    s.connect(sys.argv[1])
+    s.sendall(json.dumps(op).encode() + b"\\n")
+    d = b""
+    while not d.endswith(b"\\n"):
+        c = s.recv(65536)
+        if not c:
+            break
+        d += c
+    return json.loads(d).get("ok")
 out = []
-def walk(n):
+def walk(n, keep):
     if isinstance(n, dict):
-        if n.get("misspelled"):
-            out.append({"id": n.get("id"), "role": n.get("role"), "misspelled": n["misspelled"]})
+        if keep(n):
+            out.append({k: n.get(k) for k in ("id", "role", "value", "bounds", "misspelled")})
         for c in n.get("children") or []:
-            walk(c)
+            walk(c, keep)
     elif isinstance(n, list):
         for c in n:
-            walk(c)
-walk(r)
+            walk(c, keep)
+if sys.argv[2] == "window":
+    print(json.dumps((ask({"op": "window"}) or {}).get("drawnOn")))
+    sys.exit(0)
+if sys.argv[2] == "node":
+    walk(ask({"op": "tree"}), lambda n: n.get("id") == sys.argv[3])
+else:
+    walk(ask({"op": "tree"}), lambda n: bool(n.get("misspelled")))
 print(json.dumps(out))
 """
 
@@ -2851,10 +2861,19 @@ def t_play():
     app-<id>@<random>.service in app.slice; a window taller than the screen
     is fitted above the strip (the compositor's placement, T120), with a
     shadow (T329); the strip is light beside light windows (T330); a
-    misspelled word typed in a text field is marked (T317); the pointer
+    misspelled word typed in a text field is marked (T317), and the keys
+    typed are read back as its value; a window started with the GPU asked
+    for is drawn on a GPU, a software one counting (drawnOn, T042), and
+    what the shipped setting draws on is recorded; a double-click on Japanese
+    words selects one word, through the system's ICU (T042); the pointer
     shows our resize shape over a window's edge and the arrow over nothing
-    (T312); where the two windows the session opens by itself lie against
-    the strip is recorded, not judged, until the pins move to T351's fix.
+    (T312); our cursors are installed as the default Xcursor theme and
+    named in the session's environment, and ours reads them to recognize a
+    program's cursor pictures (T106); and the two windows the session opens by itself lie above the
+    strip once its zone is in (T351: the strip's piece file says it
+    reserves space; ours reports the session ready once that space counts
+    in the layout, or at its bound, and a window placed before the space
+    came is placed again when it does).
     Then the
     opener made to fail:
     the session starts all the same and the unit is failed. Moving,
@@ -2864,18 +2883,29 @@ def t_play():
     title = "The play set of the dev/TEST image: its windows open by themselves and from the strip's opener, framed by the painter"
     crit = ("`rouge-session start USER` succeeds; within 120 s our control socket lists a window of io.rouge.Tasks and "
             "one of io.rouge.Demo, each run by an app-<its id>@<hex>.service of the user's manager in app.slice, and "
-            "rouge-dev-apps.service has ended with result success; where those two windows' bottoms lie against the strip's top "
-            "line is recorded, not judged (a known fault, T351). The development strip (kit-react start --app "
+            "rouge-dev-apps.service has ended with result success; once ours' journal says the usable area is less than the "
+            "whole output (the strip's zone is in, within 60 s) and the two windows have stayed still for 2 s, both their bottoms are at or above the "
+            "strip's top line (read from G7-play.png), the strip's piece declaring that it reserves space (T351). The development strip (kit-react start --app "
             "/usr/lib/rouge/apps/dev-strip) and the painter (--app /usr/lib/rouge/apps/painter) run as the user, each "
-            "ours' child, and ours' journal says it switched to the painter's set. A Messages window started as the "
+            "ours' child, and ours' journal says it switched to the painter's set. Our cursor theme is there "
+            "(/usr/share/icons/rouge, with its default cursor), /usr/share/icons/default/index.theme says Inherits=rouge, and "
+            "the user's manager has XCURSOR_THEME=rouge and XCURSOR_SIZE=24, and ours' journal says 'cursor pictures: N frames of M "
+            "cursors from /usr/share/icons/rouge' with N and M at least 1 (T106). A Messages window started as the "
             "user asking 980x1400 on the 1280x800 screen is listed within 60 s shorter than 1400, its top at or below "
             "0 and its bottom at or above the strip's top line (read from G7-play.png); with it open, the 8 by 20 pixels "
-            "just right of its edge at 40% of its height are darker by at least 6 (mean of RGB) than in G7-play.png, and "
+            "just right of its edge at 40% of its height are darker by at least 4% (mean of RGB, at most 0.96 of its value in G7-play.png: a ratio, since what lies under the window sets the value), and "
             "ours' journal has no 'could not paint' line. The strip's colour is light (mean of RGB at least 150) and "
             "within 40 of Tasks' sidebar (the same chrome tone) in G7-play.png. Messages started as the user with its "
-            "inspect interface, its field focused through that interface and 'the wrnog word' typed on the VM's keyboard: within 20 s its tree has one field whose "
-            "misspelled words are exactly ['wrnog'], with en_US. With the pointer moved by the VM's USB tablet, the pixels "
-            "that differ around it from a dump with the pointer far away read as the arrow (its hot spot near the top "
+            "inspect interface and 'the wrnog word' typed on the VM's keyboard, with no press or focus given first (its field "
+            "takes the focus as the window appears, T353): within 20 s its tree has one field whose "
+            "misspelled words are exactly ['wrnog'], with en_US, and whose value reads 'the wrnog word' (what draws it under "
+            "the shipped painter setting is recorded). A second demo window (DEMO_TAB=text, its inspect interface, and "
+            "RUNE_CPU_FIRST=off: the GPU asked for from the first frame, as kit's drawn-on.gpu check does) is listed within "
+            "60 s; within 30 s its inspect window request's drawnOn reads gpu or gpu-software with the adapter named (T042); and after a click on its field ja-field (東京 five "
+            "times), a double-click on the field's third ideograph and x typed on the VM's keyboard, the field reads 東京 "
+            "five times with exactly one 東京 replaced by x, within 10 s (the system's ICU; T042). With the pointer moved by the VM's USB tablet, the pixels "
+            "that differ around it from a dump with the pointer far away (Tasks closed first, so that the screen has an empty "
+            "place) read as the arrow (its hot spot near the top "
             "left) over the empty desktop, and as a resize shape of the edge's direction 4 points outside Demo's frame, "
             "with still no 'could not paint' line. The opener run as the user "
             "(/usr/libexec/rouge-dev/rouge-dev-app files, messages, gtk) exits 0 each time and, within 120 s, the "
@@ -2883,7 +2913,7 @@ def t_play():
             "'A GTK 3 window', run by app-io.rouge.prototypes.Files@..., app-io.rouge.prototypes.Messages@... and "
             "app-org.gnome.Zenity@... in app.slice. With the opener replaced by one that fails, `rouge-session start` "
             "still succeeds, ours and graphical-session.target are active and rouge-dev-apps.service is failed; stop "
-            "and sign-out exit 0. Recorded: pictures G7-play.png, G7-fitted.png, G7-spelling.png, G7-cursor-*.png and G7-opened.png, and the journal's 'could not paint' lines")
+            "and sign-out exit 0. Recorded: pictures G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-cursor-*.png and G7-opened.png, and the journal's 'could not paint' lines")
     u = "s1"
     pw = f"{u}-{random.getrandbits(32):08x}"
     ours = "/usr/libexec/rouge-compositor"
@@ -2968,11 +2998,35 @@ def t_play():
                f"HOME=/home/{u} XDG_RUNTIME_DIR=/run/user/{uid} DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus "
                f"LANG=en_US.UTF-8")
 
+        # The strip started with KIT_SHELL_TRACE=1, so that its surface's
+        # start (renderer, layout, paint) is read on the image: the machine's
+        # folder holds the image's piece file with the command prefixed by
+        # env (a later folder's file of the same name replaces the piece).
+        v.run("mkdir -p /etc/rouge/shell.d && chmod 755 /etc/rouge /etc/rouge/shell.d && "
+              "sed 's|^command = |command = /usr/bin/env KIT_SHELL_TRACE=1 |' /usr/share/rouge/shell.d/dev-strip.shell "
+              "> /etc/rouge/shell.d/dev-strip.shell && chmod 644 /etc/rouge/shell.d/dev-strip.shell", check=True)
         rc, out = rcrun(f"rouge-session start {u}", timeout=150, lines=6)
         checks["session starts"] = rc == 0
         ev.append(f"--- rouge-session start (rc {rc})\n{out}")
 
-        # The two windows the session opens by itself.
+        # The two windows the session opens by itself. Where each stood, in
+        # the order seen: read every half second from the start until both
+        # are in, then while the strip's zone is waited for, so that a window
+        # placed again when the zone comes (T351) shows its two places.
+        places = {}
+
+        def note_places(ws):
+            for w in ws:
+                if w.get("app_id") in ("io.rouge.Tasks", "io.rouge.Demo"):
+                    r = w.get("frame") or w
+                    p = (r.get("x"), r.get("y"), r.get("width"), r.get("height"))
+                    seen_p = places.setdefault(w["app_id"], [])
+                    if not seen_p or seen_p[-1] != p:
+                        seen_p.append(p)
+        end = time.time() + 120
+        while time.time() < end and len(places) < 2:
+            note_places(windows())
+            time.sleep(0.5)
         found, ws = wait_windows({"tasks": lambda w: w.get("app_id") == "io.rouge.Tasks",
                                   "demo": lambda w: w.get("app_id") == "io.rouge.Demo"})
         _, ds = v.run(f"{mgr} systemctl --user show -P ActiveState -P Result rouge-dev-apps.service | tr '\\n' ' '")
@@ -2994,7 +3048,63 @@ def t_play():
             and bool(cjl) and cjl[0].strip().isdigit() and int(cjl[0]) >= 1)
         ev.append(f"--- strip {strip}; painter {painter}\n--- the count of 'painter: switched to set' lines and the last of them, then "
                   f"'could not paint' (recorded):\n{cj}")
-        time.sleep(5)
+
+        # Our cursors as an Xcursor theme (T106, D218): the theme, the
+        # default theme naming it, the session's environment naming it and
+        # its size for the toolkits that read them, and ours reading it to
+        # recognize a program's cursor pictures (--cursor-theme, the
+        # session's leader): its one line at start says how many frames.
+        _, xc = v.run("test -f /usr/share/icons/rouge/index.theme && test -e /usr/share/icons/rouge/cursors/default "
+                      "&& echo theme=yes; grep -x 'Inherits=rouge' /usr/share/icons/default/index.theme; "
+                      f"{mgr} systemctl --user show-environment | grep -E '^XCURSOR_(THEME|SIZE)=' | sort; "
+                      f"journalctl -b _UID={uid} --no-pager -o cat | grep -a 'cursor pictures: ' | cut -c1-200 | head -3", timeout=60)
+        recognized = re.search(r"cursor pictures: ([1-9][0-9]*) frames of ([1-9][0-9]*) cursors from /usr/share/icons/rouge", xc)
+        checks["our cursor theme, the default one and named in the session"] = (
+            "theme=yes" in xc and "Inherits=rouge" in xc and "XCURSOR_THEME=rouge" in xc and "XCURSOR_SIZE=24" in xc)
+        checks["ours reads our cursor theme to recognize a program's cursors"] = recognized is not None
+        ev.append(f"--- the cursor theme (T106), and ours' 'cursor pictures' lines:\n{xc}")
+        # The strip's zone is in before the picture and the first windows are
+        # read: ours logs "the usable area is now ..." each time the layer
+        # surfaces' zones change it; the strip's is the first that is less
+        # than the whole 1280x800 output (a line for the whole output comes
+        # first when the background's layer surface, which reserves nothing,
+        # is in: seen in run 50951162474). A window placed before it is
+        # placed again once it comes (T351), so the windows are then read
+        # until they stay where they are for 2 s. Bounded, not timed: a slow
+        # machine waits longer, a fast one not at all.
+        zone, end = "", time.time() + 60
+        while time.time() < end:
+            _, zl = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a 'the usable area is now' "
+                          "| cut -c1-200 | head -20", timeout=30)
+            zone = next((line for line in zl.splitlines() if "the usable area is now" in line
+                         and "is now 0,0 1280x800 " not in line), "")
+            if zone:
+                break
+            note_places(windows())
+            time.sleep(1)
+        last, still_since, end = None, time.time(), time.time() + 30
+        while time.time() < end:
+            cur = windows()
+            note_places(cur)
+            now = sorted((w.get("app_id"), json.dumps(w.get("frame") or w, sort_keys=True)) for w in cur
+                         if w.get("app_id") in ("io.rouge.Tasks", "io.rouge.Demo"))
+            if now != last:
+                last, still_since = now, time.time()
+            elif time.time() - still_since >= 2:
+                break
+            time.sleep(0.5)
+        # How long after ours started the strip's zone came (T351: READY waits
+        # for it up to 2 s), from the journal's monotonic clock.
+        _, zt = v.run(f"echo start=$({mgr} systemctl --user show -P ExecMainStartTimestampMonotonic rouge-compositor.service); "
+                      f"journalctl -b _UID={uid} --no-pager -o short-monotonic | grep -a 'the usable area is now' "
+                      "| grep -a -v 'is now 0,0 1280x800 ' | head -1 | cut -c1-40", timeout=30)
+        zm = re.search(r"start=(\d+)", zt)
+        zz = re.search(r"\[\s*(\d+\.\d+)\]", zt)
+        zone_after = round(float(zz.group(1)) * 1000 - int(zm.group(1)) / 1000) if zm and zz and int(zm.group(1)) else None
+        ev.append(f"--- the first windows' places (x, y, width, height of the frame, else the window), in the order seen: {places}")
+        ev.append(f"--- the strip's zone in: {zone.strip() or 'not seen in 60 s'}; "
+                  f"{zone_after} ms after ours started" if zone_after is not None else f"--- the strip's zone in: "
+                  f"{zone.strip() or 'not seen in 60 s'}; its time after ours started not read ({zt.strip()[-200:]})")
         pw, ph, ppx = screendump(qsock, "G7-play")
 
         # A window taller than the screen is fitted above the strip. The
@@ -3009,22 +3119,38 @@ def t_play():
             top -= 1
         strip_top = top - 1
 
-        # The session's first windows and the strip (T351): recorded, not
-        # judged. A known fault: with the compositor at 16fe7d76 the strip
-        # counts as in at its first layer surface, before its zone counts,
-        # so Tasks and the demo are still placed against the whole screen
-        # (run 50836546803: bottoms 794 and 792, the strip's top 767). When
-        # the pins move to T351's fix, this line goes back among the checks:
-        # each bottom at or above strip_top + 1, both windows listed.
+        # The session's first windows lie above the strip (T351). The
+        # strip's piece file says `reserves = yes` (kit/play.bst), and ours
+        # holds READY=1 until one of the strip's layer surfaces holds its
+        # exclusive zone in the layout, or its bound (2 s); a window placed
+        # before the zone came is placed again when it does. So, read once
+        # the zone is in and the windows are still (above), Tasks and the
+        # demo lie above the strip. Before the fix (compositor at 16fe7d76,
+        # run 50836546803) their bottoms were 794 and 792 against the
+        # strip's top at 767; with READY alone and the strip later than the
+        # bound on CI's VM (05105312, run 50917466374), the demo's was 794.
         def bottom(w):
             r = w.get("frame") if isinstance(w.get("frame"), dict) else w
             return r["y"] + r["height"] if all(isinstance(r.get(k), int) for k in ("y", "height")) else None
         firsts = [w for w in windows() if w.get("app_id") in ("io.rouge.Tasks", "io.rouge.Demo")]
         bottoms = {w["app_id"]: bottom(w) for w in firsts}
         above = len(bottoms) == 2 and all(b is not None and b <= strip_top + 1 for b in bottoms.values())
-        ev.append(f"--- recorded, not judged (known fault, T351; judged again when the pins move to its fix): "
-                  f"the first windows' bottoms {bottoms}; the strip's top line {strip_top} of {ph}; "
-                  f"{'above the strip' if above else 'behind the strip'}")
+        checks["the session's first windows lie above the strip"] = above
+        _, piece = v.run("cat /usr/share/rouge/shell.d/dev-strip.shell 2>&1 | cut -c1-300", timeout=30)
+        _, ready = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a -E "
+                         "'session: (READY=1|shell process .* is in)' | cut -c1-300 | head -6", timeout=60)
+        # The strip's start, in the journal's monotonic seconds beside ours'
+        # start: ours' lines on the strip, the strip's surface traced
+        # (KIT_SHELL_TRACE, wall clock ms), its first frame (T351, T390).
+        _, strip_lines = v.run(f"echo ours started at $({mgr} systemctl --user show -P ExecMainStartTimestampMonotonic "
+                               f"rouge-compositor.service) us; journalctl -b _UID={uid} --no-pager -o short-monotonic | "
+                               "grep -a -E 'dev-strip|kit: shell trace|\"event\":\"first-frame\"|usable area|READY=1' "
+                               "| cut -c1-260 | head -40", timeout=60)
+        ev.append(f"--- the first windows' bottoms {bottoms}; the strip's top line {strip_top} of {ph}; "
+                  f"{'above the strip' if above else 'behind the strip'}\n--- the strip's piece file\n{piece}"
+                  f"\n--- ours' journal on READY and the usable area\n{ready}"
+                  f"\n--- the strip's start (started with KIT_SHELL_TRACE=1 from /etc/rouge/shell.d), every first-frame "
+                  f"line of the session's apps beside it:\n{strip_lines}")
 
         # The strip is light beside light windows (T330): its colour against
         # Tasks' sidebar, the same chrome tone, 8 by 8 pixels 16 points in
@@ -3059,7 +3185,10 @@ def t_play():
         # whose shadow reaches furthest. Just right of its edge, at 40% of its
         # height, 8 columns by 20 rows are darker than the same pixels in
         # G7-play, before it opened (what is there, the windows behind it,
-        # does not move); and the painter refused no piece.
+        # does not move); and the painter refused no piece. The darkening is
+        # a ratio, since what lies under the window sets the value: over a
+        # white window 255.0 became 240.2 (5.8% darker, run 50951162474), over
+        # the desktop 96.3 became 90.8 (5.7%, run 50965668633); 4% is asked.
         tall = next((w for w in ws if fitted(w)), None)
 
         def mean(buf, w, x0, y0):
@@ -3072,8 +3201,9 @@ def t_play():
                 before, after = round(mean(ppx, pw, sx, sy), 1), round(mean(fpx, fw, sx, sy), 1)
         _, refused = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a -c 'could not paint'")
         checks["a shadow under the active window, and no piece refused"] = (
-            before is not None and after <= before - 6 and refused.strip() == "0")
-        ev.append(f"--- right of the active window, mean of RGB before {before}, with it {after}; "
+            before is not None and after <= before * 0.96 and refused.strip() == "0")
+        ratio = round(after / before, 3) if before else None
+        ev.append(f"--- right of the active window, mean of RGB before {before}, with it {after} (ratio {ratio}, at most 0.96 asked); "
                   f"'could not paint' lines: {refused.strip()}")
         v.run(f"{mgr} systemctl --user stop {tall_unit}", timeout=60)
         end = time.time() + 30
@@ -3082,9 +3212,9 @@ def t_play():
 
         # Spelling (T317): a misspelled word typed in a text field is marked,
         # with the image's en_US dictionary. Messages' field (messages-field)
-        # is focused through its inspect interface, the words are typed on
-        # the VM's keyboard (QMP) and the field's marks read from that
-        # interface.
+        # takes the focus as its window appears (T353), the words are typed
+        # on the VM's keyboard (QMP) with nothing pressed first, and the
+        # field's marks are read from its inspect interface.
         def qmp_input(steps):
             """Sends input events to the VM (its USB keyboard and tablet):
             each step a list of events, then a pause of 40 ms."""
@@ -3124,15 +3254,10 @@ def t_play():
                         timeout=60, lines=3)
         found, _ = wait_windows({"messages": lambda w: w.get("app_id") == "io.rouge.prototypes.Messages"}, seconds=60)
         time.sleep(3)
-        # Its field takes the keys once focused (through the inspect
-        # interface's focus action, as a click would): Messages opens with
-        # no text field focused (seen in the VM, 2026-12-21).
-        _, foc = v.run(f"{mgr} python3 /run/g7/spelling.py {sp_sock} focus messages-field 2>&1 | tail -1", timeout=60)
-        time.sleep(1)
         type_keys("the wrnog word")
         marked, end = [], time.time() + 20
         while time.time() < end:
-            _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {sp_sock} 2>&1 | tail -1", timeout=60)
+            _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {sp_sock} marks 2>&1 | tail -1", timeout=60)
             try:
                 marked = json.loads(t.strip().splitlines()[-1])
             except (ValueError, IndexError):
@@ -3143,12 +3268,108 @@ def t_play():
         checks["a misspelled word typed in a text field is marked"] = (
             rc == 0 and found["messages"]
             and any(isinstance(m, dict) and m.get("misspelled") == ["wrnog"] for m in marked))
-        ev.append(f"--- Messages with its inspect interface (rc {rc})\n{out}\n--- its field focused: {foc.strip()}; 'the wrnog word' typed; "
-                  f"fields with marks: {marked}")
+        # The keys typed on the VM's keyboard are read back as the field's
+        # value (the keymap through libxkbcommon, loaded by name; T042).
+        checks["the keys typed are read back as the field's value"] = any(
+            isinstance(m, dict) and m.get("value") == "the wrnog word" for m in marked)
+        ev.append(f"--- Messages with its inspect interface (rc {rc})\n{out}\n--- 'the wrnog word' typed, nothing pressed first; "
+                  f"fields with marks, and their values: {marked}")
+        # What draws Messages' window under the shipped painter setting, and
+        # the strip's, recorded and not judged. On a machine with no GPU the
+        # shipped setting stays on the CPU painter, which is what is wanted
+        # there (run 50965668633 read "cpu", with no GPU given up). What the
+        # base must prove is that the GPU path loads when it is asked for:
+        # that is judged on the demo window below, started as kit's
+        # drawn-on.gpu check starts it. On a machine with a real GPU the
+        # shipped setting must choose it; that is seen on the laptop today
+        # and belongs to the lab machine's check when there is one.
+        _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {sp_sock} window 2>&1 | tail -1", timeout=60)
+        ev.append(f"--- what draws Messages' window under the shipped painter setting (drawnOn, recorded): {t.strip()[-300:]}")
+        _, t = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a 'dev-strip.*the window is drawn on' | tail -3")
+        ev.append(f"--- what draws the strip (its log, recorded): {t.strip()[-600:]}")
         screendump(qsock, "G7-spelling")
         v.run(f"{mgr} systemctl --user stop {sp_unit}", timeout=60)
         end = time.time() + 30
         while time.time() < end and any(w.get("app_id") == "io.rouge.prototypes.Messages" for w in windows()):
+            time.sleep(2)
+
+        # Japanese words (T042): the renderer finds their boundaries through
+        # the system's ICU (libicuuc, loaded by name); without it each
+        # ideograph is a word. A second demo window, with its inspect
+        # interface, opens on its text screen, whose field ja-field holds
+        # 東京 five times with no space: a click gives it the focus, a
+        # double-click on its third character selects a word, and x typed
+        # over it is read back from the tree. One 東京 replaced by x passes;
+        # one ideograph replaced would be the fallback.
+        ja_sock = f"/run/user/{uid}/g7-ja.sock"
+        ja_unit = "app-io.rouge.Demo@7a9a1.service"
+        before = {w.get("id") for w in windows() if w.get("app_id") == "io.rouge.Demo"}
+        rc, out = rcrun(f"{mgr} systemd-run --user --quiet --collect --slice=app.slice --unit={ja_unit} "
+                        f"--setenv=KIT_INSPECT={ja_sock} --setenv=DEMO_TAB=text --setenv=DEMO_DB=/run/user/{uid}/g7-ja.db "
+                        f"--setenv=RUNE_CPU_FIRST=off "
+                        f"/usr/bin/kit-react start --app /usr/lib/rouge/apps/demo --size 1000x700 --title-bar hidden",
+                        timeout=60, lines=3)
+        ja_win, field, ja_value, end = None, None, None, time.time() + 60
+        while time.time() < end and not (ja_win and field):
+            ja_win = next((w for w in windows() if w.get("app_id") == "io.rouge.Demo" and w.get("id") not in before), None)
+            _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {ja_sock} node ja-field 2>&1 | tail -1", timeout=60)
+            try:
+                field = (json.loads(t.strip().splitlines()[-1]) or [None])[0]
+            except (ValueError, IndexError, AttributeError):
+                field = None
+            time.sleep(2)
+        # What draws it (T042): on Linux the renderer draws through Vulkan,
+        # loaded by name; the VM has no GPU, so Mesa's software Vulkan
+        # (lavapipe) is the adapter and the reading is gpu-software. With
+        # the GPU asked for, "pending" is waited out, bounded; "cpu" then
+        # comes with the reason the GPU was given up.
+        drawn, end = None, time.time() + 30
+        while time.time() < end:
+            _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {ja_sock} window 2>&1 | tail -1", timeout=60)
+            try:
+                drawn = json.loads(t.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                drawn = t.strip()[-300:]
+            if isinstance(drawn, dict) and drawn.get("on") in ("gpu", "gpu-software"):
+                break
+            time.sleep(2)
+        checks["the window is drawn on a GPU, a software one counting (drawnOn)"] = (
+            isinstance(drawn, dict) and drawn.get("on") in ("gpu", "gpu-software") and bool(drawn.get("gpu")))
+        ev.append(f"--- what draws the demo's window with the GPU asked for (RUNE_CPU_FIRST=off; drawnOn): {drawn}")
+        if ja_win and field and isinstance(ja_win.get("x"), int) and isinstance(ja_win.get("y"), int):
+            time.sleep(2)
+            fb = field["bounds"]
+            # The third ideograph: the text starts 12 points in (the
+            # field's padding) and an ideograph at its size is about 14
+            # points wide; any but the first two would do.
+            jx, jy = ja_win["x"] + fb[0] + 12 + 14 * 2.5, ja_win["y"] + fb[1] + fb[3] / 2
+            click = [[{"type": "btn", "data": {"down": True, "button": "left"}}],
+                     [{"type": "btn", "data": {"down": False, "button": "left"}}]]
+            point_at(jx, jy)
+            time.sleep(0.5)
+            qmp_input(click)
+            time.sleep(0.6)
+            qmp_input(click + click)
+            time.sleep(0.5)
+            type_keys("x")
+            end = time.time() + 10
+            while time.time() < end:
+                _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {ja_sock} node ja-field 2>&1 | tail -1", timeout=60)
+                try:
+                    ja_value = (json.loads(t.strip().splitlines()[-1]) or [{}])[0].get("value")
+                except (ValueError, IndexError, AttributeError):
+                    ja_value = t.strip()[-300:]
+                if isinstance(ja_value, str) and "x" in ja_value:
+                    break
+                time.sleep(1)
+        checks["a double-click selects one Japanese word (the system's ICU)"] = (
+            isinstance(ja_value, str) and ja_value.count("x") == 1 and ja_value.replace("x", "東京") == "東京" * 5)
+        ev.append(f"--- the demo on its text screen (rc {rc}) {out}\n--- its window {ja_win and {k: ja_win.get(k) for k in ('x', 'y', 'width', 'height')}}; "
+                  f"ja-field {field}; after a click, a double-click on its third ideograph and x typed: {ja_value!r}")
+        screendump(qsock, "G7-japanese")
+        v.run(f"{mgr} systemctl --user stop {ja_unit}", timeout=60)
+        end = time.time() + 30
+        while time.time() < end and any(w.get("app_id") == "io.rouge.Demo" and w.get("id") not in before for w in windows()):
             time.sleep(2)
 
         # The pointer's cursor (T312): our set, drawn by the painter. Over a
@@ -3158,7 +3379,16 @@ def t_play():
         # read from two screen dumps, the pointer at the spot and then far
         # away: what differs in 64 by 64 pixels around the spot is the
         # cursor. The arrow's hot spot is near its top left corner, a resize
-        # shape's at its centre.
+        # shape's at its centre. Tasks is closed first: since the first
+        # windows are placed again when the strip's zone comes (T351), Tasks
+        # and the demo cover the screen to within 40 points of its sides, and
+        # the check needs a place with nothing under the pointer, and one far
+        # from the spot (seen in run 50951162474: no such place, no reading).
+        for row in unit_of("io.rouge.Tasks"):
+            v.run(f"{mgr} systemctl --user stop {row[0]}", timeout=60)
+        end = time.time() + 30
+        while time.time() < end and any(w.get("app_id") == "io.rouge.Tasks" for w in windows()):
+            time.sleep(2)
         ws = windows()
         rects = []
         for w in ws:
@@ -3191,9 +3421,12 @@ def t_play():
                          if clear(x, y, 40) and abs(x - x0) + abs(y - y0) > 200), None)
 
         def cursor_box(name, x, y):
+            """The box of what differs around (x, y) between a dump with the
+            pointer there and one with it far away; "no place away" when no
+            point 40 clear of every window is far enough (nothing dumped)."""
             far = away_from(x, y)
             if far is None:
-                return None
+                return "no place away"
             point_at(x, y)
             time.sleep(1.5)
             _, _, a = screendump(qsock, f"G7-cursor-{name}")
@@ -3210,8 +3443,8 @@ def t_play():
             return (min(xs), min(ys), max(xs), max(ys)) if xs else None
 
         def shape(box):
-            if box is None:
-                return "none"
+            if box is None or isinstance(box, str):
+                return box or "none"
             x0, y0, x1, y1 = box
             if x0 >= -8 and y0 >= -6 and y1 >= 10 and x1 >= 6:
                 return "arrow"
@@ -3222,6 +3455,10 @@ def t_play():
         if empty is not None:
             box = cursor_box("empty", *empty)
             seen["empty"] = (empty, box, shape(box))
+        else:
+            seen["empty"] = (None, None, "no empty place")
+        if not spots:
+            seen["edge"] = (None, None, None, None, "no edge 12 clear of other windows")
         for _, app, side, sx, sy in spots[:1]:
             box = cursor_box("edge", sx, sy)
             seen["edge"] = (app, side, (sx, sy), box, shape(box))
@@ -3230,7 +3467,8 @@ def t_play():
             seen.get("empty", ("",))[-1] == "arrow" and seen.get("edge", ("",))[-1] == "resize"
             and refused.strip() == "0")
         ev.append(f"--- cursors (the changed box from the hot spot, and its shape): {seen}; "
-                  f"{len(spots)} edge spots; 'could not paint' lines {refused.strip()}")
+                  f"{len(spots)} edge spots; 'could not paint' lines {refused.strip()}\n--- windows then: "
+                  f"{[(w.get('app_id'), (w.get('frame') or w).get('x'), (w.get('frame') or w).get('y'), (w.get('frame') or w).get('width'), (w.get('frame') or w).get('height')) for w in ws]}")
 
         # What the strip's buttons run: the opener, as the user.
         rcs = {}

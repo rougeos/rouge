@@ -5,7 +5,7 @@ status: in-progress
 owner: localization build agent (the checks agent)
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T04:09Z
+updated: 2026-12-22T04:42Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T165
@@ -151,3 +151,4 @@ One question it raised: is an app's name translated?
 - 2026-12-22T04:08Z The warnings follow-up: run 50966142585 on kit/t170-stage2-warnings at ffc13e73 passed every job on arm64 and x86_64.
   - Ready for the coordinator to land.
 - 2026-12-22T04:09Z Follow-up on main: the seven locals named t beside an imported t are renamed (three of them printed a warning at each start of the Tasks app and the canvas), a workspace check fails on any such diagnostic, and kit/docs/changes.md has stage 2's entry for app authors. Landed on run 50966142585, read green on every job on both architectures. The apps coordinator is told. Stage 3 waits for the owner.
+- 2026-12-22T04:42Z Main's run on the warnings follow-up (50969466874, f9c2630b) was red on one check, animated-number.burst.never-blank, which this change does not touch; it also failed on another branch's x86_64 the same hour. Followed in T433.

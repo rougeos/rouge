@@ -14,7 +14,7 @@
     "lucide-static": "1.92.0"
   },
   "scripts": {
-    "generate": "node scripts/generate.mjs ../../node_modules/lucide-static",
+    "generate": "node scripts/generate.mjs ../../../node_modules/lucide-static",
     "test": "node --test test/*.test.mjs"
   }
 }
