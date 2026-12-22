@@ -33,7 +33,21 @@ The effective default for a kind is, in order:
 3. the only app that declares the kind;
 4. otherwise none, and the chooser asks.
 
-An app's install never changes it, and neither does a fallback (apps coordinator).
+An app's install never changes the person's choice, and neither does a fallback (apps
+coordinator). The third is an inferred choice, though, and installing or removing an app changes
+it while the saved choice stays the same. So two cases are written out, each with its check
+(apps coordinator):
+- **A second capable app is installed after the first.** The kind then has no effective default
+  unless the person or the image chose one, and the next open asks with the chooser. It does not
+  stay silently on the first app.
+- **An explicitly chosen app is removed while another is installed.** The saved choice stays in
+  the person's file: GIO skips a default that names an app no longer installed, and keeps its
+  line (OS coordinator, seen on the image). The next open asks before another app is used, and
+  a reinstall brings the choice back. That reinstall is a check of the desktop's suite.
+
+An `[Added Associations]` line is never taken as proof that an app can open a kind. `gio mime`
+writes one beside each default it sets, and it stays after the default moves on (OS
+coordinator). Only the app's installed entry says what it opens.
 
 ## One way to open a file
 
@@ -51,7 +65,10 @@ the framework, which the desktop uses too: "open this file", optionally "with th
      through the document portal and not by a path the sandbox cannot see.
 4. Answers one of these outcomes, each named, so that Files can say what happened without
    reading desktop entries itself (apps coordinator):
-   - opened;
+   - delivered: the call was taken by the running app, or the app was started with it. This is
+     all the caller knows. The app may still decline it later (opens.md), so the caller never
+     shows an opened file, and never tries a second app;
+   - the file itself cannot be read, or is gone, kept apart from the next one;
    - no app for this kind;
    - the app does not open this kind (a stale default, after an app changed what it declares);
    - the app is gone or disabled;
@@ -61,6 +78,12 @@ the framework, which the desktop uses too: "open this file", optionally "with th
 
    The view and the selection in Files stay as they were when a request fails or is cancelled.
 
+   The file is handed by its exact bytes: the bus carries a `file:` URI that escapes every
+   byte. A name that a route cannot carry (the command line's limit in opens.md) fails, with a
+   line saying so, and no other file is opened in its place. The checks of the handoff carry the
+   activation context (the token that brings the app forward) and names that are not plain text
+   (apps coordinator).
+
 An app declaring a kind gives it no access to a file. The file is handed only by the person's
 act, through this entry point or the portal (apps and OS coordinators).
 
@@ -69,7 +92,18 @@ act, through this entry point or the portal (apps and OS coordinators).
 - It lists the apps that declare the kind, by name, the default marked.
 - A choice there is used once and changes nothing.
 - "Always open [kind] with…" is separate and explicit. It sets the person's default for that
-  kind, and Settings can undo it (apps coordinator).
+  kind (apps coordinator).
+- **No reset in the first build.** `gio mime` sets a default and has no call that removes one
+  (OS coordinator, read on the image). So the first build offers "choose another app", and
+  shows no "reset" label anywhere. A real way back to the system's choice is tracked apart (the
+  kit coordinator makes the task). It needs either a small tool of ours that links the platform
+  library, whose licence makes it the owner's call, or a tool of the image's, which is the OS
+  side's. When it comes, reset removes only that kind's choice, reads the effective choice back,
+  leaves every other kind as it was, and keeps the old choice when the write fails. Its checks
+  include a kind with both added and removed associations, beside one that is left alone (apps
+  coordinator).
+- Choosing another app is reachable from Files too, not only from Settings, in case the owner
+  chooses the narrower Settings scope (apps coordinator).
 - A file whose kind no app declares: the line names the file and why it could not open. The
   chooser is offered if any app is a candidate; otherwise there is only a way to dismiss it, and
   a way to find compatible apps once a store exists. Nothing is guessed and nothing is run
@@ -83,10 +117,11 @@ act, through this entry point or the portal (apps and OS coordinators).
 
 T372's catalog has Default Apps with Web Browser, Mail and PDF Documents. Those stay easy to find.
 The apps coordinator proposes, behind them, a searchable list by kind (common names and
-extensions), each with its current app and a reset to the system's choice. Links (web, mail) are
+extensions), each with its current app; a reset to the system's choice comes with the way back
+above, not in the first build. Links (web, mail) are
 told apart from local files: they are `x-scheme-handler/…` kinds in the same file, shown in their
-own group. Settings, Files and the desktop read the same effective choice. How far this page goes
-is the owner's (T572, Q504).
+own group. Settings, Files and the desktop read the same effective choice, and each reads it
+again after a change made elsewhere. How far this page goes is the owner's (T572, Q504).
 
 ## What must never be reachable this way
 
@@ -116,9 +151,14 @@ through a shell, as the system values for sound are written.
 - The app's id is checked against the installed entries that declare that kind.
 - Only Settings and the chooser's "always" do it.
 
-Which tool depends on what the image has, and that is the OS coordinator's to say: GIO's
-command-line tool (`gio mime`) if it is there, otherwise the freedesktop one (`xdg-mime default`).
-If neither is on the image, this becomes a question for the owner.
+The image has GIO's: `/usr/bin/gio`; the freedesktop `xdg-mime` is not on it (OS coordinator,
+tried on the image in a throwaway account, 2026-12-22). What was seen:
+- `gio mime KIND APP.desktop` sets the default, exits 0, and writes two lines: the kind under
+  `[Default Applications]` and the same under `[Added Associations]`.
+- For an app that is not installed, it exits 1 and writes nothing.
+- It has no call that resets a kind.
+
+Our checks run the same command in an account of their own, never the person's.
 
 Two others were weighed and set aside:
 - Linking GIO into one of our processes. It is under the LGPL, and a dependency that is not MIT
@@ -135,7 +175,9 @@ Two others were weighed and set aside:
   - the lint refusing the kinds above;
   - trying, on the image, what `OpenURI` does with no backend, and the rule that a Flatpak
     exports only files named after its id. Both are the OS coordinator's reading, not tried;
-  - which tool writes the person's choice on the image (`gio mime` or `xdg-mime`).
+  - what GIO answers for a kind with a second capable app installed, once T564 gives the image
+    its cache;
+  - later, a tool of the image's for the way back, if that is the route chosen.
 - **Apps:**
   - Files calls the one entry point and shows its outcomes;
   - Settings' Default Apps, its scope the owner's (T572).
@@ -149,9 +191,13 @@ Two others were weighed and set aside:
 
 1. `kit.opens` refuses the kinds that run something (small, on T558's branch or after it).
 2. The entry point with the effective default from the files above, the bus and `Exec` routes,
-   and the outcomes, with checks: a default set, an only candidate, none, a stale default, a
-   removed app.
-3. The chooser (Open With), with its "always" writing the person's choice.
+   and the outcomes. Its checks:
+   - a default set, an only candidate, none, a stale default;
+   - a second capable app installed after the first;
+   - a chosen app removed while another is installed, then installed again;
+   - a name that is not plain text, and one a route cannot carry.
+3. The chooser (Open With), with its "always" writing the person's choice through `gio mime`,
+   and "choose another app" from Files and Settings. The way back is tracked apart.
 4. Files on it; Settings' page.
 5. The portal's chooser backend, with the base system's configuration.
 
