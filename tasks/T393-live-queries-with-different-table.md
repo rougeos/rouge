@@ -5,7 +5,7 @@ status: in-progress
 owner: live-query agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:40Z
+updated: 2026-12-22T04:43Z
 parent: T392
 ---
 
@@ -38,3 +38,9 @@ Small case from source review, to reproduce in a check
 - 2026-12-22T03:55Z checked: Check the update in either mount order and after changing the dependency list with the same SQL and parameters.
 - 2026-12-22T03:55Z checked: Equal queries with the same dependencies still share work and unsubscribing leaves the other live readers intact.
 - 2026-12-22T04:40Z Run 50970907845 of the kit workflow on 28ac4130: green on every arm64 job (x86_64 and macOS not needed by the change). In it: live-query's 17 unit tests in npm test, and the live-query part's 4 PASS in behaviour-3. The branch's head 679fae77 adds only the bench script, [skip ci]. Done on my side; for the coordinator to read and land.
+- 2026-12-22T04:43Z Weak points that both our layer and the reference app's share, larger than these tasks:
+  - each publish tests every entry against the changed tables (entries times tables); an index from table to entries would make it cost what it re-runs.
+  - the cache of rows by id is never trimmed: a deleted row's object stays.
+  - table dependencies are named by hand; a view hides the tables it reads (T393's counts_view). A check in development of the tables a statement really reads would catch a missing one.
+  - a nested transaction that throws, is caught by the outer one, and the outer commits: the inner's partial writes are committed. The reference app does the same (it reuses the outer transaction, with no savepoint).
+  - a bigint parameter makes the key's JSON.stringify throw (on main too).

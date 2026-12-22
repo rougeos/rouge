@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:28Z
+updated: 2026-12-22T04:45Z
 ---
 
 ## Goal
@@ -28,3 +28,11 @@ The workflow file is announced to the OS coordinator before the push.
 
 - 2026-12-22T04:18Z Announced to the OS coordinator before any push, as agreed for the workflows: nothing of the base reads the framework's x86_64 branch jobs; cleared. The runner queue measured by the review is the organization's limit of 60 jobs at once; that question is in the owner's inbox as T424, raised by the OS coordinator with both sides' figures.
 - 2026-12-22T04:28Z started
+- 2026-12-22T04:45Z Pushed kit/t417-x86-after-arm64 eb70980a (one signed commit), after the coordinator's clearance and T416's verdict. The change:
+  - kit.yml: a new job build (x86_64, after arm64) that needs the plan and every arm64 test job, and runs on a branch only when the plan has x86_64 and they all passed, with x86_64 test and image jobs of its own (same names, matrices and steps).
+  - The existing build (x86_64) and its jobs are main's path, unchanged, and on a branch run only with the word x86_64-now in brackets in the head commit.
+  - Separate test jobs because a job needing both builds would wait on main for the second's condition, which GitHub reads only once the arm64 tests end.
+  - The plan gets an x86_64_now output.
+  - kit/tests/tools/ci reads either build and says when a failed arm64 test is why x86_64 did not run.
+  - agents/ci.md and kit/docs/ci.md updated.
+  - Probe branch kit/t417-probe 9caa9e20 on top: every test job fails at once, on purpose, to show that no x86_64 job starts. It is for the coordinator to delete after.

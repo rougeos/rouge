@@ -5,7 +5,7 @@ status: in-progress
 owner: live-query agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:40Z
+updated: 2026-12-22T04:43Z
 parent: T392
 ---
 
@@ -40,3 +40,4 @@ A small test can fail the first begin, then write and throw in the next transact
 - 2026-12-22T03:56Z Merged main into the branch (b4cbdcfd; the parts list and shard 3 now hold both pseudo-entries and live-query). Run 50967422303 of the kit workflow started on it; the hand-started run before it is cancelled by this push.
 - 2026-12-22T04:19Z Run 50967422303: every arm64 job green but unit-pictures, where the controller rule failed on the new test app (two controllers in one file). Fixed (28ac4130: useItems.ts, useItemCount.ts); on the remote machine the whole npm test, the typecheck and the live-query part pass. A new kit run started by hand on 28ac4130.
 - 2026-12-22T04:40Z Run 50970907845 of the kit workflow on 28ac4130: green on every arm64 job (x86_64 and macOS not needed by the change). In it: live-query's 17 unit tests in npm test, and the live-query part's 4 PASS in behaviour-3. The branch's head 679fae77 adds only the bench script, [skip ci]. Done on my side; for the coordinator to read and land.
+- 2026-12-22T04:43Z Merged main again (613aabf6; conflicts in behaviour.sh, behaviour-shards, changes.md and ci.md, both sides kept: start-failures and live-query in shard 3). Shard check on the remote machine: PASS, 47 parts in 3 shards. Shard 3 stays the short one (jobs of run 50970907845: behaviour-1 12m42s, -2 11m03s, -3 10m00s). Full run 50974460153 started by hand.

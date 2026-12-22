@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T04:39Z
+updated: 2026-12-22T04:42Z
 ---
 
 ## Goal
@@ -370,3 +370,8 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - Seen, for later: the strip reserved 4.2 s after start (T390); a window placed again jumps to the top left (the fallback's fault); 40 lines of GPU probing in the journal from the strip (T420).
   - The fix is pushed as a full run on the same pin; the pin is not moved.
 - 2026-12-22T04:39Z Pushed 39a88921 to base/kit-pins (G7: drawnOn judged with the GPU asked for, the shipped reading recorded; the shadow as a ratio). Full run 50973786937, no job named, main not merged, as both coordinators ordered.
+- 2026-12-22T04:42Z Next pin, after this one merges (kit-coordinator, #1446), no action until the pin's commit is named:
+  - T390: the strip declares 33. G7 prints the time from the session's start to the strip's reservation, which should be at its first commit, with READY well under the bound.
+  - The rounded window corners (6aec579e).
+  - The one-file launcher's start-failure behaviour (36ccbae7): a bundle that cannot load ends with one line and status 1.
+  - The root workspace move (T244 stage 2), already drafted.

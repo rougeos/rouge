@@ -5,7 +5,7 @@ status: in-progress
 owner: live-query agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:40Z
+updated: 2026-12-22T04:43Z
 parent: T391
 ---
 
@@ -55,3 +55,6 @@ A small check can mount two controllers reading the same ordered list and anothe
   - an edit of one row of the list re-runs the list: median 0.88 ms, p95 1.31 ms at 300 rows; 0.70 ms and 1.66 ms at 1000.
   - the commit alone, measured on a second database, is within the noise of these (0.1 to 0.5 ms). The React render and the frame are not in it.
 - 2026-12-22T04:40Z Run 50970907845 of the kit workflow on 28ac4130: green on every arm64 job (x86_64 and macOS not needed by the change). In it: live-query's 17 unit tests in npm test, and the live-query part's 4 PASS in behaviour-3. The branch's head 679fae77 adds only the bench script, [skip ci]. Done on my side; for the coordinator to read and land.
+- 2026-12-22T04:43Z Proposal, not built (the coordinator: the render's side is the app's to measure when a real draft field exists):
+  - a helper in the package for coalesced writes: the last value wins inside one tick, flushed on a bound (a time or a count) and on SIGTERM, which gives a program 5 seconds at sign-out.
+  - the measurement says the database does not need it (0.05 to 0.9 ms a write); it would save renders, about 30 lines.
