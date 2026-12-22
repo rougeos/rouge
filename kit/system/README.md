@@ -26,8 +26,8 @@ Lines of JSON on its standard output, one a message.
   `{"source":"sound.output","write":7,"result":"done"}`. The result is `done`, `refused` (with
   `detail`, the service's own words), `unavailable` (nothing to write to: no service, no output,
   no tool), `invalid` (not a value the source takes; no tool is run) or `superseded` (a later
-  write replaced it before it ran). A write is a request: the value the app shows afterwards is
-  the one read back.
+  write of the same kind replaced it before it ran). A write is a request: the value the app
+  shows afterwards is the one read back.
 - When it ends for any other reason (the bus went, it failed), every value of its family is
   unknown in the app, and the package starts it again after a pause: 1 second, doubled at each
   end to 30, and 1 again once one has run a minute.
@@ -72,7 +72,8 @@ vector and never through a shell, and links no library of theirs:
 - `wpctl set-volume ID VOL` and `wpctl set-mute ID 0|1` to set it, the id being the default
   output's integer id and the volume a number from 0 to 1 written with three decimals, both
   checked before the tool is run. One write runs at a time; those that wait run in the order they
-  came, and one is replaced by a later write of its own kind (volume, mute) only. A refusal is the tool's first line that is not the server's own log line.
+  came, and one is replaced by a later write of its own kind (volume, mute) only. A refusal is
+  the tool's first line that is not the server's own log line.
 
 With no session manager (no `default` metadata) the value is `noService`: the server answers, but
 nothing says which output is the default.
