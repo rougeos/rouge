@@ -823,7 +823,8 @@ def empty_checks(folder):
     a = open_app(folder, 2)
     try:
         e = [n.get("label") for n in walk(node(a, "tasks-empty")) if n.get("label")]
-        check("empty.folder", "No Tasks" in e and rows(a) == [], e)
+        check("empty.folder", node(a, "tasks-empty").get("label") == "No Tasks"
+              and "Task files in this folder show here as they are written." in e and rows(a) == [], e)
         # No list of areas: no Areas section; nothing waits, so it opens on All Tasks.
         check("empty.no-areas-section", list(sidebar(a)) == ["inbox", "all", "reports"] and sidebar(a)["all"][2]
               and "disabled" in (node(a, "tasks-new").get("states") or []), [sidebar(a), node(a, "tasks-new").get("states")])
@@ -962,7 +963,9 @@ def no_reports_checks(folder):
     try:
         show(a, "reports")
         e = texts_of(a, "tasks-no-reports")
-        check("reports.none-yet", "No Reports Yet" in e and any("reports folder" in t for t in e) and days(a) == [], [e, days(a)])
+        # The state speaks its title; the sentence is a text of its own.
+        check("reports.none-yet", node(a, "tasks-no-reports").get("label") == "No Reports Yet"
+              and any("reports folder" in t for t in e) and days(a) == [], [e, days(a)])
     finally:
         a.stop()
 
@@ -978,10 +981,6 @@ def unbracketed(text, corpus):
         if rest == text:
             break
         text = rest
-    # A label made of its element's texts is cut at 400 bytes (seen 2026-12-22, T447): a message
-    # still open at the cut is a message.
-    if len(text.encode()) >= 400 and text.rfind("⟦") > text.rfind("⟧"):
-        text = text[:text.rfind("⟦")] + "\0"
     out = []
     for piece in re.split(r"\0| · |, ", text):
         piece = " ".join(piece.split()).strip(" ,·:;()")
