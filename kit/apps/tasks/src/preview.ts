@@ -43,8 +43,8 @@ export function parsePreview(value: string | null | undefined): PreviewTarget | 
   const c = CANVAS.exec(value ?? "");
   if (c) {
     const branch = c[1]!;
-    const entries = c[2]!.split(";").map((t) => t.trim());
-    if (branch.includes("..") || branch.includes("//") || /(\.lock|\/|\.)$/.test(branch) || entries.some((t) => !t)) {
+    const entries = c[2]!.split(";").map((e) => e.trim());
+    if (branch.includes("..") || branch.includes("//") || /(\.lock|\/|\.)$/.test(branch) || entries.some((e) => !e)) {
       return undefined;
     }
     return { kind: "canvas", branch, entries };
@@ -94,8 +94,8 @@ function isAlive(pid: unknown): boolean {
 export function previewerFor(root: string): Previewer {
   const pageUrl = (tid: string): URL | undefined => {
     const all = readJson(join(root, "build", "preview", "targets.json"));
-    const t = all?.[tid];
-    return checkedPage(t && typeof t === "object" ? (t as Record<string, unknown>).url : undefined);
+    const target = all?.[tid];
+    return checkedPage(target && typeof target === "object" ? (target as Record<string, unknown>).url : undefined);
   };
   return {
     status: (tid, target) => {

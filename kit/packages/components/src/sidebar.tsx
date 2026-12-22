@@ -36,9 +36,8 @@ import { useCallback, useMemo, useRef, useState, type FC } from "react";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { useKeepInView } from "./selectable.ts";
 import { ROW_INKS, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
-import { strings as defaultStrings } from "./strings.ts";
 import { TOOLBAR_INSET, useWindowLayout } from "./window-context.ts";
-import type { Text } from "@rouge-kit/intl";
+import { t, type Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -208,8 +207,6 @@ export interface SidebarProps {
   /** Where the list starts scrolled to when it first appears (`"start"`, `"end"`, a row's key);
    *  read once. */
   readonly initialScroll?: ScrollPlace;
-  /** The disclosure button's names (strings.ts; `{name}` is the row's label). */
-  readonly strings?: { expand: string; collapse: string };
   readonly className?: string;
   readonly testID?: string;
   /** Previews only: `focus` draws the list as keyboard-focused. */
@@ -436,7 +433,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   const {
     label, sections, selected: selectedProp, defaultSelected = null, expanded: expandedProp, defaultExpanded = [], actions = [],
     actionsShown = "selected", rowHeight = SIDEBAR_ROW_HEIGHT, look: ownLook = "fill", shouldBounce = true, chevron: chevronAt = "end",
-    scrollFade, initialScroll, strings: strs = defaultStrings, className, testID = "sidebar", forceState, shouldRevealChevrons = false,
+    scrollFade, initialScroll, className, testID = "sidebar", forceState, shouldRevealChevrons = false,
     onSelect, onExpandedChange, onAction,
   } = props;
   const forced = useForced(forceState);
@@ -454,6 +451,8 @@ export const Sidebar: FC<SidebarProps> = props => {
   const records = useMemo<Rec[]>(() => flat.map((f) => {
     const it = f.item;
     const isSel = !!it && it.id === sel;
+    // Rows are data the core draws: their text is made now (formatting in the core is a later stage).
+    const name = String(it?.label ?? "");
     const acts = actions.map((a) => !!it && !it.isDisabled && (actionsShown === "always" || isSel) && (!it.actions || it.actions.includes(a.id)));
     return {
       key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), glyph: it?.icon ?? null,
@@ -461,12 +460,12 @@ export const Sidebar: FC<SidebarProps> = props => {
       depth: DEPTHS[Math.min(f.depth, 4)]!, isExpandable: !!it?.children?.length, hasLeafIcon: !it?.children?.length,
       isExpanded: it?.children?.length ? open.has(it.id) : null,
       chevron: it && open.has(it.id) ? chevronDown : chevronRight,
-      disclose: (it && open.has(it.id) ? strs.collapse : strs.expand).replace("{name}", String(it?.label ?? "")), isSelected: isSel,
+      disclose: it && open.has(it.id) ? t.string`Collapse ${name}` : t.string`Expand ${name}`, isSelected: isSel,
       tone: it?.isDisabled ? "disabled" : isSel ? (look === "tint" ? "tint" : look === "accent" && isFocused ? "focused" : "selected") : "rest",
       ink: !it || !isSel ? "none" : look === "tint" ? "primary" : isFocused && look === "accent" ? "contrast" : "none",
       hasAction0: !!acts[0], hasAction1: !!acts[1], hasAction2: !!acts[2], hasAction3: !!acts[3],
     };
-  }), [flat, sel, open, actions, actionsShown, look, isFocused, strs]);
+  }), [flat, sel, open, actions, actionsShown, look, isFocused]);
 
   const listRef = useRef<HostNode>(null);
   const wrapRef = useRef<HostNode>(null);

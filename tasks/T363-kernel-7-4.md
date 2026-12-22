@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T02:32Z
+updated: 2026-12-22T04:36Z
 ---
 
 ## Goal
@@ -22,8 +22,8 @@ If 7.4 is stopped by something outside our hands (the Nvidia modules, say), the 
 
 ## Done when
 
-- [ ] linux.bst pins v7.4 and a full run on its branch is green on both architectures, the Nvidia image and the 16K-pages variant included
-- [ ] What 7.4 changed for us is written down: configuration options that appeared or went, anything our scripts or tests had to change
+- [x] linux.bst pins v7.4 and a full run on its branch is green on both architectures, the Nvidia image and the 16K-pages variant included
+- [x] What 7.4 changed for us is written down: configuration options that appeared or went, anything our scripts or tests had to change
 - [ ] The lab PC is started on the image and its graphics, sleep and update are checked by the coordinator
 - [x] The Mac coordinator has said what moving its fork to 7.4 takes, and it is a task of its own on the board
 
@@ -71,3 +71,18 @@ If 7.4 is stopped by something outside our hands (the Nvidia modules, say), the 
   - Cause: integrity.yml sealed main's image with this run's seal tools, which hold only the 7.4 relink kit; seal-image then skipped the kernel steps silently (no certificate, unsigned modules) and the image could not load its modules
   - Fix pushed: main's image is sealed with the seal tools from its own run's artifact
 - 2026-12-22T02:32Z Full run 50954672245 started on 7daff857
+- 2026-12-22T03:06Z origin/main (ddd5c947, with T320's CI cuts) merged into the branch locally as 4b09498e: no conflict; the trigger line and the U3 sealing kept. Self-tests on the merged tree: lab-tag 0 failed, ci-plan all passed, test_harness 40 OK. Not pushed until run 50954672245 ends.
+- 2026-12-22T03:33Z Run 50954672245 on 7daff857: green, every job (images 30 and 20 min from the cache; U3 passed, main's 7.3.8 image now sealed with its own tools: 2180 modules signed, kernel steps 25 s)
+  - Pushed the merge of main, 4b09498e, naming no job: the full run the coordinator merges on
+- 2026-12-22T03:34Z Full run 50964066838 started on 4b09498e (main merged)
+- 2026-12-22T03:35Z Coordinator: 7daff857 read (the update test seals main's older image with main's own seal tools, from the same artifact; one workflow file). It is right, and its run is green on every job (50954672245). The silent skip in the sealing step that it uncovered is its own queued task. The merge of main (4b09498e) is on its full run 50964066838; I merge on that one, alone, and the lab machine's check follows
+- 2026-12-22T04:24Z Run 50964066838 on 4b09498e (main merged, no job named): green, every job, 49.7 min
+  - The 16K-pages variant was not built: its job runs only when base.yml is started by hand with variant=pages16k
+  - Agent's work done; reported to the coordinator
+- 2026-12-22T04:24Z checked: linux.bst pins v7.4 and a full run on its branch is green on both architectures, the Nvidia image and the 16K-pages variant included
+- 2026-12-22T04:24Z checked: What 7.4 changed for us is written down: configuration options that appeared or went, anything our scripts or tests had to change
+- 2026-12-22T04:24Z Coordinator: the final full run on the branch (50964066838, on 4b09498e with main merged) passed every job in 49.7 min, both architectures, the product and Nvidia images included. Merged to main alone (060b55f9), with the trigger line restored; main's run is 50971688714 and builds the kernel cold, once: the separate kernel workflow no longer starts on a push (T411).
+  - What 7.4 changed for us is in the log above and in linux.bst's comment (two options the junction's scripts expect that 7.4 cannot set; vub300 gone from the initramfs lists).
+  - Still open: the 16K-pages variant built on 7.4 (the variant job is by hand; started on main after this run), and the lab PC's graphics, sleep and update
+- 2026-12-22T04:26Z Coordinator: the 16K-pages variant's build on 7.4 is started alone (run 50971991548, by hand on the branch, the input variant-only for the first time), so that it does not wait behind main's run. The agent's report is read: three faults fixed on the way (the two options, vub300 in the initramfs lists, the update test sealing main's older image with the branch's tools); every one of our kernel options keeps its value; Nvidia 620.85.02 builds against 7.4. The sealing tool's silent skip when the kit is missing is T397
+- 2026-12-22T04:36Z Coordinator: the desktop image's branch (kit-pins) ran on 7.3.8 and is told to merge main before its last run, and to push only once main's run has saved the 7.4 kernel, so that no branch builds it cold

@@ -1,70 +1,145 @@
-# 10: Reactive data model for apps
+# 10. Reactive app data
 
-Status: **Requirement recorded; design not started.** This spec captures what decision D41 asks for, so the UI framework candidates can be judged against it. The framework itself is still open (Q4 in [open-questions.md](open-questions.md)).
+**Decided.** Most first-party apps should drive the UI directly from SQLite ([D41](../decisions/D041-react-like-ui-framework.md), T391). A controller reads live query results and exposes actions to the view ([D209](../decisions/D209-an-apps-logic-lives-in-controller-hooks.md)). The app does not maintain a second writable copy of saved state.
 
-## The requirement
+JavaScript and TSX are available for quick iteration. Apps written in other languages need typed schema and migration tooling comparable to Drizzle (T392). A future Rust version of Files or the store could help keep Node inside Flatpak. The language, timing and packaging of each app are separate choices ([D203](../decisions/D203-how-our-apps-are-built-and-delivered.md)).
 
-The owner wants first-party apps built the way their existing desktop app is built: a SQLite database drives the UI directly and reactively, with no separate state-management layer. The UI is a function of query results. Developer experience should be as close to React as possible, with UI written in code.
+## What one click must do
 
-## The pattern to reproduce
+**Decided by the owner, 2026-12-21 ([D70](../decisions/D070-consistency-before-responsiveness.md), T396).** A successful local database write is visible synchronously in the **next render**. A click that commits several changes should update the whole screen in one cycle. A second frame that repairs a stale label or count is too late.
 
-This is the pattern in the owner's existing app, described generically. It is the reference for what "the database drives the UI" means here.
+Equal live requests automatically share their read and result. The key includes SQL, bound values and the set of table dependencies. Two subscribers should cause one initial read and one refresh per affected commit. Sharing a prepared statement alone would still execute the query twice.
 
-**One database, in process, synchronous.**
+The database layer refreshes affected snapshots before notifying any subscriber. The next render reads the completed batch directly. It should never have to wait for a timer, a file event or a background sync to discover a local edit. Detecting a change from another process is a separate problem.
 
-- The app opens one SQLite connection in the same process as the UI, in write-ahead-log mode.
-- Reads are synchronous, so a component can read during render.
-- There is no message passing between the UI and the database.
+**Acceptance check (T396).** Mount two readers of the same list and a separate count. Starting empty, insert two items in a single transaction from a click. Inspect the first render after commit and the first frame it produces. Both lists must contain both items and the count must be two. Count SQL executions separately from React calls. Also check rollback, a reader subscribing across a write and a write to an unrelated table. A test that waits for eventual agreement cannot establish this guarantee.
 
-**Every write goes through one wrapper.**
+## Following one edit
 
-- The wrapper offers insert, update, upsert, delete and transaction.
-- It knows which tables each write touched. After a successful write it marks those tables as changed.
-- A transaction collects the changed tables and publishes them once, after commit. A rollback publishes nothing.
-- A write that changes no rows publishes nothing. A delete also marks the tables it cascades into.
+Suppose a window shows a list of notes and an editor for the selected note.
 
-**Live queries declare their tables.**
+1. The list and editor controllers read the titles and the selected note through live queries. The window can store a selection ID. It derives the selected row from the query.
+2. While the user types a title, the editor saves the draft separately from the published title. Confirming validates and promotes the edit. Cancelling removes the draft and leaves the published title alone.
+3. The writer changes the note, consumes the corresponding draft and updates related rows in one transaction. After commit the database layer publishes the affected tables once. A rollback causes no refresh.
+4. Both queries refresh before the UI is notified. The new title reaches the list and editor together. An unchanged result keeps its identity, so its subscribers can skip rendering.
+5. An incoming sync operation uses the same write path. The controller never needs a second command to update a list in memory.
 
-- A component reads with a hook that takes a query built from a typed table definition, with filters and ordering.
-- The query's dependencies are that table plus any it names explicitly. They are declared, not parsed out of SQL.
-- A query is identified by its compiled SQL, its parameters and its table names. Equal queries in different components share one result and one subscription.
-- Returning no query from the hook creates no subscription.
+The UI can cache **derived results**. A cache entry can be discarded and recreated from the database. A draft is different. It contains unsaved work. Each editor needs an explicit rule for saving, cancelling and handling a remote change while the draft is open.
 
-**Refresh is per table; re-render is per row.**
+For a file browser, the filesystem still owns file contents and directory entries. A SQLite index can be rebuilt from it. Likewise, a setting controlled by an OS service comes from that service. A live query over a local cache does not give the cache authority to change the underlying resource.
 
-- When tables change, every mounted query that depends on any of them re-runs, all in one read transaction.
-- Each row is kept in a shared map keyed by table and primary key. A re-read row that is deeply equal to the stored one keeps its identity.
-- A result list whose rows all kept their identity keeps its identity too, and the UI skips the update.
-- So a write re-runs queries by table, but only the components whose rows actually changed re-render.
+## Reopening with work intact
 
-**UI state lives in tables too.**
+**Decided by the owner, 2026-12-21 ([D501](../decisions/D501-restoring-work-in-apps.md), T412).** Reopening should restore almost exactly what the person was doing. Drive meaningful working state from the database wherever possible. Derive a screen from the saved facts that explain why the user is there. Leave momentary interactions in memory.
 
-- Selection, open panels, window geometry, tab order and drafts are rows, read live like any other data.
-- The rule is "derive, don't store": state that lives in the database is never copied into component state and synced back.
-- The exception is fast-changing input. Text being typed and values being dragged are held in component state, seeded from the row once, and saved back with a short delay.
-- Purely transient state stays in component state.
+The test for a new screen is simple. If the app restarted between this action and the next, what would the person have to retype, find or arrange again?
 
-**Writes need no optimistic layer.**
+| Kind | Examples | On reopening |
+| --- | --- | --- |
+| Work in progress | An unsent reply, recipients, quoted message, attachment references, a partially answered form | Recover the work in the same context. Keep it separate from submitted content. |
+| A choice about the workspace | Open windows and tabs, selected folder or conversation, preferred panel sizes, position in a long thread | Restore the choice. Resolve references against current data. |
+| A result that can be computed | Next onboarding question, unread count, whether a narrow window can show two panels | Compute it from current facts in the first render. |
+| An interaction in progress | Open dropdown, hover, pressed button, divider under the pointer, input method candidate list | Start neutral. A restart must never activate the control. |
 
-- Domain writes are plain functions that call the wrapper. Event handlers call those functions.
-- Because the write is local and synchronous, the UI updates at once.
-- Server sync is an ordinary background task that writes through the same wrapper, so synced data reaches the UI the same way.
+The following is an **implementation proposal**. The examples describe checks for real apps. They do not mean that the framework or the prototypes already restore this state.
 
-**Schema is code.**
+### Onboarding without a step counter
 
-- Tables are defined in code, row types are inferred from them, and migrations are generated from schema changes and applied at start.
-- Columns can carry validated structured values and typed timestamps.
+Consider an account setup flow that offers Calendar and, if enabled, lets the person choose calendars. The same controller query runs after a click, on a cold start and after an upgrade.
 
-## What this asks of the UI framework
+| Facts saved for this account | Screen to show |
+| --- | --- |
+| No account has been configured for this flow | Account setup |
+| Account exists, Calendar choice unanswered | Ask whether to use Calendar |
+| Calendar explicitly skipped | Next applicable question |
+| Calendar requested, selection not confirmed | Show the picker with the unfinished selection restored |
+| Selection confirmed | Next applicable question, even if sync is temporarily offline |
+| All applicable questions answered | The app's normal workspace |
 
-- Components that re-run when an external store changes, with cheap skipping when a value keeps its identity.
-- Synchronous reads during render, or an equivalent that never shows a stale frame.
-- Hooks or an equivalent for subscribing to a query from inside a component.
-- Stable handlers for writes, and cancellation of in-flight work when a component goes away.
-- List rendering keyed by row identity, including long virtualised lists.
+Save each answer once. The next screen follows from the first applicable unanswered question. A skip is an answer. A missing record is not. An upgrade can reorder the questions without changing the meaning of saved answers. A return to edit a previous answer is a distinct user action. If the flow supports it, preserve the open edit against that answer, even before the first keystroke. Cancelling drops the edit. Confirming replaces the answer and revisits only choices it invalidates.
 
-## Open points for Rouge
+Check the real authorization with its owner. A saved choice cannot grant permission. Reopening never repeats a sign-in, sends a request twice or turns a pending choice into consent. Do not store credentials in form drafts.
 
-- **Other writers.** The reference app has a single writer and does not detect changes made by another process. On Rouge, an agent or another app may write to the same database, so we may need change detection across processes. Each spike is testing one approach.
-- **Language.** The reference is TypeScript with a typed query builder. The Rust equivalent (query builder, row types, migrations) is undecided.
-- **Whether this is part of the kit.** It could be a library every first-party app uses, or a recommended pattern.
+### A draft belongs to a conversation
+
+For a reply, identify the account, source and conversation. A new composition needs its own ID even before a recipient is chosen. Save text, reply target and durable attachment references together with a revision. A window refers to a draft. Closing that window alone cannot discard the draft.
+
+- Save accepted text changes as the user works, including paste, undo and clearing. Keep uncommitted input-method composition transient. Defer a planned restart while input or a save is unresolved. If saving fails, keep the edit visible, show the failure and withhold readiness.
+- When sending, put the outgoing payload and stable operation ID into the outbox and consume the matching draft revision in one transaction. Clear the editor only after success. An old callback must never overwrite a newer edit or recreate a sent or explicitly discarded draft. Two editors need revision checks.
+- Restoring a selected thread is a read. It must not send a message or mark it read merely because the app restarted out of sight. If the account or thread is unavailable, preserve unfinished work under the correct identity and show a recovery path consistent with current access.
+
+### What belongs to the app and the desktop
+
+Keep a stable opaque key for each open window, including two views of the same document. Save each window's tabs, selection, content size, panel preferences and scroll anchor with an offset. Clamp the visible layout to the space available. Keep the preferred split so a temporary narrow layout does not replace it. An explicit close retires the window from the open set. Quitting or restarting the process preserves that set.
+
+After a machine restart the user's folder remains locked until sign-in. The proposed handoff is as follows.
+
+1. The [session](34-session.md) remembers the running apps and relaunches eligible ones for the signed-in user. A failed app must not hold up the desktop or cause a restart loop.
+2. Each app opens and migrates its private database before showing its workspace. It supplies a window key before each window appears. Render the restored state directly, without briefly showing the default screen.
+3. The compositor matches the trusted app identity and key within this user's session. It remembers display, workspace, position and window mode. The app never needs global screen coordinates. If a display is absent, fit the window where it is reachable and retain the preferred placement. A deliberate move can establish a new preference.
+
+[Window layout](../decisions/D172-window-layout-principles.md) remains under Q167 and T122. Kit tracks the key in T423 and relaunching the session's apps in T426. Policies for starting clean, app eligibility, memory pressure, sign-out and compositor failure remain open.
+
+### A planned update and an abrupt stop
+
+For a planned update, confirm pending writes and the restartability of active work before declaring readiness. Defer if the app is recording, transferring something it cannot resume or unable to save. A picture of a window cannot recover work. The [seamless update protocol](../decisions/D170-seamless-app-updates.md), including the busy signal and picture swap, is still to be designed (Q165, T112).
+
+Keep work safe during ordinary use. [Sign-out](26-account-service.md) gives processes only five seconds to exit after the termination signal. A crash may give no warning. The current [SQLite setup](../kit/packages/react/src/platform.ts) uses WAL and `synchronous=NORMAL`. [SQLite's durability rules](https://www.sqlite.org/pragma.html#pragma_synchronous) distinguish process failure from sudden power loss. Test those separately before promising recovery across power loss.
+
+### Checks before claiming restoration
+
+- Start a new process with the same data after every onboarding answer, including Back, explicit skip, partial selection and cancellation. Repeat across a schema change and an interrupted upgrade. Refuse incompatible data intact.
+- Switch between accounts and conversations with overlapping IDs. Interrupt the process on either side of save, send and discard. Verify exactly which draft and outbox entry return. Repeat with a locked or full database. No replay of side effects.
+- Reopen two windows in reverse order on two displays. Check the first live frame, selection, scroll anchor and panel split. Repeat with a missing display, a scale change and a window deliberately closed.
+- Measure input and commit latency during a sample burst of ten edits per second, paste and undo. Compare writes and recovered text after interruption. During a divider drag, keep intermediate motion local and commit the preferred split on release. A write per animation frame is unnecessary.
+
+## Reference pattern
+
+The source reviews in T391 and T413 followed a saved preference, a transaction, a schema upgrade and restoring a workspace. These are observations about the reference and the behavior to consider for Rouge. The implementation status in Kit is below. The owner confirmed that we may reuse the reference code directly.
+
+- **Opening.** The app opens SQLite in process, in write-ahead log mode. It applies ordered migrations before exposing the database to live readers. Typed declarations describe columns, structured values and timestamps and supply row types.
+- **Reading.** Synchronous reads provide the initial snapshot. A query declares the tables it reads, including dependencies beyond its primary table. SQL, bound parameters and the declared dependencies identify shared work. An absent query subscribes to nothing.
+- **Writing.** Domain functions use a common writer for inserts, updates, upserts and deletes. It collects affected tables across a transaction, including known cascade targets. An update affecting no rows need not invalidate subscribers. Writing an equal value can still affect a row.
+- **Refreshing.** Table changes select the queries to run again. The refresh reads a consistent snapshot, prepares related results, then notifies subscribers. A write triggered during notification gets another pass. A change between the first read and subscription must also be observed.
+- **Rendering.** Unchanged entities can reuse objects by primary key, including composite keys. An ordered result can reuse its array if the same rows appear in the same order. A changed result wakes its subscribers. Which components then render also depends on their props and memoization.
+- **UI work.** Stable handlers invoke writes. A controller can stop in-flight requests when its screen closes. A virtualized list can key rows by identity and skip unchanged items.
+- **State lifetime.** The reference stores window records, preferred panel layouts and draft contents. A narrow window can temporarily fit a different layout. Its composer delays some writes, which leaves an interval where the latest text is still in memory. A planned restart needs positive confirmation that work is saved. The reference's submit-or-blur behavior for a preference is insufficient for an unsent message.
+
+## What Kit provides today
+
+T414 and T415 reviewed the current limits. The [compositor](../desktop/compositor/src/udev.rs) drives one output. Its [placement adjustment](../desktop/compositor/src/scale.rs) helps live windows fit but does not restore them across processes. The [Messages prototype](../kit/apps/prototypes/messages/messages.tsx) uses simulated data and one in-memory draft shared across conversations. Use separate durable drafts in the real app.
+
+The [platform adapter](../kit/packages/react/src/platform.ts) opens SQLite. [LiveDb and useLiveQuery](../kit/packages/live-query/src/index.ts) run on the app's JavaScript thread ([spec 13](13-app-framework.md)). [Controller hooks](../kit/docs/app-structure.md) own application reads and writes. The canvas can substitute a controller without changing the screen.
+
+- Queries currently take SQL, parameters and an explicit list of tables. Writers supply affected tables, including any cascades they depend on. The wrapper batches changes through the outer transaction.
+- Since 2026-12-22 (T393, T394, T396) an entry is shared by its SQL, its parameters and its tables together (sorted, without duplicates): two readers of one statement that name different tables no longer share work, and a query must name every table it reads, the tables under a view included. A transaction whose start fails counts nothing; one that throws is rolled back, and a rollback that itself fails does not hide the first error. A refresh that fails after a successful commit does not undo or repeat the write: the caller gets its value, the failing query keeps its last result and gives its error to its own readers (the hook throws it to its component's error boundary, as a query that fails at mount does), and every other reader draws the write. A write between a reader's first read and its subscription is observed (a revision per table; a commit by another connection counts as a write to every table).
+- Rows with an `id` are reused by table, column set and ID, with a shallow comparison, so two queries that select different columns of one table no longer replace each other's rows. Composite keys remain open. The queries a write touches are run again in one read transaction before anyone is notified, and one write is one frame: the check `live-query` holds that the first frame after a write shows the whole new state. Known limits, both shared with the reference app: a nested transaction that throws and is caught by the outer one still commits its partial writes (no savepoint), and the row cache is never trimmed.
+- The optional `watchExternal` watches the database directory and checks `PRAGMA data_version`. When it detects a commit from another connection it refreshes all live queries. The [demo check](../kit/tests/conformance/demo_checks.py) exercises an external write. Overlapping local and external commits still need coverage.
+- The [template](../kit/apps/template/src/main.tsx) starts in memory. Its [controller](../kit/apps/template/src/useNotes.ts) declares a table and a result type by hand. This exercises live reads. It leaves upgrades of an existing user's data untested.
+
+## Proposal for schema changes across languages
+
+**Open for design (T392, Q209).** Start with the first app that saves real data. Keep the on-disk history usable by a later implementation in a different language. The test is whether a Rust build can open and upgrade a database made by the JavaScript build without running Node.
+
+| Responsibility | Proposed home |
+| --- | --- |
+| Tables, constraints, domain types, queries and their intended results | The app |
+| Reviewed migration SQL, rename intent, data conversions and representative old databases built from test data | The app |
+| Schema comparison, binding generation, migration history checks and upgrade runner | Candidates for Kit when multiple apps need them |
+| Provider adapters, account access, sync conflict handling and draft policy | App controllers and services, with common needs tracked in Q209 |
+
+A typed schema can generate a deterministic snapshot and proposed SQL. Starting from SQL and generating language bindings is also possible. In either case, pick one authoritative schema and keep one ordered migration history per database. Give each migration a stable ID and record a checksum of its SQL on application. A rename, data conversion or table rebuild needs a reviewed plan. A generator cannot tell whether a removed column and a new one represent a rename.
+
+### How to check a runner
+
+- Before opening live queries, serialize upgrades and recheck the applied history inside the write transaction. Refuse an unknown newer schema or a changed migration without overwriting data. A restored database can be newer than the installed app ([backup, section 7.5](20-backup.md)).
+- Apply a migration and its history entry atomically. Check foreign keys and app invariants before commit. Exercise a failed backfill, an interrupted upgrade, two simultaneous launches and a second open with nothing pending.
+- Compare a fresh database with one upgraded from each supported prior version. Check data as well as schema, including related rows, nulls and indexes. Test that an older app refuses incompatible data cleanly after an OS rollback.
+- Test a cross-language handoff using the same fixtures. The receiving app should read existing records, upgrade once, perform a write and reopen without losing state.
+
+## Still open
+
+- Which schema authoring tool and language bindings to use, and which pieces are justified in Kit by real callers.
+- Which old versions each app supports, how to recover from destructive changes, and how older writers on the same database are handled.
+- How to derive table dependencies for joins and views, bound cache memory and keep refreshes consistent under concurrent writers.
+- How the [first-party apps](17-first-party-apps.md) share library, account and sync behavior (Q209). Live queries solve local observation. They do not by themselves settle conflicts between devices.

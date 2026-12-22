@@ -6,10 +6,10 @@
 # use kernel=rouge.
 name: kernel
 
+# Started by hand only (task T411): a push that changes the kernel also
+# starts base.yml, which builds the same kernel under its own cache entry,
+# so a push trigger here built it twice, an hour each.
 on:
-  push:
-    branches: [main]
-    paths: [os/elements/kernel/**, os/elements/freedesktop-sdk.bst, .github/workflows/kernel.yml]
   workflow_dispatch:
     inputs:
       own-cache:

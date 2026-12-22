@@ -14,7 +14,7 @@ kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
   canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling shell-appearance patches blur min-size focus-at-start assistive session-start
-  fallback-fonts template scroll-points)
+  fallback-fonts template scroll-points flick drawn-on word-breaks gpu-pictures pseudo-entries start-failures live-query window-size)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -38,6 +38,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry desktop.tsx --cs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry tables.tsx --css app.css --out dist/tables.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry focusring.tsx --css app.css --out dist/focusring.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry lists.tsx --css app.css --out dist/lists.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry flick.tsx --css app.css --out dist/flick.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry caret.tsx --css app.css --out dist/caret.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry selection.tsx --css app.css --out dist/selection.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry fade.tsx --css app.css --out dist/fade.mjs
@@ -57,6 +58,8 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry crossFade.tsx --
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry dialogs.tsx --css app.css --out dist/dialogs.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry spelling.tsx --css app.css --out dist/spelling.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry fallbackFonts.tsx --css app.css --out dist/fallbackFonts.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry wordBreaks.tsx --css app.css --out dist/wordBreaks.mjs
+(cd "$kit/packages/live-query/test/app" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry oneRender.tsx --css "$kit/packages/components/test/app/app.css" --out dist/oneRender.mjs)
 (cd "$kit/apps/shell-background" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 (cd "$kit/apps/shell-painter" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 (cd "$kit/apps/dev-strip" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
@@ -122,6 +125,9 @@ if want assistive; then timeout 300 python3 packages/components/test/assistive.p
 # Text in a script no loaded font covers draws in its fallback font from its first frame, in fresh
 # starts held to two loaded cores; UNJUDGED without a Hebrew and an Arabic font (T356).
 if want fallback-fonts; then timeout 400 python3 packages/components/test/fallback_fonts.py || failed=$((failed + $?)); fi
+# Every canvas entry of the library and of the Tasks app in the pseudo-language: no word the library
+# writes by itself is left in English (T170).
+if want pseudo-entries; then timeout 900 python3 packages/components/test/pseudo_entries.py || failed=$((failed + $?)); fi
 # Image elements: the fits, an alignment, a missing file, bytes, one decode for one source (T252).
 if want images; then timeout 300 python3 packages/components/test/images.py || failed=$((failed + $?)); fi
 # Off-screen pictures: pixels of two trees at two scales, too large, busy; which of the window
@@ -138,6 +144,22 @@ if want shape; then timeout 300 python3 packages/components/test/shape.py || fai
 # compositor sent, and a wheel click by the renderer's line (T369). UNJUDGED without the
 # compositor's binary, FAIL on main.
 if want scroll-points; then timeout 300 python3 packages/components/test/scroll_points.py || failed=$((failed + $?)); fi
+# A window takes the size it is asked, on sway and on our compositor, and a size below its minimum
+# is given the minimum and said in its log (T410).
+if want window-size; then timeout 180 python3 packages/components/test/window_size.py || failed=$((failed + $?)); fi
+# A flick under our compositor goes as far when the app reads its movements late (a frame's worth
+# together, or all at once after the lift) as when it reads them at once (T404). UNJUDGED without
+# the compositor's binary, FAIL on main.
+if want flick; then timeout 300 python3 packages/components/test/flick.py || failed=$((failed + $?)); fi
+# What draws a window, as the inspect reports it and the log says: the GPU (lavapipe here) when it
+# is asked for from the first frame, the CPU on the software painter (T042).
+if want drawn-on; then timeout 300 python3 packages/components/test/drawn_on.py || failed=$((failed + $?)); fi
+# A double-click on a Japanese word selects the word the system's dictionaries (ICU) find, not one
+# ideograph (T042). UNJUDGED without libicuuc. Its failing form is argued, not seen (word_breaks.py).
+if want word-breaks; then timeout 300 python3 packages/components/test/word_breaks.py || failed=$((failed + $?)); fi
+# A few screens drawn by the GPU painter (lavapipe here) against the CPU painter, which nearly
+# every other check uses (T042).
+if want gpu-pictures; then timeout 300 python3 packages/components/test/gpu_pictures.py || failed=$((failed + $?)); fi
 # The session's first windows against our compositor, pixman and gles: the painter and the
 # development strip from a pieces folder, under NOTIFY_SOCKET; a window opened at READY=1 lies
 # above the strip (T351). UNJUDGED without the compositor's binary, FAIL on main.
@@ -157,6 +179,9 @@ if want prototype-windows; then timeout 300 python3 apps/prototypes/test/windows
 # The template app, then an app made from it by kit-react create, built by its own npm run build,
 # started as it ships and driven: it opens, adds notes and removes one (T244).
 if want template; then timeout 600 bash packages/cli/test/template.sh || failed=$((failed + $?)); fi
+# A start that cannot load its app (a missing or unreadable bundle, one that throws while loading,
+# in a built app and in dev mode) ends within a second with the path and a failing code (T384).
+if want start-failures; then timeout 300 python3 packages/cli/test/start_failures.py || failed=$((failed + $?)); fi
 # Spell checking: a prose field marks a misspelled word and only it; a password, a search field,
 # a token field and a field turned off mark none; turned off and on again (T317).
 if want spelling; then timeout 300 python3 packages/components/test/spelling.py || failed=$((failed + $?)); fi
@@ -164,6 +189,9 @@ if want spelling; then timeout 300 python3 packages/components/test/spelling.py 
 # frame's presentation confirmed by the compositor (T042; patches/rune/README.md, "What proves
 # each patch").
 if want patches; then timeout 300 python3 packages/components/test/patches.py || failed=$((failed + $?)); fi
+# One click that writes two rows in one transaction is drawn whole in the next frame, by every
+# live query that reads them, with one render each (T396; the live-query package's own check).
+if want live-query; then timeout 300 python3 packages/live-query/test/one_render.py || failed=$((failed + $?)); fi
 # A window that loses focus with the pointer resting over it still scrolls, and cancels a held
 # press (T071). Last: it takes the session's keyboard away and gives it back.
 if want blur; then timeout 300 python3 packages/components/test/blur.py || failed=$((failed + $?)); fi

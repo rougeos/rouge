@@ -5,6 +5,9 @@
   "type": "module",
   "license": "MIT",
   "description": "Live queries on SQLite in the app's own JavaScript thread, as a React hook",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
   "exports": {
     ".": "./src/index.ts"
   },

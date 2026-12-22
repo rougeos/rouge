@@ -7,7 +7,9 @@
 # behaviour checks in three shards (tests/ci/behaviour-shards), then a check that the shards ran every
 # behaviour part once (tests/ci/shards.py). arm64 is the reference; x86_64 reports but does not
 # fail the run until it is proven, and runs on main always but on a kit/ branch only when asked or
-# when the branch touches what differs between architectures (the plan job below; T152). Beside them, from the start, a macOS job compiles the native
+# when the branch touches what differs between architectures (the plan job below; T152), and
+# there only after every arm64 test has passed, unless the head commit asks for it at once with
+# [x86_64-now] (T417). Beside them, from the start, a macOS job compiles the native
 # module for macOS (nothing is run there; on a kit/ branch only when Rust or its build changed). The compiled renderer is carried between runs as a workflow artifact keyed
 # by its pinned commit, the toolchain and the architecture (kit/tests/ci/renderer.sh), not in the
 # Actions cache, which the OS builds need; this workflow saves nothing to that cache.
@@ -39,7 +41,7 @@ on:
         type: boolean
         default: false
       x86_64:
-        description: Run the x86_64 jobs too (a kit/ branch runs them only when it touches architecture-specific files)
+        description: Run the x86_64 jobs too, after the arm64 tests have passed (a kit/ branch runs them only when it touches architecture-specific files)
         type: boolean
         default: false
       macos:
@@ -192,6 +194,7 @@ jobs:
     outputs:
       kit: ${{ steps.plan.outputs.kit }}
       x86_64: ${{ steps.plan.outputs.x86_64 }}
+      x86_64_now: ${{ steps.plan.outputs.x86_64_now }}
       macos: ${{ steps.plan.outputs.macos }}
       painter: ${{ steps.plan.outputs.painter }}
     steps:
@@ -219,7 +222,7 @@ jobs:
         }
         kit_why=
         if [ "$EVENT" = workflow_dispatch ]; then kit_why="started by hand"
-        elif [[ "$MESSAGE" =~ \[(x86_64|macos|painter)\] ]]; then kit_why="the head commit asks for ${BASH_REMATCH[0]}"
+        elif [[ "$MESSAGE" =~ \[(x86_64|x86_64-now|macos|painter)\] ]]; then kit_why="the head commit asks for ${BASH_REMATCH[0]}"
         elif [ "$n" = error ]; then kit_why="the branch's changes against $BASE could not be read"
         elif [ "$n" -ge 300 ]; then kit_why="300 files or more changed: the list is cut"
         else
@@ -268,7 +271,7 @@ jobs:
           # Nothing of kit's runs: neither do these (a list may hold a file the paths leave out).
           if [ -z "$kit_why" ]; then echo "$1=false" >> "$GITHUB_OUTPUT"; return; fi
           if [ "$2" = true ]; then why="asked for when the run was started"
-          elif [[ "$MESSAGE" == *"[$1]"* ]]; then why="the head commit asks for them"
+          elif [[ "$MESSAGE" == *"[$1]"* || ( "$1" = x86_64 && "$MESSAGE" == *"[x86_64-now]"* ) ]]; then why="the head commit asks for them"
           elif [ "$n" = error ]; then why="the branch's changes against $BASE could not be read"
           elif [ "$n" -ge 300 ]; then why="300 files or more changed: the list is cut"
           else
@@ -284,6 +287,13 @@ jobs:
           fi | tee -a "$GITHUB_STEP_SUMMARY"
         }
         decide x86_64 "$ASK_X86_64"
+        # x86_64 on a branch waits for the arm64 tests (T417) unless the head commit asks for it
+        # at once.
+        if [ -n "$kit_why" ] && [[ "$MESSAGE" == *"[x86_64-now]"* ]]; then
+          echo "x86_64_now=true" >> "$GITHUB_OUTPUT"; echo "x86_64 at once: yes (the head commit asks with [x86_64-now])"
+        else
+          echo "x86_64_now=false" >> "$GITHUB_OUTPUT"; echo "x86_64 at once: no (after the arm64 tests have passed, if it runs)"
+        fi | tee -a "$GITHUB_STEP_SUMMARY"
         decide macos "$ASK_MACOS"
         decide painter "$ASK_PAINTER"
 
@@ -328,10 +338,13 @@ jobs:
         retention-days: 1
         if-no-files-found: error
 
+  # x86_64's build, at once: on main always, as the arm64 build; on a branch only when its head
+  # commit asks with [x86_64-now]. Otherwise a branch's x86_64 build is the next job, after the
+  # arm64 tests.
   build-x86_64:
     name: build (x86_64)
     needs: plan
-    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.x86_64 == 'true') }}
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || (needs.plan.outputs.x86_64 == 'true' && needs.plan.outputs.x86_64_now == 'true')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     # Reports without failing the run until x86_64 is proven.
@@ -341,9 +354,30 @@ jobs:
       box: ${{ steps.box.outputs.box }}
     steps: *build-steps
 
+  # x86_64's build on a branch, when the plan has x86_64 (T417): only once every arm64 test job
+  # has passed. A red arm64 run starts no x86_64 job: in the runs the review read (T389), every
+  # x86_64 job of a red branch run failed exactly as arm64 had, and held five or six runners for
+  # it. Never on main. It has test jobs of its own (the `-after` jobs below), the same matrices
+  # and steps: had the x86_64 test jobs above needed both builds, they would have waited on main
+  # for this job's condition, which GitHub reads only once the arm64 tests have ended.
+  build-x86_64-after:
+    name: build (x86_64, after arm64)
+    needs: [plan, test-arm64, behaviour-arm64]
+    if: ${{ !cancelled() && github.ref != 'refs/heads/main' && needs.plan.outputs.x86_64 == 'true' && needs.plan.outputs.x86_64_now != 'true' && needs.test-arm64.result == 'success' && needs.behaviour-arm64.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    continue-on-error: true
+    outputs:
+      built: ${{ steps.build.outcome }}
+      box: ${{ steps.box.outputs.box }}
+    steps: *build-steps
+
   test-arm64:
     name: ${{ matrix.suite }} (arm64)
     needs: build-arm64
+    # An explicit condition, as the other test jobs have: without one, the implied success()
+    # also reads the plan job, which is skipped on main, and these suites were skipped there.
+    if: ${{ !cancelled() && needs.build-arm64.result == 'success' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     strategy:
@@ -453,6 +487,34 @@ jobs:
         suite: [behaviour-1, behaviour-2, behaviour-3]
     steps: *test-steps
 
+  # A branch's x86_64 tests after its arm64 tests have passed (build-x86_64-after, T417): the
+  # jobs above, the same names, matrices and steps.
+  test-x86_64-after:
+    name: ${{ matrix.suite }} (x86_64)
+    needs: build-x86_64-after
+    if: ${{ !cancelled() && needs.build-x86_64-after.outputs.built == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [conformance, unit-pictures]
+    steps: *test-steps
+
+  behaviour-x86_64-after:
+    name: ${{ matrix.suite }} (x86_64)
+    needs: build-x86_64-after
+    if: ${{ !cancelled() && needs.build-x86_64-after.outputs.built == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [behaviour-1, behaviour-2, behaviour-3]
+    steps: *test-steps
+
   # The prepared container image (kit/tests/ci/box.sh image, kit/docs/ci.md): built and pushed
   # only when the build job found none for its commit, so a run in the steady state has no such
   # job. The one job of the workflow that may write packages; never for a pull request or a fork.
@@ -483,6 +545,17 @@ jobs:
     name: box image (x86_64)
     needs: build-x86_64
     if: ${{ !cancelled() && needs.build-x86_64.outputs.box == 'installed' && github.event_name != 'pull_request' && github.repository == 'rougeos/rouge' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps: *box-image-steps
+
+  box-image-x86_64-after:
+    name: box image (x86_64)
+    needs: build-x86_64-after
+    if: ${{ !cancelled() && needs.build-x86_64-after.outputs.box == 'installed' && github.event_name != 'pull_request' && github.repository == 'rougeos/rouge' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

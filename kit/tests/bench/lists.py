@@ -132,9 +132,12 @@ def s_jump(a, x, y):
 
 
 def s_glide(a, x, y):
+    # 1.5 s apart: a 300 ms glide's tail settles about 830 ms after it is asked for, and with
+    # 1.2 s the pause before the next glide (370 to 390 ms) fell under analyse()'s 500 ms and was
+    # read as the worst frame interval of every glide run (T422).
     for target in (180000, 20000, 260000):
         a.inspect.call("scroll", id=a.list_id, y=target, glide=300)
-        time.sleep(1.2)
+        time.sleep(1.5)
 
 
 def s_pagedown(a, x, y):

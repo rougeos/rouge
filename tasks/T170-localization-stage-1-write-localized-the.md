@@ -5,7 +5,7 @@ status: in-progress
 owner: localization build agent (the checks agent)
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T01:33Z
+updated: 2026-12-22T04:42Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T165
@@ -130,3 +130,25 @@ One question it raised: is an app's name translated?
   - one decision with the base system's coordinator: formatting data compiled into each program (about 1.3 MB for all languages) or one shared file in the image; it can start compiled-in
   - the owner's questions it waits on: build time against run time for catalogs (the proposal's question 8), and the file format before the stage ends (question 6)
   - The unwrapped-text check is built at the proposal's recommended level (an error in the library, a warning in apps); that level is the owner's question 14, not yet asked.
+- 2026-12-22T03:14Z Stage 2: merged main (the renderer update) into kit/t170-stage2 at 58579491.
+  - Shard conflict resolved: pseudo-entries kept in shard 3, beside main's new parts.
+  - Remote: tsc clean, pseudo-entries passes, the Tasks behaviour passes.
+  - The landing run is started with the x86_64 jobs.
+- 2026-12-22T03:37Z Stage 2 landing run 50961284351 on 58579491 (main with the renderer update merged) passed every job on arm64 and x86_64.
+  - Ready for the coordinator to land.
+- 2026-12-22T03:39Z Stage 2 is on main (a18bebed), landed by the coordinator on run 50961284351, read green on every job of both architectures. The owner's canvas and Tasks app were stopped, the checkout leveled and both reopened: 291 entries load, no missing module.
+  - Seen in the canvas's log after reopening: the new check warns three times about locals named t in the Tasks app's preview.ts. A small follow-up, given to the localization agent with the entry for kit/docs/changes.md.
+- 2026-12-22T03:47Z Follow-up to stage 2, on kit/t170-stage2-warnings at ffc13e73.
+  - The translation pass run over every app and package printed 7 warnings of a local named t in a file that imports t:
+  - apps/tasks/src/preview.ts, three: the ones the canvas printed at each start;
+  - apps/tasks/src/parse.ts;
+  - packages/commands/src/notation.ts, packages/components/src/table.tsx and textInput.tsx: these three were mine, from stage 2.
+  - All 7 locals are renamed. A new unit test, packages/intl/test/workspace.test.mjs, runs the pass over the workspace and fails on any diagnostic.
+  - Proven by a revert: with the old textInput.tsx and preview.ts it fails with exactly those four warnings.
+  - Text outside a message is still a warning in 88 places, none in the library or the Tasks app. They are in apps/canvas (question 16), apps/demo, the prototypes (ruled out), dev-strip and web-demo; left as they are.
+  - kit/docs/changes.md has the Act entry for stage 2.
+  - Remote: tsc clean; unit tests pass (intl 50, commands 25, components 62, tasks 45). The workflow run is started.
+- 2026-12-22T04:08Z The warnings follow-up: run 50966142585 on kit/t170-stage2-warnings at ffc13e73 passed every job on arm64 and x86_64.
+  - Ready for the coordinator to land.
+- 2026-12-22T04:09Z Follow-up on main: the seven locals named t beside an imported t are renamed (three of them printed a warning at each start of the Tasks app and the canvas), a workspace check fails on any such diagnostic, and kit/docs/changes.md has stage 2's entry for app authors. Landed on run 50966142585, read green on every job on both architectures. The apps coordinator is told. Stage 3 waits for the owner.
+- 2026-12-22T04:42Z Main's run on the warnings follow-up (50969466874, f9c2630b) was red on one check, animated-number.burst.never-blank, which this change does not touch; it also failed on another branch's x86_64 the same hour. Followed in T433.

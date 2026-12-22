@@ -155,6 +155,13 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D203](D203-how-our-apps-are-built-and-delivered.md) | Our apps live in this repository; installed apps share one framework Flatpak; the desktop, Settings and Files ship in the OS image | decided | 2026-12-21 |
 | [D204](D204-an-app-may-give-a-reason-for-each-permission.md) | An app may give a reason for each permission, and the first-launch dialog shows it | decided | 2026-12-21 |
 
+### App state and integrations
+
+| ID | Title | Status | Date |
+| --- | --- | --- | --- |
+| [D500](D500-account-providers-and-protocol-adapters.md) | Account packages and reusable protocol adapters | decided | 2026-12-21 |
+| [D501](D501-restoring-work-in-apps.md) | Restore apps, windows and unfinished work on restart | decided | 2026-12-21 |
+
 ### Agents and safety
 
 | ID | Title | Status | Date |

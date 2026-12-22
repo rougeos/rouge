@@ -27,10 +27,11 @@ Three commands, the table, the menus:
 
 ```tsx
 import { command, defineShortcuts, input, item, separator, submenu, type MenuBarMenu, type MenuItem } from "@rouge-kit/commands";
+import { t } from "@rouge-kit/intl";
 
-const NewNote = command("file.new-note", { title: "New Note" });
-const ToggleStar = command("note.toggle-star", { title: "Star" });
-const SetColor = command("note.set-color", { title: "Color", input: input<{ readonly color: string }>() });
+const NewNote = command("file.new-note", { title: t`New Note` });
+const ToggleStar = command("note.toggle-star", { title: t`Star` });
+const SetColor = command("note.set-color", { title: t`Color`, input: input<{ readonly color: string }>() });
 
 // Every command has an entry, or the type checker names the one missing.
 const KEYMAP = defineShortcuts([NewNote, ToggleStar, SetColor], {
@@ -42,12 +43,12 @@ const KEYMAP = defineShortcuts([NewNote, ToggleStar, SetColor], {
 // defineShortcuts(commands, table, { "file.open": "Mod+Down" }).
 
 const COLORS: MenuItem[] = [
-  item(SetColor, { input: { color: "red" }, title: "Red" }),
-  item(SetColor, { input: { color: "blue" }, title: "Blue" }),
+  item(SetColor, { input: { color: "red" }, title: t`Red` }),
+  item(SetColor, { input: { color: "blue" }, title: t`Blue` }),
 ];
 const MENUS: MenuBarMenu[] = [
-  { title: "File", items: [item(NewNote)] },
-  { title: "Note", items: [item(ToggleStar), separator, submenu("Color", COLORS)] },
+  { title: t`File`, items: [item(NewNote)] },
+  { title: t`Note`, items: [item(ToggleStar), separator, submenu(t`Color`, COLORS)] },
 ];
 ```
 
@@ -334,7 +335,6 @@ runtime exists, with the TSX package calling it, rather than to write them twice
 - **An app registry** for commands with no window (above), and the **multi-window** routing of
   keys and the menu bar between registries.
 - **Focus-bound scopes** without the app's help: a core "focus within" event.
-- **Localized titles**: titles go through `titleOf()`, the one place D95's `t` will be applied.
 - **The agent interface** to an app's commands (listing and running them from outside): the
   inspect report is its read half; the run half is not built.
 - **Customized shortcuts** (a user's own table): the keymap is one object, so it can be replaced,

@@ -1,11 +1,11 @@
 ---
 id: T373
 title: Fonts: the image's font preferences (Noto, the Han variant by language)
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T02:21Z
+updated: 2026-12-22T03:58Z
 ---
 
 ## Goal
@@ -24,7 +24,7 @@ Apps on our framework are not fixed by this file (their renderer's fallback goes
 
 - [x] The file is in the image through an element of ours, in /etc/fonts/conf.d or the image's own equivalent, and nothing of freedesktop-sdk is patched
 - [x] A test in the VM suite asks fc-match for each generic family and for ja, ko, zh-cn, zh-tw, zh-hk, bare zh, ar, he, th and hi, and fails on main's image without the file
-- [ ] Merged on a full run
+- [x] Merged on a full run
 
 ## Log
 
@@ -55,3 +55,6 @@ Apps on our framework are not fixed by this file (their renderer's fallback goes
   - Found and not in this task: the product images (rouge, rouge-nvidia) carry no Noto family at all, only the TEST stack does; noted on T374
 - 2026-12-22T02:16Z Coordinator: this branch and the other small one (T362's core-dump fix, T373's fonts) are merged together on base/small-1 (2cb025b3, on main at 575b47a1) for one full run, pushed with no job named. I merge both on that run
 - 2026-12-22T02:21Z Coordinator: the CI cuts (base/ci-cuts, 02725f95, its own full run 50945892855 green in 41.0 min) are folded into the combined branch with the fonts and the core-dump fix: base/small-1 at ec8222c7, one full run for the three, then one merge and one run of main. The run that had started on the two alone was replaced after ten minutes. Local checks on the merged tree: the workflows parse, lab-tag's and ci-plan's self-tests pass, the harness's and the dispatcher's host tests pass
+- 2026-12-22T03:06Z Coordinator: on main at 5b85fe66 (merge of base/small-1), on full run 50953214811, green in 42.7 min; read in its logs: F1, MS3, T1a and T4a ran and passed. Main's own run follows; the branches and their cache entries are deleted after it
+- 2026-12-22T03:58Z checked: Merged on a full run
+- 2026-12-22T03:58Z done

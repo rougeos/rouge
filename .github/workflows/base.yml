@@ -1285,6 +1285,11 @@ jobs:
     # The lab tag's decisions on each case (task T214), with no registry.
     - name: Self-test of os/tools/lab-tag
       run: os/tools/lab-tag self-test
+    # Every element of ours is in a cache list, or of a kind that is not
+    # cached on purpose (task T411): one that is in none is built again in
+    # every run and nobody sees it.
+    - name: Every element is in os/tools/own-elements
+      run: os/tools/own-elements check
     # The Flatpak ceiling's lint (task T277): its verdict on each case.
     - name: Self-test of os/tools/flatpak-ceiling-lint
       run: python3 -I os/tools/flatpak-ceiling-lint self-test
