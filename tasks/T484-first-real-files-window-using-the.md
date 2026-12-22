@@ -5,7 +5,7 @@ status: in-progress
 owner: Files window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T14:48Z
+updated: 2026-12-22T14:54Z
 waiting: the owner
 parent: T117
 preview: canvas kit/files-window: Browse Home
@@ -27,6 +27,14 @@ Begin the real app in apps/files using Kit. Reuse the Files design for browsing 
 - 2026-12-22T14:45Z agent, iteration 2: The file list now uses filled icons. The sidebar keeps outlines. Pictures and Music are gone from Favorites and the sample folder.
   - Compare Desktop in the sidebar and in Home. Existing folders will still appear in a real directory.
   - your turn: Does this weight look right for the list?
+- 2026-12-22T14:51Z owner: - Let's have the table content text be white, not grey (change base component).
+  - The table should have a little bit of y padding (change base component).
+  - The folders should be a different colors than the files.
+  - On the roadmap: image thumbnail generation.
+- 2026-12-22T14:52Z agent, state: Trying stronger text, a little more room between rows and a separate color for folders. I’ll check light and dark together.
+- 2026-12-22T14:54Z agent, iteration 3: The table now uses white text in dark mode and black in light mode. Folders are gold and files stay neutral.
+  - Try both appearances. The table has 4 pt above and below the rows, and each row is 2 pt taller. Image thumbnails are on the roadmap.
+  - your turn: How do the spacing and folder color feel?
 
 ## Done when
 
@@ -65,3 +73,11 @@ Begin the real app in apps/files using Kit. Reuse the Files design for browsing 
 - 2026-12-22T14:47Z Aligning the temporary table option with Kit’s agreed T521 isIconFilled prop. The illustrated icon choices stay the same.
 - 2026-12-22T14:47Z Signed the T521 preview API adjustment 36dc641f and Files adoption 02b55ae3. The app type check passed and off-screen light and dark images both match iteration 2 byte for byte.
 - 2026-12-22T14:48Z Coordinator reviewed the filled-icon preview and the change to Kit’s planned API. OS has updated the separate default-folder question in T493. No real files are filtered.
+- 2026-12-22T14:52Z The owner, 2026-12-22
+  - “Let's have the table content text be white, not grey (change base component).”
+  - “The table should have a little bit of y padding (change base component).”
+  - “The folders should be a different colors than the files.”
+  - “On the roadmap: image thumbnail generation.”
+- 2026-12-22T14:54Z Signed preview changes cea0d093 for Table and dcc436d7 for Files. Regular rows are 26 pt with a 4 pt vertical inset around the list. Folder icons use the accent at rest.
+  - The app type check passed. The Browse Home fixture drew in both themes with the existing native module. Stopped a native rebuild from an initial theme token trial and used existing utilities instead.
+- 2026-12-22T14:54Z Coordinator checked both appearances in iteration 3. Sent Kit the inset, row height and icon tone choices. T524 tracks image thumbnails.

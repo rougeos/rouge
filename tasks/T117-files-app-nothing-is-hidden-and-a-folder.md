@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-22T14:46Z
+updated: 2026-12-22T14:53Z
 ---
 
 ## Goal
@@ -51,3 +51,4 @@ When the app is built: a design for each (Q205, Q206), with the OS coordinator w
 - 2026-12-22T13:43Z Kit T509 reproduced the rollback bug. Files starts its reader outside the transaction. The controller in 2c9dc334 uses live snapshots without repeating SQL for renders. The off-screen design fixture is unchanged.
 - 2026-12-22T14:46Z The T484 design thread has a new iteration with filled icons. The Files defaults omit Pictures and Music. Existing entries stay visible. OS incorporated the feedback in T493.
   - Kit took T521 for the column option and is building the kept process under T486. Files waits to declare that field until it lands.
+- 2026-12-22T14:53Z T484 iteration 3 covers text, spacing and folder icon color. T523 carries the shared changes to Kit. Added image thumbnails to the roadmap as T524.
