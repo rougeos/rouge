@@ -13,6 +13,7 @@ mod painter;
 mod pieces;
 mod render;
 mod scale;
+mod scroll;
 mod session;
 mod shape;
 mod shell;
