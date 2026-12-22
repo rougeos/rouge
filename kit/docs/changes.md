@@ -80,22 +80,6 @@ Each entry says what changed, and one of:
     paths the app has opened, never their text.
   - An id whose unit name (`app-<id>.service`, escaped) is over 255 bytes is refused.
 
-- **New. An app that runs without a window** (T486, D225; docs/app-structure.md, "An app that runs
-  without a window").
-  - Declare `"runsWithoutWindow": true` in the `kit` section of the app's `package.json`. The
-    person's close of its window then closes the window and leaves the process, with everything
-    the app holds (a cache, live queries, watches), so that its next window opens at once.
-  - Render the window's content inside a `<Window onClose={…}>` from `@rouge-kit/react`. Rendered,
-    the window opens; removed, it closes. In `onClose` the person has closed it: remove the
-    `<Window>` (and retire the window, D501). One window at a time for now.
-  - `onClosing` then gets `"quit"` and `"ended"`, never `"closed"`. `kit-react start --windowless`
-    starts the app with no window, and `isWindowlessStart()` says so.
-  - Who: our own system apps (Files first). An app without the field sees no change, and a
-    `<Window>` in it only renders its content.
-  - Not yet: a launch that reaches the running app (opening a folder in it), several windows, a
-    status icon for apps that are not ours. They come as the next steps of
-    `docs/proposals/app-lifetime.md`, section 9.
-
 - **Note. Fix: a live query first read inside a transaction that fails no longer shows the undone
   write** (T509; `packages/live-query`). Nothing to change in an app's code, and a query may
   still be created (`useLiveQuery`, `LiveDb.entry`) while a write is open.
