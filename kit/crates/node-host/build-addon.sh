@@ -2,6 +2,9 @@
 # Builds the Node-API module (release, the renderer's own profile) and copies it to
 # target/addon/kit_node_host.node, where the React package looks for it (or set KIT_ADDON).
 #   crates/node-host/build-addon.sh [check]
+#   crates/node-host/build-addon.sh -- -p kit-backend-rune --lib --example scroll_trace
+# Cargo arguments after `--` are built in the same cargo call as the module (CI's build job,
+# T418): in a call of their own, the renderer's backend is compiled a second time.
 # Builds against the renderer pinned in kit/Cargo.toml (our fork; see patches/rune/README.md).
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../.." && pwd)
@@ -21,7 +24,8 @@ if [ "${1:-}" = check ]; then
   cargo check --release -p kit-node-host
   exit
 fi
-cargo build --release -p kit-node-host
+[ "${1:-}" = -- ] && shift
+cargo build --release -p kit-node-host "$@"
 out=${KIT_ADDON:-$target/addon/kit_node_host.node}
 mkdir -p "$(dirname "$out")"
 case "$(uname -s)" in

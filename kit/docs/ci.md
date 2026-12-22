@@ -54,7 +54,7 @@ started from the prepared image when there is one.
 
 | Job | What it runs |
 | --- | --- |
-| build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh`, `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace`; hands the three files to the other jobs |
+| build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh -- -p kit-backend-rune --lib --example scroll_trace` (the module and the scrolling tool in one cargo call, T418), `cargo build --release -p vinput`; hands the three files to the other jobs |
 | unit-pictures: unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros` (offline, below), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged |
 | behaviour-1, -2, -3 | the behaviour checks in three shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
@@ -371,8 +371,11 @@ Only the build differs between a cold and a warm run; the test jobs do the same 
 x86_64 is about the same (build 14m12s cold, 4m54s to 8m42s warm; conformance 8m43s to 9m43s).
 Setting up the container took 40 to 70 s per job when everything was installed in it, most of it
 `dnf`, and up to 26 minutes when a mirror was slow; from the prepared image it takes 18 to 31 s
-(44 s for the x86_64 build, whose image is the larger; run 50221625545). `scroll_trace` costs minutes because cargo compiles the renderer's crates a second
-time under the example's features; the same happens locally.
+(44 s for the x86_64 build, whose image is the larger; run 50221625545). `scroll_trace` built in
+a cargo call of its own compiled the backend crate a second time (cargo resolves the backend's
+features differently when the call names it), 1m18s of a warm build (run 50975446325); built in
+the module's call it is compiled once (T418). The same happens locally, where `run.sh` builds it
+alone when no `KIT_SCROLL_TRACE` is given.
 
 ## The prepared image
 
