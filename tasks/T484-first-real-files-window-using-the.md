@@ -5,7 +5,8 @@ status: in-progress
 owner: Files window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T15:23Z
+updated: 2026-12-22T15:25Z
+blocked: Waiting on shared Table T521 and T523, including the contrast answer, and the coordinator’s verification run.
 parent: T117
 preview: canvas kit/files-window: Browse Home
 ---
@@ -129,3 +130,12 @@ Begin the real app in apps/files using Kit. Reuse the Files design for browsing 
   - Opening the hinted Documents folder took 4.69 ms from the second button press to the first changed draw in this trace. Both changed draws showed .private and Guide.md in order. The trace measures drawn frames, excluding compositor presentation.
   - Generated Home covered dotfiles, both appearances, selection, both sort directions, watcher changes, back, forward and search. Next preflight adds T526 with the reviewed cache and rendered brightness checks.
 - 2026-12-22T15:23Z Merged T526 at 66b038a0. Signed 44d88cc9 adds a mounted-window check for four distinct Linux names, including a literal escape and a valid replacement character. Pushed with CI skipped after checking the branch. Started Linux preflight 20261222-152326-8691.
+- 2026-12-22T15:24Z Linux preflight 20261222-152326-8691 failed before the window check. The remote arm64 slot uses FUSE for the checkout. Python and Node both wrote byte FF and read EF BF BD in probe 20261222-152356-afed, collapsing the second generated folder into the first.
+  - Retrying with a generated Home in the Linux container’s temporary memory filesystem. The normal target stays under build/ on native Linux.
+- 2026-12-22T15:24Z Pushed signed a4099354 with CI skipped. Linux preflight 20261222-152432-d011 runs the same checks with FILES_TEST_ROOT pointing at a disposable native folder for the generated fixtures.
+- 2026-12-22T15:25Z All 24 Linux unit checks now pass on the native mount. The latest combined fixture matches the shared Table preview byte for byte in both modes. The workspace type check and all 23 applicable macOS checks passed, with the Linux-only byte test skipped there.
+- 2026-12-22T15:25Z Combined Linux arm64 preflight 20261222-152432-d011 passed on kit/files-window at a4099354. It took 61 seconds, with six seconds for the window checks.
+  - 24 unit and 26 real window checks passed. All four ambiguous names had distinct accessible labels and keys. Each opened its own marker and stayed selected on Back.
+  - Median brightness in dark and light was 18 and 255. Time from second press to complete child draw was 3.58 ms on this run. Shard partition passed again, 58 parts in four shards.
+  - Waiting for T523’s contrast answer and shared Kit landing before the coordinated workflow.
+- 2026-12-22T15:25Z blocked: Waiting on shared Table T521 and T523, including the contrast answer, and the coordinator’s verification run.

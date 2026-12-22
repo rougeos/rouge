@@ -5,7 +5,7 @@ status: in-progress
 owner: Files cache agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T15:23Z
+updated: 2026-12-22T15:26Z
 parent: T117
 ---
 
@@ -33,3 +33,6 @@ Preserve every directory entry and its identity through display, selection, open
   - Linux in-memory storage, 100 samples. Preloaded child lookup p50/p95 0.17 and 0.71 microseconds. Home plus resubscribe 1.00 and 5.04. No window timing.
   - The title uses available parent metadata or an escaped basename without a parent read. A mounted-window check belongs to T484.
 - 2026-12-22T15:23Z checked: Prove each row stays distinct and opens the intended folder before and after restoring selection, without changing normal names.
+- 2026-12-22T15:24Z The combined Linux check hit EEXIST creating a second generated name on a shared FUSE mount. The Files agent confirmed that Python and Node both read back the replacement character for a raw byte there.
+  - Retesting that fixture on a native in-memory Linux filesystem. The first standalone Linux test already passed there.
+- 2026-12-22T15:26Z Verified the native Linux window run on a4099354. All four names had distinct labels and keys. Each opened its own marker, and Back preserved the selected entry. The app branch still awaits shared Table integration and workflow verification.

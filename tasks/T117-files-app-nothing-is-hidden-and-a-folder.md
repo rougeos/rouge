@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-22T15:23Z
+updated: 2026-12-22T15:32Z
 ---
 
 ## Goal
@@ -58,3 +58,23 @@ When the app is built: a design for each (Q205, Q206), with the OS coordinator w
   - Files now uses the shared Table on its branch. Kit has the color choice in T523. T526 is checking whether Linux filenames that decode alike stay separate.
 - 2026-12-22T15:23Z Read the remote Linux log for aaf8d7fc. All 13 real-window checks passed. In one warm Documents trace, the first changed draw came 4.69 ms after the second press. That frame and the next contained exactly .private and Guide.md in order.
   - This measures one draw in a running window. It excludes compositor presentation, a new window after closing all windows and the more recent cache changes.
+- 2026-12-22T15:26Z Reviewed the full Linux arm64 log for a4099354. 24 unit and 26 window checks passed, including all four formerly ambiguous names with independent selection. The warm Documents trace took 3.58 ms from the second press to a complete changed draw.
+  - Measuring repeated cold, first-click and warm folder opens while T484 waits for the shared Table. Keeping activation of a new window separate.
+- 2026-12-22T15:26Z Starting repeated folder-open measurements at a4099354 with a generated Home, warm folders, first-click predictions and an uncached path. Keeping startup separate and checking every drawn transition for the correct rows.
+- 2026-12-22T15:27Z Plan for 30 fresh processes on headless Linux. Use two 1,000-entry folders, alternating which opens via a sidebar click without a hint and which opens via a first-click prediction. Repeat each action warm in the same process. Time the native enumeration separately from input to draw.
+- 2026-12-22T15:28Z Started bounded Linux run 20261222-152811-dff2 on the existing signed Files tip. The experiment stays in ignored build/. No branch or workflow change.
+  - Generated Home has 64 entries. Each 1,000-file target has unique ordered names. The measurement uses actual button and draw timestamps, compares drawn row IDs, labels and positions with the settled frame, and times readdir separately.
+- 2026-12-22T15:29Z The optional Node read probe saw no events in the real window. Repeated the cache-only benchmark separately under the shared lock on local Linux arm64 with a generated memory-backed filesystem.
+  - 100 samples, p50/p95. Cold Home (1,001 entries) took 212/980 µs, hint to 1,000 child entries ready 224/747 µs, lookup after hint 0.17/0.54 µs, Home lookup and subscribe 0.87/5.21 µs. These samples are separate from remote window times.
+- 2026-12-22T15:30Z Linux arm64 run 20261222-152811-dff2 passed, 30 fresh processes, 120 opens in all. Each target held 1,000 ordered files in memory-backed Linux storage. Cold means a new app listing, with filesystem buffers warm.
+  - Time from the opening button press to the first correct draw, p50/p95 in ms. Cold sidebar 17.61/22.99, warm sidebar 13.47/16.00. First-click prediction 19.47/25.40, warm double-click 20.64/23.70. For doubles the clock starts on the second press. Predicted presses were 113.52/120.38 ms apart.
+  - First changed draw had all 20 visible rows in order on 30/30 predicted and 60/60 warm opens. All 30 cold opens drew zero target rows before the correct frame. No regression to the wrong rows after the first correct draw. Compare the same gesture when judging latency.
+  - Startup to Kit first-frame event was 69.21/75.31 ms. Home rows were checked afterward. An explicit later presentation was display-confirmed, which does not timestamp the first correct frame. Physical display time is unmeasured.
+- 2026-12-22T15:30Z The repeated cold sidebar gap makes favorite folders candidates for targeted hints. The hint on the first click of a double click produced correct rows at the first change on every attempt. No evidence here for a pointer-movement hint.
+  - T486 must still retain the Files process and cache after the last window closes. Measure idle use and reopen after changing the folder with zero windows, including first correct presentation. Current startup opens a fresh database row in each new process.
+- 2026-12-22T15:30Z Checked the 120 folder-open traces. All 90 warm or predicted opens showed the expected rows on the first changed draw. The 30 cold sidebar opens all had an intermediate draw without target rows.
+  - Assigned a separate comparison for reading ahead on visible Favorites. Preserve startup and the cache limits, check a changed directory and include a genuinely uncached control.
+- 2026-12-22T15:30Z Testing a bounded hint for the sidebar favorites in a separate branch. The experiment covers the cold sidebar gap, a genuinely uncached control, changes after preload, and the cost of startup and idle watches. The approved Files branch stays unchanged.
+- 2026-12-22T15:31Z The separate sidebar-hints branch queues only first-commit favorite directories. The current list caps this at three. Missing folders, links and later Home churn trigger no speculation. No extra scan of descendants. Workspace type check and 24 applicable macOS checks passed.
+- 2026-12-22T15:32Z Signed 3b239ca3 on kit/files-sidebar-hints, [skip ci]. Bounded Linux run 20261222-153219-b62f repeats the window checks and 30 launches.
+  - The experiment changes one preloaded folder before its first open, double-clicks a non-favorite, and adds Desktop after the first Home commit as the uncached control. It checks the app’s Linux watches.

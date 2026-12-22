@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings prototype agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T15:22Z
+updated: 2026-12-22T15:32Z
 parent: T398
 ---
 
@@ -52,3 +52,7 @@ The owner chose the trial in T398. Start with a synthetic provider using native 
 - 2026-12-22T15:19Z Reviewed the test branch. It isolates a synthetic signed package and exercises both the successful and rejected switch updates. The added row is deployment metadata. Native focus, search and rendering the updated row remain open.
 - 2026-12-22T15:22Z At 15:22 UTC the arm64 behavior part 2 failed in run 51071191695. The second open and first close were both logged at 38 ms, in reverse order. Kit already tracks that race in T348. The branch changes only the synthetic Settings tests.
   - Eight jobs passed and the last behavior verdict was queued. The latest T492 reading was 13 simultaneous jobs across the repository. Reported the recurrence to Kit. No landing or new push.
+- 2026-12-22T15:24Z Native focus and search can proceed separately from the Settings design by using a synthetic host. Check one stable switch through confirmation, refusal and timeout, and a local index during provider replacement and removal.
+  - The current deployment fixture checks metadata. Rendering a second row and attaching it to real Settings still need separate checks.
+- 2026-12-22T15:32Z 15:32 UTC check of Kit run 51071191695 on 17ead84e. Eight jobs passed. Only behaviour-2 failed, at the T348 check with both events at 38 ms.
+  - The final arm64 behaviour verdict was still queued. Skipped the conditional rerun because the run had not finished.
