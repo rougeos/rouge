@@ -1,11 +1,11 @@
 ---
 id: T388
 title: First app under apps/ and the path to signed distribution
-status: in-progress
+status: done
 owner: app delivery research agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T03:23Z
+updated: 2026-12-22T03:27Z
 parent: T118
 ---
 
@@ -34,3 +34,10 @@ Trace what the template, workspace, workflows and image support today. Identify 
   - D191 supersedes the installer-only wording for core Flatpaks. T288 still needs a version selection rule and a Store permission trial.
 - 2026-12-22T03:23Z checked: Report a handoff by area with evidence and the choices still open.
 - 2026-12-22T03:23Z Checked the generator, template test, preview, workflow and image workspace resolver against the handoff. Passing the concrete dependencies to Kit on T244 and OS on T245.
+- 2026-12-22T03:27Z done
+
+## Result
+
+The handoff is recorded in specs/apps-plan.md on main in 528313cf. The coordinator checked the generator, focused preview, CI paths and offline workspace resolver.
+
+Kit is preparing the workspace change in T244. The OS team is comparing distribution options in T245. The first app can use the development image's framework in the meantime. This was a source review, with no build or install.

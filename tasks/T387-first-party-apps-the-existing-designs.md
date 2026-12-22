@@ -1,11 +1,11 @@
 ---
 id: T387
 title: First-party apps, the existing designs and the first working version of each
-status: in-progress
+status: done
 owner: app design inventory agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T03:23Z
+updated: 2026-12-22T03:27Z
 parent: T118
 ---
 
@@ -28,3 +28,10 @@ Compare the app list and decisions with existing prototypes, designs and tasks. 
 - 2026-12-22T03:23Z Sent the apps coordinator first versions and dependencies for every D92 app and the related handoff tasks. Proposed read-only Home browsing first and durable local notes next. Order awaits T118, shared architecture Q209.
 - 2026-12-22T03:23Z checked: Report the candidate first working versions, missing decisions and dependencies to the apps coordinator.
 - 2026-12-22T03:23Z Reviewed the designs, the in-memory template and the Tasks folder watcher. Carrying the proposed first versions and their dependencies into the apps plan.
+- 2026-12-22T03:27Z done
+
+## Result
+
+The starting points for all the agreed apps are in specs/apps-plan.md, on main in 528313cf.
+
+The coordinator checked the Files and Messages fixtures, the Tasks folder watcher and the in-memory template. Files first and Notes next is a proposal in T118. No app was built or run for this inventory.
