@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:06Z
+updated: 2026-12-22T08:57Z
 blocked: the laptop's image holding a desktop pin with the scroll-time fix; then the owner's trial of the curve
 ---
 
@@ -136,3 +136,4 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
 - 2026-12-22T07:06Z assigned: coordinator
 - 2026-12-22T07:06Z blocked: the laptop's image holding a desktop pin with the scroll-time fix; then the owner's trial of the curve
 - 2026-12-22T07:06Z blocked: the laptop's image holding a desktop pin with the scroll-time fix; then the owner's trial of the curve
+- 2026-12-22T08:57Z The laptop has the curve to try (Mac coordinator, 2026-12-22T08:56Z): it runs the desktop pin with the scroll-time fix, and gain 1, v_half 130, top 2.5, v_grow 5000 was applied live over the default. The coordinator tells the owner what to try.

@@ -5,7 +5,7 @@ status: in-progress
 owner: resume agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:34Z
+updated: 2026-12-22T08:57Z
 ---
 
 ## Goal
@@ -96,3 +96,6 @@ Why it matters: after closing and opening a lid, or any sleep, a person would se
   - The step is not on main until the OS coordinator merges base/kit-resume. The test PC and the laptop confirm once main's published image holds the pin.
 - 2026-12-22T08:33Z t257-image: base/kit-resume merged to main as bc56c706 by the OS coordinator (pins aa58988a; G7's console switch in every build).
 - 2026-12-22T08:34Z base/kit-resume is merged into main by the OS coordinator as bc56c706 (the desktop's elements at aa58988a; G7's console switch in every build). The published image holds it in about two hours; the lab machine's console switch and sleep follow.
+- 2026-12-22T08:57Z Proof on a real display, from the Mac coordinator (2026-12-22T08:55Z; relayed, not read by the kit coordinator): on the laptop, with the trial compositor built from main at 152a5462, a console switch away and back two seconds later passes. The journal's own lines: 'session paused: the screen and input are given back', 'session active again', 'session taken back: input resumed, the screen activated, every buffer drawn again; … the first frame is a page flip', 'the first frame after the session's return is on the screen, 13 ms after it'. Frames went on, none overdue, and a picture read back whole.
+  - Not tried there yet: sleep and wake (a lid close). The Mac coordinator has been asked for it.
+  - Still to come on the lab machine under the vendor's driver: the OS coordinator's console switch and sleep, on the published image with pin aa58988a.

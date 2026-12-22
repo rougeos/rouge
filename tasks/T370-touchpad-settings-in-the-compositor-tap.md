@@ -5,7 +5,7 @@ status: in-progress
 owner: resume agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:12Z
+updated: 2026-12-22T08:57Z
 blocked: the coordinator: the work is on main; what is left is the trial on the laptop through the Mac coordinator, with an image whose pin holds it (the pin after the one now building)
 ---
 
@@ -71,3 +71,4 @@ Part of T271 (D200: the compositor owns trackpad feel).
   - Ready for the coordinator. The trial on the laptop is the Mac coordinator's.
 - 2026-12-22T08:12Z On main as c1a10f11 (2026-12-22), landed by the coordinator from kit/t370-tap-drag-off d3e610a5 on desktop run 51005926072, read: 72 unit tests passed with the_default_taps_to_click_without_tap_and_drag among them; parts 1 and 2 'PASS: 0 failed' with no FAIL or UNJUDGED line.
   - Not verified: a tap on real hardware with the default. The Mac coordinator has the commit for its compositor swap on the laptop; the task closes on the owner's word.
+- 2026-12-22T08:57Z Live on the laptop (Mac coordinator, 2026-12-22T08:55Z): the trial compositor from main at 152a5462 applies tap to click on and tap and drag off out of the box, at start and when the touchpad comes back after a console switch. The owner's trial is what is left.
