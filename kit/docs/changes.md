@@ -29,6 +29,36 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. Fix: a live query first read inside a transaction that fails no longer shows the undone
+  write** (T509; `packages/live-query`). Nothing to change in an app's code, and a query may
+  still be created (`useLiveQuery`, `LiveDb.entry`) while a write is open.
+  - What was seen: a query first read inside `transaction`, after a write in it, kept what it
+    read when the transaction threw. Its next read gave rows that were never saved, and a reader
+    that subscribed to it kept them until the next write to its tables. Readers made before the
+    transaction were not affected.
+  - Now such a query is run again as the rollback happens: its next read is what SQLite holds, and
+    a reader subscribed meanwhile is told. A nested transaction that throws does the same for
+    what was read inside it, which then reads the outer one's state.
+  - A query that cannot run after the rollback (it read a table the transaction made) gives its
+    error to its readers. The caller of `transaction` always gets the transaction's own error.
+  - A transaction that commits is unchanged: no extra run, and a query first read inside it shows
+    what was committed. A workaround in an app (reading outside the write first) can stay.
+- **Fix. A flick glides under Reduce Motion** (T469; docs/scrolling.md, "Under Reduce Motion").
+  Nothing to change in an app.
+  - With the system's Reduce Motion on, a list stopped dead where the fingers lifted, and did not
+    stretch past its end. Now it glides, stretches and returns as it does with the setting off.
+    That is on a touchpad, a mouse that scrolls with phases and a touch screen, on Linux and macOS.
+  - The owner, 2026-12-22: "Glide as usual: the glide is the person's own gesture, not an
+    animation we start".
+  - What an app starts still jumps under the setting: a scroll asked by code, a scroll into view,
+    a wheel click's smooth step, a fling asked by code.
+- **Act. CrossFade's `whileChanging` is removed** (T342; D214, refined).
+  - An app that passes it deletes the prop. Nothing else changes.
+  - A change during a cross-fade now always waits for it to end and then goes to the latest:
+    the behaviour the owner chose, and what the default did before.
+  - The owner, 2026-12-22: "Ok yeah the held strategy is good. Ship it."
+  - In this repository, the now-playing prototype's title was the one user; it now uses the
+    control with no prop. There is no `apps/` folder on `main` yet, so no app uses it.
 - **Note. Fix: a virtual list that does not move no longer tells its app its range again** (T471;
   `crates/backend-rune/src/rows.rs`, `report_range`). Nothing to change.
   - Before, a `VirtualList` or a `TemplateList` sent `onRange`'s event again at every build of

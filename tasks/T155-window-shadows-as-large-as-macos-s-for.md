@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T16:04Z
+updated: 2026-12-22T16:13Z
 ---
 
 ## Goal
@@ -127,3 +127,4 @@ Lean: 1
   - Main's runs 51094405084 (kit) and 51094405002 (desktop) are the check of T471, T331 and T155 together.
 - 2026-12-22T15:23Z Landed on main as d33469c7 (coordinator). Removed my leftovers from the remote slot (about 185 MB) and the local picture downloads.
 - 2026-12-22T16:04Z Main's desktop run 51094405002 on d33469c7, read by the coordinator: the four parts 524, 653, 523 and 739 PASS, no FAIL; the shadow lines pass on both renderers (the active frame's shadow 24 points and no further, the inactive 12, none when maximized). One UNJUDGED, not of this change: the frame-time gauge would not judge on a loaded runner (it measured 2.58 ms mean, 3.11 ms at p95, against a bound of 16.7). The framework's half waits for main's kit run 51094405084, in progress.
+- 2026-12-22T16:13Z Main's kit run 51094405084 on d33469c7 read by the coordinator: every job green on arm64, x86_64 and macOS; per job no FAIL and nothing unjudged on arm64 (on x86_64 the parts that need our compositor are not judged, by design: the compositor is built for arm64 only). Main's two desktop runs (51094405002, 51094517999) green, no FAIL. The task stays open only for the coordinator's own look at the entry from the Mac's renderer, at the next rebuild of the owner's canvas.

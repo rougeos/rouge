@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T14:51Z
+updated: 2026-12-22T16:23Z
 preview: canvas kit/t342-cross-fade-quick: Blur cross-fade
 ---
 
@@ -40,9 +40,9 @@ The round's preview now lets the owner compare the three. This task takes the an
 
 ## Done when
 
-- [ ] The owner's comparison in T313's preview is recorded here (own fade, CrossFade wait, CrossFade interrupt)
-- [ ] CrossFade's default under quick changes is what the owner chose, with a behaviour check that sends three changes inside one fade and reads that the last content is the one entering at once
-- [ ] D214's record says what changed from its first version and why
+- [x] The owner's comparison in T313's preview is recorded here (own fade, CrossFade wait, CrossFade interrupt)
+- [x] CrossFade's default under quick changes is what the owner chose, with a behaviour check that sends three changes inside one fade and reads that the last content is the one entering at once
+- [x] D214's record says what changed from its first version and why
 
 ## Log
 
@@ -124,3 +124,11 @@ The round's preview now lets the owner compare the three. This task takes the an
 - 2026-12-22T14:51Z The coordinator's landing plan (14:50Z; runs take two hours today): main merged locally as 6ba57e4b (not pushed while run 51070189361 runs).
   - Only kit/docs/changes.md was changed on both sides: both entries kept. No source file merged from both sides; nothing on main uses whileChanging. Type check clean.
   - Next, when the run ends: push this once with skip ci, then on the remote machine the build, the type check, the cross-fade part, the prototypes part (the now-playing title) and the autocorrect part.
+- 2026-12-22T16:22Z Run 51070189361 (32250d85) green on both architectures; cross-fade 23 PASS, 0 FAIL on each.
+  - arm64: quick, 2 layers, latest at 269 ms, named Quick three; streams lowest 0.53 and 0.55, median 0.90, none under 0.45.
+  - x86_64: quick at 268 ms; streams lowest 0.50 and 0.54, median 0.90, none under 0.45.
+  - Pushed the main merge 6ba57e4b once with skip ci. The remote machine could not be reached at 16:2xZ (twice, a minute apart); its listing had answered a minute before.
+- 2026-12-22T16:22Z Run 51070189361 on 32250d85 read by the coordinator: every job green on arm64 and x86_64, no FAIL and nothing unjudged in the arm64 jobs; the cross-fade's lines read (quick.latest, quick.layers, quick.continues, quick.width, flood, every-frame and the rest: 21 PASS in its part). Landed on main as 0e89b4c1 from the merged head 6ba57e4b: the list of changes was the one file both sides touched, both entries kept; the tree equals the branch on the control, its checks and the prototypes. The merged head had no remote proof (the machine's queue); the type check of the merged tree was clean, and main's next run, which the coordinator reads, covers it.
+- 2026-12-22T16:23Z checked: The owner's comparison in T313's preview is recorded here (own fade, CrossFade wait, CrossFade interrupt)
+- 2026-12-22T16:23Z checked: CrossFade's default under quick changes is what the owner chose, with a behaviour check that sends three changes inside one fade and reads that the last content is the one entering at once
+- 2026-12-22T16:23Z checked: D214's record says what changed from its first version and why

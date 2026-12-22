@@ -20,7 +20,7 @@ Suppose a window shows a list of notes and an editor for the selected note.
 
 1. The list and editor controllers read the titles and the selected note through live queries. The window can store a selection ID. It derives the selected row from the query.
 2. While the user types a title, the editor saves the draft separately from the published title. Confirming validates and promotes the edit. Cancelling removes the draft and leaves the published title alone.
-3. The writer changes the note, consumes the corresponding draft and updates related rows in one transaction. After commit the database layer publishes the affected tables once. A rollback causes no refresh.
+3. The writer changes the note, consumes the corresponding draft and updates related rows in one transaction. After commit the database layer publishes the affected tables once. A rollback causes no refresh. One exception, since 2026-12-22 (T509): a query first run inside a write transaction that fails, or inside a savepoint that is undone, is run again at once, so its next read is what SQLite holds and not the undone write; the caller of the failed transaction always gets that transaction's own error.
 4. Both queries refresh before the UI is notified. The new title reaches the list and editor together. An unchanged result keeps its identity, so its subscribers can skip rendering.
 5. An incoming sync operation uses the same write path. The controller never needs a second command to update a list in memory.
 

@@ -15,7 +15,6 @@ import { DESKTOP_BAR } from "./desktop.canvas.tsx";
 import { barFrame } from "./screen-corners.ts";
 import { ScreenMask } from "./screenMask.tsx";
 import { NowPlayingIndicator } from "./nowPlayingIndicator.tsx";
-import { NowPlayingTextChangeContext } from "./nowPlayingTitle.tsx";
 import {
   NOW_PLAYING_GROW,
   NOW_PLAYING_MOTIONS,
@@ -73,12 +72,6 @@ const MOTIONS: { value: NowPlayingMotion; label: string }[] = [
   { value: "current", label: "Current" },
   { value: "reference", label: "Reference app's" },
 ];
-type TextChange = "before" | "library" | "interrupt";
-const TEXT_CHANGES: { value: TextChange; label: string }[] = [
-  { value: "before", label: "As before" },
-  { value: "library", label: "CrossFade" },
-  { value: "interrupt", label: "CrossFade, at once" },
-];
 const BLURS = [
   { value: "off", label: "Plain" },
   { value: "on", label: "With blur" },
@@ -125,7 +118,7 @@ const NOTES = [
   "From your seventh and eighth notes, as the island: the item in the bar grows into the panel, a black shape from a pill around the item (the bar's height, 6 pt each side, after your tenth note) to the panel's place 8 pt under the bar, the item staying inside it; let go, it shrinks back into the item.",
   "Kept from your fifth note: while the panel is out, the bar above it and the 8 pt between the bar and it keep it out too, besides the item and the panel; it goes back 90 ms after the pointer has left them. In the panel, what is in its corners sits on the corners' 22 pt circles: the artwork 14 pt in, next centered on its corner's circle, the times 16 pt in; 320 by 90 pt.",
   "From your third note: the pointer over the item brings the panel out, and a press does the same, for a keyboard or a touch. The panel is tighter: one row with the artwork, the title over the artist and previous, play or pause, next, then the position with the times on either side; the app's name is gone. Its icons are filled (a filled previous was added to the icon set for it).",
-  "Kept from the earlier notes: when the track changes, the artwork flips over on its vertical axis, as a card turned over (160 ms each half), only when the artwork changes (Next goes Salt and Cedar, then Tidewater from the same album, then another album), and the text changes with the library's CrossFade (0.3 s, each change starting at once), as you asked; the Title change switch keeps the first version and CrossFade as it ships. A title or an artist too long for its place fades out over its last 16 pt.",
+  "Kept from the earlier notes: when the track changes, the artwork flips over on its vertical axis, as a card turned over (160 ms each half), only when the artwork changes (Next goes Salt and Cedar, then Tidewater from the same album, then another album), and the text changes with the library's CrossFade (0.3 s), as you asked; a change during a cross-fade waits for it and then goes to the latest, the behaviour you chose for every CrossFade (T342). A title or an artist too long for its place fades out over its last 16 pt.",
   "The level reads a spectrum, the energy in 26 bands by frequency from bass to treble (thirds of an octave), the shape of what the system will give the shell; each of its three bars shows the loudest of its share of the bands. Until the system gives it, the spectrum is made up from each track's tempo. It is read 20 times a second (a proposal; the switch tries 10, 15, 20 and 30) and each bar moves between readings on a spring with no bounce.",
   "The notch case is its own entry: Desktop: now playing around a notch (compare). The sizes, the inks and the times are proposals.",
 ];
@@ -269,7 +262,6 @@ const Compare: FC = () => {
     bounce: knob<string>(String(NOW_PLAYING_GROW.bounce), NOW_PLAYING_SPRING_BOUNCES.map(String)),
     overlap: knob<string>("0.5", NOW_PLAYING_OVERLAPS.map(String)),
     motion: knob<NowPlayingMotion>("current", [...NOW_PLAYING_MOTIONS]),
-    textChange: knob<TextChange>("interrupt", ["before", "library", "interrupt"]),
     blur: knob<string>("off", ["off", "on"]),
   });
   // Ours: the one coming in starts to fade in this far into the other's fade.
@@ -313,7 +305,6 @@ const Compare: FC = () => {
           <ControlLabel>Panel</ControlLabel>
           <SegmentedControl label="Motion" options={MOTIONS} value={k.motion} size="small" testID="np-motion" onChange={v => setKnobs({ motion: v })} />
           <SegmentedControl label="Reference's fades" options={BLURS} value={k.blur} size="small" testID="np-motion-blur" onChange={v => setKnobs({ blur: v })} />
-          <SegmentedControl label="Title change" options={TEXT_CHANGES} value={k.textChange} size="small" testID="np-text-change" onChange={v => setKnobs({ textChange: v })} />
         </Controls>
         <Controls>
           <ControlLabel>Current</ControlLabel>
@@ -325,21 +316,19 @@ const Compare: FC = () => {
           <ScreenMask corner="r16" w={screenW} h={SCREEN_H}>
             <Desktop layout="bar-and-dock" barFrame={barFrame("r16", "black", { ...DESKTOP_BAR, w: screenW })} testID="np-desktop" />
           </ScreenMask>
-          <NowPlayingTextChangeContext.Provider value={k.textChange}>
-            <NowPlayingIndicator
-              state={k.state}
-              track={track}
-              elapsed={Math.min(elapsed, track.length)}
-              screenWidth={screenW}
-              isAnimated={isLive}
-              rate={Number(k.rate)}
-              grow={grow}
-              testID="np-live"
-              onPrevious={() => step(-1)}
-              onPlayPause={playPause}
-              onNext={() => step(1)}
-            />
-          </NowPlayingTextChangeContext.Provider>
+          <NowPlayingIndicator
+            state={k.state}
+            track={track}
+            elapsed={Math.min(elapsed, track.length)}
+            screenWidth={screenW}
+            isAnimated={isLive}
+            rate={Number(k.rate)}
+            grow={grow}
+            testID="np-live"
+            onPrevious={() => step(-1)}
+            onPlayPause={playPause}
+            onNext={() => step(1)}
+          />
         </Screen>
       </Main>
       <Notes>

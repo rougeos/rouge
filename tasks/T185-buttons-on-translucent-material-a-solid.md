@@ -5,8 +5,7 @@ status: in-progress
 owner: t185-material-buttons
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T16:05Z
-waiting: the owner
+updated: 2026-12-22T16:39Z
 preview: canvas kit/t185-dark-buttons: Buttons on a material: solid and raised (try)
 ---
 
@@ -73,6 +72,31 @@ Lean: 1
   - To look at: the rows compare Today's, A with white (iteration 3), and A with #f2f2f2, #ebebeb and #e3e3e3, each with a segmented control at the end. The switch under them sets the Files windows; it opens on #ebebeb.
   - your turn: which light shade, and is the 3D edge right (stronger, softer)?
 - 2026-12-22T16:05Z agent: I read "the icons ... through their border" as the buttons' edges, as in dark. If you meant the glyphs inside the buttons, tell me and I'll try that instead.
+- 2026-12-22T16:21Z owner: By changing the shade I meant changing the solid shade of the window background so that we can keep on using white buttons.
+- 2026-12-22T16:21Z agent, state: working on it: white buttons, the window's opaque chrome in a few grays
+- 2026-12-22T16:23Z agent, iteration 5: Understood: the buttons stay white, and the window's chrome gets a gray instead.
+  - The rows now show A's white buttons (with the 3D edge) on the chrome as settled in T061 (white), then on #f5f5f5, #ededed and #e5e5e5, and today's buttons on #ededed to compare.
+  - The switch at the top sets the Files windows' chrome the same way; it opens on #ededed. Dark is unchanged: A on #181818.
+  - One thing to look at: on a gray chrome, a pressed white button (#e6e6e6) comes close to the chrome itself; its edge keeps it apart.
+  - The chrome's shade was settled in T061, so I've passed this on to the coordinator; nothing outside this entry changes.
+  - your turn: which gray for the chrome, and are the buttons and the segmented control right?
+- 2026-12-22T16:23Z agent: A correction to iteration 5: the middle gray is now today's chrome, #ececec, labeled so (it was #ededed).
+  - Whatever gray you pick is for now only: it is judged again when the compositor blurs behind windows (T530).
+  - So the one question: which gray for the window chrome in light: #f5f5f5, #ececec (today's) or #e5e5e5?
+- 2026-12-22T16:24Z owner: Let's go for e5e5e5
+- 2026-12-22T16:24Z agent, iteration 6: #e5e5e5 it is: the entry now opens on it.
+  - What is on screen is the whole design: A in dark, white buttons with the 3D edge in light, the segmented control to match, on a #e5e5e5 chrome until the compositor blurs (then judged again).
+  - your turn: if anything is off, say so; otherwise this is what goes on to the checks.
+- 2026-12-22T16:34Z owner: 3d edge in light is not visible at all. Look at it yourself and tweak
+- 2026-12-22T16:34Z agent, state: working on it: the light edge
+- 2026-12-22T16:35Z agent, iteration 7: You were right: the light edge could not show (a white top line on a white button). I looked at it close up at 2x.
+  - Now every white button has a faint hairline all round, a little heavier along the bottom, and a soft lift under it; the selected segment has the same. Dark is unchanged.
+  - your turn: is the edge right now (stronger, softer)?
+- 2026-12-22T16:36Z owner: No, I prefered the previous version. Just forget about that specific 3d effect. The shadow is enough.
+- 2026-12-22T16:37Z agent, iteration 8: Back to the previous light look, with the 3D edge gone: the white buttons and the selected segment have only their short shadow. Dark unchanged.
+  - your turn: if anything else is off, say so; otherwise this is the design that goes on to the checks.
+- 2026-12-22T16:37Z owner: Ok. Ship it.
+- 2026-12-22T16:38Z agent: Thank you. Shipping goes through the coordinator: I've told them the design is settled, and the checks and the landing start on their word.
 
 ## Done when
 
@@ -146,3 +170,40 @@ Lean: 1
   - Light on the opaque chrome: three opaque shades for buttons and the segmented track, #f2f2f2 / #ebebeb / #e3e3e3, pressed #e6e6e6 / #dedede / #d6d6d6, on one rung further; 3D edge: inset 0.5 pt white top at 90% and 0 0.5 1 black 25%, in place of shadow-xs; the selected segment stays white with that edge.
   - The trial's context now also reaches segmentedControl.tsx (default unchanged); the entry's own switches are outside it.
   - Checked: type check clean; off-screen render at scale 2, light and dark, read: dark rows identical and ringless but for today's; the three light shades stand out on the white chrome, the edge shows as a soft shadow under each.
+- 2026-12-22T16:21Z The owner in the thread, 2026-12-22: "By changing the shade I meant changing the solid shade of the window background so that we can keep on using white buttons."
+  - So: buttons stay white (A's light look) with the 3D edge; the opaque window chrome in light gets a gray. The chrome's shade was settled in T061 (white), so it goes to the coordinator; the round shows candidates in this entry only.
+- 2026-12-22T16:23Z Committed 9201c791 on kit/t185-dark-buttons, [skip ci]: iteration 5.
+  - Buttons: A. Light white, #e6e6e6 pressed/open/on, 3D edge (inset 0.5 pt white top at 90%, 0 0.5 1 black 25%) in place of shadow-xs. Dark as iteration 4.
+  - Segmented: light keeps today's track, selected segment white with the 3D edge; dark as iteration 4.
+  - Chrome in light (entry only): white (T061) beside #f5f5f5, #ededed, #e5e5e5; dark #181818; Blurred kept. The light button shades of iteration 4 are removed.
+  - Checked: type check clean; off-screen render at scale 2, light and dark, read: white buttons stand out on all three grays; on #ededed a pressed button (#e6e6e6) is close to the chrome and is held apart by its edge.
+- 2026-12-22T16:23Z Committed af63140b, [skip ci]: at the coordinator's word, the light chrome candidates are #f5f5f5, today's #ececec (labeled) and #e5e5e5, beside T061's white; the entry says the gray is interim until T530. The coordinator: the shade is decided in this round; the token itself is T061's, changed in T185's own landing after T061 is on main. Rendered off screen and read.
+- 2026-12-22T16:24Z The owner in the thread, 2026-12-22: "Let's go for e5e5e5".
+  - Settled so far, in the owner's words: "I like the A style for dark mode. The segmented control also needs to be updated."; "By changing the shade I meant changing the solid shade of the window background so that we can keep on using white buttons."; "Let's go for e5e5e5".
+  - The design as it stands (entry Lab/Materials, "Buttons on a material: solid and raised (try)", branch kit/t185-dark-buttons at 4f2ecc01):
+  - Light buttons: white; pressed, open and on #e6e6e6, on and pressed #d9d9d9; 3D edge inset 0 0.5 0 white 90%, 0 0.5 1 black 25%, in place of shadow-xs; primary ink.
+  - Dark buttons (A): white 25%; pressed, open, on 35%; on and pressed 45%; edge inset 0 0.5 0 white 15%, 0 0.5 1 black 25%; no ring.
+  - Joined: the same shape and edge; members' presses fill-3 (light) and fill-2 (dark) over it.
+  - Segmented: light today's track (fill-2), selected white with the 3D edge; dark track white 25% with A's edge, selected white 20% over it with the same edge, no ring.
+  - Window chrome until T530: light #e5e5e5 opaque (interim), dark #181818; content #ffffff / #040404.
+  - Waiting for the coordinator's word before any verification.
+- 2026-12-22T16:34Z The owner in the thread, 2026-12-22: "3d edge in light is not visible at all. Look at it yourself and tweak"
+- 2026-12-22T16:35Z Committed 2491bdc6, [skip ci]: the light 3D edge, which I measured as invisible at scale 2 (a white top edge cannot show on a white button; only a faint shadow did).
+  - Now: 0 0 0 0.5 black 12% (a hairline all round), 0 0.5 0.5 black 20% (heavier at the bottom), 0 1 2 black 8% (a soft lift); on buttons, joined buttons and the selected segment. Dark unchanged.
+  - Checked: type check clean; off-screen render at scale 2 read, light: the edge shows as a crisp hairline darker at the bottom on #e5e5e5.
+- 2026-12-22T16:37Z The owner in the thread, 2026-12-22: "No, I prefered the previous version. Just forget about that specific 3d effect. The shadow is enough."
+  - Settled: in light, the white buttons keep only the previous shadow (0 0.5 1 black 25%); no hairline, no top edge.
+- 2026-12-22T16:37Z Committed 38dabf7a, [skip ci]: light back to the shadow alone (0 0.5 1 black 25%), no hairline and no top edge; rendered at scale 2 and read: as iteration 6.
+- 2026-12-22T16:38Z The owner declared the design right, in the thread, 2026-12-22: "Ok. Ship it."
+  - The owner's settled remarks, in their words: "I kind of like the solid raised version for light mode" (12:50Z); "I like the A style for dark mode. The segmented control also needs to be updated."; "By changing the shade I meant changing the solid shade of the window background so that we can keep on using white buttons."; "Let's go for e5e5e5"; "I prefered the previous version. Just forget about that specific 3d effect. The shadow is enough."; "Ok. Ship it."
+  - The entry: Lab/Materials, "Buttons on a material: solid and raised (try)"; branch kit/t185-dark-buttons at 38dabf7a.
+  - Values for the checks:
+  - Light buttons (text, icon, bare icon, joined): white; pressed, open and on #e6e6e6; on and pressed #d9d9d9; shadow 0 0.5 1 black 25% in place of shadow-xs; primary ink.
+  - Dark buttons (A): white 25%; pressed, open and on 35%; on and pressed 45%; inset 0 0.5 0 white 15% and 0 0.5 1 black 25%; no ring.
+  - Joined: the shape in the same fill and shadow; members' presses fill-3 (light), fill-2 (dark) over it; separators line-2.
+  - Segmented: light today's fill-2 track, selected white with 0 0.5 1 black 25%; dark track white 25% with A's edge, selected white 20% over it with the same edge, no ring.
+  - Window chrome until T530 (interim): light #e5e5e5 opaque, dark #181818; content #ffffff / #040404. The chrome token is T061's: changed in T185's landing after T061 is on main.
+  - Nothing on hover; disabled fades the whole control; focus ring from the keyboard only.
+  - Not done: verification (checks, workflow run) waits for the coordinator's word.
+- 2026-12-22T16:38Z The owner declared the design right in the thread at 16:37Z: 'Ok. Ship it.' (read by the coordinator in the task file), after 'No, I prefered the previous version. Just forget about that specific 3d effect. The shadow is enough.' The coordinator's ruling on scope: it ships as the default for controls on a window's material (toolbar, header, sidebar) in every app, set by a context from the window's chrome and read by the button, the joined group, the icon button and the segmented control; nothing changes on content or opaque surfaces; what the entry does not show (the search field and text fields on the material, a select's trigger, states not drawn) stays as today and is listed for the owner as follow-ups. Verification starts on the parts that do not need T061; the merge and the #e5e5e5 chrome token wait for T061 on main.
+- 2026-12-22T16:39Z The coordinator's word, 16:38Z: it ships as the default on any window's material (a library context set by the window's chrome, read by Button, JoinedButtons, IconButton, SegmentedControl; nothing changes on content or opaque surfaces); start now on the library change, the checks, the entry kept as reference without its switch, and changes.md; the chrome gray after T061 is on main; every push [skip ci], one batched remote job, the workflow run on the coordinator's word.

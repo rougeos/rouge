@@ -1,11 +1,11 @@
 ---
 id: T478
 title: Touchpad, stage 1: the trace format, a recorder, a replay and a probe app
-status: in-progress
+status: done
 owner: t271-touchpad
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:07Z
+updated: 2026-12-22T16:27Z
 ---
 
 ## Goal
@@ -79,3 +79,9 @@ Clean room, the owner's word on T271 (2026-12-21): "we'll probably go for our ow
   - Merged origin/main (2862fb2c): under desktop/ main changed only three proposal documents, none of this branch's files; nothing merged from both sides.
 - 2026-12-22T16:04Z Read by the coordinator and landed on main (67b19e04), from run 51092373871 on 2862fb2c: the new touchpad job 122 s, green; its replay lines pass on both renderers (two replays give the client the same 67 events, the scrolls end in their stops, the tap's and the press's clicks, the pinch left out and said so); the compositor's four parts 525, 653, 523 and 739 PASS, no FAIL, no UNJUDGED. The merge with main's later changes to the control socket was clean; main's desktop run on the merged tree is read next.
 - 2026-12-22T16:07Z What comes next on this line, decided by the coordinator: stage 3 (the compositor's glide engine) does not start before the owner answers T479, its input side included. The recordings it will need on real hardware are asked of the Mac coordinator, who read the request against its area's rules and found it clean (the kernel's ordinary input events, kept untracked); the commands are passed on. The gestures themselves are the owner's, at a time of their choosing.
+- 2026-12-22T16:27Z Main's desktop run 51104177419 on 67b19e04 (the merged tree) read by the coordinator: the touchpad job 131 s, 31 PASS; the compositor's four parts 525, 654, 523 and 740 PASS; no FAIL, nothing unjudged.
+- 2026-12-22T16:27Z done
+
+## Result
+
+Stage 1 is on main as 67b19e04: a trace format, a recorder, a replay through the compositor and a probe, with the replay checked on both renderers in the desktop workflow's own job. Read on the branch's run and on main's run of the merged tree. Stage 3 waits for the owner's answer on T479; recordings on real hardware are asked of the Mac coordinator.
