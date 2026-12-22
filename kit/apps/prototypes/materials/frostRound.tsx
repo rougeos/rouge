@@ -12,7 +12,7 @@ import { useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { t, Tr, type Text } from "@rouge-kit/intl";
 import { Button, Column, Row, SegmentedControl } from "@rouge-kit/components";
-import { FROST_LOOKS, FROST_PHRASES, CONTENT_DARK, CONTENT_DARK_START, FROST_START, frostPaint, frostValues, liftOf, liftTone, type FrostLook, type FrostTunings, type FrostView, type FrostValues } from "./frost-round.ts";
+import { FROST_LOOKS, FROST_PHRASES, CONTENT_DARK, CONTENT_DARK_START, FROST_CHOSEN, FROST_START, frostPaint, frostValues, liftOf, liftTone, type FrostLook, type FrostTunings, type FrostView, type FrostValues } from "./frost-round.ts";
 import { FrostSlider } from "./frostSlider.tsx";
 import { FrostScene } from "./frostScene.tsx";
 import { FrostMenu } from "./frostMenu.tsx";
@@ -80,7 +80,7 @@ export const FrostRound: FC<FrostRoundProps> = props => {
   const { defaultLook, defaultView } = props;
   const [look, setLook] = useState(defaultLook);
   const [view, setView] = useState(defaultView);
-  const [tunings, setTunings] = useState<FrostTunings>(FROST_START);
+  const [tunings, setTunings] = useState<FrostTunings>(FROST_CHOSEN);
   const [contentLift, setContentLift] = useState(CONTENT_DARK_START);
 
   const candidate = look === "today" ? undefined : look;

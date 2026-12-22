@@ -70,10 +70,17 @@ export const FROST_START: FrostTunings = {
 };
 
 /** The content area's dark fill today (surface-1, kit/design/theme.css), and what the round
- *  starts from: darker, for the owner's question (2026-12-22: "Could we actually keep the previous
- *  G tint but darken the content panel?"). Light stays white. */
+ *  starts from: the owner's choice (2026-12-22: "For dark let's go with: G, #1e1e1e for dark tone,
+ *  and #040404 for content."). Light stays white. */
 export const CONTENT_DARK = "#121212";
-export const CONTENT_DARK_START = -8;
+export const CONTENT_DARK_START = -14;
+
+/** What the round starts from: the candidates as in material.ts, but G's dark tone as the owner
+ *  chose it (#161616 to #1e1e1e). Reset goes back to material.ts's. */
+export const FROST_CHOSEN: FrostTunings = {
+  ...FROST_START,
+  g: { ...FROST_START.g, base: { ...FROST_START.g.base, d: liftTone(FROST_START.g.base.d, 8) } },
+};
 
 /** Each surface as it is drawn today: frosted-2 for the menu and the menu bar, frosted-1 for a
  *  bar that content scrolls under, and the opaque chrome tone for the sidebar. */
