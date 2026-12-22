@@ -109,6 +109,8 @@ Placed on 2026-12-21, in this order after what is already in work:
 
 - **Fonts: a check that a language picks the Han forms (T466), queued 2026-12-22, from T371:** waits for the first of Japanese, Chinese or Korean in the intl package, or a test hook. It makes an existing brick better and loses nothing today, so it is behind everything that unblocks someone.
 
+- **macOS: input held in order (T467), queued 2026-12-22, split from T444:** T444 lands for our desktop only; on macOS a held key or press must carry what the system keeps beside it (composition, the current event). It waits until T444 has run on our desktop for a while; it improves a brick and blocks nobody.
+
 ## Waiting
 
 - **Type-ahead across a window opening (T455):** keys typed after the key that opens a window go to that window. The compositor's half of T444; design first, both outside readers. After T444 is on main.
