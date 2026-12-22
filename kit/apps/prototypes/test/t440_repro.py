@@ -16,7 +16,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import SESSION, App, InspectError, centre, pointer  # noqa: E402
-from behaviour import node  # noqa: E402
+from behaviour import focused, node  # noqa: E402
 
 N = int(os.environ.get("T440_N", "30"))
 GAPS = [float(g) for g in os.environ.get("T440_GAPS", "0,0.01,0.02,0.03,0.05,0.08,0.12,0.2").split(",")]
@@ -104,6 +104,35 @@ def main():
                 pass
             ms.append(round((time.time() - t0) * 1000 - 30, 1))
         print("REPRO turnaround " + json.dumps({"ms_after_click_until_enabled_in_tree": sorted(ms)}), flush=True)
+
+        # The keyboard: Space on the focused radius 10 segment, then Tab, `ms` apart. Tab should go
+        # to the top bar's group, which the Space has just enabled; on the Case group, the Tab was
+        # judged against the tree from before the app's answer.
+        if os.environ.get("T440_KEYS", "1") == "1":
+            for ms in (0, 20, 40, 80, 150):
+                wrong = other = 0
+                where = set()
+                for i in range(N):
+                    square()
+                    for _ in range(50):
+                        try:
+                            a.action("corners-radius-r10", "focus")
+                            break
+                        except InspectError:
+                            time.sleep(0.05)
+                    a.inspect.idle(5)
+                    time.sleep(0.1)
+                    subprocess.run(["wtype", "-k", "space", "-s", str(ms), "-k", "Tab"], check=True, timeout=10)
+                    a.inspect.idle(5)
+                    time.sleep(0.15)
+                    f = focused(a)
+                    where.update(x for x in f if x)
+                    if not any(str(x).startswith("corners-bar") for x in f):
+                        if any(str(x).startswith("corners-case") for x in f):
+                            wrong += 1
+                        else:
+                            other += 1
+                print("REPRO keys " + json.dumps({"ms_between": ms, "tries": N, "tab_skipped_the_bar": wrong, "elsewhere": other, "focused_seen": sorted(where)[:8]}), flush=True)
 
         # The inspect interface, as the check does it.
         declined = 0
