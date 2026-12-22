@@ -63,6 +63,14 @@ Each entry says what changed, and one of:
   the canvas's "Glide and stretch" entry, which the owner removed (2026-12-22: "The native setting
   feels right: remove the switch"). A native list's return is now the only one, as it was by
   default. No app in the repository sent it; one that does gets an "unknown request" answer.
+- **Note. The light window shadow is macOS's size, as the dark one already was** (T155;
+  design/tokens.md, "The window's shadow against macOS's"). Nothing to change.
+  - `shadow-window` in light is one layer, 0 18 41 at 42%: it reaches 51 points below the window
+    instead of 83. `shadow-window-inactive` in light is 0 7 17 at 24%: a little darker and larger
+    than before (18 points instead of 13). Dark is unchanged.
+  - Every light picture with a window in it changes around the window's edge.
+  - The largest window shadow is now 59 points in both appearances, so the compositor asks each
+    window's shadow piece with room for 59 points instead of 104 (`SHADOW_REACH_MAX`).
 - **Note. A text selection's highlight has square corners** (T207; docs/caret.md, "Selection").
   Nothing to change.
   - The owner, 2026-12-22: "Let's not round text selection."

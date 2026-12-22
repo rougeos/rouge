@@ -7617,8 +7617,8 @@ def shadow_reach(renderer, target, work):
     """T329: the design's window shadow is accepted, and a shadow refused or
     missing still leaves one. The test painter answers a band reaching
     `--shadow-reach` points (black, clear inside); at scale 1 and 2:
-    - the design's largest reach (104 points, the active window's token in
-      light) is accepted and drawn all the way;
+    - the design's largest reach (59 points, the active window's token, T155)
+      is accepted and drawn all the way;
     - a reach over the compositor's limit is refused (a "could not paint"
       line), and the window has the shadow made in code all the same;
     - with no painter, the shadow made in code; it reaches no further than
@@ -7659,10 +7659,10 @@ def shadow_reach(renderer, target, work):
         return open(log.name, errors="replace").read()
 
     def accepted(what, at, log):
-        ok = wait_for(lambda: close(at(100), BLACK), 5)
-        got = (at(100), at(106))
+        ok = wait_for(lambda: close(at(55), BLACK), 5)
+        got = (at(55), at(61))
         check(ok and close(got[1], BACK) and "could not paint" not in text(log),
-              f"{what}: the design's shadow reach (104 points) is accepted and drawn: 100 points out {got[0]}, 106 out {got[1]} (T329)")
+              f"{what}: the design's shadow reach (59 points) is accepted and drawn: 55 points out {got[0]}, 61 out {got[1]} (T329, T155)")
 
     def made_in_code(why):
         def body(what, at, log):
@@ -7675,7 +7675,7 @@ def shadow_reach(renderer, target, work):
         return body
 
     for scale in (1, 2):
-        case("design", scale, f"{tp} --set a --shadow-reach 104", accepted)
+        case("design", scale, f"{tp} --set a --shadow-reach 59", accepted)
         case("refused", scale, f"{tp} --set a --shadow-reach 140", made_in_code("a shadow refused"))
         case("none", scale, None, made_in_code("no painter"))
 

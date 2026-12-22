@@ -489,8 +489,8 @@ shares no build with the renderer.
   `test_radius`: the shape protocol is stage 4) and is not maximized or fullscreen. The shadow is
   the painter's nine-slice picture for the active or inactive state, placed as far outside the
   window as the painter says: each is asked with room for the design's largest reach,
-  `SHADOW_REACH_MAX` (104 points, the active window's token in light: `0 24px 80px`; T329), in the
-  protocol's 512 pixels a side (a radius up to 23 points at scale 2). Without a shadow piece (none
+  `SHADOW_REACH_MAX` (59 points, the active window's token: `0 18px 41px`; T329, T155), in the
+  protocol's 512 pixels a side (a radius up to 68 points at scale 2). Without a shadow piece (none
   yet, no painter, one refused, or a radius and scale over the bound), a plain shadow made in code,
   16 points deep: a window is never left without one. The corners (T377) depend on the renderer:
   - On OpenGL ES, the window's surfaces (its subsurfaces too) are cut to its rounded rectangle as
@@ -1312,7 +1312,7 @@ line. A cursor's hot spot moved by a buffer offset (T382): a custom cursor drawn
 theme picture recognized at its new hot spot, and offsets at the integer's ends overflow nothing.
 
 Then the window shadow's reach (T329, `shadow_reach`), at scale 1 and 2, with the test painter's
-band: the design's reach (104 points) accepted and drawn all the way; a reach over the limit
+band: the design's reach (59 points) accepted and drawn all the way; a reach over the limit
 refused by the painter, and the window has the shadow made in code all the same; and with no
 painter, that shadow, reaching no further than its own 16 points. The control socket's
 `test_shadow` (test input only) shows a window's shadow piece asked exactly as a frame asks it
