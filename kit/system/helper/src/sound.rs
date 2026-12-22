@@ -39,6 +39,9 @@ const MAX_OBJECT: usize = 1 << 20;
 const MAX_NAME: usize = 200;
 /// The longest refusal passed on to the app.
 const MAX_DETAIL: usize = 400;
+/// How long the session manager's tool may take to set a value before it is ended and the write
+/// answered `unavailable`. It takes milliseconds against a server that answers (README.md).
+const TOOL_LIMIT: Duration = Duration::from_secs(2);
 const FIRST_PAUSE: Duration = Duration::from_secs(1);
 const LAST_PAUSE: Duration = Duration::from_secs(60);
 
@@ -52,7 +55,17 @@ enum Event {
     Wrote(u64, Json),
 }
 
+/// A write whose tool is running.
+struct Running {
+    id: u64,
+    child: Arc<Mutex<Child>>,
+    deadline: Instant,
+}
+
 /// Where the tools are: /usr/bin, or the folder KIT_SYSTEM_TOOLS names (stand-ins, for the checks).
+/// The variable stays in the helper that ships: the helper runs as the app, with the app's own
+/// privileges and environment, so whoever can set it can already run anything as that app, and no
+/// boundary is crossed by honouring it.
 fn tool(name: &str) -> PathBuf {
     match std::env::var_os("KIT_SYSTEM_TOOLS") {
         Some(dir) if !dir.is_empty() => PathBuf::from(dir).join(name),
@@ -83,17 +96,35 @@ pub fn run() {
     if !is_installed {
         send_state(&mut last, json!({ "source": SOURCE, "state": "noService" }));
     }
-    let mut writing: Option<u64> = None;
+    let mut writing: Option<Running> = None;
     // The writes waiting, in the order they came, at most one of each kind (the tool's command).
     let mut queued: Vec<(u64, Vec<String>)> = Vec::new();
 
     loop {
-        let event = match restart_at {
+        // Nothing is polled: the loop sleeps on its channel until an event, or until the monitor's
+        // pause or a running tool's bound ends.
+        let next = [restart_at, writing.as_ref().map(|w| w.deadline)].into_iter().flatten().min();
+        let event = match next {
             Some(at) => match rx.recv_timeout(at.saturating_duration_since(Instant::now())) {
                 Ok(e) => e,
                 Err(RecvTimeoutError::Timeout) => {
-                    restart_at = None;
-                    is_installed = start_monitor(&tx, &child);
+                    let now = Instant::now();
+                    if let Some(w) = writing.take_if(|w| w.deadline <= now) {
+                        // A tool that does not answer is ended (unless it has closed its error
+                        // output and is being waited for, which is not held for), and the next
+                        // write goes on.
+                        if let Ok(mut c) = w.child.try_lock() {
+                            let _ = c.kill();
+                        }
+                        eprintln!("kit-system: sound: the session manager's tool did not answer in {} s; ended", TOOL_LIMIT.as_secs());
+                        let detail = format!("the session manager's tool did not answer in {} s", TOOL_LIMIT.as_secs());
+                        lines::send(&answer(Some(w.id), json!({ "result": "unavailable", "detail": detail })));
+                        writing = next_write(&tx, &mut queued);
+                    }
+                    if restart_at.is_some_and(|at| at <= now) {
+                        restart_at = None;
+                        is_installed = start_monitor(&tx, &child);
+                    }
                     continue;
                 }
                 Err(RecvTimeoutError::Disconnected) => break,
@@ -137,24 +168,20 @@ pub fn run() {
                         continue;
                     }
                 };
-                if writing.is_some() {
-                    if let Some(at) = queued.iter().position(|(_, r)| r[0] == request[0]) {
-                        let (old, _) = queued.remove(at);
-                        lines::send(&answer(Some(old), json!({ "result": "superseded" })));
-                    }
-                    queued.push((id, request));
-                } else {
-                    writing = Some(id);
-                    start_write(&tx, id, request);
+                if let Some(at) = queued.iter().position(|(_, r)| r[0] == request[0]) {
+                    let (old, _) = queued.remove(at);
+                    lines::send(&answer(Some(old), json!({ "result": "superseded" })));
+                }
+                queued.push((id, request));
+                if writing.is_none() {
+                    writing = next_write(&tx, &mut queued);
                 }
             }
             Event::Wrote(id, result) => {
-                lines::send(&answer(Some(id), result));
-                writing = None;
-                if !queued.is_empty() {
-                    let (next, request) = queued.remove(0);
-                    writing = Some(next);
-                    start_write(&tx, next, request);
+                // A tool ended past its bound answers late: it was answered already.
+                if writing.as_ref().is_some_and(|w| w.id == id) {
+                    lines::send(&answer(Some(id), result));
+                    writing = next_write(&tx, &mut queued);
                 }
             }
         }
@@ -162,6 +189,11 @@ pub fn run() {
     if let Some(mut c) = child.lock().unwrap().take() {
         let _ = c.kill();
         let _ = c.wait();
+    }
+    if let Some(w) = writing
+        && let Ok(mut c) = w.child.try_lock()
+    {
+        let _ = c.kill();
     }
     std::process::exit(0);
 }
@@ -261,24 +293,47 @@ fn parse_write(line: &[u8], model: &Model) -> Result<(u64, Vec<String>), (Option
     Ok((id, args))
 }
 
-/// Runs the tool on a thread of its own, and hands its result back.
-fn start_write(tx: &Sender<Event>, id: u64, args: Vec<String>) {
+/// Starts the next write that waits, if any; a tool that cannot be started is answered at once.
+fn next_write(tx: &Sender<Event>, queued: &mut Vec<(u64, Vec<String>)>) -> Option<Running> {
+    while !queued.is_empty() {
+        let (id, args) = queued.remove(0);
+        match start_write(tx, id, args) {
+            Ok(running) => return Some(running),
+            Err(result) => lines::send(&answer(Some(id), result)),
+        }
+    }
+    None
+}
+
+/// Starts the tool; a thread of its own reads its words, waits for it and hands its result back.
+fn start_write(tx: &Sender<Event>, id: u64, args: Vec<String>) -> Result<Running, Json> {
+    let path = tool("wpctl");
+    let spawned = Command::new(&path).args(&args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn();
+    let mut child = spawned.map_err(|e| {
+        eprintln!("kit-system: sound: the session manager's tool {} cannot be started: {e}", path.display());
+        json!({ "result": "unavailable" })
+    })?;
+    let mut stderr = child.stderr.take().expect("a piped error output");
+    let child = Arc::new(Mutex::new(child));
+    let waiter = Arc::clone(&child);
     let tx = tx.clone();
     std::thread::spawn(move || {
-        let path = tool("wpctl");
-        let result = match Command::new(&path).args(&args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).output() {
-            Ok(out) if out.status.success() => json!({ "result": "done" }),
-            Ok(out) => {
-                let detail = refusal_words(&String::from_utf8_lossy(&out.stderr));
-                json!({ "result": "refused", "detail": detail.unwrap_or_else(|| format!("{}", out.status)) })
+        // Its words, bounded; the rest is read and dropped, so that the tool never waits on a full pipe.
+        let mut words = Vec::new();
+        let _ = (&mut stderr).take(64 * 1024).read_to_end(&mut words);
+        let _ = std::io::copy(&mut stderr, &mut std::io::sink());
+        let status = waiter.lock().unwrap().wait();
+        let result = match status {
+            Ok(s) if s.success() => json!({ "result": "done" }),
+            Ok(s) => {
+                let detail = refusal_words(&String::from_utf8_lossy(&words));
+                json!({ "result": "refused", "detail": detail.unwrap_or_else(|| format!("{s}")) })
             }
-            Err(e) => {
-                eprintln!("kit-system: sound: the session manager's tool {} cannot be started: {e}", path.display());
-                json!({ "result": "unavailable" })
-            }
+            Err(_) => json!({ "result": "unavailable" }),
         };
         let _ = tx.send(Event::Wrote(id, result));
     });
+    Ok(Running { id, child, deadline: Instant::now() + TOOL_LIMIT })
 }
 
 /// The tool's own words for a refusal: its first line that is not one of the sound server's log
@@ -296,89 +351,122 @@ fn refusal_words(stderr: &str) -> Option<String> {
         .map(|l| l.chars().take(MAX_DETAIL).collect())
 }
 
-/// The server's objects as the monitor has described them, by id.
+/// The most output nodes kept. A desktop's server has some tens; any local program can make the
+/// server hold more, and each would cost every app that watches sound. Past the cap a new node is
+/// not kept, and while one is missing a default output that is not among those kept is unknown.
+const MAX_NODES: usize = 256;
+/// The longest node name kept, to match the default's against.
+const MAX_KEPT_NAME: usize = 1024;
+
+/// What the source reads of the server, and nothing else: the session manager's "default"
+/// metadata (the default output's name) and, of each node, its names, its loudest channel's gain
+/// and its mute. The monitor describes every object of the server (clients, ports, links,
+/// devices, up to 1 MiB each); the rest is dropped as it is read.
 #[derive(Default)]
 pub struct Model {
-    objects: HashMap<u64, Map<String, Json>>,
+    nodes: HashMap<u64, Node>,
+    /// The "default" metadata's id, and the default output's name it holds.
+    defaults: Option<(u64, Option<String>)>,
+    /// A node was not kept for the cap, until the monitor starts again.
+    is_incomplete: bool,
 }
+
+#[derive(Default)]
+struct Node {
+    /// node.description, node.nick and node.name, in the order a name is chosen.
+    names: [Option<String>; 3],
+    /// The loudest channel's gain, as the server keeps it (not yet on the controls' scale).
+    gain: Option<f64>,
+    is_muted: Option<bool>,
+}
+
+const NODE: &str = "PipeWire:Interface:Node";
+const METADATA: &str = "PipeWire:Interface:Metadata";
 
 impl Model {
     /// Takes one object of the monitor's. An object with `"info": null` is gone; another replaces
-    /// what it names (its info's props and each of its params, its metadata by subject and key)
+    /// what it names (a node's props, its Props parameter; a metadata entry by subject and key)
     /// and keeps the rest, so that a change that names only what changed is read right too.
     pub fn apply(&mut self, object: Json) {
         let Json::Object(o) = object else { return };
         let Some(id) = o.get("id").and_then(Json::as_u64) else { return };
         if matches!(o.get("info"), Some(Json::Null)) {
-            self.objects.remove(&id);
+            self.nodes.remove(&id);
+            if self.defaults.as_ref().is_some_and(|(d, _)| *d == id) {
+                self.defaults = None;
+            }
             return;
         }
-        let known = self.objects.entry(id).or_default();
-        for (key, value) in o {
-            let (is_info, is_metadata) = (key == "info", key == "metadata");
-            match (known.get_mut(&key), value) {
-                (Some(Json::Object(old)), Json::Object(new)) if is_info => {
-                    for (k, v) in new {
-                        let is_params = k == "params";
-                        match (old.get_mut(&k), v) {
-                            (Some(Json::Object(op)), Json::Object(np)) if is_params => op.extend(np),
-                            (_, v) => {
-                                old.insert(k, v);
-                            }
-                        }
-                    }
-                }
-                (Some(Json::Array(old)), Json::Array(new)) if is_metadata => {
-                    for entry in new {
-                        let at = old.iter().position(|e| e.get("subject") == entry.get("subject") && e.get("key") == entry.get("key"));
-                        let is_cleared = entry.get("value").is_none_or(Json::is_null);
-                        match (at, is_cleared) {
-                            (Some(i), true) => {
-                                old.remove(i);
-                            }
-                            (Some(i), false) => old[i] = entry,
-                            (None, false) => old.push(entry),
-                            (None, true) => {}
-                        }
-                    }
-                }
-                (_, value) => {
-                    known.insert(key, value);
-                }
-            }
+        let is_default_id = self.defaults.as_ref().is_some_and(|(d, _)| *d == id);
+        let kind = match o.get("type").and_then(Json::as_str) {
+            Some(t) => t,
+            // An update that names no type: one of ours, by its id, or nothing kept.
+            None if self.nodes.contains_key(&id) => NODE,
+            None if is_default_id => METADATA,
+            None => return,
+        };
+        match kind {
+            NODE => self.apply_node(id, &o),
+            METADATA => self.apply_metadata(id, &o, is_default_id),
+            _ => {}
         }
     }
 
-    fn of_type<'a>(&'a self, kind: &'a str) -> impl Iterator<Item = (u64, &'a Map<String, Json>)> + 'a {
-        self.objects.iter().filter(move |(_, o)| o.get("type").and_then(Json::as_str) == Some(kind)).map(|(id, o)| (*id, o))
+    fn apply_node(&mut self, id: u64, o: &Map<String, Json>) {
+        if !self.nodes.contains_key(&id) && self.nodes.len() >= MAX_NODES {
+            if !self.is_incomplete {
+                eprintln!("kit-system: sound: more than {MAX_NODES} nodes; the others are not kept");
+            }
+            self.is_incomplete = true;
+            return;
+        }
+        let node = self.nodes.entry(id).or_default();
+        let Some(Json::Object(info)) = o.get("info") else { return };
+        if let Some(props) = info.get("props") {
+            node.names = ["node.description", "node.nick", "node.name"]
+                .map(|k| props.get(k).and_then(Json::as_str).map(|s| s.chars().take(MAX_KEPT_NAME).collect()));
+        }
+        if let Some(Json::Array(ps)) = info.get("params").and_then(|p| p.get("Props")) {
+            let channel = ps.iter().find(|p| p.get("channelVolumes").is_some());
+            node.gain = channel
+                .and_then(|p| p.get("channelVolumes")).and_then(Json::as_array)
+                .and_then(|vs| vs.iter().filter_map(Json::as_f64).filter(|v| v.is_finite() && *v >= 0.0).reduce(f64::max));
+            node.is_muted = channel.and_then(|p| p.get("mute")).and_then(Json::as_bool);
+        }
     }
 
-    /// The session manager's "default" metadata, if it runs.
-    fn defaults(&self) -> Option<&Map<String, Json>> {
-        self.of_type("PipeWire:Interface:Metadata")
-            .find(|(_, o)| o.get("props").and_then(|p| p.get("metadata.name")).and_then(Json::as_str) == Some("default"))
-            .map(|(_, o)| o)
+    fn apply_metadata(&mut self, id: u64, o: &Map<String, Json>, is_default_id: bool) {
+        let name = o.get("props").and_then(|p| p.get("metadata.name")).and_then(Json::as_str);
+        if is_default_id {
+            if name.is_some_and(|n| n != "default") {
+                self.defaults = None;
+                return;
+            }
+        } else if name == Some("default") {
+            self.defaults = Some((id, None));
+        } else {
+            // Another metadata (settings, routes): nothing of it is read.
+            return;
+        }
+        let Some((_, sink)) = self.defaults.as_mut() else { return };
+        let Some(Json::Array(entries)) = o.get("metadata") else { return };
+        for e in entries {
+            if e.get("subject").and_then(Json::as_u64) != Some(0) || e.get("key").and_then(Json::as_str) != Some("default.audio.sink") {
+                continue;
+            }
+            // Its value is JSON, as an object or as a string that holds one; none clears it.
+            let value = match e.get("value") {
+                Some(Json::String(s)) => serde_json::from_str::<Json>(s).ok(),
+                Some(Json::Null) | None => None,
+                Some(v) => Some(v.clone()),
+            };
+            *sink = value.and_then(|v| v.get("name").and_then(Json::as_str).map(|s| s.chars().take(MAX_KEPT_NAME).collect()));
+        }
     }
 
-    /// The default output's node name, from the "default" metadata (its value is JSON, as an
-    /// object or as a string that holds one).
-    fn default_name(&self) -> Option<String> {
-        let entries = self.defaults()?.get("metadata")?.as_array()?;
-        let entry = entries.iter().find(|e| e.get("subject").and_then(Json::as_u64) == Some(0)
-            && e.get("key").and_then(Json::as_str) == Some("default.audio.sink"))?;
-        let value = match entry.get("value")? {
-            Json::String(s) => serde_json::from_str::<Json>(s).ok()?,
-            v => v.clone(),
-        };
-        value.get("name")?.as_str().map(str::to_string)
-    }
-
-    fn output(&self) -> Option<(u64, &Map<String, Json>)> {
-        let name = self.default_name()?;
-        self.of_type("PipeWire:Interface:Node").find(|(_, o)| {
-            let props = o.get("info").and_then(|i| i.get("props"));
-            props.and_then(|p| p.get("node.name")).and_then(Json::as_str) == Some(name.as_str())
-        })
+    fn output(&self) -> Option<(u64, &Node)> {
+        let name = self.defaults.as_ref()?.1.as_deref()?;
+        self.nodes.iter().find(|(_, n)| n.names[2].as_deref() == Some(name)).map(|(id, n)| (*id, n))
     }
 
     /// The default output's node id, an integer of the server's.
@@ -388,29 +476,21 @@ impl Model {
 
     /// The source's line now.
     pub fn line(&self) -> Json {
-        if self.defaults().is_none() {
+        let Some((_, default)) = &self.defaults else {
             // The server answers, but no session manager has said which output is the default.
             return json!({ "source": SOURCE, "state": "noService" });
-        }
+        };
         let Some((_, node)) = self.output() else {
+            if default.is_some() && self.is_incomplete {
+                // The default output may be one of the nodes not kept.
+                return json!({ "source": SOURCE, "state": "unknown" });
+            }
             return json!({ "source": SOURCE, "state": "value", "value": { "isPresent": false, "name": null, "volume": null, "isMuted": null } });
         };
-        let info = node.get("info");
-        let props = info.and_then(|i| i.get("props"));
-        let name = ["node.description", "node.nick", "node.name"]
-            .iter()
-            .find_map(|k| props.and_then(|p| p.get(*k)).and_then(Json::as_str))
-            .map(|s| s.chars().take(MAX_NAME).collect::<String>());
-        let volumes = info.and_then(|i| i.get("params")).and_then(|p| p.get("Props")).and_then(Json::as_array);
-        let channel = volumes.and_then(|ps| ps.iter().find(|p| p.get("channelVolumes").is_some()));
+        let name = node.names.iter().flatten().next().map(|s| s.chars().take(MAX_NAME).collect::<String>());
         // The server keeps each channel's gain; the controls show its cube root (wpctl's scale).
-        let volume = channel
-            .and_then(|p| p.get("channelVolumes")).and_then(Json::as_array)
-            .map(|vs| vs.iter().filter_map(Json::as_f64).filter(|v| v.is_finite() && *v >= 0.0).fold(None, |m: Option<f64>, v| Some(m.map_or(v, |m| m.max(v)))))
-            .flatten()
-            .map(|v| (v.cbrt() * 1000.0).round() / 1000.0);
-        let is_muted = channel.and_then(|p| p.get("mute")).and_then(Json::as_bool);
-        json!({ "source": SOURCE, "state": "value", "value": { "isPresent": true, "name": name, "volume": volume, "isMuted": is_muted } })
+        let volume = node.gain.map(|v| (v.cbrt() * 1000.0).round() / 1000.0);
+        json!({ "source": SOURCE, "state": "value", "value": { "isPresent": true, "name": name, "volume": volume, "isMuted": node.is_muted } })
     }
 }
 
@@ -484,7 +564,47 @@ mod tests {
         for o in [json!(1), json!("x"), json!([1]), json!({ "type": "PipeWire:Interface:Node" }), json!({ "id": -1 }), json!({ "id": "41" })] {
             m.apply(o);
         }
-        assert!(m.objects.is_empty());
+        assert!(m.nodes.is_empty() && m.defaults.is_none());
+    }
+
+    #[test]
+    fn only_what_the_source_reads_is_kept() {
+        let mut m = Model::default();
+        m.apply(json!({ "id": 50, "type": "PipeWire:Interface:Client", "info": { "props": { "x": "y".repeat(1000) } } }));
+        m.apply(json!({ "id": 51, "type": "PipeWire:Interface:Metadata", "props": { "metadata.name": "settings" },
+                        "metadata": [ { "subject": 0, "key": "clock.rate", "value": 48000 } ] }));
+        m.apply(json!({ "id": 51, "metadata": [ { "subject": 0, "key": "default.audio.sink", "value": { "name": "x" } } ] }));
+        assert!(m.nodes.is_empty() && m.defaults.is_none());
+        m.apply(defaults("speakers"));
+        m.apply(json!({ "id": 33, "metadata": [ { "subject": 7, "key": "default.audio.sink", "value": { "name": "other" } },
+                                                { "subject": 0, "key": "something.else", "value": "x" } ] }));
+        assert_eq!(m.defaults, Some((33, Some("speakers".into()))));
+        // A node's many channels are one gain.
+        m.apply(json!({ "id": 41, "type": "PipeWire:Interface:Node", "info": { "props": { "node.name": "speakers" },
+                        "params": { "Props": [ { "channelVolumes": vec![0.001; 4096].into_iter().chain([0.125]).collect::<Vec<_>>() } ] } } }));
+        assert_eq!(m.nodes[&41].gain, Some(0.125));
+        assert_eq!(m.line()["value"]["volume"], json!(0.5));
+    }
+
+    #[test]
+    fn past_the_cap_a_missing_default_is_unknown() {
+        let mut m = Model::default();
+        m.apply(defaults("speakers"));
+        m.apply(node(1, "speakers", 1.0, false));
+        for id in 2..=(MAX_NODES as u64 + 10) {
+            m.apply(node(id, &format!("flood-{id}"), 1.0, false));
+        }
+        assert_eq!(m.nodes.len(), MAX_NODES);
+        // The default is among those kept: its value.
+        assert_eq!(m.line()["value"]["name"], json!("speakers output"));
+        // The default names one that was not kept: not known, rather than no output.
+        m.apply(json!({ "id": 33, "metadata": [ { "subject": 0, "key": "default.audio.sink", "value": { "name": format!("flood-{}", MAX_NODES + 5) } } ] }));
+        assert_eq!(m.line(), json!({ "source": SOURCE, "state": "unknown" }));
+        // A node gone makes room again for a new one, but the missing ones stay unknown.
+        m.apply(json!({ "id": 2, "info": null }));
+        m.apply(node(9999, "late", 1.0, false));
+        assert!(m.nodes.contains_key(&9999));
+        assert_eq!(m.line()["state"], json!("unknown"));
     }
 
     #[test]

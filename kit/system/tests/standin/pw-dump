@@ -4,7 +4,9 @@
 It writes the recorded output (sound-recording.json, beside this file's folder): the segment
 `start`, then each segment named on its control pipe ($FAKE_SOUND/control), one name a line.
 `exit` ends it as the real monitor ends when the server goes (status 0). `garbage` writes an array
-with a malformed object, an oversized one and a good one. With $FAKE_SOUND/no-server present it
+with a malformed object, an oversized one and a good one. `flood` writes 400 clients of 100 KB
+each and 300 more output nodes (`flood-N`), as any local program could make a server hold;
+`default-flood` makes the default one of the last of those. With $FAKE_SOUND/no-server present it
 fails to connect as the real one does (status 255, nothing on its output)."""
 import json, os, sys
 
@@ -40,6 +42,18 @@ while True:
                 out.write('  {"id": 901, "s": "' + "x" * (2 << 20) + '"},\n')
                 out.write('  {"id": 902, "type": "PipeWire:Interface:Client", "info": {}}\n]\n')
                 out.flush()
+            elif name == "flood":
+                big = "x" * 100_000
+                out.write("[\n" + ",\n".join(json.dumps({"id": 1000 + i, "type": "PipeWire:Interface:Client", "info": {"props": {"pad": big}}})
+                                                for i in range(400)) + "\n]\n")
+                out.write("[\n" + ",\n".join(json.dumps({"id": 2000 + i, "type": "PipeWire:Interface:Node",
+                                                          "info": {"props": {"node.name": f"flood-{i}", "media.class": "Audio/Sink", "pad": "y" * 2000},
+                                                                   "params": {"Props": [{"channelVolumes": [1.0, 1.0], "mute": False}]}}})
+                                                for i in range(300)) + "\n]\n")
+                out.flush()
+            elif name == "default-flood":
+                write([[{"id": 38, "type": "PipeWire:Interface:Metadata", "props": {"metadata.name": "default"},
+                         "metadata": [{"subject": 0, "key": "default.audio.sink", "type": "Spa:String:JSON", "value": {"name": "flood-299"}}]}]])
             elif name in segments:
                 write(segments[name])
             with open(os.path.join(state, "done"), "a") as f:
