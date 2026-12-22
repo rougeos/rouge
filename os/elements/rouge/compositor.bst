@@ -6,7 +6,7 @@
 # session. The lint job checks that no product image has
 # /usr/libexec/rouge-compositor.
 #
-# The pin (05105312, T299) is the commit the desktop's elements are pinned
+# The pin (80e6e928, T299) is the commit the desktop's elements are pinned
 # to too (kit/node-host.bst, launcher, play, painter), so that the painter
 # and the compositor speak the same protocol. Over the fullscreen work of
 # 54089050 (T263, T120: maximize and restore, fullscreen, and one way out
@@ -21,7 +21,9 @@
 # the shell's processes are in, where a piece that reserves space (its
 # piece file says `reserves = yes`, as the strip's does: kit/play.bst) is
 # in only once its exclusive zone counts in the layout, so that the first
-# windows are placed above the strip (T351). At start the compositor reads
+# windows are placed above the strip, and a window placed before that zone
+# came is placed again when it does (T351, T361); a finger's scrolling
+# distance taken as sent (T369). At start the compositor reads
 # /usr/share/rouge/shell.d/ and /etc/rouge/shell.d/ (a missing folder
 # starts no piece; T253). It also installs our cursors as an Xcursor
 # theme, the default one, named in the session's environment
@@ -52,7 +54,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 0510531288a2948bad7fdaa05a7fa28f6f073779
+  ref: 80e6e928e9f19ee1a40cb2258ba026765d39df0f
 - kind: cargo-vendor
   manifest: desktop/compositor/Cargo.toml
   ref: f917fd48d54ac20446e8b00154274ac62b6156e72b61c4c4752f01f9cf65bd67
