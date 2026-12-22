@@ -129,6 +129,8 @@ Placed on 2026-12-21, in this order after what is already in work:
 
 - **Inter against Noto Sans as the interface font (T251's round), started 2026-12-22 on the owner's word:** "Show me a preview to compare Noto vs Inter for UI." One compare entry in the focused canvas, by its own agent; nothing lands before the owner has chosen.
 
+- **A live query created inside a failed write shows the value that was rolled back (T509), started 2026-12-22, found by the apps' side building Files:** a person can be shown a value that was never saved, and every app's data goes through this layer, so it goes ahead of everything that only improves a brick. A failing test first, then the fix and its siblings, by its own agent.
+
 ## Waiting
 
 - **Type-ahead across a window opening (T455):** keys typed after the key that opens a window go to that window. The compositor's half of T444; design first, both outside readers. After T444 is on main.
