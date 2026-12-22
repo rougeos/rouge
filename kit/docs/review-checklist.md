@@ -110,7 +110,7 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 ## Shell pieces
 
 66. A piece reads the compositor's feed only if it declares `readsShellFeed`, and only through `shellFeed()`, never from the environment. [shell-surfaces](shell-surfaces.md#the-compositors-feed)
-67. A piece that runs in the main thread (`KIT_THREAD=interface`, `--single`, `hasSurfaces: false`) starts no program before its surface is shown. [shell-surfaces](shell-surfaces.md#what-a-piece-hands-its-children)
+67. A piece that runs in the main thread (`KIT_THREAD=interface`, `--single`) starts no program before its surface is shown. [shell-surfaces](shell-surfaces.md#what-a-piece-hands-its-children)
 
 ## What the checks cover
 

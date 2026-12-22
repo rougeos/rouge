@@ -217,12 +217,15 @@ pub fn render_picture<'a>(env: &'a Env, spec: String, batch: String) -> Result<O
 /// JavaScript thread: serve as the desktop's painter under `set` (`kit_core::painter`,
 /// docs/painter.md). Each event (a piece asked for, a piece that failed, the link's end) is
 /// handed to `on_event` as JSON. The callback keeps Node's loop alive while the link lasts.
+/// `display`: the shell's connection as the launcher took it (owned from here on); none, the
+/// environment's `WAYLAND_SOCKET`.
 #[napi]
-pub fn painter_serve(set: String, on_event: Function<String, ()>) -> Result<()> {
+pub fn painter_serve(set: String, on_event: Function<String, ()>, display: Option<i32>) -> Result<()> {
     let tsfn: Arc<EventFn> = Arc::new(on_event.build_threadsafe_function().callee_handled::<false>().build()?);
     backend()
         .painter_serve(
             &set,
+            display,
             Arc::new(move |e: kit_core::painter::Event| {
                 tsfn.call(e.encode(), ThreadsafeFunctionCallMode::NonBlocking);
             }),

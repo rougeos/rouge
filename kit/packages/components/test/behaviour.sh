@@ -47,6 +47,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry edgeFade.tsx --c
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry shell.tsx --css app.css --out dist/shell.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry shellAppearance.tsx --css app.css --out dist/shellAppearance.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry feedProbe.tsx --css app.css --out dist/feedProbe.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry painterProbe.tsx --css app.css --out dist/painterProbe.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry focusAtStart.tsx --css app.css --out dist/focusAtStart.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry images.tsx --css app.css --out dist/images.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry pictures.tsx --css app.css --out dist/pictures.mjs

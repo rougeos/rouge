@@ -307,8 +307,11 @@ pub trait Backend: Sync {
     /// Serves as the desktop's painter (`crate::painter`, `docs/painter.md`) under the set
     /// `set`: connects to the compositor, names the set, and from then on hands each piece asked
     /// for to `sink`, on a thread of the backend's own. Needs no window to be open. An error if
-    /// this process was not started as the shell's painter, or already serves.
-    fn painter_serve(&self, _set: &str, _sink: crate::painter::Sink) -> Result<(), String> {
+    /// this process was not started as the shell's painter, or already serves. `display` is the
+    /// descriptor of the connection the shell handed this process, as the launcher took it from
+    /// the environment (docs/shell-surfaces.md, "What a piece hands its children"); the backend
+    /// then owns it. None: the backend reads `WAYLAND_SOCKET` itself (an older launcher).
+    fn painter_serve(&self, _set: &str, _display: Option<i32>, _sink: crate::painter::Sink) -> Result<(), String> {
         Err("this backend cannot paint for the desktop".into())
     }
 

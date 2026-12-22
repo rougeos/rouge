@@ -33,7 +33,7 @@
 // Environment: KIT_TITLE sets the window title; KIT_TITLE_BAR, `shown` or `hidden`, the title bar
 // (the `titleBar` option sets it); KIT_INSPECT serves the inspect interface;
 // other variables pass through to the backend.
-import { closeSync } from "node:fs";
+import { closeSync, fstatSync, writeSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 import { createRequire } from "node:module";
 import { resolve, dirname } from "node:path";
@@ -73,38 +73,86 @@ function defaultFonts() {
   }
 }
 
+/** The largest descriptor number taken from the environment: Linux's default ceiling
+ *  (fs.nr_open), well inside the native call's 32 bits. */
+const MOST_DESCRIPTOR = 1048576;
+
 /**
  * What a piece of the shell holds (docs/shell-surfaces.md, "What a piece hands its children";
  * T431): its display connection (WAYLAND_SOCKET) and, for a piece that declares
  * `readsShellFeed`, the compositor's feed (ROUGE_SHELL_FEED), both inherited descriptors named in
- * the environment. Taken here, in the main thread, before the app's code or anything else that
- * could start a child: each is marked close-on-exec by the native module (Node marks inherited
- * descriptors so at its own start today, seen on Linux; this does not rely on it), and the feed's
- * variable is removed from the process's environment; a feed handed to an app that does not
- * declare it is closed. Neither variable goes into the worker's
- * copy of the environment (`workerEnv`). WAYLAND_SOCKET stays in the main thread's environment
- * for the renderer, whose connection removes it. Returns the feed's number for an app that reads
- * it, else undefined.
+ * the environment. Called first, right after the native module is loaded, before anything that
+ * could start a program. Nothing fails open:
+ *
+ * - a number is taken only if it is a whole number from 3 to MOST_DESCRIPTOR and names an open
+ *   socket (fstat). What is not is left alone, not closed, with a line: closing a number that
+ *   is not ours could close the runtime's own;
+ * - each is marked close-on-exec by the native module (Node marks inherited descriptors so at
+ *   its own start today, seen on Linux; this does not rely on it). One that cannot be is closed:
+ *   the display then ends the start with its line, since a piece cannot run without it;
+ * - a native module too old to mark them ends the start with one line naming it, while either
+ *   variable is set;
+ * - the feed's variable is removed from the process's environment, and a feed handed to an app
+ *   that does not declare it is closed (the compositor keeps a line waiting for every open end);
+ * - for an app that draws nothing (`hasSurfaces: false`, the painter) the renderer never
+ *   connects, so the display's variable is removed here too and its number kept for the
+ *   painter's own connection (platform.ts, takeShellDisplay); elsewhere it stays in the main
+ *   thread's environment for the renderer, whose connection removes it.
+ *
+ * Neither variable goes into the worker's copy of the environment (`workerEnv`). Returns the
+ * numbers kept: the feed's for an app that reads it, the display's for an app that draws nothing.
  */
-function takeShellDescriptors(host, decl) {
-  const numberOf = (value) => (value !== undefined && /^\d+$/.test(value) && Number(value) > 2 ? Number(value) : undefined);
-  const display = numberOf(process.env.WAYLAND_SOCKET);
-  if (display !== undefined) host.closeOnExec(display);
-  const named = process.env.ROUGE_SHELL_FEED;
-  delete process.env.ROUGE_SHELL_FEED;
-  if (named === undefined) return undefined;
-  const feed = numberOf(named);
-  if (feed === undefined || !host.closeOnExec(feed)) {
-    process.stderr.write(`kit: ROUGE_SHELL_FEED=${named.slice(0, 32)} is not an open descriptor: no feed\n`);
-    return undefined;
+function takeShellDescriptors(host, decl, addon) {
+  const stop = (message) => {
+    writeSync(2, `kit-react start: ${message}\n`);
+    if (host.exitNow) host.exitNow(1);
+    process.exit(1);
+  };
+  const isSet = (k) => process.env[k] !== undefined;
+  if (!isSet("WAYLAND_SOCKET") && !isSet("ROUGE_SHELL_FEED")) return {};
+  if (typeof host.closeOnExec !== "function") {
+    stop(`the native module ${addon} cannot protect the shell's descriptors (it has no closeOnExec): it is older than this launcher; build it again`);
   }
-  if (!decl.readsShellFeed) {
-    // Closed, not only left unnamed: the compositor keeps a line waiting for every open end.
+  /** The number `value` names, if it is one of ours to take; else undefined, said. */
+  const taken = (name, value) => {
+    if (value === undefined) return undefined;
+    const fd = /^\d{1,7}$/.test(value) ? Number(value) : NaN;
+    if (!(fd >= 3 && fd <= MOST_DESCRIPTOR)) {
+      process.stderr.write(`kit: ${name}=${value.slice(0, 32)} is not a descriptor from 3 to ${MOST_DESCRIPTOR}: left alone\n`);
+      return undefined;
+    }
+    let isSocket;
+    try {
+      isSocket = fstatSync(fd).isSocket();
+    } catch {
+      process.stderr.write(`kit: ${name}=${fd} is not an open descriptor: left alone\n`);
+      return undefined;
+    }
+    if (!isSocket) {
+      process.stderr.write(`kit: ${name}=${fd} is not a socket: left alone\n`);
+      return undefined;
+    }
+    if (!host.closeOnExec(fd)) {
+      closeSync(fd);
+      if (name === "WAYLAND_SOCKET") stop(`the display connection the shell handed (WAYLAND_SOCKET=${fd}) could not be made close-on-exec: closed`);
+      process.stderr.write(`kit: ${name}=${fd} could not be made close-on-exec: closed\n`);
+      return undefined;
+    }
+    return fd;
+  };
+  const display = taken("WAYLAND_SOCKET", process.env.WAYLAND_SOCKET);
+  let feed = taken("ROUGE_SHELL_FEED", process.env.ROUGE_SHELL_FEED);
+  delete process.env.ROUGE_SHELL_FEED;
+  if (feed !== undefined && !decl.readsShellFeed) {
     closeSync(feed);
     process.stderr.write("kit: the compositor handed a feed to an app that does not declare kit.readsShellFeed: closed\n");
-    return undefined;
+    feed = undefined;
   }
-  return feed;
+  if (decl.hasSurfaces === false) {
+    delete process.env.WAYLAND_SOCKET;
+    return { feed, display };
+  }
+  return { feed };
 }
 
 /** The environment the app's worker starts with: the process's, without the variables that name
@@ -126,16 +174,19 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
   const [w, h] = size.split("x").map(Number);
   const launchedAt = Date.now();
   process.env.KIT_LAUNCHED_AT = String(launchedAt);
-  defaultFonts();
+  // First: what the shell handed this process, before anything that could start a program. Only
+  // a file is read before it (the declaration, for readsShellFeed and hasSurfaces) and the native
+  // module loaded, which starts nothing.
   const decl = readDeclaration();
+  const addon = addonPath();
+  const host = createRequire(import.meta.url)(addon);
+  const { feed: shellFeed, display: shellDisplay } = takeShellDescriptors(host, decl, addon);
+  globalThis.__kitShellFeed = shellFeed; // where the app runs on this thread (platform.ts, shellFeed)
+  globalThis.__kitShellDisplay = shellDisplay; // the painter's own connection (platform.ts, takeShellDisplay)
+  defaultFonts();
   applyDeclaration(decl, { dev: !!dev });
   if (minSize) process.env.KIT_MIN_SIZE = `${minSize[0]}x${minSize[1]}`;
-  const addon = addonPath();
   process.env.KIT_ADDON = addon; // the worker finds it here
-  const host = createRequire(import.meta.url)(addon);
-  // Before anything else runs: what the shell handed this process.
-  const shellFeed = takeShellDescriptors(host, decl);
-  globalThis.__kitShellFeed = shellFeed; // where the app runs on this thread (platform.ts, shellFeed)
   const title = process.env.KIT_TITLE ?? "kit";
   // Read by the native module when it opens the window (kit_core::backend::TitleBar).
   if (titleBar !== undefined) {

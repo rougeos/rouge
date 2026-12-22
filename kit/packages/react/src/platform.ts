@@ -45,7 +45,7 @@ export interface NativeHost {
   /** The desktop's painter (docs/painter.md; Linux, absent from older modules): serve a set, each
    *  event as JSON to `onEvent`; name another set; answer a piece with a batch and two numbers in
    *  points, or with the reason it cannot be painted. */
-  painterServe?(set: string, onEvent: (json: string) => void): void;
+  painterServe?(set: string, onEvent: (json: string) => void, display?: number): void;
   painterSet?(set: string): void;
   painterAnswer?(serial: number, batch: string | undefined, a: number, b: number, reason: string | undefined): void;
 }
@@ -67,6 +67,19 @@ export function loadHost(): NativeHost {
  */
 export function shellFeed(): number | undefined {
   const given = isMainThread ? (globalThis as any).__kitShellFeed : (workerData as { shellFeed?: unknown } | null)?.shellFeed;
+  return typeof given === "number" ? given : undefined;
+}
+
+/**
+ * The descriptor of the display connection the shell handed a piece that draws nothing (the
+ * painter, `hasSurfaces: false`), as the launcher took it, once: the caller owns it from here on,
+ * and a second call gets undefined. Undefined elsewhere (the renderer takes its own connection
+ * from the environment), and from an older launcher.
+ */
+export function takeShellDisplay(): number | undefined {
+  const g = globalThis as any;
+  const given = g.__kitShellDisplay;
+  g.__kitShellDisplay = undefined;
   return typeof given === "number" ? given : undefined;
 }
 
