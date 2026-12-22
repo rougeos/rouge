@@ -5,7 +5,7 @@ status: in-progress
 owner: window snapping agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:53Z
+updated: 2026-12-22T07:54Z
 ---
 
 ## Goal
@@ -34,3 +34,6 @@ Then a proposal with values for the owner, then the build.
   - macOS has done it since 10.12 Sierra (2016): against other windows' edges on both axes, the menu bar, the top of the Dock and the screen's sides; Option held passes; a fast drag passes; resizing an edge stops at an adjacent window's edge too.
   - Sources: Apple's Mac Help (Move and arrange app windows), TidBITS 2016, OSXDaily 2016, MacMost 2022, TidBITS Talk 2026.
   - No source gives the numbers (travel held, the speed that passes): only forum hearsay. Asked the coordinator whether to measure on the macOS test VM.
+- 2026-12-22T07:54Z From the agent's reading (its message, 2026-12-22T07:54Z): macOS has done this since 10.12. Edges of other windows on both axes, the menu bar, the Dock's top and the screen's sides; holding Option passes freely; a fast drag passes; resizing an edge stops at a neighbor's edge too.
+  - No source gives the numbers (the travel held, the speed that passes), nor whether edges in line count as well as edges that meet.
+  - The coordinator allowed a measurement from outside on the macOS test machine: the agent's own two windows, synthetic pointer steps, the window's place read through the public window list.
