@@ -1,5 +1,6 @@
 // One click, one consistent next frame (test/one_render.py; T396): a window over a database in
-// memory with three controllers, two reading the same ordered list of items and one their count.
+// memory with three readers, two of the same ordered list of items (useItems.ts) and one of their
+// count (useItemCount.ts).
 //   lr-first-<id>, lr-second-<id>  a row of each list, named by its item's name
 //   lr-count                       the count
 // Buttons:
@@ -10,25 +11,12 @@
 // after its write, `lr-stats {"publishes":…,"queryRuns":…}` (LiveDb.stats).
 import type { FC } from "react";
 import { Button, Column, Row } from "@rouge-kit/components";
-import { LiveDb, getDb, setDb, useLiveQuery } from "@rouge-kit/live-query";
-import { controller, render } from "@rouge-kit/react";
+import { LiveDb, getDb, setDb } from "@rouge-kit/live-query";
+import { render } from "@rouge-kit/react";
 import { openSqliteSync } from "@rouge-kit/react/platform";
 import { tiwi } from "@rouge-kit/style";
-
-//
-// Types.
-//
-
-interface Item {
-  readonly id: number;
-  readonly name: string;
-}
-
-//
-// Constants.
-//
-
-const LIST_SQL = "SELECT id, name FROM items ORDER BY id";
+import { useItemCount } from "./useItemCount.ts";
+import { useItems } from "./useItems.ts";
 
 //
 // Props.
@@ -63,14 +51,6 @@ const Words = tiwi.text`
 //
 // Component.
 //
-
-const useItems = controller(function useItems(): readonly Item[] {
-  return useLiveQuery<Item>(LIST_SQL, [], ["items"]);
-});
-
-const useItemCount = controller(function useItemCount(): number {
-  return useLiveQuery<{ n: number }>("SELECT count(*) AS n FROM items", [], ["items"])[0]?.n ?? 0;
-});
 
 let next = 0;
 
