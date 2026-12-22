@@ -16,7 +16,8 @@
 #   build() { ... }                    # optional: builds its test app, before the session starts
 #   run() { timeout 300 python3 packages/components/test/name.py; }
 #
-# run's exit status is the part's number of failures. The files run in their names' order
+# run's exit status is the part's number of failures; a script that stops before its end adds a
+# FAIL line of its own (`stopped`, below). The files run in their names' order
 # (NNN-NAME.sh): a new part takes a free number below 990, which blur holds (it must run last).
 # Its shard is the shortest by measured time (kit/docs/ci.md, "The behaviour shards"); the parts
 # that use our compositor go in shard 2, the one job that fetches it. tests/ci/shards.py check
@@ -102,6 +103,33 @@ done
 cd "$kit"
 eval "$(tests/lib/session.sh start 1)"
 trap 'tests/lib/session.sh stop' EXIT
+# Every part's run() goes through `stopped`. A script that stops on an error (an exception, a
+# timeout) prints no line for the checks it did not reach, and its exit status alone did not say
+# so: a part that died after 397 PASS lines read as 397 PASS and 0 FAIL (T440). When run() exits
+# with a failing status and either printed no FAIL line, was stopped by `timeout`, or printed a
+# traceback, `stopped` adds a FAIL line of its own that names the script, the error, the script's
+# line it was on, and the last check it printed: the checks after that one were not run.
+stopped() {
+  local out code=0
+  out=$(mktemp)
+  "$@" 2>&1 | tee "$out" || code=${PIPESTATUS[0]}
+  if [ "$code" -ne 0 ] && { [ "$code" -ge 124 ] || ! grep -q '^FAIL' "$out" || grep -q '^Traceback (most recent call last)' "$out"; }; then
+    local scripts script s last error at
+    # The scripts run() names: the one a traceback is in, else the first.
+    scripts=$(declare -f "$1" | grep -oE '[A-Za-z0-9_./-]+\.(py|mjs|sh)\b' || true)
+    script=${scripts%%$'\n'*}
+    for s in $scripts; do
+      if grep -qE "^ +File \"[^\"]*/${s##*/}\", line" "$out"; then script=$s; break; fi
+    done
+    last=$(grep -E '^(PASS|FAIL|KNOWN|FIXED|UNJUDGED) [^:]+:' "$out" | tail -1 | sed -E 's/^[A-Z]+ ([^:]+):.*/\1/' || true)
+    error=$(grep -E '^[A-Za-z_][A-Za-z0-9_.]*(Error|Exception|Interrupt)\b' "$out" | tail -1 | cut -c1-200 || true)
+    at=$(grep -E "^ +File \"[^\"]*/${script##*/}\", line [0-9]+, in " "$out" | tail -1 | sed -E 's/.*\/([^/"]+)", line ([0-9]+), in (.*)/\1:\2 in \3/' || true)
+    [ "$code" -eq 124 ] && error="stopped by its timeout"
+    echo "FAIL stopped.${script:-$part_names}: exit $code after ${last:-its start}${at:+, at $at}: ${error:-no error printed}; the checks after that were not run"
+  fi
+  rm -f "$out"
+  return "$code"
+}
 failed=0
 for i in "${!partfiles[@]}"; do
   wanted "$i" || continue
@@ -109,7 +137,8 @@ for i in "${!partfiles[@]}"; do
   # shellcheck source=/dev/null
   source "${partfiles[$i]}"
   t0=$SECONDS
-  run || failed=$((failed + $?))
+  part_names=${file_parts[$i]// /,}
+  stopped run || failed=$((failed + $?))
   # Each file's time, which the shards are evened by (kit/docs/ci.md, "The behaviour shards").
   echo "behaviour.sh: part ${file_parts[$i]// /, } took $((SECONDS - t0)) s"
 done

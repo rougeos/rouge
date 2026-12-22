@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for tools/task. Run: python3 tools/task_test.py (standard library only)."""
 
+import json
 import os
 import re
 import shutil
@@ -1415,6 +1416,103 @@ class ListenTest(unittest.TestCase):
         self.assertEqual([l.split()[0] for l in stale], [b, c])
         self.assertRegex(stale[1], r"^T021  kit agent  items 1/2  last entry 2h1[01]m ago  quiet; only the last item open  Last open$")
         self.assertEqual([r["id"] for r in json.loads(self.ok("status", "--owner", "Kit Coordinator", "--json").stdout)], ["T022"])
+
+
+class DayTest(unittest.TestCase):
+    """day (T447): the facts of a local calendar day for a coordinator's report, the board's UTC
+    stamps converted to the machine's zone (TZ in these tests)."""
+
+    PACIFIC = {"TZ": "America/Los_Angeles"}   # UTC-8 in December: 2026-12-21 is 08:00Z to 08:00Z the next day
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="task-day-")
+        self.tasks = os.path.join(self.dir, "tasks")
+        os.makedirs(self.tasks)
+        with open(os.path.join(self.tasks, "areas.md"), "w") as f:
+            f.write("# Areas\n\n- kit: Kit; coordinator: kit coordinator\n- os: OS; coordinator: os coordinator\n")
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def put(self, num, title, created, updated, status="in-progress", area="kit", fields="", body=""):
+        with open(os.path.join(self.tasks, f"T{num:03d}-day.md"), "w") as f:
+            f.write(f"---\nid: T{num:03d}\ntitle: {title}\nstatus: {status}\nowner: kit agent\narea: {area}\n"
+                    f"created: {created}\nupdated: {updated}\n{fields}---\n\n## Goal\n\ng\n{body}")
+
+    def day(self, *args, env=PACIFIC):
+        r = run(self.tasks, "day", *args, env=env)
+        self.assertEqual(r.returncode, 0, f"{args}: {r.stderr}")
+        return r.stdout
+
+    def board(self):
+        # Created on the local day: its first stamp of the created date is 09:00Z (01:00 there).
+        self.put(1, "Made in the morning", "2026-12-21", "2026-12-21T09:00Z", status="queued")
+        # Created at 05:00Z on the 21st: the 20th there.
+        self.put(2, "Made the evening before", "2026-12-21", "2026-12-21T06:00Z",
+                 body="\n## Log\n\n- 2026-12-21T05:00Z started\n- 2026-12-21T07:59Z the last entry of the 20th there\n")
+        # Created at 03:00Z on the 22nd: still the 21st there. Done that evening, 23:30 there.
+        self.put(3, "Made and done in the evening", "2026-12-22", "2026-12-22T07:30Z", status="done",
+                 body="\n## Log\n\n- 2026-12-22T03:00Z started\n- 2026-12-22T04:10Z measured: 2 pt\n"
+                      "  - at scale 1 and 2\n  - in light and dark\n- 2026-12-22T07:30Z done\n\n"
+                      "## Result\n\nThe bar sits 2 pt inside the edge.\n\nA second paragraph.\n")
+        # Done the next morning there (08:30Z on the 22nd): not done that day.
+        self.put(4, "Done the next day", "2026-12-10", "2026-12-22T08:30Z", status="done",
+                 body="\n## Log\n\n- 2026-12-21T12:00Z a note of the day\n- 2026-12-22T08:30Z done\n\n## Result\n\nLater.\n")
+        # The owner answered and wrote in a thread that day; it waits on the owner again now.
+        self.put(5, "Rows", "2026-12-10", "2026-12-21T20:00Z", status="queued", fields="waiting: the owner\n",
+                 body="\n## Choice\n\nHow tall?\n\n1. 24 pt\n2. 28 pt\n\n## Answer\n\n"
+                      "- 2026-12-20T10:00Z option 1: 24 pt\n- 2026-12-21T18:00Z option 2: 28 pt; and at 2x\n\n"
+                      "## Thread\n\n- 2026-12-21T19:00Z agent, iteration 1: rows at 28 pt\n"
+                      "- 2026-12-21T19:30Z owner: a bit less padding\n  - at the top only\n"
+                      "- 2026-12-21T20:00Z agent, iteration 2: less padding at the top\n")
+        # Another area's task, busy that day.
+        self.put(6, "An OS task", "2026-12-21", "2026-12-21T10:00Z", area="os",
+                 body="\n## Log\n\n- 2026-12-21T10:00Z started\n")
+
+    def test_the_facts_of_a_local_day(self):
+        self.board()
+        f = json.loads(self.day("--area", "kit", "--date", "2026-12-21", "--json"))
+        self.assertEqual((f["day"], f["from"], f["to"]), ("2026-12-21", "2026-12-21T08:00Z", "2026-12-22T08:00Z"))
+        self.assertEqual([r["id"] for r in f["created"]], ["T001", "T003"])
+        self.assertEqual([(r["id"], r["at"], r["result"]) for r in f["done"]],
+                         [("T003", "2026-12-22T07:30Z", "The bar sits 2 pt inside the edge.")])
+        log = {r["id"]: [(e["at"], e["text"], e["more"]) for e in r["entries"]] for r in f["log"]}
+        self.assertEqual(sorted(log), ["T003", "T004"])
+        self.assertEqual(log["T003"], [("2026-12-22T03:00Z", "started", []),
+                                       ("2026-12-22T04:10Z", "measured: 2 pt", ["at scale 1 and 2", "in light and dark"]),
+                                       ("2026-12-22T07:30Z", "done", [])])
+        self.assertEqual(log["T004"], [("2026-12-21T12:00Z", "a note of the day", [])])
+        self.assertEqual([(r["id"], r["text"]) for r in f["answers"]], [("T005", "option 2: 28 pt; and at 2x")])
+        self.assertEqual([(r["id"], r["text"], r["more"]) for r in f["thread"]], [("T005", "a bit less padding", ["at the top only"])])
+        self.assertEqual([r["id"] for r in f["waiting"]], ["T005"])
+        # Every area: the OS task too.
+        f = json.loads(self.day("--date", "2026-12-21", "--json"))
+        self.assertEqual([r["id"] for r in f["created"]], ["T001", "T003", "T006"])
+
+    def test_the_day_is_the_machines(self):
+        self.board()
+        # In Tokyo (UTC+9) the 21st is 2026-12-20T15:00Z to 2026-12-21T15:00Z.
+        f = json.loads(self.day("--area", "kit", "--date", "2026-12-21", "--json", env={"TZ": "Asia/Tokyo"}))
+        self.assertEqual((f["from"], f["to"]), ("2026-12-20T15:00Z", "2026-12-21T15:00Z"))
+        self.assertEqual([r["id"] for r in f["created"]], ["T001", "T002"])
+        self.assertEqual(f["done"], [])
+        self.assertEqual([r["id"] for r in f["log"]], ["T002", "T004"])
+
+    def test_text_times_are_local(self):
+        self.board()
+        out = self.day("--area", "kit", "--date", "2026-12-21")
+        self.assertTrue(out.startswith("2026-12-21 on this machine (UTC-08:00: 2026-12-21T08:00Z to 2026-12-22T08:00Z), area kit\n"), out)
+        self.assertIn("\nDone (1)\n  T003  23:30  Made and done in the evening\n      The bar sits 2 pt inside the edge.\n", out)
+        self.assertIn("    20:10  measured: 2 pt\n           - at scale 1 and 2\n", out)
+        self.assertIn("\nThe owner's answers (1)\n  T005  10:00  Rows: option 2: 28 pt; and at 2x\n", out)
+        self.assertIn("\nWaiting on the owner now (1)\n  T005  since 2026-12-21T20:00Z  Rows: How tall?\n", out)
+
+    def test_refusals(self):
+        for args in (["--date", "2026-02-30"], ["--date", "yesterday"], ["--area", "nope"]):
+            r = run(self.tasks, "day", *args, env=self.PACIFIC)
+            self.assertEqual(r.returncode, 1, args)
+            self.assertEqual(r.stdout, "")
+            self.assertEqual(len(r.stderr.strip().splitlines()), 1, r.stderr)
 
 
 if __name__ == "__main__":

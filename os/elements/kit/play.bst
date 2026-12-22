@@ -8,7 +8,8 @@
 #   /usr/libexec/rouge-dev/rouge-dev-app     opens one window of an app of the set, as
 #                                            app-<id>@<random>.service in app.slice
 #   /usr/share/rouge/dev/tasks-sample/       the task files Tasks shows (kit/apps/tasks/fixture)
-#   /usr/share/rouge/shell.d/dev-strip.shell the development strip, a piece of the shell
+#   /usr/share/rouge/shell.d/dev-strip.shell the development strip, a piece of the shell that
+#                                            reserves space (reserves = yes; T351)
 #   /usr/lib/systemd/user/rouge-dev-apps.service
 #                                            Tasks and the demo at the start of a graphical session
 #
@@ -23,7 +24,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 16fe7d764885de7e9744d425e0d22bac701ae343
+  ref: aa58988af667e4bb32333d2a3df65d7c4252ae64
 - kind: local
   path: files/kit-play
   directory: os-play
@@ -93,8 +94,12 @@ config:
     set -eu
     cd kit/apps/dev-strip
     node ../../packages/cli/node/cli.mjs shell-piece --name dev-strip --installed "%{appsdir}/dev-strip" \
-      --order 90 --out ../../../dev-strip.shell
+      --order 90 --reserves --out ../../../dev-strip.shell
     cat ../../../dev-strip.shell
+    # The strip keeps its space from windows, and says so: the compositor
+    # holds the session's READY=1 until that space counts, so that Tasks and
+    # the demo, opened at READY, are placed above the strip (T351).
+    grep -qx 'reserves = yes' ../../../dev-strip.shell
 
   install-commands:
   - |

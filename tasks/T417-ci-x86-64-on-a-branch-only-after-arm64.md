@@ -1,11 +1,11 @@
 ---
 id: T417
 title: CI: x86_64 on a branch only after arm64 has passed
-status: in-progress
+status: done
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:03Z
+updated: 2026-12-22T07:43Z
 ---
 
 ## Goal
@@ -22,7 +22,7 @@ The workflow file is announced to the OS coordinator before the push.
 
 - [x] On a branch, x86_64 starts when the arm64 tests are green, or at once when the commit asks; a red arm64 run starts no x86_64 job. Shown on two runs, one green and one made to fail.
 - [x] main's runs are unchanged, read from a run; agents/ci.md and kit/docs/ci.md say the new rule.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -57,3 +57,13 @@ The workflow file is announced to the OS coordinator before the push.
   - The x86_64 tests started at 05:59:34, three seconds after their build ended (05:59:31), while the arm64 tests were still running (started 05:58:20). So x86_64 does not wait for arm64 on main.
   - The -after twins had not appeared yet when read. They wait on test-arm64 and are skipped on main by their condition.
 - 2026-12-22T06:03Z checked: main's runs are unchanged, read from a run; agents/ci.md and kit/docs/ci.md say the new rule.
+- 2026-12-22T07:43Z checked: Checked by the coordinator and on main.
+- 2026-12-22T07:43Z done
+
+## Result
+
+On main since 2026-12-22: on a work branch, the x86_64 jobs start only after every arm64 test has passed, or at once when the commit asks with [x86_64].
+
+Read by the coordinator: the landing run 50974713974 (arm64 verdict in 16.9 minutes, the x86_64 build starting four seconds after the last arm64 test) and main's first run with it, 50983935751, where both architectures still start at once.
+
+A probe run in which every arm64 test failed on purpose used no x86_64 runner.

@@ -106,6 +106,13 @@ pub fn min_size_from_env() -> Option<(f32, f32)> {
 /// sidebar and a content column.
 pub const DEFAULT_MIN_SIZE: (f32, f32) = (420.0, 400.0);
 
+/// How long the app has, from [`crate::protocol::Event::Closing`], to finish a write it holds
+/// before its process ends (docs/app-structure.md, "When the process ends"). A write takes well
+/// under a millisecond and the event's round trip a few; the bound is far above both and below
+/// what a person closing a window, an update or the end of a session would notice. Agreed with
+/// the apps' coordinator (T432): it stands until an app shows a write held longer than 100 ms.
+pub const CLOSING_BOUND: Duration = Duration::from_millis(200);
+
 /// The smallest size a window states to the platform: the app's declared `minSize` when it has
 /// one; else [`DEFAULT_MIN_SIZE`] lowered, on each axis, to the size the window opens at, so a
 /// small window opens as asked and cannot be made smaller than it opened. Always a size: a
@@ -294,6 +301,10 @@ pub trait Backend: Sync {
     /// Closes the window.
     fn quit(&self);
 
+    /// The app has finished what it does on [`crate::protocol::Event::Closing`]: the process may
+    /// end now, before [`CLOSING_BOUND`].
+    fn closing_done(&self) {}
+
     /// Renders a tree off screen, with no window (`crate::picture`, `docs/pictures.md`):
     /// `batch` holds the whole tree's operations, its top-level elements appended to the root.
     /// Returns at once: pictures render one at a time on a thread of the backend's own, and
@@ -307,8 +318,11 @@ pub trait Backend: Sync {
     /// Serves as the desktop's painter (`crate::painter`, `docs/painter.md`) under the set
     /// `set`: connects to the compositor, names the set, and from then on hands each piece asked
     /// for to `sink`, on a thread of the backend's own. Needs no window to be open. An error if
-    /// this process was not started as the shell's painter, or already serves.
-    fn painter_serve(&self, _set: &str, _sink: crate::painter::Sink) -> Result<(), String> {
+    /// this process was not started as the shell's painter, or already serves. `display` is the
+    /// descriptor of the connection the shell handed this process, as the launcher took it from
+    /// the environment (docs/shell-surfaces.md, "What a piece hands its children"); the backend
+    /// then owns it. None: the backend reads `WAYLAND_SOCKET` itself (an older launcher).
+    fn painter_serve(&self, _set: &str, _display: Option<i32>, _sink: crate::painter::Sink) -> Result<(), String> {
         Err("this backend cannot paint for the desktop".into())
     }
 

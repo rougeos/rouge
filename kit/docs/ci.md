@@ -9,7 +9,8 @@ with its next piece of work, and reads the result when it is ready. The workflow
 
 1. Work on a branch named `kit/<task id>-<slug>` (for example `kit/t061-menu-keys`), in your own
    worktree, and push it to `origin`. Only pushes that change something under `kit/` other than
-   its prose, `tools/task` or its tests, or the workflow start a run: a push that changes only
+   its prose, the repository's `package.json` or `package-lock.json`, an app under `apps/` other
+   than its prose, `tools/task` or its tests, or the workflow start a run: a push that changes only
    Markdown under `kit/` (docs, READMEs, `AGENTS.md`) or the canvas README's pictures starts none,
    so it needs no `[skip ci]`; the Tasks app's fixtures (`apps/tasks/fixture/*.md`) are test data
    and do start one. A new push cancels the run in progress on the same branch (never on
@@ -43,9 +44,9 @@ branch when its run is green.
 
 On `main`, seventeen jobs per run: on each architecture the build and six test jobs (unit and
 pictures in one, conformance, four behaviour shards), on arm64 the behaviour check and our
-compositor's build (below, "painter"), and one macOS job (below). On a `kit/` branch, nine: the
-arm64 ones without the compositor and a few seconds of `plan`, plus the compositor, the macOS job
-and the x86_64 ones when the branch needs them or asks for them (below, "What runs where"). And, only in a run whose set-up has no prepared image yet, a
+compositor's build (below, "Our compositor"), and one macOS job (below). On a `kit/` branch, ten:
+the arm64 ones, the compositor's build and a few seconds of `plan`, plus the macOS job and the
+x86_64 ones when the branch needs them or asks for them (below, "What runs where"). And, only in a run whose set-up has no prepared image yet, a
 `box image` job per architecture (below). All but the behaviour check and the macOS job run in a
 Fedora 44 container set up like the local build machine (`kit/tests/ci/setup-fedora.sh`: sway
 1.11, the software GL and Vulkan stack of Mesa, AT-SPI, the same fonts, Python with Pillow, Node
@@ -150,7 +151,7 @@ kit run of two compositor-only branches that had merged `main`, 8 jobs each, and
 of a framework-only one). So `plan` first compares the branch with `main` (three dots: from the
 merge base, the same call as for the lists below) against the workflow's own paths (`on.push.paths`,
 which its `kit()` repeats in the same order); when nothing there changed, and the run was not
-started by hand, and the head commit holds none of `[x86_64]`, `[macos]` or `[painter]`, it says
+started by hand, and the head commit holds none of `[x86_64]`, `[x86_64-now]` or `[macos]`, it says
 so in one line and every other job is skipped: the run is green in a few seconds, and `ci status`
 says "nothing built". When the comparison cannot be read, or 300 files or more changed, it runs.
 The desktop workflow (`desktop.yml`) has the same first job for its own paths. `main` is
@@ -170,32 +171,33 @@ workflow's own token, not the agents' shared budget). Its lists:
 
 - **x86_64** (what differs between architectures): `tests/ci/box-base`, `setup-fedora.sh`,
   `box.sh`, `host-prepare.sh` and `renderer.sh`; `rust-toolchain.toml`, `Cargo.toml`,
-  `Cargo.lock` and `.cargo/`; `package.json` and `package-lock.json`;
+  `Cargo.lock` and `.cargo/`; the repository's `package.json` and `package-lock.json` (at its
+  root since T244);
   `crates/node-host/build-addon.sh` and every crate's `build.rs`; `.github/workflows/kit.yml`.
 - **macOS** (what the native module for macOS is compiled from): every `.rs` file and every
   `Cargo.toml` under `kit/`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`,
   `crates/node-host/build-addon.sh`, `tests/ci/renderer.sh`, `.github/workflows/kit.yml`.
 
-- **painter** (T258; the job `compositor (arm64)`, which builds our compositor, `desktop/compositor`,
-  on the hosted image in about two minutes beside the build, and hands the binary to
-  `behaviour-2`, the shard that holds every part that uses it (`painter`, `shape`, `patches`,
-  `focus-at-start`), where the part `painter` starts it with the test painter and the desktop's painter app, and the part
-  `shape` opens the components' app window in it; without it those parts print UNJUDGED, and on
-  `main` fail): `crates/backend-rune/src/painter.rs` and `picture.rs`, `crates/core/src/painter.rs`,
-  `packages/react/src/painter.ts`, the check (`packages/components/test/painter.py` and
-  `test/app/painter.tsx`), the desktop's painter app (`apps/shell-painter`) and the frame's parts
-  it shares (`packages/components/src/windowControl.tsx`, `windowTitle.tsx`),
-  `desktop/compositor/protocols/rouge-painter-v1.xml`; the window's shape
-  (`crates/backend-rune/src/shape.rs` and `window.rs`, `packages/components/src/windowFrame.tsx`,
-  the check `packages/components/test/shape.py` and `test/app/appWindow.tsx`,
-  `desktop/compositor/protocols/rouge-window-shape-v1.xml`); and `.github/workflows/kit.yml`. On `main` it runs always. `[painter]` in a commit message, or
-  `kit/tests/tools/ci painter`, asks for it.
-
 If the comparison cannot be read, or lists 300 files or more, all of them run. The run's summary page
 says which reason applied to each.
 
+**Our compositor** is built in every run of kit's jobs, on `main` and on a branch (T437). The job
+`compositor (arm64)` builds `desktop/compositor` on the hosted image beside the build (1m38s
+against the build's 4m17s on `main`'s run 50978377463, so no time to a verdict, and about 1.6
+runner-minutes a run). It hands the binary to `behaviour-2`, the shard that holds every part that
+runs under it (`painter`, `shape`, `patches`, `focus-at-start`, `session-start`, `scroll-points`,
+`window-size`, `flick`, `closing`). Every arm64 test job leaves `required` beside it, so a part that needs it
+and finds none fails; only x86_64, which never gets it, prints UNJUDGED. A branch that changes
+only the compositor starts no kit run (the `desktop` workflow checks it); those parts run under
+the changed compositor on `main`.
+
+Until T437 it was built on a branch only when a hand-kept list of the painter's and the shape's
+files changed. On 2026-12-22 the scroll fix (T404) landed on a branch run where its new `flick`
+part had printed UNJUDGED, and the run was green: the list missed that part, the window size's
+part and the renderer's pin. `[painter]` and `ci painter` are gone with the list.
+
 **x86_64 after arm64, on a branch** (T417). When a branch's run has the x86_64 jobs, they start
-only once every arm64 test job (conformance, unit-pictures and the three behaviour shards) has
+only once every arm64 test job (conformance, unit-pictures and the four behaviour shards) has
 passed: the job `build (x86_64, after arm64)` needs them, and its own test jobs follow it. A red
 arm64 run starts no x86_64 job. `[x86_64-now]` in the head commit's message asks for x86_64 at
 once, beside arm64, as before (the job `build (x86_64)` and its tests); it also counts as asking
@@ -325,7 +327,7 @@ seconds either way; x86_64 gives the same order):
 | `start-failures` (a start that cannot load its app ends at once, and the launcher bundled into one file as the image has it starts an app; T384, added after the measure) | about 12 on the remote machine (5 of them working starts left running) | 3 |
 | `live-query` (one click drawn whole in the next frame by every live query that reads it, T396, added after the measure) | 14 on the remote machine, the suite's builds of the test apps included | 3 |
 
-The parts that use our compositor (`painter`, `shape`, `patches`, `focus-at-start`) stay in
+The parts that use our compositor (above, "Our compositor") stay in
 shard 2, the one job that fetches it, so it is fetched once. Shard 2 then holds about 590 s of
 parts and shard 3 about 520 s. A new part goes in the shorter of the two. Both come in under
 conformance once each job's set-up (about a minute) is added.
@@ -341,6 +343,11 @@ process (behaviour.py), `prototypes`, `prototypes-settled` and `tasks` (1m29s). 
 went in shard 3, or in 2 if it needed the compositor. The parts that came to `main` meanwhile were
 placed by their times in `main`'s run 50980107498: `flick` (12 s) and `window-size` (4 s), which
 need the compositor, in shard 2; `start-failures` (6 s) and `live-query` (3 s) in shard 3.
+`back-to-back` (T440: two presses back to back, by the inspect interface and by real input) took
+36 s in behaviour-3 (arm64) of run 51002286077, from the last line of `live-query` to its own
+last line, and is in shard 3.
+`closing` (T432: what runs as an app's process ends, 14 short app starts) needs the compositor
+too and is in shard 2: about 2 s in run 50991951164.
 
 Four shards since T436 (2026-12-22). With the cuts of T418 to conformance and the pictures, the
 three shards had become the last jobs of a run: 12m32s, 10m59s and 10m43s (run 50982065061),
@@ -356,6 +363,10 @@ split, from estimates, left shard 3 at 12m13s (`prototypes` took 259 s, not the 
 | 2 | `lists` 310, `canvas-pan` 27, `focus-at-start` 20, `switch` 19, `cross-fade` 18, `settled` 17, `painter` 14, `window-size` 12, `flick` 12, `shape` 10, `scroll-points` 6, `session-start` 3, `patches` 1 | 469 |
 | 3 | `prototypes` 259, `motion-set` 118, `shell-appearance` 15, then `tasks` 88 | 480 |
 | 4 | `caret` 156, `animated-number` 63, `desktop` 56, `fade` 53, `canvas-reload` 50, `assistive` 26, `table-columns` 22, `pseudo-entries` 21, `fallback-fonts` 15, `min-size` 10, `template` 9, `blur` 9 (last), and twelve parts of 1 to 7 s | 520 |
+
+Three parts came after that run, each in the shard with room for it: `shell-feed` (T431) in
+shard 1, `closing` (T432, under our compositor) in shard 2, `back-to-back` (T440, 36 s) in
+shard 3.
 
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 

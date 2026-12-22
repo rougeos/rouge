@@ -1,11 +1,11 @@
 ---
 id: T437
 title: Checks: the parts that need our compositor are always judged on a branch
-status: in-progress
+status: done
 owner: trackpad agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:40Z
+updated: 2026-12-22T06:26Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ The fix, measured on main's run 50978377463: the compositor builds in 1m38s besi
 
 ## Done when
 
-- [ ] On a branch, every kit run that runs kit's jobs builds our compositor, and a missing compositor fails the arm64 shard that needs it; shown by a branch run where the flick check is judged.
-- [ ] The hand-kept list of painter files no longer decides whether the compositor is built; kit/docs/ci.md and agents/ci.md say what is true.
-- [ ] Checked by the coordinator and on main.
+- [x] On a branch, every kit run that runs kit's jobs builds our compositor, and a missing compositor fails the arm64 shard that needs it; shown by a branch run where the flick check is judged.
+- [x] The hand-kept list of painter files no longer decides whether the compositor is built; kit/docs/ci.md and agents/ci.md say what is true.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -31,3 +31,22 @@ The fix, measured on main's run 50978377463: the compositor builds in 1m38s besi
   - focus-at-start did not honor the marker at all, even on main; it does now. The eight parts' messages and docstrings say what is true.
   - kit/docs/ci.md and agents/ci.md are updated in the same commit.
   - The cost, measured on main's run 50978377463: 1m38s of one arm64 runner beside a 4m17s build, so about 1.6 runner-minutes a run and no time to a verdict.
+- 2026-12-22T06:26Z Branch run 50983047796 (214b2112) is green, every job passing. The compositor (arm64) job ran on a branch: 1m36s beside a 3m58s build.
+  - arm64 behaviour-2 judged the parts that need the compositor: all 12 flick checks, focus-at-start.ours and window-size.ours, all PASS.
+  - Cost: about 1.6 runner-minutes more for each kit run on a branch, with no time added to a verdict.
+  - Not covered, and written in kit/docs/ci.md: a branch that changes only the compositor starts no kit run (T375), so those parts meet a changed compositor only on main.
+  - Ready for the coordinator to land.
+- 2026-12-22T06:26Z checked: On a branch, every kit run that runs kit's jobs builds our compositor, and a missing compositor fails the arm64 shard that needs it; shown by a branch run where the flick check is judged.
+- 2026-12-22T06:26Z checked: The hand-kept list of painter files no longer decides whether the compositor is built; kit/docs/ci.md and agents/ci.md say what is true.
+- 2026-12-22T06:26Z checked: Checked by the coordinator and on main.
+- 2026-12-22T06:26Z done
+
+## Result
+
+On main as ffbb16a6, from head 214b2112 on run 50983047796, read by the coordinator: every job green on arm64, x86_64 and macOS.
+
+Our compositor is now built on every kit run of a branch, and on arm64 a part that needs it fails without it instead of saying it was not judged. In that branch run each such part was judged: flick 12, painter 43, shape 47, focus at start 11, session start 8, scroll points 4, window size 3, none unjudged.
+
+Cost: about 1.6 runner-minutes more a branch run, no time added to a verdict.
+
+Not covered, by design: a branch that changes only the compositor starts no kit run, so these parts meet a changed compositor on main only.

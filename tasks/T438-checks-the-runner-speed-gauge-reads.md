@@ -1,11 +1,11 @@
 ---
 id: T438
 title: Checks: the runner speed gauge reads arm64 runners in two groups at the same real speed
-status: queued
+status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:44Z
+updated: 2026-12-22T08:54Z
 ---
 
 ## Goal
@@ -28,8 +28,60 @@ What would lift it: a gauge that tracks the checks' real work. Measure several w
 ## Done when
 
 - [ ] The gauge's ratio follows a real render's within 15% over at least ten arm64 and ten x86_64 conformance jobs, read from the runs.
-- [ ] speed-reference.json and kit/docs/ci.md (Unjudged by speed) say how the gauge is taken and why.
+- [x] speed-reference.json and kit/docs/ci.md (Unjudged by speed) say how the gauge is taken and why.
 
 ## Log
 
 - 2026-12-22T05:44Z A correction to the goal: x86_64's four jobs of 2026-12-22 read gauge 10.27, 11.49, 13.68 and 20.71 ms, with Panning 31.2, 24.5, 32.3 and 51.7 ms. Panning's range is 24.5 to 51.7, not 31.2 to 51.7. The point stands: on x86_64 the two move together, and the slowest gauge comes with the slowest render.
+- 2026-12-22T06:54Z started
+- 2026-12-22T07:01Z Cause found, on the remote build machine (arm64), branch kit/t438-speed-gauge. The gauge's render had not reached its steady time when it was timed.
+  - In one process, the render's runs take 14, 8, 7.5, 7, 6.3, 4.6, 3.3, 3.4 ms, then about 2.7. There is a slower run near the twelfth (9 to 10 ms) in every process. Ten processes, the same shape each time.
+  - speed.mjs timed runs 3 to 9 (two warm-up runs, then seven), which lie on that slope. Their median is wherever the engine's compiler had got to. So a runner whose compile thread was a little later read about 1.5 times slower.
+  - The JavaScript loop is at its steady time from its second run. That matches jsMs being steady on arm64 (3.17 to 3.25 in all seven jobs) while reactMs read in two groups.
+  - Remote, the old gauge: reactMs 4.03 to 5.91 over twelve processes.
+  - The change (9f0e59f5 [x86_64]): sixteen warm-up runs, then the median of fifteen, about 0.3 s more.
+  - Remote, the new gauge: 2.45 to 3.12, median 2.6, over twelve processes. With three busy processes beside it: 2.84 to 3.13.
+  - The references must be derived again for the new figure, by the documented method, from this branch's conformance jobs. The run on 9f0e59f5 is the first.
+- 2026-12-22T07:35Z Run 50995637932 on 9f0e59f5 [x86_64]: green on both architectures.
+  - The new gauge in CI: arm64 reactMs 5.73 (jsMs 3.38), Panning render 26.2 ms. x86_64 reactMs 6.83 (jsMs 2.86), Panning 28.7 ms.
+  - By the documented method: arm64 5.73 x 27.09 / 26.2 = 5.92, x86_64 6.83 x 25.02 / 28.7 = 5.95.
+  - 8dff6905 [x86_64] writes the references 5.9 and 6.0 and the account in kit/docs/ci.md, Unjudged by speed.
+  - Its run is the first check of the new references: ratio against Panning's own ratio in each job.
+  - Ten jobs of each architecture on main then settle item 1.
+- 2026-12-22T07:51Z Second arm64 job (run 51001671971, 8dff6905): gauge 8.55 ms, ratio 1.45 against 5.9. Panning's render 42.96 ms, 1.59 times the morning's 27.09.
+  - The gauge says 1.45 where the real render says 1.59, within 10%.
+  - The first job: gauge 5.73 (0.97) against Panning 26.2 (0.97).
+  - Gauge over Panning across the two jobs: 0.219 and 0.199. With the old gauge, the same arm64 runners gave 0.31 to 0.49 for Panning renders of 38 to 41 ms.
+  - Two arm64 jobs so far; ten are needed.
+- 2026-12-22T07:55Z checked: speed-reference.json and kit/docs/ci.md (Unjudged by speed) say how the gauge is taken and why.
+- 2026-12-22T08:10Z Run 51001671971 on 8dff6905 [x86_64]: green on both architectures, with no FAIL and no UNJUDGED in either conformance job.
+  - Four jobs so far, gauge ratio against Panning's ratio to its morning render:
+  - arm64, run 50995637932: 0.97 against 0.97.
+  - arm64, run 51001671971: 1.45 against 1.59, 9% under.
+  - x86_64, run 50995637932: 1.14 against 1.15.
+  - x86_64, run 51001671971: 1.08 against 1.24, 13% under.
+  - All within 15%. When it errs, it reads the runner a little faster than the render does, so a check on a slow runner is judged where it might have been UNJUDGED.
+  - Item 1 wants ten of each, from main's runs once this lands.
+- 2026-12-22T08:11Z Merged main (the workspace move a23c79a5 and the feed af6b2bfe) at 8d7250d0 [x86_64], pushed at 08:11. Its run checks the references on a tree with both.
+- 2026-12-22T08:29Z Merged run 51007787226 on 8d7250d0, the tree with the workspace move and the feed. arm64 is green, with no FAIL and no UNJUDGED in conformance.
+  - Gauge 9.72 ms, ratio 1.65 against 5.9. Panning's render 45.79 ms, 1.69 times the morning's: within 3%. The reference holds.
+  - x86_64 is in progress, after arm64.
+- 2026-12-22T08:49Z Merged run 51007787226, x86_64: green, with no FAIL and no UNJUDGED in conformance. The gauge read 9.58 ms (jsMs 5.08, a slow runner), ratio 1.60 against 6.0. Panning's render was 47.28 ms, 1.89 times the morning's.
+  - So on this runner the gauge reads 15.3% under the real render's ratio, just outside the 15% asked.
+  - Six jobs so far, gauge ratio against Panning's:
+  - arm64: 0.97 / 0.97, 1.45 / 1.59, 1.65 / 1.69.
+  - x86_64: 1.14 / 1.15, 1.08 / 1.24, 1.60 / 1.89.
+  - On x86_64 the new gauge reads slow runners as faster than they are, more so the slower the runner.
+  - A guess, not measured: the gauge times the render at its steady speed, after the engine has compiled it. Panning's first visit includes compile work, which a slow runner slows more.
+  - The old gauge followed x86_64's slowest runner well (2.03 against 2.07 on 50951152774). It was arm64's bimodal reading that it got wrong.
+  - On a slow x86_64 runner, a check is then judged where it might have been UNJUDGED. x86_64 decides no branch run.
+- 2026-12-22T08:49Z The merged run (51007787226 on 8d7250d0, both architectures green as reported): on arm64 the new gauge follows the real render within 3% in all three jobs, so its two groups are gone. On x86_64 it reads a slow runner as faster than it is (ratio 1.60 against 1.89 on the slowest of three jobs), just outside the 15%.
+  - The coordinator's call: the gauge prints both its cold and its steady figure with the real render's ratio in every job; arm64 is judged by the steady one; x86_64 by the larger of the two, which errs toward standing aside. The task's first item is then read from main's own runs, not from more branch runs.
+- 2026-12-22T08:54Z The coordinator's choice: (c) in its cheapest form.
+  - a09494a3 [x86_64], pushed at 08:50:
+  - The gauge takes the render cold (runs 3 to 9, as before) and steady (after sixteen), in one series.
+  - runner.speed prints both ratios. canvas.switch prints them beside Panning's ratio to its morning render (panning_ratio), so every job on main is a data point.
+  - arm64 is judged by the steady ratio, x86_64 by the larger.
+  - speed-reference.json holds both references and Panning's morning render.
+  - ci.md has the six jobs' table, the rule, and that UNJUDGED prints only for a result that would otherwise have failed.
+  - Checked on the remote: runner_speed() gives both ratios and judged_by, and too_slow() names the figure.

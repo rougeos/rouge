@@ -23,6 +23,13 @@ shares no build with the renderer.
   - Input comes from libinput: keyboard, pointer and scroll. Key repeat is the client's job; the
     seat tells clients the delay and rate (600 ms, 25 a second). Ctrl+Alt+F1 to F12 switch virtual
     terminals through logind.
+  - A pause of the session (a switch to another virtual terminal, a sleep) gives the screen and
+    input back. A frame in flight is dropped with it. At the return (T443), the compositor takes
+    input and the screen back and draws every buffer again. It writes one line saying so, which
+    also says whether the kernel's state of the screen still matches ours (else the first frame
+    sets the mode). Then one line when the first frame is queued and one when it is on the screen,
+    with the time since the return. A first frame whose page flip never completes is given up
+    after a second ("page flip lost"), like any frame, and drawn again.
   - Scrolling (D200, T369; `src/scroll.rs`): every scroll goes through one function, and a
     client is sent `wl_pointer.axis` in surface points. A finger's movement on a trackpad is
     multiplied by `gain * v / (v + v_half) * (1 + (top - 1) * v² / (v² + v_grow²))`, where `v`
@@ -47,12 +54,15 @@ shares no build with the renderer.
     trial on the hardware (T369, T404).
   - Touchpads (T370; `src/touchpad.rs`): tap to click, tap and drag, natural scrolling and
     disable while typing are applied through libinput to every touchpad (a device libinput can
-    tap on): at start, and to one plugged in later with the values in force then. All four are
-    on by default, our choice for every touchpad whatever libinput's own default for it (the
-    reasons are beside `Settings::DEFAULT`; a proposal, the owner's to settle): tap to click
-    because the owner asked for it, tap and drag with it, natural scrolling because our apps'
-    scrolling is designed for it, and disable while typing against a palm on the pad. Tap and
-    drag is off whenever tap to click is. Change them on a running session through the control
+    tap on): at start, and to one plugged in later with the values in force then. By default
+    tap to click, natural scrolling and disable while typing are on and tap and drag is off, our
+    choice for every touchpad whatever libinput's own default for it (the reasons are beside
+    `Settings::DEFAULT`; a proposal, the owner's to settle). Tap to click is on because the owner
+    asked for it. Tap and drag is off because with it on every single tap waits for a possible
+    second touch before its click: the owner found taps late on the laptop and better with it off
+    (2026-12-21). Natural scrolling is on because our apps' scrolling is designed for it, and
+    disable while typing against a palm on the pad. Tap and drag is off whenever tap to click
+    is. Change them on a running session through the control
     socket (`set_touchpad`, below), the same way as `set_scrolling`, for example
     `{"cmd":"set_touchpad","tap_to_click":false}`. Today they are forgotten when the session
     ends and every session starts from the defaults; keeping a person's choice comes with the
@@ -514,9 +524,9 @@ shares no build with the renderer.
     leaves the maximized state (for a client drawing its own frame, the place only: it chooses its
     own size, as before).
   - *Input.* The compositor answers every press on a frame itself, and the client sees none: a
-    drag on the bar moves the window; a press within 8 points outside the frame (`EDGE_BAND`), or on
-    the bar's top 4 points, resizes from that edge or corner; a double press on the bar (within
-    0.5 s) zooms it, or back; a button acts on a release inside it, and a release elsewhere does
+    drag on the bar moves the window; a press in the band around its rounded outline, or on the
+    bar's top 4 points, resizes from that edge or corner (below, "Where a window resizes"); a
+    double press on the bar (within 0.5 s) zooms it, or back; a button acts on a release inside it, and a release elsewhere does
     nothing. Close asks the app to close; minimize waits for the dock (D202): it is drawn
     disabled (its inactive piece, on an active window too) and takes no press; zoom maximizes and
     back. The pointer over a frame is the
@@ -524,9 +534,10 @@ shares no build with the renderer.
   - *When the app does not answer*, moving, resizing and zooming still work, since they are the
     compositor's alone (the client's surface keeps its old size until it answers). Close on a
     window marked not answering is only logged; Force Quit is stage 5.
-  - *Shadow and corners.* The frame's radius is ours, not the app's: `FRAME_RADIUS` (10 points,
-    the design's window radius) in `src/decorations.rs`, the one place to change it (a painter's set
-    may carry it later). The painter's shadow goes around the whole frame, bar and content, for the
+  - *Shadow and corners.* The frame's radius is ours, not the app's: `FRAME_RADIUS` (18 points,
+    the design's window radius, as a shaped kit window's) in `src/decorations.rs`, the one place
+    to change it (a painter's set may carry it later; the bar's start and end pieces are as wide).
+    The painter's shadow goes around the whole frame, bar and content, for the
     active or inactive state; the bar's top corners are cut through the painter's corner mask, and
     the content's bottom corners as for a rounded window (`src/frames.rs`). A maximized window's
     frame is square and has no shadow. Until the mask and the shadow come, square, with the shadow
@@ -544,11 +555,34 @@ shares no build with the renderer.
   they enter, and sums with them are done in 64 bits. The drag region takes the primary button
   alone, with no other held and no grab in progress, and a popup above it wins. The radius drawn
   is bounded by half the window's smaller side; an explicit 0 is square. A shaped window also gets
-  the resize band outside its geometry. Maximized: no radius or shadow, the buttons and the drag
-  region still work; fullscreen: none of them. A window with a server frame ignores its shape. The
+  the resize band around its outline, at its own radius (below, "Where a window resizes").
+  Maximized: no radius or shadow, the buttons and the drag region still work; fullscreen: none of them. A window with a server frame ignores its shape. The
   shape is the toplevel's: it is cleared with it. The bounds (a radius above 32, a region of more
   than 64 rectangles, a second shape object, a request after the toplevel is gone) are protocol
   errors, logged in one line.
+- **Where a window resizes** (T448; `src/grips.rs`, one pure function, `grip`, that decides both
+  the cursor shown and the resize a press starts). For a server-framed window (radius
+  `FRAME_RADIUS`) and a shaped one (its own radius); a window that draws its own frame gets none.
+  - A point is a grip when it is outside the window's rounded outline (the design's continuous
+    corner, the curve its corners are cut with) and less than the band outside its rectangle. So
+    the notch between a rounded corner and the rectangle's corner is a grip, never the app's or
+    the bar's, and a corner at the screen's edge can still be taken there. At a corner the band's
+    outer side stays the rectangle's, so nothing that was a grip before stopped being one.
+  - Within the reach of a corner along either edge, measured from the rectangle's corner, the band
+    gives the diagonal; past it, the edge alone. The reach is at most a third of the side and never
+    less than the curve's span, so a window too small for its corners still has diagonal notches.
+  - Nothing inside the outline is a grip but the bar's top 4 points (`TOP_GRIP`; the diagonal in a
+    corner's reach): a shaped window's content reaches its edge, and a press there is its own.
+  - A maximized window has no grips (its bar is its bar to its edges); a fullscreen one no frame.
+  - The three values a person might want changed after trying them, all in `src/grips.rs` and
+    `EDGE_BAND` in `src/state.rs`, are not settings:
+
+    | Value | Now | Why |
+    | --- | --- | --- |
+    | The band outside the outline (`EDGE_BAND`) | 8 points | as before T448; macOS's is about 4 |
+    | The diagonal's reach along an edge | `max(1.25 r, 8) + 8` points: 20.5 at r 10, 16 square | 1.25 r is where the curve leaves the edge; macOS's corner target is a square of 19 points, about 15 of them inside |
+    | Inside the outline (`INSIDE`) | 0 | macOS takes about 3 points inside an edge and more at a corner; ours would take presses from an app's controls at its edge |
+
 - **What is drawn and hit follows the decoration mode a client committed.** A server frame, the
   buttons, the drag region and the radius read the decoration mode the client acknowledged and
   committed (`decorations::decorated`), never the one only asked for: a client asked to change that

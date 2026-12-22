@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T05:23Z
+updated: 2026-12-22T08:33Z
 ---
 
 ## Goal
@@ -393,3 +393,24 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - Waiting on the OS coordinator's line that it is on main.
 - 2026-12-22T05:23Z Pushed the second pin to base/kit-pins: cbbe373d, the five refs to 8af969d2 (T390, T384, T416, T410, T404 with the renderer at de03c1af), and node-host's vendor digest. Full run 50980325407, no job named.
   - Its merge waits for the kit coordinator's line that main's kit run judged the flick check; otherwise 39a88921 merges alone.
+- 2026-12-22T06:27Z Run 50980325407 on base/kit-pins cbbe373d (pins 8af969d2): green, every job, 65.0 min, no job named. G7 passes all 18 checks.
+  - T390 on the image: the strip's first commit holds its 33 points; READY went 1086 ms after start, where before it waited for the 2 s bound; no window was placed again.
+  - The shadow ratio is 0.950, where at most 0.96 is asked.
+  - Ready for the OS coordinator's merge of both pins.
+- 2026-12-22T06:30Z base/kit-pins merged to main as 4afb77d8 by the OS coordinator (06:29 UTC), with both pin moves (pins 8af969d2).
+  - The branch's wall time from its first push (2026-12-21 22:44 UTC) to the merge: about 7 h 45 min.
+- 2026-12-22T06:30Z The shadow's margin (0.943 then 0.950): the reading with Messages is the same in both runs (90.8). The reference moved.
+  - The spot lies inside Tasks' own shadow in G7-play, and that shadow was about 1 darker in the second run (Tasks 17 px higher).
+  - Proposed to the kit coordinator for later: a reference with Tasks closed, or the bare desktop beside the spot.
+- 2026-12-22T06:31Z For the next desktop pin (T244 stage 2's, named by the kit coordinator when it is on main):
+  - G7's shadow reference becomes the same spot with Tasks closed first, so the same pixels are read before and after (kit coordinator's choice, #1571).
+  - build/t257/ is kept until then.
+- 2026-12-22T07:47Z Main's run on 4afb77d8 is read green by the OS coordinator: run 50990693017, 73.4 min. The dev image ghcr.io/rougeos/rouge-dev:latest now holds pin 8af969d2 on kernel 7.4.
+  - On the lab PC under the Nvidia driver: READY at 738 ms; the strip reserves its row; the background, the strip, Tasks and Demo are drawn and framed.
+  - base/kit-pins is deleted.
+- 2026-12-22T08:22Z For the T244 stage 2 pin's commit (kit coordinator, #1697):
+  - G7's Japanese Demo opens at 1000x680, so its lower edge shows above the strip.
+  - Its lower corners' radius is read from the pixels and judged against the frame's radius: 18 once T450 lands, held in one named constant in the check.
+  - Why: a frame radius of 10 instead of 18 reached the lab machine unseen (T450).
+- 2026-12-22T08:31Z Run 51002066856 on base/kit-resume (pins aa58988a): green. G7 passes every check, the console switch and the Japanese double-click included. Ready for the OS coordinator's merge.
+- 2026-12-22T08:33Z base/kit-resume merged to main as bc56c706: the desktop's elements at aa58988a, with the session's return fixed. Next: the root workspace pin (T244 stage 2), with its element changes and G7's lower-corner check.

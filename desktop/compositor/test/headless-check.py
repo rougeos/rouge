@@ -2122,10 +2122,31 @@ def server_frames(renderer, target, work):
               f"{name}: the active frame's shadow goes around the bar and the content, 24 points and no further: {reach} (shadow)")
         x, y, wd, ht = w1["x"], w1["y"], w1["width"], w1["height"]
         cut = [at(rows, scale, fx + 1, fy + 1), at(rows, scale, fx + fw - 2, fy + 1), at(rows, scale, x + 1, y + ht - 2), at(rows, scale, x + wd - 2, y + ht - 2)]
-        kept = [at(rows, scale, fx + 1, fy + 12), at(rows, scale, fx + fw - 2, fy + 12), at(rows, scale, x + 1, y + ht - 12), at(rows, scale, x + wd - 2, y + ht - 12)]
+        kept = [at(rows, scale, fx + 1, fy + 16), at(rows, scale, fx + fw - 2, fy + 16), at(rows, scale, x + 1, y + ht - 16), at(rows, scale, x + wd - 2, y + ht - 16)]
         # (What is outside the content's bottom corners may be the window below.)
         check(all(close(c, BACK) for c in cut[:2]) and not any(close(c, C1) for c in cut[2:]) and all(close(c, k) for c, k in zip(kept, (ACTIVE, ACTIVE, C1, C1))),
               f"{name}: the frame's four corners are rounded (the bar's top, the content's bottom): outside {cut}, inside {kept} (corners)")
+        # At the design's window radius (`rounded-window`, 18 points,
+        # kit/design/tokens.md), as a shaped window's, top and bottom alike
+        # (T450: they were 10, and on a large screen beside a window at 18
+        # the bottom ones read as square). In pixels from each corner, at
+        # scale 1: (3, 3) and (1, 8) are outside the continuous corner at 18
+        # and inside it at 10; (6, 6) is inside both; on the top row, (12, 0)
+        # is outside the curve's anti-aliased edge at 18 (the bar's start
+        # and end pieces must be as wide as the corner), (13, 1) inside.
+        def corner(i, j, right, bottom):
+            return at(rows, scale, (fx + fw - 1 - i) if right else (fx + i), (y + ht - 1 - j) if bottom else (fy + j))
+        out_px, in_px = [(3, 3), (1, 8), (8, 1)], [(6, 6)]
+        top = [corner(i, j, rt, False) for rt in (False, True) for i, j in out_px]
+        bottom = [corner(i, j, rt, True) for rt in (False, True) for i, j in out_px]
+        inside = [corner(i, j, rt, b) for b in (False, True) for rt in (False, True) for i, j in in_px]
+        edge = [corner(12, 0, rt, False) for rt in (False, True)]
+        edge_in = [corner(13, 1, rt, False) for rt in (False, True)]
+        check(all(close(c, BACK) for c in top) and not any(close(c, C1) for c in bottom)
+              and all(close(c, k) for c, k in zip(inside, (ACTIVE, ACTIVE, C1, C1)))
+              and not any(close(c, ACTIVE) for c in edge) and all(close(c, ACTIVE) for c in edge_in),
+              f"{name}: the frame's corners are the design's window radius, 18 points, top and bottom: outside {top} {bottom}, "
+              f"inside {inside}, the top row's edge {edge} {edge_in} (corners, T450)")
 
         # Active and inactive follow the focus.
         ask(ctl, {"cmd": "test_click", "x": x2 + 150, "y": y2 + 100})
@@ -2541,6 +2562,182 @@ def shapes(renderer, target, work):
             print(f"UNJUDGED {renderer}: frame time not judged, the machine is loaded: {seen} (frame time)", flush=True)
         else:
             check(p95 <= bound, f"{renderer}: frame time, {seen} (frame time)")
+    finally:
+        for pr in probes:
+            pr.close()
+        stop(comp, log)
+
+
+# T448: the corner radius of a server frame (decorations.rs, FRAME_RADIUS)
+# and of the checks' shaped windows, the one place each is said here; what
+# follows from a radius is computed (corner_cross, corner_reach).
+FRAME_RADIUS = 18
+SHAPE_RADIUS = 10
+
+
+def corner_cross(r):
+    """How far from the rectangle's corner, on each axis, the continuous
+    corner of radius r crosses the diagonal: a superellipse of 1.25 r, of
+    exponent 2^1.5 (corners.rs, `sd_continuous`; a window large enough that
+    its corner is no pill's)."""
+    return 1.25 * r * (1 - 2 ** (-1 / 2 ** 1.5))
+
+
+def corner_reach(r):
+    """How far along an edge, from the rectangle's corner, a corner's
+    diagonal grip reaches (grips.rs): max(1.25 r, 8) + 8."""
+    return max(1.25 * r, 8) + 8
+
+
+def corner_grips(renderer, target, work):
+    """T448: a window's grips follow its rounded outline (src/grips.rs). On a
+    shaped window (SHAPE_RADIUS) and on a server frame (FRAME_RADIUS, the
+    values that follow from it computed): a diagonal resize from
+    the notch between the curve and the rectangle's corner, and from beside
+    each corner along each of its two edges; a press 1 point inside the curve
+    on the corner's diagonal reaches the client; the band and notch of a
+    window behind take no press that falls on the window in front; and the
+    top 4 points of a maximized window's bar are its bar (a drag there takes
+    it out of the zoom), not nothing. Each check names its point."""
+    rt = os.path.join(work, renderer + "-grips")
+    os.mkdir(rt, 0o700)
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    name = renderer
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-grips", env)
+    probes = []
+    # From a radius: a point of the notch (half way to where the curve
+    # crosses the diagonal), one point inside the curve on the diagonal, and
+    # how far along an edge a point beside the corner is (2 points short of
+    # the diagonal's reach).
+    def notch(r):
+        return corner_cross(r) / 2
+
+    def deep(r):
+        return corner_cross(r) + 1 / math.sqrt(2)
+
+    def along(r):
+        return corner_reach(r) - 2
+
+    def windows():
+        return ask(ctl, {"cmd": "windows"})["windows"]
+
+    def byid(i):
+        return next(w for w in windows() if w["id"] == i)
+
+    def new(cmds, rgb="3355aa"):
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        before = {w["id"] for w in windows()}
+        pr(f"toplevel 300 200 {rgb}")
+        for c in cmds:
+            pr(c)
+        pr("frame 300")
+        return pr, next(w["id"] for w in windows() if w["id"] not in before)
+
+    def buttons(pr):
+        return int(pr("pointer").split()[3])
+
+    def outline(i):
+        """The outline's rectangle: a server frame's whole frame, else the geometry."""
+        w = byid(i)
+        f = w.get("frame") or w
+        return f["x"], f["y"], f["width"], f["height"]
+
+    def corners_of(x, y, w, h):
+        """Each corner: its point, the way into the window on x and y, its name."""
+        return [((x, y), (1, 1), "top-left"), ((x + w, y), (-1, 1), "top-right"),
+                ((x + w, y + h), (-1, -1), "bottom-right"), ((x, y + h), (1, -1), "bottom-left")]
+
+    def diagonal(pr, i, px, py, sx, sy, what):
+        """A drag of 10 points outward on both axes from (px, py): both sides
+        of the corner move by 10, and the client sees no press."""
+        x0, y0, w0, h0 = outline(i)
+        b0 = buttons(pr)
+        ask(ctl, {"cmd": "test_drag", "x": px, "y": py, "to_x": px - 10 * sx, "to_y": py - 10 * sy})
+        pr("frame 500")
+        time.sleep(0.1)
+        x1, y1, w1, h1 = outline(i)
+        want = (x0 - 10 * (sx > 0), y0 - 10 * (sy > 0), w0 + 10, h0 + 10)
+        check((x1, y1, w1, h1) == want and buttons(pr) == b0,
+              f"{name}: {what} at {px:.2f},{py:.2f}: a diagonal resize, {x0},{y0} {w0}x{h0} to {x1},{y1} {w1}x{h1} (want {want}), "
+              f"{buttons(pr) - b0} button events to the client (T448)")
+
+    try:
+        for kind, r, cmds in (("shaped", SHAPE_RADIUS, [f"shape radius {SHAPE_RADIUS}", "shape commit"]), ("framed", FRAME_RADIUS, ["decoration server", "frame 500"])):
+            pr, i = new(cmds)
+            check(kind != "framed" or byid(i).get("decorated"), f"{name}: the {kind} window has its frame: {byid(i)} (T448)")
+            for k in range(4):
+                x, y, w, h = outline(i)
+                (cx, cy), (sx, sy), corner = corners_of(x, y, w, h)[k]
+                # The notch: inside the rectangle (a far side's last point is
+                # under it), outside the curve.
+                diagonal(pr, i, cx + sx * notch(r), cy + sy * notch(r), sx, sy, f"{kind}, the {corner} notch")
+                x, y, w, h = outline(i)
+                (cx, cy), _, _ = corners_of(x, y, w, h)[k]
+                # Beside the corner, 3 points out of the vertical edge and
+                # `along` along it; then out of the horizontal edge and along it.
+                diagonal(pr, i, cx - sx * 3, cy + sy * along(r), sx, sy, f"{kind}, beside the {corner} corner along its side edge")
+                x, y, w, h = outline(i)
+                (cx, cy), _, _ = corners_of(x, y, w, h)[k]
+                diagonal(pr, i, cx + sx * along(r), cy - sy * 3, sx, sy, f"{kind}, beside the {corner} corner along its {'top' if sy > 0 else 'bottom'} edge")
+            # 1 point inside the curve, on the diagonal of a corner of the
+            # content: the client's (a framed window's top corners are its
+            # bar's, so its bottom ones).
+            x, y, w, h = outline(i)
+            for (cx, cy), (sx, sy), corner in corners_of(x, y, w, h)[(2 if kind == "framed" else 0):]:
+                b0 = buttons(pr)
+                px, py = cx + sx * deep(r), cy + sy * deep(r)
+                ask(ctl, {"cmd": "test_click", "x": px, "y": py})
+                b1 = buttons(pr)
+                check(b1 > b0 and outline(i) == (x, y, w, h),
+                      f"{name}: {kind}, 1 point inside the {corner} curve on its diagonal ({px:.2f},{py:.2f}): the client's press, {b1 - b0} button events, "
+                      f"no resize: {outline(i)} (T448)")
+            pr.close()
+            probes.remove(pr)
+
+        # A window in front wins over the band and the notch of one behind.
+        pa, a = new([f"shape radius {SHAPE_RADIUS}", "shape commit"], "aa5533")
+        pb, b = new([f"shape radius {SHAPE_RADIUS}", "shape commit"], "33aa55")
+        ax, ay, aw, ah = outline(a)
+        bx, by, bw, bh = outline(b)
+        # B moved (Control and Command held) so that its content covers A's
+        # top-left corner and the band around it; the drag raises it.
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
+        ask(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+        ask(ctl, {"cmd": "test_drag", "x": bx + 150, "y": by + 100, "to_x": bx + 150 + (ax - 60 - bx), "to_y": by + 100 + (ay - 60 - by)})
+        ask(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+        pb("frame 300")
+        bx, by, bw, bh = outline(b)
+        front = [w["id"] for w in windows()]
+        check((bx, by) == (ax - 60, ay - 60), f"{name}: the front window over the corner of the one behind: {bx},{by}, the other at {ax},{ay}, order {front} (T448)")
+        n, l = notch(SHAPE_RADIUS), along(SHAPE_RADIUS)
+        for px, py, what in ((ax + n, ay + n, "notch"), (ax - 3, ay + l, "band beside the corner"), (ax + l, ay - 3, "band above, beside the corner")):
+            ba, bb = buttons(pa), buttons(pb)
+            ask(ctl, {"cmd": "test_drag", "x": px, "y": py, "to_x": px - 10, "to_y": py - 10})
+            pa("frame 300")
+            check(outline(a) == (ax, ay, aw, ah) and outline(b) == (bx, by, bw, bh) and buttons(pb) > bb and buttons(pa) == ba,
+                  f"{name}: the behind window's {what} under the front window ({px},{py}): the front client's press ({buttons(pb) - bb} events), "
+                  f"the behind one unchanged {outline(a)} ({buttons(pa) - ba} events) (T448)")
+        pa.close()
+        pb.close()
+        probes.clear()
+
+        # A maximized window's bar to its edges: a drag from its top 2
+        # points takes it out of the zoom, as from anywhere on the bar.
+        pr, i = new(["decoration server", "frame 500"])
+        pr("maximize")
+        pr("frame 500")
+        m = byid(i)
+        f = m.get("frame") or {}
+        ok = m.get("maximized") and f
+        if ok:
+            ask(ctl, {"cmd": "test_drag", "x": f["x"] + f["width"] // 2, "y": f["y"] + 2, "to_x": f["x"] + f["width"] // 2, "to_y": f["y"] + 102})
+            pr("frame 500")
+            time.sleep(0.2)
+        u = byid(i)
+        check(ok and not u.get("maximized"),
+              f"{name}: a maximized window's bar, 2 points from its top: a drag there takes it out of the zoom, was {m.get('maximized')} {f}, now maximized {u.get('maximized')} (T448)")
     finally:
         for pr in probes:
             pr.close()
@@ -6965,6 +7162,20 @@ def cursors(renderer, target, work):
                 move(cx, cy)
                 ok = wait_for(lambda: shows("nesw-resize", cx, cy)[0], 3)
                 check(ok, f"{at}: over our frame's bottom-left corner: nesw-resize: {shows('nesw-resize', cx, cy, False)[1]}")
+                # T448: the grips follow the rounded outline, and the cursor
+                # with them: the notch, beside a corner along each edge, and
+                # past the corner's reach the plain edge (all from the
+                # frame's radius, FRAME_RADIUS).
+                fw = f["width"]
+                n, l, past = corner_cross(FRAME_RADIUS) / 2, corner_reach(FRAME_RADIUS) - 2.5, corner_reach(FRAME_RADIUS) + 4
+                for px, py, want, what in ((f["x"] + n, f["y"] + n, "nwse-resize", "the top-left notch"),
+                                           (f["x"] + l, f["y"] - 3, "nwse-resize", "beside the top-left corner along the top"),
+                                           (f["x"] + fw - l, f["y"] - 3, "nesw-resize", "beside the top-right corner along the top"),
+                                           (f["x"] - 3, f["y"] + f["height"] - l, "nesw-resize", "beside the bottom-left corner along the left"),
+                                           (f["x"] + past, f["y"] - 3, "ns-resize", "past the top-left corner's reach along the top")):
+                    move(px, py)
+                    ok = wait_for(lambda: shows(want, px, py)[0], 3)
+                    check(ok, f"{at}: over our frame, {what} ({px},{py}): {want}: {shows(want, px, py, False)[1]} (T448)")
             else:
                 check(False, f"{at}: a server frame for the edges' check: {window(ctl)}")
         finally:
@@ -8336,8 +8547,8 @@ def scrolling(renderer, target, work):
 def touchpad(renderer, target, work):
     """T370 (D200): the touchpads' settings are read and set through the
     control socket (`touchpad`, `set_touchpad`): the defaults read back
-    (tap to click, tap and drag, natural scrolling and disable while typing,
-    all on), one set alone keeps the others, wrong values are refused and
+    (tap to click, natural scrolling and disable while typing on, tap and
+    drag off: T370), one set alone keeps the others, wrong values are refused and
     change nothing, and `default` puts the defaults back. The headless
     backend has no device, so none is listed; what each setting does on a
     device is the unit tests' (touchpad.rs)."""
@@ -8346,14 +8557,17 @@ def touchpad(renderer, target, work):
     name = f"{renderer}: touchpad"
     comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-touchpad")
     names = ("tap_to_click", "tap_and_drag", "natural_scrolling", "disable_while_typing")
-    on = {n: True for n in names}
+    on = dict({n: True for n in names}, tap_and_drag=False)
     try:
         t = ask(ctl, {"cmd": "touchpad"}).get("touchpad", {})
         check(t.get("settings") == on and t.get("default") == on and t.get("devices") == [],
-              f"{name}: the settings read back, all on by default, no device headless: {t}")
-        r = ask(ctl, {"cmd": "set_touchpad", "tap_to_click": False})
+              f"{name}: the settings read back, the defaults (tap and drag off, the rest on), no device headless: {t}")
+        r = ask(ctl, {"cmd": "set_touchpad", "tap_and_drag": True})
+        check(r.get("ok") and r["touchpad"]["settings"] == dict(on, tap_and_drag=True),
+              f"{name}: tap_and_drag set on alone, the others kept: {r}")
+        r = ask(ctl, {"cmd": "set_touchpad", "tap_and_drag": False, "tap_to_click": False})
         check(r.get("ok") and r["touchpad"]["settings"] == dict(on, tap_to_click=False),
-              f"{name}: tap_to_click set off alone, the others kept: {r}")
+              f"{name}: tap_and_drag back off and tap_to_click off: {r}")
         r = ask(ctl, {"cmd": "set_touchpad", "natural_scrolling": False, "disable_while_typing": False})
         check(r.get("ok") and r["touchpad"]["settings"] == dict(on, tap_to_click=False, natural_scrolling=False, disable_while_typing=False),
               f"{name}: two set at once: {r}")
@@ -8364,7 +8578,7 @@ def touchpad(renderer, target, work):
         check(t["settings"] == dict(on, tap_to_click=False, natural_scrolling=False, disable_while_typing=False),
               f"{name}: a refused set changes nothing: {t['settings']}")
         r = ask(ctl, {"cmd": "set_touchpad", "default": True})
-        check(r.get("ok") and r["touchpad"]["settings"] == on, f"{name}: default puts them all back on: {r}")
+        check(r.get("ok") and r["touchpad"]["settings"] == on, f"{name}: default puts the defaults back: {r}")
     finally:
         stop(comp, log)
 
@@ -8593,6 +8807,116 @@ def desktop_corners(renderer, target, work):
                 pr.close()
             sh.close()
             stop(comp, log)
+
+
+def focus_after_menu(renderer, target, work):
+    """T441: when an app goes, or its window is unmapped, with one of its
+    menus open (a popup grab), the keyboard goes to the window left on top;
+    a layer surface that holds the keyboard keeps it. Two windows, B on
+    screen throughout; each case ends with a key that reaches B."""
+    rt = os.path.join(work, renderer + "-focus-menu")
+    os.mkdir(rt, 0o700)
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.join(target, "examples", "probe-client")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-focus-menu", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                 ("--shell", f"{probe} --connect {sock}"))
+    probes, sh = [], None
+    focused = lambda: [w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
+    count = lambda p: int(p("keys").split()[1])
+    try:
+        sh = ShellProbe(listener)
+        b = Probe(target, cenv)
+        probes.append(b)
+        b("toplevel 500 60 aa5533")
+        wb = [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]][-1]
+
+        def opened():
+            """A, focused by a click, with a menu open; the keyboard on it."""
+            a = Probe(target, cenv)
+            probes.append(a)
+            a("toplevel 300 200 3355aa")
+            wa = [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"] and w["id"] != wb["id"]][-1]
+            inside = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]
+            pt = next((x, y) for y in range(wa["y"] + 2, wa["y"] + wa["height"], 4)
+                      for x in range(wa["x"] + 2, wa["x"] + wa["width"], 4) if not inside(wb, x, y))
+            ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
+            r = a(f"popup 40 40 ff0000 grab {a('serial').split()[-1]}")
+            return a, r
+
+        def gone(a):
+            a.close()
+            probes.remove(a)
+            time.sleep(0.2)
+
+        def reaches_b(what):
+            k0 = count(b)
+            ask(ctl, {"cmd": "test_key", "code": 30})
+            k1 = count(b)
+            check(focused() == [wb["id"]] and k1 == k0 + 1,
+                  f"{renderer}: {what}: the keyboard is on B and a key reaches it: focused {focused()}, B's keys {k0}->{k1} (T441)")
+
+        # 1. Unmapped with its menu open, then the menu ends, then it closes.
+        a, r = opened()
+        check(r == "ok done 0", f"{renderer}: A's menu has the grab: {r} (T441)")
+        a("unmap")
+        a("popup-destroy")
+        time.sleep(0.2)
+        reaches_b("A unmapped with its menu open, the menu ended")
+        gone(a)
+        reaches_b("then A closed")
+
+        # 2. The app goes with its menu open.
+        a, r = opened()
+        gone(a)
+        reaches_b("A's app went with its menu open")
+
+        # 3. The same with a submenu open (a popup of the popup, grabbing).
+        a, r = opened()
+        r2 = a("submenu 30 30 00ff00 grab last")
+        check(r2 == "ok done 0", f"{renderer}: A's submenu has the grab: {r2} (T441)")
+        gone(a)
+        reaches_b("A's app went with a submenu open")
+        a, r = opened()
+        a("submenu 30 30 00ff00 grab last")
+        a("unmap")
+        time.sleep(0.2)
+        reaches_b("A unmapped with a submenu open")
+        gone(a)
+
+        # 4. A menu open when an exclusive layer surface takes the keyboard:
+        # A going leaves the keyboard on the layer; when the layer goes, B.
+        a, r = opened()
+        sh("layer kb overlay 100 100 00ff00 keyboard=exclusive")
+        s0 = int(sh("keys").split()[1])
+        gone(a)
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        s1 = int(sh("keys").split()[1])
+        check(s1 == s0 + 1 and focused() == [], f"{renderer}: A's app gone under an exclusive layer surface: the key still goes to the layer: {s0}->{s1}, focused {focused()} (T441)")
+        sh("layer-destroy kb")
+        time.sleep(0.2)
+        reaches_b("the layer gone")
+        a, r = opened()
+        sh("layer kb overlay 100 100 00ff00 keyboard=exclusive")
+        s0 = int(sh("keys").split()[1])
+        a("unmap")
+        time.sleep(0.2)
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        s1 = int(sh("keys").split()[1])
+        check(s1 == s0 + 1 and focused() == [], f"{renderer}: A unmapped under an exclusive layer surface: the key still goes to the layer: {s0}->{s1}, focused {focused()} (T441)")
+        sh("layer-destroy kb")
+        time.sleep(0.2)
+        reaches_b("the layer gone, A unmapped")
+        gone(a)
+    finally:
+        for pr in probes:
+            pr.close()
+        if sh:
+            sh.close()
+        stop(comp, log)
+        listener.close()
 
 
 def focus_feed(renderer, target, work):
@@ -8872,6 +9196,9 @@ STEP_SECONDS = {
     # T431: not yet measured on a runner.
     "desktop_corners": (8, 10),
     "focus_feed": (8, 8),
+    "focus_after_menu": (8, 8),
+    # T448: measured on run 51007547152 (16.5 s pixman, 16.7 s gles).
+    "corner_grips": (17, 17),
 }
 DEFAULT_SECONDS = 15
 SHARD_TOTAL = [0]
@@ -8960,7 +9287,7 @@ def main():
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, touchpad, desktop_corners, focus_feed, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, touchpad, desktop_corners, focus_feed, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     renderers = ["pixman", "gles"] if a.renderer == "all" else [a.renderer]
