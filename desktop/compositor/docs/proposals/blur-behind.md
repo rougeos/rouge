@@ -151,23 +151,33 @@ shown as a picture before one is chosen. MEASURE.
 ## 7. Measurements
 
 `test/material-look.py`, on the remote build machine's software renderers (llvmpipe for OpenGL
-ES, pixman), 2026-12-22: a 1280x800 pt screen, a 560x380 pt window that is material over its
-whole surface, partly over a busy window and a busy background. A frame's time to draw, median
-(p95), in ms:
+ES, pixman), 2026-12-22, job 20261222-174728-ee54: a 1280x800 pt screen with a busy background
+layer, a busy window, and a 560x380 pt window that is material over its whole surface, partly
+over both. A frame's time to draw, median (p95), in ms:
 
 | | llvmpipe, scale 1 | llvmpipe, scale 2 | pixman, scale 1 | pixman, scale 2 |
 | --- | --- | --- | --- | --- |
-| whole frame, material off | 2.6 (4.1) | 5.5 (6.9) | 0.5 (0.5) | 2.8 (4.8) |
-| whole frame, the blur kept | 3.0 (6.8) | 6.0 (8.0) | 0.5 (0.5) | 2.7 (3.1) |
-| whole frame, blurred again | 7.4 (10.4) | 17.2 (20.2) | 3.8 (3.9) | 15.2 (15.5) |
-| one blur | 3.0 to 3.5 | 8.6 to 8.9 | 3.2 | 12.1 |
-| frames while the window is dragged | 8.4 (11.7) | 15.0 (18.9) | 3.7 (3.9) | 14.7 (14.8) |
-| memory the blur holds | 3.0 MB | 12.2 MB | 2.5 MB | 10.0 MB |
+| whole frame, material off | 3.3 (4.2) | 6.8 (7.3) | 1.3 (2.4) | 6.2 (7.5) |
+| whole frame, the blur kept | 4.2 (7.2) | 9.5 (12.0) | 0.9 (1.0) | 5.6 (5.8) |
+| whole frame, blurred again | 11.4 (16.7) | 23.2 (29.2) | 4.0 (4.3) | 20.0 (20.3) |
+| one blur | 4.7 | 9.0 | 3.2 | 15.4 |
+| frames while the window is dragged, blurred live | 8.6 (13.8) | 16.2 (20.5) | 4.3 (7.6) | 16.4 (17.0) |
+| the same drag, the blur frozen while it moves | 5.0 (18.4) | 11.7 (18.9) | 0.5 (4.0) | 4.4 (4.9) |
+| memory the blur holds | 3.1 MB | 12.2 MB | 2.5 MB | 10.0 MB |
 | idle for 1 s | no frame, no blur | the same | the same | the same |
 
-Read: the kept blur costs almost nothing; the cost is the blur made again, about the window's
-area in pixels. On pixman a drag holds a 60 Hz frame at scale 1 with room, and just under at
-scale 2, for one window; the frozen form (section 6) is built as a mode for its pictures.
+The machine is shared: the same figures moved by up to about 25% between three jobs (5, 6, 7 of
+that afternoon); the order between columns and rows did not.
+
+Read:
+
+- The kept blur costs almost nothing; the cost is a blur made again, about the window's area in
+  pixels: 3 to 5 ms at scale 1, 9 to 15 ms at scale 2.
+- pixman holds a 60 Hz frame while a window is dragged at scale 1, live. At scale 2 it does not
+  (p95 17 ms for one window); frozen while it moves, it does with room (under 5 ms).
+- Proposal for pixman: live at scale 1; frozen while moving when one material's last blur took
+  more than a quarter of a frame (4 ms), which today means scale 2. The pictures of both forms are
+  in the job's output for the coordinator's choice (section 6).
 
 Not measured here, to be arranged by the coordinator: a real GPU (integrated graphics), and a
 slower CPU than the build machine's for pixman.
