@@ -814,17 +814,21 @@ impl Interface for Application {
     // decide by it. `call` checks the signature itself, first.
 
     fn call(&self, ctx: &CallContext<'_>, member: &str, args: &mut Decoder<'_>) -> Result<EncodedBody, MethodError> {
+        // A start by the bus waiting for its first launch: from here on every way out but a
+        // launch given is a refusal, noted as one (a method the interface does not have too).
+        let outcome = Outcome { shared: &self.shared, is_first: self.shared.came() };
         // Once the gate is shut (`closing`, or the end of a start by the bus), a call is answered
         // `Ending` here, with nothing of it read or judged: no question to the bus, no look at
         // the file system. It was given nothing; our launcher sends it again, and the next
-        // process judges it.
+        // process judges it. Read after `came()`, never before: `first_call` decides a start's
+        // end and shuts the gate under the `first` lock that `came()` takes, so either `came()`
+        // took it first (the state is `Came`, and first_call does not decide while it is), or
+        // after (the gate was shut under that same hold, and this read sees it). So no call is
+        // judged once a start's end is decided.
         let is_ending = *self.shared.ending.lock().unwrap();
         if self.is_closed(is_ending, ctx) {
             return Err(ending());
         }
-        // A start by the bus waiting for its first launch: from here on every way out but a
-        // launch given is a refusal, noted as one (a method the interface does not have too).
-        let outcome = Outcome { shared: &self.shared, is_first: self.shared.came() };
         panic_in_call();
         let expected = match member {
             "Activate" => "a{sv}",

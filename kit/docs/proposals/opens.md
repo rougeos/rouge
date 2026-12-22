@@ -230,6 +230,11 @@ about ten times the worst figure.
   the app is not running (T584).
 - One misbehaving client of the same user can delay others' launches: the callers' reads share
   one rate, and the serving thread judges one call at a time, an open for up to 10 s (T584).
+- A running app's closing shuts the gate from another thread, with no lock shared with a call
+  already past the gate's first reading: that call is still judged, an open for up to 10 s,
+  while the closing ends the process within its bound, and its caller gets `NoReply`, which our
+  launcher does not send again (T584, the open judged off the serving thread). A start by the bus
+  has no such window: its end is decided under the lock a call's first step takes.
 - A link's kind is read from the name the person gave (above).
 - The path may be replaced between the check and the app's own open: the check is a gate, not a
   guarantee (above).
