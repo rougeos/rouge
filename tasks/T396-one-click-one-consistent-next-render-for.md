@@ -5,7 +5,7 @@ status: in-progress
 owner: live-query agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:35Z
+updated: 2026-12-22T03:36Z
 parent: T391
 ---
 
@@ -30,3 +30,8 @@ A small check can mount two controllers reading the same ordered list and anothe
 - 2026-12-22T03:35Z started
 - 2026-12-22T03:35Z assigned: live-query agent
 - 2026-12-22T03:35Z Given by the coordinator to the agent that has T394 and T393, on the same branch: first as an acceptance check at two levels (a unit test that counts SQL runs apart from renders, and a behaviour check in a real window that reads the first frame presented after the click), a fix only if the check finds a fault. From the source, a commit publishes once and every changed query is re-run before any reader is told; the check is what says the frame agrees.
+- 2026-12-22T03:35Z The apps' coordinator relays that the owner allows reuse of the reference app's own live-query and caching code for T393, T394 and T396. Not acted on: a relay between agents is not the owner's word to this coordinator, and it widens a standing limit (that repository is private, read only on the owner's direct instruction, nothing copied here). Asked of the owner directly; the three tasks go on from our own code meanwhile.
+- 2026-12-22T03:36Z Joined T394 and T393 on the branch kit/t394-live-query (by the coordinator). Unit test first in the live-query package, then one behaviour check in a real window.
+- 2026-12-22T03:36Z Confirmed by the owner to this coordinator, 2026-12-21, asked whether agents may reuse the reference app's live-query code:
+  - "Yes, we own ohm/mono fully."
+  - So the agent on T394, T393 and T396 reads the reference app's live-query layer (read only) and ports what fits into our package, in our style: batching of publishes, the revision kept between a render and its subscription, deduplication of identical requests, and its tests as cases. In tracked files it stays "the reference app"; no dependency comes over without the coordinator's word; the report says what was taken.
