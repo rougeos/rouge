@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings prototype agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T13:35Z
+updated: 2026-12-22T13:37Z
 parent: T398
 ---
 
@@ -39,3 +39,7 @@ The owner chose the trial in T398. Start with a synthetic provider using native 
   - Ten Node checks passed again. Calendar is installation metadata only. The probe controls updates and cannot authenticate the running deployment. Native focus and search remain open.
 - 2026-12-22T13:34Z Checking that the optional bundle can run with a system Flatpak and without binding a tools directory. The Kit workflow includes apps test paths.
 - 2026-12-22T13:35Z Confirmed the signed trial results in spec 18 (5cda4bd6) on main. OS T494 checks its image separately. Kit owns T372 for Settings design.
+- 2026-12-22T13:36Z The no-tools invocation passed for shell and React in an isolated Fedora namespace with Flatpak under /usr/bin. No packages installed on the machine.
+  - Ten Node tests passed again. The optional --bundle flag accepts a file without binding the working directory.
+- 2026-12-22T13:36Z Pushed the signed trial branch at 17ead84e. git diff --check passed for the whole branch. The first status check had no Kit run yet. Checking again at the two-minute interval.
+- 2026-12-22T13:37Z OS confirmed the two-way pipe on the x86_64 development image in T494. The shell fixture completed 1,000 exchanges. Use pipe closure to detect exit because the instance list can lag.

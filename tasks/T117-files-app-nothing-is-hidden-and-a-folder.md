@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-22T13:35Z
+updated: 2026-12-22T13:37Z
 ---
 
 ## Goal
@@ -46,3 +46,4 @@ When the app is built: a design for each (Q205, Q206), with the OS coordinator w
 - 2026-12-22T13:34Z OS reports that new accounts start with an empty Home today. T493 is settling standard folder names and creation. Files can show an empty folder and list actual directory names without requiring that choice.
 - 2026-12-22T13:35Z checked: A design for showing everything (Q205) and for the folder cache (Q206) put to the owner.
 - 2026-12-22T13:35Z T495 starts the SQLite state model with two windows and separate identities. This part can move independently of the T484 visual review and compositor placement.
+- 2026-12-22T13:37Z Kit measured a demo reopen at 1.3 to 5.9 ms, compared with cold medians of 53 and 70 ms (T486). The demo kept 87 to 91 MB of private dirty memory after closing. Measure actual Files and the first correct listing separately.

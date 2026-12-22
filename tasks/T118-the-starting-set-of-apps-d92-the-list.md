@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-22T13:29Z
+updated: 2026-12-22T13:37Z
 ---
 
 ## Goal
@@ -86,3 +86,4 @@ Lean: 1
   - “As much as possible, when asking for my feedback on a task, try to keep the work going on things that can still be advanced before you're fully blocked.”
   - “Don't just stop at the first hurdles.”
 - 2026-12-22T13:29Z T484 awaits feedback. T483 continues checking watchers on Linux, and T489 and T491 can exercise the provider independently of the window design.
+- 2026-12-22T13:37Z Queued first working versions in T496 to T508. Files and Preview already have T117 and T103. These are separate deliverables, with no assumed priority after Files. Music remains open under Q207.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files state agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T13:35Z
+updated: 2026-12-22T13:36Z
 parent: T117
 ---
 
@@ -24,3 +24,4 @@ Build the storage and test it against fixtures separately from the preview desig
 ## Log
 
 - 2026-12-22T13:35Z started
+- 2026-12-22T13:36Z The current window tracks a Home-relative path, selected names and Name sort direction. Using one SQLite row per open window with a stable key. The folder cache still decides which selected names exist. The current Kit live query package supplies transactions and synchronous notifications.
