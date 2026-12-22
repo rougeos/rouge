@@ -183,6 +183,13 @@ Each entry says what changed, and one of:
   option, `kit-canvas snapshot --one-per-file`. Two behaviour parts changed shard (`settled` to
   shard 2, `switch` to shard 3). Nothing changes for an app; a check of a prototype that only
   scale 1 would show is now seen on the Mac or in the canvas, not in CI.
+- **Note. Two fingers resting on the touchpad stop a glide, on Linux** (T449): our compositor
+  now forwards the input library's hold (fingers down and still, about 40 ms after they land), and
+  the renderer's Wayland seat takes a two-finger hold as a touchpad scroll's start, which catches
+  a glide as a macOS touch does. One finger does not. A list springing back from past an end is
+  held while the fingers rest, as on macOS in our framework. Nothing to change in an app. The pin
+  moved for it (to `28df50bc`, tag `pin-2026-12-22f`, on T371's `32f51fd9`; `kit/Cargo.lock`
+  changed). A new behaviour part, `hold` (shard 2, under our compositor only), checks it.
 - **Note. A flick on Linux can go further than the finger moved** (T404): our compositor's
   mapping of a finger's travel can now grow with the fingers' speed (`set_scrolling`'s `top` and
   `v_grow`, desktop/compositor/README.md). Its default is unchanged until the owner has tried it on

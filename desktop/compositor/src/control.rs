@@ -6,7 +6,7 @@
 //! `set_desktop_corners` (development tools: the display's scale, the
 //! finger's scrolling, the touchpads, where a window resizes and the
 //! desktop's corners, until settings exist), and `test_click`, `test_drag`, `test_key`,
-//! `test_scroll` and `close`,
+//! `test_scroll`, `test_hold` and `close`,
 //! which answer only on the headless backend started with
 //! `ROUGE_COMPOSITOR_TEST_INPUT=1`, for the check.
 //! It is not the product's way to read the screen (README, "Security notes").
@@ -63,6 +63,7 @@
 //!
 //! Test input only (the check's): `test_click`, `test_drag`, `test_key`,
 //! `test_scroll` (a scroll as a device reports it, through scroll.rs),
+//! `test_hold` (fingers resting on a touchpad, through scroll.rs),
 //! `test_piece` (a painter's piece shown at a place), `test_radius` (a
 //! window's corner radius, until the shape protocol), `test_focus` (the
 //! keyboard on a window, mapped or not: the feed's check) and `bench`
@@ -192,6 +193,11 @@ enum Request {
     /// `time_us`: the event's time, in microseconds (default: now), so that
     /// a check can give a stroke an exact speed.
     TestScroll { source: String, dx: Option<f64>, dy: Option<f64>, v120_x: Option<f64>, v120_y: Option<f64>, time_us: Option<u64> },
+    /// A touchpad's hold, as the input library gives it (scroll.rs, Hold):
+    /// `phase` begin with `fingers` (1 to 5), or end, `cancelled` or not;
+    /// `time_us` as for `test_scroll`; `device`: which of the check's
+    /// touchpads it comes from (default 0).
+    TestHold { phase: String, fingers: Option<u32>, cancelled: Option<bool>, time_us: Option<u64>, device: Option<u32> },
     Close { id: u64 },
     /// `frames` frames of the whole scene drawn in full, each waited for:
     /// their times (headless only).
@@ -788,6 +794,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
         Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestMotion { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
             | Request::TestScroll { .. }
+            | Request::TestHold { .. }
             | Request::TestPieceClear
             | Request::TestMaxTexture { .. }
             | Request::TestShadow { .. }
@@ -901,6 +908,17 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
             let time = time_us.map_or_else(InputTime::now, InputTime::from_micros);
             state.scroll_input(crate::scroll::Scroll { source, amount: [dx, dy], v120: [v120_x, v120_y], time });
+            json!({"ok": true})
+        }
+        Request::TestHold { phase, fingers, cancelled, time_us, device } => {
+            use crate::scroll::Hold;
+            let hold = match (phase.as_str(), fingers, cancelled) {
+                ("begin", Some(n @ 1..=5), None) => Hold::Begin { fingers: n },
+                ("end", None, c) => Hold::End { cancelled: c.unwrap_or(false) },
+                _ => return (json!({"ok": false, "error": "phase begin with fingers 1 to 5, or end with cancelled or not"}), None),
+            };
+            let time = time_us.map_or_else(smithay::backend::input::InputTime::now, smithay::backend::input::InputTime::from_micros);
+            state.hold_input(&format!("test:{}", device.unwrap_or(0)), hold, time);
             json!({"ok": true})
         }
         Request::TestPiece { kind, state: st, width, height, text, x, y, dark } => {

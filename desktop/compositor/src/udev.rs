@@ -40,7 +40,7 @@ use smithay::{
         },
         egl::{EGLContext, EGLDevice, EGLDisplay},
         input::{
-            AbsolutePositionEvent, Axis, Event, InputEvent, KeyboardKeyEvent, PointerAxisEvent,
+            AbsolutePositionEvent, Axis, Event, GestureBeginEvent, GestureEndEvent, InputEvent, KeyboardKeyEvent, PointerAxisEvent,
             PointerButtonEvent, PointerMotionEvent,
         },
         libinput::{LibinputInputBackend, LibinputSessionInterface},
@@ -720,6 +720,9 @@ impl Comp {
                 kb.unset_grab(self);
                 let pointer = self.seat.get_pointer().unwrap();
                 pointer.unset_grab(self, SERIAL_COUNTER.next_serial(), time);
+                // A hold in progress too, its end would never come
+                // (scroll.rs): after the grab, through the default one.
+                self.cancel_hold();
                 let Backend::Udev(u) = &mut self.backend else { return };
                 u.active = false;
                 u.resume_tries = 0;
@@ -855,6 +858,13 @@ impl Comp {
                     time: event.time(),
                 });
             }
+            // Fingers resting on a touchpad (scroll.rs, Hold; T449).
+            InputEvent::GestureHoldBegin { event } => {
+                self.hold_input(event.device().sysname(), crate::scroll::Hold::Begin { fingers: event.fingers() }, event.time());
+            }
+            InputEvent::GestureHoldEnd { event } => {
+                self.hold_input(event.device().sysname(), crate::scroll::Hold::End { cancelled: event.cancelled() }, event.time());
+            }
             // A touchpad gets the values in force now (touchpad.rs, Pads).
             InputEvent::DeviceAdded { device } => {
                 if let Some(applied) = self.touchpads.add(device) {
@@ -862,6 +872,7 @@ impl Comp {
                 }
             }
             InputEvent::DeviceRemoved { device } => {
+                self.hold_device_removed(device.sysname());
                 self.touchpads.remove(&device);
             }
             _ => {}
