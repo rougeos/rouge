@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:00Z
+updated: 2026-12-22T05:10Z
 ---
 
 ## Goal
@@ -34,3 +34,7 @@ A check that fails main some of the time is a fault either way: it hides the nex
   - At 18 busy processes, places fall to 0.0 to 0.14 ink for 2 to 12 frames; the check stands these aside as unjudged today.
   - Main's arm64 failure has the same shape: the incoming digit at 0.21 opacity, replaced by one at 0.
   - Fix: T349's, in the control, on this branch (the core's presented notice already exists).
+- 2026-12-22T05:10Z Fix: the queue counts its wait from when the roll before is on screen (T349), from the core's presented notice; a check of the remote machine at a full load (18 busy processes on 18 CPUs):
+  - Before: a place's rolls drawn 1 to 103 ms apart at the closest, places at 0.0 to 0.14 ink.
+  - After: drawn 129 to 144 ms apart at the closest under every load; of 32 burst runs at full load, one dipped (0.03 ink), with the screen frozen 105 ms in the middle of a roll.
+  - The never-blank check now judged on any machine (no timing precondition); running it on the control before the fix, then 20 times on the fix.

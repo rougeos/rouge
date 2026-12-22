@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:08Z
+updated: 2026-12-22T05:11Z
 ---
 
 ## Goal
@@ -55,3 +55,9 @@ And one thing a bar needs: which window has the focus (its app and its title), g
   - The setting is on the control socket only, so a restart of the compositor loses it.
   - The owner is told it is ready to look at and tune: the radius from 0 to 64 points, all four corners or the top two.
 - 2026-12-22T05:08Z checked: With the setting on, the desktop's corners are round at any scale on both renderers, above the wallpaper and the windows and under the shell's overlays; a full-screen window is whole; off is today's picture exactly. Unit checks and the headless check, and the frame's cost measured.
+- 2026-12-22T05:11Z The feed went to both outside readers before any merge. The first gave the correctness reading (ten points: a state sent twice, latest-only not strict, cleanup at stop, a panic that could be avoided) and said it did not assess the security side; that is not worked around. The second gave the security reading.
+  - Its main finding, also the coordinator's own question: a piece's child inherits the feed and the variable that names it. Ruled: only a piece that asks for the feed gets it; the launcher makes the descriptor close-on-exec and removes the variable before any app code runs; a check walks the open descriptors of an app opened by a piece, for the feed and for the piece's display connection too.
+  - Any client could make the compositor build a line by changing its title, focused or not. Ruled: only the focused window's changes count, at most one line per turn of the loop.
+  - The focus could be stale or wrong (a popup of another window, an unmapped window, a dead surface). Ruled: the focus is the window that owns the surface with the keyboard, and it ends when the window is unmapped.
+  - Titles carry control and direction characters. Ruled: removed by the compositor before the cut.
+  - Each fix has its check written first and seen to fail. Nothing of the feed merges before the security list is closed.
