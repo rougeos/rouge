@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:10Z
+updated: 2026-12-22T18:11Z
 ---
 
 ## Goal
@@ -93,3 +93,4 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Press to the menu's first frame: 22.4 ms in the window, 58.4 ms in a popup, 36 ms more, 2.2 frames at 60 Hz. About 19 ms of it is waiting for the window's next layout before the popup's size and anchor are known. Memory: 0.9 MB more while the menu is open, nothing kept after.
   - Ruled by the coordinator: the path stays behind its switch; before it can be the default, the menu's size comes from the overlay's own layout in the same frame, and the bound is one frame at 60 Hz over the in-window menu, measured on a real GPU. Painting popups on the cpu painter comes next, since the checks run there.
   - Found on the way: today's in-window menu does not close on a press on the desktop under our compositor (T560).
+- 2026-12-22T18:11Z Coordinator's rulings on a to d (#2728): a accepted as the popup path's checks; b a fault to name first; c (+36 ms) goes to the owner, P3 required before the default, its design in half a page before P0's code; the bound for the default is one frame on a real GPU. The in-window menu not closing on a desktop press is T560, sent with its line and steps.

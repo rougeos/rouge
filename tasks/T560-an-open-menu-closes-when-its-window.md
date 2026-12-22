@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:10Z
+updated: 2026-12-22T18:11Z
 ---
 
 ## Goal
@@ -21,3 +21,9 @@ It is fixed in the library, for every overlay that closes on an outside press, a
 - [ ] The cause is named: whether the window is told it lost the focus and the overlay ignores it, or the compositor does not say so on a press on the desktop
 - [ ] A check that fails on main today: a menu open, a press on the desktop, the menu is closed and nothing else was pressed; the same for a popover and a select, and for focus taken by another window
 - [ ] Proven at 2 and 4 CPUs; kit/docs/changes.md if an author can see it; landed on a run the coordinator read
+
+## Log
+
+- 2026-12-22T18:11Z The failing step, from the agent that found it: our compositor headless at 1200 by 800, an app with a small window and a menu at its bottom right, on the in-window menu of today. A click on the menu's trigger opens it; a click at 10, 10, on the desktop where no window is; three seconds later the menu is still in the tree.
+  - The check is in the overlay surfaces' test script on the branch kit/t535-overlay-surfaces (the step named os.window.desktop).
+  - Not known: whether the window lost the keyboard focus on that press. The in-window menu closes on a press outside its own box and on its window losing the focus; on our compositor a press on the desktop may change no focus at all.

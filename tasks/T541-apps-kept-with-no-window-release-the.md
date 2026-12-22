@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:09Z
+updated: 2026-12-22T18:11Z
 ---
 
 ## Goal
@@ -53,3 +53,6 @@ An app that is kept for hours with no window (Files, by design) should hold what
 - 2026-12-22T18:09Z First split, from the agent's job on the remote machine (an app with 1,000 buttons opened and closed thirty times, 4 CPUs): private memory from the first close to the thirtieth grows by 72 MB before the fix and by 23 MB with the reconciler's fix. The JS heap went from 7.9 to 42.7 MB and is flat at 6.5 MB with the fix; the reconciler's table kept 2,000 nodes a cycle, all alive, and keeps none now. The core's tree is empty after every close, both ways.
   - What is left is native and the same both ways: the bytes in use step from 30 to 45 MB once between the tenth and twentieth cycle, and the allocator holds about 42 MB free from the first close on, the open window's peak not given back.
   - Ruled by the coordinator: the reconciler's fix lands now on its own branch with its failing-first check, after the parts where subtrees leave mid-animation are run ten times at 2 and at 4 CPUs; the native side follows from the agent's second job (80 cycles, then a trim).
+- 2026-12-22T18:11Z The reconciler's fix is on its own branch for landing: kit/t541-forget, head 4f2ede9c, from main, [skip ci].
+  - It holds the fix, forget.test.mjs, stats.nodes, and a Note in kit/docs/changes.md: a late event no longer calls a removed descendant's handler. The commit lists each message that can still arrive for a removed id and what it does now.
+  - The parts job the coordinator asked for, where subtrees leave while something happens to them (menus, dialogs, cross-fade, animated number, closing, lifetime, canvas reload; lists and windows), costs about 90 minutes of slot time for the first set at 10+10 rounds, and 2 h 15 more for lists and windows. A split is proposed to the coordinator; job 2 runs first.
