@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:02Z
+updated: 2026-12-22T20:23Z
 ---
 
 ## Goal
@@ -165,3 +165,36 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - Each run gives private memory at closes 10, 30 and 60, the close's time, the collection's time, and the heap's spaces.
   - The size of the main thread's isolate is measured too: in the worker model it is held in the native loop, and JavaScript cannot reach it.
   - The hooks are patched in the job only and committed nowhere.
+- 2026-12-22T20:08Z Job 14 (run 20261222-200156-6c45, passed, 0 failures in each trial):
+  - The hook on the window's release never ran: the person's close marks the window hidden before the release is synced, so the major and last-resort runs measured nothing. Job 15 asks the collection from the person's close.
+  - Private memory at closes 1, 10, 30 and 60, with no change: 54.8, 65.5, 84.9 and 119.6 MB; again: 42.7, 62.6, 84.0 and 117.9 MB.
+  - Worker's young generation capped at 6 MB: 46.0, 52.5, 55.9 and 56.3 MB, level from close 30.
+  - Old generation capped at 48 MB: 44.3, 64.4, 83.5 and 76.4 MB.
+  - A close takes 28 to 30 ms, median, in every run.
+  - The main thread's isolate is 7.4 MB physical (5.5 MB used), the same in every run.
+  - Job 15 (run 20261222-200847-a379) started.
+- 2026-12-22T20:12Z Job 15 (run 20261222-200847-a379, passed, 0 failures in each of 7 trials), Files over 60 closes. Private memory at closes 1/10/30/60, start 35-36 MB:
+  - nothing: 46.2/63.6/85.1/115.5 and 45.8/64.4/89.7/123.5 MB;
+  - major collection 50 ms after each close: 44.3/49.2/52.3/52.4 MB, 4.2 ms median;
+  - last-resort collection: 40.9/42.0/42.0/44.1 MB, 8.2 ms median (11.3 max);
+  - young generation capped at 6 MB: 45.4/51.9/53.7/57.2 MB; at 16 MB: 46.2/64.5/69.0/71.8 MB;
+  - 6 MB cap and last-resort: 40.0/40.6/41.5/41.4 MB.
+  - Proof: the growth is dead objects in the worker's young generation, which grows from 4 to 54-56 MB physical; a collection keeps the worker's heap at 13 MB. The main thread's isolate is 7.4 MB and flat.
+  - Close 28-30 ms and next open 26-31 ms medians in every variant.
+  - Proposal, sent to both coordinators: one last-resort collection in the worker after a kept app's tree is released, and no cap. It lands as a second commit, after the run.
+- 2026-12-22T20:13Z The rest of a kept app's growth is proved to be uncollected garbage in the worker's JavaScript heap: with a collection at each close Files stays at 41 to 44 MB over 60 closes, against 115 to 123 MB with nothing done; the collection takes 8 ms (12 at most) with no window to draw, and the next open is not slower.
+  - Decided by the coordinator: when a kept app's last window closes, the framework asks the worker for one thorough collection 50 ms later, cancelled if a window opens first. No cap on the heap (a cap still grows and costs while the app is in use). The app's code never gets a collection function of its own. It is a second landing, after the first.
+- 2026-12-22T20:15Z Run 51154861522 on c2c040ae passed, every job.
+  - lifetime.sway.cycles: late growth 328 and 216 kB, and 14.7 and 16.0 MB over the start (arm64 and x86_64).
+  - lifetime.sway.list-cycles: growth 716 and 652 kB.
+  - Counts, arm64: unit-pictures 838 PASS; conformance 252; behaviour 411, 450, 596 and 457; no FAIL.
+  - behaviour-2 (x86_64) has 12 UNJUDGED, all 'no compositor' (the compositor job runs on arm64 only). The lines went to the coordinator.
+  - The coordinator decided the second landing (#3021, #3024): one last-resort collection in the worker 50 ms after a kept app's tree is released. It is cancelled by a launch when it arrives, by a window being claimed, and at quit.
+- 2026-12-22T20:15Z The native fix is on main as 88012e40, from c2c040ae on run 51154861522, read by the coordinator: every job green on both architectures; the 1,000-button case's late growth 0.3 and 0.2 MB (room 8), the list case 0.7 MB (room 4); no failure; the 24 unjudged lines on x86_64 are the twelve names that need our compositor. The apps side is told the commit for its Files repeat. Next: the collection at the last close.
+- 2026-12-22T20:18Z The apps side's own Files repeat on main at 88012e40 (one run): 21 of 21 checks; private memory grows by 79 MB over 60 closes against 194 MB before the fix (59% less); all 61 first draws correct; warm open 29 ms median, 38 ms at the 95th percentile. The worker's heap still grows from 15 to 49 MB, which the next landing addresses.
+- 2026-12-22T20:23Z Second landing, the collection at rest (#3021, #3024), committed on the branch as 84ddd54f ([skip ci]), after the merge of main adadc805:
+  - kit/packages/react/src/release.ts: one last-resort collection 50 ms after a kept app's window tree is released. It is taken privately (the flag is put back) and falls back to a full collection where refused, said once.
+  - It is held by a launch's arrival, a window's claim and the process's end.
+  - Checks: unit cases (release.test.mjs), launches.kept-release (bus Activates just before and after the wait, no gc in sight), and lifetime.sway.rest (60 closes read with no collection of the check's own; provisional 8 MB room).
+  - The doc line and the changes entry are written.
+  - Job 16 (remote run 20261222-202324-8428): unit and types; kept-release at 4 and 2 CPUs; lifetime 5+2 runs; seeded with the collection off; Files memory and opens before and after the timer.

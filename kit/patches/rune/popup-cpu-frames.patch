@@ -1,0 +1,242 @@
+diff --git a/crates/rune-host/src/window/cpu_first/frame_host.rs b/crates/rune-host/src/window/cpu_first/frame_host.rs
+index 539ff0bb8..16246f6d0 100644
+--- a/crates/rune-host/src/window/cpu_first/frame_host.rs
++++ b/crates/rune-host/src/window/cpu_first/frame_host.rs
+@@ -560,7 +560,9 @@ impl FrameHost for CpuFrame<'_, '_, '_> {
+     crate::marks::mark_once(&FIRST_PAINT, "frame.first.painted");
+ }
+ 
+-fn build_cpu_scene(rt: &RuntimeCore, size: (u32, u32), has_gpu_only_comp: bool) -> Scene<'_> {
++/// `rt`'s current scene for the CPU painter at `size` (device pixels): also a popup's, which
++/// paints its own runtime on the CPU when the host has no GPU.
++#[doc(hidden)] pub fn build_cpu_scene(rt: &RuntimeCore, size: (u32, u32), has_gpu_only_comp: bool) -> Scene<'_> {
+     let atlas = &rt.text.atlas;
+     let clear = rt.clear_color_for([size.0 as f32, size.1 as f32]);
+     let mut scene = Scene::new(&rt.instances, atlas, &rt.images, size, clear)
+diff --git a/crates/rune-shell/src/popup/host/runtime.rs b/crates/rune-shell/src/popup/host/runtime.rs
+index 2fa364b96..df6d1b519 100644
+--- a/crates/rune-shell/src/popup/host/runtime.rs
++++ b/crates/rune-shell/src/popup/host/runtime.rs
+@@ -69,7 +69,13 @@ fn to_view_point(rt: &RuntimeCore, x: f32, y: f32) -> Option<(f32, f32)> {
+     text.set_respect_user_font_smoothing(false);
+     let mut rt = Runtime::with_text_hosted(state, view, size, Env::new(system_dark, scale), text);
+     rt.set_srgb_blend(srgb_blend);
+-    rt.set_renderer_kind(crate::RendererKind::Gpu);
++    // A popup is painted by the window's kind of painter: on Linux with no live GPU, on the CPU
++    // (`wayland::cpu_surface`), where images keep their pixels on the CPU.
++    #[cfg(target_os = "linux")]
++    let kind = if crate::popup::gpu_surface::has_live_gpu() { crate::RendererKind::Gpu } else { crate::RendererKind::Cpu };
++    #[cfg(not(target_os = "linux"))]
++    let kind = crate::RendererKind::Gpu;
++    rt.set_renderer_kind(kind);
+     // Apply discrete wheel notches immediately during `poll_events()` without an idle timer.
+     rt.set_wheel_glide(false);
+     rt.core_mut().transparent = true;
+diff --git a/crates/rune-shell/src/popup/wayland.rs b/crates/rune-shell/src/popup/wayland.rs
+index f40580102..0d24ceb4b 100644
+--- a/crates/rune-shell/src/popup/wayland.rs
++++ b/crates/rune-shell/src/popup/wayland.rs
+@@ -20,6 +20,9 @@
+ ))]
+ #[doc(hidden)] pub mod surface;
+ 
++#[cfg(target_os = "linux")]
++#[doc(hidden)] pub mod cpu_surface;
++
+ #[cfg(all(
+     unix,
+     not(target_os = "macos"),
+diff --git a/crates/rune-shell/src/popup/wayland/cpu_surface.rs b/crates/rune-shell/src/popup/wayland/cpu_surface.rs
+new file mode 100644
+index 000000000..5d118e149
+--- /dev/null
++++ b/crates/rune-shell/src/popup/wayland/cpu_surface.rs
+@@ -0,0 +1,111 @@
++//! A Wayland `xdg_popup`'s surface painted on the CPU into `wl_shm` buffers, for a host that has
++//! no live GPU (a window drawn by the CPU painter).
++//!
++//! The buffers are the window's own kind (`platform::cpu_frames::wayland::Frames`): slots of one
++//! memory file, on the popup's connection through a queue of their own. Each frame paints the
++//! popup's whole scene and sends it whole: a popup is small, and is mostly painted once.
++
++use std::ffi::c_void;
++use std::ptr::NonNull;
++
++use super::positioner::PopupBufferLayout;
++use super::surface::PopupSurfaceOps;
++use crate::platform::cpu_frames::Put;
++use crate::platform::cpu_frames::wayland::Frames;
++use crate::popup::{PopupFallbackReason, PresentOutcome};
++use crate::render::cpu_boot::{CpuPainter, Target, attach_text};
++use crate::runtime::RuntimeCore;
++use crate::window::cpu_first::frame_host::{build_cpu_scene, fill_cpu_masks};
++
++/// The largest buffer side a CPU popup takes, in device pixels (a popup is far smaller).
++const MAX_DIM: u32 = 8192;
++
++/// Threads the popup's painter uses: one, as a popup's scene is small.
++const THREADS: usize = 1;
++
++#[doc(hidden)] pub struct PopupCpuSurface {
++    display: NonNull<c_void>,
++    surface: NonNull<c_void>,
++    /// Made at the first frame, when the buffer's size is known.
++    frames: Option<Frames>,
++    painter: CpuPainter,
++}
++
++impl PopupCpuSurface {
++    /// Prepares CPU frames for `wl_surface` on `display_ptr`. Attaches and commits nothing: that
++    /// happens strictly after the compositor's `xdg_surface.configure`.
++    ///
++    /// # Safety
++    /// `display_ptr` and `wl_surface` must be live on the current UI thread, and the returned
++    /// surface must be torn down via [`PopupSurfaceOps::teardown`] strictly before
++    /// `wl_surface.destroy` (with `display_dead = true` if `wl_display` has failed).
++    #[allow(unsafe_code)]
++    #[doc(hidden)] pub unsafe fn try_create(
++        display_ptr: usize,
++        wl_surface: NonNull<c_void>,
++    ) -> Result<Box<dyn PopupSurfaceOps>, PopupFallbackReason> {
++        let display = NonNull::new(display_ptr as *mut c_void).ok_or(PopupFallbackReason::BackendError)?;
++        Ok(Box::new(Self { display, surface: wl_surface, frames: None, painter: CpuPainter::new(THREADS) }))
++    }
++}
++
++impl PopupSurfaceOps for PopupCpuSurface {
++    fn max_texture_dim(&self) -> u32 {
++        MAX_DIM
++    }
++
++    fn configure_and_present(
++        &mut self,
++        layout: PopupBufferLayout,
++        rt: &mut RuntimeCore,
++        before_present: &mut dyn FnMut(),
++    ) -> Result<PresentOutcome, PopupFallbackReason> {
++        let size = (layout.buffer_width.max(1), layout.buffer_height.max(1));
++        if self.frames.is_none() {
++            // A popup has a shadow outside its shape, so its buffers carry alpha.
++            self.frames = Some(
++                Frames::new(self.display.as_ptr(), self.surface.as_ptr(), size, true)
++                    .ok_or(PopupFallbackReason::SurfaceCreationFailed)?,
++            );
++        }
++        let frames = self.frames.as_mut().ok_or(PopupFallbackReason::SurfaceCreationFailed)?;
++        // The popup's text queues the masks this painter fills (as `CpuPainter::paint_runtime`).
++        attach_text(&mut rt.text.atlas);
++        fill_cpu_masks(&mut self.painter, rt);
++        let Some(canvas) = frames.begin(size) else {
++            // Every buffer is still the compositor's: the frame callback brings the next try.
++            return Ok(PresentOutcome::DeferredForFrameCallback);
++        };
++        if !canvas.kept {
++            self.painter.forget();
++        }
++        let (bytes, stride) = (canvas.bytes, canvas.stride);
++        let scene = build_cpu_scene(rt, size, false);
++        let mut painted = self.painter.paint(&scene, &mut Target::with_stride(&mut *bytes, size.0, size.1, stride));
++        if painted.is_err() {
++            // What the CPU cannot draw exactly (a backdrop blur) is drawn degraded rather than
++            // not at all: a menu without its blur still works.
++            let degraded = scene.degraded(true);
++            painted = self.painter.paint(&degraded, &mut Target::with_stride(&mut *bytes, size.0, size.1, stride));
++        }
++        if painted.is_err() {
++            return Err(PopupFallbackReason::NoSurfaceRenderer);
++        }
++        self.painter.sync_resident_caches(&mut rt.text.atlas.resident_caches);
++        // `ack_configure`, the window geometry, the scale and the frame callback go in the same
++        // commit as this buffer.
++        before_present();
++        if frames.present(Put::All) {
++            Ok(PresentOutcome::Presented)
++        } else {
++            Err(PopupFallbackReason::BackendError)
++        }
++    }
++
++    fn teardown(mut self: Box<Self>, display_dead: bool) {
++        if display_dead {
++            // The connection is gone: nothing may be sent on it, not even a buffer's destroy.
++            std::mem::forget(self.frames.take());
++        }
++    }
++}
+diff --git a/crates/rune-shell/src/popup/wayland/wire.rs b/crates/rune-shell/src/popup/wayland/wire.rs
+index c83cdda14..0049f009f 100644
+--- a/crates/rune-shell/src/popup/wayland/wire.rs
++++ b/crates/rune-shell/src/popup/wayland/wire.rs
+@@ -195,11 +195,17 @@ thread_local! {
+     Ok(display_ptr)
+ }
+ 
++/// Whether a popup's surface can be painted: on a live shared GPU, or (Linux) on the CPU into
++/// `wl_shm` buffers, as a window drawn by the CPU painter is.
++fn has_surface_renderer() -> bool {
++    cfg!(target_os = "linux") || surface::has_live_gpu()
++}
++
+ /// Non-blocking readiness check: true when a live shared GPU exists for attaching popup
+ /// `wgpu::Surface` instances and the cached controller (if already opened) is neither dead,
+ /// unsupported, nor missing `wp_viewporter` for a fractional `scale_factor`.
+ #[doc(hidden)] pub fn is_surface_renderer_ready(display_ptr: usize, scale_factor: f32) -> bool {
+-    if !surface::has_live_gpu() {
++    if !has_surface_renderer() {
+         return false;
+     }
+     let needs_vp = requires_viewport_scale(scale_factor);
+@@ -333,7 +339,7 @@ thread_local! {
+     shadow_insets: f32,
+ ) -> Result<OpenWireResult, PopupFallbackReason> {
+     let _display_ptr = check_wayland_window(window)?;
+-    if !surface::has_live_gpu() {
++    if !has_surface_renderer() {
+         return Err(PopupFallbackReason::NoSurfaceRenderer);
+     }
+     let display = RawDisplayHandle::Wayland(WaylandDisplayHandle::new(
+diff --git a/crates/rune-shell/src/popup/wayland/wire/controller.rs b/crates/rune-shell/src/popup/wayland/wire/controller.rs
+index b5d68d469..887db7622 100644
+--- a/crates/rune-shell/src/popup/wayland/wire/controller.rs
++++ b/crates/rune-shell/src/popup/wayland/wire/controller.rs
+@@ -317,7 +317,14 @@ impl DisplayPopups {
+                 // SAFETY: `self.display_ptr` and `wl_surface_ptr` are live on this owning UI
+                 // thread, and `PopupProxies::destroy` + declaration order drop the `wgpu::Surface`
+                 // strictly before `wl_surface.destroy` (or forget it if `self.dead`).
+-                unsafe { PopupSurface::try_create(self.display_ptr, wl_surface_ptr) }.map(Some)
++                // The same holds for the CPU surface, whose buffers are dropped (or forgotten)
++                // with it, before `wl_surface.destroy`.
++                if super::super::surface::has_live_gpu() {
++                    unsafe { PopupSurface::try_create(self.display_ptr, wl_surface_ptr) }.map(Some)
++                } else {
++                    // No GPU (a window drawn by the CPU painter): the popup is painted on the CPU.
++                    unsafe { cpu_popup_surface(self.display_ptr, wl_surface_ptr) }.map(Some)
++                }
+             }
+             #[cfg(any(test, feature = "test-hooks"))]
+             SurfaceMode::Factory(factory) => {
+@@ -606,3 +613,24 @@ impl Drop for DisplayPopups {
+         self.queue.flush().ok();
+     }
+ }
++
++/// A popup surface painted on the CPU, where the host has no live GPU (Linux), or none.
++///
++/// # Safety
++/// As [`PopupSurface::try_create`].
++#[allow(unsafe_code)]
++unsafe fn cpu_popup_surface(
++    display_ptr: usize,
++    wl_surface: NonNull<c_void>,
++) -> Result<Box<dyn super::super::surface::PopupSurfaceOps>, PopupFallbackReason> {
++    #[cfg(target_os = "linux")]
++    {
++        // SAFETY: forwarded from the caller.
++        unsafe { super::super::cpu_surface::PopupCpuSurface::try_create(display_ptr, wl_surface) }
++    }
++    #[cfg(not(target_os = "linux"))]
++    {
++        let _ = (display_ptr, wl_surface);
++        Err(PopupFallbackReason::NoSurfaceRenderer)
++    }
++}
