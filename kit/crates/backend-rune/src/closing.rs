@@ -33,10 +33,17 @@ static CLOSE_ASKED: AtomicBool = AtomicBool::new(false);
 /// A signal asked the app to end.
 static ENDED: AtomicBool = AtomicBool::new(false);
 
-/// The renderer's hook for a close the person asked for: noted, and made a quit. An app has one
-/// window, so its close ends the process either way; as a quit the window is hidden for the wait
-/// rather than gone, and with it the way to run the app's JavaScript on the interface thread
-/// (node-host's here.rs posts each run of Node's loop through the window's state).
+/// The app runs without a window (`kit.runsWithoutWindow`; [`kit_core::backend::WindowSpec`]):
+/// set once, before the drawing loop starts.
+pub(crate) static RUNS_WITHOUT_WINDOW: AtomicBool = AtomicBool::new(false);
+
+/// The renderer's hook for a close the person asked for. For an app that runs without a window,
+/// the window closes and the process goes on: the app is told (`windowclosed`), and no `closing`
+/// comes (docs/app-structure.md, "An app that runs without a window"). For any other: noted, and
+/// made a quit. Such an app has one window, so its close ends the process either way; as a quit
+/// the window is hidden for the wait rather than gone, and with it the way to run the app's
+/// JavaScript on the interface thread (node-host's here.rs posts each run of Node's loop through
+/// the window's state).
 ///
 /// When an app can have several windows, this must change: only the close of its last window
 /// becomes a quit (and notes the reason `closed`); the close of any other returns
@@ -44,6 +51,10 @@ static ENDED: AtomicBool = AtomicBool::new(false);
 /// the event is the process's, not a window's). Posting Node's runs through a window that is still
 /// open, not through the one closing, keeps the interface thread's handlers running meanwhile.
 pub(crate) fn close_requested(_: &mut Host, tx: &mut Tx) -> CloseResponse {
+    if RUNS_WITHOUT_WINDOW.load(Ordering::Relaxed) {
+        crate::emit(Event::WindowClosed);
+        return CloseResponse::Close;
+    }
     CLOSE_ASKED.store(true, Ordering::Relaxed);
     tx.quit();
     CloseResponse::Defer

@@ -30,7 +30,7 @@ function withApp(kit, f) {
 
 test("the declaration is read and checked", () => {
   assert.deepEqual(withApp(undefined, readDeclaration), {});
-  assert.deepEqual(withApp({ id: "io.rouge.Dock", name: "Dock", hasWindow: false }, readDeclaration), { id: "io.rouge.Dock", name: "Dock", hasWindow: false, hasSurfaces: true, readsShellFeed: false });
+  assert.deepEqual(withApp({ id: "io.rouge.Dock", name: "Dock", hasWindow: false }, readDeclaration), { id: "io.rouge.Dock", name: "Dock", hasWindow: false, hasSurfaces: true, readsShellFeed: false, runsWithoutWindow: false });
   assert.equal(withApp({ id: "io.rouge.Painter", hasWindow: false, hasSurfaces: false }, readDeclaration).hasSurfaces, false);
   assert.throws(() => withApp({ hasSurfaces: false }, readDeclaration), /hasSurfaces is false only/);
   assert.throws(() => withApp({ hasWindow: false, hasSurfaces: "no" }, readDeclaration), /hasSurfaces must/);
@@ -47,6 +47,11 @@ test("the declaration is read and checked", () => {
     assert.throws(() => withApp({ minSize: bad }, readDeclaration), /kit.minSize must be \[width, height\]/, JSON.stringify(bad));
   }
   assert.throws(() => withApp({ hasWindow: false, minSize: [100, 100] }, readDeclaration), /minSize is for an app with a window/);
+  // An app that runs without a window (T486), only with a window to close.
+  assert.equal(withApp({ id: "io.rouge.Files", runsWithoutWindow: true }, readDeclaration).runsWithoutWindow, true);
+  assert.equal(withApp({ id: "io.rouge.Tasks" }, readDeclaration).runsWithoutWindow, false);
+  assert.throws(() => withApp({ runsWithoutWindow: "yes" }, readDeclaration), /runsWithoutWindow must/);
+  assert.throws(() => withApp({ hasWindow: false, runsWithoutWindow: true }, readDeclaration), /runsWithoutWindow is for an app with a window/);
 });
 
 test("the launcher's environment follows the declaration", () => {
@@ -68,6 +73,11 @@ test("the launcher's environment follows the declaration", () => {
     assert.equal(process.env.KIT_MIN_SIZE, "840x420");
     applyDeclaration({ id: "io.rouge.Tasks" });
     assert.equal(process.env.KIT_MIN_SIZE, undefined);
+    assert.equal(process.env.KIT_RUNS_WITHOUT_WINDOW, undefined);
+    applyDeclaration({ id: "io.rouge.Files", runsWithoutWindow: true });
+    assert.equal(process.env.KIT_RUNS_WITHOUT_WINDOW, "1");
+    applyDeclaration({ id: "io.rouge.Tasks", runsWithoutWindow: false });
+    assert.equal(process.env.KIT_RUNS_WITHOUT_WINDOW, undefined);
   } finally {
     process.env = saved;
   }

@@ -65,6 +65,15 @@ export function loadHost(): NativeHost {
 }
 
 /**
+ * Whether this process was started with no window (`kit-react start --windowless`), for an app
+ * that runs without one (docs/app-structure.md, "An app that runs without a window"): its first
+ * tree then renders no `<Window>`, until something asks for one. False for every other start.
+ */
+export function isWindowlessStart(): boolean {
+  return process.env.KIT_WINDOWLESS === "1";
+}
+
+/**
  * The descriptor of the compositor's feed to the shell's pieces (docs/shell-surfaces.md, "The
  * compositor's feed"), for an app that declares `readsShellFeed`; undefined otherwise, and
  * wherever there is no feed (another compositor, macOS, the canvas). The launcher takes it from

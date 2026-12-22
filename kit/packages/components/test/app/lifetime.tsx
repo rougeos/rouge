@@ -1,0 +1,115 @@
+// An app that runs without a window (test/lifetime.py; docs/app-structure.md, "An app that runs
+// without a window"). Started in a folder whose package.json declares `kit.runsWithoutWindow`,
+// and in one that does not (where `<Window>` only renders its content). Its window holds a page
+// of rows. A socket at LIFETIME_SOCK takes one JSON line and answers one:
+//
+//   {"cmd":"open"}   renders the <Window>; answers once its first frame is on screen, with `ms`
+//                    from the line to that frame
+//   {"cmd":"close"}  removes it
+//   {"cmd":"quit"}   asks the app to quit, as its Quit command would
+//   {"cmd":"state"}  whether the window is rendered, and how many times the person closed it
+//
+// Each closing reason and each close by the person is written to LIFETIME_OUT, a JSON line each.
+import { appendFileSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { createServer } from "node:net";
+import { useEffect, useState, type FC } from "react";
+import { isWindowlessStart, notifyOnNextCommit, onClosing, render, Window } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+
+//
+// Constants.
+//
+
+const OUT = process.env.LIFETIME_OUT ?? "";
+const SOCK = process.env.LIFETIME_SOCK ?? "";
+const ROWS = Array.from({ length: 40 }, (_, i) => `Row ${i + 1}`);
+
+const note = (line: object) => {
+  if (OUT) appendFileSync(OUT, JSON.stringify({ ...line, at: Date.now() }) + "\n");
+};
+
+//
+// Style.
+//
+
+const Page = tiwi.view`
+  w-full
+  h-full
+  bg-white
+  p-4
+  gap-1
+`;
+
+const RowText = tiwi.text`
+  text-xs
+  text-primary
+`;
+
+//
+// Component.
+//
+
+let setOpenFromSocket: (isOpen: boolean) => void = () => {};
+let closes = 0;
+let isRendered = false;
+
+const App: FC = () => {
+  const [isOpen, setOpen] = useState(!isWindowlessStart());
+
+  useEffect(() => {
+    setOpenFromSocket = setOpen;
+  }, []);
+
+  isRendered = isOpen;
+  if (!isOpen) return null;
+
+  return (
+    <Window
+      onClose={() => {
+        closes++;
+        note({ event: "window-closed" });
+        setOpen(false);
+      }}
+    >
+      <Page id="page">
+        {ROWS.map((r) => (
+          <RowText key={r}>{r}</RowText>
+        ))}
+      </Page>
+    </Window>
+  );
+};
+
+onClosing((reason) => note({ event: "closing", reason }));
+
+if (SOCK) {
+  rmSync(SOCK, { force: true });
+  createServer((c) => {
+    let buf = "";
+    c.on("data", (d) => {
+      buf += d;
+      const nl = buf.indexOf("\n");
+      if (nl < 0) return;
+      const { cmd } = JSON.parse(buf.slice(0, nl));
+      const answer = (o: object) => c.end(JSON.stringify(o) + "\n");
+      if (cmd === "open") {
+        const asked = Date.now();
+        notifyOnNextCommit().then(({ ms }) => answer({ ms: Math.round((ms - asked) * 10) / 10 }));
+        setOpenFromSocket(true);
+      } else if (cmd === "close") {
+        setOpenFromSocket(false);
+        answer({});
+      } else if (cmd === "quit") {
+        answer({});
+        createRequire(import.meta.url)(process.env.KIT_ADDON ?? "").quit();
+      } else if (cmd === "state") {
+        answer({ isRendered, closes });
+      } else {
+        answer({ error: `unknown command ${cmd}` });
+      }
+    });
+  }).listen(SOCK);
+}
+
+render(<App />);

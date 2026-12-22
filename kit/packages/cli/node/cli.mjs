@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Run, develop and bundle a React app on the framework.
 //
-//   kit-react start [--bundle dist/app.mjs] [--size WxH] [--title-bar shown|hidden] [--interface | --worker | --single] [-- backend flags]
+//   kit-react start [--bundle dist/app.mjs] [--size WxH] [--title-bar shown|hidden] [--interface | --worker | --single] [--windowless] [-- backend flags]
 //   kit-react dev   [--entry src/main.tsx] [--css src/app.css] [--size WxH] [--title-bar shown|hidden]
 //   kit-react build [--entry src/main.tsx] [--out dist/app.mjs] [--css src/app.css]
 //   kit-react start --app DIR ...   start the app installed in DIR (its package.json), from anywhere
@@ -17,7 +17,9 @@
 // interface thread instead, an option that works on Linux (launch.mjs, docs/threads.md). --single (Linux only): one JavaScript context; needs the native module built against the
 // patched renderer (patches/rune/README.md). Backend flags after `--` are passed through
 // unchanged and are for diagnostics only. --title-bar hidden opens the window without its title
-// bar, the app drawing its own (docs/protocol.md, "The window's title bar").
+// bar, the app drawing its own (docs/protocol.md, "The window's title bar"). --windowless starts
+// an app that runs without a window (kit.runsWithoutWindow) with none: it opens one when it
+// wants (docs/app-structure.md, "An app that runs without a window").
 const [cmd, ...argv] = process.argv.slice(2);
 const dd = argv.indexOf("--");
 const backendArgs = dd >= 0 ? argv.slice(dd + 1) : [];
@@ -38,7 +40,7 @@ switch (cmd) {
     const { launch } = await import("./launch.mjs");
     try {
       if (opt("--app")) process.chdir(opt("--app"));
-      await launch({ bundle: opt("--bundle", "dist/app.mjs"), size: opt("--size"), titleBar: opt("--title-bar"), thread: flag("--interface") ? "interface" : flag("--worker") ? "worker" : flag("--single") ? "single" : undefined, backendArgs });
+      await launch({ bundle: opt("--bundle", "dist/app.mjs"), size: opt("--size"), titleBar: opt("--title-bar"), windowless: flag("--windowless"), thread: flag("--interface") ? "interface" : flag("--worker") ? "worker" : flag("--single") ? "single" : undefined, backendArgs });
     } catch (e) {
       startFailed(e);
     }
