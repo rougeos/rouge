@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T09:56Z
+updated: 2026-12-22T10:05Z
 ---
 
 ## Goal
@@ -26,8 +26,8 @@ The first step is a design, not code: what waits for what (presses and keys held
 ## Done when
 
 - [x] A written proposal to the coordinator: the options, what each costs in input delay, what the bound is and what happens when it runs out, and whether it is a change on our renderer fork.
-- [ ] After the coordinator's word: discrete input is handled in order with the app's answers; T440's reproduction, kept as a check, passes with both inputs in one burst, for the pointer and for the keyboard.
-- [ ] Pointer motion and scrolling are no slower: measured.
+- [x] After the coordinator's word: discrete input is handled in order with the app's answers; T440's reproduction, kept as a check, passes with both inputs in one burst, for the pointer and for the keyboard.
+- [x] Pointer motion and scrolling are no slower: measured.
 - [ ] Checked by the coordinator and on main.
 
 ## Log
@@ -110,3 +110,15 @@ The first step is a design, not code: what waits for what (presses and keys held
   - Slow scroll: 2.01, 2.45, 2.26 with the hold; 2.48, 2.35, 2.21 without.
   - No blank frames in any launch. Frames over budget in the fling: 3, 5, 4 with the hold; 6, 4, 6 without.
   - Not explained: in two of the three fling launches with the hold, one frame's work was 17 and 21 ms. The worst without the hold was 6 ms. The p95 is the same (4.0-4.4 ms). A scroll starts no hold, so this is probably noise on the shared machine, but it is not shown to be.
+- 2026-12-22T10:04Z All of T444's checks pass against the patched renderer on the remote machine (20261222-095621-c356, branch at 6c68cee1). The three back-to-back cases are now plain checks.
+  - New, held-typing.double: two clicks held through a 900 ms stall.
+  - Made 600 ms apart, they count as two singles; made 120 ms apart, as a double.
+  - Seen to fail without the patch's click-counting change (20261222-100156-8e44): the clicks 600 ms apart counted as a double.
+  - The patch also applies cleanly on the fork's pin-2026-12-22h. It touches none of the files T457 changed.
+  - This branch needs the patched renderer to build, so its CI run waits for the fork to carry the patch.
+  - Not done: macOS on the test VM (proposal's check 8).
+- 2026-12-22T10:04Z checked: After the coordinator's word: discrete input is handled in order with the app's answers; T440's reproduction, kept as a check, passes with both inputs in one burst, for the pointer and for the keyboard.
+- 2026-12-22T10:05Z checked: Pointer motion and scrolling are no slower: measured.
+- 2026-12-22T10:05Z The patch and its Linux checks are reported done (kit/t444-held-input 6c68cee1; remote run, as reported by the agent): all nine back-to-back cases pass, the three formerly known ones included; typing at 15 keys a second holds 0 of 45 keys, idle and loaded; a double click held through a stall still counts right; key repeat gives one repeat per answer.
+  - Not accepted yet by the coordinator: one frame of 17 to 21 ms at the start of two of three flings with the hold, 6 ms without. To be explained, with a rule for scroll input and bare pointer motion (they may not need holding at all), before the patch goes on the fork.
+  - macOS on the test VM follows the macOS scrolling fix's work there, one build at a time; text composition must never be split by the hold.
