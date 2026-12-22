@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:01Z
+updated: 2026-12-22T08:08Z
 ---
 
 ## Goal
@@ -56,3 +56,8 @@ Wanted: fingers resting on the trackpad stop a glide at once on our desktop, thr
   - A two-finger hold on one of our windows becomes a zero-movement touchpad scroll start, the same event a macOS may-begin becomes; its end becomes a cancel.
   - One finger, three or more, a hold while the fingers' scroll is still going, and a foreign surface send nothing. When the fingers begin to scroll, the hold's later end sends nothing.
   - The kit check hold.py (part hold, shard 2, our compositor only) is pushed with [skip ci]; it runs on the remote machine at the pin (to be seen failing) and with the patch.
+- 2026-12-22T08:08Z Remote run 20261222-080147-66c6, the kit check hold.py:
+  - At the pin it fails: the glide ran on 336 points after the hold was sent, and a return past the top went home under resting fingers.
+  - With the patch: 0.0 points after the hold, the stretch held while the fingers rest and home after the lift, and a one-finger hold leaves the flick at 1650.2 of 1650. The flick part still passes.
+  - One check read the glide's speed from two reads within a frame (speed 0); fixed and run again.
+  - Desktop run 51004957604 on 52f2522b: green on all four parts. The compositor scope was sent to the coordinator for the outside readers.

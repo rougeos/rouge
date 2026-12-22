@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:57Z
+updated: 2026-12-22T08:06Z
 ---
 
 ## Goal
@@ -49,3 +49,6 @@ The values (how far along an edge the diagonal reaches, how far inside the outli
   - Nothing inside the outline is a grip (apart from the bar's existing top 4 pt): a kit app's content reaches its edge, and a grip there would steal presses. Public write-ups say macOS reaches about 15 pt inside at a corner; our band outside is 8 pt against its 4.
   - Found on the way: the top 4 pt of a maximized window's bar take no press at all today. Fixed with it.
   - The coordinator's conditions: a point inside the curve still reaches the app; a window in front always wins over the band of one behind; the three numbers are stated in one place in the doc.
+- 2026-12-22T08:06Z The coordinator accepted the design as sent (the band's outer side stays the rectangle grown by 8, zero inside the outline), with four points: a press 1 point inside the curve reaches the client, a window in front wins, the maximized bar's fix gets its own check, the three values in one place.
+  - Wired in (head df95fd7e and on): frame_part calls grips::grip; in window_hit a grip is hit after popups and buttons and before the client's surface; inside the outline, the client's as before.
+  - New headless step corner_grips, and four cursor checks in cursors. On the build machine, pixman: the 38 corner_grips lines pass (the notch and beside each corner along each edge on a shaped and a framed window, 1 point inside the curve, the window in front, the maximized bar); one cursor point at 2x was off the output and is moved.

@@ -5,8 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:54Z
-waiting: the owner
+updated: 2026-12-22T08:08Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -209,6 +208,9 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - The time: the new animated number is in, taken from its branch (not on main yet). The roll is no longer clipped to the line: digits roll and blur past it. Wait for the next minute to see it.
   - your turn: the corners, the wallpaper crop, and the time's roll
 - 2026-12-21T13:54Z agent: The animated number has landed on main, and this round now runs on main itself, not on its branch. Nothing you see changes; if the preview is open, close it and open it again to pick up the rebuilt module.
+- 2026-12-22T08:08Z owner: The animated numbers still crop and don't blur. Can we have a version with the updated animated numbers?
+- 2026-12-22T08:08Z agent, state: seen
+- 2026-12-22T08:08Z agent, state: looking into it: the time over the gold is drawn by the scene from a mask of the clock, which may be what crops it and drops the blur
 
 ## Done when
 

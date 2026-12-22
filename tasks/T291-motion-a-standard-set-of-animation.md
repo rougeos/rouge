@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:04Z
+updated: 2026-12-22T08:08Z
 waiting: the owner
 preview: canvas kit/t291-round: Motion: the standard set (compare); Motion: the curves, plotted (compare)
 ---
@@ -62,6 +62,15 @@ Lean: 1
   - Under each motion: its curve, when it is 90% there and at rest.
   - Only change since you last saw it: the notes now wrap instead of running over each other.
   - your turn: which set feels right, and what is off in any one motion (too slow, too fast, the end too soft or too abrupt)?
+- 2026-12-22T08:06Z owner: Could we have a springs option with just a little bit of bounce?
+- 2026-12-22T08:06Z agent, state: seen
+- 2026-12-22T08:08Z agent, iteration 2: New set A+: A's springs and durations, each with a little bounce. The preview now opens on it (A is one step up in the set menu).
+  - Bounce starts at 0.15 (Apple's 'snappy'; Apple calls 0.15 'not very bouncy yet' and 0.3 'noticeable').
+  - The Bounce slider beside the tempo tunes it live, 0 to 0.4: move it, then press any motion's buttons. 0 is exactly A.
+  - Slow motion (x5) shows the overshoot best; at 0.15 things pass their target by 0.6% and settle.
+  - In 'the curves, plotted', A+ is the brown curve and the slider there moves it too; the magnified end shows the bump.
+  - I could not feel it myself: only pictured off-screen.
+  - your turn: how much bounce feels right (read the number off the slider), and should it be on every motion or only some (say, the panel and the card but not the popover or the toggle)?
 
 ## Done when
 
@@ -132,3 +141,6 @@ Lean: 1
   - the preview names the entries 'Motion: the standard set (compare)' and 'Motion: the curves, plotted (compare)';
   - the native module's inputs match the main checkout's; the first off-screen snapshot still compiled the workspace's own crates once (86 s) because it ran without KIT_ADDON_REUSE=1; later snapshots reuse it;
   - pictured off-screen: the notes and readouts ran on one line over each other (text is one line by default since the entries landed); they wrap again (2e5a9ab1), nothing else changed.
+- 2026-12-22T08:08Z Owner, 2026-12-22T08:06Z: 'Could we have a springs option with just a little bit of bounce?'
+  - Added set A+ (8a… see commit below): A's springs and durations, every one with a bounce, 0.15 to start (Apple's 'snappy'); a Bounce slider, 0 to 0.4, tunes it live in both entries; the preview opens on A+.
+  - Commit 2128bbe8; type check clean; both entries pictured off-screen.

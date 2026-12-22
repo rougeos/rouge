@@ -5,7 +5,9 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T08:03Z
+updated: 2026-12-22T08:09Z
+waiting: the owner
+preview: canvas kit/t061-frost: Materials: frost, choose
 ---
 
 ## Goal
@@ -45,6 +47,14 @@ Lean: 1
 ## Answer
 
 - 2026-12-22T08:02Z wrote: Show me the options in a preview. It's a new system. Ask parent agent if you have no idea what I'm talking about.
+
+## Thread
+
+- 2026-12-22T08:08Z agent, iteration 1: New: one entry with the four real surfaces (menu over a picture, toolbar over scrolling rows, sidebar over content, menu bar and dock); the switch at the top paints all of them with Today, A, B or C. Flip light/dark with the canvas's appearance.
+  - The sliders tune the selected candidate: tint (dark follows), blur, saturation, numbers shown; Reset puts it back.
+  - Today: white frost at 80%, no saturation, reads flat. A: macOS's menu as measured, grayer and heavier. B: today's white with macOS's blur and saturation. C: 60% tint, the most see-through.
+  - My pick: B for all four. It keeps today's light, clean look, carries the backdrop's color that Today lacks, and the secondary labels stay readable; A reads gray over color, C loses the sidebar's labels over busy spots.
+  - your turn: which one, for which surfaces, and any slider changes (or ask for menus and bars split)
 
 ## Done when
 
@@ -118,3 +128,9 @@ Lean: 1
 - 2026-12-22T08:03Z Owner, 2026-12-21, in the task's answer: 'Show me the options in a preview. It's a new system. Ask parent agent if you have no idea what I'm talking about.'
   - So this becomes a design round: a new agent makes one entry for the focused canvas, with the four materials switchable in place over real surfaces (a menu, a toolbar, a sidebar, the menu bar) and sliders for tint, blur and saturation, sets it as the task's Open Preview and posts it in the thread.
   - No default material changes until the owner has chosen.
+- 2026-12-22T08:08Z preview: canvas kit/t061-frost: Materials: frost, choose
+- 2026-12-22T08:08Z Design round set up on kit/t061-frost (commit 6880629b): one entry, Lab/Materials "Materials: frost, choose".
+  - A popup menu over a picture, a toolbar over scrolling content, a sidebar over content, the desktop's menu bar and dock, under one switch (Today, A, B, C).
+  - Three sliders tune the selected candidate: tint opacity (dark keeps its measured distance), blur, saturation; Reset gives back material.ts's values. No default changed.
+  - Looked at off screen on the Mac (snapshot-mac, scale 1), each look in light and dark; type check clean.
+- 2026-12-22T08:09Z Iteration 1 looked at by the coordinator in the agent's off-screen render (candidate B, light): one switch paints a menu over a picture, a toolbar over scrolling rows, a sidebar over content and the menu bar with the dock; three sliders for tint, blur and saturation with their numbers.
