@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:38Z
+updated: 2026-12-22T03:48Z
 ---
 
 ## Goal
@@ -128,3 +128,7 @@ It is the look of every window on the first machine the owner tries.
   - The overlap bound on that tree: 5.52 ms over the corner against 4.48 in the middle (free cores 17.9 and 18.0, waited 2% and 4%).
   - In four parts both corners_review steps fall in part 2 (parts of 294 to 295 s).
   - Pushed kit/t377-gles-corners at 00c0e653, once, no job named: desktop run 50964836774 in progress.
+- 2026-12-22T03:47Z The desktop run on 00c0e653 (run 50964836774): success, all four parts. On the hosted runner the overlap bound was judged and passed: 13.13 ms over the corner against 12.55 ms in the middle, 4 free cores, no waiting.
+- 2026-12-22T03:48Z On main (6aec579e), landed by the coordinator on run 50964836774 (four parts green on the head merged with the cursor fix), after reading the bound in the code: the list of hidden rectangles holds at most 32 and no rectangle that another already contains, so the work stays linear in a client's number of surfaces. On the hosted runner the overlap bound was judged: 13.13 ms over a corner against 12.55 ms in the middle.
+  - Not in the image pin now building (named before this run ended); it goes in the pin after.
+  - Not yet verified: a real GPU and a client that hands GPU buffers. Asked of the Mac coordinator on the laptop's trial compositor, at its scale of 1.75, at a pause in the owner's scroll trial.

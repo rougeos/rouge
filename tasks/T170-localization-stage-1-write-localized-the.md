@@ -5,7 +5,7 @@ status: in-progress
 owner: localization build agent (the checks agent)
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T03:39Z
+updated: 2026-12-22T03:47Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T165
@@ -138,3 +138,13 @@ One question it raised: is an app's name translated?
   - Ready for the coordinator to land.
 - 2026-12-22T03:39Z Stage 2 is on main (a18bebed), landed by the coordinator on run 50961284351, read green on every job of both architectures. The owner's canvas and Tasks app were stopped, the checkout leveled and both reopened: 291 entries load, no missing module.
   - Seen in the canvas's log after reopening: the new check warns three times about locals named t in the Tasks app's preview.ts. A small follow-up, given to the localization agent with the entry for kit/docs/changes.md.
+- 2026-12-22T03:47Z Follow-up to stage 2, on kit/t170-stage2-warnings at ffc13e73.
+  - The translation pass run over every app and package printed 7 warnings of a local named t in a file that imports t:
+  - apps/tasks/src/preview.ts, three: the ones the canvas printed at each start;
+  - apps/tasks/src/parse.ts;
+  - packages/commands/src/notation.ts, packages/components/src/table.tsx and textInput.tsx: these three were mine, from stage 2.
+  - All 7 locals are renamed. A new unit test, packages/intl/test/workspace.test.mjs, runs the pass over the workspace and fails on any diagnostic.
+  - Proven by a revert: with the old textInput.tsx and preview.ts it fails with exactly those four warnings.
+  - Text outside a message is still a warning in 88 places, none in the library or the Tasks app. They are in apps/canvas (question 16), apps/demo, the prototypes (ruled out), dev-strip and web-demo; left as they are.
+  - kit/docs/changes.md has the Act entry for stage 2.
+  - Remote: tsc clean; unit tests pass (intl 50, commands 25, components 62, tasks 45). The workflow run is started.
