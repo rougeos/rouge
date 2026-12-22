@@ -60,7 +60,16 @@ the current base. Each move comes with a dated reading of upstream's direction i
    It also checks three things an assistive client does over AT-SPI: invoking a button's action,
    setting a slider's value, and hearing a focus move by Tab. Its trees are sorted and recorded
    the same way (`KIT_A11Y_RECORD=1 python3 packages/components/test/assistive.py`).
-5. The macOS checks, by hand in the macOS test VM, which no Linux job can run:
+5. The macOS checks, which no Linux job can run:
+   - **A flick through the system** (`17e0db91`, the own glide; T457): `scroll.mac-flick.glides`
+     runs in the workflow's macOS job; read its line in the run. Where it says UNJUDGED there (the
+     runner's session did not take the posted input), run it in the macOS test VM before the pin
+     moves: build `crates/backend-rune/examples/mac_flick.rs` at the new pin (`cargo build
+     --release -p kit-backend-rune --example mac_flick`), then `python3
+     tests/conformance/mac_flick.py target/release/examples/mac_flick`; it must PASS. It is the
+     only check of ours that lifts fingers in a real macOS window: the port of 2026-12-21 passed
+     every other gate and stopped every flick on macOS.
+   The rest by hand in the macOS test VM:
    - **Premultiplied surfaces** (`86aa4cdd`): the web view prototype (docs/web-view.md) on a
      page of translucent colour swatches; passes when each swatch matches the browser's own
      drawing of the page within one level in 255. Needs the GPU painter and the Embedded
@@ -259,7 +268,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A finger scroll in surface points, one for one (at today's pin the tag `pin-2026-12-22a`, `8a60ba7f`; at the port `1ae1efae`, the same constant set to one in `rune-window`'s Wayland seat and in `rune-host`'s layer-shell machine): a finger or continuous Wayland scroll moves a view by the points the compositor sent, and the compositor decides how far a finger's travel scrolls (D200). Upstream multiplied it by 12 (a browser's wheel units), about 126 points per millimeter of finger travel on a laptop's trackpad | behaviour `scroll-points`: `scroll.points.1x.finger`, `scroll.points.2x.finger` (12 times the points sent without it); revert: the check failed at the pin before it; at the port, the same factor of 12 was read in both places before `1ae1efae` | T369 |
 | A Wayland scroll at the compositor's time for it (`d86d455f`, tag `pin-2026-12-22c`): a flick's glide the same however late a Wayland app reads its movements | behaviour `flick`: `flick.*.paced-travel`, `.frames`, `.burst`; revert: at the pin before it the part failed, its travels changing from run to run (972 to 4747 points for one flick), and with it every reading of each stroke was within 0.1 point of the others (remote machine) | T404 |
 | A floating configure of a size the window has since left (`de03c1af`, tag `pin-2026-12-22d`): two sizes asked back to back end at the second, not at the compositor's late answer to the first; a size left more than a second ago is no longer set aside | behaviour `window-size`: `window-size.sway.grow-after-shrink` (5 rounds of a shrink and a grow on the renderer's socket); `later-size` for the bound. It gives the agent canvas's fit of a stage (two fits in a row) and any app's own resize under sway. Revert: at the pin before it, 4 and 5 of 5 rounds ended at the shrink under sway (remote machine, three runs); with the patch 5 of 5 grow. The one-second bound is argued: `later-size` passes with and without it, because sway answers every size (which clears the list) and our compositor sends no later configure of that size that a check can ask for | T410 |
-| A scroll physics keeps its own glide where the host would take the platform's momentum (`own-glide.patch`, `17e0db91`, tag `pin-2026-12-22h`): on macOS a flick glides on our physics after the lift | `scroll.mac-flick.glides` (`tests/conformance/mac_flick.py`, in the macOS job): a flick posted through the system with its momentum after the lift must go on by 0.6 to 2 times our glide's distance. Revert: at pin-2026-12-22f the list stops at the fingers' 240 pt (glide 0); with the patch the last 30 of 30 runs in the macOS test VM glide 946 to 2,298 pt (the model 1,347). Kit's use (`with_own_glide` in `platform.rs`) is the same patch's other half: without it the check fails the same way | T457 |
+| A scroll physics keeps its own glide where the host would take the platform's momentum (`own-glide.patch`, `17e0db91`, tag `pin-2026-12-22h`): on macOS a flick glides on our physics after the lift | `scroll.mac-flick.glides` (`tests/conformance/mac_flick.py`, in the macOS job): a flick posted through the system with its momentum after the lift must go on by our glide's distance for the launch the window measured from the events it took (v0 T / 4, within 5%), with every momentum event dropped. Revert: at pin-2026-12-22f the list stops at the fingers' 240 pt (glide 0, with the window drawing throughout); with the patch it glides as the formula says, within 4 pt, in the macOS test VM. Kit's use (`with_own_glide` in `platform.rs`) is the same patch's other half: without it the check fails the same way | T457 |
 | The script fallback asks for sans-serif (`32f51fd9`, tag `pin-2026-12-22e`) | each script drawn in the image's own face for it, at the weight asked | behaviour `image-fonts`: `image-fonts.page.ar`, `.he`, `.th`, `.hi` and `image-fonts.first.*` (DejaVu Sans, FreeSerif, FreeSans without it) | revert, on the remote machine with the image's fonts: the same probe at the pin without the patch (T371's log) |
 
 ## Worth offering upstream
@@ -1376,8 +1385,9 @@ This is the renderer's part of the running list of patches that their own projec
   every path that branched on that choice takes the one Linux takes. The host's two writes of the
   choice (at a window's start, and at each wheel event) are left as upstream has them. Kit sets
   it for both of its physics (`crates/backend-rune/src/platform.rs`, `scroll_physics`).
-- **Why**: T457. At the port to upstream's head (1ae1efae, on main with 083ccff0) the macOS host
-  turned on its host trackpad momentum for every window: the runtime then makes no glide after a
+- **Why**: T457. Upstream's f7b14de30 (2026-12-15) brought in host trackpad momentum: on macOS
+  the host turns it on for every window at its start and again at each wheel event. It came to us
+  with the port to upstream's head (1ae1efae, on main with 083ccff0): the runtime then makes no glide after a
   lift and moves the view 1:1 by AppKit's momentum events. Kit drops those events and glides on
   its own physics (docs/scrolling.md, "The system's momentum on macOS"), so on the owner's Mac a
   flick stopped where the fingers left it: after each of 13 lifts the list moved exactly the
@@ -1391,7 +1401,9 @@ This is the renderer's part of the running list of patches that their own projec
   lifted fingers on macOS. At the next port, read the host's macOS scroll path for any new
   choice it makes over the app's, and run `scroll.mac-flick.glides` before the pin moves.
 - **Tests**: `scroll.mac-flick.glides` (above). The renderer's own tests are not run.
-- **Upstream**: ours, worth offering as an option (upstream's default is unchanged).
+- **Upstream**: ours, worth offering as an option (upstream's default is unchanged). Upstream's
+  direction is the other way: macOS scrolling as the system's to drive (kit/docs/renderer-upstream/
+  2026-12-21.md, "The system drives macOS scrolling").
 - **In the pin** since 2026-12-22: 17e0db91 (tag pin-2026-12-22h), on 9944ebd3 (pin-2026-12-22g).
 ### Text: the script fallback asks for sans-serif
 

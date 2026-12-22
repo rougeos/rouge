@@ -373,8 +373,12 @@ one PASS line with the time and the kind of file made (a Mach-O arm64 library).
 
 What it covers: everything of ours that is compiled for macOS into the native module (the
 `#[cfg(target_os = "macos")]` code of the backend and the node host, and the renderer's macOS
-code at the pin), and the link against the system frameworks. What it does not: nothing is run
-or drawn there, no window, no test, no snapshot; the canvas's macOS scripts, the JavaScript
+code at the pin), and the link against the system frameworks. Then one check runs a window
+there: `scroll.mac-flick.glides` (T457; `tests/conformance/mac_flick.py`, its window
+`crates/backend-rune/examples/mac_flick.rs`), a flick posted through the system's event tap with
+the system's momentum after the lift, which must glide on our physics. It needs the runner's
+session to take posted input; where it does not, it says UNJUDGED, which is not a pass. What it
+does not: no other window, no test, no snapshot; the canvas's macOS scripts, the JavaScript
 workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
 it runs, so they are not checked; x86_64 Macs are not built for. A patched renderer
 (`KIT_RUNE_PATCH` in `build-mac`) is a local matter and is not built here.
