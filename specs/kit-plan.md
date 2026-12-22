@@ -96,6 +96,8 @@ Later, not placed (D203, 2026-12-21): the Rust interface, and moving the image's
 
 - **The desktop restores apps and their windows on restart (T426), a goal, queued, with T423:** the owner, 2026-12-21, relayed by the apps' coordinator: "The compositor should also be able to restore apps and their windows on restart, like macOS does." One design with T423 and the seamless-update mechanics (T112, Q165): which part remembers and starts the apps again, which restarts count, and the person's control over it. Shown to the owner before anything is built.
 
+- **The framework's interface toward an installed app (T427), queued:** numbered, checked at start, and tested against a bundle built earlier. Asked by app delivery (T245): one shared framework whose branch is named by its interface. Until it is done, every framework release is its own branch and our apps are rebuilt with it. It becomes the next thing if the owner's answer on T245 makes delivery the next brick.
+
 Not started on purpose, because nothing builds on them yet: scrolling refinements (T080, T098, T134), list animations (T045), the software painter's gaps (T105, T156), the emoji font (T131), the remaining cursors (T160), the agent mode (T116), windows across monitors (T121, T122). The apps (`apps` area) are held for their own coordinator.
 
 ## Standing
