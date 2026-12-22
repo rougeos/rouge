@@ -345,8 +345,11 @@ def run(work, surfaces, offsets):
         # on Longer is the inspect interface's, made before the menu opens; the rows change 1.5 s
         # later (LONGER_AFTER_MS in the app).
         a.action("longer")
-        open_menu(a, ctl, w)
-        h0 = (menu_rect(a, w, surfaces) or [0, 0, 0, 0])[3]
+        _, f = open_menu(a, ctl, w)
+        # Its height as it opened: in a popup, the popup's first placement (the check's settle
+        # after opening can outlast the app's delay, on a fast painter).
+        first = [l for l in lines(a, "overlay-placed") if f and f"id={f['id']} " in l + " "][:1] if surfaces else []
+        h0 = float(fields(first[0])["h"]) if first else (menu_rect(a, w, surfaces) or [0, 0, 0, 0])[3]
         seen = []
         until = time.monotonic() + 4
         while time.monotonic() < until and (menu_rect(a, w, surfaces) or [0, 0, 0, 0])[3] <= h0 + 40:
