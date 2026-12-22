@@ -344,24 +344,28 @@ need the compositor, in shard 2; `start-failures` (6 s) and `live-query` (3 s) i
 
 Four shards since T436 (2026-12-22). With the cuts of T418 to conformance and the pictures, the
 three shards had become the last jobs of a run: 12m32s, 10m59s and 10m43s (run 50982065061),
-about 33 minutes of work against a build of about 4. Split in four by the parts' times of that
-run and of `main`'s run 50980107498 (each check's time from the line before it, summed by part;
-`behaviour.sh` now prints each part's own time, `behaviour.sh: part NAME took N s`, for the next
-evening):
+about 33 minutes of work against a build of about 4. `behaviour.sh` now prints each part's own
+time (`behaviour.sh: part NAME took N s`), and the shards are evened by those lines. The first
+split, from estimates, left shard 3 at 12m13s (`prototypes` took 259 s, not the 95 s of
+2026-12-17) and shard 1 at 6m46s (run 50985413477); `windows` then went to shard 1 and
+`animated-number` to shard 4. The parts' times in that run (arm64, seconds):
 
-| Shard | Parts | Estimated |
+| Shard | Parts and their times | Sum |
 | --- | --- | --- |
-| 1 | `main`, `menus`, `tables` (one process, about 444 s), `prototypes-settled`, `shell`, then `worker` | about 520 s |
-| 2 | `lists` (337 s), the parts that use our compositor, `settled`, `switch`, `canvas-pan`, `cross-fade` | about 500 s |
-| 3 | `windows` (146 s), `motion-set` (119 s), `prototypes` (95 s), `animated-number`, `shell-appearance`, then `tasks` (89 s) | about 510 s |
-| 4 | every other part: `desktop`, `caret`, `fade`, `canvas-reload`, `blur` last, and the short ones | about 500 s |
+| 1 | `main`, `menus`, `tables` (one process) 291, `windows` 142, `prototypes-settled` 21, `shell` 14, then `worker` 24 | 492 |
+| 2 | `lists` 310, `canvas-pan` 27, `focus-at-start` 20, `switch` 19, `cross-fade` 18, `settled` 17, `painter` 14, `window-size` 12, `flick` 12, `shape` 10, `scroll-points` 6, `session-start` 3, `patches` 1 | 469 |
+| 3 | `prototypes` 259, `motion-set` 118, `shell-appearance` 15, then `tasks` 88 | 480 |
+| 4 | `caret` 156, `animated-number` 63, `desktop` 56, `fade` 53, `canvas-reload` 50, `assistive` 26, `table-columns` 22, `pseudo-entries` 21, `fallback-fonts` 15, `min-size` 10, `template` 9, `blur` 9 (last), and twelve parts of 1 to 7 s | 520 |
+
+Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 
 What the fourth shard costs, measured on the shards of those runs: a job takes 19 to 21 s from
 its start to the suite (the runner, the checkout, the artifacts, the container), and about 25 s
 more for the test apps' builds and the session before its first check: about 45 s of runner
 time a run on each architecture, two more jobs at once against the organization's limit of 60
 (T424), and the wait for those runners when the limit is reached. What it saves: the longest
-shard goes from about 12.5 minutes to about 9.5, so about 3 minutes off every verdict.
+shard goes from about 12.5 minutes to about 9.5 (sums of 469 to 520 s, a job of about 9 to 10
+minutes), so about 3 minutes off every verdict.
 
 T359 also cut the caret checks' time without changing what they check. They had sent their
 keys one call a key, each followed by a fixed 0.25 s: 408 keys in the selection's shape alone.
