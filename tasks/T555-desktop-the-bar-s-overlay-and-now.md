@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:23Z
+updated: 2026-12-22T18:30Z
 ---
 
 ## Goal
@@ -83,3 +83,14 @@ What is not known yet and comes first, as a short written design: where each val
   - Job 20261222-181829-0b83 (14d641c7): unit tests 103 passed, clippy clean.
   - Earlier job: headless system_keys and focus_feed pass on both renderers.
   - The readers' prompt and diff are prepared in the worktree's gitignored build/t555-review/ and handed to the coordinator, who starts both outside readers.
+- 2026-12-22T18:29Z Framework's half on kit/t555-bar-regions (4f07b36a, main merged, [skip ci]):
+  - ShellSurface pointer="regions" with takesPointer on elements (maps to the renderer's regions input);
+  - reservedThickness: windows kept out of only that part of the thickness;
+  - declaration takesSystemKeys writes keys = system in the piece file (needs readsShellFeed);
+  - the menu bar's feed reader moved to shellFeed.ts, reading capsLock and key lines; useSystemKeys is the controller for the bar's center (no component calls it yet: the pill's work);
+  - tests: core unit tests, CLI tests, a regions mode in the shell test under sway; docs and changes.md.
+  - Remote job 20261222-182945-1ed4 runs them. Lands after the compositor's change: an older compositor refuses a piece file with keys.
+- 2026-12-22T18:30Z Both outside readers read the compositor's side of the keys (head 14d641c7). One gave the correctness and the security reading; the other gave the correctness reading and declined the security one, which is recorded and not worked around.
+  - To fix before it merges, each with a check: a kept key no longer records an input serial for the focused client (confirmed by the coordinator in the code); a keyed piece that is left stopped no longer keeps the keys, so they go to the focused window again instead of nowhere, brightness included; no repeat for a press that reached no connection, and a repeat ends with its connection; a system key is recognized by its first-level symbol, so Shift with the play key does not hand it to the app; at a session pause, kept VT keys' releases are not forwarded and Caps Lock is read again; a repeat ends when a keyboard is removed and after 10 s at most; a check for a held system key across a change of focus.
+  - Dismissed with its reason: two keyboards holding the same key (the dispatcher already passes only the first press and the last release). Kept as designed and written down: key lines go before a pending state; the developer's folders option, never filled from anything a user's process can write.
+  - The fixed diff goes once more to the reader that gave the security reading, for the four items that change what a client can get.

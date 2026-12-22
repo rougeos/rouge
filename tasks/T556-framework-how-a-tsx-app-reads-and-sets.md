@@ -5,7 +5,7 @@ status: in-progress
 owner: painter agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:22Z
+updated: 2026-12-22T18:28Z
 ---
 
 ## Goal
@@ -43,3 +43,10 @@ What is not known: what Settings needs first (the apps coordinator's list), what
   - Both prototypes make the same read (the power service's display device, its percentage now and at each change signal) against a stand-in service on a private bus in the container, since the container has no system bus and no battery.
   - Measured for four modes of one Node process: nothing, the package imported and nothing asked, the module, the helper; then a PipeWire monitor at rest, for the volume.
 - 2026-12-22T18:22Z First prototype job (20261222-181413-6624) built nothing: the prototype's folder had no toolchain file, so cargo had none to choose. It did show the container: dbus-daemon is there; PipeWire, WirePlumber and their tools are not, and were fetched into the job's own scratch (37 packages). PipeWire with a null output ran; WirePlumber did not find its configuration. Both fixed; second job 20261222-182247-bad0 started.
+- 2026-12-22T18:28Z Second job (20261222-182247-bad0) gave the first numbers, aarch64, Node 26.15, 3 runs a mode:
+  - Way 1, the module: about 4 ms from the call to the first value, 1.2 to 7.8 ms of it the module's load; 4 more threads; about 11 MB more private memory; 19 to 20 wakeups in 10 s at rest.
+  - Way 2, the helper: about 5 ms from the spawn to the first value; the app 0 wakeups at rest and about 3.6 MB more; the helper itself 7.8 MB private, 4 threads, 20 wakeups in 10 s.
+  - A change reaches the app in about 1 ms either way.
+  - The volume's monitor (PipeWire's own pw-dump --monitor): 0 wakeups in 10 s at rest, 0.9 MB private, and it saw a volume change made elsewhere; the sound server itself 0 at rest.
+  - Not yet good enough to write down: the 2 wakeups a second come from the D-Bus library's threads, in both ways, and must be found before a number is given; the probe set no MALLOC_ARENA_MAX as the launcher does, so the memory is overstated; the package's import was measured as a dynamic import, which a bundled app does not do. A third job fixes the three.
+  - Crates: 102 in the module's closure, 88 in the helper's; every licence MIT or Apache-2.0 or ISC or Unicode-3.0, or a choice that includes one of those. Module 1.79 MB, helper 1.65 MB, stripped, release.

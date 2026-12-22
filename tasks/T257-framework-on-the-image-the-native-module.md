@@ -5,7 +5,7 @@ status: done
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T18:25Z
+updated: 2026-12-22T18:27Z
 ---
 
 ## Goal
@@ -488,6 +488,8 @@ Lean: 1
   - kit/docs/ci.md: the stage in the unit row of the checks' table, with its time and why it exists.
   - No workflow run yet: the kit coordinator gives one for the fix and the guard together.
 - 2026-12-22T18:25Z The guard is written (kit/t257-resolver-guard): a stage of kit's unit suite copies the commit's tree clean, builds a stand-in for the build tools from the lock, and runs the image's own resolver on it. On the remote machine it fails on main's tree with the resolver's message (apps/settings has no package file) and passes with the apps coordinator's fix, in 0.2 to 0.4 s. It names the resolver's file if it moves or its arguments change, as the OS coordinator asked. Its one workflow run is given.
+- 2026-12-22T18:27Z Main merged into the guard branch (no conflicts); the one run for the fix and the guard together: run 51135823742 on 97f60cb7, [x86_64-now].
+  - The lock's 127 outside paths are 125 top-level packages and 2 nested copies of @oxc-project/types 0.161.0 (under rolldown and @rolldown/binding-wasm32-wasi). The stand-in holds the 125, as the resolver links only the tools folder's top level.
 
 ## Result
 
