@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. Fix: on macOS a flick glides again after the fingers lift** (T457;
+  `crates/backend-rune/src/platform.rs`, the renderer's patch `own-glide.patch`). Since the
+  renderer's move to upstream's head on 2026-12-21, a list on macOS stopped where the fingers
+  left it. Nothing to change in an app; [scrolling.md](scrolling.md#the-systems-momentum-on-macos)
+  says what is done with the system's momentum.
 - **Note. The inspect interface's `act` acts on what the app has answered** (T440;
   `crates/backend-rune/src/inspect.rs`, docs/backend.md). Nothing to change.
   - An `act` now waits, up to 2 s, until the app has answered every event sent before it, then

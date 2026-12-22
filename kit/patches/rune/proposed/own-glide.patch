@@ -1,0 +1,89 @@
+scroll: a scroll physics can keep its own glide where the host would take the platform's momentum
+
+Against the fork's pin-2026-12-22f (28df50bc). T457: since the port to upstream's head, the macOS
+host turns on its host trackpad momentum for every window (at start, and again at each wheel
+event), which stops the runtime from making a glide of its own after a lift and leaves the glide
+to AppKit's momentum events. kit drops those events and glides on its own physics, so a flick on
+macOS stopped where the fingers left it. ScrollPhysics::own_glide (off in every preset) makes the
+one reader of the host's choice answer no, so the runtime glides as it does on Linux.
+
+diff --git a/crates/rune-host/src/window/host/events/window/pointer/gestures.rs b/crates/rune-host/src/window/host/events/window/pointer/gestures.rs
+index c3718c081..f0ed31cb6 100644
+--- a/crates/rune-host/src/window/host/events/window/pointer/gestures.rs
++++ b/crates/rune-host/src/window/host/events/window/pointer/gestures.rs
+@@ -18,6 +18,8 @@ impl Host {
+         let wheel_now = crate::time::now();
+         #[cfg(target_os = "macos")]
+         {
++            // The host's choice; a scroll physics with its own glide (`ScrollPhysics::own_glide`)
++            // overrides it where it is read, so this write does not take the app's glide away.
+             self.app.rt_mut().set_host_trackpad_momentum(true);
+             if matches!(delta, winit::event::MouseScrollDelta::PixelDelta(_))
+                 && let Some(pacing) = &mut l.native.pacing
+diff --git a/crates/rune-runtime/src/runtime/scroll/trackpad.rs b/crates/rune-runtime/src/runtime/scroll/trackpad.rs
+index 488934781..42d2de93f 100644
+--- a/crates/rune-runtime/src/runtime/scroll/trackpad.rs
++++ b/crates/rune-runtime/src/runtime/scroll/trackpad.rs
+@@ -359,7 +359,12 @@ impl State {
+ 
+ impl requests::ScrollTables {
+     #[inline]
+-    #[doc(hidden)] pub fn host_trackpad_momentum(&self) -> bool { self.trackpad_state().host_momentum() }
++    /// The platform's momentum moves the view after a lift: the host's choice, unless the scroll
++    /// physics asks for Rune's own glide (`ScrollPhysics::own_glide`), which every reader of the
++    /// choice goes through here.
++    #[doc(hidden)] pub fn host_trackpad_momentum(&self) -> bool {
++        self.trackpad_state().host_momentum() && !crate::scroll_physics::scroll_physics().own_glide
++    }
+ }
+ 
+ /// Events fed into the trackpad pan state machine.
+diff --git a/crates/rune-runtime/src/scroll_physics.rs b/crates/rune-runtime/src/scroll_physics.rs
+index 99ebe654e..3098f39c1 100644
+--- a/crates/rune-runtime/src/scroll_physics.rs
++++ b/crates/rune-runtime/src/scroll_physics.rs
+@@ -50,6 +50,12 @@ pub struct ScrollPhysics {
+     /// scrolls nothing, as in AppKit (its axis is locked to the dominant one), instead of
+     /// scrolling the other axis by its smaller share.
+     pub cross_axis_inert: bool,
++    /// The glide after a trackpad lift is Rune's own on every platform, from this physics, even
++    /// where the platform makes its own momentum (macOS's momentum phase): the host's choice of
++    /// the platform's momentum (`set_host_trackpad_momentum`) is then not
++    /// taken, and an app that sets this drops the platform's momentum events itself. Off in
++    /// every preset: the host decides, as before.
++    pub own_glide: bool,
+ }
+ 
+ /// The shape of the glide after the fingers lift (a fling's momentum).
+@@ -113,6 +119,7 @@ impl ScrollPhysics {
+         max_glide_speed: 8000.0,
+         min_lift_speed: 0.0,
+         cross_axis_inert: false,
++        own_glide: false,
+     };
+ 
+     /// The classic AppKit model with WebKit's published constants (`rubberbandStiffness` 20,
+@@ -133,6 +140,7 @@ impl ScrollPhysics {
+         max_glide_speed: 8000.0,
+         min_lift_speed: 0.0,
+         cross_axis_inert: true,
++        own_glide: false,
+     };
+ 
+     /// How a native macOS list (`NSScrollView`) draws a trackpad flick, a pull past an end and its
+@@ -159,8 +167,15 @@ impl ScrollPhysics {
+         max_glide_speed: 20000.0,
+         min_lift_speed: 100.0,
+         cross_axis_inert: true,
++        own_glide: false,
+     };
+ 
++    /// This physics with [`Self::own_glide`] set to `on`.
++    pub const fn with_own_glide(mut self, on: bool) -> Self {
++        self.own_glide = on;
++        self
++    }
++
+     /// Whether momentum crossing an edge needs the split-frame entry (any non-Rune rebound shape).
+     #[doc(hidden)] pub fn shaped_entry(&self) -> bool {
+         self.rebound_kick || self.rebound_carry != 1.0 || self.lift_carry != 1.0

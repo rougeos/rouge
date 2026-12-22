@@ -421,6 +421,20 @@ momentum, stopping dead at the ends). The inspect request that switched them
 (`{op: "scrolling"}`), `KIT_PLATFORM_SCROLLING` and the classic physics were removed with the
 choice (T080). The measurements made with them stay above and below, marked.
 
+## The system's momentum on macOS
+
+After a flick on a trackpad, macOS sends its own momentum: a begin a few milliseconds after the
+fingers lift (6 ms median, 17 at p90, in the owner's recordings), then about one event a frame
+until its end. We drop all of it, on every window, in `crates/backend-rune/src/platform.rs`
+(`on_scroll_event`, which tells it apart by the event's momentum phase), and the glide after the
+lift is our own, from the fingers' speed and our physics ("As a native Mac list"). The physics
+also tells the renderer so (`ScrollPhysics::own_glide`, our patch): its macOS host otherwise
+chooses the system's momentum over its own glide, and with that momentum dropped a flick stopped
+where the fingers left it, which is what the owner met on 2026-12-22 after the move to upstream's
+head (T457). `scroll.mac-flick.glides` (`tests/conformance/mac_flick.py`, in the macOS job)
+posts a flick through the system with its momentum after the lift and fails if the list does not
+go on by our glide's distance.
+
 ## The system's glide events (history)
 
 Measured on the owner's recordings of a real trackpad (2026-12-16; 842 flicks across six
