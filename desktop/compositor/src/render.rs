@@ -712,6 +712,10 @@ pub struct Rounded<E> {
     outside_only: bool,
 }
 
+/// The most rectangles of a window's own opaque surfaces kept to hide what
+/// is under them in its corners (`window_framed`).
+const HIDDEN_MAX: usize = 32;
+
 /// Rectangles moved by `-at`, saturating.
 fn relative(rects: impl IntoIterator<Item = Rectangle<i32, Physical>>, at: Point<i32, Physical>) -> Vec<Rectangle<i32, Physical>> {
     rects
@@ -1425,7 +1429,12 @@ fn window_framed<R>(
         }
         if !cut.is_empty() {
             // Front to back: each surface is hidden, in the squares, where
-            // one in front of it is opaque.
+            // one in front of it is opaque. A client chooses how many
+            // surfaces it has: the list keeps no rectangle that one in it
+            // already holds, and at most `HIDDEN_MAX` (past that, a surface
+            // is cut where it is seen, as if nothing were in front of it:
+            // its edge a little too opaque, never a wrong picture), so the
+            // work stays linear in the number of surfaces.
             let squares = clip.squares();
             let mut opaque: Vec<Rectangle<i32, Physical>> = Vec::new();
             for e in tree(r).into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, cut)) {
@@ -1433,7 +1442,11 @@ fn window_framed<R>(
                 let at = e.geometry(Scale::from(scale)).loc;
                 for o in e.opaque_regions(Scale::from(scale)) {
                     let o = Rectangle::new((o.loc.x.saturating_add(at.x), o.loc.y.saturating_add(at.y)).into(), o.size);
-                    opaque.extend(squares.iter().filter_map(|s| s.intersection(o)));
+                    for part in squares.iter().filter_map(|s| s.intersection(o)) {
+                        if opaque.len() < HIDDEN_MAX && !opaque.iter().any(|h| h.contains_rect(part)) {
+                            opaque.push(part);
+                        }
+                    }
                 }
                 out.push(OutElems::Rounded(Rounded { inner: e, clip, was, hidden, outside_only: false }));
             }

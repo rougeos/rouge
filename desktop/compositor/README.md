@@ -423,7 +423,10 @@ shares no build with the renderer.
     painter's mask is not asked.
     - In a corner, only the surface that is seen is cut: a surface is not drawn where one of the
       same window in front of it is opaque. Two translucent surfaces over each other in a corner
-      are each cut, so their edge there is a little darker than one surface's would be.
+      are each cut, so their edge there is a little darker than one surface's would be. What is
+      opaque in front is kept as at most 32 rectangles a window, none inside another, so that a
+      client's number of surfaces costs linear work; past that, a surface is cut as if nothing
+      were in front of it.
     - A stuck window's dark layer is drawn outside the corners, and in them by the same program
       over what it draws, so that the corner is cut once.
     - A change of the cut (the window's geometry, its radius) damages the old and the new
@@ -686,8 +689,10 @@ What a client can and cannot do today:
   queues at most 4 KiB of events for a client beyond what the kernel's socket buffer holds, and
   drops the client when a message does not fit. Commits to surfaces that are not shown draw
   nothing, and a frame with nothing to draw is paced at the output's rate. What is not bounded:
-  the number of objects a client creates (surfaces, buffers, popups) and the memory they hold;
-  per-client quotas are a later stage. Each commit walks the windows' list and the popups' list,
+  the number of objects a client creates (surfaces, subsurfaces, buffers, popups) and the memory
+  they hold; per-client quotas are a later stage. A window's subsurfaces cost linear work a frame
+  (T377: 6,000 opaque ones stacked over a rounded corner draw in about the time of the same in the
+  middle of the window). Each commit walks the windows' list and the popups' list,
   so a client with thousands of windows makes every commit slower (not measured).
 - No panic a client can cause is known: arithmetic on client numbers saturates. The check runs
   the `checked` build, with overflow checks on, so that an overflow we missed fails the check;
