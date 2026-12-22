@@ -178,7 +178,7 @@ const App: FC = () => {
   return (
     <Page>
       <BarRow testID="bar" role="group" aria-label="Menu Bar">
-        <MenuBar menus={BAR} onAction={setBar} testID="bar" title={(m) => <Title label={m.title} />} />
+        <MenuBar menus={BAR} onAction={setBar} testID="bar" title={(m) => <Title label={String(m.title)} />} />
         <Spacer />
         <Select testID="top" label="Top" options={MANY} value={top} onChange={setTop} width={120} />
       </BarRow>
