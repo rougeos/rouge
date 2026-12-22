@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:38Z
+updated: 2026-12-22T05:55Z
 waiting: the owner
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
@@ -78,3 +78,8 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - The full workflow run (with x86_64 and macOS) started.
   - On the bar's branch, d3e9e607: the code says the focused app's id is a claim, drawn in a text element of its own.
 - 2026-12-22T05:38Z Feed kit side, 6fd7beac (kit-coordinator's two remarks): a feed handed to a piece that does not declare it is now closed by the launcher (check shell-feed.unread.piece-closed-the-feed, passing on the remote machine); the doc and the review checklist say that a piece in a main-thread model starts no program before it is shown (the painter starts none). Full workflow run (ci all) started on 6fd7beac.
+- 2026-12-22T05:55Z Feed kit side, second pass (the outside readers' findings H, I, J, Q, R, S, as ruled by kit-coordinator), kit/t431-feed-kit f17df32d:
+  - The launcher takes the shell's descriptors first and fails closed: numbers from 3 to 1048576 that name an open socket only, else they are left alone with a line; one that can't be marked close-on-exec is closed (for the display, the start ends); a native module without closeOnExec ends the start with its line.
+  - A piece that draws nothing gets WAYLAND_SOCKET removed at once, and the painter connects from the descriptor the launcher kept.
+  - shell-feed passes 24 of 24 on the remote machine (new: the painter's kind, a feed that is not a socket, a stale module). Full run 50985264622 started (x86_64, macOS, and our compositor for the painter's check).
+  - The bar, cdc86069: the app's name is clipped to its box, and every case has a case of stacked combining marks (looked at in an off-screen render).

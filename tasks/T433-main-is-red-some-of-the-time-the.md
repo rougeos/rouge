@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:53Z
+updated: 2026-12-22T05:58Z
 ---
 
 ## Goal
@@ -48,3 +48,4 @@ A check that fails main some of the time is a fault either way: it hides the nex
 - 2026-12-22T05:53Z The hand-over fix is written (a place's 120 ms now counts from the frame that was presented): under load its hand-overs are drawn 129 to 145 ms apart, from 1 to 103, and the check that failed 3 times of 3 fails once in 15.
   - The one failure left is another shape: a digit that was at rest shows only its incoming digit at zero ink for five frames, with no leaving digit drawn. A person would see a blank place.
   - The coordinator's ruling: measure before touching the check's bound. Up to 40 minutes with every frame and the control's own account of each place recorded, to tell an exit that was never made from one that ended too early. If the shape does not show again, the hand-over fix lands as it is and the rare shape becomes its own task.
+- 2026-12-22T05:58Z At 14 busy, 20 whole-part runs on the fix: never-blank 19 PASS, 1 FAIL (run 14). Now recording every frame, with the control's own account of each change of a place, for up to 40 minutes at 14 busy, to explain run 14's shape (coordinator's choice).

@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:48Z
+updated: 2026-12-22T05:58Z
 ---
 
 ## Goal
@@ -28,3 +28,13 @@ With apps keeping their working state in the database (D501), an app must have o
 
 - 2026-12-22T05:48Z assigned: localization agent
 - 2026-12-22T05:48Z started
+- 2026-12-22T05:58Z Linux today, measured on the remote machine under sway, with a probe app: a 20 ms tick written to a file, process exit and beforeExit handlers, and SIGTERM, SIGINT and SIGHUP listeners.
+  - Worker model (the default), last window closed (swaymsg kill): the process ends 13 ms after the close, status 0. The worker's last tick is 4 ms before the close. Nothing of the app runs after it: no exit handler, and no 'closed' event (the renderer's fast exit skips the backend's step after the loop).
+  - Worker model, SIGTERM: killed by the signal in 4 ms, status -15. Nothing runs: a worker's signal listener is never called (Node delivers signals to the main thread only), and the main thread is held in the drawing loop.
+  - Interface-thread model, last window closed: status 0 in 7 ms, nothing runs.
+  - Interface-thread model, SIGTERM: the app's own SIGTERM listener runs at once (that thread pumps Node's loop), then its exit handler; status 0 in 9 ms.
+  - What the renderer offers (rune-host quit/):
+  - App::on_quit_cleanup(timeout, hook): on an interactive quit, closing the last window included, the hook gets a token, and the loop waits until it is finished or the timeout passes, then fast-exits.
+  - exit_deadline and fast_exit(last) also exist.
+  - It does not handle SIGTERM in a release build (only a dev build's state handoff does).
+  - macOS: being measured on the macOS test VM.

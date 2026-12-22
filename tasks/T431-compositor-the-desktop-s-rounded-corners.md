@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:44Z
+updated: 2026-12-22T05:54Z
 ---
 
 ## Goal
@@ -95,3 +95,10 @@ And one thing a bar needs: which window has the focus (its app and its title), g
   - Declined, with the reason in the module's text: removing more characters (joiners and tag characters are parts of emoji, direction marks are ordinary in right-to-left text); the reader draws the string isolated and clipped.
   - Judged closed by both: the repeated lines, SIGPIPE, the flood from a window without the focus, the cleanup at stop.
   - The two harness folders are emptied; the readings are kept untracked under build/t431-review/.
+- 2026-12-22T05:54Z Step 2, second pass of both readers: pushed 2881299a (checks) and df9d2d61..5981d9e6 (fix); desktop run 50985075951.
+  - A and K: only a surface found to be a layer surface keeps the window; an unmapped window, a dead surface or an unknown one is no focus.
+  - L: a line every 16 ms at most (5,000 titles a roundtrip built 3 lines locally; 5,000 on the old code).
+  - M and N: a hang-up on the watch drops the end; our end is shut down before it is dropped.
+  - B to G and O: text.
+  - Seen failing: the unmapped-focus and 16 ms checks on the old feed module; two unit checks with the old behaviour put back.
+  - Locally green on both renderers: focus_feed (7.8 s), shell, pieces, pieces_review; 63 unit checks.
