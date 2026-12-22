@@ -407,7 +407,10 @@ impl Comp {
         let recomputes = with_data(tl.wl_surface(), |d| d.recomputes);
         let (gw, gh) = size_of(w);
         let controls = self.controls_rect(w).map(|r| [r.loc.x, r.loc.y + CONTROLS_H / 2]);
-        let radius_drawn = self.shape_radius(w);
+        // What the last frame drew (frames.rs): the radius its corners were
+        // cut with, 0 where they stayed square.
+        let drawn = w.user_data().get::<std::cell::RefCell<crate::state::WinData>>().map(|d| d.borrow().frame.drawn).unwrap_or(0);
+        let radius_drawn = self.shape_radius(w).map(|_| drawn);
         self.with_shape(w, |s| {
             let drag = s.drag.as_ref().map(|rects| {
                 rects

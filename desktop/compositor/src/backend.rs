@@ -115,12 +115,33 @@ impl Backend {
         }
     }
 
+    /// Whether windows' corners are cut in a shader: OpenGL ES, with its
+    /// program compiled (render.rs, `round_program`); never pixman.
+    pub fn round_program(&mut self) -> bool {
+        match self {
+            Backend::Headless(h) => match &mut h.gfx {
+                HeadlessGfx::Gles { renderer, .. } => crate::render::round_program(renderer),
+                HeadlessGfx::Pixman { .. } => false,
+            },
+            Backend::Udev(u) => match &mut u.renderer {
+                ScreenRenderer::Gles(r) => crate::render::round_program(r),
+                ScreenRenderer::Pixman(_) => false,
+            },
+        }
+    }
+
     pub fn describe(&self) -> String {
         match self {
             Backend::Headless(h) => format!("headless, {}", h.desc),
             Backend::Udev(u) => format!("{} on {}, {}", u.connector_name, u.device_path, u.renderer_desc),
         }
     }
+}
+
+/// A drawn frame's damage, in pixels (the sum of its rectangles; None: the
+/// frame drew nothing).
+fn damaged(d: Option<&Vec<smithay::utils::Rectangle<i32, Physical>>>) -> Option<u64> {
+    d.map(|d| d.iter().map(|r| r.size.w.max(0) as u64 * r.size.h.max(0) as u64).sum())
 }
 
 // One value for the life of the process: boxing a variant buys nothing.
@@ -229,7 +250,7 @@ impl Comp {
                 let age = if c.whole { 0 } else { age };
                 let mut target = renderer.bind(fb).map_err(|e| e.to_string());
                 target.as_mut().map_err(|e| e.clone()).and_then(|target| {
-                    h.damage.render_output(renderer, target, age, &c.elems, BG).map(|r| (r.damage.is_some(), r.states)).map_err(|e| format!("{e:?}"))
+                    h.damage.render_output(renderer, target, age, &c.elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
                 }).map(|(d, st)| (d, crate::render::merged(st, inner)))
             }
             HeadlessGfx::Pixman { renderer, fb } => {
@@ -243,7 +264,7 @@ impl Comp {
                 let age = if c.whole { 0 } else { age };
                 let mut target = renderer.bind(fb).map_err(|e| e.to_string());
                 target.as_mut().map_err(|e| e.clone()).and_then(|target| {
-                    h.damage.render_output(renderer, target, age, &c.elems, BG).map(|r| (r.damage.is_some(), r.states)).map_err(|e| format!("{e:?}"))
+                    h.damage.render_output(renderer, target, age, &c.elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
                 }).map(|(d, st)| (d, crate::render::merged(st, inner)))
             }
         } };
@@ -251,9 +272,11 @@ impl Comp {
         h.age = if result.is_ok() { 1 } else { 0 };
         self.frames.sharp = h.shrink.sharp_seen();
         h.last_frame = Some(Instant::now());
-        if matches!(result, Ok((true, _))) {
+        if let Ok((Some(px), _)) = &result {
             h.seq += 1;
+            self.frames.damaged_px += *px;
         }
+        let result = result.map(|(d, st)| (d.is_some(), st));
         let seq = h.seq;
         if let Some(why) = failed {
             self.shrink_failed(why);
