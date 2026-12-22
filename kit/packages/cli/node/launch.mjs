@@ -3,9 +3,10 @@
 //   launch({ bundle })              the production bundle
 //   launch({ dev, css })            dev mode: Vite and React Fast Refresh (dev-worker.mjs)
 //   launch({ bundle, thread })      thread: "worker" (the default), "interface" or "single"
-//   launch({ ..., titleBar })       titleBar: "shown" (the default) or "hidden": the window without
-//                                   its title bar, the app drawing its own bar (docs/protocol.md,
-//                                   "The window's title bar"; KIT_TITLE_BAR says the same)
+//   launch({ ..., size, titleBar }) the window's first size ("WIDTHxHEIGHT") and its title bar
+//                                   ("shown" or "hidden": without it, the app drawing its own bar,
+//                                   docs/protocol.md, "The window's title bar"), over the app's
+//                                   own kit.size and kit.titleBar (declaration.mjs, windowOf)
 //   launch({ ..., windowless })     an app that runs without a window (kit.runsWithoutWindow)
 //                                   started with none (KIT_WINDOWLESS; docs/app-structure.md, "An
 //                                   app that runs without a window")
@@ -34,7 +35,8 @@
 // is open, from whichever thread loaded it.
 //
 // Environment: KIT_TITLE sets the window title; KIT_TITLE_BAR, `shown` or `hidden`, the title bar
-// (the `titleBar` option sets it); KIT_INSPECT serves the inspect interface;
+// when neither the `titleBar` option nor kit.titleBar says (it is then set from them, for the
+// native module); KIT_INSPECT serves the inspect interface;
 // other variables pass through to the backend.
 import { closeSync, existsSync, fstatSync, writeSync } from "node:fs";
 import { Worker } from "node:worker_threads";
@@ -43,7 +45,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { addonPath } from "@rouge-kit/react/addon";
 import { FONT_FILES, fontsOf, warnMissingFonts } from "./fonts.mjs";
-import { readDeclaration, applyDeclaration } from "./declaration.mjs";
+import { readDeclaration, applyDeclaration, windowOf } from "./declaration.mjs";
 import { failStart, unreadable } from "./start-failure.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -243,13 +245,12 @@ function workerEnv() {
  *  `minSize` ([width, height] in points) is a launcher's own statement of the smallest its window
  *  may be, for a window that is not an app's declared one (the agent canvas's stage, which may be
  *  any size); an app states its own in its declaration (`kit.minSize`). */
-export async function launch({ bundle, dev, css, size = "1000x760", single = false, thread, titleBar, windowless = false, open = [], newInstance = false, minSize, backendArgs = [], devOptions = {} }) {
+export async function launch({ bundle, dev, css, size, single = false, thread, titleBar, windowless = false, open = [], newInstance = false, minSize, backendArgs = [], devOptions = {} }) {
   // KIT_THREAD chooses for production bundles; dev mode runs in a worker.
   thread ??= single ? "single" : dev ? "worker" : process.env.KIT_THREAD || "worker";
   const file = resolve(dev ?? bundle);
   const why = unreadable(file);
   if (why) throw new Error(`cannot read the app's ${dev ? "entry" : "bundle"} ${file}: ${why}`);
-  const [w, h] = size.split("x").map(Number);
   // The start's time survives the one new start below (keptArenas).
   const launchedAt = Number(process.env.KIT_KEPT_AT) || Date.now();
   delete process.env.KIT_KEPT_AT;
@@ -258,6 +259,9 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
   // a file is read before it (the declaration, for readsShellFeed and hasSurfaces) and the native
   // module loaded, which starts nothing.
   const decl = readDeclaration();
+  // The first size and the title bar: a flag, then the declaration (kit.size, kit.titleBar).
+  const win = windowOf(decl, { size, titleBar }, process.env.KIT_TITLE_BAR);
+  const [w, h] = win.size;
   if (decl.runsWithoutWindow) {
     // The interface thread runs Node's loop through the window's state, which such an app gives
     // up while it has no window (docs/threads.md).
@@ -284,9 +288,8 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
   process.env.KIT_ADDON = addon; // the worker finds it here
   const title = process.env.KIT_TITLE ?? "kit";
   // Read by the native module when it opens the window (kit_core::backend::TitleBar).
-  if (titleBar !== undefined) {
-    if (titleBar !== "shown" && titleBar !== "hidden") throw new Error(`titleBar: expected "shown" or "hidden", got ${titleBar}`);
-    process.env.KIT_TITLE_BAR = titleBar;
+  if (win.titleBar !== undefined) {
+    process.env.KIT_TITLE_BAR = win.titleBar;
   }
 
   // A piece of the desktop that draws nothing (kit.hasSurfaces false, the painter): its script

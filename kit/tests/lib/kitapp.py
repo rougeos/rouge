@@ -170,10 +170,12 @@ class App:
         e.update(env or {})
         self.err_path = os.path.join(RUN, f"app-{n}.err")
         self.err = open(self.err_path, "w")
+        # size None: no --size, the app's own (kit.size in its package.json) or kit's default.
+        sized = ["--size", size] if size is not None else []
         if dev:
-            cmd = [NODE, CLI, "dev", "--entry", "src/main.tsx", "--css", "src/app.css", "--size", size]
+            cmd = [NODE, CLI, "dev", "--entry", "src/main.tsx", "--css", "src/app.css", *sized]
         else:
-            cmd = [NODE, CLI, "start", "--bundle", bundle, "--size", size] + (["--single"] if single else []) + list(args)
+            cmd = [NODE, CLI, "start", "--bundle", bundle, *sized] + (["--single"] if single else []) + list(args)
         self.spawn_ms = time.time() * 1000
         self.p = subprocess.Popen(cmd, cwd=cwd or DEMO, env=e, stdout=subprocess.DEVNULL, stderr=self.err,
                                   pass_fds=tuple(pass_fds))
