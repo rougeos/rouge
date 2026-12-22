@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T17:50Z
+updated: 2026-12-22T19:04Z
 ---
 
 ## Goal
@@ -108,3 +108,25 @@ Fail-safe on crash/exit (`panic = "abort"`): on Apple Silicon `snd-soc-macaudio`
 - 2026-12-22T17:50Z Unparked per owner T434 answer and os-coordinator alignment (#2558, #2559).
   - Merged origin/main (22ec87f5, after base/variant-apple landed) into base/audio-dsp as SSH-signed commit 6812b8da, moving rouge-audio-dsp to UID 853 across os/files/services/users, sysusers.conf, unit, README, and AD guest tests (test_harness 40/40, service-check-test 110/110).
   - Delegated Stage C1a cutdown strictly to lease + continuous-safe ceiling (model, PCM sense capture, and GuardController removed; ALSA TLV integer cdB verification; invariants I1-I8 test-first; < 90 KB source budget).
+- 2026-12-22T18:27Z Committed Stage C1a lease-and-ceiling cutdown locally on base/audio-dsp as SSH-signed commit 8a351e8a on top of merge 6812b8da (unpushed; 14 files, +2565/-5837).
+  - Cut strictly to kernel lease + continuous-safe ceiling (safety.rs, PCM sense capture, and GuardController removed; zero floats in src/; zero external crates).
+  - Total production source + unit + sysusers size: 89,285 bytes (87.2 KiB, well under 115 KB prompt budget).
+  - Proved I1-I8 across 14 debug + 14 release tests (RUSTFLAGS=-D warnings), test_harness 40/40, service-check-test 110/110, local BuildStream aarch64 build of services/audio-dsp/audio-dsp.bst (e9de373f, 21 s, stripped ELF64 463,720 B, 4 files, zero /usr/lib/debug), and service-check paths pass.
+  - Handed unpushed 6812b8da + 8a351e8a to os-coordinator for pre-push reading.
+- 2026-12-22T18:28Z OS coordinator: two unpushed commits read before their push (6812b8da, the merge of main with the user's number moved to 853; 8a351e8a, stage C1a cut to the lease and the ceiling: 14 files, +2565 -5837, 89 KB of production code). Both signed, no attribution. Read for the rule on notes about hardware: no maker, model, chip or real control name anywhere in the service, its tests or its guest test; 57 comment lines in 2,003 lines of source. Cleared for push on that reading. The reading against I1 to I8 is a separate one, by a reader that did not write the code, started now; its findings go to the Mac coordinator in one batch, and the branch's run comes after them
+- 2026-12-22T18:40Z OS coordinator: the independent reading of 8a351e8a is back (build/audio-dsp-review/round3/reader.md, untracked). No path found that writes above the ceiling in steady state; the dB arithmetic checked against a brute force of 200,000 cases; the new ioctl numbers and layouts checked by hand on both architectures; no note on any maker's hardware. Gaps, sent to the Mac coordinator as one batch with a ruling on each:
+  - the tests do not pin most of the loop's ordering: eight kinds of line can be removed with the suite green (must fix: a fake whose lease expires and whose clock moves, assertions on whole sequences);
+  - a start after a crash that fails before its first ping releases the locks with no hold while the predecessor's lease may be live (read and confirmed by the coordinator; must fix);
+  - the shutdown hold is timed on a clock that counts suspend (must fix: monotonic);
+  - a change of a control's dB mapping is not acted on; the steady renewal writes before its lapse check; no readback before renewal; an unreadable identity source can end in exit 0 (must fix, each small);
+  - accepted with the reason written: an early transient error exits and restarts; the device rule is the whole ALSA class;
+  - asked for: a build-time comparison of the ioctl numbers and sizes with the kernel's headers.
+  - Order: one commit on top, the coordinator's reading, one push, one run, the outside readings
+- 2026-12-22T18:59Z Applied all Round-3 pre-push reader findings (F1-F6, F8, F11, accepted notes, C2 C-header ABI check) in SSH-signed commit ef5b1ae3 on base/audio-dsp (unpushed, on top of 8a351e8a).
+  - Total production source + unit + sysusers: 93,507 bytes (91.3 KiB, under 115 KB prompt budget).
+  - Verified locally in rouge-base through build/locks/heavy: 29/29 debug + 29/29 release tests (-D warnings), BuildStream services/audio-dsp/audio-dsp.bst (f6397906, 14 s, including C2 _Static_assert check against Linux/ALSA/glibc headers + ELF/anti-mock guards), service-check paths pass, service-check-test 110/110, test_harness 40/40.
+  - Handed ef5b1ae3 to os-coordinator for pre-push reading.
+- 2026-12-22T19:00Z OS coordinator: the fix commit ef5b1ae3 read before its push (signed, no hardware name; 7 files, +1830 -247, of which 1,489 lines of tests; production code 93.5 KB). Checked by removal, not by reading the test names: in a scratch copy, 18 safety lines removed one at a time, cargo test after each (build/audio-dsp-review/round3/mutate.py). 17 removals fail the suite; one does not: the lapse check after the steady renewal's ping (lib.rs 222). Sent back for that one test; the code itself is as ruled. The push waits for that and for main's cache
+- 2026-12-22T19:02Z Amended unpushed Round-3 fix commit to af7e0d6b adding Part C to test_f1_steady_renewal_lapse_after_ping_and_t_before_choice (distinguishing lib.rs:222 from top-of-loop lapse check when stop arrives during a stalled steady-renewal ping). Verified build/audio-dsp-review/round3/mutate.py: 18/18 CAUGHT (0 missed) and 29/29 debug + release tests pass (-D warnings). Holding push until os-coordinator says main's cache is warm.
+- 2026-12-22T19:03Z OS coordinator: the amended fix commit af7e0d6b read (tests only, +35 -1, signed) and the 18 removals rerun against it: 18 of 18 fail the suite, baseline green. The pre-push reading is done. Its push, one run naming [accounts], waits only for the x86_64 image job of run 51143501673 to save its cache entries; then the two outside readings on the head, mine at the merge
+- 2026-12-22T19:04Z OS coordinator completed pre-push reading on af7e0d6b (#2841): independently reran all 18 removals (18/18 caught, baseline green). Pre-push reading done; holding push until base/next (run 51143501673) x86_64 image job saves its cache entries.

@@ -31,6 +31,10 @@ def analyse(rec, list_id):
     frames = rec["frames"]
     out = {"frames": len(frames)}
     blank, blank_rows, blank_ms, intervals, work = 0, 0, 0.0, [], []
+    # The longest frames' work, each with where it falls in its stroke: the moving frame's number
+    # since the list started moving after a pause (500 ms or more), and the ms since then.
+    longest = []
+    stroke_at, stroke_n = None, 0
     prev = None
     for f in frames:
         ls = [x for x in f["lists"] if x.get("id") == list_id]
@@ -41,8 +45,17 @@ def analyse(rec, list_id):
             dt = (f.get("started") or f["at"]) - (prev.get("started") or prev["at"])
             if dt < 500:
                 intervals.append(dt)
+            at = f.get("started") or f["at"]
+            if stroke_at is None or dt >= 500:
+                stroke_at, stroke_n = at, 0
+            stroke_n += 1
             if f.get("update") is not None:
-                work.append(f["update"] + (f.get("encode") or 0))
+                w = f["update"] + (f.get("encode") or 0)
+                work.append(w)
+                off = [(x.get("offset"), y.get("offset")) for x in ls for y in prev["lists"] if y.get("id") == list_id]
+                moved_by = next((round(a - b, 1) for a, b in off if isinstance(a, (int, float)) and isinstance(b, (int, float))), None)
+                longest.append({"work": round(w, 2), "update": f.get("update"), "encode": f.get("encode"), "frame_in_stroke": stroke_n,
+                                "ms_in_stroke": round(at - stroke_at, 1), "moved_by": moved_by, "empty": empty})
         if empty:
             blank += 1
             blank_rows = max(blank_rows, empty)
@@ -51,7 +64,8 @@ def analyse(rec, list_id):
         prev = f
     out.update(blank_frames=blank, most_empty_rows=blank_rows, blank_ms=round(blank_ms, 1),
                frame_ms=stats_ms(intervals), frame_work_ms=stats_ms(work),
-               over_budget=sum(1 for d in intervals if d > FRAME_MS * 1.5))
+               over_budget=sum(1 for d in intervals if d > FRAME_MS * 1.5),
+               longest_work=sorted(longest, key=lambda r: -r["work"])[:3])
     waits = [w["ms"] for w in rec["waits"]]
     out["waits"] = stats_ms(waits)
     out["unanswered"] = sum(1 for w in rec["waits"] if not w["answered"])
@@ -209,7 +223,7 @@ if __name__ == "__main__":
         for s in args.scripts.split(","):
             r = run_one(args, s)
             r.update(mode=args.mode, tab=args.tab, size=args.size, single=args.single)
-            print(json.dumps({k: r[k] for k in ("script", "load", "frames", "blank_frames", "most_empty_rows", "blank_ms", "frame_ms", "frame_work_ms", "over_budget", "waits", "unanswered", "cpu_ms_per_s", "pss_kb", "js_heap_mb")}), flush=True)
+            print(json.dumps({k: r[k] for k in ("script", "load", "frames", "blank_frames", "most_empty_rows", "blank_ms", "frame_ms", "frame_work_ms", "over_budget", "longest_work", "waits", "unanswered", "cpu_ms_per_s", "pss_kb", "js_heap_mb")}), flush=True)
             out.append(r)
     path = args.out or os.path.join(RESULTS, f"lists-{args.tab}-{args.mode}-{args.size}{'-single' if args.single else ''}.json")
     json.dump(out, open(path, "w"), indent=1)

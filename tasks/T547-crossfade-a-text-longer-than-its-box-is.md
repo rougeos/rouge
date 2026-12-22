@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:32Z
+updated: 2026-12-22T19:09Z
 ---
 
 ## Goal
@@ -83,3 +83,5 @@ The round's branch carries a two-line fix (the layer may shrink; the words may s
 - 2026-12-22T18:25Z Workflow run 51135438241, on the coordinator's word, at ae513af9 ([x86_64-now]): a merge of main, so the lock matches main's. The diff against main is 5 files under kit/: the component, the test app, the check, the README and changes.md.
 - 2026-12-22T18:32Z Its run was cancelled while it waited in the queue (about 20 jobs at once for the whole repository, eight runs waiting). It is checked with three other landings in one run on a combined branch (kit/train-1222a, run 51137026675), which the coordinator reads and lands from.
 - 2026-12-22T18:32Z Coordinator, 18:32Z: run 51135438241 was cancelled. The branch's head ae513af9 rides one run with three other landings, on kit/train-1222a (run 51137026675, both architectures), which the coordinator reads and lands from. Nothing more is pushed to this branch unless the coordinator is told first.
+- 2026-12-22T19:09Z Landed on main as dd4a38a6 from the combined run: nine cross-fade.truncate lines pass on each architecture, the two seeded ones among them; no picture of the 808 changed.
+- 2026-12-22T19:09Z Landed by the coordinator as dd4a38a6, from the combined run 51137026675; main's run is 51144959754. The agent's scratch files (logs and shots under its worktree's build folder, 229 MB) are removed.

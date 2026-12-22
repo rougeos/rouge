@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:48Z
+updated: 2026-12-22T19:09Z
 ---
 
 ## Goal
@@ -107,3 +107,8 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - CPU painter: press to first frame, window 4.9 ms, popup 28.2 ms (+23.3 ms, 1.4 frames). The size wait is 17.2 ms of it (P3's subject). Memory +0.3 MB with the popup open.
   - GPU painter (lavapipe), same run: window 22.8 ms, popup 49.1 ms (+26.3 ms, 1.6 frames).
 - 2026-12-22T18:48Z The patch that lets a popup be painted on the cpu painter is written and checked (popup-cpu-frames, on the branch): with it the popup path passes every step under the painter the checks use, and fails every step with it off. Press to first frame there: 4.9 ms in the window, 28.2 ms as a popup, of which 17.2 ms is the size wait the next patch removes. The coordinator gathers it with the other renderer patches into one new pin.
+- 2026-12-22T18:52Z P3 written: kit/patches/rune/proposed/popup-fitted-open.patch (commit 244cce3d).
+  - PopupHost::open_fitted lays the content out in the popup's own runtime, then asks for the popup at that size.
+  - The spike opens a new popup in the view that asks for it, with the anchor from the window's last layout.
+  - Remote run 20261222-185210-da86 compiles it with P1 and P0 and measures both painters.
+- 2026-12-22T19:09Z Remote run 20261222-185210-da86: P3 compiles with P1 and P0. The spike's popup path stopped at once: a trace line I added borrowed the backend's state twice (fixed). The window path's numbers hold on both painters.

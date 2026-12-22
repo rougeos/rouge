@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:32Z
+updated: 2026-12-22T18:49Z
 ---
 
 ## Goal
@@ -78,3 +78,4 @@ Could you look at the enterprise's settings for Actions (the budget, and the hos
 - 2026-12-22T18:16Z Main's run 51129720537 took 16 minutes from start to end (17:58Z to 18:14Z), both architectures, 18 jobs, its first job given a runner 6 seconds after the run was made. No job waited for a runner. The workflow is no longer where the desktop's work waits: the remote build machine is (two jobs running and five waiting from 17:56Z to at least 18:12Z).
 - 2026-12-22T18:32Z Measured 2026-12-22T18:30Z: 19 jobs running at once for the whole repository (two kit runs and one base run), no job waiting inside them, and eight whole kit runs waiting behind them with no job started. So the limit in practice is about 20 jobs at once, up from 11 earlier in the day; one kit run with both architectures at once is about 21 jobs.
   - The coordinator's answer on its own side: four landings that each waited for a run (T444, T541's fix, T547, T257's guard with the apps' fix) are merged onto main in one branch and checked by one run (kit/train-1222a, 51137026675); their four runs and two runs nobody asked for are cancelled. A red train names the part that failed, and that change comes off it.
+- 2026-12-22T18:49Z Main's run on 8f26d575 (51134513936): created 18:20Z, waited behind main's previous run until about 18:34Z, ended 18:48Z. On x86_64 the canvas switching check was not judged in three runs in a row today (a runner 1.5 to 2 times slower than its reference); it is judged on arm64 each time.

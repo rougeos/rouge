@@ -267,8 +267,9 @@ A style's text-field parts: `caret` (the caret's colour), `ph` (the placeholder'
 ### The window's title bar
 
 A window opens with the platform's title bar unless the app asks for it hidden, where the window
-is opened: `titleBar: "hidden"` (`kit-react start --title-bar hidden`, `launch({ titleBar })`,
-`KIT_TITLE_BAR=hidden`; `kit_core::backend::WindowSpec::title_bar`). It is asked for there, and
+is opened: `"titleBar": "hidden"` in the `kit` section of its package.json (T561), or, for
+development, `kit-react start --title-bar hidden`, `launch({ titleBar })` or `KIT_TITLE_BAR=hidden`
+(`kit_core::backend::WindowSpec::title_bar`). It is asked for there, and
 not from the app's tree, because the window exists before the app's script has run, and some
 platforms choose a window's frame only when they create it. The app then draws its own bar at
 the top of its content, marks what moves the window (`moves_window`), and says where the

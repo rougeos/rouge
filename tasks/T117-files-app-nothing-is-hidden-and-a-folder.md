@@ -1,11 +1,11 @@
 ---
 id: T117
 title: Files app: nothing is hidden, and a folder opens instantly (D90, D91)
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-22T18:05Z
+updated: 2026-12-22T19:07Z
 ---
 
 ## Goal
@@ -26,7 +26,7 @@ When the app is built: a design for each (Q205, Q206), with the OS coordinator w
 
 - [x] A design for showing everything (Q205) and for the folder cache (Q206) put to the owner.
 - [x] The Files app shows every entry of a folder, with no setting or key to hide any.
-- [ ] Opening a folder the cache holds draws its content in the first frame, with no window open beforehand; measured and held by a check.
+- [x] Opening a folder the cache holds draws its content in the first frame, with no window open beforehand; measured and held by a check.
 - [x] Checked by the coordinator and on main.
 
 ## Log
@@ -106,3 +106,16 @@ When the app is built: a design for each (Q205, Q206), with the OS coordinator w
 - 2026-12-22T18:05Z checked: Checked by the coordinator and on main.
 - 2026-12-22T18:05Z Verified the landed Linux app in both appearances. Reopening with every window closed remains open. A separate in-process check in T552 now shows 30 of 30 correct first draws even immediately after a rename. Production second launch awaits Kit T486 step 2.
 - 2026-12-22T18:05Z Notified Kit and OS for T299 and T519. Files is in the root workspace lock on main. The image must include its app inputs on the next relevant pin. Full windowless activation still needs T486 step 2 and T552.
+- 2026-12-22T18:21Z Kit step 2 now delivers a second launch to the running app. Resuming T552 on the production interface. The current image has not been updated.
+- 2026-12-22T18:34Z Read all jobs of main run 51129742704 on 02a85204. All 18 that ran passed on the first attempt, including both Linux architectures, macOS and the debug check. T552 still covers reopening from the desktop.
+- 2026-12-22T18:45Z Checked Kit T185 at 3365bb2c against Files and T552. Files uses the shared frame, sidebar, toolbar and icon buttons with no custom chrome color. Recheck both appearances when verifying the next landing from main.
+- 2026-12-22T19:05Z The windowless activation change landed in 4aa9d227c. Verifying the first draw and retained window state on this commit.
+- 2026-12-22T19:06Z The installed app on main 4aa9d227c passed all 71 checks. All 61 first draws of a 1,000-entry folder and all 30 second launches displayed the current rows immediately. Inspected Home in light and dark, including .profile.
+  - Kit T541 follows the memory growth across repeated closes. T562 checks generated launch settings and T557 handles folder arguments. No OS image claim.
+- 2026-12-22T19:06Z checked: Opening a folder the cache holds draws its content in the first frame, with no window open beforehand; measured and held by a check.
+- 2026-12-22T19:07Z done
+
+## Result
+
+The read-only Files window is on main at 02a85204, with reopening from a retained process in 4aa9d227c. Home lists every entry, including dot names, and follows disk changes while all windows are closed.
+Checked both appearances and first draws after a rename. The tests measure through the first Kit draw. Desktop folder arguments, thumbnails and the image launch settings remain separate work.

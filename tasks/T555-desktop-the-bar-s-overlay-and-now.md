@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:40Z
+updated: 2026-12-22T19:12Z
 ---
 
 ## Goal
@@ -110,3 +110,15 @@ What is not known yet and comes first, as a short written design: where each val
   - shell regions: window at 28 under a 300-point surface, press under the transparent part reaches the window, press on the takesPointer strip is the surface's;
   - menubar behaviour all pass.
   - Compositor job 20261222-184043-0337 (2cbfb3ba) running.
+- 2026-12-22T18:49Z Compositor job on 2cbfb3ba: build, 103 unit tests and the headless steps passed on both renderers, readings 1, 2, 3, 4, 6 and 7 included.
+  - Clippy refused one line of the probe (chunks_exact): fixed in 16d5ec13, with the system keys step's measured time (13.7 s, 13.8 s).
+  - Main merged (2ccbfeac); one job on that head is running: build, unit tests, clippy and the headless steps the keys touch, popup grabs included.
+- 2026-12-22T19:03Z Remote job 20261222-184911-ca3e on kit/t555-caps-lock at 2ccbfeac passed.
+  - --locked build, 105 unit tests (release_decision's two new ones included), clippy -D warnings.
+  - Headless on pixman and gles: system_keys (readings 1, 2, 3, 4, 6, 7), focus_feed, popup_grabs, focus_after_menu, pieces, shell, protocol: 0 failed.
+  - Head and lines sent to the coordinator for the security reader's second look.
+- 2026-12-22T19:05Z The coordinator accepted the eight findings as checked (remote job 20261222-184911-ca3e).
+  - README: a held key is in no enter at the Smithay pin; the headless check is the proof (93c5539d).
+  - The second look's prompt for items 1, 2, 3 and 7 is prepared, scrubbed and scanned, and handed to the coordinator, who starts the reader.
+  - Next: the pill in the running bar, on kit/t555-bar-regions.
+- 2026-12-22T19:12Z The security reader's second look, read whole by the coordinator: the four findings it was asked about are closed, each with its reason; the repeat, the feed's privacy and the callbacks came back clean. One new fault, opened by the fix that gives the keys back when the bar stops, and confirmed in the code by the coordinator: a kept key whose release never came (its keyboard unplugged while held) left a record that swallowed the release of a later press that went to a window, so the window saw a key stuck down. Ruled: one record of where each press went, written at every press and read at its release, so that a press and its release always go the same way; the ping to a window moves to forwarded keys only. Unit tests of the four cases and one headless case. No third outside round: the coordinator reads the diff.

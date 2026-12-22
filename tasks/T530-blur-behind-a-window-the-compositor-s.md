@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:45Z
+updated: 2026-12-22T19:14Z
 ---
 
 ## Goal
@@ -101,3 +101,14 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - The frozen drag at pixman scale 2 blurred on all 24 frames (0 at scale 1; the auto drag after it at scale 2 froze with 0 blurs). The move rule's choice is not applied there. A temporary log now names why.
   - The components' build failed: translucent:bg-material was unknown to Tailwind. translucent: is now declared in utilities.css beside inactive:.
   - Resubmitted as 20261222-184533-1051.
+- 2026-12-22T19:02Z Job 20261222-184533-1051 (279749b3) passed.
+  - Compositor: clippy clean, 4 unit tests pass, the materials step has 89 passes and 0 fails (11.5 s pixman, 11.9 s gles). pixman's corner band is recorded at scales 2 and 1.5 (T563).
+  - The renderer with the accessor patch builds, and so does the backend's material.rs. Behaviour parts windows, shell, shell-feed, menubar, shape, painter, window-size, closing, lifetime and patches: 189 passes, 0 fails. The style conformance matches.
+  - The frozen drag at scale 2, named: the move rule's choice was carried over from the forced-live drag before it.
+  - A choice was reset only in a frame drawn with no grab. At scale 2 the release and the next press fell within one frame (frames of 17 ms), so the second move kept the first move's 'live'.
+  - Fix (8ec?): the compositor counts the grabs as they start, and a choice belongs to its grab.
+  - The accessor patch applies at the pin with P1 (popup-parent-state) and P0 (popup-cpu-frames) after it; checked by git apply in that order.
+  - Job 20261222-190239-a75b: the three patches built in the pin's order, the match with the framework's material, the drag counts again, and the window and shell parts.
+- 2026-12-22T19:02Z Correction to the last entry: the fix for the carried-over choice is commit aed071aa on kit/t530-blur-behind.
+- 2026-12-22T19:03Z A fault found by the frozen-drag question and fixed: the choice between a live and a frozen blur for a move was kept from the previous move when a release and the next press fell within one frame, so a second drag could stay live where it should freeze. A choice now belongs to its grab. The materials step passes (89 lines, 11.5 s on the cpu painter and 11.9 s on the gpu one); ten behaviour parts pass on the renderer with the accessor patch (189 lines). The accessor patch is written and applies before the two popup patches.
+- 2026-12-22T19:14Z Job 20261222-190239-a75b failed to compile: a stray brace was left when I took the temporary log out (my edit). Fixed. Also added, at the coordinator's word: a headless case of two moves within one frame, through a test request that releases and presses in one go. Resubmitted as 20261222-191426-5f91.

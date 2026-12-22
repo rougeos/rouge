@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:38Z
+updated: 2026-12-22T19:05Z
 ---
 
 ## Goal
@@ -59,3 +59,11 @@ Two parts, the first small:
 - 2026-12-22T18:38Z From the apps coordinator (#2798): apps/files/test/reopen.py, lines 130–140, expects today's delivery of an open to Files.
   - T558's branch must change it with the refusal: a named refusal, no Files callback, the same view, while Files declares nothing.
   - Files' own declaration stays the apps' task.
+- 2026-12-22T18:57Z From the apps side's review: the launcher's --open folded a path's components before the filesystem saw it (a folder reached through a link and '..' could become another folder), while the bus path keeps it as written. Ruled: paths are passed as written by both routes, with a check through a link; an empty value is refused by name; a name that is not valid UTF-8 is carried whole or refused by name, never cut; and a refused open does not bring the app's window forward.
+- 2026-12-22T18:58Z The proposal took the review of the apps side (#2819, #2822) and the coordinator's rulings (#2821, #2825); head ab5c6509, then the last.
+  - The launcher's --open paths as the bus's: verbatim, nothing folded. This is a fault on main since step 2, with its own check.
+  - Empty and missing values are refused. A name holding U+FFFD is refused, as a known limit of the command line.
+  - A refusal by kind raises nothing. A refusal by the app after the check still raises the window: a documented limit until the way back.
+- 2026-12-22T19:05Z started
+- 2026-12-22T19:05Z Building, on the kit coordinator's word (#2838), on kit/t558-opens with main merged (2cc24f06).
+  - Order: the proposal's build steps 1 to 6, one remote job a step, the wait bound for --from-bus measured before it is set.

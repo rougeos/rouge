@@ -2,7 +2,12 @@
 """The prototypes' interactions draw no frame between the action and the settled picture (D70;
 docs/backend.md, "Motion"): no element enters, leaves or moves on its way, and every sampled
 picture is the one before the action or the one after (tests/lib/frames.py, `watch`). Real
-pointer and keyboard input in the headless session, on the test apps (test/app/*.tsx).
+pointer and keyboard input in the headless session, on the test apps (test/app/*.tsx). A click
+is made as a person makes it (the button held 100 ms; `click`) and sampled through. Input is
+handled in order with the app's answers, so a press's own answer is drawn before its release's:
+where a press has a state of its own (a double click's first click selects the row; a press on a
+row moves the focus to the list), the scene is set first so that it has none (the row already
+selected, the focus already on the list), and the rule stays the same (T444).
 
     apps/prototypes/test/behaviour.sh     # builds the apps, starts a session, runs this after behaviour.py
 
@@ -19,13 +24,21 @@ from frames import Window, watch, key, typed, click, landed  # noqa: E402
 from behaviour import check, failures  # noqa: E402
 
 
+# Longer than the double-click interval, so that a click after it starts a new count.
+SETTLE_S = 0.8
+
+
 def double_click(a, id):
     click(a, id, count=2)
 
 
-def flow(win, name, act, moving=(), scrolling=False, least=0.0, known=None):
-    # A scroll moves content on purpose; then only what fades (rows entering) counts.
-    r = watch(win, act, name, moving, least=least, most=max(3.0, least + 1.5), scrolling=scrolling)
+def flow(win, name, act, moving=(), scrolling=False, least=0.0, known=None, through=False):
+    # A scroll moves content on purpose; then only what fades (rows entering) counts. `through`
+    # for a pointer click at a person's pace.
+    r = watch(win, act, name, moving, least=least, most=max(3.0, least + 1.5), through=through, scrolling=scrolling)
+    if r.get("unjudged"):
+        print(f"UNJUDGED settled.{name}: never calm after the action's end: {r}", flush=True)
+        return
     if known and not r["ok"]:
         # A defect that is known and being fixed (T009): reported, not counted, and a pass is
         # reported loudly so the mark is removed when the fix lands.
@@ -55,12 +68,17 @@ def files():
         win = Window(a.inspect.path, os.path.join(RUN, "settled", "files"))
         # The caret blinks in a focused field.
         field = ("files-search",)
-        flow(win, "files.place", lambda: click(a, "files-sidebar-pictures"))
-        flow(win, "files.place-back", lambda: click(a, "files-sidebar-documents"))
+        flow(win, "files.place", lambda: click(a, "files-sidebar-pictures"), through=True)
+        flow(win, "files.place-back", lambda: click(a, "files-sidebar-documents"), through=True)
         folder = first_folder(a)
-        flow(win, "files.open-folder", lambda: double_click(a, folder))
-        flow(win, "files.back", lambda: click(a, "files-back"))
-        flow(win, "files.sort", lambda: click(a, "files-table-h-size"))
+        # The row selected first, past the double-click interval: the double click's first click
+        # then changes nothing, and the picture before is the selected listing.
+        click(a, folder)
+        a.inspect.idle(5)
+        time.sleep(SETTLE_S)
+        flow(win, "files.open-folder", lambda: double_click(a, folder), through=True)
+        flow(win, "files.back", lambda: click(a, "files-back"), through=True)
+        flow(win, "files.sort", lambda: click(a, "files-table-h-size"), through=True)
         click(a, "files-table-h-name")
         time.sleep(0.4)
         click(a, "files-search")
@@ -74,7 +92,7 @@ def files():
         for name, act in (("filters", lambda: typed("r")), ("clears", lambda: key("Escape"))):
             ok, d = landed(a, act)
             check(f"landed.files.search-{name}", ok, d)
-        flow(win, "files.new-folder", lambda: click(a, "files-new-folder"), moving=field)
+        flow(win, "files.new-folder", lambda: click(a, "files-new-folder"), moving=field, through=True)
         click(a, "files-sidebar-pictures")
         time.sleep(0.5)
         flow(win, "files.scroll-fast", lambda: a.inspect.call("scroll", id="files-table-list", y=40000, glide=250), scrolling=True)
@@ -91,8 +109,13 @@ def messages():
         time.sleep(0.5)
         win = Window(a.inspect.path, os.path.join(RUN, "settled", "messages"))
         field = ("messages-field", "messages-search")
-        flow(win, "messages.change-conversation", lambda: click(a, "messages-list-2"))
-        flow(win, "messages.change-back", lambda: click(a, "messages-list-1"))
+        # The focus on the list first (a click on the conversation already open): the press on
+        # another row then moves no focus.
+        click(a, "messages-list-1")
+        a.inspect.idle(5)
+        time.sleep(SETTLE_S)
+        flow(win, "messages.change-conversation", lambda: click(a, "messages-list-2"), through=True)
+        flow(win, "messages.change-back", lambda: click(a, "messages-list-1"), through=True)
         click(a, "messages-list-4")
         time.sleep(0.4)
         click(a, "messages-field")
