@@ -1245,26 +1245,6 @@ jobs:
             echo "the product image $v lacks the restart after a panic or the crash-log collector (D157)" >&2; exit 1
           fi
         done
-        # The font preferences (T373) in every image: the file under /usr,
-        # linked from /etc/fonts/conf.d and read by fontconfig with nothing
-        # on stderr; and the image's font caches valid, so that a first call
-        # with an empty cache folder writes no cache. Integration test F1
-        # checks what they give in the booted TEST image.
-        for v in $products rouge-test; do
-          if ! fonts=$(sudo podman run --rm --network none localhost/$v:${{ matrix.arch }} sh -c '
-              f=/usr/share/fontconfig/conf.avail/52-rouge-fonts.conf
-              [ "$(readlink -e /etc/fonts/conf.d/52-rouge-fonts.conf)" = "$f" ] || { echo "no link to $f"; exit 1; }
-              t=$(mktemp -d); export HOME=$t XDG_CACHE_HOME=$t/cache XDG_CONFIG_HOME=$t/config
-              fam=$(fc-match -f "%{family[0]}" sans-serif 2> $t.err)
-              n=$(ls -A $t/cache/fontconfig 2>/dev/null | wc -l)
-              fc-conflist 2>> $t.err | grep -q "^+ /etc/fonts/conf.d/52-rouge-fonts.conf:" || { echo "fc-conflist does not read it"; exit 1; }
-              [ ! -s $t.err ] || { echo "fontconfig wrote: $(cat $t.err)"; exit 1; }
-              [ "$n" = 0 ] || { echo "a first call wrote $n cache files"; exit 1; }
-              echo "sans-serif=$fam fonts=$(fc-list | wc -l)"'); then
-            echo "$v: the font preferences or caches: $fonts" >&2; exit 1
-          fi
-          echo "fonts_$v: $fonts" | tee -a out/image-${{ matrix.arch }}.txt
-        done
         # What each image enables (spec 24 section 12): every enable link that
         # preset-all left under /etc/systemd, as unit and link. Integrity test
         # S1 checks the booted TEST image against our preset files.
@@ -1319,6 +1299,29 @@ jobs:
             sh -c "if [ -e /usr/share/rouge/flatpak/ceiling ]; then /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind /usr/share/rouge/flatpak/ceiling; else /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind --absent; fi && /usr/bin/python3 -I /tmp/flatpak-ceiling-lint folders /" \
             2>&1 | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
           [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its Flatpak ceiling is not what a $kind image carries" >&2; exit 1; }
+        done
+    # The font preferences (task T373, os/docs/fonts.md) in every image: the
+    # file under /usr, linked from /etc/fonts/conf.d and read by fontconfig
+    # with nothing on stderr; and the image's font caches valid, so that a
+    # first call with an empty cache folder writes no cache. Integration test
+    # F1 checks what they give in the booted TEST image. A step of its own:
+    # "Lint and measure" is at GitHub's limit for one run block.
+    - name: Font preferences and caches of each image
+      run: |
+        for v in $PRODUCTS rouge-test; do
+          if ! fonts=$(sudo podman run --rm --network none localhost/$v:${{ matrix.arch }} sh -c '
+              f=/usr/share/fontconfig/conf.avail/52-rouge-fonts.conf
+              [ "$(readlink -e /etc/fonts/conf.d/52-rouge-fonts.conf)" = "$f" ] || { echo "no link to $f"; exit 1; }
+              t=$(mktemp -d); export HOME=$t XDG_CACHE_HOME=$t/cache XDG_CONFIG_HOME=$t/config
+              fam=$(fc-match -f "%{family[0]}" sans-serif 2> $t.err)
+              n=$(ls -A $t/cache/fontconfig 2>/dev/null | wc -l)
+              fc-conflist 2>> $t.err | grep -q "^+ /etc/fonts/conf.d/52-rouge-fonts.conf:" || { echo "fc-conflist does not read it"; exit 1; }
+              [ ! -s $t.err ] || { echo "fontconfig wrote: $(cat $t.err)"; exit 1; }
+              [ "$n" = 0 ] || { echo "a first call wrote $n cache files"; exit 1; }
+              echo "sans-serif=$fam fonts=$(fc-list | wc -l)"'); then
+            echo "$v: the font preferences or caches: $fonts" >&2; exit 1
+          fi
+          echo "fonts_$v: $fonts" | tee -a out/image-${{ matrix.arch }}.txt
         done
     # The play set and the painter (task T299, kit/play.bst and
     # kit/painter.bst) in the TEST/dev image only: by file, beside the
