@@ -439,13 +439,17 @@ the kept process with no window, is set from that container's figures: 32.9 to 3
 runs (the test app, a window of 40 rows). The room, about 40 %, is for the x86_64 runner, whose
 figure the first workflow run gives, and for the framework's own growth; what the bound is there
 to catch is the allocator's pools coming back, which put the same process at about 88 MB.
-Two cases of T541 open and close a heavier window 30 times, kept between, and read the private
+Two cases of T541 open and close a heavier window many times, kept between, and read the private
 memory after two forced collections and the backend's release of free memory to the system.
-`cycles`, a page of 1,000 buttons: the 30th close within 20 MB of the first, the first within
-18 MB of the windowless start. Ten runs gave 8.1 to 16.1 MB and 7.7 to 14.0 MB; with the core's
-node map kept, the fault it is there for, 26.5 to 27.6 and 23.7 to 24.5 MB. `list-cycles`, a
-list of 1,000 template rows: the 30th close within 4 MB of the tenth. Seven runs gave 0.4 to
-1.4 MB; with each list's scratch tree kept, 18.7 MB. The two take about 7 s together.
+`cycles`, a page of 1,000 buttons opened and closed 60 times, is judged where it has levelled
+off (by the 20th close): growth from close 40 to 60 within 8 MB, and the 60th close within 34 MB
+of the windowless start. Ten runs grew -0.3 to 1.8 MB and sat 20.1 to 24.1 MB over the start.
+The reconciler keeping removed descendants (a leak at each close) grew 51.3 MB, 170 MB over the
+start; the core's node map kept (a fault that is bounded, so growth -1.4 to 0.3 MB) sat 47.1 to
+50.8 MB over it. `list-cycles`, a list of 1,000 template rows opened and closed 30 times: the
+30th close within 4 MB of the tenth. Seven runs gave 0.4 to 1.4 MB; with each list's scratch tree
+kept, 18.7 MB. Their cycles take about 8 s and 3 s on the remote machine's container (4.0 s for 30
+of the buttons' in T541's runs), and each settled read about 1 s more.
 `launches` (T486: launches that reach a running app, on the session bus of the shard's session)
 took 8 s on the remote build machine's container, with its 22 checks (13 s before its waits were
 cut; three pauses of 1.1 s remain, past the rate a caller is held to). It is in shard 2 beside `lifetime`, and needs no compositor: the bus is
