@@ -16,7 +16,7 @@ This file states every working rule in short. The longer text is in the files be
 | build or test on the owner's Mac, a build machine, the macOS test VM or the test lab | [agents/machines.md](agents/machines.md), then `kit/docs/remote.md` or [lab/README.md](lab/README.md) |
 | start an outside harness, or merge a service that runs with privilege | [agents/outside-reviews.md](agents/outside-reviews.md) |
 | create, update or lay out a task | [specs/14-task-board.md](specs/14-task-board.md) |
-| write or change a component or an app | [kit/docs/component-style.md](kit/docs/component-style.md), [kit/docs/app-structure.md](kit/docs/app-structure.md), [kit/docs/review-checklist.md](kit/docs/review-checklist.md) |
+| write or change a component or an app | [kit/docs/component-style.md](kit/docs/component-style.md), [kit/docs/app-structure.md](kit/docs/app-structure.md), [kit/docs/review-checklist.md](kit/docs/review-checklist.md), and what changed lately: [kit/docs/changes.md](kit/docs/changes.md) |
 | work on a visual change with the owner | [kit/docs/design-rounds.md](kit/docs/design-rounds.md) |
 | record or change a decision | [specs/open-questions.md](specs/open-questions.md) and `decisions/` |
 
@@ -117,6 +117,7 @@ How a component is written, in `kit/` and in every app built on it (owner, 2026-
 - New text is written localized from the start (owner, 2026-12-18: "I want to have localization from day one of release"; D95, D217): `<Tr>` for text an element draws, `` t`…` `` for a prop, `` t.string`…` `` for plain text handed to code that is not ours, `plural` and `select` for counts and choices. No table of strings, and no English sentence put together from pieces by hand. The rules are in [kit/docs/component-style.md](kit/docs/component-style.md), "Text"; the package is `kit/packages/intl`.
 - A canvas entry shows a whole screen over fake data by wrapping it in `<Fakes fakes={[fake(useName, …)]}>`; every component stays the app's own.
 - New component and app code is reviewed against [kit/docs/review-checklist.md](kit/docs/review-checklist.md).
+- The framework and the apps keep each other current (owner, 2026-12-21: "they'll need to coordinate with you to fix/expand the case controls in kit to suit new edge cases in apps. You'll also need to let them know about updates to kit, so that they can update apps in consequence."). A change on `main` that an app's author must know gets its entry in [kit/docs/changes.md](kit/docs/changes.md) in the commit that lands it, and the apps' coordinator is told. A case a control does not cover is a task of area `kit`, with the smallest example and what it blocks; it is fixed in the library, not around it in the app.
 
 ## Design rounds
 

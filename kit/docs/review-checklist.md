@@ -103,6 +103,10 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 63. A state its data can reach is shown over a fixture database; a fake is for what it cannot (`<Fakes>`). [app-structure](app-structure.md#how-fakes-are-supplied)
 64. Fake data is made up: roles, not names. [app-structure](app-structure.md#how-fakes-are-supplied)
 
+## For the apps
+
+65. A change that someone writing an app must act on, or would want to use (a prop, a control's behavior, the template, the commands, the lock file), has its entry in the same commit. [changes](changes.md)
+
 ## What the checks cover
 
 - `packages/components/test/component-structure.test.mjs` (`component-structure.mjs` states each

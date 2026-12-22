@@ -85,4 +85,4 @@ Not started on purpose, because nothing builds on them yet: scrolling refinement
 
 ## Standing
 
-The weekly reviews of performance and of the repository's organization (T123 is the first; its remaining stages are small), the move of the renderer's fork to a newer upstream every two to four weeks, behind a gate (D215; T042 was the first, on main since 2026-12-22; T385 is the next), the board watch, and answers to the base system's coordinator.
+The weekly reviews of performance and of the repository's organization (T123 is the first; its remaining stages are small), the move of the renderer's fork to a newer upstream every two to four weeks, behind a gate (D215; T042 was the first, on main since 2026-12-22; T385 is the next), the board watch, answers to the base system's coordinator, and the two-way work with the apps' coordinator (since 2026-12-22): what an app needs of a control comes as a task of area `kit` and goes ahead of work that only makes a brick better, and each change an app's author must know is written in `kit/docs/changes.md` when it lands. The weekly performance review of 2026-12-22 is T389.
