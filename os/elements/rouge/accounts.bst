@@ -25,6 +25,11 @@ variables:
 config:
   build-commands:
   - cargo build --release --frozen --jobs "${MAXJOBS}"
+  # The crate's unit tests (the crash and recovery ones spec 26 leans on),
+  # here only: test/accounts-test-hook.bst builds the same crate with a
+  # feature and does not run them again. Those that need root, dm-crypt or
+  # btrfs are ignored by the tests themselves.
+  - cargo test --release --frozen --jobs "${MAXJOBS}"
   install-commands:
   - install -Dm755 target/release/rouge-accounts "%{install-root}%{bindir}/rouge-accounts"
   - install -Dm644 -t "%{install-root}%{unitdir}" own/rouge-accounts.service
