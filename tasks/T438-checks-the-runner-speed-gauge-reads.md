@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:01Z
+updated: 2026-12-22T07:55Z
 ---
 
 ## Goal
@@ -28,7 +28,7 @@ What would lift it: a gauge that tracks the checks' real work. Measure several w
 ## Done when
 
 - [ ] The gauge's ratio follows a real render's within 15% over at least ten arm64 and ten x86_64 conformance jobs, read from the runs.
-- [ ] speed-reference.json and kit/docs/ci.md (Unjudged by speed) say how the gauge is taken and why.
+- [x] speed-reference.json and kit/docs/ci.md (Unjudged by speed) say how the gauge is taken and why.
 
 ## Log
 
@@ -42,3 +42,15 @@ What would lift it: a gauge that tracks the checks' real work. Measure several w
   - The change (9f0e59f5 [x86_64]): sixteen warm-up runs, then the median of fifteen, about 0.3 s more.
   - Remote, the new gauge: 2.45 to 3.12, median 2.6, over twelve processes. With three busy processes beside it: 2.84 to 3.13.
   - The references must be derived again for the new figure, by the documented method, from this branch's conformance jobs. The run on 9f0e59f5 is the first.
+- 2026-12-22T07:35Z Run 50995637932 on 9f0e59f5 [x86_64]: green on both architectures.
+  - The new gauge in CI: arm64 reactMs 5.73 (jsMs 3.38), Panning render 26.2 ms. x86_64 reactMs 6.83 (jsMs 2.86), Panning 28.7 ms.
+  - By the documented method: arm64 5.73 x 27.09 / 26.2 = 5.92, x86_64 6.83 x 25.02 / 28.7 = 5.95.
+  - 8dff6905 [x86_64] writes the references 5.9 and 6.0 and the account in kit/docs/ci.md, Unjudged by speed.
+  - Its run is the first check of the new references: ratio against Panning's own ratio in each job.
+  - Ten jobs of each architecture on main then settle item 1.
+- 2026-12-22T07:51Z Second arm64 job (run 51001671971, 8dff6905): gauge 8.55 ms, ratio 1.45 against 5.9. Panning's render 42.96 ms, 1.59 times the morning's 27.09.
+  - The gauge says 1.45 where the real render says 1.59, within 10%.
+  - The first job: gauge 5.73 (0.97) against Panning 26.2 (0.97).
+  - Gauge over Panning across the two jobs: 0.219 and 0.199. With the old gauge, the same arm64 runners gave 0.31 to 0.49 for Panning renders of 38 to 41 ms.
+  - Two arm64 jobs so far; ten are needed.
+- 2026-12-22T07:55Z checked: speed-reference.json and kit/docs/ci.md (Unjudged by speed) say how the gauge is taken and why.

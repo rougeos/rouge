@@ -5,7 +5,7 @@ status: in-progress
 owner: accounts agent
 area: os
 created: 2026-12-17
-updated: 2026-12-18T16:00Z
+updated: 2026-12-22T07:47Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -20,18 +20,25 @@ Branch base/accounts-space, in stages; the first stage alone removes the data lo
 
 ## Choice
 
-Account storage, the one call for you from this round (work goes on meanwhile).
-To stop the data-loss risks the reviews kept finding, I removed the trim at sign-out: space now returns to the disk only by shrinking the folder.
-Measured cost on one case (write 4 GiB, delete 3 GiB, sign out): the signed-out folder keeps 1957 MiB on disk instead of 1116, so about 840 MiB more, until that user signs in again.
-On a machine with one user this changes nothing in practice. With several users, each signed-out user can hold several hundred MiB that others and updates cannot use.
-The other result: the feared hole in the design is not there (a write the folder accepted was never lost when the disk around it was full).
-A safe trim is possible later: after the folder is closed, on a mount only the service has; it adds a step and a failure mode to every sign-out.
+Account storage: when a signed-out person's folder holds more disk than its files need, do we build the step that gives it back?
 
-1. Accept the cost now; build the safe trim later as its own task
-2. Build the safe trim before this lands
-3. Accept the cost for good; no trim
+Background. Each person's folder is one large encrypted file on the disk, with its own file system inside. When the person deletes files, the space is free inside their folder, but the large file does not get smaller by itself.
 
-Lean: 1
+What gives space back today: at sign-out the service shrinks the folder and cuts off the end of the large file, within a time limit. That is safe, and it is on main since 2026-12-18.
+
+What was removed: a second step, the trim, which also gave back the free space in the middle of the large file. Five reviews in a row found ways it could lose data, so it was taken out.
+
+What it costs. A signed-out folder keeps somewhat more disk than its files need, until that person signs in again. Measured once (write 4 GiB, delete 3 GiB, sign out): 1957 MiB kept instead of 1116, so about 840 MiB more.
+
+Who notices. With one person on the machine: nobody. With several: each signed-out person can hold a few hundred MiB that the others cannot use.
+
+The step can be built safely later (done after the folder is closed, where only the service can reach it). It adds a step, and a way to fail, to every sign-out.
+
+Lean: 1. It matters only on machines shared by several people, so it can wait behind the bricks.
+
+1. Live with it for now; the safe trim is a task for later
+2. Live with it for good; no trim
+3. Build the safe trim now, before other work
 
 ## Done when
 
@@ -237,3 +244,4 @@ Lean: 1
   - With run 50307769052, every part of the full stress test has now passed on main's image with both T188 fixes.
   - The rerun's verdict job is red for a fault of the workflow (it did not find a single job's results file), corrected on main.
   - Left open here: the owner's answer on the trim's cost, and the check on the lab desktop with a signed-in session (the account service's own lab checks are done: T188's log)
+- 2026-12-22T07:47Z reworded: Account storage: when a signed-out person's folder holds more disk than its files need, do we build the step that gives it back? Background. Each person's folder is one large encrypted file on the disk, with its own file system inside. When the person deletes files, the space is free inside their folder, but the large file does not get smaller by itself. What gives space back today: at sign-out the service shrinks the folder and cuts off the end of the large file, within a time limit. That is safe, and it is on main since 2026-12-18. What was removed: a second step, the trim, which also gave back the free space in the middle of the large file. Five reviews in a row found ways it could lose data, so it was taken out. What it costs. A signed-out folder keeps somewhat more disk than its files need, until that person signs in again. Measured once (write 4 GiB, delete 3 GiB, sign out): 1957 MiB kept instead of 1116, so about 840 MiB more. Who notices. With one person on the machine: nobody. With several: each signed-out person can hold a few hundred MiB that the others cannot use. The step can be built safely later (done after the folder is closed, where only the service can reach it). It adds a step, and a way to fail, to every sign-out. Lean: 1. It matters only on machines shared by several people, so it can wait behind the bricks. (1: Live with it for now; the safe trim is a task for later; 2: Live with it for good; no trim; 3: Build the safe trim now, before other work)

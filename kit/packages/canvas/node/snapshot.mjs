@@ -45,7 +45,8 @@ async function bundleCanvas(folders, outfile) {
     define: { "process.env.NODE_ENV": '"production"' },
     external: ["bun:sqlite", "bun:jsc", "node:*"],
     banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
-    nodePaths: [join(KIT, "node_modules")],
+    // The workspace's packages, at the repository's root (beside kit/), for entries outside it.
+    nodePaths: [join(dirname(KIT), "node_modules")],
     plugins: [
       {
         name: "canvas-entries",

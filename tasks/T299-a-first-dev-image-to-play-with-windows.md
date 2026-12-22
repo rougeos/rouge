@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T06:31Z
+updated: 2026-12-22T07:47Z
 ---
 
 ## Goal
@@ -405,3 +405,6 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-22T06:31Z For the next desktop pin (T244 stage 2's, named by the kit coordinator when it is on main):
   - G7's shadow reference becomes the same spot with Tasks closed first, so the same pixels are read before and after (kit coordinator's choice, #1571).
   - build/t257/ is kept until then.
+- 2026-12-22T07:47Z Main's run on 4afb77d8 is read green by the OS coordinator: run 50990693017, 73.4 min. The dev image ghcr.io/rougeos/rouge-dev:latest now holds pin 8af969d2 on kernel 7.4.
+  - On the lab PC under the Nvidia driver: READY at 738 ms; the strip reserves its row; the background, the strip, Tasks and Demo are drawn and framed.
+  - base/kit-pins is deleted.

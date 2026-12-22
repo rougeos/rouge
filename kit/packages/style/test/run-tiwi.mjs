@@ -38,8 +38,8 @@ if (!failed) {
   if (t.status) failed = true;
 }
 
-// Types. tsc from the workspace.
-const tsc = resolve(here, "../../../node_modules/.bin/tsc");
+// Types. tsc from the workspace, at the repository's root.
+const tsc = resolve(here, "../../../../node_modules/.bin/tsc");
 const a = spawnSync(tsc, ["-p", resolve(here, "tsconfig.json")], { encoding: "utf8" });
 console.log(`types: typeTests.tsx and the ported tests: tsc exit ${a.status}${a.stdout ? "\n" + a.stdout : ""}`);
 if (a.status) failed = true;

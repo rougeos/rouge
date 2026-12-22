@@ -110,6 +110,10 @@ On the machine, under the checkout's gitignored `build/` and nowhere else:
 - Disk: kit keeps within 30 GB there (image about 3.4 GB, cargo's home about 1 GB, each slot's
   target folder emptied before a run when it passes 8 GB, worktrees about 1 GB each with their
   `node_modules`). No run starts with less than 15 GB free on the machine.
+- A slot is a worktree that keeps its ignored files between runs. A run of a commit with the npm
+  workspace at the repository's root (T244) first removes a `kit/node_modules` left by a run of an
+  older commit, which npm would take for the workspace; `npm ci` (from `kit/` or the root) then
+  installs at the root.
 - arm64 only: x86_64 is checked by the workflow.
 - The command reads output through the remote tool's terminal: a run's output is plain text,
   and a very long log (over about 100,000 lines) is cut in `log`; read `/src/build/ci-logs` with
