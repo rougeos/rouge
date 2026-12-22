@@ -178,16 +178,24 @@ def scene(renderer, scale, target, work, out, also_print):
                     w = ids()[wid]
                     x, y = w["x"] + 60, w["y"] + 15
                     before = hc.ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
+                    start_frames, start_blurs = before, hc.ask(ctl, {"cmd": "material"})["stats"]["blurs"]
+                    timed_out = 0
                     hc.ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
                     for k in range(24):
                         x, y = x + step[0], y + step[1]
                         hc.ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
-                        hc.wait_for(lambda: hc.ask(ctl, {"cmd": "frames"})["frames"]["drawn"] > before, 2)
+                        if not hc.wait_for(lambda: hc.ask(ctl, {"cmd": "frames"})["frames"]["drawn"] > before, 2):
+                            timed_out += 1
                         before = hc.ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
                         if scale == 1 and k % 4 == 3 and tag != "auto":
                             save(out, f"{name}-{tag}-{k // 4}.png", ctl, scale, view, also_print)
                             before = hc.ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
                     recent = hc.ask(ctl, {"cmd": "frames"})["frames"]["recent"]
+                    end_frames = hc.ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
+                    w2 = ids()[wid]
+                    report[f"{tag}_counts"] = {"frames": end_frames - start_frames, "no_frame": timed_out,
+                                               "blurs": hc.ask(ctl, {"cmd": "material"})["stats"]["blurs"] - start_blurs,
+                                               "moved": [w2["x"] - w["x"], w2["y"] - w["y"]], "recent": len(recent)}
                     hc.ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "release"})
                     report[f"{tag}_frames_ms"] = stats([us / 1000.0 for _, us in recent[-24:]])
 
