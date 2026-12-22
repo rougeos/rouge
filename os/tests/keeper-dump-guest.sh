@@ -43,7 +43,18 @@ echo "== coredump.conf, as read:"; systemd-analyze cat-config systemd/coredump.c
 echo "== debug.exception-trace (the kernel logs a crash's registers on arm64 when 1): $(cat /proc/sys/debug/exception-trace 2>&1); kernel.print-fatal-signals: $(cat /proc/sys/kernel/print-fatal-signals 2>&1)"
 echo "== python ctypes: $(python3 -I -c 'import ctypes; print("yes")' 2>&1 | tail -1)"
 echo "== this shell's core limit: $(ulimit -Sc)/$(ulimit -Hc)"
-echo "== rouge-machine-area.service's: $(systemctl show -P LimitCORESoft rouge-machine-area.service)/$(systemctl show -P LimitCORE rouge-machine-area.service)"
+# The process that reads the key (the machine area's unit: its shell and
+# cryptsetup) holds it as surely as the keeper: its limit must be 0 too.
+usoft=$(systemctl show -P LimitCORESoft rouge-machine-area.service); uhard=$(systemctl show -P LimitCORE rouge-machine-area.service)
+echo "== rouge-machine-area.service's core limit: $usoft/$uhard"
+result unit-limit-zero "$(judge [ "$usoft/$uhard" = 0/0 ])"
+# What the kernel logs about a crash: registers with print-fatal-signals on
+# every architecture, and with exception-trace on aarch64 (on x86_64 it is 1
+# by default and logs the fault's addresses and the bytes at the instruction
+# pointer, not the registers). Both are the kernels' defaults; this catches
+# a change.
+pfs=$(cat /proc/sys/kernel/print-fatal-signals); xt=$(cat /proc/sys/debug/exception-trace)
+result crash-logging-default "$(judge eval '[ "$pfs" = 0 ] && { [ "$(uname -m)" != aarch64 ] || [ "$xt" = 0 ]; }')"
 
 must mkdir -p -m 0700 "$K" "$K/cwd" "$K/state"
 # A marker of 4 + 48 characters, random at each run.

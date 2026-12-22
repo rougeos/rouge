@@ -3690,8 +3690,10 @@ def t_keeper_dump():
             "whose soft core limit is raised the same way: the key is refused (derive: exit -11, no byte of key out), "
             "the keeper read its own core limit as 0/0, systemd-coredump logged the crash 'without generating a "
             "coredump', coredumpctl has no dump of it, no file appeared under /var/lib/systemd/coredump nor in the "
-            "keeper's working folder, and the marker is nowhere in the journal since the crash. The image's "
-            "core_pattern, the handler's unit and its configuration are printed as evidence")
+            "keeper's working folder, and the marker is nowhere in the journal since the crash. The machine area's unit, "
+            "which reads the key, has its core limit at 0/0. kernel.print-fatal-signals is 0, and on aarch64 "
+            "debug.exception-trace is 0 (the kernels' defaults). The image's core_pattern, the handler's unit and its "
+            "configuration are printed as evidence")
     d = overlay("MS3")
     with vm(d, "MS3") as v:
         v.login(300)
@@ -3700,7 +3702,7 @@ def t_keeper_dump():
         v.poweroff()
     got = dict(re.findall(r"^result (\S+) (yes|no)", out, re.M))
     want = ["control-dump-holds-marker", "refused", "keeper-limit-zero", "no-dump-kept", "handler-saw-the-crash",
-            "marker-not-in-journal"]
+            "marker-not-in-journal", "unit-limit-zero", "crash-logging-default"]
     ok = all(got.get(k) == "yes" for k in want) and "setup" not in got
     record("MS3", "A keeper that crashes while it holds its answer leaves no core dump through machine-secret",
            crit, ok, f"results: {got}\n{out}")
