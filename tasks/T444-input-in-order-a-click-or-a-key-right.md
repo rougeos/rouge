@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:26Z
+updated: 2026-12-22T08:28Z
 ---
 
 ## Goal
@@ -52,3 +52,6 @@ The first step is a design, not code: what waits for what (presses and keys held
   - macOS is checked on the test machine before landing.
   - It is a patch of 200 to 300 lines on our renderer fork, which every later move of the fork carries; accepted, with its checks listed beside the patch.
   - Build starts when T440 is on main.
+- 2026-12-22T08:28Z The coordinator took the proposal's picks as the design (2026-12-22): the busy limit as the bound, with keys kept through a stall; strict order; the launch case as its own compositor task (T455); macOS checked on the test machine before landing.
+  - Wrote it as kit/docs/proposals/held-input.md on branch kit/t444-held-input, with the coordinator's conditions: the typing, drag and key-repeat checks, and the code paths that keep the compositor's close, move and shortcuts out of the queue.
+  - Building starts once T440 is on main.

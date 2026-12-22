@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:23Z
+updated: 2026-12-22T08:28Z
 ---
 
 ## Goal
@@ -82,3 +82,5 @@ Wanted: fingers resting on the trackpad stop a glide at once on our desktop, thr
   - The renderer patch was sent to the coordinator for the fork.
 - 2026-12-22T08:23Z The renderer's side (two fingers resting become a touchpad scroll that has not moved) is on our fork as 28df50bc, tag pin-2026-12-22f, pushed by the coordinator after reading it. On the remote machine, as the agent reports: at the old pin the check fails 4 of 6; with the patch, four runs in a row pass 6 of 6 (0.0 points of glide after the hold).
   - It lands after T371, whose patch is under it on the fork, and after the outside readers' points on the compositor side are settled.
+- 2026-12-22T08:28Z Pin moved on kit/t449-hold to 28df50bc (the fork's tag pin-2026-12-22f, the seat patch on top of T371's pin e), commit 3595983d (pushed with [skip ci]). The patch file moved out of proposed/, its note and table row are in the patch README, and changes.md has a Note.
+  - Remote run 20261222-082438-5eb1 at the new pin: the behaviour parts hold, flick, scroll-points and window-size all pass (hold 6 of 6: 0.0 points after the hold, bound 112.7).
