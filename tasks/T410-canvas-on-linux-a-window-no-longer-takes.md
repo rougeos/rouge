@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:39Z
+updated: 2026-12-22T04:49Z
 ---
 
 ## Goal
@@ -21,9 +21,9 @@ Who pays: every agent canvas request that changes the stage, a design round's pr
 
 ## Done when
 
-- [ ] The cause named: which change of the renderer's port makes a growth or a small height not take, in the headless session and (checked, not assumed) on our compositor for an app that sets its window's size.
+- [x] The cause named: which change of the renderer's port makes a growth or a small height not take, in the headless session and (checked, not assumed) on our compositor for an app that sets its window's size.
 - [ ] Fixed where it belongs (our backend, or a patch for our fork handed to the coordinator), with a check that was first seen to fail: a window asked to grow, and to fit a small entry, has that size.
-- [ ] The stage fit no longer fails silently: a fit that does not take is an error in the control interface's answer, and the conformance group asserts the fitted size.
+- [x] The stage fit no longer fails silently: a fit that does not take is an error in the control interface's answer, and the conformance group asserts the fitted size.
 - [ ] The conformance group's time is back near 30 s on the workflow, read from a run.
 - [ ] Checked by the coordinator and on main.
 
@@ -65,3 +65,9 @@ Who pays: every agent canvas request that changes the stage, a design round's pr
   - Grow right after shrink: 5 of 5 grow. No log line, since nothing is clamped.
   - Written in shell-surfaces.md and in the changes.md Note.
   - Pushed 42daa33c with [painter], for the workflow run: arm64, macOS, and the compositor for shard 2. window-size.sway.grow-after-shrink is expected to fail until the patch is on the pin.
+- 2026-12-22T04:49Z The coordinator asked for a bound on the patch: a size set aside for a second at most (STALE_ECHO_WINDOW); done, in the proposed patch at 4a3566b8.
+  - New check later-size (sway): two sizes asked back to back, then two seconds later sway gives the first size; the window takes it. It passes at the pin, with the old patch and with the bounded one. So it does not prove the bound: sway answers every size, which clears the list.
+  - grow-after-shrink with the bounded patch: 5 of 5 on sway (remote run 20261222-044308); at the pin, 4 of 5 fail.
+  - The landing head is 4a3566b8, without grow-after-shrink; it comes back with the pin's move. Workflow run 50975304072 (arm64, macOS, compositor).
+- 2026-12-22T04:49Z checked: The cause named: which change of the renderer's port makes a growth or a small height not take, in the headless session and (checked, not assumed) on our compositor for an app that sets its window's size.
+- 2026-12-22T04:49Z checked: The stage fit no longer fails silently: a fit that does not take is an error in the control interface's answer, and the conformance group asserts the fitted size.

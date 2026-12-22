@@ -1,11 +1,11 @@
 ---
 id: T422
 title: A press in the demo: 55 ms or 7?
-status: in-progress
+status: done
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:34Z
+updated: 2026-12-22T04:50Z
 ---
 
 ## Goal
@@ -38,3 +38,8 @@ Also one glide reading of 390 ms in the same review that nothing explains.
   - bench.py's t_click now says what it measures.
   - lists.py's glide script waits 1.5 s between glides.
   - Checked on the remote machine: the glide's worst interval in the React list is now 26 ms (it was 381 to 390), median 20.8, no empty row.
+- 2026-12-22T04:50Z done
+
+## Result
+
+Neither reading was a fault of the product. The 390 ms in a glide was the bench's own pause between two glides, counted as a frame; with a longer pause the worst interval is 26 ms. The 55 ms press is two frames of a 60 Hz test output (the press's own frame, then the app's change), not app work: the app's own part is 6.7 ms. Both benches now say what they measure. On main.

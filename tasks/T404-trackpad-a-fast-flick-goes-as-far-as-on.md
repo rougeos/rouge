@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:46Z
+updated: 2026-12-22T04:47Z
 ---
 
 ## Goal
@@ -97,3 +97,15 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
   - The patch's note moved from proposed to carried, with what the release speed is computed over and why whole milliseconds are small next to the fault; the file left proposed/.
   - The full kit run is 50974799820. The desktop run on the curve, 50970282736 (59e6bbf5), is green, and nothing under desktop/ changed since.
   - The laptop's strokes through the patched app under each curve match the model to 0.3 points or better (remote run 20261222-044010-08aa).
+- 2026-12-22T04:47Z The curve to try, for the owner's one trial once the laptop's image holds the pin with the patch (the coordinator sends it).
+  - The command: set_scrolling with gain 1, v_half 130, top 2.5, v_grow 5000. The compositor's default stays today's curve (top 1) until the owner has tried it.
+  - The laptop's 17 recorded strokes at their own times, through our compositor's mapping and the patched app (remote run 20261222-044010-08aa), matched the offline model within 1% on all six curves tried.
+  - Points, the middle stroke of each kind. The macOS column is the owner's macOS strokes of the same length (typical / long / longest tenth); then E, the new curve, and G.
+  - A nudge: macOS 250 / 370 / 660; E 165; new 167; G 140.
+  - An ordinary scroll: macOS 175 / 285 / 420; E 395; new 432; G 612.
+  - A brisk one: macOS 460 / 950 / 1680; E 415; new 485; G 771.
+  - A flick: macOS 900 / 3850 / 4950; E 1660; new 3255; G 4872.
+  - The new curve keeps ordinary scrolls within 10% of E. It sends a flick to the middle of the long end of the owner's macOS flicks (p75 to p90).
+  - After the fix, G would go further than what the owner called better.
+  - Weaknesses: strokes matched by duration, not finger travel; the macOS lists were short, so their median mixes in flicks that hit the end; few strokes of each kind (6, 3, 3, 5).
+  - A step down, named only if the owner says flicks go too far: top 2, v_grow 4000 (a flick about 2950).
