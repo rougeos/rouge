@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:25Z
+updated: 2026-12-22T08:38Z
 ---
 
 ## Goal
@@ -66,3 +66,7 @@ The values (how far along an edge the diagonal reaches, how far inside the outli
 - 2026-12-22T08:25Z Merged origin/main (T370, T446 and others) and set corner_grips' step time to the measured 17 (a09d53ac).
   - At the coordinator's asking (T450 will change FRAME_RADIUS), the checks now take the frame's and the shaped windows' radius as one value each (FRAME_RADIUS, SHAPE_RADIUS at the top of the step) and compute the notch, the point 1 inside the curve, the points beside the corners and the reach from it; grips.rs's unit tests give the radius explicitly and use no FRAME_RADIUS.
   - The build machine refused the run (14 GB free, 15 needed), so the desktop workflow was started by hand on the head.
+- 2026-12-22T08:38Z The desktop workflow is green on the exact head 1fb25729 (main merged, checks taking the radius as one value), run 51010331049: four parts, 81 of 81 steps, PASS: 0 failed in each.
+  - Unit tests 82 passed; 104 PASS lines of T448, no FAIL; the one UNJUDGED line is gles frame time with six windows on a loaded runner, not this change's.
+  - corner_grips: 16.5 s pixman, 16.7 s gles.
+  - Removed what this task put on the build machine: build/t448-libs on both slots (114 MB on slot 2).
