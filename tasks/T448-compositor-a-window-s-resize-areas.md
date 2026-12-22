@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T09:59Z
+updated: 2026-12-22T10:07Z
 ---
 
 ## Goal
@@ -113,3 +113,4 @@ The values (how far along an edge the diagonal reaches, how far inside the outli
   - unit tests: 8 of 15 fail (the band, 5 points out, across the curve, the reach, the framed window, flush with the screen's edge, every size, the values); the 7 that pass are the guards main already keeps (the notch, past the band inside, maximized, small window, screen corner, our controls clear, values refused).
   - headless grip_band and corner_grips, pixman, at 1x, 1.5x, 1.75x and 2x: 137 FAIL and 121 PASS lines; every band, corner, drag, leave, set_grips-moves-a-line and flush-edge check fails; the guards pass (our controls' presses, the front window, maximized, refusals).
   - The toolbar's end control at its smallest size is 1.25 points clear of the diagonal (the study's 1.3 was for a circular corner); the check holds it above 1.
+- 2026-12-22T10:07Z The rule on kit/t448-grips (b9df7da7, with set_grips, grips and the docs); on the remote build machine at 551aa7d04a: 87 of 87 unit tests pass, clippy clean, headless grip_band, corner_grips and cursors on pixman 316 PASS and 0 FAIL (272 of them T448's). The desktop run on ea515df1 is started.

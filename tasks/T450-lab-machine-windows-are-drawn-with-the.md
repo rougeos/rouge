@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:51Z
+updated: 2026-12-22T10:09Z
 blocked: On main (152a5462). Waiting on the OS coordinator's look on the lab machine, which needs the next desktop pin in a published image.
 ---
 
@@ -74,3 +74,5 @@ First the facts, from the lab machine's journal (asked of the OS coordinator): w
   - On the first two items, ticked: the cause is named, though not from the journal and not the one the task supposed. The painter's piece was never at fault; the frame's radius was 10 where the design's window radius is 18. The fix is where the fault was.
   - Left: the OS coordinator's look on the lab machine, on the next desktop pin. It has been told what to look at.
 - 2026-12-22T08:51Z blocked: On main (152a5462). Waiting on the OS coordinator's look on the lab machine, which needs the next desktop pin in a published image.
+- 2026-12-22T10:09Z The image run for the pin that carries this (51017273529, pin 152a5462) ended red on one check, the new one that reads a framed window's lower corners: a fault in the check, not in the corners (image agent). It opened its window without a title bar, which our compositor does not frame, and another window lay over both corners.
+  - Everything else in that run passed, and both architectures' images built from the root workspace. The check is fixed and a second full run is going (51029963631), about 50 minutes; the lab machine's look at the corners follows it.

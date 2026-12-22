@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T09:31Z
+updated: 2026-12-22T10:12Z
 ---
 
 ## Goal
@@ -82,3 +82,12 @@ What would lift it: a part declares itself (its name, its shard) in a file of it
   - Docs: a branch run is now 10 jobs (T437's compositor plus a fourth shard), 17 on main.
 - 2026-12-22T09:29Z Pushed 95477a76 [x86_64] after T438's run ended; run 51022557418 in progress.
 - 2026-12-22T09:31Z Merged kit/t438-speed-gauge into kit/t436-parts (coordinator's plan: one landing run for both) as dce716d3 [x86_64]; no conflict. Run 51022860708 is the landing run for T436 and T438; 51022557418 is superseded.
+- 2026-12-22T10:11Z Landing run 51022860708 (dce716d3, with T438) green on both architectures.
+  - Shard check (arm64): 4 shards, 1665 PASS, 0 FAIL, 3 KNOWN (back-to-back's T444 ones), 0 UNJUDGED. No 'FAIL stopped.' line in any shard.
+  - Parts a shard and arm64 job times: 1, 8 parts (7 + worker), 9m27s; 2, 14 parts, 9m09s; 3, 5 parts (4 + tasks), 9m39s; 4, 25 parts, 10m04s. Conformance 9m59s. x86_64 shards 8m03s to 10m15s.
+  - closing ran under our compositor on arm64 (closing.ours.* PASS) in 3 s; back-to-back 36 s, 6 PASS and 3 KNOWN; shell-feed 5 s.
+  - Push to arm64's last result 16m05s (build 5m06s); to x86_64's last 30m48s.
+  - Jobs: 18 ran (with macOS and [x86_64]); a branch without them is 10.
+- 2026-12-22T10:12Z The landing run for this and T438 together (51022860708 on dce716d3) passed on both architectures, as reported: four shards, 1,665 PASS, no FAIL, nothing UNJUDGED; arm64 verdict 16 minutes after the push, x86_64 at 31.
+  - Not landed on it: the coordinator landed the fonts fix twelve minutes before the run ended, and it touched the very files this change replaces, so the branch no longer merges. The coordinator's ordering fault. The branch merges main once more and runs once more; nothing else of kit lands before it.
+  - The command system's branch (T094) merges this branch's new head and runs in parallel, so that it can land right after without a third run.

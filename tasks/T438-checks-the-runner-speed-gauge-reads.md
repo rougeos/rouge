@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T09:31Z
+updated: 2026-12-22T10:11Z
 ---
 
 ## Goal
@@ -92,3 +92,7 @@ What would lift it: a gauge that tracks the checks' real work. Measure several w
 - 2026-12-22T09:30Z The run with both figures (51015072345 on a09494a3, green on both architectures, as reported by the agent): arm64 steady ratio 0.95 against the real render's 1.03; x86_64 steady 1.09 and cold 1.33 against the real render's 1.41 and 1.23, so there the cold figure is the one that follows a slow runner, and the rule (the larger of the two) picked it.
   - Not landed on that run: main's framework tree moved three times since the branch's base (T433, T432, T440). The branch is merged into T436's, and one run lands both.
 - 2026-12-22T09:31Z Merged into kit/t436-parts as dce716d3; run 51022860708 is T438's landing run, with T436 (main's T432, T433, T440 included).
+- 2026-12-22T10:11Z Landing run 51022860708 (with T436) green.
+  - arm64: steady 5.21 ms, 0.88; cold 8.03, 0.67; judged steady 0.88. Panning 1.05 (assistive) and 1.04 (switch).
+  - x86_64: steady 6.95, 1.16; cold 14.97, 1.45; judged larger 1.45. Panning 1.41 and 1.24.
+  - Against Done when item 1 (within 15% of Panning): x86_64's judged ratio is within it (1.45 against 1.24 to 1.41); arm64's steady 0.88 is 16% under Panning's 1.05 in this job, just outside. The arm64 cold figure (0.67) is still the one that wanders. Two jobs so far; item 1 stays open for main's runs.
