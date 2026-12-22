@@ -9,6 +9,9 @@
 //! drawn frame, `{"t", "undrawn": why}` at each frame not drawn, `{"t", "shown"}` when the window
 //! is shown or hidden (t: seconds of the system's uptime, the clock of the posted
 //! events; y: the list's offset in points, negative past the top). Exits after SECONDS (10).
+//! With `MAC_FLICK_REDUCED_MOTION=1` the window asks for reduced motion through the hook the
+//! renderer reads for the system's setting (`Cx::reduced_motion`, as inspect's `reduced_motion`
+//! does in our apps; T469).
 
 #[cfg(target_os = "macos")]
 fn main() {
@@ -16,7 +19,11 @@ fn main() {
     use std::io::Write;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    fn view(_: &(), _: &mut Cx<()>) -> El {
+    static REDUCED: AtomicBool = AtomicBool::new(false);
+    fn view(_: &(), cx: &mut Cx<()>) -> El {
+        if REDUCED.load(Ordering::Relaxed) {
+            cx.reduced_motion(true);
+        }
         col().size(500.0, 600.0).child(
             col().key("list").size(500.0, 600.0).scroll(ScrollSpec { stick_bottom: false }).child(el().w_full().h(28.0 * 1000.0)),
         )
@@ -30,6 +37,7 @@ fn main() {
     }
     static READY: AtomicBool = AtomicBool::new(false);
 
+    REDUCED.store(std::env::var("MAC_FLICK_REDUCED_MOTION").is_ok_and(|v| v == "1"), Ordering::Relaxed);
     let seconds: f64 = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(10.0);
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs_f64(seconds));

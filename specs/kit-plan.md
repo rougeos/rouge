@@ -148,6 +148,12 @@ Placed on 2026-12-21, in this order after what is already in work:
 - **Menus and popups may leave their window (T535): asked by the owner, 2026-12-22** ("I don't think it should be a requirement that menus are drawn within window's edge. That's not how macOS works."). An overlay in a surface of its own, a new primitive of the core: design first, ruled on by the coordinator, then our desktop, then macOS. The menu bar's menus need it (T430); outside its window a menu's material is blurred by the compositor (T530).
 - App ids move from the placeholder io.rouge to com.rougeos (D227, T533): one mechanical change in the framework, after the launch work (T486) is on main.
 - Wide-gamut (P3) color (T531; the base's part is T529): a study first, of how the tokens are written; no token changes before the owner has seen the proposal.
+- The compositor's control socket lists a display's color properties (T537): small, and it comes before the study, since the base's table of what each machine's screen offers (T529) and the study both read from it.
+- The scroll fade in every sidebar (T539; the owner, 2026-12-22: "we should scrollfade in all sidebars"): the fade becomes the Sidebar's own behaviour, after T298's values are on main; a design round on the Tasks app and the Files prototype first, since it changes about 120 pictures and meets the Tasks app's first-row alignment (T150).
+- The backend crate's own unit tests run in the workflow (T542): today no job runs them. Before the next piece that adds tests there; the cost against the unit job is measured first.
+- An app kept with no window releases its closed window's host and tree (T541): after the launch work (T486), measured first; it matters for Files, which stays running by design.
+- A shell piece's surfaces describe their content to checks (T543): now, since every shell piece (the menu bar first, T430) is otherwise checked by pixels only. Stage 1 needs no renderer change.
+- An element can have an accessible description beside its name (T544): queued behind the bricks; with it, whether the library gets an empty-state control.
 
 ## Waiting
 
