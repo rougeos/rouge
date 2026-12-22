@@ -208,6 +208,11 @@ fn held_input() -> bool {
     hold_on() && rune::input_held()
 }
 
+/// Input waits in the renderer's hold (from any thread; the inspect interface's `act`).
+pub fn input_waiting() -> bool {
+    held_input()
+}
+
 /// The highest event count a ping of the hold's own has asked about.
 static ASKED: AtomicU64 = AtomicU64::new(0);
 

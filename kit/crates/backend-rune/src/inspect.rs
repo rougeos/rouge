@@ -146,7 +146,9 @@ impl Inspector for RuneInspector {
         let waited = || {
             let mut o = crate::busy::outstanding();
             let mut asked: Option<Instant> = None;
-            while o != (0, 0) && start.elapsed() < ANSWER_WAIT {
+            // Input the renderer holds for the app's answer (busy.rs, the input hold) came before
+            // this act, as a person's click before the next: it goes first.
+            while (o != (0, 0) || crate::busy::input_waiting()) && start.elapsed() < ANSWER_WAIT {
                 // The app is asked itself, so that the wait is the app's answer time (a few ms),
                 // not the watchdog's pace: a check's presses in a row keep their own pace.
                 if o.0 > 0 && asked.is_none_or(|t| t.elapsed() >= Duration::from_millis(50)) {
@@ -161,8 +163,9 @@ impl Inspector for RuneInspector {
         let mut o = waited();
         let mut answered_at = (o == (0, 0)).then(Instant::now);
         // Rune acts on a node of a given tree revision; ours acts by id on the current tree. When
-        // the tree changes between reading the revision and acting (an animation, a commit),
-        // Rune refuses the stale revision and we try again with the new one.
+        // the tree changes between reading the revision and acting (an animation, a commit), or
+        // the window still has a commit or input queued, Rune refuses the stale revision and we
+        // try again with the new one, a few ms later, for at least 20 tries and `ANSWER_WAIT`.
         let mut stale = 0;
         loop {
             let rev = self.call("tree", json!({}), Duration::from_secs(20))?.get("revision").cloned().unwrap_or(json!(0));
@@ -171,10 +174,12 @@ impl Inspector for RuneInspector {
                 Err(e) => e,
             };
             if e.contains("stale tree revision") {
+                // A commit or input the window has queued: it is gone by its next frame.
                 stale += 1;
-                if stale >= 20 {
+                if stale >= 20 && start.elapsed() >= ANSWER_WAIT {
                     return Err(e);
                 }
+                std::thread::sleep(Duration::from_millis(5));
                 continue;
             }
             if !e.contains("declined action") {
