@@ -2795,24 +2795,39 @@ def t_session_anvil():
 
 # What the compositor's control socket says about the windows, read as the
 # session's user (desktop/compositor/README.md, "control"): one JSON line.
+# `windows.py` prints the control socket's windows as a JSON list, [] when
+# it cannot read them (G7's checks read windows that are there). With the
+# argument `checked` (G8, T519) it prints {"ok": ..., "error": ..., "windows":
+# [...]} instead, ok true only for a reply of ours with its list, so that an
+# empty list is told apart from a reading that failed.
 G7_WINDOWS = """import json, os, socket, sys
-rt = os.environ["XDG_RUNTIME_DIR"]
-names = sorted(n for n in os.listdir(rt) if n.startswith("wayland-") and n.endswith(".control"))
-if not names:
-    print("[]"); sys.exit(0)
-s = socket.socket(socket.AF_UNIX)
-s.settimeout(10)
-s.connect(os.path.join(rt, names[0]))
-s.sendall(b'{"cmd":"windows"}\\n')
-d = b""
-while not d.endswith(b"\\n"):
-    c = s.recv(65536)
-    if not c:
-        break
-    d += c
-r = json.loads(d)
-ws = r.get("windows", []) if isinstance(r, dict) else r
-print(json.dumps([{k: w.get(k) for k in ("id", "app_id", "title", "x", "y", "width", "height", "frame")} for w in ws]))
+def read():
+    rt = os.environ["XDG_RUNTIME_DIR"]
+    names = sorted(n for n in os.listdir(rt) if n.startswith("wayland-") and n.endswith(".control"))
+    if not names:
+        return False, "no control socket in " + rt, []
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(10)
+    s.connect(os.path.join(rt, names[0]))
+    s.sendall(b'{"cmd":"windows"}\\n')
+    d = b""
+    while not d.endswith(b"\\n"):
+        c = s.recv(65536)
+        if not c:
+            break
+        d += c
+    r = json.loads(d)
+    if isinstance(r, dict) and r.get("ok") is True and isinstance(r.get("windows"), list):
+        return True, "", r["windows"]
+    ws = r.get("windows", []) if isinstance(r, dict) else r
+    return False, "the reply holds no list of windows: " + d.decode("utf-8", "replace")[:200], ws if isinstance(ws, list) else []
+checked = sys.argv[1:] == ["checked"]
+try:
+    ok, error, ws = read()
+except Exception as e:  # noqa: BLE001
+    ok, error, ws = False, f"{type(e).__name__}: {e}", []
+ws = [{k: w.get(k) for k in ("id", "app_id", "title", "x", "y", "width", "height", "frame")} for w in ws if isinstance(w, dict)]
+print(json.dumps({"ok": ok, "error": error, "windows": ws} if checked else ws))
 """
 
 # G8 (task T519, os/docs/apps.md): what apps/files.bst and apps/system-apps.bst
@@ -3080,7 +3095,8 @@ def t_play():
              ".../app.slice/app-com.rougeos.Files.service, not restarted, After= and PartOf= graphical-session.target and "
              "wanted by it; its main process runs kit-react.mjs start --app /usr/lib/rouge/apps/files with --windowless "
              "and owns com.rougeos.Files on the session bus (GetConnectionUnixProcessID), and no window of "
-             "com.rougeos.Files is listed. Later in the session, still the same process and no window: an Activate "
+             "com.rougeos.Files is listed (every window reading G8 judges is one the control socket answered with its "
+             "list, and a reading of no Files window also lists another window of the session, Tasks or the demo). Later in the session, still the same process and no window: an Activate "
              "(org.freedesktop.Application at /com/rougeos/Files, busctl, as the user) is answered, and within 30 s one "
              "window of com.rougeos.Files is listed while the bus owner and the unit's main process are still that "
              "process, the only one running Files; a second Activate is answered and leaves that one window, the same "
@@ -3117,6 +3133,18 @@ def t_play():
             return json.loads(out.strip().splitlines()[-1])
         except (ValueError, IndexError):
             return []
+
+    def windows_checked():
+        """G8: (ok, windows, error): ok only when the control socket answered
+        with its list, so that no window is never read from a failed reading."""
+        _, out = v.run(f"{mgr} python3 /run/g7/windows.py checked 2>&1 | tail -1", timeout=60)
+        try:
+            r = json.loads(out.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return False, [], f"no reading: {out.strip()[-200:]}"
+        if not isinstance(r, dict) or not isinstance(r.get("windows"), list):
+            return False, [], f"no reading: {out.strip()[-200:]}"
+        return r.get("ok") is True, r["windows"], r.get("error", "")
 
     def wait_windows(want, seconds=120):
         """Until every predicate in `want` (name -> test of a window) has a window."""
@@ -3163,8 +3191,19 @@ def t_play():
         s = dict(re.findall(r"^(\w+)=(.*)$", out, re.M))
         m = re.fullmatch(r"u (\d+)", s.get("owner", "").strip())
         s["owner_pid"] = m.group(1) if m else ""
-        s["windows"] = [w.get("id") for w in windows() if w.get("app_id") == "com.rougeos.Files"]
+        # Files' windows, from a reading known to have succeeded
+        # (windows_ok), with the other windows it lists as an anchor: a
+        # reading that shows the session's other windows and none of Files.
+        ok, ws, err = windows_checked()
+        s["windows_ok"], s["windows_error"] = ok, err
+        s["windows"] = [w.get("id") for w in ws if w.get("app_id") == "com.rougeos.Files"]
+        s["others"] = sorted({w.get("app_id") for w in ws if w.get("app_id") != "com.rougeos.Files"})
         return s
+
+    def files_no_window(s):
+        """No window of Files, read from a reading that succeeded and lists
+        another window of the session (Tasks or the demo, open then)."""
+        return s.get("windows_ok") is True and s["windows"] == [] and bool(s["others"])
 
     def files_one_process(s, pid):
         """The unit's main process is `pid`, owns the name, and is the only
@@ -3283,7 +3322,7 @@ def t_play():
             and "graphical-session.target" in f8.get("WantedBy", "").split()
             and "kit-react.mjs start --app /usr/lib/rouge/apps/files " in f8.get("cmdline", "")
             and "--windowless" in f8.get("cmdline", "").split()
-            and files_one_process(f8, files_pid) and f8["windows"] == [])
+            and files_one_process(f8, files_pid) and files_no_window(f8))
         ev8.append(f"--- after sign-in: {f8}")
 
         # The pieces of the shell: the strip and the painter.
@@ -3856,23 +3895,24 @@ def t_play():
         # its unit, hands its launch to the unit and ends.
         f_before = files_state()
         checks8["still the same process, with no window, before any launch"] = (
-            files_one_process(f_before, files_pid) and f_before["windows"] == [])
+            files_one_process(f_before, files_pid) and files_no_window(f_before))
         activate = (f"{mgr} busctl --user --timeout=10 call com.rougeos.Files /com/rougeos/Files "
                     f"org.freedesktop.Application Activate 'a{{sv}}' 0")
         rc_a1, o_a1 = rcrun(activate, timeout=60, lines=3)
         end, f_a1 = time.time() + 30, {}
         while time.time() < end:
             f_a1 = files_state()
-            if f_a1["windows"]:
+            if f_a1["windows_ok"] and f_a1["windows"]:
                 break
             time.sleep(2)
         checks8["an Activate opens one window, in the same process"] = (
-            rc_a1 == 0 and len(f_a1["windows"]) == 1 and files_one_process(f_a1, files_pid))
+            rc_a1 == 0 and f_a1["windows_ok"] and len(f_a1["windows"]) == 1 and files_one_process(f_a1, files_pid))
         rc_a2, o_a2 = rcrun(activate, timeout=60, lines=3)
         time.sleep(5)
         f_a2 = files_state()
         checks8["a second Activate reaches the same process, and the one window"] = (
-            rc_a2 == 0 and f_a2["windows"] == f_a1["windows"] and files_one_process(f_a2, files_pid))
+            rc_a2 == 0 and f_a1["windows_ok"] and f_a2["windows_ok"] and len(f_a1["windows"]) == 1
+            and f_a2["windows"] == f_a1["windows"] and files_one_process(f_a2, files_pid))
         _, data = v.run(f"stat -c '%a %U' /home/{u}/apps/com.rougeos.Files/data 2>&1; "
                         f"ls -la /home/{u}/apps/com.rougeos.Files/data 2>&1 | cut -c1-160 | head -8")
         checks8["its data folder is the user's, 700"] = data.splitlines()[:1] == [f"700 {u}"]
@@ -3897,7 +3937,8 @@ def t_play():
             and f_op.get("ActiveState") == "active" and f_op.get("Slice") == "app.slice"
             and unit_ok("io.rouge.prototypes.Messages") and unit_ok("org.gnome.Zenity"))
         checks8["the strip's opener reaches the same process, and the one window"] = (
-            rcs["files"] == 0 and f_op["windows"] == f_a1["windows"] and files_one_process(f_op, files_pid))
+            rcs["files"] == 0 and f_a1["windows_ok"] and f_op["windows_ok"] and len(f_a1["windows"]) == 1
+            and f_op["windows"] == f_a1["windows"] and files_one_process(f_op, files_pid))
         ev.append(f"--- windows after the opener: {ws}\n--- units: {files_unit} {f_op.get('ActiveState')} "
                   f"{f_op.get('Slice')} {unit_of('io.rouge.prototypes.Messages')} {unit_of('org.gnome.Zenity')}")
         ev8.append(f"--- after the opener's start of Files (rc {rcs['files']}): {f_op}")
