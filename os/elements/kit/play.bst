@@ -29,7 +29,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: dda277c7f645d9cbc897d323f1ec4e6af154ba87
+  ref: 6f556c140f674f41bb311c65979a30430b1aacf4
 - kind: local
   path: files/kit-play
   directory: os-play
@@ -93,7 +93,7 @@ config:
     for d in tasks demo dev-strip prototypes/messages; do
       node -e '
         const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).kit || {};
-        if (!/^io\.rouge\./.test(d.id || "")) { console.error(process.argv[1] + ": no kit.id io.rouge.*"); process.exit(1); }
+        if (!/^com\.rougeos\./.test(d.id || "")) { console.error(process.argv[1] + ": no kit.id com.rougeos.*"); process.exit(1); }
         console.log(process.argv[1] + ": " + d.id);' "kit/apps/$d/package.json"
     done
     names=$(grep -v '^#' os-play/apps.list | grep -v '^$' | cut -f1 | grep -vx gtk | sort | tr '\n' ' ')

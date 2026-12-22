@@ -2245,7 +2245,7 @@ def t_session():
         rc0, out = rcrun("bash /run/g3/flatpak-repo.sh /run/g3/repo-dir wayland", lines=5)
         rc, out2 = rcrun(f"{U} sh -c 'flatpak remote-add --user --gpg-import=/run/g3/repo-dir/key.gpg rouge-test "
                          f"file:///run/g3/repo-dir/repo && flatpak install --user -y --noninteractive rouge-test "
-                         f"org.rouge.Test.Wayland'", timeout=900, lines=5)
+                         f"com.rougeos.test.Wayland'", timeout=900, lines=5)
         checks["Flatpak app installed"] = rc0 == 0 and rc == 0
         ev.append(f"--- test repository and install (rc {rc})\n{out}\n{out2}")
         _, before = v.run(f"ls /run/user/{uid} | grep -c '^wayland-'; {mgr} systemctl --user show-environment | grep -c WAYLAND_DISPLAY")
@@ -2348,10 +2348,10 @@ def t_session():
             _, _, px = screendump(qsock, "G3-session")
             draw("client", f"{U} /usr/libexec/rouge-test/graphics/rouge-gfx-client shm --color {colours['client']} "
                            f"--size {size[0]}x{size[1]} --seconds 8")
-            _, inside = v.run(f"{U} flatpak run --command=bash org.rouge.Test.Wayland -c "
+            _, inside = v.run(f"{U} flatpak run --command=bash com.rougeos.test.Wayland -c "
                               f"'echo WAYLAND_DISPLAY=$WAYLAND_DISPLAY; echo $XDG_RUNTIME_DIR/*' 2>&1 | head -12", timeout=180)
             ev.append(f"--- inside the sandbox\n{inside}")
-            draw("flatpak", f"{U} flatpak run org.rouge.Test.Wayland shm --color {colours['flatpak']} "
+            draw("flatpak", f"{U} flatpak run com.rougeos.test.Wayland shm --color {colours['flatpak']} "
                             f"--size {size[0]}x{size[1]} --seconds 8")
 
         # G4: what else the session has, recorded for spec 34's list.
@@ -3031,8 +3031,8 @@ def t_play():
     not here."""
     import random
     title = "The play set of the dev/TEST image: its windows open by themselves and from the strip's opener, framed by the painter"
-    crit = ("`rouge-session start USER` succeeds; within 120 s our control socket lists a window of io.rouge.Tasks and "
-            "one of io.rouge.Demo, each run by an app-<its id>@<hex>.service of the user's manager in app.slice, and "
+    crit = ("`rouge-session start USER` succeeds; within 120 s our control socket lists a window of com.rougeos.Tasks and "
+            "one of com.rougeos.Demo, each run by an app-<its id>@<hex>.service of the user's manager in app.slice, and "
             "rouge-dev-apps.service has ended with result success; once ours' journal says the usable area is less than the "
             "whole output at both its top and its bottom (the menu bar's zone and the strip's are in, within 60 s) and the two windows have stayed still for 2 s, both their bottoms are at or above the "
             "strip's top line (read from G7-play.png), the strip's piece declaring that it reserves space (T351). The menu bar "
@@ -3067,9 +3067,9 @@ def t_play():
             "2 points inside its last pixel reads a resize shape and 5 points outside reads the arrow, "
             "with still no 'could not paint' line. The opener run as the user "
             "(/usr/libexec/rouge-dev/rouge-dev-app files, messages, gtk) exits 0 each time and, within 120 s, the "
-            "control socket lists com.rougeos.Files, io.rouge.prototypes.Messages and a window titled "
+            "control socket lists com.rougeos.Files, com.rougeos.prototypes.Messages and a window titled "
             "'A GTK 3 window'; Files is the image's unit app-com.rougeos.Files.service, active in app.slice (its start "
-            "from the opener hands the launch to it: G8), the other two run by app-io.rouge.prototypes.Messages@... and "
+            "from the opener hands the launch to it: G8), the other two run by app-com.rougeos.prototypes.Messages@... and "
             "app-org.gnome.Zenity@... in app.slice. Then chvt 1, 2 s, chvt back to the session's VT, 3 s (T443): ours' control "
             "socket answers frames within 5 s, and 1 s later drawn and flips have both grown since before the switch; its "
             "picture matches the one before in the still areas (16 by 16 cells 40 points clear of every window, and the "
@@ -3286,7 +3286,7 @@ def t_play():
 
         def note_places(ws):
             for w in ws:
-                if w.get("app_id") in ("io.rouge.Tasks", "io.rouge.Demo"):
+                if w.get("app_id") in ("com.rougeos.Tasks", "com.rougeos.Demo"):
                     r = w.get("frame") or w
                     p = (r.get("x"), r.get("y"), r.get("width"), r.get("height"))
                     seen_p = places.setdefault(w["app_id"], [])
@@ -3296,14 +3296,14 @@ def t_play():
         while time.time() < end and len(places) < 2:
             note_places(windows())
             time.sleep(0.5)
-        found, ws = wait_windows({"tasks": lambda w: w.get("app_id") == "io.rouge.Tasks",
-                                  "demo": lambda w: w.get("app_id") == "io.rouge.Demo"})
+        found, ws = wait_windows({"tasks": lambda w: w.get("app_id") == "com.rougeos.Tasks",
+                                  "demo": lambda w: w.get("app_id") == "com.rougeos.Demo"})
         _, ds = v.run(f"{mgr} systemctl --user show -P ActiveState -P Result rouge-dev-apps.service | tr '\\n' ' '")
         checks["Tasks and the demo open by themselves"] = (
-            found["tasks"] and found["demo"] and unit_ok("io.rouge.Tasks") and unit_ok("io.rouge.Demo")
+            found["tasks"] and found["demo"] and unit_ok("com.rougeos.Tasks") and unit_ok("com.rougeos.Demo")
             and ds.split()[:2] == ["inactive", "success"])
         ev.append(f"--- windows at the start: {ws}\n--- rouge-dev-apps.service: {ds}\n"
-                  f"--- units: {unit_of('io.rouge.Tasks')} {unit_of('io.rouge.Demo')}")
+                  f"--- units: {unit_of('com.rougeos.Tasks')} {unit_of('com.rougeos.Demo')}")
 
         # G8: Files started at sign-in by graphical-session.target, with no
         # window, owning its name on the session bus (D225, point 1; T518).
@@ -3383,7 +3383,7 @@ def t_play():
             cur = windows()
             note_places(cur)
             now = sorted((w.get("app_id"), json.dumps(w.get("frame") or w, sort_keys=True)) for w in cur
-                         if w.get("app_id") in ("io.rouge.Tasks", "io.rouge.Demo"))
+                         if w.get("app_id") in ("com.rougeos.Tasks", "com.rougeos.Demo"))
             if now != last:
                 last, still_since = now, time.time()
             elif time.time() - still_since >= 2:
@@ -3441,7 +3441,7 @@ def t_play():
         def bottom(w):
             r = w.get("frame") if isinstance(w.get("frame"), dict) else w
             return r["y"] + r["height"] if all(isinstance(r.get(k), int) for k in ("y", "height")) else None
-        firsts = [w for w in windows() if w.get("app_id") in ("io.rouge.Tasks", "io.rouge.Demo")]
+        firsts = [w for w in windows() if w.get("app_id") in ("com.rougeos.Tasks", "com.rougeos.Demo")]
         bottoms = {w["app_id"]: bottom(w) for w in firsts}
         above = len(bottoms) == 2 and all(b is not None and b <= strip_top + 1 for b in bottoms.values())
         checks["the session's first windows lie above the strip"] = above
@@ -3478,7 +3478,7 @@ def t_play():
         # The strip is light beside light windows (T330): its colour against
         # Tasks' sidebar, the same chrome tone, 8 by 8 pixels 16 points in
         # from the sidebar's start and 60 up from the window's bottom.
-        tasks_w = next((w for w in windows() if w.get("app_id") == "io.rouge.Tasks"), {})
+        tasks_w = next((w for w in windows() if w.get("app_id") == "com.rougeos.Tasks"), {})
         chrome = None
         if all(isinstance(tasks_w.get(k), int) for k in ("x", "y", "height")):
             cx, cy = tasks_w["x"] + 16, tasks_w["y"] + tasks_w["height"] - 60
@@ -3495,21 +3495,21 @@ def t_play():
         # inside Tasks' own shadow, which moved with Tasks' place (0.943 and
         # 0.950 in runs 50973786937 and 50980325407, the reading with the
         # window being 90.8 in both).
-        for row in unit_of("io.rouge.Tasks"):
+        for row in unit_of("com.rougeos.Tasks"):
             v.run(f"{mgr} systemctl --user stop {row[0]}", timeout=60)
         end = time.time() + 30
-        while time.time() < end and any(w.get("app_id") == "io.rouge.Tasks" for w in windows()):
+        while time.time() < end and any(w.get("app_id") == "com.rougeos.Tasks" for w in windows()):
             time.sleep(2)
         time.sleep(2)
         bw, bh, bpx = screendump(qsock, "G7-before-tall")
 
         def fitted(w):
-            return (w.get("app_id") == "io.rouge.prototypes.Messages"
+            return (w.get("app_id") == "com.rougeos.prototypes.Messages"
                     and all(isinstance(w.get(k), int) for k in ("y", "height"))
                     and w["y"] >= 0 and w["y"] + w["height"] <= strip_top + 1 and w["height"] < 1400)
         # The flag goes over the package's kit.size (980x640, kit T561); the
         # title bar is the package's (kit.titleBar hidden).
-        tall_unit = "app-io.rouge.prototypes.Messages@7a11.service"
+        tall_unit = "app-com.rougeos.prototypes.Messages@7a11.service"
         rc, out = rcrun(f"{mgr} systemd-run --user --quiet --collect --slice=app.slice --unit={tall_unit} "
                         f"/usr/bin/kit-react start --app /usr/lib/rouge/apps/messages --size 980x1400",
                         timeout=60, lines=3)
@@ -3546,7 +3546,7 @@ def t_play():
                   f"'could not paint' lines: {refused.strip()}")
         v.run(f"{mgr} systemctl --user stop {tall_unit}", timeout=60)
         end = time.time() + 30
-        while time.time() < end and any(w.get("app_id") == "io.rouge.prototypes.Messages" for w in windows()):
+        while time.time() < end and any(w.get("app_id") == "com.rougeos.prototypes.Messages" for w in windows()):
             time.sleep(2)
 
         # Spelling (T317): a misspelled word typed in a text field is marked,
@@ -3588,12 +3588,12 @@ def t_play():
         sp_sock = f"/run/user/{uid}/g7-inspect.sock"
         # Its size and title bar are its package's (kit.size 980x640,
         # kit.titleBar hidden; kit T561).
-        sp_unit = "app-io.rouge.prototypes.Messages@5be11.service"
+        sp_unit = "app-com.rougeos.prototypes.Messages@5be11.service"
         rc, out = rcrun(f"{mgr} systemd-run --user --quiet --collect --slice=app.slice --unit={sp_unit} "
                         f"--setenv=KIT_INSPECT={sp_sock} --setenv=LANG=en_US.UTF-8 --setenv=LANGUAGE=en_US "
                         f"/usr/bin/kit-react start --app /usr/lib/rouge/apps/messages",
                         timeout=60, lines=3)
-        found, _ = wait_windows({"messages": lambda w: w.get("app_id") == "io.rouge.prototypes.Messages"}, seconds=60)
+        found, _ = wait_windows({"messages": lambda w: w.get("app_id") == "com.rougeos.prototypes.Messages"}, seconds=60)
         time.sleep(3)
         type_keys("the wrnog word")
         marked, end = [], time.time() + 20
@@ -3631,7 +3631,7 @@ def t_play():
         screendump(qsock, "G7-spelling")
         v.run(f"{mgr} systemctl --user stop {sp_unit}", timeout=60)
         end = time.time() + 30
-        while time.time() < end and any(w.get("app_id") == "io.rouge.prototypes.Messages" for w in windows()):
+        while time.time() < end and any(w.get("app_id") == "com.rougeos.prototypes.Messages" for w in windows()):
             time.sleep(2)
 
         # Japanese words (T042): the renderer finds their boundaries through
@@ -3647,14 +3647,14 @@ def t_play():
         # nothing under its lower corners but the desktop, they are read
         # below (T450). Opened with --title-bar hidden, a window has no
         # frame of ours, and square corners (run 51017273529).
-        for row in unit_of("io.rouge.Demo"):
+        for row in unit_of("com.rougeos.Demo"):
             v.run(f"{mgr} systemctl --user stop {row[0]}", timeout=60)
         end = time.time() + 30
-        while time.time() < end and any(w.get("app_id") == "io.rouge.Demo" for w in windows()):
+        while time.time() < end and any(w.get("app_id") == "com.rougeos.Demo" for w in windows()):
             time.sleep(2)
         ja_sock = f"/run/user/{uid}/g7-ja.sock"
-        ja_unit = "app-io.rouge.Demo@7a9a1.service"
-        before = {w.get("id") for w in windows() if w.get("app_id") == "io.rouge.Demo"}
+        ja_unit = "app-com.rougeos.Demo@7a9a1.service"
+        before = {w.get("id") for w in windows() if w.get("app_id") == "com.rougeos.Demo"}
         rc, out = rcrun(f"{mgr} systemd-run --user --quiet --collect --slice=app.slice --unit={ja_unit} "
                         f"--setenv=KIT_INSPECT={ja_sock} --setenv=DEMO_TAB=text --setenv=DEMO_DB=/run/user/{uid}/g7-ja.db "
                         f"--setenv=RUNE_CPU_FIRST=off "
@@ -3665,7 +3665,7 @@ def t_play():
             # A placed window only: listed before its first commit, it has no
             # place yet (x None, width 0; run 50995311478), and the clicks
             # would have nowhere to go.
-            ja_win = next((w for w in windows() if w.get("app_id") == "io.rouge.Demo" and w.get("id") not in before
+            ja_win = next((w for w in windows() if w.get("app_id") == "com.rougeos.Demo" and w.get("id") not in before
                            and isinstance(w.get("x"), int) and isinstance(w.get("y"), int) and (w.get("width") or 0) > 0), None)
             _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {ja_sock} node ja-field 2>&1 | tail -1", timeout=60)
             try:
@@ -3790,10 +3790,10 @@ def t_play():
         # and the demo cover the screen to within 40 points of its sides, and
         # the check needs a place with nothing under the pointer, and one far
         # from the spot (seen in run 50951162474: no such place, no reading).
-        for row in unit_of("io.rouge.Tasks"):
+        for row in unit_of("com.rougeos.Tasks"):
             v.run(f"{mgr} systemctl --user stop {row[0]}", timeout=60)
         end = time.time() + 30
-        while time.time() < end and any(w.get("app_id") == "io.rouge.Tasks" for w in windows()):
+        while time.time() < end and any(w.get("app_id") == "com.rougeos.Tasks" for w in windows()):
             time.sleep(2)
         ws = windows()
         rects = []
@@ -3875,7 +3875,7 @@ def t_play():
         # demo, at the middle of its right side, the pointer 2 points inside
         # its last pixel reads a resize shape, and 5 points outside the arrow
         # (the band ends 4 outside).
-        demo = next((w for w in ws if w.get("app_id") == "io.rouge.Demo" and isinstance(w.get("frame"), dict)), None)
+        demo = next((w for w in ws if w.get("app_id") == "com.rougeos.Demo" and isinstance(w.get("frame"), dict)), None)
         band = {}
         if demo and all(isinstance(demo["frame"].get(k), int) for k in ("x", "y", "width", "height")):
             df = demo["frame"]
@@ -3939,19 +3939,19 @@ def t_play():
             rcs[name], o = rcrun(f"{mgr} {opener} {name}", timeout=60, lines=3)
             ev.append(f"--- {opener} {name} (rc {rcs[name]})\n{o}")
         found, ws = wait_windows({"files": lambda w: w.get("app_id") == "com.rougeos.Files",
-                                  "messages": lambda w: w.get("app_id") == "io.rouge.prototypes.Messages",
+                                  "messages": lambda w: w.get("app_id") == "com.rougeos.prototypes.Messages",
                                   "gtk": lambda w: w.get("title") == "A GTK 3 window"})
         time.sleep(3)
         f_op = files_state()
         checks["the opener opens Files, Messages and GTK's dialog"] = (
             all(r == 0 for r in rcs.values()) and all(found.values())
             and f_op.get("ActiveState") == "active" and f_op.get("Slice") == "app.slice"
-            and unit_ok("io.rouge.prototypes.Messages") and unit_ok("org.gnome.Zenity"))
+            and unit_ok("com.rougeos.prototypes.Messages") and unit_ok("org.gnome.Zenity"))
         checks8["the strip's opener reaches the same process, and the one window"] = (
             rcs["files"] == 0 and f_a1["windows_ok"] and f_op["windows_ok"] and len(f_a1["windows"]) == 1
             and f_op["windows"] == f_a1["windows"] and files_one_process(f_op, files_pid))
         ev.append(f"--- windows after the opener: {ws}\n--- units: {files_unit} {f_op.get('ActiveState')} "
-                  f"{f_op.get('Slice')} {unit_of('io.rouge.prototypes.Messages')} {unit_of('org.gnome.Zenity')}")
+                  f"{f_op.get('Slice')} {unit_of('com.rougeos.prototypes.Messages')} {unit_of('org.gnome.Zenity')}")
         ev8.append(f"--- after the opener's start of Files (rc {rcs['files']}): {f_op}")
         time.sleep(5)
         ow, oh, opx = screendump(qsock, "G7-opened")
