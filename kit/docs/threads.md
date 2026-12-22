@@ -116,7 +116,8 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
 
   The layer takes every pointer event. It stays until the app answers: its next batch, or a
   `pong`.
-- **Input in order** (T444; [proposals/held-input.md](proposals/held-input.md)). A discrete
+- **Input in order** (T444; [proposals/held-input.md](proposals/held-input.md)). On Linux only
+  for now: on macOS the hold does nothing (below, "macOS, not held yet"). A discrete
   input (a pointer button, a key, input-method text, a touch's start or end) that comes while
   the app has an answer outstanding waits in the renderer, with every input of its window after
   it, until the app has answered and the tree is rebuilt from that answer; then it is judged
@@ -129,11 +130,32 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
   - Motion behind a held input is kept to its last position, and a key's repeats to one; motion,
     scrolling and gestures never start a hold, wait only behind a held pointer input (a click
     fed after the view scrolled would land on what is there now), and pass held keys. A release
-    is never dropped, so nothing stays pressed; once the window is drawn busy it goes at once. Lifecycle, focus, geometry and close never wait,
-    nor does what the compositor does with a press before any client sees it.
+    is never dropped, so nothing stays pressed; once the window is drawn busy it goes at once.
+    Lifecycle, focus, geometry and close never wait, nor does what the compositor does with a
+    press before any client sees it.
   - `KIT_INPUT_HOLD=0` turns it off: a diagnostic, to measure without it, not a setting for an
     app or a person. The renderer's side is the patch
     `patches/rune/proposed/input-hold.patch` until it is carried on the fork.
+  - **macOS, not held yet.** On macOS a handler reads, while the event is dispatched, what AppKit
+    left beside it, and an event held and fed later would find it gone or replaced by a later
+    event's:
+    - a key's commands and direct commit: rune-window's `KeyMetadataQueue`
+      (`macos/hooks.rs`) holds them in an active slot set only while `dispatch_keyboard_event`
+      delivers that key (`doCommandBySelector:`'s selectors, text the input method inserted
+      without marked text and the range it replaces); the host reads them with
+      `take_key_commands`, `take_direct_commit` and `take_ime_replacement` as it handles the key
+      (`window/host/events/window/keys.rs`, and the overlay's `window_event.rs`);
+    - a composition's clauses and a reconversion's range: the view's `ime_clauses` and
+      `ime_replacement` slots, one each, overwritten by the next `setMarkedText:` or
+      `insertText:`, read by `take_composition` and `take_select` as the `Ime` event is handled;
+    - the current event: `press_activation::for_window` asks `current_event_is_first_mouse()`
+      of `NSApp.currentEvent`, and a drag out must start inside the mouse-dragged event that
+      crossed the threshold (`begin_host_drag_out`); a title-bar drag uses the live event too.
+    A first version carried these with the held event (taken when it is held, given back by
+    the readers while it is fed: about 65 lines) and was not compiled; it is in T444's log and
+    the branch's history. Carried or not, it must be checked on macOS before the hold is on
+    there: typing through a slow answer, Command shortcuts, dead keys, an input method's
+    composition, a click on an inactive window, a title-bar drag right after a click.
 
 **When the app's worker ends** (T062). In the worker model the launcher's thread is held in the
 drawing loop, so its JavaScript never runs again: a `worker.on("error")` or `on("exit")` there

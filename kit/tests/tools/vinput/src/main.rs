@@ -18,13 +18,16 @@
 //!                 compositors stamp input with (CLOCK_MONOTONIC): a client that reads the
 //!                 compositor's time for a scroll sees exactly MS between moves, however late
 //!                 each is sent or read (the other commands' times are vinput's own, which a
-//!                 client reads as no time)
+//!                 client reads as no time and replaces with when it read the event: kept so,
+//!                 so that the parts measured with `swipe` keep their numbers)
 //!   key CODE down|up   a key of a virtual keyboard (its evdev code), with the US layout's
 //!                 keymap: its keys repeat while held, as a desktop keyboard's do (wtype's own
 //!                 keymap has keys that never repeat). Made at the first key.
 //!   ime-start     an input method on the seat (input-method-v2), made before the field it
 //!                 types in takes focus, so that the compositor activates it there
 //!   ime TEXT      the input method commits TEXT (the rest of the line) to the focused field
+//!   preedit TEXT  the input method shows TEXT as its composition (the rest of the line), the
+//!                 caret at its end; a later `ime` commits in its place
 //!   ime-stop      the input method gone again
 //!
 //! Usage: vinput FIFO WIDTH HEIGHT
@@ -233,12 +236,17 @@ fn main() {
                         m.destroy();
                     }
                 }
-                ["ime", ..] if im.is_some() => {
+                [word @ ("ime" | "preedit"), ..] if im.is_some() => {
                     // What the compositor has told the input method so far, then the text.
                     queue.roundtrip(&mut state).unwrap();
-                    let text = line.trim_start().strip_prefix("ime").unwrap_or("").trim_start();
+                    let text = line.trim_start().strip_prefix(*word).unwrap_or("").trim_start();
                     let m = im.as_ref().unwrap();
-                    m.commit_string(text.to_owned());
+                    if *word == "ime" {
+                        m.commit_string(text.to_owned());
+                    } else {
+                        let end = text.len() as i32;
+                        m.set_preedit_string(text.to_owned(), end, end);
+                    }
                     m.commit(state.done);
                 }
                 _ => {

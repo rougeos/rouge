@@ -31,6 +31,7 @@ Each entry says what changed, and one of:
 
 - **Note. A click or a key right after another waits for the app's answer to the first** (T444;
   docs/threads.md, "Input in order"). Nothing to change, once the renderer's patch is carried.
+  On Linux only for now: on macOS nothing is held yet.
   - Two clicks in one burst, the first enabling the control the second lands on, now both land;
     so does Space then Tab. Before, the second was judged against the tree from before the
     app's answer, and lost.

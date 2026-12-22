@@ -11,7 +11,10 @@ Each trial, in one launch with the hold on, alternating:
 - `alone`: a flick on the list (a two-finger touchpad swipe of the session's virtual pointer,
   then the fingers lift, each event stamped with the compositor's clock at exactly MOVE_MS
   apart, so that every flick has the same speed whenever it is read: `flick` in
-  tests/tools/vinput), with nothing held;
+  tests/tools/vinput), with nothing held. Not `swipe`, which stamps its events with vinput's own
+  clock: the renderer reads that as no time and uses the moment each event arrived, so a swipe's
+  speed varies with how late its events are read (8 ms apart became 8 to 12 on a loaded
+  machine), and every other part's numbers are made with it;
 - `held`: a click on the stall box (150 ms of the app's work), then at once a click on a row and
   the same flick, all in one write: the row's click is held until the app answers the stall,
   and the flick waits behind it.

@@ -27,7 +27,9 @@ and how long after that the app had answered everything sent before it.
   (the busy layer takes it, as before the hold).
 - `ime`: with the app taking 150 ms a change, A, B, a commit of "é" from an input method
   (input-method-v2, the session's vinput) and C, made at once: the field reads "abéc". UNJUDGED
-  if the commit never reaches the field.
+  if the commit never reaches the field. `ime-composition`: A, a composition "e", B while it
+  shows, its commit "é", C: the field ends the same sent at once against the slow answers as
+  sent 400 ms apart (nothing waits), with "é" in it once.
 - `key-past-limit`: "#" stalls the app for 13 s, past the busy limit and the 10 s of type-ahead
   after it, while the key K is held down for 11.8 s. The held press and its repeats are dropped
   at the limit, the release is not: once the app is back the field holds "#" alone and nothing
@@ -403,14 +405,36 @@ def ime_case():
         time.sleep(1.0)
         b.inspect.idle(8)
         text = (find(b.tree(), "b2b-slow-field") or {}).get("value")
-        held = sum(1 for e in trace(b, 0, "hold") if e.get("held", 0) > 0)
+        held = sum(1 for e in trace(b, 0, "hold") if e.get("replayed"))
         seen = {"text": text, "want": "ab\u00e9c", "inputs_held": held}
         if text == "abc":
             print(f"UNJUDGED held-typing.ime: the input method's commit did not reach the field (the session's compositor did not activate it): {json.dumps(seen, ensure_ascii=False)}", flush=True)
             return True
         ok = text == "ab\u00e9c"
         print("{} held-typing.ime: {}".format("PASS" if ok else "FAIL", json.dumps(seen, ensure_ascii=False)), flush=True)
-        return ok
+        # A composition, a key while it shows, then its commit, as an input method sends them:
+        # once spaced out so that nothing waits, then at once against the slow answers. The field
+        # ends the same both ways, the committed text in it once.
+        texts = {}
+        for how in ("spaced", "at-once"):
+            clear()
+            b.inspect.idle(5)
+            steps = ["key 30 down\nkey 30 up\n", "preedit e\n", "key 48 down\nkey 48 up\n", "ime \u00e9\n", "key 46 down\nkey 46 up\n"]
+            if how == "spaced":
+                for step in steps:
+                    send(step)
+                    time.sleep(0.4)
+                    b.inspect.idle(5)
+            else:
+                send("".join(steps))
+            b.inspect.idle(8)
+            time.sleep(1.0)
+            b.inspect.idle(8)
+            texts[how] = (find(b.tree(), "b2b-slow-field") or {}).get("value")
+        seen = {"texts": texts}
+        ok2 = texts["spaced"] == texts["at-once"] and (texts["spaced"] or "").count("\u00e9") == 1
+        print("{} held-typing.ime-composition: {}".format("PASS" if ok2 else "FAIL", json.dumps(seen, ensure_ascii=False)), flush=True)
+        return ok and ok2
     finally:
         send("ime-stop\n")
         b.stop()
