@@ -5,9 +5,8 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:15Z
+updated: 2026-12-22T14:59Z
 blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
-waiting: the owner
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
 
@@ -59,6 +58,8 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - Wi-Fi: three bands, two knobs. Wi-Fi: three arcs without the dot (the default), or the set's dot and two arcs (which sits low in its box). Wi-Fi stroke: 2.25 (the default), 2.5, or 1.75 (the set's, the battery's).
   - Waiting for: which Wi-Fi form and stroke. Also still open from iteration 3: the mark, the icon size, and the battery.
 - 2026-12-22T14:15Z agent: The battery can be made to match whichever Wi-Fi weight you pick: the new Battery outline knob sets it to 1.75, 2.25 or 2.5.
+- 2026-12-22T14:59Z owner: Wifi icon looks ridiculous. Take inspiration from macOS wifi icon, and adapt to our icon library.
+- 2026-12-22T14:59Z agent, state: seen
 
 ## Done when
 

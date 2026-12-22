@@ -5,7 +5,7 @@ status: in-progress
 owner: t042-rebase
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:54Z
+updated: 2026-12-22T14:59Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ Measured by the held-input agent in Messages with its thread at the end: 9,164 R
 - [x] The cause confirmed and measured on main first: Range events a second and the process's CPU time over 10 idle seconds, for a list at its end and one in its middle, in Messages and in a small example.
 - [x] Fixed in the library: a list that is not moving sends no Range, at its end or anywhere; an empty range (first past last) is handled on purpose, not by accident.
 - [x] A check that fails before the fix: an idle list at its end sends no Range event and the app's process uses next to no CPU over a few seconds; in a part and a shard.
-- [ ] Checked by the coordinator and on main; the apps' coordinator told.
+- [x] Checked by the coordinator and on main; the apps' coordinator told.
 
 ## Log
 
@@ -85,3 +85,12 @@ Measured by the held-input agent in Messages with its thread at the end: 9,164 R
 - 2026-12-22T14:54Z range.virtual.typing.sent passes either way: it asks for at most two ranges, none past the last row.
   - What it sees: the virtual list tells nothing, since a VirtualList cannot follow its end (shouldFollowEnd is the TemplateList's only), so a row added at its end leaves the rows in view and the range unchanged. The template list follows its end and tells one range, [578, 601].
   - The tightened form, for the next change to the check (the coordinator's ruling): the virtual list tells nothing; the template list tells exactly one range, ending at 601.
+- 2026-12-22T14:58Z The merged head bfe59dc8, checked on the remote machine (run 20261222-145118-d64f), passed:
+  - build, type check, and the kit-core and kit-autocorrect tests;
+  - range 12 PASS, lists 115, template 5, spelling 14: the same counts as workflow run 51063511027 on both architectures;
+  - autocorrect 15 PASS, a part that came with main.
+  - Sent to the coordinator for landing.
+- 2026-12-22T14:59Z Landed on main as 439e5c54 (the merged head bfe59dc8; the tree on main under kit/ and desktop/ is the branch's, byte for byte). The coordinator read: the branch's run 51063511027, green on both architectures and macOS, with the range part's 12 lines on each; and the remote proof of the merged head (the build, the type check, the core and autocorrect tests; range 12, lists 115, template 5, spelling 14, autocorrect 15, no failure).
+  - The landing commit starts no run of its own: the next landing of the day's batch starts one run on main for the lot (T492), which the coordinator reads. Until then main at this commit has been seen whole by no workflow run.
+  - Left for later: the check range.virtual.typing.sent passes either way; its tightened form is in the log above.
+- 2026-12-22T14:59Z checked: Checked by the coordinator and on main; the apps' coordinator told.
