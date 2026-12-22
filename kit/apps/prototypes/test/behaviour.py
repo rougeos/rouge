@@ -2663,6 +2663,57 @@ def lock_bar():
         a.stop()
 
 
+def lock_roll_checks(a):
+    """The lock screen's clock over the gold, its time lit by the scene (T310): the scene draws the
+    time from a mask of the time's box (docs/scenes.md, "A scene around text"), so a digit drawn
+    outside that box would be cut there. The box reaches a line above and below the time for that.
+    Recorded frame by frame through a change of minute that rolls two digits (10:29 to 10:30):
+    every digit drawn (at more than 5%), with its blur, is inside the time's box in that frame; the
+    roll is seen (a digit away from its line in some frame); the clock says 10:30 after. Here, with
+    no GPU, the interface draws the time; the boxes are the same with a GPU, where the scene draws
+    it (the owner judged the roll there, on their screen)."""
+    digit = re.compile(r"^lock-time-number-.+")
+    a.inspect.call("lists", record=True)
+    a.inspect.present()
+    a.inspect.act("lock-roll-next", "press")
+    time.sleep(1.2)
+    a.inspect.idle(5)
+    a.inspect.present()
+    run = a.inspect.call("lists", record=False) or {}
+    frames = [f.get("nodes") or {} for f in run.get("drawn") or []]
+    outside, tops, judged = [], [], 0
+    for n, nodes in enumerate(frames):
+        box = (nodes.get("lock-time") or {}).get("rect")
+        if not box:
+            continue
+        for k, v in nodes.items():
+            r = v.get("rect")
+            if not digit.match(k) or not r or v.get("opacity", 1) <= 0.05:
+                continue
+            judged += 1
+            b = v.get("blur") or 0
+            if r[0] - b < box[0] - 0.5 or r[1] - b < box[1] - 0.5 or r[0] + r[2] + b > box[0] + box[2] + 0.5 or r[1] + r[3] + b > box[1] + box[3] + 0.5:
+                outside.append({"frame": n, "digit": k, "rect": [round(x, 1) for x in r], "blur": b, "box": [round(x, 1) for x in box]})
+            tops.append(round(r[1] - box[1], 1))
+    check("lock-roll.digits-inside-the-box", judged > 0 and not outside, {"frames": len(frames), "digits judged": judged, "outside": outside[:6]})
+    # The roll: a digit away from the line the others rest on, in some frame.
+    line = max(set(tops), key=tops.count) if tops else None
+    check("lock-roll.rolled", line is not None and any(abs(t - line) > 2 for t in tops), {"frames": len(frames), "line": line, "tops": sorted(set(tops))[:12]})
+    check("lock-roll.after", wait_for(lambda: (node(a, "lock-clock") or {}).get("label") == "10:30, Tuesday, March 3"), node(a, "lock-clock"))
+
+
+def lock_roll():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "lockRoll.mjs"), size="1440x900", env={"KIT_WATCH_DRAWN": "lock-time,lock-time-number*"})
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        lock_roll_checks(a)
+    finally:
+        a.stop()
+
+
 def liquid_checks(a):
     """The overlay that comes out of the black bar (desktop/liquidOverlay.tsx, T226): a change
     brings a status (a polite live region) named with the value, while the focus stays on the
@@ -3119,6 +3170,7 @@ def main():
     focus_within()
     lock()
     lock_bar()
+    lock_roll()
     combined()
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))

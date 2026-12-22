@@ -97,7 +97,7 @@ export const LockClock: FC<LockClockProps> = props => {
   return (
     <Layout role="group" aria-label={`${time}, ${strings.date}`} testID="lock-clock">
       <Time role="none" testID={timeID} $size={size}>
-        <AnimatedNumber value={minutes % (24 * 60)} format={HOURS_MINUTES} direction="up" hasSteadyWidth />
+        <AnimatedNumber value={minutes % (24 * 60)} format={HOURS_MINUTES} direction="up" hasSteadyWidth testID={`${timeID}-number`} />
       </Time>
       <Day role="none" $size={size}>{strings.date}</Day>
     </Layout>
