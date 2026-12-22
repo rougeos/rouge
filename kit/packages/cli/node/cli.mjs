@@ -47,10 +47,12 @@ switch (cmd) {
   case "start": {
     // An installed app is started from its own folder, where its declaration is.
     const { launch } = await import("./launch.mjs");
-    const { openPaths } = await import("./open-paths.mjs");
+    const { absoluteStart, openPaths } = await import("./open-paths.mjs");
     try {
       // Against the folder the start was made in, before --app's: the bus's paths, nothing folded.
       const open = openPaths(own, process.cwd(), files);
+      // Made absolute once, here, for a start of the app again (launch.mjs, keptArenas).
+      process.argv = [...process.argv.slice(0, 3), ...absoluteStart(argv, process.cwd())];
       if (opt("--app")) process.chdir(opt("--app"));
       await launch({ bundle: opt("--bundle", "dist/app.mjs"), size: opt("--size"), titleBar: opt("--title-bar"), windowless: flag("--windowless"), fromBus: flag("--from-bus"), open, newInstance: flag("--new-instance"), thread: flag("--interface") ? "interface" : flag("--worker") ? "worker" : flag("--single") ? "single" : undefined, backendArgs });
     } catch (e) {

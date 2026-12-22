@@ -21,6 +21,8 @@
 // What kinds the app opens, and whether each path is one, the native module checks next, with the
 // rules an open on the bus is checked by (kit_core::opens).
 
+import { resolve } from "node:path";
+
 const REPLACEMENT = "\uFFFD";
 
 /** A start's arguments (after `start`) split: its own flags, the paths after `--files` (none
@@ -31,6 +33,35 @@ export function splitStart(argv) {
   const dd = argv.indexOf("--");
   if (files >= 0 && (dd < 0 || files < dd)) return { own: argv.slice(0, files), files: argv.slice(files + 1), backendArgs: [] };
   return { own: dd >= 0 ? argv.slice(0, dd) : argv, files: [], backendArgs: dd >= 0 ? argv.slice(dd + 1) : [] };
+}
+
+/** A path made absolute against `cwd` as an open passes it on: nothing folded. */
+const absolute = (p, cwd) => (p.startsWith("/") ? p : `${cwd.endsWith("/") ? cwd : `${cwd}/`}${p}`);
+
+/** A start's arguments with what names a place made absolute against `cwd`, the folder the
+ *  person started from: each `--open` path and each after `--files` (nothing folded, as
+ *  openPaths), and `--app`'s folder. The start changes folder to `--app`'s, and an app that runs
+ *  without a window starts itself again (launch.mjs, keptArenas): that second process is handed
+ *  these, so that it opens what the first was asked to. Call it after openPaths has checked them. */
+export function absoluteStart(argv, cwd) {
+  const { own, files } = splitStart(argv);
+  const out = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    out.push(a);
+    if (i >= own.length) {
+      if (a === "--files" && files.length + i + 1 === argv.length) {
+        out.push(...files.map((p) => absolute(p, cwd)));
+        break;
+      }
+      continue;
+    }
+    if ((a === "--open" || a === "--app") && i + 1 < own.length) {
+      const v = argv[++i];
+      out.push(a === "--app" ? resolve(cwd, v) : absolute(v, cwd));
+    }
+  }
+  return out;
 }
 
 /** The paths the `--open` flags of `own` (the start's own flags) and then `files` (after
@@ -50,6 +81,6 @@ export function openPaths(own, cwd, files = []) {
     if (p.includes(REPLACEMENT)) {
       throw new Error(`${flag}: the path holds U+FFFD, which stands for bytes of the command line that are not UTF-8, so it may not be the name on disk: open it from Files, or by its file: URI`);
     }
-    return p.startsWith("/") ? p : `${cwd.endsWith("/") ? cwd : `${cwd}/`}${p}`;
+    return absolute(p, cwd);
   });
 }

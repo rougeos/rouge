@@ -28,7 +28,9 @@ process of the session may make them. Checked:
   a real U+FFFD reaches the app as it is.
 - **first** (T558): each visible start delivers one first launch, by the routes the others do not
   start it by: `--open` (the open), `--new-instance` beside a running process (an activate), and
-  `kit-react dev` under the `.Devel` id (an activate).
+  `kit-react dev` under the `.Devel` id (an activate). A relative path from a folder that is not
+  the app's (`--app`) opens what it names from there, cold and to the running app, whether the
+  start begins again with the allocator's pools (MALLOC_ARENA_MAX unset) or not.
 - **exec** (T558): the app started by its desktop entry's Exec line, as a launcher that does not
   use the bus runs it: no path is an activate, one and two are one open each; a kind the app does
   not declare is refused, with no window, running or not; two paths to an app not running are its
@@ -535,6 +537,46 @@ def first_launches(work):
             second.stop()
         s.stop()
     wait_for(lambda: owner_pid() is None, 10, 0.05)
+    # A relative path, from a folder that is not the app's (`--app`), to an app that runs without
+    # a window: it starts itself again with the allocator's pools when MALLOC_ARENA_MAX is unset,
+    # in the app's folder, and opens what the person named from theirs; with it set, it does not.
+    for label, arenas in (("again", None), ("once", "4")):
+        top = os.path.join(work, "first-relative-" + label)
+        app, elsewhere = os.path.join(top, "app"), os.path.join(top, "elsewhere")
+        os.makedirs(app)
+        for f_ in ("f1", "f2"):
+            os.makedirs(os.path.join(elsewhere, f_))
+        with open(os.path.join(app, "package.json"), "w") as f:
+            json.dump({"name": "launches-relative", "private": True, "kit": KEPT}, f)
+        out = os.path.join(app, "launches.jsonl")
+        e = env(LAUNCHES_OUT=out, **PAINTER_ENV["cpu"])
+        e.pop("MALLOC_ARENA_MAX", None)
+        if arenas:
+            e["MALLOC_ARENA_MAX"] = arenas
+        cmd = [NODE, CLI, "start", "--app", os.path.relpath(app, elsewhere), "--bundle", BUNDLE, "--size", "400x300"]
+        got = lambda: [json.loads(l)["launch"] for l in open(out) if '"launch"' in l] if os.path.exists(out) else []
+        p = subprocess.Popen(cmd + ["--open", "f1"], cwd=elsewhere, env=e, stdout=subprocess.DEVNULL, stderr=open(os.path.join(top, "app.err"), "w"))
+        try:
+            wait_for(lambda: got() or p.poll() is not None, 30, 0.02)
+            pid = owner_pid()
+            try:
+                pools = next((v.split(b"=", 1)[1].decode() for v in open(f"/proc/{pid}/environ", "rb").read().split(b"\0") if v.startswith(b"MALLOC_ARENA_MAX=")), None)
+            except (OSError, TypeError):
+                pools = None
+            check(f"launches.first.relative.{label}.cold", got() == [{"kind": "open", "paths": [elsewhere + "/f1"]}] and pid == p.pid and pools == (arenas or "2"),
+                  {"launches": got(), "pid": pid, "start_pid": p.pid, "pools": pools, "stderr": open(os.path.join(top, "app.err"), errors="replace").read()[-300:]})
+            r = subprocess.run(cmd + ["--files", "f2"], cwd=elsewhere, env=e, capture_output=True, text=True, timeout=20)
+            wait_for(lambda: len(got()) >= 2, 10, 0.02)
+            check(f"launches.first.relative.{label}.running", r.returncode == 0 and got()[1:] == [{"kind": "open", "paths": [elsewhere + "/f2"]}],
+                  {"status": r.returncode, "said": r.stderr[-300:], "launches": got()[1:]})
+        finally:
+            p.terminate()
+            try:
+                p.wait(5)
+            except subprocess.TimeoutExpired:
+                p.kill()
+        wait_for(lambda: owner_pid() is None, 10, 0.05)
+        pause()
     # Dev mode: the app's id with `.Devel`, one process too.
     d = os.path.join(work, "first-dev")
     os.makedirs(d)

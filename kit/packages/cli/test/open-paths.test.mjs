@@ -2,7 +2,7 @@
 // nothing folded.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { openPaths, splitStart } from "../node/open-paths.mjs";
+import { absoluteStart, openPaths, splitStart } from "../node/open-paths.mjs";
 
 test("an absolute path is taken as written, a relative one put after the start's folder", () => {
   assert.deepEqual(openPaths(["--open", "/a/link/../x", "--open", "/a/b/"], "/home/p"), ["/a/link/../x", "/a/b/"]);
@@ -34,4 +34,12 @@ test("--files: every argument after it is a path, none included, after the --ope
   assert.throws(() => openPaths([], "/w", [""]), /--files "": an empty path names nothing/);
   assert.throws(() => openPaths([], "/w", ["--"]), /--files --: a flag, not a path/);
   assert.throws(() => openPaths([], "/w", ["/ok", "/a/caf\uFFFD"]), /--files: the path holds U\+FFFD/);
+});
+
+test("a start's places made absolute once, for its start again: --open, --files, --app; the rest kept", () => {
+  assert.deepEqual(absoluteStart(["--app", "../files", "--open", "x/../y", "--size", "1x1", "--", "--open", "z"], "/home/p"),
+                   ["--app", "/home/files", "--open", "/home/p/x/../y", "--size", "1x1", "--", "--open", "z"]);
+  assert.deepEqual(absoluteStart(["--app", "/a", "--files", "b", "/c"], "/w"), ["--app", "/a", "--files", "/w/b", "/c"]);
+  assert.deepEqual(absoluteStart(["--files"], "/w"), ["--files"]);
+  assert.deepEqual(absoluteStart(["--windowless", "--from-bus"], "/w"), ["--windowless", "--from-bus"]);
 });
