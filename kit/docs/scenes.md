@@ -89,6 +89,17 @@ It takes the dust's numbers (`red`, `green`, `blue` default 0.86, 0.67, 0.38; `d
 | `enterLength` | 0.7 | The move's length in seconds. |
 | `travel` | 1 | How far the camera moves forward; 0 not at all. |
 | `enterAt` | absent | The move held at this point of it, 0 to 1 (previews, the canvas's "hold at"). |
+| `enterReverse` | 0 | 1: the move runs backward, from the end to the camera at rest (locking, T310). |
+| `enterX1`, `enterY1`, `enterX2`, `enterY2` | absent | The move's curve, a CSS `cubic-bezier`, so that the flight follows the interface's own move exactly (T310); all four or none. Without them, a smoothstep. |
+| `streak` | 1 | How much a near flake streaks outward as the camera passes it: 1 as first designed, 0 none (the flake keeps its shape and only grows), 2 at most. |
+| `timeBlur` | 0 | How much the shape blurs at the end of the move, in points, so that it blurs with the interface around it (the interface's own blur does not reach the scene's drawing of it). |
+| `cornerRadius` | 0 | The screen's corner radius in points: the scene rounds its own corners (the renderer clips a scene to its element's rectangle only, so a rounded screen around it would show it in the corners). |
+| `colorLength` | 0.6 | How long a change of the color takes, in seconds: the palette eases from the color shown to the new one (a change of person); 0 at once. |
+| `timeTint` | 0.28 | The shape's face, from the light's color (0) toward the metal's (1). |
+| `timeShade` | 0.3 | The shape's light where no shaft reaches it. |
+| `timeLight` | 0.95 | What a shaft adds to the shape's light. |
+| `timeGlow` | 0.6 | How much of the flakes' glow the shape takes. |
+| `timeContrast` | 4.5 | The least contrast the shape is held at against what is behind it, as a ratio (1 to 7). |
 
 ### A scene around text: `shape`
 
@@ -111,6 +122,10 @@ the clock differ only inside the clock's box).
 - Legibility is held per pixel: the surface is brightened where needed to keep 4.5:1 against what
   is behind it, counted as the ground, the shafts, and the flakes lit in them as half as much light
   again (the front layer cannot see the back layer's flakes).
+- The mask is the named element's box: what its text draws outside the box is not in it. A text
+  that moves beyond its line (the animated number's roll) needs a box that reaches as far, with no
+  room taken in the layout (the lock screen's time: padding of a line above and below, taken back
+  by negative margins). The digits' own blur is not in the mask.
 - For that frame only, the interface's own glyphs of the named element are left out of the frame
   (the backend hands the renderer a copy of the frame's instances with that element's fill and
   border cleared). The element stays laid out by the interface and in the accessibility tree with
@@ -131,8 +146,11 @@ front layer, lit as at that moment.
 
 `enter` starts a move of the camera forward through the flakes, in closed form of the time since
 its first frame (the interface sends one commit, no frame-by-frame work): eased in and out over
-`enterLength`, `travel` scene units at 1, the near flakes growing, blurring and streaking outward
-as they pass, those reached gone. The fade of the screen that holds the scene is the renderer's
+`enterLength` (or on the curve `enterX1` to `enterY2` give), `travel` scene units at 1, the near
+flakes growing, blurring and streaking outward as they pass (as much as `streak` says), those
+reached gone. With `enterReverse` it runs backward. The lock screen (T310) gives the interface's
+own curve, 0.5, 0, 0.1, 1 over 1 s, a travel of 1.6 and no streak, and runs it backward when the
+screen locks again. The fade of the screen that holds the scene is the renderer's
 own (an opacity on a spring); the scene honors a fading ancestor's opacity. Reduced motion: no
 `enter`, the fade alone. Without a GPU: the plain form and the fade.
 

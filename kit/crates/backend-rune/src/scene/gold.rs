@@ -500,6 +500,51 @@ mod tests {
     }
 
     #[test]
+    fn the_curve_is_css_cubic_bezier() {
+        // The ends are the ends, a straight curve is the identity, and CSS's own curves give the
+        // values a browser gives (ease at half its time: 0.8024; ease-in-out: 0.5).
+        for c in [[0.5, 0.0, 0.1, 1.0], [0.42, 0.0, 0.58, 1.0], [0.25, 0.1, 0.25, 1.0], [0.76, 0.0, 0.24, 1.0]] {
+            assert!(bezier_at(c, 0.0).abs() < 1e-3 && (bezier_at(c, 1.0) - 1.0).abs() < 1e-3, "{c:?}");
+            let mut last = 0.0;
+            for i in 1..=100 {
+                let y = bezier_at(c, i as f32 / 100.0);
+                assert!(y >= last - 1e-4, "{c:?} goes back at {i}: {last} then {y}");
+                last = y;
+            }
+        }
+        for i in 0..=10 {
+            let x = i as f32 / 10.0;
+            assert!((bezier_at([0.0, 0.0, 1.0, 1.0], x) - x).abs() < 1e-3, "linear at {x}");
+        }
+        assert!((bezier_at([0.25, 0.1, 0.25, 1.0], 0.5) - 0.8024).abs() < 2e-3, "{}", bezier_at([0.25, 0.1, 0.25, 1.0], 0.5));
+        assert!((bezier_at([0.42, 0.0, 0.58, 1.0], 0.5) - 0.5).abs() < 1e-3);
+        // The lock screen's soft landing (T310): most of the way is done by mid-time, the end slow.
+        let c = [0.5, 0.0, 0.1, 1.0];
+        assert!(bezier_at(c, 0.5) > 0.78 && bezier_at(c, 0.9) > 0.99 && bezier_at(c, 0.1) < 0.05);
+    }
+
+    #[test]
+    fn the_move_takes_its_curve_and_its_corners() {
+        // With a curve, the shader is told the progress is already eased (field.y); the corner
+        // radius is field.z, in points; neither reaches the flakes' numbers.
+        let m = |pairs: &[(&str, f32)]| pairs.iter().map(|(k, v)| (k.to_string(), *v)).collect::<std::collections::BTreeMap<_, _>>();
+        let plain = Params::read(super::super::Kind::Gold, None);
+        let curved = Params::read(super::super::Kind::Gold, Some(&m(&[("enterX1", 0.5), ("enterY1", 0.0), ("enterX2", 0.1), ("enterY2", 1.0), ("cornerRadius", 16.0)])));
+        assert_eq!(curved.enter_curve, Some([0.5, 0.0, 0.1, 1.0]));
+        assert_eq!((plain.enter_curve, plain.corner_radius), (None, 0.0));
+        // All four numbers or none.
+        assert_eq!(Params::read(super::super::Kind::Gold, Some(&m(&[("enterX1", 0.5), ("enterY1", 0.0)]))).enter_curve, None);
+        assert_eq!(Params::read(super::super::Kind::Gold, Some(&m(&[("cornerRadius", 400.0)]))).corner_radius, 64.0);
+        let (mut a, mut b) = ([0.0; 64], [0.0; 64]);
+        fill_uniform(&mut a, &plain, Some(0.5), [10, 10], None);
+        fill_uniform(&mut b, &curved, Some(0.5), [10, 10], None);
+        assert_eq!((a[37], a[38]), (0.0, 0.0));
+        assert_eq!((b[37], b[38]), (1.0, 16.0));
+        let differ: Vec<usize> = (0..64).filter(|&i| a[i] != b[i]).collect();
+        assert_eq!(differ, vec![37, 38]);
+    }
+
+    #[test]
     fn the_shape_reaches_no_flake() {
         // The flakes' numbers are the same with a shape and without: only the compose reads it.
         let p = Params::read(super::super::Kind::Gold, None);
