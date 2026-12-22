@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:54Z
+updated: 2026-12-22T14:02Z
 ---
 
 ## Goal
@@ -46,3 +46,11 @@ Lean: 1
   - So a list glides after a flick with Reduce Motion on, on Linux and macOS. What Reduce Motion still removes is unchanged: the animations we start ourselves (a scroll to a position asked by code, a spring back that is not the person's own, entrance and exit motion).
   - Given to the scroll agent (who found it in T457), after its current run is read: find whether the stop is in the renderer or in our backend, change it there (a renderer change as a proposed patch for the coordinator to push), with a check on both platforms and the line in kit/docs/scrolling.md.
 - 2026-12-22T13:54Z started
+- 2026-12-22T14:01Z The scroll agent: the stop under Reduce Motion is in the renderer (rune-runtime's scroll code), not in kit.
+  - Under Reduce Motion a trackpad pan went as plain wheel deltas (no stretch past an end), its lift snapped at rest, and the touch and trackpad coast step was instant.
+  - Proposed patch: kit/patches/rune/proposed/glide-under-reduced-motion.patch on kit/t469-reduce-motion-glide (af795df7), against the fork's f3f5be97. A physics switch, off in every preset, makes the gesture's own sites read Reduce Motion as off. Sent to the coordinator to push to the fork.
+  - Unchanged, still jumping: a scroll asked by code (and key paging), a scroll into view, a wheel click's smooth step, a fling asked by code, stick to bottom.
+  - For the coordinator to decide: snap points after a flick (still jump), touch screens (share the same path, so they would glide too), a glide toward an end that shrank.
+- 2026-12-22T14:02Z The scroll agent found the stop in the renderer and wrote the change as a proposed patch (five files, 43 changed lines): a switch on the scroll physics, off in every preset, read at the gesture's own sites (the touchpad pan's routing, the lift, the coast and its edge return, the two-way pan). Left jumping under Reduce Motion: a scroll asked by code and key paging, a scroll into view, a wheel click's smooth step, a fling asked by code, stick to bottom.
+  - The coordinator's calls on three cases the agent did not decide: a flick on a list with snap points glides to its snap point (the settle is where the person's own flick ends); a touch screen's fling and pull follow the same switch; a glide toward an end that shrank under it stays as it is. These are the coordinator's reading of the owner's answer, which named the flick.
+  - The patch goes to the fork after one proof on the remote machine with the switch set.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t042-rebase
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:43Z
+updated: 2026-12-22T14:00Z
 ---
 
 ## Goal
@@ -56,3 +56,10 @@ So a focused field keeps frames coming (the caret, most likely), and in Messages
 - 2026-12-22T13:43Z unblocked
 - 2026-12-22T13:43Z The coordinator's decision (agentcom, 13:42Z): the renderer is fixed, and the card keeps its look (the owner has seen and accepted it; every window with a blurred header and a focused field pays this).
   - The patch is a proposal under kit/patches/rune/proposed/, written against the fork's f3f5be97 (tag pin-2026-12-22k), for the coordinator to push. Its proof is a counter of blur passes, not a CPU percentage: the fixture's caret blinking inside the card bounds the count; content scrolling under the header still blurs every frame.
+- 2026-12-22T14:00Z Where a blink step's 8.5 ms go (fixture, the card drawn as a layer, CPU painter, a timing line on the remote only, 62 frames; remote 20261222-135449-8ca4 and 20261222-134800-f481):
+  - 247 of the window's 304 tiles dirty at every step: a layer drawn through a buffer of its own is hashed as one (its end stands for its whole scope, damage.rs), so the caret dirties the whole card.
+  - The layer's buffer painted again whole (raster/turn.rs, prerender_one: all 228 of its tiles, into a new buffer, with no blur scratch, so the blur's kept result is never used there): 4.6 ms median, of which the blur about 2 ms.
+  - The 247 tiles composited from it: about 2.9 ms. Hashing: 0.9 ms.
+  - So shape (b), the blur's result kept in that buffer, would save about 2 ms of 8.5: about 25% CPU left, not under 2%. Shape (a) is needed: damage tracked inside the layer, so a blink step repaints and composites the caret's tiles only.
+- 2026-12-22T14:00Z The agent measured one blink step in its fixture, 8.5 ms: the card's own buffer repainted whole 4.6 ms (of which the blur about 2 ms), compositing its 247 of 304 tiles 2.9 ms, hashing 0.9 ms. Keeping the blurred result alone would remove about 2 ms and leave about a quarter of a processor.
+  - The coordinator's decision: damage tracked inside a layer that has its own buffer (the general fix, about 200 to 300 lines in the renderer fork), since anything that changes inside a window's card pays the same, not only a caret. First, within the hour: whether upstream has done this since our pin, and which painter draws on each of our targets. Conditions on the patch: a counter and a check that fails on the unpatched pin, the whole picture suite byte-identical, a scroll under the header not slower, the kept buffers' memory measured and their release stated.
