@@ -5,7 +5,7 @@ status: in-progress
 owner: t042-rebase
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:52Z
+updated: 2026-12-22T14:54Z
 ---
 
 ## Goal
@@ -82,3 +82,6 @@ Measured by the held-input agent in Messages with its thread at the end: 9,164 R
   - Merged origin/main (b11b4ff7) into the branch: bfe59dc8, pushed with [skip ci]. changes.md keeps both 2026-12-22 entries; ci.md's range row now says 32 s on arm64.
   - view.rs merged by git from both sides: the same function, build_inner, in hunks about 70 lines apart (ours in the virtual list's branch and the imports, main's in the field's spelling and its focus handler), sharing no variable.
   - Checks of the merged head on the remote machine, run 20261222-145118-d64f: the build as the workflow's, the type check, kit-core's and kit-autocorrect's tests, and the behaviour parts range, autocorrect, spelling, lists and template.
+- 2026-12-22T14:54Z range.virtual.typing.sent passes either way: it asks for at most two ranges, none past the last row.
+  - What it sees: the virtual list tells nothing, since a VirtualList cannot follow its end (shouldFollowEnd is the TemplateList's only), so a row added at its end leaves the rows in view and the range unchanged. The template list follows its end and tells one range, [578, 601].
+  - The tightened form, for the next change to the check (the coordinator's ruling): the virtual list tells nothing; the template list tells exactly one range, ending at 601.

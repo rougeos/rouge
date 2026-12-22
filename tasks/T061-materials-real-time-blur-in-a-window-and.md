@@ -5,7 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T14:51Z
+updated: 2026-12-22T14:54Z
 waiting: the owner
 preview: canvas kit/t061-frost: Materials: frost, choose
 ---
@@ -66,6 +66,13 @@ Lean: 1
   - A: 23 / 23 ms; delay 32 / 38 ms. B: 23 / 23 ms; delay 33 / 32 ms. C: 23 / 25 ms; delay 33 / 39 ms.
   - So any translucent window roughly doubles the frame's cost on the CPU painter (about +12 ms); A, B and C cost about the same, C a little more in dark (30 pt blur). The Mac's GPU path is not measured (no off-screen frame loop yet).
   - your turn: your pick for the windows and for menus and bars
+- 2026-12-22T14:54Z owner: Why is there now only 3 options? There are like 7 in the main canvas?
+- 2026-12-22T14:54Z agent, state: seen
+- 2026-12-22T14:54Z agent, state: seen; adding D to H (the desktop example's other materials) to the switch
+- 2026-12-22T14:54Z agent, iteration 3: New: the switch now has all nine: Today, A to C (this task's), and D to H, the same five the desktop example offers (D lighter, E the backdrop's color, F a tint of the accent, G white wash vivid, H lighter and opaque). Each has its sliders and a one-line description beside the switch.
+  - One difference from the desktop example: its Today paints the windows in frosted-2, while here Today is what ships, opaque windows and white frost on menus; frosted-2 on windows is what B is closest to.
+  - Frame times for D to H on the windows are being measured; I'll add them here.
+  - your turn: your pick for the windows, and for menus and bars
 
 ## Done when
 
@@ -155,3 +162,5 @@ Lean: 1
   - Encode, light / dark: opaque 11.0 / 9.6 ms; A 23.2 / 22.7; B 22.8 / 22.8; C 23.1 / 25.2.
   - Input-to-frame delay: opaque 21.3 / 18.8 ms; A 32.1 / 37.6; B 32.5 / 32.2; C 33.3 / 39.3.
   - Any translucent window about doubles the frame's encode; the three candidates cost about the same. Mac GPU not measured. Posted in the thread.
+- 2026-12-22T14:54Z The owner in the thread, 2026-12-22T14:54Z: "Why is there now only 3 options? There are like 7 in the main canvas?"
+  - Iteration 3 (3a076de7): D to H added to the switch, from material.ts's MORE, as the desktop example offers them.

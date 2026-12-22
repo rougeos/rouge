@@ -5,7 +5,7 @@ status: in-progress
 owner: table agent (t521-table)
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:54Z
+updated: 2026-12-22T14:56Z
 parent: T484
 ---
 
@@ -31,3 +31,6 @@ The owner, 2026-12-22, on Files T484
   - (2) A small inset above the first row and below the last, inside the scrolling content, so rows scroll under the header as today; the value is settled with the Files preview.
   - The same answer in the Files thread also says: "The folders should be a different colors than the files." That needs the base table to let a column give its icon a tone by row; taken here too, as a fixed set of named tones (primary, secondary, accent), never a free color.
 - 2026-12-22T14:54Z assigned: table agent (t521-table)
+- 2026-12-22T14:54Z The Files preview (iteration 3 of T484) shows the owner: a 4 pt inset above and below the list, rows of 26 pt instead of 24, every column primary, and an accent icon for folders with secondary for the rest.
+  - 'A little bit of y padding' can mean the inset, taller rows, or both: the base takes the inset now; its row heights stay until the owner says, and the preview's 26 pt uses the table's existing row height prop.
+- 2026-12-22T14:56Z started
