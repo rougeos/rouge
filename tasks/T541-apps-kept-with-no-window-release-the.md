@@ -5,7 +5,7 @@ status: done
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:06Z
+updated: 2026-12-22T22:09Z
 ---
 
 ## Goal
@@ -277,6 +277,10 @@ An app that is kept for hours with no window (Files, by design) should hold what
 - 2026-12-22T22:03Z Correction: the id in the entry before this one is wrong. That push was refused (main had moved) and the coordinator logged before reading its result. The landing is on main as f4c3e3f5, the same tree.
 - 2026-12-22T22:03Z done
 - 2026-12-22T22:06Z The apps side repeated its Files workload on the landing (f4c3e3f5): 1,000 entries, 60 window closes, 30 command-line opens, all 21 checks passed. Files kept with no window grew 4.4 MB over 60 closes, against 78.9 MB before this part: 94 percent less. The worker's heap stayed at 9.4 to 10.0 MB throughout. A window opens in 30 ms (median); the command-line open's median was 5 to 7 ms higher in this one run than before, which is the collection held off, as designed, and is watched.
+- 2026-12-22T22:09Z Measurement after closing (asked by the coordinator): the price of the next open, Files' command-line open.
+  - One remote job on main: 10 interleaved rounds, the collection off and on, ordinary and windowless start, at 2 and 4 CPUs, 20 opens a run.
+  - With it on, the closes alternate between a collection that runs before the open and one the launch holds off (an open soon after a close).
+  - Started because the T552 repeat on f4c3e3f5 showed CLI medians up 7.45 and 4.93 ms, against the 3 ms the docs state.
 
 ## Result
 

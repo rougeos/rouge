@@ -5,7 +5,7 @@ status: in-progress
 owner: app launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:05Z
+updated: 2026-12-22T22:16Z
 ---
 
 ## Goal
@@ -36,3 +36,11 @@ The generator writes those two lines for every app that takes its name, and the 
   - Checks in launches, part handoff: the stop signal sent by the check the moment the name goes; eight launcher starts across an app's end, each delivered once.
   - Remote job 20261222-220124-6333 started. My queued T558 core-test job was stopped for it, since T579 goes first.
 - 2026-12-22T22:05Z The OS coordinator's fourth trial: when a development copy holds the app's name and the unit's own start cannot take it, an exit status of 1 leaves the unit in its start limit, and launches through the bus fail for about two minutes after the copy has gone; an exit status of 0 leaves nothing behind. Decided: that one case ends with status 0 and a log line.
+- 2026-12-22T22:16Z Job 20261222-220124-6333 at 20c279c80 passed.
+  - cargo check clean; cli 26 of 26; typecheck OK.
+  - launches 27 PASS, 0 FAIL, in 13 s, with handoff.stop-in-closing and handoff.across-the-end (8 launches across the end, each file opened once, every status 0).
+  - closing 14 PASS; lifetime 53 PASS.
+- 2026-12-22T22:16Z Commit 5bba3e944: the unit's own start that finds its name held by another process says so in one line and ends with status 0 (Claim::Yielded), so that its unit is not put in its start limit; a terminal start keeps status 1.
+  - Checked by a unit test of the decision (launch::is_held_elsewhere); the real case is the image's check.
+  - ci.md: launches' time with handoff.
+  - Job 20261222-221503-91e9 runs it: cargo check, kit-core launch tests, addon, typecheck, cli, launches.
