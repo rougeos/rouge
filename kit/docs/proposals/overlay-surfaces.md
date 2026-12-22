@@ -19,7 +19,7 @@ the macOS test VM before copying (section 10). The renderer is read at our pin (
 - It is built on what the renderer already has at our pin: its popup host (`PopupHost`), an
   `xdg_popup` with a grab on our desktop, a non-activating child `NSPanel` on macOS. Each popup
   is a small runtime of its own; the backend feeds it from the window's tree.
-- Five renderer patches (section 12); two before anything lands: a popup's handlers reaching the
+- Six renderer patches (section 12); P0 for the CPU painter, and two before anything lands: a popup's handlers reaching the
   window's state (P1), popups seen by screen readers (P2).
 - Blur behind a popup is the compositor's (T530), seam agreed with its agent; until then, the
   material's opaque form (an owner's call).
@@ -229,9 +229,12 @@ Written under `kit/patches/rune/proposed/` once ruled on, each with its reason a
   first commit. T530 proposes the same for a toplevel.
 - **P5, popup-of-layer** (for T430): a popup whose parent is a layer surface of the shell overlay.
 
-Not proposed: popups painted on the CPU; a window drawn on the CPU keeps its overlays inside. CI's
-behavior runs use Mesa's software Vulkan, a GPU path (to confirm at the first run), under sway:
-placement against our compositor's usable area is checked in the desktop workflow.
+- **P0, popup-cpu-frames** (added after reading the checks): the popup host refuses to open on
+  Wayland without a GPU device (`open_for_window`), and the behavior checks run on the CPU
+  painter (`kitapp.py`'s default, `RUNE_CPU_FIRST=only`), so every popup there would fall back in
+  the window. P0 paints a popup's scene on the CPU into `wl_shm` buffers, as windows already do
+  (`cpu_frames/wayland.rs`). Placement against our compositor's usable area is checked in the
+  desktop workflow (the behavior checks run under sway).
 
 ## 13. Cost
 
