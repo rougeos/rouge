@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:52Z
+updated: 2026-12-22T14:15Z
 blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
 waiting: the owner
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
@@ -51,6 +51,14 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - Waiting for: which mark, which size, and whether the battery reads right.
 - 2026-12-22T13:51Z agent: One note on the system menu: the five marks are stand-ins from the icon set. A real mark of our own would be its own design task, not part of this bar.
 - 2026-12-22T13:52Z agent: Added one entry, "Menu bar: battery levels": the battery at 0, 5, 20, 50 and 100%, charging and not, at 16, 18 and 20 pt, to compare the sizes side by side.
+- 2026-12-22T14:13Z owner: Let's try a filled icon for sound, and a thicker icon for Wifi (with only 3 bands).
+- 2026-12-22T14:13Z agent, state: seen
+- 2026-12-22T14:13Z agent, state: Working on it: filled sound, thicker Wi-Fi with three bands.
+- 2026-12-22T14:14Z agent, iteration 4: Sound and Wi-Fi in "Menu bar: on the laptop's screen" (both still canvas only):
+  - Sound: the set's filled twin.
+  - Wi-Fi: three bands, two knobs. Wi-Fi: three arcs without the dot (the default), or the set's dot and two arcs (which sits low in its box). Wi-Fi stroke: 2.25 (the default), 2.5, or 1.75 (the set's, the battery's).
+  - Waiting for: which Wi-Fi form and stroke. Also still open from iteration 3: the mark, the icon size, and the battery.
+- 2026-12-22T14:15Z agent: The battery can be made to match whichever Wi-Fi weight you pick: the new Battery outline knob sets it to 1.75, 2.25 or 2.5.
 
 ## Done when
 
@@ -147,3 +155,9 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - with the narrowest bar at 0.75 units, 5% could not be told from 0%; raised to 1.5 units (one pixel at 16 pt and 1x), and 5% now shows;
   - 20, 50 and 100% read; the bolt reads at 18 and 20 pt and is small but legible at 16.
   - New entry "Menu bar: battery levels". Pushed as da43c038 [skip ci].
+- 2026-12-22T14:13Z Owner, in the thread, 2026-12-22: "Let's try a filled icon for sound, and a thicker icon for Wifi (with only 3 bands)."
+- 2026-12-22T14:14Z Iteration 4 pushed (c5f6206c, [skip ci]):
+  - sound filled (the set's twin);
+  - Wi-Fi in three bands, as three arcs or as dot and two arcs, at stroke 1.75, 2.25 or 2.5 (canvas knobs; default three arcs at 2.25).
+  - Checked: tsc clean; off-screen render looked at.
+- 2026-12-22T14:15Z Pushed 9a1e609a [skip ci]: the battery's outline follows the icon context's stroke; a canvas knob Battery outline (1.75 default, 2.25, 2.5), at the coordinator's request, so that the battery can match the Wi-Fi's weight. Rendered once at 2.5 and charging, and looked at it.
