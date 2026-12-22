@@ -74,10 +74,6 @@ export interface TableColumn<T> {
   readonly isSortable?: boolean;
   /** An icon before the cell's text (the first column only: a file's or a folder's icon). */
   readonly icon?: (row: T) => IconData;
-  /** Draw the first column’s icons filled when a filled twin exists. Defaults to outline. */
-  readonly isIconFilled?: boolean;
-  /** Optional first-column icon color at rest. Selection ink takes precedence. */
-  readonly iconTone?: (row: T) => "accent" | "secondary";
   /** The separator at the column's end can be dragged to change its width (`onColumnResize`).
    *  Needs `width`, which the app then keeps: the table stores nothing. Not the last column,
    *  which has no separator at its end. */
@@ -116,7 +112,7 @@ interface Rec {
   band: "even" | "odd";
   /** The first column's icon, and the ink it takes on a selection drawn in the accent. */
   g0: IconData | null;
-  ink: RowInk | "accent";
+  ink: RowInk;
   /** The ink of a secondary column's text: its own at rest, the row's ink on a selection, a
    *  disabled row's tertiary. */
   tone: Tone;
@@ -391,7 +387,6 @@ const Empty = tiwi.text`
 // bottom (`isRounded`, below).
 const Scroller = tiwi(TemplateList<Rec>)`
   grow
-  py-2
   min-h-0
   w-full
 
@@ -439,8 +434,7 @@ const Line = tiwi.view`
   min-w-0
   h-full
   corner-continuous
-  text-black
-  dark:text-white
+  text-primary
 
   ${{
     sel: {
@@ -470,31 +464,27 @@ const Line = tiwi.view`
         bg-accent
         text-accent-ink
         inactive:bg-fill-2
-        inactive:text-black
-        dark:inactive:text-white
+        inactive:text-primary
       `,
       at: `
         rounded-t-md
         bg-accent
         text-accent-ink
         inactive:bg-fill-2
-        inactive:text-black
-        dark:inactive:text-white
+        inactive:text-primary
       `,
       am: `
         bg-accent
         text-accent-ink
         inactive:bg-fill-2
-        inactive:text-black
-        dark:inactive:text-white
+        inactive:text-primary
       `,
       ab: `
         rounded-b-md
         bg-accent
         text-accent-ink
         inactive:bg-fill-2
-        inactive:text-black
-        dark:inactive:text-white
+        inactive:text-primary
       `,
       t1: `
         rounded-md
@@ -558,7 +548,6 @@ const CellIcon = tiwi.view`
   ${{
     ink: {
       none: "",
-      accent: "text-accent",
       contrast: `
         text-accent-ink
         inactive:text-secondary
@@ -718,8 +707,7 @@ export function Table<T>(props: TableProps<T>) {
       }
       const c = cols.map((col) => col.value(row));
       const rec: Rec = {
-        key, isSelected: isOn, sel, isCursor, band, g0: iconOf ? iconOf(row as never) : null,
-        ink: isOn ? rowInk(family) : sel !== "off" && first?.iconTone?.(row) === "accent" ? "accent" : "none",
+        key, isSelected: isOn, sel, isCursor, band, g0: iconOf ? iconOf(row as never) : null, ink: isOn ? rowInk(family) : "none",
         tone: sel === "off" ? "off" : isOn ? ({ none: "rest", contrast: "contrast", primary: "primary" } as const)[rowInk(family)] : "rest",
         c0: c[0] ?? "", c1: c[1] ?? "", c2: c[2] ?? "", c3: c[3] ?? "", c4: c[4] ?? "", c5: c[5] ?? "", c6: c[6] ?? "", c7: c[7] ?? "",
       };
@@ -937,7 +925,7 @@ export function Table<T>(props: TableProps<T>) {
                         const Soft = c.isNumeric ? CellNumberSecondary : CellTextSecondary;
                         return (
                           <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>
-                            {i === 0 && iconOf ? <CellIcon role="none" $ink={r.ink.is(...ROW_INKS, "accent")}><Glyph glyph={r.g0} filled={first?.isIconFilled} stroke={1.75} /></CellIcon> : undefined}
+                            {i === 0 && iconOf ? <CellIcon role="none" $ink={r.ink.is(...ROW_INKS)}><Glyph glyph={r.g0} stroke={1.75} /></CellIcon> : undefined}
                             {c.tone === "secondary"
                               ? <Soft style={lower} $tone={r.tone.is(...TONES)}>{(r as any)[CELLS[i]!]}</Soft>
                               : <T style={lower}>{(r as any)[CELLS[i]!]}</T>}

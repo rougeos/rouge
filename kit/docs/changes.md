@@ -29,10 +29,6 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
-- **New. Filled icons in a table** (T521). On the first column, use
-  `isIconFilled: true` alongside `icon` to draw filled twins when available.
-  The default remains an outline.
-
 - **Note. A text selection's highlight has square corners** (T207; docs/caret.md, "Selection").
   Nothing to change.
   - The owner, 2026-12-22: "Let's not round text selection."
