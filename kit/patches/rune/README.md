@@ -51,6 +51,19 @@ What to know:
 - A feature of ours that needs the patch (the backend's `overlay-surfaces`, T535) is named on the
   same build: `--features kit-backend-rune/overlay-surfaces`.
 
+Proposed now, beside the two above:
+
+- `popup-parent-state.patch` (T535, `docs/proposals/overlay-surfaces.md`, P1): a popup's
+  handlers reach the state of the window it hangs from. Each popup of the popup host is a
+  runtime of its own, whose handlers can be given only that runtime's state; an overlay's
+  handlers are the window's (`|h: &mut Host, …|`). The patch adds
+  `rune::popup::lend_parent_state(state, f)`: while `f` runs on the UI thread, a popup runtime's
+  handlers that ask for another type than their own are given `state`, as the window's second
+  state, through the cast the renderer already has for two states. Only runtimes the popup host
+  made look for it. Its check: the spike's `os.surface.keys`, `hover` and `press`
+  (`packages/components/test/overlay_surfaces.py`): with the patch off, every handler in the
+  popup panics on a state mismatch.
+
 ## Moving to a newer upstream
 
 Every two to four weeks (D215, 2026-12-21; it was at least once a week before upstream rewrote
