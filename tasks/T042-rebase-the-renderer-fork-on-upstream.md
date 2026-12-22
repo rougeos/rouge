@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T01:40Z
+updated: 2026-12-22T01:42Z
 ---
 
 ## Goal
@@ -453,3 +453,7 @@ Lean: 1
 - 2026-12-22T01:40Z Run 50943624123 (c461c8f7) failed in two places, everything else green (build, macOS, compositor, conformance, unit-pictures, behaviour-2, both architectures):
   - tasks.title-bar-window-reported compares the whole window report and does not know the new drawnOn field. Fixed in 866ebeeb: that check leaves drawnOn to its own part.
   - drawn-on.gpu: no first frame within 20 s on the GPU forced onto lavapipe, on both architectures; the log said gpu-software. On the remote machine it came at once. 866ebeeb waits up to 90 s and measures the time; remote run 20261222-014017-8943 tries it on four processors.
+- 2026-12-22T01:42Z drawn-on.gpu, first frame with the GPU forced onto lavapipe (the coordinator asked for the number):
+  - Workflow run 50943624123: more than 20 s on both architectures (the part's start and its traceback are 20.1 s apart); nothing in the app's log but the drawn-on line.
+  - Remote machine, same container: 1.0 s on 18 processors with 1.1 s of processor time; 0.9 s on four (taskset) with 1.0 s, then 0.1 s with Mesa's cache warm.
+  - So the processor count does not explain the runners' 20 s. e8aeb576 prints the app's processor time second by second beside the wait; run 50947067333 (dispatch, x86_64 + macOS + painter, on e8aeb576) will say whether it is work or a wait.

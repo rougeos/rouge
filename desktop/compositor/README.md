@@ -1176,5 +1176,10 @@ tests, clippy and the cursor theme's check run in the first. A green run gives i
 7 minutes when runners are free (T365; it was 23 with both renderers one after the other in one
 job). A new step's time is printed by the check: add it to `STEP_SECONDS` so that the parts stay
 even. Before a part's first step on a renderer, the check starts the compositor once on it, draws
-a window and takes a picture (it checks nothing): llvmpipe's first start takes seconds, and a step
-that came first would otherwise pay it in its own timings.
+a window and then a background over the whole output, and takes a picture of each (it checks
+nothing): llvmpipe's first start takes seconds, and the first frame of a buffer that covers the
+whole output compiles a variant of its own (about 68 ms on a runner, against the 50 ms that
+`layer_first` allows; T380), so a step that came first would otherwise pay them in its own
+timings. Each step then starts from a copy of Mesa's shader cache as that warm-up left it, and
+from nothing an earlier step compiled: the order of the steps, which the parts change whenever a
+step is added or weighed again, cannot change a step's timings.

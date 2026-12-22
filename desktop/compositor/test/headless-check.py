@@ -7804,7 +7804,7 @@ STEP_SECONDS = {
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (7, 8), "scales": (7, 7),
     "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (3, 3), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "window_frames": (2, 3),
-    "popup_grabs": (2, 2), "control_file": (1, 2), "faults": (1, 1),
+    "popup_grabs": (2, 2), "control_file": (1, 2), "faults": (1, 1), "scale_after": (6, 7),
 }
 DEFAULT_SECONDS = 15
 SHARD_TOTAL = [0]
@@ -7816,17 +7816,32 @@ def warm_up(renderer, target, work):
     it does not pay the renderer's first start in its own timings (on a
     runner, llvmpipe's first start took 3.7 s to ready and 200 ms to a first
     frame, and failed a 50 ms check). In one order, `run` first, the steps had
-    this without asking; in parts, any step can come first."""
+    this without asking; in parts, any step can come first.
+
+    Then a background over the whole output, as `layer_first` maps it (T380):
+    on llvmpipe, the first frame with a buffer that covers the whole output
+    compiles a variant of its own (25 ms on a build machine, about 68 on a
+    runner, where layer_first bounds the frame at 50), which a window does not
+    pay. Mesa keeps it in its shader cache, which each step starts from (main)."""
     rt = os.path.join(work, renderer + "-warm-up")
     os.mkdir(rt, 0o700)
     t0 = time.monotonic()
-    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-warm")
-    client = None
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.join(target, "examples", "probe-client")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-warm", None, ("--shell", f"{probe} --connect {sock}"))
+    client, sh = None, None
     try:
+        sh = ShellProbe(listener)
         client = subprocess.Popen(
             [os.path.join(target, "examples", "test-client"), "64", "64", "336699", "warm-up"],
             env=cenv, stdout=subprocess.DEVNULL)
         wait_for(lambda: any(w["mapped"] for w in ask(ctl, {"cmd": "windows"})["windows"]))
+        ask(ctl, {"cmd": "picture"})
+        sh("layer bg background 0 0 202020 anchor=tblr first")
+        sh("layer-first 1000 1 1")
         ask(ctl, {"cmd": "picture"})
     except Exception as e:
         print(f"    NOTE warm-up {renderer}: {e!r}", flush=True)
@@ -7834,7 +7849,10 @@ def warm_up(renderer, target, work):
         if client:
             client.terminate()
             client.wait(5)
+        if sh:
+            sh.close()
         stop(comp, log)
+        listener.close()
     print(f"--- warm-up {renderer}: {time.monotonic() - t0:.1f} s (not a check)", flush=True)
 
 
@@ -7892,16 +7910,27 @@ def main():
         real_sleep(s)
     time.sleep = counted_sleep
     with tempfile.TemporaryDirectory(prefix="rouge-compositor-check-") as work:
-        warmed = set()
-        for r, step in units:
+        # Each step starts from Mesa's shader cache as the warm-up of its
+        # renderer left it, a copy of its own, and from nothing an earlier step
+        # compiled (T380): so the order of the steps, which the parts change
+        # whenever a step is added, cannot change a step's timings, and a step
+        # that passes here passes wherever it comes in a part.
+        warmed = {}
+        for i, (r, step) in enumerate(units):
             if r and r not in warmed:
-                warmed.add(r)
+                warmed[r] = os.path.join(work, f"mesa-{r}-warm-up")
+                os.environ["MESA_SHADER_CACHE_DIR"] = warmed[r]
                 warm_up(r, a.target, work)
+            cache = os.path.join(work, f"mesa-step-{i}")
+            if r and os.path.isdir(warmed[r]):
+                shutil.copytree(warmed[r], cache)
+            os.environ["MESA_SHADER_CACHE_DIR"] = cache
             print(f"--- step {r or 'any'} {step.__name__}", flush=True)
             SLEPT.update(fixed=0.0, poll=0.0)
             DECODED.update(n=0, s=0.0)
             n0, t0 = len(failures), time.monotonic()
             step(r, a.target, work) if r else step(a.target)
+            shutil.rmtree(cache, ignore_errors=True)
             t = (time.monotonic() - t0, r or "any", step.__name__, SLEPT["fixed"], SLEPT["poll"], DECODED["n"], DECODED["s"])
             times.append(t)
             if len(failures) > n0:
