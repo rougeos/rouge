@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:11Z
+updated: 2026-12-22T03:20Z
 ---
 
 ## Goal
@@ -25,3 +25,13 @@ A bundle that cannot be read, or that fails while loading, must end the start wi
 ## Log
 
 - 2026-12-22T03:11Z started
+- 2026-12-22T03:20Z The cause, read in packages/cli/node/launch.mjs.
+  - In the worker model (the default), the bundle was the worker's own file. Its load error goes to the launcher's thread as a worker 'error' event, but that thread is held in the drawing loop (host.run) and runs no JavaScript. So the error was never printed, the window opened blank, and nothing closed it.
+  - The same holds for an unreadable bundle (a folder, no permission) and for one that throws at load. A bundle that throws after the renderer connected ends the worker, and the window is drawn busy for good.
+  - On the interface thread, a throw at load printed one line and closed the window, but exited 0.
+  - In dev mode, a missing entry or one that throws is caught by the dev worker's handler for uncaught errors: it is logged as app-error and the window stays blank.
+  - Check written first: packages/cli/test/start_failures.py, a new behaviour part start-failures in shard 3.
+  - Seen to fail on the remote machine, without the fix (branch kit/t384-missing-bundle at f5e171a1):
+  - missing, missing through --app, a folder, a file with no read permission, throws, throws after render, dev missing and dev throws all hung (stopped after 20 s);
+  - throws-interface exited 0;
+  - a bundle that loads starts (pass).
