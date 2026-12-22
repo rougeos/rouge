@@ -91,6 +91,7 @@
 //!   layer-first MS D N                           wait until D frame callbacks and N feedbacks have come in
 //!                                                all: "done D presented P discarded X after A B" (A, B: ms
 //!                                                from the last layer commit to the last of each, or -1)
+//!   layer-zone NAME N                            its exclusive zone set to N, committed
 //!   layer-destroy NAME                           destroy it
 //!   keys                                         "keys K enter E": key presses and keyboard enters seen
 //!   pings                                        "pings N closes C": pings and close requests seen
@@ -1260,6 +1261,13 @@ fn main() {
                     _ => "-1".into(),
                 };
                 format!("done {} presented {} discarded {} after {} {}", st.done, st.presented, st.discarded, after(st.done_at), after(st.feedback_at))
+            }
+            ["layer-zone", name, n] => {
+                let (s, l) = &layers[*name];
+                l.set_exclusive_zone(n.parse().unwrap());
+                s.commit();
+                cx.roundtrip();
+                "ok".into()
             }
             ["layer-destroy", name] => {
                 if let Some((s, l)) = layers.remove(*name) {

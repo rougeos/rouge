@@ -1074,6 +1074,95 @@ def session_ready(renderer, target, work):
 
     case("ready-no-zone", ["--shell-reserving", f"{probe} --connect {os.path.join(rt, 'no-zone.sock')}"], no_zone)
 
+    # (h) A reserving piece whose zone comes after READY at the bound (seen
+    # on a laptop with a slow disk: the strip's first frame 5.5 s after the
+    # start, T361). The windows opened at READY were placed against the
+    # whole screen; when the zone comes, a window nobody moved that is no
+    # longer inside the usable area is placed again from its home as at a
+    # change of scale: A, too tall now, fitted (asked its size); D, which
+    # only overhangs, moved in at its size; B, moved by the person, left
+    # where it is; C, inside, left alone, no configure sent.
+    def zone_after(ready, lines, ctl, cenv, t0, name):
+        sock = os.path.join(rt, "zone-after.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(1)
+        sh = None
+        probes = []
+
+        def wins():
+            try:
+                return {w["id"]: w for w in ask(ctl, {"cmd": "windows"})["windows"]}
+            except Exception:
+                return {}
+
+        def new(line):
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            before = set(wins())
+            pr(line)
+            return pr, next((i for i in wins() if i not in before), None)
+
+        def rect(w):
+            return (w["x"], w["y"], w["width"], w["height"]) if w else None
+
+        def inside(r, area):
+            return bool(r) and r[0] >= area[0] and r[1] >= area[1] and r[0] + r[2] <= area[0] + area[2] and r[1] + r[3] <= area[1] + area[3]
+
+        try:
+            sh = ShellProbe(listener)
+            # The strip declared, shown, its zone not yet in.
+            declared = sh(f"layer strip bottom 0 {ZONE} cc0000 anchor=blr")
+            got = ready(BOUND + 1 - (time.monotonic() - t0))
+            check(got is not None and got >= BOUND - 0.15, f"{renderer}: a reserving piece whose zone is not in yet ({declared}): READY=1 at the bound: at {got} s (T361 h, ready)")
+            pa, a = new(f"toplevel 300 {SIZE[1] - 20} 3355aa")
+            pb, b = new("toplevel 200 100 55aa33")
+            pc, c = new("toplevel 120 80 aa3355")
+            pd, d = new(f"toplevel 200 {SIZE[1] - 40} 777777")
+            w = wins()
+            if b in w:
+                x, y = w[b]["x"] + 10, w[b]["y"] + 10
+                to = (40, SIZE[1] - 120)
+                for code in (29, 125):
+                    ask(ctl, {"cmd": "test_key", "code": code, "state": "press"})
+                ask(ctl, {"cmd": "test_drag", "x": x, "y": y, "to_x": x + to[0] - w[b]["x"], "to_y": y + to[1] - w[b]["y"]})
+                for code in (125, 29):
+                    ask(ctl, {"cmd": "test_key", "code": code, "state": "release"})
+            w0 = wins()
+            c0 = pc("configures")
+            a0 = pa("configures")
+            d0 = pd("configures")
+            r = sh(f"layer-zone strip {ZONE}")
+            area = (0, 0, SIZE[0], SIZE[1] - ZONE)
+            wait_for(lambda: lines("usable area is now", f"{SIZE[0]}x{SIZE[1] - ZONE}"), 3)
+            for pr in (pa, pb, pc, pd):
+                pr("frame 500")
+            w1 = wins()
+            c1 = pc("configures")
+            a1 = pa("configures")
+            d1 = pd("configures")
+            ra0, ra = rect(w0.get(a)), rect(w1.get(a))
+            na = int(a1.split()[1]) - int(a0.split()[1]) if a0.startswith("configures") and a1.startswith("configures") else None
+            check((inside(ra, area) and ra[3] < ra0[3] and na == 1) if ra and ra0 else False,
+                  f"{renderer}: a window nobody moved, {ra0}, taller than the room left when the zone comes after READY ({r}), is fitted into {area}, with one configure: {ra}, {na} configure(s) (T361 h, fitted)")
+            rd0, rd = rect(w0.get(d)), rect(w1.get(d))
+            check(rd0 and not inside(rd0, area) and inside(rd, area) and rd[2:] == rd0[2:] and d1 == d0,
+                  f"{renderer}: a window nobody moved that only overhangs the zone, {rd0}, is moved inside at its size, no configure sent: {rd}; {d0}, then {d1} (T361 h, moved in)")
+            rb0, rb = rect(w0.get(b)), rect(w1.get(b))
+            check(rb0 and rb0[:2] == (40, SIZE[1] - 120) and rb == rb0,
+                  f"{renderer}: a window the person moved over the zone's place stays where they put it: {rb0}, then {rb} (T361 h, moved by the person)")
+            rc0, rc = rect(w0.get(c)), rect(w1.get(c))
+            check(rc0 and inside(rc0, area) and rc == rc0 and c1 == c0,
+                  f"{renderer}: a window still inside is left alone, no configure sent: {rc0}, then {rc}; {c0}, then {c1} (T361 h, inside)")
+        finally:
+            for pr in probes:
+                pr.close()
+            if sh:
+                sh.close()
+            listener.close()
+
+    case("ready-zone-after", ["--shell-reserving", f"{probe} --connect {os.path.join(rt, 'zone-after.sock')}"], zone_after)
+
     # (b) A shell process that never makes a surface: READY at the bound,
     # not before and not much after, with a warning naming it.
     def never(ready, lines, ctl, cenv, t0, name):
