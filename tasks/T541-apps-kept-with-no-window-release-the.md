@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:50Z
+updated: 2026-12-22T19:37Z
 ---
 
 ## Goal
@@ -90,3 +90,38 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - backend-rune: when a batch empties the tree of an app kept with no window, closing::tree_emptied starts a thread that calls malloc_trim(0) 200 ms later, unless the window is open again by then.
   - Where it runs: after close_requested has answered Close and the window has been torn down, and never inside a frame's commit. It is compiled for glibc only, and nothing runs on other targets.
   - lifetime.py gains the cycles case: 1,000 buttons, 30 cycles. Its rooms are provisional until job 7 (run 20261222-184954-e235) measures five runs at 4 CPUs and two at 2, then the seed with the map kept.
+- 2026-12-22T19:06Z Job 7 (run 20261222-184954-e235, c76307a7): cut 1 and the release work, but 14 MB still grows over 30 cycles.
+  - Core test: 15 of 15 pass with the fix. Seeded (the tree.rs change reversed), a_tree_left_with_no_node_gives_its_map_back fails.
+  - Cycles case, 1,000 buttons, private memory in MB as start / first close / 30th close:
+  - With the fix, 4 CPUs, five runs: 33.0-34.4 / 41.8-43.3 / 56.7-58.0. Growth 13.7 to 16.1 MB.
+  - With the fix, 2 CPUs, two runs: growth 8.1 and 13.7 MB.
+  - Seeded with the map kept, 4 CPUs, two runs: 33 / 57.0-57.4 / 83.6-85.0. Growth 26.5 and 27.6 MB; the first close keeps 24 MB, against 8-10 MB with the fix.
+  - So the fix keeps 14 MB less at the first close and about 27 MB less at the 30th. The 30 cycles take 4.0 s.
+  - The verdict line cut the native figures off, so they now print on a line of their own. Job 8 (run 20261222-190641-8f4a) samples every 5 cycles to 60 to find where the remaining growth goes.
+- 2026-12-22T19:09Z The reconciler's fix landed on main as 6ff61289 from the combined run (the unit test 'unmounting the whole tree forgets every host node' passes on both architectures). The native cuts go on.
+- 2026-12-22T19:10Z The apps side measured Files (1,000 entries, 60 closes) before and after the reconciler fix, same native build: the worker's heap at the end fell from 63.1 to 28.1 MB, but the process's private memory still rose from 59.8 to 253.8 MB (before: 56.3 to 260.9), about 3.2 MB a close, not leveling. The block named so far (the core's node map) is bounded at 27.7 MB at most, so it does not explain this. Ruled: cut 1 with the trim is measured against this case before anything else; if the growth remains, the cause is not named and a heap profile between closes 10 and 30 comes next.
+- 2026-12-22T19:15Z Job 8 (run 20261222-190641-8f4a, c76307a7): with cut 1 and the release, the lifetime app's memory levels off.
+  - Private memory after each close, 1,000 buttons, collected: 33 MB at the start, 40 at close 1, 46 at 2, 53 at 10, then 55 MB flat from close 15 to close 60.
+  - The core's tree is at 0 after every close. glibc's in-use bytes go from 8.8 to 15.8 MB at close 1, then 16.8 at 60. The release took 0.3 to 1.0 ms each time.
+  - What grows is the main heap's dirty pages, 18 to 30 MB, over the first 15 closes, while glibc holds 52 MB free: freed memory on pages that a live allocation still holds, which a trim cannot give back. It stops growing at close 15.
+  - Next, the Files case the coordinator asked for: job 9 (run 20261222-191510-1600), 1,000 entries, 60 closes.
+- 2026-12-22T19:22Z The Files case measured with the first native cut and the trim in (1,000 entries, 60 closes): private memory 45.2 MB after the first close, 80.4 at 10, 146.1 at 30, 233.5 at 60. It still climbs 3.2 MB a close, of which 1.9 MB is memory in use; the allocator holds only 10 to 20 MB free throughout and the core's tree is empty after every close. So it is a leak of live native memory, not fragmentation.
+  - The lifetime app with 1,000 plain buttons levels at 55 MB from close 15, so the difference is the template list Files shows its entries in. A first reading of the code: the template list's scratch, keyed by the list's node, is never removed when a list goes.
+  - Ruled: name the holder by counts at two closes (and all of the 3.2 MB, by kind of mapping), show the leak in a kept app with a template list and nothing of Files as a check that fails today, then fix it where the holder is. The second cut waits.
+- 2026-12-22T19:24Z Job 9 (run 20261222-191510-1600): the Files case, 1,000 entries, 60 closes, with cut 1 and the release.
+  - Private memory at closes 1, 10, 30 and 60: 45.2, 80.4, 146.1 and 233.5 MB. glibc's in-use bytes: 14.9, 32.5, 70.4 and 127.0 MB.
+  - So 3.2 MB of private memory a close, 1.9 MB of it in use. glibc holds only 10 to 20 MB free, and the core's tree is at 0: live native memory left by each window.
+  - The lifetime app with 1,000 buttons levels off at 55 MB; Files shows its entries in a template list.
+  - Committed 8e607e27 (the memory op counts the template lists' scratch trees and actions, rows' tables and the shared maps) and cbff16b3 (lifetime app: a 1,000-row template list; check lifetime.sway.list-cycles, private memory at close 30 within a room of close 10, room provisional).
+  - Job 10 (run 20261222-192418-ecd4): both cases, the tables at closes 1, 10 and 30, private memory by mapping at closes 10 and 30, and what grew between them.
+- 2026-12-22T19:29Z Main's run 51144959754 read: the reconciler's fix is in with every job green.
+- 2026-12-22T19:36Z Job 10 (run 20261222-192418-ecd4) names the Files leak: the template lists' scratch trees, never dropped.
+  - Files, 60 closes: the backend keeps one scratch tree per template list ever opened, two per window. At close 60: 120 scratch trees, 24,349 scratch nodes, 2,219 row actions, 120 entries in rows.rs's lists and in each shared scroll, range and rect map. The core's tree is at 0.
+  - By mapping, closes 10 to 30: the main heap +38.2 MB (1.9 MB a close, glibc's in-use growth: the scratch trees); anonymous mappings +19.9 MB (1.0 MB a close, new 256 KB and 1.26 MB maps); the rest +0.3 MB.
+  - The 1.0 MB of anonymous maps is not named. The worker's own heap, as Files' check reports it, grows 0.24 MB a close.
+  - The lifetime app with a 1,000-row template list shows it without Files: 20 rows, 140 scratch nodes a close; heap +18.8 MB from close 10 to 30, anonymous maps flat. lifetime.sway.list-cycles FAILS today: growth 18.7 MB against a room of 8 MB.
+  - Fix committed as 993498bb: the core counts the nodes it deletes, and a batch that deleted any sweeps the tables of ids no longer in the tree (template scratch and actions, rows.rs's lists and busy, the shared scrolls, at_end, ranges, rects, offsets and targets).
+  - Job 11 (run 20261222-193600-812c): the list case five times at 4 CPUs and twice at 2, the buttons case three times, then Files' 60 closes with the tables.
+- 2026-12-22T19:37Z The holder of Files' growth is named by counts: the backend kept a scratch tree for every template list ever opened and never dropped it. After 60 closes: 120 scratch trees, 24,349 nodes, while the app's own tree was empty. That is 1.9 MB of the 3.2 MB a close; 0.24 MB is Files' worker; about 0.75 MB a close is not named yet.
+  - A kept app with a 1,000-row template list and no Files shows it too, and its new check fails on today's code: 18.7 MB of growth over 20 closes against a room of 8 MB.
+  - The fix is written (the backend drops its entries for nodes the tree no longer holds) and its proof job is running. The coordinator asked for the sweep's cost and for the unnamed part to be measured again after it.

@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:03Z
+updated: 2026-12-22T19:16Z
 ---
 
 ## Goal
@@ -117,3 +117,14 @@ What is not known yet and comes first, as a short written design: where each val
   - --locked build, 105 unit tests (release_decision's two new ones included), clippy -D warnings.
   - Headless on pixman and gles: system_keys (readings 1, 2, 3, 4, 6, 7), focus_feed, popup_grabs, focus_after_menu, pieces, shell, protocol: 0 failed.
   - Head and lines sent to the coordinator for the security reader's second look.
+- 2026-12-22T19:05Z The coordinator accepted the eight findings as checked (remote job 20261222-184911-ca3e).
+  - README: a held key is in no enter at the Smithay pin; the headless check is the proof (93c5539d).
+  - The second look's prompt for items 1, 2, 3 and 7 is prepared, scrubbed and scanned, and handed to the coordinator, who starts the reader.
+  - Next: the pill in the running bar, on kit/t555-bar-regions.
+- 2026-12-22T19:12Z The security reader's second look, read whole by the coordinator: the four findings it was asked about are closed, each with its reason; the repeat, the feed's privacy and the callbacks came back clean. One new fault, opened by the fix that gives the keys back when the bar stops, and confirmed in the code by the coordinator: a kept key whose release never came (its keyboard unplugged while held) left a record that swallowed the release of a later press that went to a window, so the window saw a key stuck down. Ruled: one record of where each press went, written at every press and read at its release, so that a press and its release always go the same way; the ping to a window moves to forwarded keys only. Unit tests of the four cases and one headless case. No third outside round: the coordinator reads the diff.
+- 2026-12-22T19:16Z Second look: items 1, 2, 3 and 7 closed; one new finding, a stale kept record could swallow the release of a later forwarded press (a stuck key).
+  - The coordinator's ruling: one record of where each press went, written at every press, taken at its release.
+  - Done in 53dbbd1d: KeyFate (forwarded, VT, system key) in one map; release_decision stays pure over it; a kept key pings no window either.
+  - Unit tests (a) to (d), and a headless case of (a): a kept press never released, the feed closed, the key pressed again reaches the window with its release.
+  - Remote job 20261222-191629-9022 on b11b92d2 is running.
+  - Framework side, f229e3cf on kit/t555-bar-regions: the Caps Lock pill in the running bar (surface 126 pt, 28 reserved, pointer by regions), with a canvas entry; type check clean, rendered off-screen.
