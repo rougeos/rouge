@@ -1422,6 +1422,9 @@ pub struct FrameLog {
     pub empty: u64,
     /// Page flips completed (screen only).
     pub flips: u64,
+    /// The pixels damaged in the frames drawn since start (headless: the
+    /// sum of each frame's damage rectangles), for the checks (T377).
+    pub damaged_px: u64,
     pub ready_ms: Option<f64>,
     pub first_frame_ms: Option<f64>,
     pub first_flip_ms: Option<f64>,
@@ -1724,4 +1727,23 @@ pub fn encode_png(w: u32, h: u32, data: &[u8]) -> Result<Vec<u8>, String> {
         wr.write_image_data(data).map_err(|e| e.to_string())?;
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A clip at the far ends of the coordinates (`place` saturates there):
+    /// its squares are computed without overflow, and stay inside it.
+    #[test]
+    fn round_squares_at_the_extremes() {
+        for (x, y) in [(i32::MAX - 10, i32::MAX - 10), (i32::MIN, i32::MIN), (i32::MAX, 0), (0, i32::MIN + 1)] {
+            for (w, h) in [(i32::MAX, i32::MAX), (100, 100), (1, 1), (0, 0)] {
+                let clip = RoundClip { rect: Rectangle::new((x, y).into(), (w, h).into()), radius: 1.0e9, corners: [true; 4] };
+                for s in clip.squares() {
+                    assert!(s.size.w > 0 && s.size.h > 0 && s.size.w <= w / 2 && s.size.h <= h / 2);
+                }
+            }
+        }
+    }
 }
