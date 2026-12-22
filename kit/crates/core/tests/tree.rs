@@ -106,7 +106,7 @@ fn inputs_fence_stale_values() {
     t.take_effects();
     apply(&mut t, r#"[["d",1,5]]"#);
     assert_eq!(t.nodes[&1].inputs_below, 0);
-    assert_eq!(t.take_effects(), vec![Effect::InputRemoved(5)]);
+    assert_eq!(t.take_effects(), vec![Effect::InputRemoved(5), Effect::Deleted(vec![5])]);
 }
 
 #[test]
@@ -232,4 +232,23 @@ fn shell_surfaces_are_at_the_top_of_the_tree_with_their_place() {
     apply(&mut t, r#"[["u",8,{"shell":{"name":"strip","level":"aboveWindows","edge":"bottom","reserves":true,"thickness":33}}]]"#);
     assert!(t.take_warnings().is_empty());
     assert_eq!(t.shell_surfaces().iter().map(|(id, s)| (*id, s.reserved())).collect::<Vec<_>>(), vec![(3, None), (8, Some(33))]);
+}
+
+#[test]
+fn a_tree_left_with_no_node_gives_its_map_back() {
+    // A removed node's slot stays in the map; once the last node is gone, the map's room goes
+    // too (T541): an app kept with no window would otherwise hold room for its largest window.
+    let mut t = Tree::default();
+    let mut ops = vec![r#"["c",1,"view",{}]"#.to_string(), r#"["a",0,1,0]"#.to_string()];
+    for id in 2..=500 {
+        ops.push(format!(r#"["c",{id},"view",{{}}]"#));
+        ops.push(format!(r#"["a",1,{id},0]"#));
+    }
+    apply(&mut t, &format!("[{}]", ops.join(",")));
+    assert_eq!(t.nodes.len(), 500);
+    apply(&mut t, r#"[["d",1,250]]"#);
+    assert!(t.nodes.capacity() >= 500, "a tree with nodes left keeps its room");
+    apply(&mut t, r#"[["d",0,1]]"#);
+    assert!(t.nodes.is_empty());
+    assert_eq!(t.nodes.capacity(), 0);
 }
