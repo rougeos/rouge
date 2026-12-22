@@ -5,7 +5,7 @@ status: in-progress
 owner: localization build agent (the checks agent)
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T00:48Z
+updated: 2026-12-22T00:49Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T165
@@ -92,3 +92,7 @@ One question it raised: is an app's name translated?
 - 2026-12-22T00:46Z Stage 1 landed on main as 53e531bf (from kit/t170-intl at 97932bdf; kit run 50932728747 green on arm64 and x86_64, pictures unchanged, the pseudo-language check passing). The coordinator read the package's interface and README, the reconciler and style-transform changes, and the run.
 - 2026-12-22T00:46Z Run 50932728747 passed on x86_64 as well: every job is green on both architectures.
 - 2026-12-22T00:48Z asked: Localization, stage 1 is on main: text is written in English where it is shown, and the Tasks app and the app template are on it. Nothing looks different in English. One question it raised: is an app's name translated? - macOS translates the display names of its own apps (Notes is Notizen in German); third-party names stay as they are - today the window titles 'Tasks' and 'Template' are written as messages, so they could be translated (1: An app's name is a message: our own apps' names can be translated, as macOS does; 2: An app's name is fixed: the same in every language; 3: Decide per app, later)
+- 2026-12-22T00:49Z Stage 2 started (kit/t170-stage2 from main 335ce7d2), after the coordinator's word:
+  - the library's own words (packages/components/src/strings.ts) and the command titles;
+  - the pseudo check no longer excuses the library's words.
+  - Open question 14 (unwrapped text) has gone to the coordinator, since this stage needs it.
