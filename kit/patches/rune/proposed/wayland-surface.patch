@@ -1,41 +1,42 @@
-The window's Wayland surface, beside its toplevel (T530; for T535 too).
+Wayland surfaces for the host: a window's (T530) and a popup's (T535).
 
-What: `rune::wayland_surface()`, on Linux: the `wl_display` and the `wl_surface` of the first
-window the calling thread made that is still open, as raw pointers, from winit's window handle
-(`RawWindowHandle::Wayland`). `None` on X11, elsewhere, or with no window open. Fifteen lines
-beside `wayland_toplevel` in `crates/rune-host/src/window/displays.rs`, and its export in
-`crates/rune/src/lib.rs`. Written against cb0f6aa1 (the pin of 2026-12-22).
+What: two accessors, on Linux, that change no behaviour.
+- `rune::wayland_surface()`: the `wl_display` and the `wl_surface` of the first window the calling
+  thread made that is still open, as raw pointers, from winit's window handle
+  (`RawWindowHandle::Wayland`). `None` on X11, elsewhere, or with no window open. Beside
+  `wayland_toplevel` in `crates/rune-host/src/window/displays.rs`, exported in
+  `crates/rune/src/lib.rs`.
+- `PopupHost::wayland_surface(id)`: the open popup's `wl_display` and `wl_surface`, through a
+  `PopupBackend::wayland_surface` default method (`None`) that the Wayland backend and the Unix
+  desktop backend implement, read from the live controller's popup map
+  (`wire::popup_wl_surface`). `Some` while the popup is open, from the moment `open` returns
+  (before its first commit with a buffer); `None` on macOS, on X11, or once it is dismissed.
+- A shell piece's layer surface needs nothing here (T555: its input region is already set with
+  the frame at this pin).
+Written against 0642cfaf (pin-2026-12-22l).
 
 Why: the compositor's material protocol (`rouge_material_v1`,
 `desktop/compositor/protocols/rouge-material-v1.xml`) is asked per `wl_surface`, so that a
-toplevel, a popup and a layer surface ask the same way. `wayland_toplevel` gives the
-`xdg_toplevel` only, which is enough for the window shape (it names the toplevel) and not for
-this. The backend wraps the pointers on the window's own display, as `shape.rs` does.
+toplevel and a popup ask the same way. `wayland_toplevel` gives the `xdg_toplevel` only, which is
+enough for the window shape and not for this. The backend wraps the pointers on the window's own
+display, as `shape.rs` does.
 
-Check: kit's native module builds on Linux with it (the surface's type comes from the
-raw-window-handle the host crate already depends on; if winit's is another version, take
-`winit::raw_window_handle` instead). In the framework: the compositor's headless check sees the
-material set on the app window's own surface (its control socket's `windows` and `material`),
-written with T530's checks.
+Check: kit's native module builds on Linux with it; without it the backend's material code does
+not compile (it calls both). In behaviour, the compositor sees the material set on the app
+window's own surface (its control socket's `material`), and a popup's on the popup's surface,
+not the window's; after a popup's dismissal its accessor gives `None` (written with T530's and
+T535's checks).
+
+Fork commit message (names nothing of ours): "host: expose a window's and a popup's Wayland
+surface".
 
 Upstream: a candidate, like `wayland_toplevel`.
 
-diff --git a/crates/rune/src/lib.rs b/crates/rune/src/lib.rs
---- a/crates/rune/src/lib.rs
-+++ b/crates/rune/src/lib.rs
-@@ -1051,7 +1051,7 @@
- pub use window::displays::{DisplayEvent, displays, primary_display_scale};
- #[cfg(feature = "full-runtime")]
- #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
--pub use window::displays::wayland_toplevel;
-+pub use window::displays::{wayland_surface, wayland_toplevel};
- #[cfg(feature = "full-runtime")]
- pub use rune_runtime::scroll_physics::{Glide, Release, RubberLength, ScrollPhysics, scroll_physics, set_scroll_physics};
- #[cfg(feature = "full-runtime")]
 diff --git a/crates/rune-host/src/window/displays.rs b/crates/rune-host/src/window/displays.rs
+index 4a1d282e1..75e4357e7 100644
 --- a/crates/rune-host/src/window/displays.rs
 +++ b/crates/rune-host/src/window/displays.rs
-@@ -124,6 +124,21 @@
+@@ -124,6 +124,21 @@ pub fn wayland_toplevel() -> Option<(std::ptr::NonNull<std::ffi::c_void>, std::p
      })
  }
  
@@ -57,3 +58,107 @@ diff --git a/crates/rune-host/src/window/displays.rs b/crates/rune-host/src/wind
  /// Keeps `displays` as the displays last read (the headless run's virtual desktop).
  #[doc(hidden)] pub fn remember(displays: &[Display]) {
      publish_primary_metrics(displays);
+diff --git a/crates/rune-shell/src/popup/host/backend.rs b/crates/rune-shell/src/popup/host/backend.rs
+index e253f55d7..a3b5ac714 100644
+--- a/crates/rune-shell/src/popup/host/backend.rs
++++ b/crates/rune-shell/src/popup/host/backend.rs
+@@ -287,6 +287,10 @@ const _: () = assert!(std::mem::size_of::<BackendEvent>() <= 56);
+     fn effective_shadow_insets(&self, _id: PopupId) -> f32 {
+         0.0
+     }
++    /// The popup's own Wayland surface (`wl_display`, `wl_surface`), where it has one.
++    fn wayland_surface(&self, _id: PopupId) -> Option<(*mut std::ffi::c_void, *mut std::ffi::c_void)> {
++        None
++    }
+     fn destroy(&mut self, id: PopupId);
+     fn drain_events(&mut self) -> Vec<BackendEvent>;
+     fn shutdown(&mut self);
+diff --git a/crates/rune-shell/src/popup/host/backend/wayland.rs b/crates/rune-shell/src/popup/host/backend/wayland.rs
+index 7ccb03876..4e4947e1b 100644
+--- a/crates/rune-shell/src/popup/host/backend/wayland.rs
++++ b/crates/rune-shell/src/popup/host/backend/wayland.rs
+@@ -264,6 +264,12 @@ impl PopupBackend for WaylandBackend {
+             .unwrap_or(0.0)
+     }
+ 
++    fn wayland_surface(&self, id: PopupId) -> Option<(*mut std::ffi::c_void, *mut std::ffi::c_void)> {
++        let ptr = self.display_ptr?;
++        let surface = crate::popup::wayland::wire::popup_wl_surface(ptr, self.key(id))?;
++        Some((ptr as *mut std::ffi::c_void, surface))
++    }
++
+     fn destroy(&mut self, id: PopupId) {
+         if let Some(ptr) = self.display_ptr {
+             crate::popup::wayland::wire::destroy_popup(ptr, self.key(id));
+diff --git a/crates/rune-shell/src/popup/host/effects.rs b/crates/rune-shell/src/popup/host/effects.rs
+index d1455b625..f47ea5bcc 100644
+--- a/crates/rune-shell/src/popup/host/effects.rs
++++ b/crates/rune-shell/src/popup/host/effects.rs
+@@ -347,6 +347,17 @@ impl PopupHost {
+             && self.backend.as_ref().supports_transparency(id)
+     }
+ 
++    /// The open popup `id`'s own Wayland surface, as raw `wl_display` and `wl_surface` pointers on
++    /// the window's connection (`None` elsewhere, or once it is dismissed): for a protocol of the
++    /// compositor's keyed by the surface. Valid until the popup's `Dismissed`.
++    ///
++    /// The surface exists as soon as [`Self::open`] returns, before its first commit with a buffer:
++    /// state set on it then is applied with the popup's first drawn frame.
++    pub fn wayland_surface(&self, id: PopupId) -> Option<(*mut std::ffi::c_void, *mut std::ffi::c_void)> {
++        self.entries.get(&id).filter(|e| e.state.is_open())?;
++        self.backend.as_ref().wayland_surface(id)
++    }
++
+     /// Effective symmetric logical shadow bleed (in points) active on open popup `id`'s backing
+     /// surface. Returns `0.0` when `id` is not open, when no insets were requested, or when an
+     /// opaque WSI fallback clamped requested insets to `0.0`.
+diff --git a/crates/rune-shell/src/popup/host/unix.rs b/crates/rune-shell/src/popup/host/unix.rs
+index 5add86f28..0d656e74e 100644
+--- a/crates/rune-shell/src/popup/host/unix.rs
++++ b/crates/rune-shell/src/popup/host/unix.rs
+@@ -191,6 +191,10 @@ impl PopupBackend for UnixDesktopBackend {
+         self.active.as_ref().effective_shadow_insets(id)
+     }
+ 
++    fn wayland_surface(&self, id: PopupId) -> Option<(*mut std::ffi::c_void, *mut std::ffi::c_void)> {
++        self.active.as_ref().wayland_surface(id)
++    }
++
+     fn destroy(&mut self, id: PopupId) {
+         self.active.as_mut().destroy(id);
+     }
+diff --git a/crates/rune-shell/src/popup/wayland/wire.rs b/crates/rune-shell/src/popup/wayland/wire.rs
+index 016c1899a..c83cdda14 100644
+--- a/crates/rune-shell/src/popup/wayland/wire.rs
++++ b/crates/rune-shell/src/popup/wayland/wire.rs
+@@ -532,6 +532,17 @@ thread_local! {
+     .flatten()
+ }
+ 
++/// The `wl_surface` of popup `key`, as a raw `wl_proxy` pointer on `display_ptr`'s connection,
++/// while the popup is open (for a protocol of the compositor's keyed by the surface). The
++/// pointer is not to be kept past the popup's dismissal.
++#[doc(hidden)] pub fn popup_wl_surface(display_ptr: usize, key: WirePopupKey) -> Option<*mut c_void> {
++    try_with_live_controller(display_ptr, |c| {
++        use rune_wayland::Proxy as _;
++        c.popups.get(&key).map(|p| p.wl_surface.id().as_ptr().cast::<c_void>())
++    })
++    .flatten()
++}
++
+ #[doc(hidden)] pub enum ParentEventKind {
+     FocusLost,
+     Key {
+diff --git a/crates/rune/src/lib.rs b/crates/rune/src/lib.rs
+index f7a14bc44..4a49191ee 100644
+--- a/crates/rune/src/lib.rs
++++ b/crates/rune/src/lib.rs
+@@ -1053,7 +1053,7 @@ pub use window::display_queue::{DisplayQueueWatch, watch_display_queue};
+ pub use window::displays::{DisplayEvent, displays, primary_display_scale};
+ #[cfg(feature = "full-runtime")]
+ #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+-pub use window::displays::wayland_toplevel;
++pub use window::displays::{wayland_surface, wayland_toplevel};
+ #[cfg(feature = "full-runtime")]
+ pub use rune_runtime::scroll_physics::{Glide, Release, RubberLength, ScrollPhysics, scroll_physics, set_scroll_physics};
+ #[cfg(feature = "full-runtime")]
