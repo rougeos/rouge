@@ -5,9 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T02:07Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T07:28Z
 parent: T034
 ---
 
@@ -35,6 +33,10 @@ Do we fit our icons to whole pixels at scale 1, and how?
 4. Fitted stems everywhere, round shapes included: crispest, but circles and stars change shape slightly
 
 Lean: 1
+
+## Answer
+
+- 2026-12-22T07:28Z wrote: Is there something you can do to help me make a decision while looking at them on a x2 screen? Maybe simulate a 1x screen or something?
 
 ## Done when
 
@@ -84,3 +86,4 @@ Lean: 1
   - 2: Today's drawing: soft at 1x, as macOS draws its own symbols;
   - 3: Whole-pixel stroke width only: a little crisper, edges still between pixels;
   - 4: Fitted stems everywhere, round shapes included: crispest, but circles and stars change shape slightly)
+- 2026-12-22T07:28Z answered: Is there something you can do to help me make a decision while looking at them on a x2 screen? Maybe simulate a 1x screen or something?

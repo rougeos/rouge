@@ -5,7 +5,7 @@ status: in-progress
 owner: resume agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:27Z
+updated: 2026-12-22T07:28Z
 ---
 
 ## Goal
@@ -31,3 +31,11 @@ The coordinator's guess, to prove or refute: the tests run in parallel, and anot
   - With it (about 1,400 forks): 822 and 900 of 20,000 closes were not a hang-up at once. A forked child held a copy of the piece's end between its fork and its _exit.
   - Every one of those became a hang-up by the time poll woke, which is what the loop waits for (the longest wait under 1 ms).
   - So the unit test asked for the hang-up before it could be due. On the failing run, a_hang_up_drops_the_end_even_with_nothing_to_write found the end kept (Done, not Drop) for that reason. The tests in the same binary run in parallel, and two of them fork the whole test process.
+- 2026-12-22T07:28Z Resume agent: the product question, answered from the code.
+  - The running compositor cannot keep a dead feed end for ever. Copies of a piece's end exist only in the piece and, between a fork and its exec, in the piece's own children; the compositor drops its copy right after the spawn, and the launcher marks the end close-on-exec. Once the last copy closes, the kernel reports the hang-up.
+  - A watch that is set (the socket was full) is level-triggered, so it wakes then and on_writable drops the end.
+  - With no watch set, the end goes at the next line sent, or when the piece's process ends (died() detaches the feed). This is the bound the module comment already states.
+  - So the test is what was wrong. On kit/t446-feed-test (5bcdc93a), feed.rs's tests now wait for the wake the close brings (bounded at 5 s), never ask for the hang-up at once.
+  - A new test makes sure of the copy case: a copy open is no hang-up and wakes nothing on a full socket; its close wakes the watch and the end is dropped.
+  - The forked child of 'a closed end is an error' also waits for the hang-up before its write, for the same reason.
+  - For this branch only, the workflow runs the whole unit suite 200 times in a row; that loop comes out before landing.
