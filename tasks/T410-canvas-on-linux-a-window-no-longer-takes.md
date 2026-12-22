@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:52Z
+updated: 2026-12-22T05:10Z
 ---
 
 ## Goal
@@ -22,9 +22,9 @@ Who pays: every agent canvas request that changes the stage, a design round's pr
 ## Done when
 
 - [x] The cause named: which change of the renderer's port makes a growth or a small height not take, in the headless session and (checked, not assumed) on our compositor for an app that sets its window's size.
-- [ ] Fixed where it belongs (our backend, or a patch for our fork handed to the coordinator), with a check that was first seen to fail: a window asked to grow, and to fit a small entry, has that size.
+- [x] Fixed where it belongs (our backend, or a patch for our fork handed to the coordinator), with a check that was first seen to fail: a window asked to grow, and to fit a small entry, has that size.
 - [x] The stage fit no longer fails silently: a fit that does not take is an error in the control interface's answer, and the conformance group asserts the fitted size.
-- [ ] The conformance group's time is back near 30 s on the workflow, read from a run.
+- [x] The conformance group's time is back near 30 s on the workflow, read from a run.
 - [ ] Checked by the coordinator and on main.
 
 ## Log
@@ -74,3 +74,13 @@ Who pays: every agent canvas request that changes the stage, a design round's pr
 - 2026-12-22T04:52Z The patch is on the fork (commit de03c1af, tag pin-2026-12-22d, on T404's d86d455f); the pin moves with kit/t404-flick.
   - The note and the two table rows went to t369-scroll for that branch. The bound is written as argued.
   - The fit error was seen on the remote machine (run 20261222-044924), with the canvas's stated minimum taken out: each small fit answers 'kit-canvas: the stage's window did not take 248x148 points within 2000 ms: it is 420x400; the window was given 420x400 (its minimum size …)', and conformance names it per check.
+- 2026-12-22T05:09Z checked: Fixed where it belongs (our backend, or a patch for our fork handed to the coordinator), with a check that was first seen to fail: a window asked to grow, and to fit a small entry, has that size.
+- 2026-12-22T05:09Z checked: The conformance group's time is back near 30 s on the workflow, read from a run.
+- 2026-12-22T05:09Z Workflow run 50975304072 on 4a3566b8 (arm64, macOS, compositor): green on every job.
+  - canvas-control: the group took 35 s, from 05:02:12 to 05:02:47 by the log's times; it took 81.7 s on main per the performance review. fit.small 248x148 and fit.grown 528x288 pass.
+  - behaviour-2: window-size.sway.later-size and .minimum pass, and window-size.ours.minimum passes against the compositor built in the run.
+  - macOS compile: 2m09s.
+  - 4a3566b8 is the landing head for the rest of T410. grow-after-shrink and dropping the patch from proposed/ follow after kit/t404-flick lands with pin de03c1af.
+- 2026-12-22T05:10Z The rest of the task is landed on main (caa8b7e2), read by the coordinator on run 50975304072 (every job green, head 4a3566b8): a window that was not given the size it asked for says which size it got and why, the canvas states its real minimum, and a fit that does not take is an error instead of a silent wait. The canvas-control group takes 35 s in the workflow, from 81.7 s.
+  - The renderer patch for the growth race is on the fork (tag pin-2026-12-22d) and rides the pin move on the flick task's branch; its check, grow-after-shrink, comes back on when that pin is on main.
+  - Landing it needed two conflicts resolved by hand in the list of behaviour parts and their shards, the fourth time tonight: every branch that adds a part edits the same two lines. Made a task.

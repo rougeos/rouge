@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:45Z
+updated: 2026-12-22T05:08Z
 ---
 
 ## Goal
@@ -29,3 +29,9 @@ The tested module must stay the shipped one, and nothing that is checked today s
 ## Log
 
 - 2026-12-22T04:45Z started
+- 2026-12-22T05:08Z Iteration 1, run 50975446325 on kit/t418-verdict 5e2bb1e9: green, every check passing.
+  - From push to the last arm64 result: 16.8 min, of which 72 s was behaviour-3 and unit-pictures waiting for a runner.
+  - Jobs: build 4m01s; conformance 10m56s; unit-pictures 9m13s; behaviour-1 10m43s; behaviour-2 12m16s; behaviour-3 11m16s.
+  - Before (T416's run 50971817578, the same day): build 4m00s; conformance 12m50s; unit-pictures 9m15s; behaviour-1 12m04s; behaviour-2 10m10s; behaviour-3 10m34s.
+  - Moving tasks to shard 2 overshot: shard 2's components took 10m21s this run (lists 338 s, windows 149 s, motion-set 119 s), plus tasks 1m29s.
+  - Iteration 2: tasks back to shard 1, settled (about 33 s) from shard 1 to shard 2, switch stays in shard 3. Expected: shard 1 about 11.6, shard 2 about 11.3, shard 3 about 11.3 min.
