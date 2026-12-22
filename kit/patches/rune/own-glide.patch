@@ -1,11 +1,16 @@
 scroll: a scroll physics can keep its own glide where the host would take the platform's momentum
 
-Against the fork's pin-2026-12-22f (28df50bc). T457: since the port to upstream's head, the macOS
-host turns on its host trackpad momentum for every window (at start, and again at each wheel
-event), which stops the runtime from making a glide of its own after a lift and leaves the glide
-to AppKit's momentum events. kit drops those events and glides on its own physics, so a flick on
-macOS stopped where the fingers left it. ScrollPhysics::own_glide (off in every preset) makes the
-one reader of the host's choice answer no, so the runtime glides as it does on Linux.
+On macOS the host turns on its host trackpad momentum for every window, at start and again at
+each wheel event, which stops the runtime from making a glide of its own after a lift and leaves
+the glide to AppKit's momentum events. An app that drops those events and glides on its own
+scroll physics then stopped where the fingers left it.
+
+ScrollPhysics::own_glide, off in every preset, makes the one reader of the host's choice
+(host_trackpad_momentum) answer no, so the runtime glides on every platform as it does where the
+platform sends no momentum. The host's two writes are left as they are: every reader goes through
+that getter. Nothing changes for an app that does not set it.
+
+Against the fork's pin-2026-12-22g (9944ebd3); the fork's commit 17e0db91, tag pin-2026-12-22h.
 
 diff --git a/crates/rune-host/src/window/host/events/window/pointer/gestures.rs b/crates/rune-host/src/window/host/events/window/pointer/gestures.rs
 index c3718c081..f0ed31cb6 100644
