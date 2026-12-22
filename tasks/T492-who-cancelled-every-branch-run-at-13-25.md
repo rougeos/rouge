@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:40Z
+updated: 2026-12-22T14:09Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -52,3 +52,5 @@ Could you look at the enterprise's settings for Actions (the budget, and the hos
 - 2026-12-22T13:31Z checked: Known who or what cancelled the runs, or the owner has said to carry on.
 - 2026-12-22T13:39Z Measured at 13:39Z, after the runs were started again: no x86_64 job of the framework's workflow has been given a runner since the cancels. Main's six x86_64 test jobs queued since 13:29:22, the three second attempts' eighteen since 13:31:16, and one arm64 job of main's since 13:28:19, while other arm64 jobs of the same run started. Asked the base system's coordinator whether its x86_64 jobs start.
 - 2026-12-22T13:40Z reworded: Since the organization moved to the enterprise plan (13:25 UTC), GitHub gives us about three x86_64 runners at once. It was 60 before, and the plan's published limit is 500. Measured by the base system's coordinator across the whole repository at 13:40 UTC: 6 jobs running (3 on x86_64, 3 on arm64), 41 waiting for a runner, every one of them x86_64, none on arm64. Main's own x86_64 tests have waited since 13:29. So every landing and every image build waits on x86_64. The cause is not ours to see: it would be in the enterprise's Actions and billing settings (a budget or spending limit not yet set on the enterprise side, or a limit GitHub puts on a new enterprise account at first). The cancels at 13:25 fell in the same minute as the move; nobody cancelled by hand, and the cancelled jobs were started again. Could you look at the enterprise's settings for Actions (the budget, and the hosted runners' limit)? (1: I'll look at the settings now; 2: It is expected for now: wait, it will lift by itself; 3: Use arm64 only for branch runs until it lifts)
+- 2026-12-22T13:55Z Measured at 13:54Z: 13 runs of the repository queued and none in progress, on either architecture (framework, compositor and base system; main's own run among them, back to waiting after its arm64 jobs). GitHub's public status page shows no incident. So it is no longer about three runners at once: at this reading no job of ours had one.
+- 2026-12-22T14:09Z Read at 14:10Z, read only: no run has moved since 14:01Z (13 waiting; the one that ran was the live database fix's short first job). The repository has Actions enabled. The organization reads as plan enterprise with 1 seat and 0 filled seats, which the coordinator cannot interpret with confidence. The organization's Actions policy and its billing figures need an administrator's scope that the agents' token does not have; the coordinator did not ask for more scope.

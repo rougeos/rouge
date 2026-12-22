@@ -5,8 +5,8 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:45Z
-blocked: Waiting for the coordinator's word on the narrower verdict (wait only for the answer to events that came of input).
+updated: 2026-12-22T14:11Z
+blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
 ---
 
 ## Goal
@@ -251,3 +251,8 @@ The first step is a design, not code: what waits for what (presses and keys held
   - On main's first click: 0 lost in 480 tries neither confirms nor refutes the explanation; the intermittent on main is left to its own task.
 - 2026-12-22T13:45Z Remote run 20261222-133430-b6c1 on the merged head, no trace, was clean: prototypes 312 PASS, prototypes-settled 19, back-to-back 9, held-typing 12, held-stream 3, with no FAIL, UNJUDGED or KNOWN line.
   - The landing run is 51072870709, on af9f0d52 [x86_64].
+- 2026-12-22T13:49Z Run 51072870709 is waiting for a runner: since the organization's plan changed at 13:25Z, x86_64 jobs get almost none (the coordinator, T492). It is read every five minutes; nothing is pushed, re-run or cancelled to move it.
+- 2026-12-22T13:58Z Remote run 20261222-134907-fbe1 on the landing head af9f0d52, run twice:
+  - held-stream passed both times: worst key 15.3 and 19.5 ms against 50, worst click 43.7 and 40.5 ms against 100, through 48 to 49 events a second.
+  - held-wait-sleeps passed both times, with the view built 2 times over the wait.
+- 2026-12-22T14:11Z blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.

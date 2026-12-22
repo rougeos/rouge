@@ -5,7 +5,7 @@ status: in-progress
 owner: t271-touchpad
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:45Z
+updated: 2026-12-22T14:14Z
 ---
 
 ## Goal
@@ -64,3 +64,7 @@ Clean room, the owner's word on T271 (2026-12-21): "we'll probably go for our ow
   - the recorder had one lint, fixed in d936e883 (pushed; the queued run is replaced by one at that head)
   - The coordinator moved the kit probe app (framework level) to its own task, after T444 lands. The macOS test VM's session t478-probe is ended; its folder ~/rouge-test/t478 is kept.
 - 2026-12-22T13:45Z Remote build machine at d936e883: the recorder's lint is clean; the 18 unit tests pass; the recorder refuses a node that is not an input device; the compositor steps that use the changed test requests (scrolling, holds, first_click, corner_grips) pass on pixman beside touchpad_replay. Waiting for the desktop workflow's run at d936e883, queued behind the organization's runner shortage.
+- 2026-12-22T14:00Z Report sent to the coordinator. The desktop run 51072780593 at d936e883 was still queued (runner shortage) when this session ended; its result is for the coordinator to read.
+- 2026-12-22T14:01Z The agent's session has ended with its report: everything compiles and passes on the remote build machine at d936e883 (18 unit tests; the replay check on both renderers, two replays giving the client the same 67 events; the compositor steps that use the changed test requests). The desktop workflow's run 51072780593 has not had a runner yet. The coordinator reads that run when it ends (the new job's time, the four existing parts as on main) and lands the work.
+  - Not verified by anyone yet: the recorder on a real touchpad; on macOS, touches, pinches and real momentum, which need a trackpad.
+- 2026-12-22T14:14Z Run 51072780593 at d936e883: its plan job passed (touchpad job and the four parts chosen); all five jobs still queued for a runner after about 30 minutes, past the run's usual length plus ten minutes. Left to the coordinator to read when the runners free.
