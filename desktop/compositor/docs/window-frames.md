@@ -312,6 +312,13 @@ Since T377 (2026-12-21), on GLES the corners are cut in a shader instead (`src/r
 at the design's continuous corner. The mask path above is pixman's alone; there a buffer it cannot
 read keeps square corners, and the log says so once for the window.
 
+After the two outside readings of T377:
+- In a corner only the surface that is seen is cut (a surface is not drawn there under an opaque
+  one of the same window), and the dark layer is applied in the program there.
+- A change of the cut damages the old and new corner squares, not the output.
+- Pixman refuses a corner that a subsurface reaches.
+- `radius_drawn` is what the last frame drew.
+
 The check's timing, six framed windows at 800x600 drawn in full, 100 frames, on the 10-core build
 machine: pixman 0.5 ms p95 without frames, 1.0 to 1.1 with; GLES on llvmpipe 2.2 and 5.5 to 5.7.
 The check's bounds are 5 ms (pixman) and 16.7 ms (GLES on llvmpipe).
