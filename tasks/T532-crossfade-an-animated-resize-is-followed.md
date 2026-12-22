@@ -1,11 +1,11 @@
 ---
 id: T532
 title: CrossFade: an animated resize is followed by the boxes around it
-status: queued
-owner: coordinator
+status: in-progress
+owner: cross-fade agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:48Z
+updated: 2026-12-22T16:26Z
 ---
 
 ## Goal
@@ -30,3 +30,8 @@ To find out first: whether the control can report its animated size as its layou
   - a sibling after it (the artist's text) lands at its final place on the first frame, then only drifts: its box has no spring of its own and does not follow its parent's, which the framework's motion rules say it should. This is the library's or the renderer's, not the prototype's;
   - a fade-truncating box wrapped around a cross-fade cuts both texts to its moving width with a hard edge: the box belongs inside each layer. That one is a rule for the docs.
   - To settle here: whether a box laid out after an animated one follows it without asking, and where the fault is if it does not.
+- 2026-12-22T16:26Z assigned: cross-fade agent
+- 2026-12-22T16:26Z Assigned to the cross-fade agent, whose reading of the code matches the overlays agent's recording: an element with no curve of its own borrows one only from its parent or its direct children, so one box in between is enough for the boxes around a resizing child to jump. The coordinator's ruling: the narrow rule (an element that sizes to its content follows the first curve in its subtree; one sized by its parent or the window never does), confirmed first with the frame recorder, with a list of which components' ancestors would newly animate, the pictures' count at rest and the cost of the extra pass measured on the large table.
+- 2026-12-22T16:26Z started
+- 2026-12-22T16:26Z Started on the coordinator's rulings (2026-12-22 16:26Z), branch kit/t532-follow-resize from main 3767d8cf.
+  - First: reading, and the list of components with a curve of their own and whether an ancestor would newly animate under the rule; then the failing frame-recorder check; then Rust.

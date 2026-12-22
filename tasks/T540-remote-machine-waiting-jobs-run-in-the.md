@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:17Z
+updated: 2026-12-22T16:27Z
 ---
 
 ## Goal
@@ -26,3 +26,7 @@ Also to answer with a measurement, not to build yet: what a third slot would nee
 - [ ] A landing's proof can be marked and goes first; the tool's help and kit/docs/remote.md say when that is allowed
 - [ ] The list shows each waiting job's place
 - [ ] What a third slot would cost in disk and memory, measured, as a line for the owner
+
+## Log
+
+- 2026-12-22T16:27Z Found by the performance agent and checked by the coordinator: 'the machine cannot be reached' was the remote-access tool refusing a new window, since our session there was at its limit of 64: 56 of them left over a day ago by the agent of a finished task (T180), which our own sweep never closes because it only closes the tool's own windows. Our tool reads any failure as unreachable. The coordinator allowed closing those 56 leftovers of ours (each inspected first, anything with a running process left alone; nothing else on the machine touched). The tool will say when the session is full, retry reads, never submit a run twice, and sweep any idle window of ours older than a day.

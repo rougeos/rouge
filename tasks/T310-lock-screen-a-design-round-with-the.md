@@ -5,7 +5,8 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T16:21Z
+updated: 2026-12-22T16:26Z
+waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -232,6 +233,11 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-22T16:19Z agent, state: seen
 - 2026-12-22T16:20Z agent, state: working on the end of locking
 - 2026-12-22T16:21Z agent, state: end of locking: the flakes near the lens come back all at once as the camera retreats; making them fade in. Needs a rebuild, about 4 minutes
+- 2026-12-22T16:26Z agent, iteration 24: Locking's end: the flakes come back softly
+  - As the camera goes back, the flakes it had flown past reappeared near the lens all at once, as large discs, in the second half of the move. They now fade in as they move away from the lens.
+  - New switch: Flakes at the end of locking (fade in slowly, the default; fade in; all at once, as before)
+  - close the preview and open it again (the scene changed); sign in, then Lock again
+  - waiting for: whether the end is soft enough now, or what else feels brutal
 
 ## Done when
 

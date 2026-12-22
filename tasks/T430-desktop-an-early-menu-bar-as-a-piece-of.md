@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:24Z
+updated: 2026-12-22T16:25Z
 blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
@@ -244,3 +244,4 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - the behaviour part menubar (shard 1, kit/apps/shell-menubar/test/menubar.py): shown, reserves its height, never takes the keyboard (also after a press on the bar), name from a fake feed, clock in a fixed zone, battery only with one;
   - kitapp.App takes pass_fds; changes.md entry; the canvas tidied to the settled values.
   - The batched proof job for the remote machine is ready, with a keyboard=whileShown build of the bar to show the keyboard check fails on it. The remote machine could not be reached at 16:4x UTC; trying again shortly.
+- 2026-12-22T16:25Z Remote proof job submitted once: run 20261222-162522-3084 at e2f8a610 (build, type check, shard guard, the menubar part with its time, the same part on a keyboard=whileShown build of the bar, the pictures suite). Packaging list sent to the coordinator for the image's agent.

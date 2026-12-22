@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:11Z
+updated: 2026-12-22T16:26Z
 ---
 
 ## Goal
@@ -229,3 +229,7 @@ Lean: 1
   - To reproduce at 2 and 4 CPUs (taskset) once the remote machine answers again: unreachable since about 16:10.
   - Step 2, second reading's re-read: the checks are pushed (14f752ff), and the fixes are written locally, waiting for the checks' run.
 - 2026-12-22T16:11Z Step 1's run 51085737390 (b3b1039e) read by the coordinator: every job green but arm64 behaviour-2, one line: the lifetime check waited for idle on the window the app had just closed and timed out after 5 s; the checks after it did not run. The agent's reading from the code: on the CPU painter that wait succeeds only if the app's unmount reaches the window before its surface is torn down, a race a slower runner loses; the product is not at fault. The coordinator's ruling: reproduce and force it first; the fix is the check's (no idle wait on a closed window; memory steady instead, bound argued); no second run, step 1 lands on this run plus remote proof of the whole lifetime part five times at 2 and at 4 CPUs on the merged head.
+- 2026-12-22T16:26Z Waiting on the remote build machine: it has not answered since about 16:20, after a short outage at 16:06-16:11.
+  - Queued and kept, not resubmitted: step 2's proof of the re-read's fixes (161241-7d58 at 633c5617).
+  - Next, one job at a time: step 1's reproduction at the old check, then the proof at 7ac2df6b. That head has the check's fix (d6a4875a) and main merged in; pushed [skip ci].
+  - Meanwhile: the re-read's docs are written (section 4's limits 7 to 12, and the comments softened).
