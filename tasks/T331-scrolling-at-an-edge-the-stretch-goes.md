@@ -5,9 +5,7 @@ status: in-progress
 owner: scroll edge agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:23Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T12:51Z
 ---
 
 ## Goal
@@ -34,6 +32,10 @@ To try: Scrolling / "Glide and stretch". Flick hard toward the top several times
 2. Still too far (say which view and which gesture)
 
 Lean: 1
+
+## Answer
+
+- 2026-12-22T12:51Z option 1: The native setting feels right: remove the switch; Let's do that for now.
 
 ## Done when
 
@@ -97,3 +99,6 @@ Lean: 1
 - 2026-12-21T11:48Z Landed on main (899e233d), run 50786462531 read by the coordinator (every job green on arm64, x86_64 and macOS) and the code read. The main checkout's module is rebuilt on the new pin (277 s) and the owner's canvas swapped onto it; an off-screen render of 'Glide and stretch' from main draws the new 'Lift past an edge' switch (looked at). Left: the owner tries it.
 - 2026-12-21T11:48Z checked: From the owner's recordings: each arrival at an edge, its deepest stretch against what a native list gives for the same input, by kind of arrival and by view; the cases where ours is deeper named, with numbers
 - 2026-12-22T00:23Z asked: The stretch past an edge, after your remark that ours went farther than macOS. It is fixed on main: on your recorded flicks the old setting went 7 to 12% deeper than a native list, and the new one matches it. To try: Scrolling / "Glide and stretch". Flick hard toward the top several times, each flick while the last is still springing back. The switch "Lift past an edge" compares the two. (1: The native setting feels right: remove the switch; 2: Still too far (say which view and which gesture))
+- 2026-12-22T12:51Z answered: option 1 (The native setting feels right: remove the switch); Let's do that for now.
+- 2026-12-22T12:51Z The owner answered, 2026-12-22T12:51Z: "The native setting feels right: remove the switch; Let's do that for now."
+  - So the stretch that matches a native list stays as the one behaviour, and the switch 'Lift past an edge' goes from the entry with the older setting's code behind it. Given to the scroll agent, after the scroll curve's default.

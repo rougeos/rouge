@@ -5,9 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T00:23Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T12:51Z
 ---
 
 ## Goal
@@ -32,6 +30,10 @@ The switch shows today's buttons, a solid fill, and the same fill raised with th
 4. Something else (say what)
 
 Lean: 1
+
+## Answer
+
+- 2026-12-22T12:50Z wrote: I kind of like the solid raised version for light mode, but the black version looks bad with the strong black outline around it. We need to go back to the drawing board for the dark mode version before I approve any change. Can you check how macOS did it before liquid glass?
 
 ## Done when
 
@@ -58,3 +60,6 @@ Lean: 1
   - The raised side's picture in light read: the solid buttons stand clearly on the material over both wallpaper parts. The entry is a new file: it appears in the owner's canvas at the next restart.
 - 2026-12-18T10:36Z T180's choice landed: an icon button is the primary ink at rest everywhere, so the try's own ink rule for icon buttons is gone from Button.tsx (the text button's label rule stays).
 - 2026-12-22T00:23Z asked: Buttons on a translucent material, the trial you asked for. To see: Lab / Materials / "Buttons on a material: solid and raised (try)": the Files window over a light and a dark part of a wallpaper. The switch shows today's buttons, a solid fill, and the same fill raised with the selected segment's shadow. Nothing outside this entry has changed. (1: Solid and raised, on every translucent material; 2: Solid, not raised; 3: Keep today's; 4: Something else (say what))
+- 2026-12-22T12:50Z answered: I kind of like the solid raised version for light mode, but the black version looks bad with the strong black outline around it. We need to go back to the drawing board for the dark mode version before I approve any change. Can you check how macOS did it before liquid glass?
+- 2026-12-22T12:51Z The owner answered, 2026-12-22T12:50Z: "I kind of like the solid raised version for light mode, but the black version looks bad with the strong black outline around it. We need to go back to the drawing board for the dark mode version before I approve any change. Can you check how macOS did it before liquid glass?"
+  - Decided by the coordinator on that: nothing of the trial becomes a default. A new agent takes the task as a design round: first how macOS drew a toolbar button in dark before its glass redesign, from public sources only; then three or four dark versions in the same entry, with today's kept as the reference; the owner answers in the thread.
