@@ -11,7 +11,9 @@ held write 30 ms after the event and writes why to a file, one throws. Checked:
 - **ended**: SIGTERM, SIGINT and SIGHUP each give the write with the reason `ended`, status 0.
 - **bound**: a handler that never settles, and one that never returns (its thread held), end
   the process at the bound all the same (200 ms; at most BOUND_LATE_MS later), with one line in
-  the log.
+  the log. With the app on the drawing thread, a handler that never returns holds the thread that
+  would end the process: it is ended HELD_MARGIN_MS after the bound
+  (crates/backend-rune/src/closing.rs).
 - **second-signal**: a second SIGTERM while the first waits ends the process at once, by the
   signal, as it would have without the framework.
 - **interface**: the closed window and SIGTERM again with the app on the drawing thread
@@ -40,6 +42,7 @@ BOUND_MS = 200  # kit_core::backend::CLOSING_BOUND
 BOUND_LATE_MS = 250
 # How long a quick close may take, the handler's 30 ms included.
 QUICK_MS = BOUND_MS
+HELD_MARGIN_MS = 300  # closing.rs, HELD_MARGIN
 LATE_LINE = "did not finish closing within"
 FAILED_LINE = "an onClosing handler failed"
 
@@ -122,6 +125,16 @@ def on_sway(work):
                   {"status": code, "ms": ms, "bound": BOUND_MS, "log": log_lines(a, LATE_LINE)[:1]})
         finally:
             a.stop()
+    a, out = start(work, "sway-interface-hang", mode="hang", env={"KIT_THREAD": "interface"})
+    try:
+        t = time.monotonic()
+        sway_close(a)
+        code, ms = ended(a, t)
+        late = BOUND_MS + HELD_MARGIN_MS
+        check("closing.sway.bound.interface-hang", code == 0 and ms is not None and late <= ms <= late + BOUND_LATE_MS and bool(log_lines(a, LATE_LINE)),
+              {"status": code, "ms": ms, "ended-by": late, "log": log_lines(a, LATE_LINE)[:1]})
+    finally:
+        a.stop()
     for label, end in (("closed", sway_close), ("ended", lambda a: os.kill(a.p.pid, signal.SIGTERM))):
         a, out = start(work, f"sway-interface-{label}", env={"KIT_THREAD": "interface"})
         try:

@@ -292,7 +292,9 @@ effect, so that a component that goes away takes its handler with it:
   settled (a handler may return a promise) or **200 ms** after the event, whichever comes first,
   whatever the app is doing then. A handler that throws or rejects is named in one line of the
   app's log and does not stop the others. A handler that is still running at the bound is not
-  told: the process ends. The framework's log says so in one line.
+  told: the process ends. The framework's log says so in one line. (With the app on the drawing
+  thread, `KIT_THREAD=interface`, a handler that never returns holds the thread that would end
+  the process; it is ended 300 ms after the bound instead.)
 - **The reason is one of three:** `"closed"` (the person closed the app's last window: its close
   button, the window menu, a shortcut), `"quit"` (the app was asked to quit with its window open:
   its Quit command, the Dock, the app's own call) and `"ended"` (the system ended it: a

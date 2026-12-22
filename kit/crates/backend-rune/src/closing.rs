@@ -21,6 +21,11 @@ use rune::{CloseResponse, QuitCleanup, Tx};
 
 use crate::host::Host;
 
+/// How long past the bound the process may still take to end before it is ended from the bound's
+/// thread: the renderer's own last steps, about 190 ms on macOS (measured on the test machine,
+/// T432) and a few milliseconds on Linux.
+const HELD_MARGIN: std::time::Duration = std::time::Duration::from_millis(300);
+
 /// The renderer's token while the app has not answered, and when `closing` was sent.
 static PENDING: Mutex<Option<(QuitCleanup, Instant)>> = Mutex::new(None);
 /// The person asked a window to close (its close button, the window menu, a shortcut).
@@ -56,7 +61,10 @@ pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
     *PENDING.lock().unwrap() = Some((token, Instant::now()));
     crate::emit(Event::Closing { reason });
     // The bound is ours to keep whatever the renderer's own timeout does: the token goes back at
-    // the bound, which ends the wait, and the app's lateness is said once.
+    // the bound, which ends the wait, and the app's lateness is said once. With the app on the
+    // interface thread, a handler that never returns holds the very thread that would end the
+    // process: so a moment later, if the process is still here, it is ended from this one (with
+    // `_exit`, as the renderer's own fast exit does).
     let _ = std::thread::Builder::new().name("kit-closing".into()).spawn(|| {
         std::thread::sleep(CLOSING_BOUND);
         if let Some((token, sent)) = PENDING.lock().unwrap().take() {
@@ -67,6 +75,10 @@ pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
             );
             drop(token);
         }
+        std::thread::sleep(HELD_MARGIN);
+        // SAFETY: `_exit` takes any status and does not return; nothing is torn down under the
+        // threads still running.
+        unsafe { libc::_exit(0) }
     });
 }
 
