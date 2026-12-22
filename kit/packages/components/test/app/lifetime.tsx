@@ -11,6 +11,8 @@
 //   {"cmd":"memory"} after two forced collections: the JavaScript heap (in use, its pages, what
 //                    it holds outside), the reconciler's
 //                    host nodes that events can reach (`stats.nodes`) and those still alive
+//   {"cmd":"rest"}   with no collection of its own: the collections at rest the framework asked
+//                    (T541; react's release.ts) and the JavaScript heap as they left it
 //
 // With LIFETIME_ROWS set, the page holds that many buttons, each with its own handler, in place of
 // 40 lines of text: the heavier window of T541's measurement. With LIFETIME_LIST set, it holds a
@@ -44,6 +46,7 @@ const note = (line: object) => {
 const memory = () => {
   setFlagsFromString("--expose-gc");
   const gc = runInNewContext("gc") as () => void;
+  setFlagsFromString("--no-expose-gc");
   gc();
   gc();
   const heap = getHeapStatistics();
@@ -53,6 +56,18 @@ const memory = () => {
     externalKb: Math.round(heap.external_memory / 1024),
     nodes: stats.nodes,
     liveHostNodes: queryObjects(HostNode, { format: "count" }),
+  };
+};
+
+const rest = () => {
+  const heap = getHeapStatistics();
+  return {
+    releases: stats.releases,
+    held: stats.releasesCancelled,
+    lastMs: Math.round(stats.lastReleaseMs * 100) / 100,
+    maxMs: Math.round(stats.maxReleaseMs * 100) / 100,
+    heapUsedKb: Math.round(heap.used_heap_size / 1024),
+    heapPhysicalKb: Math.round(heap.total_physical_size / 1024),
   };
 };
 
@@ -144,6 +159,8 @@ if (SOCK) {
         answer({ isRendered, closes });
       } else if (cmd === "memory") {
         answer(memory());
+      } else if (cmd === "rest") {
+        answer(rest());
       } else {
         answer({ error: `unknown command ${cmd}` });
       }

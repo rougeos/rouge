@@ -9,6 +9,7 @@ import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./plat
 import type { ScrollPlace } from "./elements.ts";
 import { runLaunch, type Launch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
+import { cancelRelease, releaseSoon } from "./release.ts";
 
 type Props = Record<string, any>;
 type Op = unknown[];
@@ -70,7 +71,7 @@ interface ThreadWindow {
   dispatch?: (json: string) => void;
   mounted?: Mounted;
 }
-const statsInit = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0, merged: 0, hostFaults: 0, nodes: 0 };
+const statsInit = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0, merged: 0, hostFaults: 0, nodes: 0, releases: 0, releasesCancelled: 0, lastReleaseMs: 0, maxReleaseMs: 0, releaseArmedAt: 0, lastReleaseAt: 0 };
 const thread: ThreadWindow = ((globalThis as any).__kitWindow ??= {});
 // Filled field by field: a later version of this module may find the object an earlier one made.
 for (const [k, v] of Object.entries({
@@ -258,6 +259,7 @@ function flush(force = false) {
   if (process.env.KIT_DEBUG) log(`[commit ${seq}] ${ops.length} ops, ${batch.length} bytes`);
   ops = [];
   syncWindow();
+  armRelease();
   for (const cb of [...commitListeners]) cb(seq);
 }
 
@@ -275,6 +277,9 @@ export interface WindowClaim {
 }
 const keepsProcess = process.env.KIT_RUNS_WITHOUT_WINDOW === "1";
 let saidSecond = false;
+/** The window closed since the last collection at rest (release.ts): one is asked once its tree
+ *  is released. */
+let releaseDue = false;
 
 /** A `<Window>` is mounted: its claim, or undefined when another is (one window, for now). */
 export function claimWindow(closed: () => void): WindowClaim | undefined {
@@ -285,6 +290,7 @@ export function claimWindow(closed: () => void): WindowClaim | undefined {
   }
   const claim = { isOpen: true, closed };
   thread.windows.add(claim);
+  holdRelease();
   scheduleFlush();
   return claim;
 }
@@ -301,16 +307,46 @@ function syncWindow() {
   if (isWanted === thread.windowShown) return;
   thread.windowShown = isWanted;
   host.request(JSON.stringify({ op: "window", open: isWanted }));
+  if (isWanted) holdRelease();
+  else releaseDue = true;
 }
 
 /** The person closed the window (`windowclosed`): the window is gone, the process stays. */
 function windowClosedByPerson() {
   thread.windowShown = false;
+  // Before the content is taken down: the commit that releases its tree may come at once.
+  releaseDue = true;
   for (const c of [...thread.windows]) {
     if (!c.isOpen) continue;
     c.isOpen = false;
     c.closed();
   }
+}
+
+/** No window open nor wanted, and no host node left: the window's tree is released. */
+function isAtRest() {
+  return !thread.windowShown && ![...thread.windows].some((c) => c.isOpen) && nodes.size === 0;
+}
+
+/** After a commit: once a closed window's tree is released, the collection at rest is due
+ *  (release.ts). */
+function armRelease() {
+  if (!keepsProcess || !releaseDue || !isAtRest()) return;
+  releaseDue = false;
+  stats.releaseArmedAt = Date.now();
+  releaseSoon(isAtRest, (ms) => {
+    stats.releases++;
+    stats.lastReleaseMs = ms;
+    stats.maxReleaseMs = Math.max(stats.maxReleaseMs, ms);
+    stats.lastReleaseAt = Date.now();
+  });
+}
+
+/** A launch, a window or the process's end comes first: no collection at rest until the next
+ *  close. */
+function holdRelease() {
+  releaseDue = false;
+  if (cancelRelease()) stats.releasesCancelled++;
 }
 
 // ------------------------------------------------------------------ props -> wire
@@ -580,11 +616,15 @@ function handle(m: any, traced = false) {
   if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
   if (m.t === "windowclosed") return windowClosedByPerson();
   if (m.t === "launch") {
+    // A launch may show the app after work of its own (Files prepares its cache first): the
+    // collection at rest is not asked from its arrival on.
+    holdRelease();
     const { t: _, ...launch } = m;
     return runLaunch(launch as Launch);
   }
   // The process is about to end (closing.ts): the app's handlers, then the answer that ends it.
   if (m.t === "closing") {
+    holdRelease();
     thread.windowClosed = true;
     return runClosing(m.reason, () => host.closingDone?.());
   }

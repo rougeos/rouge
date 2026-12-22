@@ -29,6 +29,13 @@ process of the session may make them. Checked:
 - **kept**: an app that runs without a window, started with none, opens it on an Activate; a
   second start with none (the session's) asks nothing of it; a second start's open reaches it. The time from the call to its window's first frame is in the
   PASS line, and the cold start's to its own.
+- **kept-release**: closed by the person, a kept app collects its heap once its window's tree is
+  released (T541; react's release.ts): a collection RELEASE_AFTER_MS later when nothing comes
+  first, none when an Activate arrives before it (its arrival holds it, before the app shows
+  anything), none while the window is open, and the app's code sees no `gc` at any launch, in its
+  realm or in a context it makes. Each round is judged by the time from the release's arming to
+  the launch's arrival, as the app saw both; a round between the two (RELEASE_SURE_MS of either
+  side) judges nothing.
 
 Linux:
 
@@ -44,6 +51,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from behaviour import check, failures  # noqa: E402
 from kitapp import CLI, NODE, PAINTER_ENV, window_rect  # noqa: E402
 from painter import wait_for  # noqa: E402
+from lifetime import sway_close  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "launches.mjs")
 ID = "io.rouge.test.Launches"
@@ -56,6 +64,15 @@ DECLARED_SIZE = [520, 340]
 # The rate a caller is held to (kit_core::launch::MAX_PER_SECOND), per app process; every gdbus call
 # of this check comes from the same control group, so the checks of one process pause past it.
 PER_SECOND = 10
+# The collection at rest's wait (react's release.ts, RELEASE_AFTER_MS), and how far from it a
+# launch must come for its round to judge: past the wait and the collection's own 12 ms at most
+# (T541, job 15), or before it by a poll's and a call's start.
+RELEASE_AFTER_MS = 50
+RELEASE_SURE_MS = 15
+# The gaps from the window's going to the next Activate: at once (before the wait ends), past the
+# wait, well past it. A round that lands between is tried again, up to RELEASE_TRIES in all.
+RELEASE_GAPS_S = (0.0, 0.08, 0.3)
+RELEASE_TRIES = 6
 
 
 def env(**extra):
@@ -358,6 +375,58 @@ def kept(work):
         s.stop()
 
 
+def kept_release(work):
+    s = Started(work, "kept-release", KEPT, args=["--windowless"])
+    try:
+        owned = wait_for(lambda: owner_pid() == s.p.pid, 30, 0.05)
+        time.sleep(0.5)
+        rounds, problems = [], []
+        gaps = list(RELEASE_GAPS_S)
+        tries = 0
+        while gaps and tries < RELEASE_TRIES and s.alive():
+            tries += 1
+            shown = len(s.events("shown"))
+            code, said = gdbus("Activate", "{}")
+            if not wait_for(lambda: len(s.events("shown")) > shown, 10, 0.005) or not wait_for(lambda: window_rect(s.p.pid), 5, 0.01):
+                problems.append(f"no window on Activate: {[code, said]}")
+                break
+            time.sleep(0.2)
+            opened = s.events("shown")[-1]["release"]
+            sway_close(s.p.pid)
+            wait_for(lambda: window_rect(s.p.pid) is None, 5, 0.005)
+            time.sleep(gaps[0])
+            launches = len(s.events("launch"))
+            code, said = gdbus("Activate", "{}")
+            if not wait_for(lambda: len(s.events("launch")) > launches, 5, 0.005):
+                problems.append(f"the Activate did not reach the app: {[code, said]}")
+                break
+            arrived = s.events("launch")[-1]
+            r = arrived["release"]
+            gap = arrived["at"] - r["armedAt"]
+            kind = "before" if gap < RELEASE_AFTER_MS - RELEASE_SURE_MS else "after" if gap > RELEASE_AFTER_MS + RELEASE_SURE_MS else "between"
+            ran, held = r["ran"] - opened["ran"], r["held"] - opened["held"]
+            rounds.append({"gap_s": gaps[0], "armed_to_launch_ms": gap, "kind": kind, "ran": ran, "held": held, "collect_ms": r["ms"]})
+            if kind == "before" and (ran, held) != (0, 1):
+                problems.append(f"a launch {gap} ms after the release's arming: {ran} ran, {held} held")
+            if kind == "after" and (ran, held) != (1, 0):
+                problems.append(f"a launch {gap} ms after the release's arming: {ran} ran, {held} held")
+            if kind != "between":
+                gaps.pop(0)
+            wait_for(lambda: window_rect(s.p.pid), 5, 0.01)
+            time.sleep(0.2)
+            sway_close(s.p.pid)
+            wait_for(lambda: window_rect(s.p.pid) is None, 5, 0.005)
+            time.sleep(0.3)
+        notes = [e["release"] for e in s.events() if "release" in e]
+        sighted = sorted({(n["gc"], n["contextGc"]) for n in notes})
+        open_ran = [e["release"]["ran"] - prev["release"]["ran"] for prev, e in zip(s.events("launch"), s.events("shown")) if "release" in prev and "release" in e]
+        check("launches.kept-release", bool(owned) and not problems and not gaps and sighted == [("undefined", "undefined")]
+              and not any(open_ran), {"rounds": rounds, "unjudged_gaps_s": gaps, "gc_seen": sighted, "ran_while_opening": open_ran,
+                                      "problems": problems[:3], "stderr": s.stderr()[-400:] if problems else None})
+    finally:
+        s.stop()
+
+
 def activated(work):
     """Started by the bus for a call to its name (the image's way, without systemd here): the
     bus holds the call until the app owns its name, and the app is given it."""
@@ -409,7 +478,7 @@ def main():
         print(f"FAIL launches.bundle {BUNDLE} is missing: behaviour.sh builds it")
         return 1
     with tempfile.TemporaryDirectory(prefix="launches-") as work:
-        for part in (plain, together, kept, activated):
+        for part in (plain, together, kept, kept_release, activated):
             try:
                 part(work)
             except Exception as e:  # a part that cannot run is a failure, and the others still run
