@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T01:57Z
+updated: 2026-12-22T01:59Z
 ---
 
 ## Goal
@@ -89,3 +89,12 @@ It is the look of every window on the first machine the owner tries.
   - radius_drawn from what was drawn.
   - The dark layer's pixel freed on recovery; saturating arithmetic with a unit test at the extremes.
   - ARGB and XRGB both checked; single-pixel buffers (not offered) and external textures (not reachable headless) written as limits.
+- 2026-12-22T01:59Z The outside readings' checks (step corners_review, and a unit test), run on the remote machine against the pushed code (120d6ac3 plus the checks and a damage counter):
+  - FAIL gles at 1: an opaque subsurface over the root's corner: largest difference 27 of 255 from the curve over the background (alone: 1). At 2: 28 (alone: 1).
+  - FAIL gles: a stopped window's dark layer: largest difference 60 of 255 in its corner.
+  - FAIL gles: damage of a radius flip (16 to 17): 522148 pixels, more than the whole output (480000; the shrink reset and full redraw); a resize step: 80352.
+  - FAIL pixman: a subsurface over a corner shows the root's pixels there ((51, 85, 170) where the subsurface is grey), radius_drawn 16.
+  - FAIL pixman: with no painter, square corners but radius_drawn 16.
+  - FAIL unit test round_squares_at_the_extremes: attempt to add with overflow in squares().
+  - PASS already: the three geometry triggers (grown with no new buffer, shrunk over a subsurface, grown over an opaque subsurface): the root's crop changes size with the geometry, so the damage tracker redraws its old and new area. The fix is made all the same (the cut's damage follows the cut).
+  - PASS: an ARGB buffer through a viewport is cut like an XRGB one (1 of 255); wp_single_pixel_buffer is not offered.
