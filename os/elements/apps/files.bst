@@ -98,8 +98,8 @@ config:
   # The three session files, by the framework's command, for where the app
   # is installed, into an empty folder. Only what they must say for the
   # session to start the app as spec 32 and spec 34 ask is checked here
-  # (the names, the bus's unit, app.slice, --windowless); the files go in as
-  # written.
+  # (the names, the bus's unit, app.slice, the start with --windowless); the
+  # files go in as written.
   - |
     set -eu
     out=$PWD/session-files
@@ -118,7 +118,35 @@ config:
     has dbus-1/services/%{appid}.service "Name=%{appid}"
     has dbus-1/services/%{appid}.service "SystemdService=%{unit}"
     has systemd/user/%{unit} "Slice=app.slice"
-    has systemd/user/%{unit} "ExecStart=%{bindir}/kit-react start --app %{appsdir}/files --bundle %{appsdir}/files/dist/app.mjs --windowless"
+    # The unit's start: one ExecStart, the launcher's start of the installed
+    # app and its bundle, with --windowless as a whole argument. Other
+    # arguments, and their order after `start`, are the generator's (kit T558
+    # adds --from-bus).
+    n=0 line=""
+    while IFS= read -r l; do case "$l" in ExecStart=*) n=$((n + 1)); line=${l#ExecStart=} ;; esac; done < systemd/user/%{unit}
+    [ "$n" = 1 ] || { echo "systemd/user/%{unit}: $n ExecStart lines, 1 expected"; exit 1; }
+    set -- $line
+    [ "${1-} ${2-}" = "%{bindir}/kit-react start" ] || { echo "ExecStart is not '%{bindir}/kit-react start ...': $line"; exit 1; }
+    app=no bundle=no windowless=no prev=""
+    for w in "$@"; do
+      [ "$prev $w" = "--app %{appsdir}/files" ] && app=yes
+      [ "$prev $w" = "--bundle %{appsdir}/files/dist/app.mjs" ] && bundle=yes
+      [ "$w" = --windowless ] && windowless=yes
+      prev=$w
+    done
+    [ "$app $bundle $windowless" = "yes yes yes" ] \
+      || { echo "ExecStart lacks --app %{appsdir}/files, --bundle %{appsdir}/files/dist/app.mjs or --windowless: $line"; exit 1; }
+    # The unit's type is the generator's (exec, or dbus once kit T579 is in
+    # the pin): nothing here asks for one. A BusName= line, when there is
+    # one, is the app's id: under Type=dbus a wrong name fails every start.
+    n=0
+    while IFS= read -r l; do
+      case "$l" in BusName=*)
+        n=$((n + 1))
+        [ "${l#BusName=}" = "%{appid}" ] || { echo "systemd/user/%{unit}: $l, BusName=%{appid} expected"; exit 1; } ;;
+      esac
+    done < systemd/user/%{unit}
+    [ "$n" -le 1 ] || { echo "systemd/user/%{unit}: $n BusName lines, at most 1 expected"; exit 1; }
 
   install-commands:
   - install -Dm644 apps/files/package.json "%{install-root}%{appsdir}/files/package.json"

@@ -3307,10 +3307,14 @@ def t_play():
 
         # G8: Files started at sign-in by graphical-session.target, with no
         # window, owning its name on the session bus (D225, point 1; T518).
+        # The wait ends on the name's owner being the unit's main process and
+        # the unit active and running: a Type=dbus unit is "activating" until
+        # the name is owned, and the manager may record it just after.
         end, f8 = time.time() + 60, {}
         while time.time() < end:
             f8 = files_state()
-            if f8.get("owner_pid") and f8.get("owner_pid") == f8.get("MainPID"):
+            if (f8.get("owner_pid") and f8.get("owner_pid") == f8.get("MainPID")
+                    and f8.get("ActiveState") == "active" and f8.get("SubState") == "running"):
                 break
             time.sleep(3)
         files_pid = f8.get("MainPID", "")
