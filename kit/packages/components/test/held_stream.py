@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Keys and clicks while the app is sent a stream of events that are not input (T444;
+test/app/heldStream.tsx). Run in the session of packages/components/test/behaviour.sh, part
+`held-stream`.
+
+The input hold waits for the app's answer to the input before (busy.rs, `input_made`), never
+for the events the renderer sends because something scrolled, loaded or was laid out. An app
+can be sent those without pause: Messages' thread list sent about 190 ranges a second (T471),
+and while the hold waited for every event to be answered, its keys waited for a lull, up to
+2.9 s. Here the app scrolls its own view every 16 ms and works 12 ms on each scroll event, so
+it is nearly always busy with the stream; keys (the session's virtual keyboard, 120 ms apart)
+and clicks (400 ms apart) are made through it, and each must reach the app's handler within
+`BOUND_MS` of being sent, against the clock both share.
+
+- `held-stream.keys`, `held-stream.clicks`: through the stream, every key and every click
+  reached the app, each within `BOUND_MS`.
+- `held-stream.alone`: the same with the stream off, and the stream's rate: the numbers.
+  UNJUDGED, and the two above too, when the stream ran slower than `MIN_RATE` events a second
+  (nothing was tested).
+
+Not with the hold trace (`KIT_HOLD_TRACE`): it pings the app after every event, which changes
+the timing this part is about.
+"""
+import json, os, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+sys.path.insert(0, HERE)
+from kitapp import SESSION, App, centre, find  # noqa: E402
+
+BOUND_MS = 50
+MIN_RATE = 30
+# a s d f g h j k l ; (evdev codes), 120 ms apart.
+KEY_CODES = [30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
+KEY_GAP_S = 0.12
+CLICKS = 10
+CLICK_GAP_S = 0.4
+
+
+def send(text):
+    with open(os.path.join(SESSION, "vinput"), "w") as f:
+        f.write(text)
+
+
+def stamps(a, name):
+    label = (find(a.tree(), f"stream-{name}") or {}).get("label") or ""
+    body = label[len(f"stream-{name}="):]
+    return [int(v) for v in body.split(",") if v]
+
+
+def scrolls(a):
+    label = (find(a.tree(), "stream-scrolls") or {}).get("label") or "stream-scrolls=0"
+    return int(label[len("stream-scrolls="):])
+
+
+def delays(sent, got):
+    """How long after it was sent each input reached the app, in ms; None for one that never did."""
+    out = [round(g - s, 1) for s, g in zip(sent, got)]
+    return out + [None] * (len(sent) - len(got))
+
+
+def phase(a, tap):
+    k0, t0, s0, at0 = len(stamps(a, "keys")), len(stamps(a, "taps")), scrolls(a), time.time()
+    sent_keys = []
+    for code in KEY_CODES:
+        sent_keys.append(time.time() * 1000)
+        send(f"key {code} down\nkey {code} up\n")
+        time.sleep(KEY_GAP_S)
+    sent_taps = []
+    for _ in range(CLICKS):
+        sent_taps.append(time.time() * 1000)
+        send(f"move {int(tap[0])} {int(tap[1])}\nclick\n")
+        time.sleep(CLICK_GAP_S)
+    a.inspect.idle(5)
+    time.sleep(0.3)
+    rate = (scrolls(a) - s0) / (time.time() - at0)
+    return {
+        "keys_ms": delays(sent_keys, stamps(a, "keys")[k0:]),
+        "clicks_ms": delays(sent_taps, stamps(a, "taps")[t0:]),
+        "stream_per_s": round(rate, 1),
+    }
+
+
+def within(ds):
+    return all(d is not None and d <= BOUND_MS for d in ds)
+
+
+def main():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "heldStream.mjs"), size="600x420")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        fx, fy = centre(a, "stream-field")
+        send(f"move {int(fx)} {int(fy)}\nclick\n")
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        tap = centre(a, "stream-tap")
+        alone = phase(a, tap)
+        a.action("stream-toggle")
+        time.sleep(0.5)
+        streamed = phase(a, tap)
+        a.action("stream-toggle")
+        seen = {"bound_ms": BOUND_MS, "alone": alone, "stream": streamed}
+        if streamed["stream_per_s"] < MIN_RATE:
+            for name in ("keys", "clicks", "alone"):
+                print(f"UNJUDGED held-stream.{name}: the stream ran at {streamed['stream_per_s']} a second, under {MIN_RATE}: {json.dumps(seen)}", flush=True)
+            return 0
+        failed = 0
+        for name, ok, what in (("keys", within(streamed["keys_ms"]), streamed["keys_ms"]),
+                               ("clicks", within(streamed["clicks_ms"]), streamed["clicks_ms"])):
+            failed += not ok
+            print(f"{'PASS' if ok else 'FAIL'} held-stream.{name}: {json.dumps({'bound_ms': BOUND_MS, 'ms': what, 'stream_per_s': streamed['stream_per_s']})}", flush=True)
+        print(f"PASS held-stream.alone: the numbers: {json.dumps(alone)}", flush=True)
+        return failed
+    finally:
+        a.stop()
+
+
+if __name__ == "__main__":
+    sys.exit(1 if main() else 0)
