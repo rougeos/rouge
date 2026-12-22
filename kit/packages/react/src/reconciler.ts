@@ -7,7 +7,7 @@ import { createContext, type ReactNode } from "react";
 import { currentLanguage, languageTag, onLanguageChange } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { ScrollPlace } from "./elements.ts";
-import { dropWaitingShows, runLaunch, type Launch } from "./launch.ts";
+import { dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, type Launch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
 
 type Props = Record<string, any>;
@@ -286,11 +286,17 @@ const traceWindow = process.env.KIT_TRACE_WINDOW
   ? (what: string, fields: object = {}) => log(JSON.stringify({ event: "trace-window", side: "app", what, at: wall(), ...fields }))
   : () => {};
 
+/** Called once, after the next commit (claimWindow). */
+const afterCommit: (() => void)[] = [];
+
 /**
  * A `<Window>` is mounted: its claim, or undefined when another is (one window, for now). The
  * window the process started with, closed by the person before any `<Window>` had it (before the
  * app drew into it): this one is that window, and is told it was closed, after its mount, as at
- * any close (T569).
+ * any close (T569). The launches that came after that close (a second start, an action) wait
+ * until the close has been told and its render committed, then are handled in order: one that
+ * shows the app opens a window again, as after any close, and the window is never mapped in
+ * between.
  */
 export function claimWindow(closed: () => void): WindowClaim | undefined {
   if (thread.windows.size > 0) {
@@ -303,7 +309,13 @@ export function claimWindow(closed: () => void): WindowClaim | undefined {
   const claim = { isOpen: !isClosed, closed };
   thread.windows.add(claim);
   traceWindow("claim", { windowShown: thread.windowShown, closedBefore: isClosed });
-  if (isClosed) queueMicrotask(closed);
+  if (isClosed) {
+    holdLaunches();
+    queueMicrotask(() => {
+      closed();
+      afterCommit.push(releaseLaunches);
+    });
+  }
   scheduleFlush();
   return claim;
 }
@@ -608,8 +620,8 @@ function handle(m: any, traced = false) {
   if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
   if (m.t === "windowclosed") return windowClosedByPerson();
   if (m.t === "launch") {
-    // A launch after such a close asks for a window again: the next `<Window>` opens it.
-    thread.closedUnclaimed = false;
+    // A launch after such a close leaves it standing: the `<Window>` is told first, then the
+    // launch is handled (claimWindow).
     const { t: _, ...launch } = m;
     return runLaunch(launch as Launch);
   }
@@ -845,6 +857,7 @@ const hostConfig: any = {
   },
   resetAfterCommit: () => {
     commitDone();
+    for (const f of afterCommit.splice(0)) queueMicrotask(f);
     const dt = performance.now() - commitStart;
     stats.commitPhaseMs += dt;
     stats.lastCommitPhaseMs = dt;

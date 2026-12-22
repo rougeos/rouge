@@ -10,7 +10,8 @@
 //   {"cmd":"state"}  whether the window is rendered, and how many times the person closed it
 //
 // Each closing reason and each close by the person is written to LIFETIME_OUT, a JSON line each,
-// and the moment it renders. A launch shows the window (an activate or an open). LIFETIME_HOLD_MS
+// and the moment it renders. A launch shows the window (an activate, an open, the action `show`;
+// the action `echo` shows nothing). LIFETIME_HOLD_MS
 // holds its first render that long, so that the person can close the window before the app has
 // drawn into it (T569). LIFETIME_KEY is a file that stands for a window kept in the app's
 // database (D501), as Files keeps one: written as a window opens, before the first render too,
@@ -81,7 +82,7 @@ const App: FC = () => {
     () =>
       onLaunch((launch) => {
         note({ event: "launch", launch });
-        if (launch.kind === "action") return;
+        if (launch.kind === "action" && launch.name !== "show") return;
         keepWindow();
         setOpen(true);
       }),

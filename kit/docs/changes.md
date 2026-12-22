@@ -36,8 +36,10 @@ Each entry says what changed, and one of:
   its `onClosing`. What `onClose` now guarantees, for an app that runs without a window: every
   close of the person's reaches it, once, including one made before its first render, which comes
   just after its first `<Window>` mounts. A launch to show the app that came before the close and
-  still waited for the first `onLaunch` handler is dropped, so that the window stays closed; one
-  after the close opens it. Any other app gets its `closing` (`closed`) as it renders, at most 2 s
+  still waited for the first `onLaunch` handler is dropped, so that the window stays closed. A
+  launch after the close (a second start, an action) reaches `onLaunch` only once that `onClose`
+  has run and rendered, so `onClose` comes first even when the window is shown again at once,
+  and an action that shows nothing leaves the window closed. Any other app gets its `closing` (`closed`) as it renders, at most 2 s
   after the close, its window hidden meanwhile. `KIT_TRACE_WINDOW` traces the window's state
   ([environment.md](environment.md)).
 

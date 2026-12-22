@@ -430,8 +430,10 @@ What changes for an app that declares it:
   the app's first render, and the first `<Window>` the app then mounts is that window: its
   `onClose` is called just after it mounts, once, as at any close. A launch that came before the
   close and still waits for the app's first `onLaunch` handler, and asked to show it (the start's
-  own), is dropped: the close stands over it. A launch after the close opens the window as usual,
-  one window however the two came (T569).
+  own), is dropped: the close stands over it. A launch after the close, held with it (a second
+  start, an action), waits until that `onClose` has run and its render committed, then reaches
+  the app's `onLaunch` in order: one that shows the app opens the window as after any close, one
+  window however the two came, and an action that shows nothing leaves it closed (T569).
 - **What the app keeps is its own.** A cache, a live query, a watch held above the `<Window>`
   stays. What is inside it is mounted again from the app's state when the window opens again.
 - **`onClosing`** gets `"quit"` (its Quit command, its own call, with or without a window) and

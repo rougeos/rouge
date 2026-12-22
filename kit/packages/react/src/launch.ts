@@ -18,10 +18,12 @@ export type LaunchHandler = (launch: Launch) => void;
 // registers in it (as closing.ts has them).
 interface Launches {
   handlers: Set<LaunchHandler>;
-  /** Launches that came before any handler was registered, in order. */
+  /** Launches that came before any handler was registered, or while they are held, in order. */
   waiting: Launch[];
+  /** Held (holdLaunches): they wait, handlers or not, until releaseLaunches. */
+  isHeld: boolean;
 }
-const launches = (): Launches => ((globalThis as any).__kitLaunches ??= { handlers: new Set<LaunchHandler>(), waiting: [] });
+const launches = (): Launches => ((globalThis as any).__kitLaunches ??= { handlers: new Set<LaunchHandler>(), waiting: [], isHeld: false });
 
 /**
  * Calls `handler` with each launch that reaches the app. The launches that came before the first
@@ -36,6 +38,7 @@ const launches = (): Launches => ((globalThis as any).__kitLaunches ??= { handle
 export function onLaunch(handler: LaunchHandler): () => void {
   const l = launches();
   l.handlers.add(handler);
+  if (l.isHeld) return () => void l.handlers.delete(handler);
   for (const launch of l.waiting.splice(0)) call(handler, launch);
   return () => {
     l.handlers.delete(handler);
@@ -49,7 +52,7 @@ const MAX_WAITING = 64;
 /** The backend's `launch`: every handler is called, or it waits for the first. */
 export function runLaunch(launch: Launch): void {
   const l = launches();
-  if (l.handlers.size === 0) {
+  if (l.handlers.size === 0 || l.isHeld) {
     l.waiting.push(launch);
     if (l.waiting.length > MAX_WAITING) l.waiting.shift();
     return;
@@ -68,6 +71,23 @@ export function dropWaitingShows(): number {
   const before = l.waiting.length;
   l.waiting = l.waiting.filter((launch) => launch.kind === "action");
   return before - l.waiting.length;
+}
+
+/**
+ * The window the app started with was closed before it drew (T569): the `<Window>` that takes it
+ * is told so first (its `onClose`, and the render that follows), then the launches that came
+ * after the close are handled, in order (reconciler.ts, claimWindow). Until then they wait.
+ */
+export function holdLaunches(): void {
+  launches().isHeld = true;
+}
+
+/** Ends holdLaunches: what waited goes to the handlers, in order (or on to the first one). */
+export function releaseLaunches(): void {
+  const l = launches();
+  l.isHeld = false;
+  if (l.handlers.size === 0) return;
+  for (const launch of l.waiting.splice(0)) for (const h of l.handlers) call(h, launch);
 }
 
 function call(handler: LaunchHandler, launch: Launch): void {

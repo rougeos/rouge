@@ -33,7 +33,9 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
     its key gone; then a second launch (a start as its desktop entry makes it; an Activate on the
     bus) shows one window (`.again`);
   - closed and launched again, both before it renders (`.held-start`, `.held-bus`): one window,
-    shown once it renders;
+    shown once it renders, its onClose called once before; closed, and an action asked, both
+    before it renders (`.held-echo`, `.held-show`, each by the launcher's start and the bus's):
+    the action reaches it after its onClose, and the close stands unless the action shows it;
   - an app that is not kept (`.plain`) is told as it renders (`closing`, `closed`), retires its
     key and ends, with 0.
 - **declared** (T561): started with no `--size` and no `--title-bar`, the window takes the
@@ -68,7 +70,7 @@ DECLARED = {"size": DECLARED_SIZE, "titleBar": "hidden"}
 REOPENS = 5
 # T569: apps of their own ids, for a second launch that reaches them (the others own no name); one
 # kept, one not.
-EARLY = {"id": "io.rouge.test.LifetimeEarly", "runsWithoutWindow": True}
+EARLY = {"id": "io.rouge.test.LifetimeEarly", "runsWithoutWindow": True, "actions": [{"name": "echo", "input": "text"}, {"name": "show"}]}
 EARLY_PLAIN = {"id": "io.rouge.test.LifetimeEarlyPlain"}
 # How long the app holds its first render, so that the close lands before it has drawn: its window
 # is mapped well within this of the start, and closed at once.
@@ -339,7 +341,13 @@ def early_close(work, side, env, windows, close):
         finally:
             e.stop()
 
-    # Closed, and a second launch, both before the app renders: one window, shown once it renders.
+    def launches_after(e):
+        """The app's onClose came before every launch it handled (all came after the close)."""
+        told = [x["at"] for x in e.events("window-closed")]
+        return bool(told) and all(x["at"] >= told[0] for x in e.events("launch"))
+
+    # Closed, and a second launch, both before the app renders: the window the app mounts is told
+    # of the close first (onClose, once), then the launch shows it: one window.
     for how in ("start", "bus"):
         e = Early(work, f"{side}-held-{how}", EARLY, env, False)
         try:
@@ -353,11 +361,41 @@ def early_close(work, side, env, windows, close):
             rendered = e.rendered_at()
             check(f"lifetime.{side}.early-close.held-{how}",
                   closed_ms is not None and closed_ms > 0 and rendered is not None and again_at < rendered and code == 0 and shown is not None
-                  and len(windows(e)) == 1 and state.get("isRendered") is True and len(e.events("window-closed")) <= 1,
+                  and len(windows(e)) == 1 and state.get("isRendered") is True and len(e.events("window-closed")) == 1
+                  and launches_after(e) and os.path.exists(e.key),
                   {"trace": traced(e.err_path), "status": code, "windows": len(windows(e)), "rendered": state.get("isRendered"),
                    "launches": [x["launch"]["kind"] for x in e.events("launch")], "onClose": len(e.events("window-closed"))})
         finally:
             e.stop()
+
+    # Closed, and an action asked on the bus, both before the app renders (the app started by the
+    # launcher, or by the bus; an action has no other route): the action reaches the app after
+    # its onClose. One that shows nothing (`echo`) leaves the close standing; one that shows the
+    # app (`show`) opens one window.
+    for by_bus, how in ((False, "start"), (True, "bus")):
+        for action, params, shows in (("echo", "[<'held'>]", False), ("show", "[]", True)):
+            e = Early(work, f"{side}-held-{action}-{how}", EARLY, env, by_bus)
+            try:
+                gone, closed_at = closed_early(e)
+                p = subprocess.run(["gdbus", "call", "--session", "--dest", e.id, "--object-path", "/" + e.id.replace(".", "/"), "--method",
+                                    "org.freedesktop.Application.ActivateAction", action, params, "{}"], capture_output=True, text=True, timeout=15)
+                again_at = time.time() * 1000
+                closed_ms = after_render(e, closed_at) if gone else None
+                rendered = e.rendered_at()
+                if shows:
+                    wait_for(lambda: windows(e), 5, 0.02)
+                time.sleep(KEPT_WAIT_S)
+                state = e.cmd("state") if e.alive() else {}
+                actions = [x["launch"] for x in e.events("launch") if x["launch"]["kind"] == "action"]
+                want = [{"kind": "action", "name": action, **({"input": "held"} if action == "echo" else {})}]
+                check(f"lifetime.{side}.early-close.held-{action}" + (".by-bus" if by_bus else ""),
+                      closed_ms is not None and closed_ms > 0 and rendered is not None and again_at < rendered and p.returncode == 0
+                      and actions == want and len(e.events("window-closed")) == 1 and launches_after(e) and e.alive()
+                      and len(windows(e)) == (1 if shows else 0) and state.get("isRendered") is shows and os.path.exists(e.key) is shows,
+                      {"trace": traced(e.err_path), "status": p.returncode, "actions": actions, "onClose": len(e.events("window-closed")),
+                       "windows": len(windows(e)), "rendered": state.get("isRendered"), "key": os.path.exists(e.key)})
+            finally:
+                e.stop()
 
     # An app that is not kept: closed before its first render, it is told as it renders
     # (`closing`, `closed`), retires its window and ends with 0.

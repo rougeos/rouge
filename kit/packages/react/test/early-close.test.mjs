@@ -1,0 +1,105 @@
+// A kept app's window closed before its first render (T569; src/reconciler.ts, claimWindow): the
+// events the backend held come at the thread's connection, in order, and the app's first
+// `<Window>` is told of the close (its onClose, once) before any launch that came after the close
+// reaches its onLaunch. The window is never asked for in between. The reconciler is compiled with
+// esbuild and runs against a fake native host (`globalThis.__kitHost`): no window, no native
+// module, as in forget.test.mjs.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { build } from "esbuild";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { createElement as h, useEffect, useState } from "react";
+
+mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursive: true });
+const dir = mkdtempSync(fileURLToPath(new URL("../node_modules/.test-", import.meta.url)));
+await build({
+  entryPoints: [fileURLToPath(new URL("../src/index.ts", import.meta.url))],
+  outfile: join(dir, "react.mjs"),
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
+  logLevel: "error",
+});
+process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
+
+process.env.KIT_RUNS_WITHOUT_WINDOW = "1";
+let send;
+const asked = [];
+globalThis.__kitHost = {
+  connect(cb) { send = cb; },
+  apply() {},
+  request(json) {
+    const r = JSON.parse(json);
+    if (r.op === "window") asked.push(r.open);
+    return "null";
+  },
+  dropBytes() {},
+};
+const { render, onLaunch, Window } = await import(pathToFileURL(join(dir, "react.mjs")).href);
+
+const turns = async (n = 20) => {
+  for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r));
+};
+
+// What happened, in order: "close" for onClose, a launch by its kind (or action's name).
+const seen = [];
+let shown = false;
+
+// As the test app (components/test/app/lifetime.tsx) and Files: onLaunch registered in an effect;
+// a launch shows the window but the action `echo`.
+const App = () => {
+  const [isOpen, setOpen] = useState(true);
+  useEffect(
+    () =>
+      onLaunch((l) => {
+        seen.push(l.kind === "action" ? l.name : l.kind);
+        if (l.kind === "action" && l.name !== "show") return;
+        setOpen(true);
+      }),
+    [],
+  );
+  shown = isOpen;
+  if (!isOpen) return null;
+  return h(Window, { onClose: () => { seen.push("close"); setOpen(false); } }, h("view", {}));
+};
+
+// One process, so one sequence a process: the queue and the window are the thread's.
+const order = process.env.EARLY_CLOSE_ORDER;
+
+if (!order) {
+  // Each order in a process of its own (this file run again with EARLY_CLOSE_ORDER).
+  const { spawnSync } = await import("node:child_process");
+  const run = (o) => {
+    const p = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, EARLY_CLOSE_ORDER: o }, encoding: "utf8" });
+    return { status: p.status, out: p.stdout.trim().split("\n").pop(), err: p.stderr };
+  };
+  const cases = [
+    // [what the backend held, in order; then what the app saw; whether it is shown; the window asked]
+    ["activate,windowclosed", ["close"], false, []],
+    ["activate,windowclosed,activate", ["close", "activate"], true, [true]],
+    ["activate,windowclosed,action:echo", ["close", "echo"], false, []],
+    ["activate,windowclosed,action:show", ["close", "show"], true, [true]],
+  ];
+  for (const [o, want, isShown, wantAsked] of cases) {
+    test(`held ${o}`, () => {
+      const r = run(o);
+      assert.equal(r.status, 0, r.err);
+      assert.deepEqual(JSON.parse(r.out), { seen: want, shown: isShown, asked: wantAsked });
+    });
+  }
+} else {
+  // The window the start opened is shown (KIT_WINDOWLESS unset). The held events come at the
+  // connection, in the first render(), before its first commit (as T569's trace has them).
+  render(h(App));
+  for (const e of order.split(",")) {
+    if (e === "windowclosed") send(JSON.stringify({ t: "windowclosed" }));
+    else if (e.startsWith("action:")) send(JSON.stringify({ t: "launch", kind: "action", name: e.slice(7) }));
+    else send(JSON.stringify({ t: "launch", kind: e }));
+  }
+  await turns();
+  process.stdout.write(JSON.stringify({ seen, shown, asked }) + "\n");
+  process.exit(0);
+}
