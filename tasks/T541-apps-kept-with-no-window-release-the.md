@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:23Z
+updated: 2026-12-22T20:36Z
 ---
 
 ## Goal
@@ -198,3 +198,15 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - Checks: unit cases (release.test.mjs), launches.kept-release (bus Activates just before and after the wait, no gc in sight), and lifetime.sway.rest (60 closes read with no collection of the check's own; provisional 8 MB room).
   - The doc line and the changes entry are written.
   - Job 16 (remote run 20261222-202324-8428): unit and types; kept-release at 4 and 2 CPUs; lifetime 5+2 runs; seeded with the collection off; Files memory and opens before and after the timer.
+- 2026-12-22T20:35Z Job 16 (run 20261222-202324-8428, on 84ddd54f):
+  - Fault found: the collection was armed only if no host node was left at the end of the removing commit. React forgets removed nodes in passive effects after that commit, so the lifetime and launches apps never collected (0), and the unit cases failed. Fixed in the worktree: arm at that commit, and require the released tree when the collection fires.
+  - Seed data (collection not running), lifetime.sway.rest close 10 to 60: +30.9 to +62.3 MB over 10 runs.
+  - Files with the collection: 37.0/40.3/41.6/42.6 MB at closes 1/10/30/60. Switched off: 43.5/63.2/86.3/120.0 MB.
+  - Open's first draw 200 ms after the close: median 37.0, p95 41.6 ms with the collection; 26.2 and 37.8 ms without. To be measured again.
+  - Job 17 asked of the coordinator.
+- 2026-12-22T20:35Z The second landing's first measuring job found its own fault: the collection was armed only when no node was left at the end of the commit, and React forgets a removed subtree a moment later, so it never ran in the check's apps (it did in Files, which commits again). Fixed by the agent. Where it ran, Files stays at 37 to 43 MB over 60 closes against 44 to 120 MB without.
+  - One thing to settle before it lands: the next open's first correct draw may cost 5 to 10 ms more after a last-resort collection (one run each, not enough to say). The coordinator's rule for the next job, three arms interleaved (off, a plain major collection, last-resort): if last-resort slows the next open by more than 3 ms at the median or 5 ms at the 95th percentile and the major one does not, the landing uses the major collection, which kept Files flat at about 52 MB.
+- 2026-12-22T20:36Z Job 17 started (remote run 20261222-203627-8ab1, at 5b49ab47, the arming fix), on the coordinator's word (#3057):
+  - unit cases; kept-release at 4 and 2 CPUs; rest 5+2 runs;
+  - Files with three arms interleaved (off, major, last-resort), three rounds. Each arm gives memory at closes 1/10/30/60 and the first correct draw of opens 10 ms, 70 ms, 200 ms and 2 s after a close, with the young generation's size before and after each collection.
+  - The coordinator's rule: if last-resort costs the next open more than 3 ms at the median or 5 ms at p95 against off, in two rounds of three, and major does not, the landing uses major.
