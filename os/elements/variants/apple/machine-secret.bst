@@ -6,9 +6,11 @@
 # never --all-features), with zero external crate dependencies. The crate's
 # test suite runs in both debug and --release modes on the builder's
 # architecture alongside the independent Python reference check
-# (tests/second-implementation.py), and the installed binary is checked with
-# grep (exit 1 is the only pass) to ensure no mock flag or mock seed strings
-# are present.
+# (tests/second-implementation.py). Cargo's [profile.release] strips the
+# binary itself (strip = true), so BuildStream's debug-split step is disabled
+# (strip-binaries: '') and no /usr/lib/debug file is emitted; the install
+# guard verifies the installed binary is an ELF stripped of .symtab/.debug_*
+# sections and contains no mock flag or mock seed strings.
 kind: manual
 
 sources:
@@ -34,6 +36,7 @@ environment-nocache:
 - MAXJOBS
 
 variables:
+  strip-binaries: ''
   licensedir: '%{datadir}/licenses/rouge-machine-secret-apple'
 
 config:
@@ -53,6 +56,24 @@ config:
     bin="%{install-root}%{libexecdir}/rouge/variants/apple/machine-secret"
     [ -f "$bin" ]
     [ ! -L "$bin" ]
+    python3 -I - "$bin" <<'PY'
+    import struct, sys
+    data = open(sys.argv[1], "rb").read()
+    assert data[:4] == b"\x7fELF" and data[4] == 2, "not ELF64"
+    endian = "<" if data[5] == 1 else ">"
+    e_shoff = struct.unpack_from(endian + "Q", data, 40)[0]
+    e_shentsize, e_shnum, e_shstrndx = struct.unpack_from(endian + "HHH", data, 58)
+    assert e_shnum > 0 and e_shstrndx < e_shnum, "invalid ELF section headers"
+    shstr_off, shstr_sz = struct.unpack_from(endian + "QQ", data, e_shoff + e_shstrndx * e_shentsize + 24)
+    shstr = data[shstr_off:shstr_off + shstr_sz]
+    names = []
+    for i in range(e_shnum):
+        sh_name, sh_type = struct.unpack_from(endian + "II", data, e_shoff + i * e_shentsize)
+        name = shstr[sh_name:shstr.find(b"\0", sh_name)].decode("ascii", "replace")
+        names.append(name)
+        assert sh_type != 2, f"binary is not stripped: SHT_SYMTAB section {name!r} present"
+        assert not name.startswith(".debug"), f"binary is not stripped: debug section {name!r} present"
+    PY
     for forbidden in \
       '--mock' \
       'rouge-sep-m1-sepos13-default' \
