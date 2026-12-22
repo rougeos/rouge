@@ -105,6 +105,7 @@ So a focused field keeps frames coming (the caret, most likely), and in Messages
 - 2026-12-22T14:28Z Read on real Linux hardware by the base system's coordinator (the lab PC, x86_64, main's development image, Messages started as the image ships it, the app's own control group, 30 s each): painter gpu; message field focused 1.74% of one processor; search field focused 1.65%; no field focused 0.01%. The card's use read 0.0% in all three; its power about 2 W higher while a caret blinks, on one reading each, which the coordinator there reads as small, not zero.
   - So on a real GPU on Linux a blinking caret costs under 2% of one processor, as on the macOS test VM (1 to 3%).
 - 2026-12-22T14:28Z done
+- 2026-12-22T14:28Z A second reading on real hardware after the task closed, by the Mac coordinator on the laptop (painter gpu, the app's own control group, 30 s each): message field focused 2.54% of one processor, search field focused 3.25%, no field focused 0.00%. The compositor drew 300 frames in the 30 s with the caret blinking (ten a second) and none with nothing focused. It agrees with the lab PC's reading and with the closing result; the ten frames a second are what T520 would cut to eight.
 
 ## Result
 
