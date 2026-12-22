@@ -778,7 +778,6 @@ jobs:
     - name: Prepare runner
       if: env.OWN_CACHE_SAVE == 'true'
       run: |
-        echo "::error::PROOF (T320): this job fails on purpose, to see both tags stopped"; exit 1
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
         echo "BST=os/tools/bst --option arch x86_64 --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE}" >> "$GITHUB_ENV"
         imgs="oci/image.bst"
