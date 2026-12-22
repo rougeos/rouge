@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:30Z
+updated: 2026-12-22T14:33Z
 ---
 
 ## Goal
@@ -67,3 +67,6 @@ Could you look at the enterprise's settings for Actions (the budget, and the hos
 - 2026-12-22T14:30Z A public report that matches ours, found by the base system's coordinator and read by me through a fetch of the page (GitHub community discussion 213433, opened 2026-11-18, marked unanswered, no reply from GitHub staff): an organization that started a trial of Enterprise Cloud to get more jobs at once; its plan read 'enterprise' and the settings showed a limit of 500; only 6 to 7 jobs ran at once; later the same day 'the number of running jobs is increasing, but the limit is showing 180 instead of 500'. A second person reported the same six days later. No cause, fix or workaround is given by anyone there, and both say their support tickets had no reply.
   - So the shape we measure (a handful at once at the change, then rising) has been seen by others on a trial of the enterprise plan. It does not prove ours is a trial, and nobody there says how long the rise takes.
   - Agreed with the base system's coordinator for the hours until it lifts: no push or re-run to move a run; no new run that is not a landing; it cancels its versions run once its one running job ends (five jobs fewer ahead of the desktop's landings) and re-runs it tonight; each of us re-measures the number at each run read. Its correction, which my measure agrees with: it is one cap over all labels, not a shortage of x86_64.
+- 2026-12-22T14:33Z The owner, 2026-12-22, to the coordinator, reading the account's own page: "Yeah, it looks like the concurency is slowly increasing. We're at 11/180 now."
+  - So the limit shown for the account is 180 (not the plan's published 500; the same 180 the public report saw), and 11 jobs ran at once at that moment, which agrees with the 10 measured from the job records at 14:25Z.
+  - At the rate measured so far, about one more every ten minutes, the old level of 60 at once would be reached in about eight hours; that rate is an hour's observation, not a promise. Until then the queue discipline agreed with the base system's coordinator stands.
