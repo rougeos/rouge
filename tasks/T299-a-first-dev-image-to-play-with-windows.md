@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T03:44Z
+updated: 2026-12-22T04:25Z
 ---
 
 ## Goal
@@ -354,3 +354,4 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - The five pins at 3c5ef172: the renderer update, cursor recognition and the theme flag, the hot-spot fix, touchpad settings, localization stage 2 and the demo's Japanese field.
   - node-host's run-time dependencies and licence step for the renderer update; the --cursor-theme line; G7's new readings (drawnOn, typed keys read back, Japanese double-click, cursor recognition, the strip's trace) and its fixes.
   - The branch's first push was 22:44:05Z on 2026-12-21.
+- 2026-12-22T04:25Z From the OS coordinator, 2026-12-22T04:24Z: Linux 7.4 is on main (the image moves from 7.3.8). The pin's run in progress was built on the earlier kernel; once the pin is merged, main's image carries both changes at once. So the coordinator's look at the image after the merge is on the new kernel, and a graphics or input difference seen there is first compared with the pin run's own gate before it is put down to the desktop.

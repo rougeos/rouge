@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:16Z
+updated: 2026-12-22T04:25Z
 ---
 
 ## Goal
@@ -27,3 +27,14 @@ The change: the thread waits while no script runs on the interface thread and no
 ## Log
 
 - 2026-12-22T04:16Z started
+- 2026-12-22T04:21Z Baseline on main 18f4ecac (remote machine, measured as the review: all threads' context switches over 10 s after 3 s at rest, two runs):
+  - the demo (basics tab): 38.3 and 40.1 wake-ups a second, CPU 0.04 to 0.12%;
+  - the dev strip (a shell piece): 38.0 and 40.2;
+  - in both, every wake-up is the thread kit-busy; no other thread woke at all in 10 s.
+  - Change in progress on kit/t416-busy-park: the watchdog parks while nothing is armed (a script on the interface thread, or events unanswered), woken by js_enter and sent.
+- 2026-12-22T04:25Z After the change (remote machine, kit/t416-busy-park 51ab8364, the same measure as the baseline, two runs): the demo 0 wake-ups a second and the dev strip 0, CPU 0.00%; no thread of either woke in 10 s (38 to 40 before, all kit-busy).
+  - The conformance group busy, with two new parts:
+  - busy.noticed-while-parked.interface and .worker: a 500 ms handler under a 300 ms limit, started while the watchdog is parked, with no list waiting for rows. Noticed after 314 and 310 ms; the bound is limit + 600 (+200 for the worker).
+  - busy.idle-wakeups.demo and .dev-strip: at most 8 a second over 5 s after 3 s at rest. Both measured 0.
+  - With the two wake() calls removed (the same run, source edited before the build), both noticed-while-parked checks FAIL (never noticed, the watchdog never woken), while the old busy.noticed still PASSES (1319 ms, through the rows path). So the old checks could not have caught a missed wake.
+  - Workflow run 50971817578, started by hand (the second push changed only docs, which starts no run), head 9dd91a4f.

@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:13Z
+updated: 2026-12-22T04:19Z
 ---
 
 ## Goal
@@ -60,3 +60,15 @@ A bundle that cannot be read, or that fails while loading, must end the start wi
   - The fix (e79bf2b2): the worker is started from a few lines of text (Node's eval, APP_WORKER in launch.mjs) that import the bundle, so it needs no file. app-worker.mjs is gone. With it, all 12 start-failures checks pass on the remote machine, lone.starts and lone.throws included.
   - Merged main into the branch (64a03429): both sides' parts kept, pseudo-entries and start-failures in shard 3, and the shard check passes (46 parts in 3 shards).
   - The start time of each form is being measured on the remote machine.
+- 2026-12-22T04:19Z Start time of each form, 20 starts each of the components' test app on the remote machine, median time from spawn to first frame:
+  - main's form (the worker's file is the bundle): 50.5 ms from the source tree, 48 ms from the lone file;
+  - this branch (the worker from text): 50.5 ms and 49 ms.
+  - From launch() to the first frame, all four are 35 ms. So the change costs nothing measurable.
+  - The coordinator's suggested form (the worker's file is the launcher itself) would add the parse of the 22.8 KB lone launcher in the worker, 0.4 ms. It was not taken anyway: the launcher's entry is not always cli.mjs (the canvas starts through @rouge-kit/cli/launch), and the worker would run the command line's top level a second time behind a guard in every entry. The text needs neither.
+  - What ran after host.run on main, and no longer runs now that closing the window ends the process with status 0 (the renderer's fast exit; seen on the remote machine: a line after host.run is never printed, and no exit handler of the main thread runs):
+  - the launcher's process.exit(0): harmless.
+  - In the backend (crates/backend-rune/src/lib.rs, run_loop): busy::closing() and emit(Event::Closed).
+  - So the app's worker never gets its 'closed' event (packages/react/src/reconciler.ts: windowClosed, then process.exit(0)), and no worker exit handler runs.
+  - Among those is the canvas control server's exit hook (packages/canvas/node/control/server.mjs), which removes the session record and its socket and logs control-closed. Records whose process is gone are cleaned when sessions are next listed (session.mjs checks that the pid is alive), but the socket file stays.
+  - No app state is saved on close anywhere in kit or apps/ (searched for exit, beforeExit, closed and SIGTERM handlers). So nothing is lost, but the canvas's cleanup and the Closed event are dead. That is for the coordinator to make a task of if wanted.
+  - Pushed 0798f275 and started a run with the macOS job (kit/tests/tools/ci macos).
