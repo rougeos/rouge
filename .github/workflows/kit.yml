@@ -697,6 +697,11 @@ jobs:
           line="FAIL scroll.mac-flick.glides: its window does not build (exit $code, after ${b}s)"
         else
           line=$(python3 kit/tests/conformance/mac_flick.py kit/target/release/examples/mac_flick 2>"$KIT_CI_LOGS/mac-flick.log" | tail -1) || code=$?
+          # UNJUDGED (2): this runner's session did not let the check judge (the reason is on the
+          # line). Not a pass and not a failure of the change: the job stays green, the line goes
+          # to the summary as a warning, and the fork's gate runs the check in the macOS test VM
+          # (kit/patches/rune/README.md, step 5).
+          if [ "$code" = 2 ]; then echo "::warning title=scroll.mac-flick.glides UNJUDGED::${line:0:900}"; code=0; fi
           [ -n "$line" ] || line="FAIL scroll.mac-flick.glides: the check printed nothing (exit $code; mac-flick.log)"
           line="$line (its window built in ${b}s)"
         fi

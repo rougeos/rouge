@@ -25,7 +25,8 @@ momentum over our glide). This check does.
 
     python3 tests/conformance/mac_flick.py MAC_FLICK_BINARY [GESTURE.json]
 
-Prints PASS or FAIL `scroll.mac-flick.glides`, with the figures; exit status 1 on a FAIL. With a
+Prints PASS, FAIL or UNJUDGED `scroll.mac-flick.glides`, with the figures; exit status 1 on a
+FAIL, 2 on UNJUDGED (not a pass: the fork's gate then runs it in the macOS test VM). With a
 GESTURE.json (post_scroll's format) it prints the list's travel after each lift instead (a replay
 of recorded strokes), and judges nothing.
 """
@@ -39,6 +40,7 @@ import time
 
 K = 0.063
 W, MIN_GAP, RESET, MAX = 0.2, 0.002, 0.2, 20000.0  # the default launch (GlideLaunch::Native)
+MIN_LAUNCH = 2000.0  # below this the stroke's times did not reach the window (attempt, below)
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -210,6 +212,7 @@ def attempt(binary, tmp, exe):
         glide = y1 - y0 - moved
         moves, momentum, dropped = received(record)
         v0 = launch(moves)
+        print(json.dumps({"received_moves": moves, "launch": v0}), file=sys.stderr)
         figures = {"glide": round(glide, 1), "want": round(v0 * K * v0 ** (1 / 3) / 4, 1), "v0": round(v0),
                    "fingers": moved, "system_momentum": system, "momentum_events": momentum, "dropped": dropped,
                    "from": y0, "to": y1, "frames_after_lift": len(w.frames(lift)), "posted": posted["posted"]}
@@ -217,6 +220,14 @@ def attempt(binary, tmp, exe):
             return "unjudged", f"the window did not draw throughout ({', '.join(troubles)}): {json.dumps(figures)}"
         if max(f["y"] for f in w.frames(posted["first"])) < y0 + moved - 1:
             return "unjudged", f"the fingers' movement was not all delivered: {json.dumps(figures)}"
+        if v0 < MIN_LAUNCH:
+            # The fingers' 240 pt in 48 ms is a launch of about 5,000 pt/s; a launch far below it
+            # means the window took the movements with times that do not hold the stroke's speed
+            # (all at once, after a stall), so the physics rightly makes no glide and a pass
+            # would prove nothing.
+            gaps = [round((b[0] - a[0]) * 1000, 1) for a, b in zip(moves, moves[1:])]
+            return "unjudged", (f"the window took the fingers' movements with times that hold no speed "
+                                f"(launch {round(v0)} pt/s; ms between them {gaps}): {json.dumps(figures)}")
         return "judged", figures
     finally:
         w.close()
@@ -245,14 +256,14 @@ def main():
             why.append(res)
             continue
         want = res["want"]
-        ok = abs(res["glide"] - want) <= max(0.05 * want, 10) and res["dropped"] == res["momentum_events"] > 0
+        ok = want > 0 and abs(res["glide"] - want) <= max(0.05 * want, 10) and res["dropped"] == res["momentum_events"] > 0
         if why:
             res["unjudged_before"] = why
         print(f"{'PASS' if ok else 'FAIL'} scroll.mac-flick.glides: after the lift the list goes on by our glide, "
               f"v0 T / 4 within 5% for the speed the window measured, and the system's momentum is dropped: {json.dumps(res)}")
         return 0 if ok else 1
     print(f"UNJUDGED scroll.mac-flick.glides: three attempts, none could be judged: {json.dumps(why)}")
-    return 1
+    return 2
 
 
 if __name__ == "__main__":
