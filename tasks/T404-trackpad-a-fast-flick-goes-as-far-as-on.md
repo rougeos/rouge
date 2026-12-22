@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:21Z
+updated: 2026-12-22T05:22Z
 ---
 
 ## Goal
@@ -124,3 +124,8 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
 - 2026-12-22T05:21Z The landing run on the branch, kit 50976026007 (ea3e109e), is green but did not judge the flick part: no compositor is built on a branch unless the painter changes.
   - The coordinator landed it on main as 8af969d2, with the renderer pin at de03c1af.
   - The flick part is judged first in main's kit run 50980107498, where a missing compositor is a failure. I read it there.
+- 2026-12-22T05:22Z A correction to the entry above, by the coordinator: the branch run it landed on (50976026007) did not judge the flick check. Its log says the part was skipped for want of a compositor, which the kit workflow builds on a branch only when the painter changes. The coordinator read the jobs green and not that line; unjudged is not a pass.
+  - Everything else in the run was judged, the pin move included, on arm64, x86_64 and macOS.
+  - The flick check's proof so far is the remote machine: all 12 checks pass at the fork commit with the fix, twice, and fail at the old pin.
+  - Main's own kit run on 8af969d2 (50980107498) judges it, since on main a missing compositor is a failure. The image's second pin is not merged before that run has passed it.
+  - To fix: a branch that adds or changes a part that needs our compositor must not be able to go green with that part unjudged.
