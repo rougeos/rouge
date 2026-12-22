@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { APP_ID_NAMESPACE, DEFAULT_SIZE, appIdProblem, readDeclaration, applyDeclaration, windowOf } from "../node/declaration.mjs";
+import { APP_ID_NAMESPACE, DEFAULT_SIZE, appIdProblem, kindProblem, readDeclaration, applyDeclaration, windowOf } from "../node/declaration.mjs";
 
 test("ids follow Flatpak's rules for an application id", () => {
   for (const ok of ["io.rouge.Dock", "io.rouge.shell_background", "org.example.App-Name", "a.b.c"]) assert.equal(appIdProblem(ok), undefined, ok);
@@ -86,6 +86,22 @@ test("a flag goes over the declaration, the declaration over the environment, th
   assert.throws(() => windowOf({}, { titleBar: "none" }), /--title-bar: expected "shown" or "hidden"/);
 });
 
+test("what an app opens is declared, and checked (T558)", () => {
+  assert.deepEqual(withApp({ id: "io.rouge.Files", opens: ["inode/directory"] }, readDeclaration).opens, ["inode/directory"]);
+  assert.deepEqual(withApp({ opens: ["image/*", "text/plain", "application/vnd.oasis.opendocument.text", "Image/SVG+XML"] }, readDeclaration).opens, ["image/*", "text/plain", "application/vnd.oasis.opendocument.text", "Image/SVG+XML"]);
+  // None, or an empty list: the app opens nothing.
+  assert.equal(withApp({ id: "io.rouge.Tasks" }, readDeclaration).opens, undefined);
+  assert.equal(withApp({ opens: [] }, readDeclaration).opens, undefined);
+  assert.throws(() => withApp({ opens: "inode/directory" }, readDeclaration), /kit.opens must be a list of MIME types/);
+  for (const [bad, why] of [["*/*", "wildcard"], ["*", "type/subtype"], ["text", "type/subtype"], ["text/plain/x", "type/subtype"], ["text/", "subtype"], ["/plain", "type"],
+    ["text/pla*", "subtype"], ["image/*.png", "subtype"], ["text/ plain", "subtype"], [".text/plain", "type"], [`text/${"a".repeat(128)}`, "subtype"], [7, "string"], [null, "string"]]) {
+    assert.throws(() => withApp({ opens: [bad] }, readDeclaration), new RegExp(`kit.opens: .* is not a MIME type: .*${why.replace("*", "\\*")}`), JSON.stringify(bad));
+  }
+  assert.throws(() => withApp({ opens: ["text/plain", "Text/Plain"] }, readDeclaration), /Text\/Plain is named twice/);
+  assert.throws(() => withApp({ hasWindow: false, opens: ["text/plain"] }, readDeclaration), /kit.opens is for an app with a window/);
+  assert.equal(kindProblem(`text/${"a".repeat(127)}`), undefined);
+});
+
 test("the launcher's environment follows the declaration", () => {
   const saved = { ...process.env };
   try {
@@ -110,6 +126,11 @@ test("the launcher's environment follows the declaration", () => {
     assert.equal(process.env.KIT_RUNS_WITHOUT_WINDOW, "1");
     applyDeclaration({ id: "io.rouge.Tasks", runsWithoutWindow: false });
     assert.equal(process.env.KIT_RUNS_WITHOUT_WINDOW, undefined);
+    assert.equal(process.env.KIT_OPENS, undefined);
+    applyDeclaration({ id: "io.rouge.Files", opens: ["inode/directory", "image/*"] });
+    assert.equal(process.env.KIT_OPENS, "inode/directory,image/*");
+    applyDeclaration({ id: "io.rouge.Tasks" });
+    assert.equal(process.env.KIT_OPENS, undefined);
   } finally {
     process.env = saved;
   }

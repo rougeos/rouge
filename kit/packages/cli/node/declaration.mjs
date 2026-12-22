@@ -34,6 +34,12 @@
 //   letters, digits, `-` and `.`; its input: none, or one text). A launch that names another is
 //   refused before the app sees it (docs/app-structure.md, "Launches"). Only for an app with a
 //   window. Default none.
+// - `opens`: the kinds of file or folder an open launch may name (T558,
+//   docs/app-structure.md, "What an app opens"): MIME types, `inode/directory` for a folder,
+//   `type/*` for every kind under a type (the only wildcard). An open launch for any other kind is
+//   refused before any of the app's code runs, and the desktop entry lists them (`MimeType=`).
+//   Only for an app with a window. Default none: the app opens nothing, and every open launch for
+//   it is refused.
 import { readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -45,6 +51,21 @@ const MIN_SIZE_CAP = 10000;
 
 /** A window's first size when neither its declaration nor a flag gives one, in points. */
 export const DEFAULT_SIZE = [1000, 760];
+
+/** One part of a MIME type, as RFC 6838 names them: a letter or digit, then at most 126 of
+ *  letters, digits and `!#$&^_.+-`. */
+const MIME_PART = /^[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}$/;
+
+/** Why `kind` is not a kind an app may declare it opens, or undefined: `type/subtype` or
+ *  `type/*`, each part as RFC 6838 names them. */
+export function kindProblem(kind) {
+  if (typeof kind !== "string") return "it is not a string";
+  const parts = kind.split("/");
+  if (parts.length !== 2) return "it is not type/subtype";
+  if (!MIME_PART.test(parts[0])) return `its type ${parts[0] === "*" ? "is a wildcard: type/* is the only one" : "is not a MIME type's (letters, digits and !#$&^_.+-, at most 127)"}`;
+  if (parts[1] !== "*" && !MIME_PART.test(parts[1])) return "its subtype is not a MIME type's (letters, digits and !#$&^_.+-, at most 127), nor *";
+  return undefined;
+}
 
 const isSide = (v) => Number.isInteger(v) && v >= 1 && v <= MIN_SIZE_CAP;
 
@@ -134,6 +155,18 @@ export function readDeclaration(dir = process.cwd()) {
       seen.add(a.name);
     }
   }
+  if (kit.opens !== undefined) {
+    if (!Array.isArray(kit.opens)) throw new Error(`${file}: kit.opens must be a list of MIME types ("inode/directory" for a folder, "image/*" for every image)`);
+    if (kit.hasWindow === false) throw new Error(`${file}: kit.opens is for an app with a window (kit.hasWindow is false)`);
+    const seen = new Set();
+    for (const k of kit.opens) {
+      const problem = kindProblem(k);
+      if (problem) throw new Error(`${file}: kit.opens: ${JSON.stringify(k)} is not a MIME type: ${problem}`);
+      // Kinds are named in any case (RFC 6838): kept as written, compared without it.
+      if (seen.has(k.toLowerCase())) throw new Error(`${file}: kit.opens: ${k} is named twice`);
+      seen.add(k.toLowerCase());
+    }
+  }
   for (const field of ["minSize", "size"]) {
     const v = kit[field];
     if (v === undefined) continue;
@@ -155,6 +188,7 @@ export function readDeclaration(dir = process.cwd()) {
     ...(kit.minSize ? { minSize: [kit.minSize[0], kit.minSize[1]] } : {}),
     ...(kit.size ? { size: [kit.size[0], kit.size[1]] } : {}),
     ...(kit.titleBar ? { titleBar: kit.titleBar } : {}),
+    ...(kit.opens?.length ? { opens: [...kit.opens] } : {}),
     ...(kit.actions?.length ? { actions: kit.actions.map((a) => ({ name: a.name, ...(a.input ? { input: a.input } : {}) })) } : {}),
   };
 }
@@ -181,9 +215,10 @@ export function windowOf(decl, { size, titleBar } = {}, envTitleBar = undefined)
 /**
  * Sets what the native module reads from the declaration (kit_core::backend::WindowSpec):
  * KIT_APP_ID (with `.Devel` in dev mode), KIT_SHELL for an app without a window, KIT_TITLE
- * from the name when none is set, KIT_MIN_SIZE from the minimum size and KIT_RUNS_WITHOUT_WINDOW
- * for an app that runs without one (the launcher's own channel to the native module: the
- * declaration is the only place an app states it).
+ * from the name when none is set, KIT_MIN_SIZE from the minimum size, KIT_RUNS_WITHOUT_WINDOW
+ * for an app that runs without one, and KIT_OPENS, the kinds it opens, separated by commas (the
+ * launcher's own channel to the native module: the declaration is the only place an app states
+ * them).
  */
 export function applyDeclaration(decl, { dev = false } = {}) {
   if (decl.id) process.env.KIT_APP_ID = dev ? `${decl.id}.Devel` : decl.id;
@@ -193,4 +228,6 @@ export function applyDeclaration(decl, { dev = false } = {}) {
   else delete process.env.KIT_MIN_SIZE;
   if (decl.runsWithoutWindow) process.env.KIT_RUNS_WITHOUT_WINDOW = "1";
   else delete process.env.KIT_RUNS_WITHOUT_WINDOW;
+  if (decl.opens) process.env.KIT_OPENS = decl.opens.join(",");
+  else delete process.env.KIT_OPENS;
 }
