@@ -21,10 +21,16 @@ move lists each difference and judges it before the file moves
 (kit/patches/rune/README.md, step 4). KIT_A11Y_RECORD=1 writes the stored trees instead of
 comparing them.
 
+The stored trees are read in behaviour.sh's session, at scale 1, and are recorded through it,
+never in a session of another scale: `KIT_A11Y_RECORD=1 bash packages/components/test/behaviour.sh
+--only assistive`. At scale 2 the output is 960 by 540 pt, smaller than either window (720 by 960,
+900 by 620), and the rows it cuts off read as not showing (T523: tables.txt was once recorded so,
+and failed in the workflow). Either check refuses a session whose output is not at scale 1.
+
     python3 packages/components/test/assistive.py   # after building test/app
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import difflib, os, re, subprocess, sys, time
+import difflib, json, os, re, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -44,8 +50,21 @@ def assistive(on):
                    check=True, capture_output=True, timeout=10)
 
 
+def output_scale():
+    """The session's output scale, as sway reports it (None when it cannot be read)."""
+    try:
+        r = subprocess.run(["swaymsg", "-t", "get_outputs", "-r"], capture_output=True, text=True, timeout=10)
+        return float(json.loads(r.stdout)[0]["scale"])
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def compare(name, lines):
     """The tree read against its stored copy (or stored, when recording)."""
+    scale = output_scale()
+    if scale is not None and scale != 1:
+        check(f"assistive.tree.{name}", False, {"error": f"the session's output is at scale {scale:g}; the stored trees are read at scale 1 (behaviour.sh --only assistive)"})
+        return
     os.makedirs(RESULTS, exist_ok=True)
     with open(os.path.join(RESULTS, f"a11y-{name}.txt"), "w") as f:
         f.write("\n".join(lines) + "\n")
