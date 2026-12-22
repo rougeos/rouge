@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T09:16Z
+updated: 2026-12-22T09:38Z
 ---
 
 ## Goal
@@ -80,3 +80,11 @@ The first step is a design, not code: what waits for what (presses and keys held
   - Otherwise the input waits, and the app is pinged at once.
   - KIT_INPUT_HOLD=0 turns the hold off, for measuring without it.
   - Building on the remote machine against the patched renderer (20261222-091630-c034), in a renderer checkout of this task's own under the slot's build folder. It will be removed when the work there ends.
+- 2026-12-22T09:38Z First runs against the patched renderer, on the remote machine:
+  - The pointer burst that T440 found now passes: 15 of 15 second clicks land, with nothing between the two clicks.
+  - Typing into the Tasks answer field holds no key on an idle machine (45 of 45), the same as before the patch.
+  - Found and fixed on the way:
+  - The inspect interface's idle did not wait for the app's answers or for held input, so checks read the state too early.
+  - A revision refused for a queued commit was retried with no pause.
+  - The hold also waits for earlier input whose handlers the window has queued.
+  - New: part held-drag (a slow slider dragged with the hold and without it), and a key held down against a slow handler in held-typing.
