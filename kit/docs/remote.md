@@ -78,7 +78,7 @@ mkdir -p "$D/rpms" "$D/root"
 if [ ! -e "$D/root/done" ]; then
   cd "$D/root"
   for r in "$D"/rpms/*.rpm; do rpm2archive - <"$r" | tar xzf -; done
-  # A library link the packages leave dangling points at the image's own copy.
+  # A library link the packages leave dangling points at the copy in the image.
   for l in usr/lib64/*.so*; do
     if [ -L "$l" ] && [ ! -e "$l" ]; then t=$(readlink "$l"); [ -e "/usr/lib64/$t" ] && ln -sf "/usr/lib64/$t" "$l"; fi
   done
