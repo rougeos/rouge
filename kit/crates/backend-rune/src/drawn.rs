@@ -424,9 +424,14 @@ mod tests {
         let bar = [0, 0, 100, 28];
         let pill = [40, 28, 20, 10];
         let mut p = Planner::default();
-        assert_eq!(p.ask(Some(vec![bar])), Some(Some(vec![bar])));
+        // A new surface is whole, which holds the bar: the bar alone after the frame.
+        assert_eq!(p.ask(Some(vec![bar])), None);
+        assert!(p.waits());
+        assert_eq!(p.presented(), Some(Some(vec![bar])));
         assert!(!p.waits());
+        // Larger: at once, nothing after.
         assert_eq!(p.ask(Some(vec![bar, pill])), Some(Some(vec![bar, pill])));
+        assert!(!p.waits());
         // Smaller: nothing now, the bar alone after the frame.
         assert_eq!(p.ask(Some(vec![bar])), None);
         assert!(p.waits());
