@@ -1,11 +1,11 @@
 ---
 id: T526
 title: Keep distinct Linux filenames separate in Files
-status: queued
+status: in-progress
 owner: Files cache agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T15:17Z
+updated: 2026-12-22T15:23Z
 parent: T117
 ---
 
@@ -17,5 +17,19 @@ Preserve every directory entry and its identity through display, selection, open
 
 ## Done when
 
-- [ ] Show the issue or rule it out with generated Linux filenames, including a valid name containing the replacement character.
-- [ ] Prove each row stays distinct and opens the intended folder before and after restoring selection, without changing normal names.
+- [x] Show the issue or rule it out with generated Linux filenames, including a valid name containing the replacement character.
+- [x] Prove each row stays distinct and opens the intended folder before and after restoring selection, without changing normal names.
+
+## Log
+
+- 2026-12-22T15:18Z started
+- 2026-12-22T15:19Z Reproduced the collision on Linux arm64 in an isolated in-memory filesystem. Two invalid byte suffixes and a valid replacement character all decoded as the same Note- label. A literal escape name is also present.
+- 2026-12-22T15:20Z Three of four distinct Linux names had identical labels. Preserve well-formed labels, use hex for undecodable bytes and disambiguate collisions with a slash marker attached to the invalid label only.
+- 2026-12-22T15:20Z checked: Show the issue or rule it out with generated Linux filenames, including a valid name containing the replacement character.
+- 2026-12-22T15:21Z Implemented a byte-preserving Linux fallback. The ordinary listing still uses string names. Only a replacement character causes a second enumeration with original bytes.
+  - Invalid keys carry hex through the directory cache and JSON state. SQLite paths for those keys use a tagged JSON string in the same column. Labels are separate.
+- 2026-12-22T15:22Z Linux arm64 test passed on native temporary storage. Restored five selected directories through SQLite and opened each marker file's parent correctly. Adding and removing a literal escape changed the invalid row’s label while preserving its selection.
+- 2026-12-22T15:23Z Signed local 66b038a0 based on 5d80ace8. All 24 Files tests passed on Linux arm64. macOS passed 23 with one Linux-only skip. Type and whitespace checks passed.
+  - Linux in-memory storage, 100 samples. Preloaded child lookup p50/p95 0.17 and 0.71 microseconds. Home plus resubscribe 1.00 and 5.04. No window timing.
+  - The title uses available parent metadata or an escaped basename without a parent read. A mounted-window check belongs to T484.
+- 2026-12-22T15:23Z checked: Prove each row stays distinct and opens the intended folder before and after restoring selection, without changing normal names.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings prototype agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T15:13Z
+updated: 2026-12-22T15:22Z
 parent: T398
 ---
 
@@ -49,3 +49,6 @@ The owner chose the trial in T398. Start with a synthetic provider using native 
 - 2026-12-22T14:48Z Keeping the existing run for the planned T491 test landing. Kit estimates about two hours total in the current queue. No rerun or replacement. The previous timed wait is over.
 - 2026-12-22T15:12Z At 15:11 UTC run 51071191695 on 17ead84e was in progress. Plan, arm64 build, compositor and unit pictures passed. Five arm64 jobs were running in this workflow, conformance and four behavior parts. Still waiting for their verdict.
 - 2026-12-22T15:13Z Kit measured 13 simultaneous jobs across the repository at 15:12 UTC in T492. Its sample waited 15 to 20 minutes for a runner. No second run requested.
+- 2026-12-22T15:19Z Reviewed the test branch. It isolates a synthetic signed package and exercises both the successful and rejected switch updates. The added row is deployment metadata. Native focus, search and rendering the updated row remain open.
+- 2026-12-22T15:22Z At 15:22 UTC the arm64 behavior part 2 failed in run 51071191695. The second open and first close were both logged at 38 ms, in reverse order. Kit already tracks that race in T348. The branch changes only the synthetic Settings tests.
+  - Eight jobs passed and the last behavior verdict was queued. The latest T492 reading was 13 simultaneous jobs across the repository. Reported the recurrence to Kit. No landing or new push.

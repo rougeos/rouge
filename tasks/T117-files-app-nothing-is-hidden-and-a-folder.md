@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-22T15:12Z
+updated: 2026-12-22T15:23Z
 ---
 
 ## Goal
@@ -54,3 +54,7 @@ When the app is built: a design for each (Q205, Q206), with the OS coordinator w
 - 2026-12-22T14:53Z T484 iteration 3 covers text, spacing and folder icon color. T523 carries the shared changes to Kit. Added image thumbnails to the roadmap as T524.
 - 2026-12-22T15:12Z The first design review passed in T484. The real window is entering verification, with the shared table changes in T521 and T523.
   - An independent review in T495 covers recovery and the transition to a process that can keep Home warm with no window. Kit T486 has measured a demo. The actual first correct Files frame remains to be measured.
+- 2026-12-22T15:19Z T483 reproduced and fixed a missing ancestor watch and a warm reader seeing a known stale listing. The new tests passed on Linux arm64 and macOS. An unreported ancestor move can take two seconds to be detected.
+  - Files now uses the shared Table on its branch. Kit has the color choice in T523. T526 is checking whether Linux filenames that decode alike stay separate.
+- 2026-12-22T15:23Z Read the remote Linux log for aaf8d7fc. All 13 real-window checks passed. In one warm Documents trace, the first changed draw came 4.69 ms after the second press. That frame and the next contained exactly .private and Guide.md in order.
+  - This measures one draw in a running window. It excludes compositor presentation, a new window after closing all windows and the more recent cache changes.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings packaging agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T15:12Z
+updated: 2026-12-22T15:22Z
 parent: T489
 ---
 
@@ -33,3 +33,4 @@ Try a synthetic provider under Flatpak with standard input and output only. Use 
 - 2026-12-22T13:40Z The package trial is part of branch kit/settings-provider-trial at 17ead84e. Waiting for Kit run 51071191695 before landing. The coordinator will check the results.
 - 2026-12-22T14:46Z Waiting on the same runner queue as T489. The trial passed in isolation. The arm64 build passed and tests remain in the queue.
 - 2026-12-22T15:12Z The matching T489 run was executing its five remaining jobs at 15:11 UTC. Waiting for the final verdict.
+- 2026-12-22T15:22Z One unrelated framework check in T489 failed in the same millisecond as in T348. The package trial waits for a green run. No new push.

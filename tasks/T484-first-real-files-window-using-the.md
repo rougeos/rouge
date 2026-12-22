@@ -5,7 +5,7 @@ status: in-progress
 owner: Files window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T15:14Z
+updated: 2026-12-22T15:23Z
 parent: T117
 preview: canvas kit/files-window: Browse Home
 ---
@@ -48,7 +48,7 @@ Begin the real app in apps/files using Kit. Reuse the Files design for browsing 
 ## Done when
 
 - [x] A focused preview is available with Home, all entries and opening subfolders. The owner approves the design.
-- [ ] A real read-only listing uses the folder cache. Verify the window from the workspace after design approval.
+- [x] A real read-only listing uses the folder cache. Verify the window from the workspace after design approval.
 
 ## Log
 
@@ -113,3 +113,19 @@ Begin the real app in apps/files using Kit. Reuse the Files design for browsing 
   - The headless check records each drawn frame through opening Documents and exercises the watch using created and removed files.
 - 2026-12-22T15:13Z The approved design and verification scope are recorded on main in d470c034. Split cache checks into T483 so that the window work can proceed in parallel.
 - 2026-12-22T15:14Z All 18 Files checks passed locally. App type checking and shard partition passed, 58 parts in 4 shards. Coordinating invalidation and ambiguous filename handling with T483.
+- 2026-12-22T15:15Z Both remote slots are busy. Continued locally with startup and frame-trace review. Exact restores now wait only for their saved folder while the sidebar can load separately.
+  - The frame check reads painted positions, checks the complete settled child order and rejects any return to Home after the first change. It records second press to changed draw.
+- 2026-12-22T15:16Z Cancelled the superseded queued preflight after about three minutes without a slot. 20261222-151610-1ed2 replaces it on aaf8d7fc with the stronger frame check and independent restore.
+  - All twelve Files modules passed Kit’s component and controller structure rules. No CI workflow started.
+- 2026-12-22T15:17Z Integrated reviewed cache commit 012a2bf3. Existing readers can retain a complete listing only after rendering one. A fresh visit ignores the stale snapshot.
+  - Off-screen comparisons with shared Table found 90% primary ink where the approved iteration used full white and black. Asked Kit to preserve the approved contrast.
+- 2026-12-22T15:18Z Signed 5d80ace8 on the integrated cache. Workspace type check passed. All 22 local unit checks passed, including the hook test for an existing reader and a new visit during the same refresh.
+- 2026-12-22T15:19Z T523 now asks the owner about the shared Table’s 90% primary ink versus the approved full white in dark and black in light. Both original previews are preserved for comparison. The Linux check is still queued behind two jobs.
+- 2026-12-22T15:21Z Built the real bundle at 5d80ace8, 317 KiB in 256 ms with zero warnings. The Linux run has waited five minutes for a slot. Added a check on the median brightness of each rendered window to verify that switching appearance changes the picture.
+- 2026-12-22T15:22Z Linux preflight started at about 15:21 UTC. Signed 8a42e906 adds the brightness checks for the next pass. The lock covers all 19 workspace packages.
+  - A separate startup probe held the Home read while restoring Documents from real SQLite using the folder cache. Documents was ready at the render call and the first subscriber saw the same snapshot. The probe replaced the renderer and measured no paint time.
+- 2026-12-22T15:22Z checked: A real read-only listing uses the folder cache. Verify the window from the workspace after design approval.
+- 2026-12-22T15:22Z Linux run 20261222-151610-1ed2 passed on aaf8d7fc. 18 unit checks and 13 real window checks passed. The files-home part took three seconds.
+  - Opening the hinted Documents folder took 4.69 ms from the second button press to the first changed draw in this trace. Both changed draws showed .private and Guide.md in order. The trace measures drawn frames, excluding compositor presentation.
+  - Generated Home covered dotfiles, both appearances, selection, both sort directions, watcher changes, back, forward and search. Next preflight adds T526 with the reviewed cache and rendered brightness checks.
+- 2026-12-22T15:23Z Merged T526 at 66b038a0. Signed 44d88cc9 adds a mounted-window check for four distinct Linux names, including a literal escape and a valid replacement character. Pushed with CI skipped after checking the branch. Started Linux preflight 20261222-152326-8691.
