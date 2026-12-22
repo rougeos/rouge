@@ -15,8 +15,8 @@
 //   - in light, a shadow under each control at rest: the first device pixel under its bottom
 //     edge 6 levels darker than the background at least;
 //   - in light, the segmented control's selected segment: the first device pixel under its bottom
-//     edge, on the track, 8 levels darker than the track at least (the short shadow; shadow-xs
-//     at 5% darkens it by a few);
+//     edge, on the track, 20 levels darker than the track at least (the short shadow darkens it
+//     by about 38; shadow-xs, at 5% over 2 pt, by about 9);
 //   - in dark, the segmented control's track and its selected segment's fill, and no dark ring:
 //     the first device pixel outside each control's start edge, at mid-height, keeps 80% of the
 //     background's level (shadow-xs's ring, 0.5 pt of black at 60%, leaves 40%).
@@ -118,7 +118,7 @@ for (const mode of ["light", "dark"]) {
       if (!track || !seg) { out.push({ name: "segmented", ok: false, detail: "not found" }); return out; }
       // The track beside the segment, at the same height, and the pixel under the segment's edge.
       const trackLevel = px(seg[0] - 1, seg[1] + seg[3] + 0.1), under = px(seg[0] + seg[2] / 2, seg[1] + seg[3] + 0.1);
-      out.push({ name: "segmented.shadow", ok: trackLevel - under >= 8, detail: `${under.toFixed(1)} under the edge, the track ${trackLevel.toFixed(1)}` });
+      out.push({ name: "segmented.shadow", ok: trackLevel - under >= 20, detail: `${under.toFixed(1)} under the edge, the track ${trackLevel.toFixed(1)}` });
     }
     if (mode === "dark") {
       const track = box(`bom-${row}-segmented`), seg = box(`bom-${row}-segmented-list`);
