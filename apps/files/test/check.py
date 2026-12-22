@@ -1,6 +1,7 @@
 """Run the shipped Files bundle against generated folders in Kit's headless Linux session."""
 from pathlib import Path
 import json
+import os
 import shlex
 import sys
 import tempfile
@@ -12,7 +13,7 @@ APP = Path(__file__).resolve().parents[1]
 KIT = APP.parents[1] / "kit"
 sys.path.insert(0, str(KIT / "tests/lib"))
 sys.path.insert(0, str(KIT / "packages/components/test"))
-from kitapp import App, pointer
+from kitapp import App, centre, pointer
 from behaviour import check, click, failures, node, typed, wait_for, walk
 
 
@@ -92,6 +93,46 @@ def exercise(app, home):
     click(app, "files-toolbar-search")
     typed("guide")
     check("files-home.search", rows(app) == ["Guide.md"], rows(app))
+
+    # Linux permits names with undecodable bytes. Identify the rendered
+    # rows by their labels, independently of the app's internal key format.
+    click(app, "files-toolbar-back")
+    names = [
+        (b"Note-\xff", r"Note-\xFF ⟨/FF⟩"),
+        (b"Note-\xfe", r"Note-\xFE"),
+        ("Note-�".encode(), "Note-�"),
+        (br"Note-\xFF", r"Note-\xFF"),
+    ]
+    for index, (raw, _) in enumerate(names):
+        folder = home / os.fsdecode(raw)
+        folder.mkdir()
+        (folder / f"marker-{index}").touch()
+
+    def byte_rows():
+        return [item for item in walk(node(app, "files-table-list")) if item.get("role") == "row"
+                and "Note-" in (item.get("label") or "")]
+
+    wait_for(lambda: len(byte_rows()) == len(names))
+    entries = byte_rows()
+    labels = [item["label"] for item in entries]
+    check("files-home.byte-rows", len(set(labels)) == len(names)
+          and len({item["id"] for item in entries}) == len(names), labels)
+    for index, (_, label) in enumerate(names):
+        matches = [item["id"] for item in entries if label in item["label"]
+                   and ("⟨/" in label) == ("⟨/" in item["label"])]
+        check(f"files-home.label-{index}", len(matches) == 1, labels)
+        if len(matches) != 1:
+            continue
+        row = matches[0]
+        x, y = centre(app, row)
+        pointer("move", int(x), int(y))
+        pointer("click")
+        pointer("click")
+        marker = [f"marker-{index}"]
+        check(f"files-home.open-{index}", wait_for(lambda: rows(app) == marker), rows(app))
+        click(app, "files-toolbar-back")
+        states = node(app, row).get("states", [])
+        check(f"files-home.selected-{index}", "selected" in states, states)
 
 
 def main():
