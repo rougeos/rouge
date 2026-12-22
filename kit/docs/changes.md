@@ -29,6 +29,17 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. The inspect interface's `act` acts on what the app has answered** (T440;
+  `crates/backend-rune/src/inspect.rs`, docs/backend.md). Nothing to change.
+  - An `act` now waits, up to 2 s, until the app has answered every event sent before it, then
+    acts. Two acts back to back, the first enabling the second's control, used to be refused at
+    times ("target declined action"); a check no longer needs a wait between them.
+  - A refusal that remains says why, after 200 ms with nothing outstanding or after the 2 s.
+  - Real pointer and keyboard input that comes before the app's answer is still judged against
+    the tree from before it, and lost on a control that answer enables (T444, being designed).
+- **Note. A part of the behaviour suite whose script stops says so** (T440;
+  `packages/components/test/behaviour.sh`). A script that ends on an error or its timeout gets a
+  FAIL line naming it, the error, its line and the last check it printed.
 - **Act. A write an app holds is finished in `onClosing`, and nothing else runs as the process
   ends** (T432; [app-structure.md](app-structure.md#when-the-process-ends)).
   - What runs: `onClosing(handler)` from `@rouge-kit/react` is called once when the last window
