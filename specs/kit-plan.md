@@ -131,6 +131,8 @@ Placed on 2026-12-21, in this order after what is already in work:
 
 - **A live query created inside a failed write shows the value that was rolled back (T509), started 2026-12-22, found by the apps' side building Files:** a person can be shown a value that was never saved, and every app's data goes through this layer, so it goes ahead of everything that only improves a brick. A failing test first, then the fix and its siblings, by its own agent.
 
+- **System overlays and now playing as one system (T194's round), started 2026-12-22 on the owner's answer:** "Yes for volume and brightness; show me the other four in that form first; Also: we will need to build this as a unified system with the now playing, as they are mutually exclusive." A design round in the focused canvas by its own agent, beside the bricks; the real piece on the compositor follows the design.
+
 ## Waiting
 
 - **Type-ahead across a window opening (T455):** keys typed after the key that opens a window go to that window. The compositor's half of T444; design first, both outside readers. After T444 is on main.
