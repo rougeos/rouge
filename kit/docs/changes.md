@@ -29,6 +29,18 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **New. System values: `@rouge-kit/system`, the battery first** (T570, D228). Read a system value
+  in a controller hook of the app's own with `useSystemValue(power.battery)`, and fake the
+  controller on the canvas. The value is `{ kind: "unknown" }`, `{ kind: "noService" }` or
+  `{ kind: "value", value }`. A field the service does not know is `undefined`, never 0. No
+  battery is a value (`isPresent: false`), not `noService`. A change shows at once.
+  - The package's README has the fields and an example: `kit/packages/system/README.md`.
+  - The values come from the framework's helper process, `kit-system`, which the package starts
+    at the first watch and ends after the last. An app that reads no value starts nothing.
+  - Not on the image yet: there, until the helper is in it, every value stays `unknown`.
+  - The study named the source `power.displayDevice`; it is `power.battery`. The sound output and
+    `useSystemWrite` come next.
+
 - **Note. Fix: a text in a `CrossFade` longer than its room ends in an ellipsis** (T547). Before, it
   was drawn past its box, and an author had to pass `className="shrink"` (and still saw it drawn
   past, since its text did not shrink). Now the box, its layer and its text shrink by default, at
