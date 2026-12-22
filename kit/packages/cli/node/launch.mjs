@@ -72,6 +72,43 @@ function defaultFonts() {
   }
 }
 
+/**
+ * What a piece of the shell holds (docs/shell-surfaces.md, "What a piece hands its children";
+ * T431): its display connection (WAYLAND_SOCKET) and, for a piece that declares
+ * `readsShellFeed`, the compositor's feed (ROUGE_SHELL_FEED), both inherited descriptors named in
+ * the environment. Taken here, in the main thread, before the app's code or anything else that
+ * could start a child: each is marked close-on-exec by the native module (Node marks inherited
+ * descriptors so at its own start today, seen on Linux; this does not rely on it), and the feed's
+ * variable is removed from the process's environment. Neither variable goes into the worker's
+ * copy of the environment (`workerEnv`). WAYLAND_SOCKET stays in the main thread's environment
+ * for the renderer, whose connection removes it. Returns the feed's number for an app that reads
+ * it, else undefined.
+ */
+function takeShellDescriptors(host, decl) {
+  const numberOf = (value) => (value !== undefined && /^\d+$/.test(value) && Number(value) > 2 ? Number(value) : undefined);
+  const display = numberOf(process.env.WAYLAND_SOCKET);
+  if (display !== undefined) host.closeOnExec(display);
+  const named = process.env.ROUGE_SHELL_FEED;
+  delete process.env.ROUGE_SHELL_FEED;
+  if (named === undefined) return undefined;
+  const feed = numberOf(named);
+  if (feed === undefined || !host.closeOnExec(feed)) {
+    process.stderr.write(`kit: ROUGE_SHELL_FEED=${named.slice(0, 32)} is not an open descriptor: no feed\n`);
+    return undefined;
+  }
+  if (!decl.readsShellFeed) {
+    process.stderr.write("kit: the compositor handed a feed to an app that does not declare kit.readsShellFeed: not read\n");
+    return undefined;
+  }
+  return feed;
+}
+
+/** The environment the app's worker starts with: the process's, without the variables that name
+ *  the shell's descriptors, so that a child the app starts names none of them. */
+function workerEnv() {
+  return Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "WAYLAND_SOCKET" && k !== "ROUGE_SHELL_FEED"));
+}
+
 /** `devOptions` pass through to dev mode (dev-worker.mjs: refreshDirs, bubble, plugins, watch).
  *  `minSize` ([width, height] in points) is a launcher's own statement of the smallest its window
  *  may be, for a window that is not an app's declared one (the agent canvas's stage, which may be
@@ -86,11 +123,15 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
   const launchedAt = Date.now();
   process.env.KIT_LAUNCHED_AT = String(launchedAt);
   defaultFonts();
-  applyDeclaration(readDeclaration(), { dev: !!dev });
+  const decl = readDeclaration();
+  applyDeclaration(decl, { dev: !!dev });
   if (minSize) process.env.KIT_MIN_SIZE = `${minSize[0]}x${minSize[1]}`;
   const addon = addonPath();
   process.env.KIT_ADDON = addon; // the worker finds it here
   const host = createRequire(import.meta.url)(addon);
+  // Before anything else runs: what the shell handed this process.
+  const shellFeed = takeShellDescriptors(host, decl);
+  globalThis.__kitShellFeed = shellFeed; // where the app runs on this thread (platform.ts, shellFeed)
   const title = process.env.KIT_TITLE ?? "kit";
   // Read by the native module when it opens the window (kit_core::backend::TitleBar).
   if (titleBar !== undefined) {
@@ -100,7 +141,7 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
 
   // A piece of the desktop that draws nothing (kit.hasSurfaces false, the painter): its script
   // runs here, with no drawing loop to open a connection of its own.
-  if (readDeclaration().hasSurfaces === false) {
+  if (decl.hasSurfaces === false) {
     if (dev) throw new Error("an app that draws nothing has no dev mode; build it and start the bundle");
     globalThis.__kitHost = host; // the platform module reuses it
     try {
@@ -149,8 +190,8 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
   // dev-worker.mjs is named by path: dev mode is not on the image.
   const worker = new Worker(dev ? resolve(here, "dev-worker.mjs") : APP_WORKER, {
     eval: !dev,
-    workerData: { ...devOptions, entry: dev ? file : null, bundle: dev ? null : file, css: css ? resolve(css) : null, launchedAt },
-    env: { ...process.env },
+    workerData: { ...devOptions, entry: dev ? file : null, bundle: dev ? null : file, css: css ? resolve(css) : null, launchedAt, shellFeed },
+    env: workerEnv(),
     // The command line's arguments, as the app sees them on the interface thread: an app reads its
     // own by name (`--wallpaper PATH`), before `--` (the backend's).
     argv: process.argv.slice(2),

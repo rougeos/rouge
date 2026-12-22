@@ -29,6 +29,17 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **New. A piece of the desktop can read the compositor's feed** (T431; `readsShellFeed`,
+  `shellFeed()`; [shell-surfaces.md](shell-surfaces.md), "The compositor's feed").
+  - A piece that declares `"readsShellFeed": true` (with `hasWindow` false) gets `feed = yes` in
+    its piece file, and the feed's descriptor from `shellFeed()` in `@rouge-kit/react`: today,
+    which window has the focus.
+  - Every other app gets `undefined`. Do not read `ROUGE_SHELL_FEED` from the environment: the
+    launcher removes it.
+- **Note. A child of a piece no longer inherits the names of the piece's descriptors** (T431).
+  The environment an app's code starts with no longer has `WAYLAND_SOCKET` or
+  `ROUGE_SHELL_FEED`, and both descriptors are close-on-exec. Nothing to change in an app.
+
 - **Note. Live queries: a saved write is never reported as failed, and each query follows its own
   tables** (T394, T393, T396; `packages/live-query`). Nothing to change in an app that names
   every table its query reads.

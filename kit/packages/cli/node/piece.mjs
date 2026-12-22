@@ -14,6 +14,10 @@
 // thickness puts that space in its first commit (T390); without `reserves = yes` the compositor
 // would not wait for the piece to start at all.
 //
+// From the declaration, not from a flag: `kit.readsShellFeed` writes `feed = yes`, and the
+// compositor hands that piece its feed to the shell's pieces (the focused window; T431). The
+// command is always an argv launch (no shell), which a piece that gets the feed must be.
+//
 // The command it writes is `<launcher> start --app <installed> --bundle <installed>/<bundle>`.
 // The compositor splits a command on blanks and runs it with no shell, so every path must be
 // absolute and hold no blank: the command refuses otherwise, with the reason.
@@ -51,6 +55,7 @@ export function shellPiece(decl, { name, installed, bundle = "dist/app.mjs", lau
     `command = ${launcher} start --app ${installedNoSlash} --bundle ${bundlePath}`,
     `order = ${o}`,
     ...(reserves ? ["reserves = yes"] : []),
+    ...(decl.readsShellFeed ? ["feed = yes"] : []),
     "",
   ].join("\n");
 }

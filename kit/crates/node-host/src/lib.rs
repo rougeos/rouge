@@ -251,6 +251,30 @@ pub fn painter_answer(serial: u32, batch: Option<String>, a: f64, b: f64, reason
     backend().painter_answer(serial, answer)
 }
 
+/// Marks an inherited descriptor close-on-exec (`FD_CLOEXEC`), so that no program the process
+/// starts holds it: a shell piece's display connection and the compositor's feed
+/// (docs/shell-surfaces.md, "What a piece hands its children"). The launcher calls it in the main
+/// thread before anything else can start a child. Node marks inherited descriptors so at its own
+/// start today (seen on Linux, T431); this does not rely on it. False when the descriptor is not
+/// open, or on a system without descriptors.
+#[napi]
+pub fn close_on_exec(fd: i32) -> bool {
+    #[cfg(unix)]
+    {
+        // SAFETY: `fcntl` with F_GETFD and F_SETFD reads and sets one descriptor's flags; a number
+        // that is not an open descriptor makes it fail with EBADF, which is returned as false.
+        unsafe {
+            let flags = libc::fcntl(fd, libc::F_GETFD);
+            flags >= 0 && libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC) == 0
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = fd;
+        false
+    }
+}
+
 /// Close the window (the renderer then ends the process, with status 0).
 #[napi]
 pub fn quit() {

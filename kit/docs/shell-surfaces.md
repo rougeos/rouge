@@ -157,6 +157,52 @@ most 2 seconds (T351). The surface's declared thickness puts its space in its fi
 so the wait is the piece's start, not its first frame; without `reserves = yes` the compositor
 would not wait for it at all, and the first windows could be placed before the piece is in.
 
+`feed = yes` is written from the declaration, not from a flag: an app that declares
+`"readsShellFeed": true` (with `hasWindow` false) gets the compositor's feed to the shell's
+pieces, below. The development strip, the background and the painter do not declare it, and so
+never have it.
+
+## The compositor's feed
+
+The compositor tells the pieces that ask for it (`feed = yes`) what they cannot learn otherwise:
+today, which window has the focus (its app id and title; the format, its limits and who may read
+it are in desktop/compositor/README.md and T431). It hands the piece one end of a socket, named in
+`ROUGE_SHELL_FEED`, and writes JSON lines to it. An app reads it from the framework:
+
+```tsx
+import { shellFeed } from "@rouge-kit/react";
+
+const fd = shellFeed(); // a number, or undefined: no feed (not declared, another compositor, macOS, the canvas)
+```
+
+Read it once in a controller, open it once (`new Socket({ fd, readable: true, writable: false })`
+from `node:net`) and keep it for the life of the process. What it says is the compositor's, but an
+app id and a title in it are the focused app's own claim: draw them as text that cannot change
+its neighbours' direction, and never act on them.
+
+## What a piece hands its children
+
+A piece is started with descriptors that are its own: its display connection (`WAYLAND_SOCKET`)
+and, for a piece that reads it, the feed. No program the piece starts (an app it opens, a helper)
+may hold them or find their numbers (T431). The launcher sees to it, in the main thread, before
+the app's code or anything else could start a child:
+
+- each descriptor is marked close-on-exec by the native module (`closeOnExec`). Node marks
+  inherited descriptors so at its own start today (seen on Linux, T431); the launcher does not
+  rely on it;
+- `ROUGE_SHELL_FEED` is removed from the process's environment, and neither variable is in the
+  environment the app's thread starts with, which is what a child gets by default. Before this, a
+  child had both variables (seen in `shell-feed`, 2026-12-22), and a child that is itself a
+  Wayland client would have taken its own descriptor 3 for its display;
+- a feed handed to an app that does not declare `readsShellFeed` is not given to it, with a line.
+
+A limit: where the app runs in the main thread (`KIT_THREAD=interface`, `--single`, and the
+painter, which takes its display connection itself), `WAYLAND_SOCKET` stays in the environment
+until the display connection is made (the Wayland library removes it then), because the renderer
+reads it from there; a child started before that names it, though it does not hold the
+descriptor. The default model, a worker, and every piece on the image today, have no such window.
+`shell-feed` checks the default model.
+
 ## The app's id
 
 Declared once, in the `kit` section of the app's `package.json`:
@@ -202,6 +248,8 @@ Declared once, in the `kit` section of the app's `package.json`:
     resize to it): seen on the macOS test VM on 2026-12-22, 248x148 asked of a window whose
     minimum is 420x400, and given.
   - A window cannot change its minimum while it is open: there is no window prop for it.
+- **`readsShellFeed`**: with `hasWindow` false, `true` for a piece that reads the compositor's
+  feed ("The compositor's feed", above). The default is `false`.
 - **`hasSurfaces`**: with `hasWindow` false, `false` for a piece that draws nothing on screen (the
   desktop's painter, [painter.md](painter.md)): `kit-react start` runs its script with no drawing
   loop, so that the connection the shell hands it stays the script's own. The default is `true`.
@@ -245,6 +293,11 @@ Each is a present limit of what is built, not a principle:
   against our compositor): the development strip's first commit, with no buffer, holds its zone,
   and the usable area shrank before its first frame was presented.
 - `packages/cli/test/declaration.test.mjs`: the id's rules, the namespace, what the launcher sets.
+- `packages/components/test/shell_feed.py`, the behaviour part `shell-feed`, under headless sway:
+  a piece started as the compositor starts it, with an inheritable display connection and feed,
+  once declaring `readsShellFeed` and once not. A child it starts, as the app starts and once its
+  surface is shown, holds neither descriptor and has neither variable; the piece holds both
+  close-on-exec; only the piece that declares it reads the feed's lines through `shellFeed()`.
 - `packages/components/test/shell.py`, the behaviour part `shell` (second shard), under headless
   sway: a background under a window; a top bar that reserves its thickness, a tiled window
   starting below it and moving when the bar declares itself thicker; content taller than the

@@ -8,7 +8,7 @@
 import { spawn } from "node:child_process";
 import { Socket } from "node:net";
 import { useEffect, type FC } from "react";
-import { log, render, ShellSurface } from "@rouge-kit/react";
+import { log, render, shellFeed, ShellSurface } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -38,7 +38,7 @@ function report(when: string): void {
 
 report("start");
 
-const feed = process.env.ROUGE_SHELL_FEED === undefined ? undefined : Number(process.env.ROUGE_SHELL_FEED);
+const feed = shellFeed();
 log(`feed-probe feed: number ${feed ?? "none"}`);
 if (feed !== undefined) {
   let pending = "";
