@@ -1,4 +1,4 @@
-import { Component } from "react";
+import { Component, type ReactNode } from "react";
 import type { LiveDb } from "@rouge-kit/live-query";
 import { isWindowlessStart, onClosing, render, Window, type ClosingReason } from "@rouge-kit/react";
 import { Files } from "./files.tsx";
@@ -33,7 +33,7 @@ export async function startFiles(home: string, db: LiveDb, key?: string) {
     dispose = onClosing(finish);
 
     // Kit schedules each render. A mount error arrives after render returns.
-    class FilesRoot extends Component<{ readonly children: React.ReactNode }> {
+    class FilesRoot extends Component<{ readonly children: ReactNode }> {
       componentDidCatch(error: Error) {
         finish("ended");
         throw error;

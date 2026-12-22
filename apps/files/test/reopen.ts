@@ -18,19 +18,20 @@ const session = await startFiles(join(root, "user"), await openFilesDb(root));
 onClosing(reason => note({ reason }));
 note({ ready: session.cache.get("")?.entries.length });
 
-for (let i = 0; ; i++) {
+openings: for (let i = 0; ; i++) {
   const marker = ".revision-" + i;
   while (!session.cache.get("")?.entries.some(entry => entry.name === marker)) {
     if (existsSync(join(root, "quit"))) {
       createRequire(import.meta.url)(process.env.KIT_ADDON ?? "").quit();
-      break;
+      break openings;
     }
     await setTimeout(20);
   }
-  if (existsSync(join(root, "quit"))) break;
+  const count = session.cache.get("")?.entries.length;
+  const { heapUsed } = process.memoryUsage();
   const start = performance.timeOrigin + performance.now();
   const presented = notifyOnNextCommit();
   await session.open();
-  const { seq, ms } = await presented;
-  note({ marker, seq, ms: ms - start });
+  const { ms } = await presented;
+  note({ marker, count, heapUsed, ms: ms - start });
 }
