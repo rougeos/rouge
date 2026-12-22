@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:51Z
+updated: 2026-12-22T19:55Z
 ---
 
 ## Goal
@@ -139,3 +139,7 @@ It meets blur behind windows (T530): outside its window a menu's material has on
 - 2026-12-22T19:51Z The coordinator's rulings:
   - On the macOS test VM, the check may run with a Node build already in the project's folder there, by its path, only to run.
   - The safe triangle across surfaces is required before the default, with a check that moves through the triangle. It goes after macOS.
+- 2026-12-22T19:55Z Remote run 20261222-194832-d048: the nested-popup backend compiles and the old checks still pass. The new submenu checks failed on both paths: the check's right-click sent 'pressed' where the compositor's test button takes 'press', so no context menu opened. Fixed.
+  - Once, on the CPU painter, os.surface.desktop failed: the popup stayed open after a press on the desktop. It passed on lavapipe and in the part. Watching it in the next run.
+  - Wrote the macOS check, overlay_surfaces_mac.py, with the same steps under the same names. Gave macpointer a right-click and a Command key whose flag rides on the key's own events.
+  - Run 20261222-195540-bf79.

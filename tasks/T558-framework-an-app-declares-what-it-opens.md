@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:53Z
+updated: 2026-12-22T19:55Z
 ---
 
 ## Goal
@@ -92,3 +92,7 @@ Two parts, the first small:
   - A sandboxed app can never set a default; the pick among several apps stays the person's, in a chooser that is the desktop's to build. The image has the portal's front part and no back part, so nothing implements a chooser today; what happens without one is not tried.
   - From a sandbox a local file is opened only by a descriptor the app already holds; 'open' never runs anything; an address scheme of ours is untrusted text.
   - Not tried by the OS side: the behavior without a back part, and whether a Flatpak can export a defaults file.
+- 2026-12-22T19:55Z Part 2: proposal kit/docs/proposals/default-apps.md (b71a08f7), written from the apps coordinator's needs (#2955) and the OS coordinator's (#2956).
+  - Sent to the kit coordinator to read, and to the apps coordinator for review.
+  - One choice for the kit coordinator: how the person's choice is written (GIO in the writing process only, or our own writer); I lean GIO.
+- 2026-12-22T19:55Z A first draft of the second part's design is written (kit/docs/proposals/default-apps.md on the branch): the standard files only, one entry point for opening a file with seven named outcomes, an Open With chooser where a one-time choice changes nothing. Ruled by the coordinator: the person's choice is written by starting the platform's own tool with validated arguments, not by linking its library (LGPL, the owner's call) and not by a writer of our own. It goes to the apps and OS coordinators for review; the early-close fix stays first.
