@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:15Z
+updated: 2026-12-22T19:22Z
 ---
 
 ## Goal
@@ -105,3 +105,6 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - The core's tree is at 0 after every close. glibc's in-use bytes go from 8.8 to 15.8 MB at close 1, then 16.8 at 60. The release took 0.3 to 1.0 ms each time.
   - What grows is the main heap's dirty pages, 18 to 30 MB, over the first 15 closes, while glibc holds 52 MB free: freed memory on pages that a live allocation still holds, which a trim cannot give back. It stops growing at close 15.
   - Next, the Files case the coordinator asked for: job 9 (run 20261222-191510-1600), 1,000 entries, 60 closes.
+- 2026-12-22T19:22Z The Files case measured with the first native cut and the trim in (1,000 entries, 60 closes): private memory 45.2 MB after the first close, 80.4 at 10, 146.1 at 30, 233.5 at 60. It still climbs 3.2 MB a close, of which 1.9 MB is memory in use; the allocator holds only 10 to 20 MB free throughout and the core's tree is empty after every close. So it is a leak of live native memory, not fragmentation.
+  - The lifetime app with 1,000 plain buttons levels at 55 MB from close 15, so the difference is the template list Files shows its entries in. A first reading of the code: the template list's scratch, keyed by the list's node, is never removed when a list goes.
+  - Ruled: name the holder by counts at two closes (and all of the 3.2 MB, by kind of mapping), show the leak in a kept app with a template list and nothing of Files as a check that fails today, then fix it where the holder is. The second cut waits.

@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:18Z
+updated: 2026-12-22T19:19Z
 ---
 
 ## Goal
@@ -34,3 +34,6 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - The apps coordinator is told the final import path when it lands.
 - 2026-12-22T19:18Z assigned: system-values agent
 - 2026-12-22T19:18Z started
+- 2026-12-22T19:19Z Started on kit/t570-system-values, from main at 23f81c3a.
+  - First step, before any crate is added: the helper's would-be closure (zbus 5 on Tokio, Tokio itself, serde and serde_json for the lines) resolved in a scratch crate on the remote machine, outside the repository, listed one by one per architecture with licences, for the coordinator (job 20261222-191928-7c75).
+  - The workspace's place: kit/system/, with its own Cargo.lock, as the coordinator leans; it is found before kit's own workspace by Cargo, as tools/agentcom's is.

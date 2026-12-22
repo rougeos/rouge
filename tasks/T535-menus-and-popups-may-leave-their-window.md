@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:09Z
+updated: 2026-12-22T19:19Z
 ---
 
 ## Goal
@@ -112,3 +112,4 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - The spike opens a new popup in the view that asks for it, with the anchor from the window's last layout.
   - Remote run 20261222-185210-da86 compiles it with P1 and P0 and measures both painters.
 - 2026-12-22T19:09Z Remote run 20261222-185210-da86: P3 compiles with P1 and P0. The spike's popup path stopped at once: a trace line I added borrowed the backend's state twice (fixed). The window path's numbers hold on both painters.
+- 2026-12-22T19:19Z Remote run 20261222-190922-494d stopped at the part's timing step, before printing: my job script ended on the part's non-zero status. Fixed; run 20261222-191914-2950 does it again.
