@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:49Z
+updated: 2026-12-22T03:58Z
 ---
 
 ## Goal
@@ -41,3 +41,23 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
   - So the curve is no longer found by asking the owner to flick each candidate. It is fitted and shown by measurement: the strokes already recorded on the laptop's pad (slow, medium and fast, 9 to 690 mm/s) are replayed with their real timings through the compositor's mapping into a real app of ours, the total travel (stroke and glide) is read from the app, and it is compared with the travel of the owner's own strokes recorded on macOS. The owner is asked again once, with a curve already shown to match for slow strokes and for flicks.
 - 2026-12-22T03:49Z Plan changed by the coordinator, from the owner's word ("you should be able to demonstrate that without needing my help"): no more single presets for the owner. A replay rig comes first.
   - The laptop's recorded strokes are replayed with their real timing through the compositor's mapping into our scrolling, and compared with the owner's own strokes on macOS, replayed through the same scrolling. Then a curve is fitted class by class, and the owner gets one command to try with the table.
+- 2026-12-22T03:57Z First numbers, from an offline model of our apps' scrolling (the renderer's launch and glide written out).
+  - The model was checked against what our app drew on macOS: drawn glide over modelled glide has a median of 0.95 to 1.05, on four recent recordings (111 strokes).
+  - On Linux, our apps time each scroll movement by when they read it, not by when it happened; on macOS they use the event's own timestamp. An app busy drawing reads a flick's movements together, and the glide's launch falls: in the model, with 16 ms frames the laptop's fast flicks go about half as far, and with 25 to 33 ms frames some lose the glide entirely. Put to the coordinator: the fix would be in the renderer's Wayland path.
+  - The compositor's 40 ms speed window does not start low (a first movement is taken over one report); it lags as a flick speeds up, which costs 3 to 11% under G.
+  - E costs flicks almost nothing at the lift (launch 0.98 of flat). So E felt slow because it is flat at speed.
+  - The owner's macOS flicks of 20 to 60 ms of movement: total median 670 points, p90 3200, p95 about 5000. The laptop's recorded flicks reach about p80 at flat and p95 and above under G.
+- 2026-12-22T03:58Z The finding, in plain words: on Linux, our apps time each scroll movement by the moment they read it, not by the moment it happened. When an app is busy drawing, a flick's movements are read together, the glide's starting speed is computed from the wrong times, and a flick goes about half as far, or does not glide at all. On macOS the event's own time is used, so this does not happen there.
+  - The coordinator's ruling: this is part of T404 and comes before the curve, because a curve fitted on top of it would be fitted to noise.
+  - First a check that replays a flick with its real event times, delivered in one burst; the glide must not drop. It fails today.
+  - Then a patch to the renderer, proposed on this branch; the coordinator moves it to the fork.
+  - A reading of how our apps receive movements on the laptop is to come passively, from the owner's ordinary use; nothing is asked of the owner.
+  - Checked meanwhile:
+  - The compositor sends the input library's own time on every axis event, the stop at the lift included, not its clock at dispatch.
+  - That time is in milliseconds. In the model, this moves a flick's launch speed by 1 to 3% (sd), 9% at worst on the shortest flicks (four movements). That is small next to the fault, so the finer timestamps protocol is not needed for now.
+- 2026-12-22T03:58Z From the trackpad agent's offline model of our own scrolling (checked against what our app drew on macOS: within 5% on 111 strokes), before the rig:
+  - A second cause, and not the curve: on Linux our apps time each scroll movement by when the app reads it, where on macOS they take the event's own time. The glide's launch is a speed computed from those times, so when an app is busy drawing, a flick's movements are read together and the launch falls. In the model, the laptop's recorded flicks lose up to half their travel at 16 ms frames, and some lose the whole glide at 25 to 33 ms frames, depending on where the frames fall: a flick that 'sometimes does not go'.
+  - Ruled by the coordinator: in this task, and before the curve. A check that fails today (a flick delivered in one burst keeps its glide), then a small patch for our renderer fork, handed to the coordinator.
+  - The speed window does not start low; it lags up to 40 ms as a flick speeds up, 3 to 11% of a flick's total. Minor.
+  - The setting that damps slow strokes costs flicks almost nothing at the launch: it felt slow because it is flat at speed.
+  - The macOS reference is weak in one way, to be said with the result: the owner's recordings are on short lists, so the class's median mixes nudges; the fit is to a band (p75 to p90), and the owner's one trial is the judge.

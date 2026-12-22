@@ -5,7 +5,7 @@ status: in-progress
 owner: performance review agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:46Z
+updated: 2026-12-22T03:57Z
 ---
 
 ## Goal
@@ -50,3 +50,7 @@ The review changes nothing. It ends in a ranked list of cuts, each with its meas
   - idle: 0.07% CPU but 38 wake-ups a second, against 2.6 to 4 in the reference. The cause, read in the code: the busy watchdog (kit-busy, crates/backend-rune/src/busy.rs) sleeps 20 ms in a loop whatever the state, 50 wake-ups a second when nothing runs.
   - one-row change in 1,000 rows: 7.3 ms write to frame (ref 5 to 17); 200 keys typed, none lost.
   - Waiting since 03:41Z for a remote slot (both held by other agents) for the canvas-control timing the coordinator asked for; going on with the report meanwhile.
+- 2026-12-22T03:57Z canvas-control timing (asked by the coordinator): 29.8 s before the renderer update, 81.7 s after (remote machine, kit/t382-cursor-offset and main 6476e257), all 70 checks passing with the same details on both.
+  - About 3 s more on each of 16 requests that open an entry or change the stage. Not the inspect idle (0 to 1 ms on both, no frames at rest).
+  - Cause found: since the update, a headless window does not grow through the inspect resize (700x500 to 900x640 never reaches the layout; at once before), and stage.mjs resizeTo() waits 2 s for it, then goes on silently. After an open the fitted window is 528x400 instead of 528x288.
+  - Sent to the coordinator with the code paths (fitWindow from every stage change and the agent canvas's start).

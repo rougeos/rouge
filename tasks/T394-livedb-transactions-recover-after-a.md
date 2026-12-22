@@ -5,7 +5,7 @@ status: in-progress
 owner: live-query agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:49Z
+updated: 2026-12-22T03:56Z
 parent: T392
 ---
 
@@ -20,8 +20,8 @@ A small test can fail the first begin, then write and throw in the next transact
 
 ## Done when
 
-- [ ] The next transaction after a failed begin rolls back cleanly on error and later edits publish normally.
-- [ ] A failed refresh after commit leaves a single saved change and no rollback attempt, with a clear result for the caller.
+- [x] The next transaction after a failed begin rolls back cleanly on error and later edits publish normally.
+- [x] A failed refresh after commit leaves a single saved change and no rollback attempt, with a clear result for the caller.
 
 ## Log
 
@@ -34,3 +34,7 @@ A small test can fail the first begin, then write and throw in the next transact
   - a refresh that fails after the commit: the caller got "cannot rollback - no transaction is active" for a saved write, and the same through the hook.
   - a failure at the commit (a deferred foreign key) rolls back and throws: passes on main too, kept as a guard.
 - 2026-12-22T03:49Z Fix on the branch (03568e36, tests 3bc73ac0). On the remote machine: typecheck clean; live-query 17 of 17 pass; canvas 16, react 8 and the Tasks app's 45 unit tests pass with it.
+- 2026-12-22T03:55Z Pushed ee52e0f0; the kit workflow started by hand (the path filter saw only Markdown against the previous push).
+- 2026-12-22T03:55Z checked: The next transaction after a failed begin rolls back cleanly on error and later edits publish normally.
+- 2026-12-22T03:55Z checked: A failed refresh after commit leaves a single saved change and no rollback attempt, with a clear result for the caller.
+- 2026-12-22T03:56Z Merged main into the branch (b4cbdcfd; the parts list and shard 3 now hold both pseudo-entries and live-query). Run 50967422303 of the kit workflow started on it; the hand-started run before it is cancelled by this push.

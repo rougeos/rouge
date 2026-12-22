@@ -5,7 +5,7 @@ status: in-progress
 owner: live-query agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:46Z
+updated: 2026-12-22T03:55Z
 parent: T392
 ---
 
@@ -21,8 +21,8 @@ Small case from source review, to reproduce in a check
 
 ## Done when
 
-- [ ] Check the update in either mount order and after changing the dependency list with the same SQL and parameters.
-- [ ] Equal queries with the same dependencies still share work and unsubscribing leaves the other live readers intact.
+- [x] Check the update in either mount order and after changing the dependency list with the same SQL and parameters.
+- [x] Equal queries with the same dependencies still share work and unsubscribing leaves the other live readers intact.
 
 ## Log
 
@@ -35,3 +35,5 @@ Small case from source review, to reproduce in a check
   - a mounted reader whose list of tables changed kept its old subscription.
   - two unsubscriptions of one entry: the second cleanup deleted a newer entry of the same key.
   - two queries of one table with different columns replaced each other's cached rows on every run (identity lost).
+- 2026-12-22T03:55Z checked: Check the update in either mount order and after changing the dependency list with the same SQL and parameters.
+- 2026-12-22T03:55Z checked: Equal queries with the same dependencies still share work and unsubscribing leaves the other live readers intact.
