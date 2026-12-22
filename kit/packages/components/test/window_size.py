@@ -21,7 +21,7 @@ FAIL. Linux, in the shard's sway session:
     python3 packages/components/test/window_size.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import os, shutil, signal, subprocess, sys, tempfile, time
+import json, os, shutil, signal, socket, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -34,6 +34,7 @@ from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 BUNDLE = os.path.join(HERE, "app", "dist", "lists.mjs")
 OPENS_AT = "1000x700"
 SHRINK, GROW = (700, 500), (900, 640)
+ROUNDS = 5
 # Below the default minimum's height (400): the canvas's small stage, 480x240 and its margins.
 SMALL, FLOORED = (528, 288), (528, 400)
 TAKE_S = 2.0  # a size is taken in a few ms (2 to 17 measured); the rest is room for a loaded runner
@@ -56,6 +57,17 @@ def settles_at(a, want):
     return w
 
 
+def renderer_resize(conns, size):
+    """The renderer's own `window.resize` on a connection opened beforehand: answered once the
+    frame of the new size is shown (committed, so the compositor will answer it), and the next
+    request follows within that answer's few ms (kit's own `resize` opens a connection and goes
+    through the core per request, which can hide the race)."""
+    s, f = conns
+    s.sendall((json.dumps({"jsonrpc": "2.0", "id": 1, "method": "window.resize",
+                           "params": {"width": size[0], "height": size[1]}}) + "\n").encode())
+    return json.loads(f.readline())
+
+
 def run(where, env):
     a = App(bundle=BUNDLE, size=OPENS_AT, n=0, painter="cpu", env=env, cwd=KIT)
     try:
@@ -63,13 +75,28 @@ def run(where, env):
         a.wait_sockets()
         a.inspect.idle(5)
 
-        # Two sizes asked back to back: the second arrives before the compositor's answer to the
-        # first, which must not take the window back.
-        a.inspect.call("resize", width=SHRINK[0], height=SHRINK[1])
-        a.inspect.call("resize", width=GROW[0], height=GROW[1])
-        got = settles_at(a, GROW)
-        check(f"window-size.{where}.grow-after-shrink", [round(x) for x in got] == list(GROW),
-              {"asked": [list(SHRINK), list(GROW)], "window": got})
+        # Two sizes asked back to back, ROUNDS times: the second arrives before the compositor's
+        # answer to the first, which must not take the window back.
+        ends = []
+        for _ in range(ROUNDS):
+            conns = []
+            for _ in range(2):
+                s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                s.settimeout(10)
+                s.connect(a.insp_path + ".renderer")
+                conns.append((s, s.makefile("r")))
+            try:
+                renderer_resize(conns[0], SHRINK)
+                renderer_resize(conns[1], GROW)
+            finally:
+                for s, f in conns:
+                    f.close()
+                    s.close()
+            ends.append([round(x) for x in settles_at(a, GROW)])
+            a.inspect.call("resize", width=1000, height=700)
+            settles_at(a, (1000, 700))
+        check(f"window-size.{where}.grow-after-shrink", all(e == list(GROW) for e in ends),
+              {"asked": [list(SHRINK), list(GROW)], "rounds": ROUNDS, "ended": ends})
 
         # Below the minimum: the minimum, in the answer, the window and the log.
         given = a.inspect.call("resize", width=SMALL[0], height=SMALL[1])
