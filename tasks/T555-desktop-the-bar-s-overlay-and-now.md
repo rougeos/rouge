@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:07Z
+updated: 2026-12-22T18:08Z
 ---
 
 ## Goal
@@ -75,3 +75,4 @@ What is not known yet and comes first, as a short written design: where each val
   - e577a1f0: the first piece by order that asks has the keys, a later one is refused in one log line.
   - Proposal corrected, head 1dc4fe7e, for the coordinator to land. Renderer copy deleted.
 - 2026-12-22T18:07Z The proposal on main is corrected (d73253f0): pointer regions are in the renderer at our pin, Caps Lock travels on the piece's state line, and one piece has the system keys: the first that asks, in the order the pieces start.
+- 2026-12-22T18:08Z Remote job 20261222-175913-16d0 stopped after 8 s: the container has no rustfmt (my fmt step, not the change). Main merged (cf65b48e); job 20261222-180755-0168 runs build, unit tests, clippy, focus_feed and system_keys on both renderers.
