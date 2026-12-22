@@ -9634,6 +9634,129 @@ def focus_after_menu(renderer, target, work):
         listener.close()
 
 
+def popup_keyboard(renderer, target, work):
+    """T583: when a popup that holds the keyboard (a menu's grab) goes, the
+    keyboard goes in the same turn to what is under it, the menu below it or
+    its window, with no input needed, and the pointer's grab ends with it:
+    a key and a click right after a menu closes reach the window. Smithay's
+    grabs look only at their next event, so the window stayed without the
+    keyboard until then (an app showed itself inactive), and a pointer that
+    had been over the menu lost its next click. Then the app gone with its
+    menu open: the keyboard is on no dead surface."""
+    rt = os.path.join(work, renderer + "-popup-keyboard")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-popup-keyboard", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    probes = []
+    grabs = lambda: ask(ctl, {"cmd": "info"}).get("grabs")  # noqa: E731
+    mapped = lambda: [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]  # noqa: E731
+    focused = lambda: [w["id"] for w in mapped() if w["focused"]]  # noqa: E731
+    free = {"pointer": False, "keyboard": False}
+    try:
+        b = Probe(target, cenv)
+        probes.append(b)
+        b("toplevel 500 300 aa5533")
+        wb = mapped()[-1]
+        a = Probe(target, cenv)
+        probes.append(a)
+        a("toplevel 300 200 3355aa")
+        wa = mapped()[-1]
+        # A point of A's away from its menu (at 10, 10 of the window, 100x60)
+        # and the submenu; one on the menu.
+        pt = (wa["x"] + 250, wa["y"] + 150)
+        on_menu = (wa["x"] + 60, wa["y"] + 40)
+
+        def opened(sub=False):
+            """A focused by a click, its menu open with a grab (and its
+            submenu); what A was told so far read and dropped."""
+            ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
+            r = a("popup 100 60 22aa22 grab last")
+            if sub:
+                r = (r, a("submenu 30 30 00ff00 grab last"))
+            a("order")
+            a("keys-on")
+            return r
+
+        # 1. The menu destroyed by its app, no input after it.
+        r = opened()
+        g0, kf0 = grabs(), a("kfocus")
+        a("popup-destroy")
+        kf1, g1, o = a("kfocus"), grabs(), a("order")
+        check(r == "ok done 0" and kf0 == "kfocus popup" and g0 == {"pointer": True, "keyboard": True}
+              and kf1 == "kfocus main" and "kenter" in o.split() and g1 == free,
+              f"{renderer}: a menu destroyed by its app, no input after it: the keyboard back on the window at once "
+              f"({r}; {kf0}, grabs {g0}; then {kf1}, {o}, grabs {g1}) (T583)")
+
+        # 2. Escape to the menu, the app closes it, then a letter: no pointer
+        # event between.
+        r = opened()
+        ask(ctl, {"cmd": "test_key", "code": 1})
+        a("popup-destroy")
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        k = a("keys-on")
+        check(r == "ok done 0" and k == "keys-on other,main",
+              f"{renderer}: Escape closes a menu, then a letter with no pointer event between: Escape on the menu (gone since), "
+              f"the letter on the window: {k} (T583)")
+
+        # 3. The pointer over the menu, Escape, then one click on the window
+        # with nothing between: the window gets the press and the release.
+        r = opened()
+        ask(ctl, {"cmd": "test_motion", "x": on_menu[0], "y": on_menu[1]})
+        ask(ctl, {"cmd": "test_key", "code": 1})
+        a("popup-destroy")
+        n0 = a("pointer").split()
+        ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
+        n1 = a("pointer").split()
+        got = int(n1[3]) - int(n0[3]) if len(n0) > 3 and len(n1) > 3 else None
+        check(r == "ok done 0" and got == 2 and grabs() == free,
+              f"{renderer}: the pointer over a menu closed with Escape, then one click on the window: the window gets "
+              f"{got} button events of 2 ({' '.join(n0)} -> {' '.join(n1)}) (T583)")
+
+        # 4. Nested: the submenu goes (Escape in it), the keyboard to the menu
+        # under it, the grab held; then the menu goes, the window.
+        r = opened(sub=True)
+        kf0 = a("kfocus")
+        ask(ctl, {"cmd": "test_key", "code": 1})
+        a("submenu-destroy")
+        kf1, g1 = a("kfocus"), grabs()
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        k = a("keys-on")
+        check(r == ("ok done 0", "ok done 0") and kf0 == "kfocus submenu" and kf1 == "kfocus popup" and g1 == {"pointer": True, "keyboard": True}
+              and k == "keys-on other,popup",
+              f"{renderer}: a submenu closed with Escape: the keyboard on the menu under it at once, the grab held "
+              f"({r}; {kf0} then {kf1}, grabs {g1}); the next letter on the menu: {k} (T583)")
+        a("popup-destroy")
+        kf2, g2 = a("kfocus"), grabs()
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        k = a("keys-on")
+        check(kf2 == "kfocus main" and g2 == free and k == "keys-on main",
+              f"{renderer}: then the menu closed: the keyboard on the window at once ({kf2}, grabs {g2}), the next letter there: {k} (T583)")
+
+        # 5. The app gone with its menu open (no destroy request: the
+        # connection closed): no input needed for the keyboard to leave its
+        # dead surfaces for the window left on top.
+        r = opened()
+        a.p.kill()
+        a.p.wait()
+        probes.remove(a)
+        for f in (a.p.stdin, a.p.stdout):
+            try:
+                f.close()
+            except OSError:
+                pass
+        gone = wait_for(lambda: len(mapped()) == 1, 3)
+        kf, g, f = b("kfocus"), grabs(), focused()
+        check(r == "ok done 0" and gone and kf == "kfocus main" and g == free and f == [wb["id"]],
+              f"{renderer}: the app gone with its menu open: the keyboard on the window left ({kf}, focused {f}), "
+              f"the grabs {g}, no input needed (T583)")
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        k = b("keys-on")
+        check(k == "keys-on main", f"{renderer}: then a letter reaches that window: {k} (T583)")
+    finally:
+        for pr in probes:
+            pr.close()
+        stop(comp, log)
+
+
 def desktop_press(renderer, target, work):
     """T560: a press on the desktop, where no window, frame or shell piece
     is, or on the background piece, takes the keyboard from the windows and
@@ -10438,6 +10561,8 @@ STEP_SECONDS = {
     # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
     "system_keys": (15, 15),
     "focus_after_menu": (8, 8),
+    # T583: not yet measured.
+    "popup_keyboard": (6, 6),
     # T448: measured on run 51007547152 (16.5 s pixman, 16.7 s gles).
     "corner_grips": (17, 17),
     # T448, second round: 47.9 s pixman, 48.6 s gles on run 51032730457; the
@@ -10536,7 +10661,7 @@ def main():
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, system_keys, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.only:

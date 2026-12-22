@@ -1105,7 +1105,7 @@ impl Comp {
     /// A move or resize grab given to the client of `surface`.
     fn note_client_grab(&mut self, surface: &WlSurface, serial: Serial) {
         if let Some(c) = surface.client() {
-            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: None });
+            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: None, popup: None });
         }
     }
 
@@ -1696,6 +1696,9 @@ pub struct ClientGrab {
     /// For a popup grab, its toplevel: the keyboard goes back there when
     /// the grab is ended.
     pub popup_root: Option<WlSurface>,
+    /// For a popup grab, the grab itself: what it holds once one of its
+    /// popups is gone (`popup_gone`).
+    pub popup: Option<smithay::desktop::PopupGrab<Comp>>,
 }
 
 /// How far in from the place area's edges a new window too big for it is
@@ -1987,6 +1990,54 @@ impl Comp {
         }
     }
 
+    /// A popup gone while a popup grab holds the input (its client
+    /// destroyed it: Escape in a menu): the keyboard goes in this turn to
+    /// what the grab holds now, the popup under it, or its window once no
+    /// grabbing popup is left; an ended grab lets the pointer go too.
+    /// Smithay's grabs look only at their next key or pointer event, so
+    /// the window stayed without the keyboard until then (T583). A popup
+    /// outside the grab (a tooltip) leaves the grab's topmost popup where
+    /// it was: nothing moves.
+    fn popup_gone(&mut self) {
+        use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab};
+        let Some((serial, grab)) = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?))) else { return };
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let pointer = self.seat.get_pointer().unwrap();
+        let holds_keyboard = keyboard.with_grab(|s, g| s == serial && g.is::<PopupKeyboardGrab<Comp>>()).unwrap_or(false);
+        let holds_pointer = pointer.with_grab(|s, g| s == serial && g.is::<PopupPointerGrab<Comp>>()).unwrap_or(false);
+        if !holds_keyboard && !holds_pointer {
+            return;
+        }
+        // The popup leaves the grab's list here, not at the next frame.
+        self.popups.cleanup();
+        let ended = grab.has_ended();
+        // The topmost grabbing popup alive, else the grab's window.
+        let to = grab.current_grab();
+        if holds_keyboard {
+            if ended {
+                keyboard.unset_grab(self);
+                // To the window if it is one on screen (or a layer surface
+                // that takes the keyboard), else on (T441).
+                match to.filter(|r| r.alive() && (self.window_of(r).is_some() || self.layer_takes_keyboard(r))) {
+                    Some(root) if keyboard.current_focus().as_ref() != Some(&root) => {
+                        keyboard.set_focus(self, Some(root), smithay::utils::SERIAL_COUNTER.next_serial());
+                    }
+                    Some(_) => {}
+                    None => self.keyboard_to_top(),
+                }
+            } else if keyboard.current_focus() != to {
+                // The grab takes the focus it holds itself.
+                keyboard.set_focus(self, to, smithay::utils::SERIAL_COUNTER.next_serial());
+            }
+        }
+        if ended {
+            if holds_pointer {
+                pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), smithay::backend::input::InputTime::now());
+            }
+            self.client_grab = None;
+        }
+    }
+
     /// The pointer's focus again, where it stands: after the scene under it
     /// changed (a window mapped, unmapped or gone), without a motion.
     pub fn refresh_pointer_focus(&mut self) {
@@ -2213,6 +2264,7 @@ impl XdgShellHandler for Comp {
     }
 
     fn popup_destroyed(&mut self, _surface: PopupSurface) {
+        self.popup_gone();
         // What was under it may be under the pointer now.
         self.pointer_recheck = true;
         self.schedule_redraw();
@@ -2278,7 +2330,7 @@ impl XdgShellHandler for Comp {
             pointer.set_grab(self, PopupPointerGrab::new(&grab), serial, Focus::Keep);
         }
         if let Some(c) = surface.wl_surface().client() {
-            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: Some(root) });
+            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: Some(root), popup: Some(grab) });
         }
     }
 
@@ -2540,7 +2592,7 @@ impl WaylandDndGrabHandler for Comp {
                 if self.activating.as_ref().is_some_and(|a| a.serial == serial) {
                     self.activating = None;
                 }
-                self.client_grab = Some(ClientGrab { client, serial, popup_root: None });
+                self.client_grab = Some(ClientGrab { client, serial, popup_root: None, popup: None });
             }
             GrabType::Touch => source.cancel(),
         }
