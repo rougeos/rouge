@@ -217,18 +217,18 @@ jobs:
           esac
           return 1
         }
-        why=
-        if [ "$EVENT" = workflow_dispatch ]; then why="started by hand"
-        elif [[ "$MESSAGE" =~ \[(x86_64|macos|painter)\] ]]; then why="the head commit asks for ${BASH_REMATCH[0]}"
-        elif [ "$n" = error ]; then why="the branch's changes against $BASE could not be read"
-        elif [ "$n" -ge 300 ]; then why="300 files or more changed: the list is cut"
+        kit_why=
+        if [ "$EVENT" = workflow_dispatch ]; then kit_why="started by hand"
+        elif [[ "$MESSAGE" =~ \[(x86_64|macos|painter)\] ]]; then kit_why="the head commit asks for ${BASH_REMATCH[0]}"
+        elif [ "$n" = error ]; then kit_why="the branch's changes against $BASE could not be read"
+        elif [ "$n" -ge 300 ]; then kit_why="300 files or more changed: the list is cut"
         else
           while read -r f; do
-            if [ -n "$f" ] && kit "$f"; then why="the branch changes $f"; break; fi
+            if [ -n "$f" ] && kit "$f"; then kit_why="the branch changes $f"; break; fi
           done < <(tail -n +2 <<<"$files")
         fi
-        if [ -n "$why" ]; then
-          echo "kit=true" >> "$GITHUB_OUTPUT"; echo "kit jobs: yes ($why)"
+        if [ -n "$kit_why" ]; then
+          echo "kit=true" >> "$GITHUB_OUTPUT"; echo "kit jobs: yes ($kit_why)"
         else
           echo "kit=false" >> "$GITHUB_OUTPUT"
           echo "kit jobs: no. This branch changes $n file(s) against $BASE, none of them under this workflow's paths: nothing is built or checked. (A merge of main brings other parts' files into a push, and starts this run.) Start a run by hand to have it anyway."
@@ -265,9 +265,11 @@ jobs:
         }
         decide() { # decide KIND ASKED: KIND is also the name of its file matcher above
           local why= f
+          # Nothing of kit's runs: neither do these (a list may hold a file the paths leave out).
+          if [ -z "$kit_why" ]; then echo "$1=false" >> "$GITHUB_OUTPUT"; return; fi
           if [ "$2" = true ]; then why="asked for when the run was started"
           elif [[ "$MESSAGE" == *"[$1]"* ]]; then why="the head commit asks for them"
-          elif [ "$n" = error ]; then why="the branch's changes against main could not be read"
+          elif [ "$n" = error ]; then why="the branch's changes against $BASE could not be read"
           elif [ "$n" -ge 300 ]; then why="300 files or more changed: the list is cut"
           else
             while read -r f; do
@@ -278,7 +280,7 @@ jobs:
             echo "$1=true" >> "$GITHUB_OUTPUT"; echo "$1 jobs: yes ($why)"
           else
             echo "$1=false" >> "$GITHUB_OUTPUT"
-            echo "$1 jobs: no (nothing of their list changed against main; start a run by hand with $1 ticked, or put [$1] in a commit message, to have them)"
+            echo "$1 jobs: no (nothing of their list changed against $BASE; start a run by hand with $1 ticked, or put [$1] in a commit message, to have them)"
           fi | tee -a "$GITHUB_STEP_SUMMARY"
         }
         decide x86_64 "$ASK_X86_64"
