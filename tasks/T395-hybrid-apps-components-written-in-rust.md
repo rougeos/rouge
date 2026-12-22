@@ -5,7 +5,7 @@ status: in-progress
 owner: hybrid apps study agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:33Z
+updated: 2026-12-22T03:37Z
 ---
 
 ## Goal
@@ -34,3 +34,9 @@ It ends in options with their costs, a recommendation, and the questions that ar
 ## Log
 
 - 2026-12-22T03:33Z started
+- 2026-12-22T03:37Z Read the framework's spec and docs, and the code at the line between React and the core.
+  - Spec 13 section 6 already proposes the shape: Rust components compiled into the app's native module, registered by name, a typed React component generated for each, run in the core on the interface thread. Nothing of it is built.
+  - The Rust interface itself is not started (crates/kit holds a README only). tiwi! is the one piece that exists.
+  - Node ids are chosen by the client (React counts from 1 on its thread), so a second writer of the tree needs ids of its own.
+  - Every event goes through one sink to the JavaScript thread. Template list events are already translated in the backend before they leave, which is where Rust-owned events could be taken off.
+  - Element kinds implemented natively (scene, template list) are typed by hand in packages/react/src/elements.ts and wrapped by a hand-written component.

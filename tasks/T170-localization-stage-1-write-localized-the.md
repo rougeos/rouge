@@ -5,7 +5,7 @@ status: in-progress
 owner: localization build agent (the checks agent)
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T03:14Z
+updated: 2026-12-22T03:37Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T165
@@ -134,3 +134,5 @@ One question it raised: is an app's name translated?
   - Shard conflict resolved: pseudo-entries kept in shard 3, beside main's new parts.
   - Remote: tsc clean, pseudo-entries passes, the Tasks behaviour passes.
   - The landing run is started with the x86_64 jobs.
+- 2026-12-22T03:37Z Stage 2 landing run 50961284351 on 58579491 (main with the renderer update merged) passed every job on arm64 and x86_64.
+  - Ready for the coordinator to land.
