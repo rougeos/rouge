@@ -5,7 +5,7 @@ status: in-progress
 owner: Files window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T13:32Z
+updated: 2026-12-22T13:34Z
 waiting: the owner
 parent: T117
 preview: canvas kit/files-window: Browse Home
@@ -41,3 +41,7 @@ Begin the real app in apps/files using Kit. Reuse the Files design for browsing 
 - 2026-12-22T13:32Z Home remains subscribed during preload until the first real subscriber registers. The app closes its cache on startup or mount failure. Kit schedules the first render after the initial call returns.
   - The spec still maps Home to the user directory beneath the Linux home. Its examples use lowercase XDG folder names, while the preview uses capitalized names.
 - 2026-12-22T13:32Z Signed merge 64f42c5d and startup handoff a477b022 on kit/files-window. No changes to the fixture or visual design. Source review only while the design remains open.
+- 2026-12-22T13:33Z The phase-one off-screen render found two plural counts that need named variables. The app type check also found Promise.withResolvers outside Kit’s ES2023 target.
+- 2026-12-22T13:33Z Signed 23c9c7cb fixes both preview blockers. The app type check passed and one Browse Home entry rendered off screen with the existing native module.
+  - The light image shows Home and all 14 fixture entries, including .archive and .profile. No window opened or interaction tested.
+- 2026-12-22T13:34Z Coordinator reviewed the off-screen fixture from 23c9c7cb. All 14 entries are visible, including .archive and .profile. The real OS standard folders are tracked in T493. Design feedback is still open.

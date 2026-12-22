@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-22T13:32Z
+updated: 2026-12-22T13:35Z
 ---
 
 ## Goal
@@ -24,7 +24,7 @@ When the app is built: a design for each (Q205, Q206), with the OS coordinator w
 
 ## Done when
 
-- [ ] A design for showing everything (Q205) and for the folder cache (Q206) put to the owner.
+- [x] A design for showing everything (Q205) and for the folder cache (Q206) put to the owner.
 - [ ] The Files app shows every entry of a folder, with no setting or key to hide any.
 - [ ] Opening a folder the cache holds draws its content in the first frame, with no window open beforehand; measured and held by a check.
 - [ ] Checked by the coordinator and on main.
@@ -43,3 +43,6 @@ When the app is built: a design for each (Q205, Q206), with the OS coordinator w
 - 2026-12-22T13:32Z Proposal for the first window in spec 16 (eff878b8). Show every entry in Home, including dotfiles. Keep Home and recent listings warm, with first-click preloading for ordinary folders.
   - Start at three reads, 16 watches and 20,000 idle entries. Measure to the first frame with the right rows after a change while all windows are closed. Kit T486 covers keeping the process alive.
   - The Linux checks caught a stale child after a parent move. T483 fixed it. T484 now holds oversized Home through the first subscription.
+- 2026-12-22T13:34Z OS reports that new accounts start with an empty Home today. T493 is settling standard folder names and creation. Files can show an empty folder and list actual directory names without requiring that choice.
+- 2026-12-22T13:35Z checked: A design for showing everything (Q205) and for the folder cache (Q206) put to the owner.
+- 2026-12-22T13:35Z T495 starts the SQLite state model with two windows and separate identities. This part can move independently of the T484 visual review and compositor placement.

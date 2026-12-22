@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings prototype agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T13:32Z
+updated: 2026-12-22T13:35Z
 parent: T398
 ---
 
@@ -31,3 +31,11 @@ The owner chose the trial in T398. Start with a synthetic provider using native 
   - All ten Node checks passed in 0.94 seconds after adding version mismatch and inconsistent snapshot cases. git diff --cached --check passed.
   - The nonvisual fixture leaves both combined checklist items open for focus and package verification.
 - 2026-12-22T13:32Z Found an existing Linux arm64 Node 24 installation for the signed trial. Preparing a standalone bundle and checking the disposable T491 environment.
+- 2026-12-22T13:33Z Merged the T491 trial locally and ran its shell baseline on arm64 Fedora.
+  - The 559556-byte prebuilt React bundle then ran with Node 24 in Flatpak 1.18.6 under --sandbox. Mail changed from off to on after install, update and rollback. Removal passed.
+  - Next hold one session across a deployment change and check an old reply.
+- 2026-12-22T13:34Z Signed local commit 2a3a11c1 on kit/settings-provider-trial. Verified both signatures including the merge.
+  - React and shell peers each passed the signed deployment trial. The old pipe stayed open during update. Its valid reply was discarded after the installed commit changed. Reopening, rollback and removal passed.
+  - Ten Node checks passed again. Calendar is installation metadata only. The probe controls updates and cannot authenticate the running deployment. Native focus and search remain open.
+- 2026-12-22T13:34Z Checking that the optional bundle can run with a system Flatpak and without binding a tools directory. The Kit workflow includes apps test paths.
+- 2026-12-22T13:35Z Confirmed the signed trial results in spec 18 (5cda4bd6) on main. OS T494 checks its image separately. Kit owns T372 for Settings design.
