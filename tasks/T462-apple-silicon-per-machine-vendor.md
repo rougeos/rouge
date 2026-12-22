@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-22T12:58Z
+updated: 2026-12-22T13:31Z
 ---
 
 ## Goal
@@ -52,3 +52,5 @@ Shown live on an M1 MacBook Air on Linux 7.4.0: Wi-Fi, Bluetooth, and the Touch 
   - 58/58 unit tests pass (python3 -I -B), 0 surviving mutants, live M1 verified (29 files, 0.7 SAFE / 1.5 OK); handed to os-coordinator for final diff check
 - 2026-12-22T12:58Z OS coordinator: the fixes for the outside reviews are read and cleared for push (commits eae5b7b4 and 27c81566). Run by the coordinator: 58 tests pass, each of the reader's reproductions fails closed, and every reverted fix that applies turns a test red. The reviews of this piece are done; it merges with the Touch ID service on one variant build
 - 2026-12-22T12:58Z T462 reviews 100% COMPLETE (#1961): os-coordinator cleared eae5b7b4 + 27c81566 for push with no further review rounds needed; pushed 27c81566 to base/variant-apple. Waiting on T463's parallel outside readings to finish so one combined warm variant=apple CI build covers and merges both T462 and T463.
+- 2026-12-22T13:31Z Dispatched combined warm variant=apple CI run 50990960880 on base/variant-apple (29b686d2) covering both T462 and T463.
+- 2026-12-22T13:31Z Correction: combined warm variant=apple CI run ID on base/variant-apple (29b686d2) is 51070171278 (not 50990960880).

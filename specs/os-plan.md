@@ -77,6 +77,10 @@ The weekly reviews of performance and of the repository's organization, the boar
 
 From the performance review of 2026-12-21 (T259), in this order, one at a time between bricks and never while a branch that edits the build workflow is about to merge: ten minutes off every run of `main` (T320, on `main` since 2026-12-22: the product and Nvidia images in a job of their own, the tamper tests ending on the evidence of refusal, accounts O rebalanced, and a run by hand for a hardware variant alone; a full branch run took 42.7 minutes with the first test job starting at 11, against 55.5 and 21.6), cache entries named from their own inputs (T321), a heavy element compiled once across runs (T319; until then a merge that brings a cold heavy element is pushed alone), and the image's size (T322, with three choices for the owner). The next review is due by 2026-12-28.
 
+Asked by the apps side, each a task of area `os` naming the app it unblocks (owner, 2026-12-21: the base tells the apps what changes, and what the apps need comes as a task):
+
+- **The standard folders of a person** (T493, for Files): a new account's Home is empty and nothing names Documents or Downloads for apps, though spec 04 says where they are. Waits on the owner for the list and the names on disk; then small, in the account service and its tests. Placed before any more work on containers' later steps, because the first app being built reads it.
+
 ## How this plan is kept
 
 The coordinator changes this file when a brick lands or the order changes, in the same change as the board. A new piece of OS work is placed in this order before it starts; if it is not a brick and loses no data, it goes under "later".

@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-22T13:29Z
+updated: 2026-12-22T13:31Z
 ---
 
 ## Goal
@@ -63,3 +63,6 @@ Requires explicit per-method caller authorization (peer UID / seat checks), os-c
   - Four small points go to the follow-up task T477; none blocks.
   - The variant build that covers this and the firmware extractor waits for the owner's answer on the runs cancelled from outside at 13:25Z (T492)
 - 2026-12-22T13:29Z T463 reviews 100% COMPLETE (#2016): os-coordinator cleared 224ff9f2 + 29b686d2 for push with all internal and outside review rounds finished; pushed 29b686d2 to base/variant-apple (holding the combined warm variant=apple CI dispatch until T492 is answered, per os-coordinator).
+- 2026-12-22T13:31Z Dispatched combined warm variant=apple CI run 50990960880 on base/variant-apple (29b686d2) covering both T462 and T463.
+- 2026-12-22T13:31Z Correction: combined warm variant=apple CI run ID on base/variant-apple (29b686d2) is 51070171278 (not 50990960880).
+- 2026-12-22T13:31Z OS coordinator: both commits are pushed (branch head 29b686d2) and the one variant build for this and the firmware extractor is started: run 51070171278. The run id first reported for it was an older run of another commit; the coordinator reads the right one
