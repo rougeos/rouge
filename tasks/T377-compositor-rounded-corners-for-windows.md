@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:01Z
+updated: 2026-12-22T03:09Z
 ---
 
 ## Goal
@@ -114,3 +114,13 @@ It is the look of every window on the first machine the owner tries.
   - Pushed kit/t377-gles-corners at 39fa9fd0, once, no job named: desktop run 50957775648 in progress.
 - 2026-12-22T03:00Z The desktop run on 39fa9fd0 (run 50957775648): success, all four parts.
 - 2026-12-22T03:01Z Both outside readings answered (39fa9fd0, four-part run 50957775648 green; main merged with cursor recognition and the touchpad settings). The coordinator read the changes to the drawing code and asked for one more thing before the merge: the new list of regions hidden by an opaque surface in front grows with every surface of a window and is copied for each, so a client with very many opaque subsurfaces over a corner costs the compositor their number squared each frame. To be bounded (no duplicate rectangles, a cap of the list), with a check that compares a frame's time with the subsurfaces over a corner and away from it. No third outside round: the finding is the coordinator's and the check is its proof. The cursor offset fix (T382) lands first meanwhile.
+- 2026-12-22T03:07Z The coordinator's own reading, a client's lever: the list of what hides a surface in a corner grew by a rectangle per opaque surface and was cloned for each, so N opaque subsurfaces over a corner cost N squared a frame.
+  - Check first (gles corners_review): 6000 opaque 8x8 subsurfaces stacked over the corner against the same stacked in the middle, a frame drawn whole (median of 30), bound twice the middle plus 1 ms.
+  - FAIL before the fix: 17.34 ms over the corner against 4.32 ms in the middle. At 2000 the gap was within the bound (4.63 against 2.12 ms), hence 6000; the probe makes them in a few seconds with a round trip each hundred.
+  - The fix: no rectangle that one already in the list holds, at most 32 a window; past that a surface is cut as if nothing were in front of it.
+  - The compositor bounds no number of subsurfaces a client may have: the README's limits now say subsurfaces among the unbounded objects.
+- 2026-12-22T03:07Z After the bound (remote machine): 6000 subsurfaces over the corner 5.50 ms against 4.23 ms in the middle, PASS; the overlap and dark-layer differences still 1 of 255; corners_review, corners_any, stuck and shape_review 0 failed on both renderers; clippy clean. Waiting for the coordinator to name main's commit with T382 before the merge and the one push.
+- 2026-12-22T03:08Z The bound the coordinator asked for is built (committed locally, pushed after the cursor offset fix is on main). The check first: 6,000 small opaque subsurfaces stacked over one corner against the same stacked in the middle of the window, a whole frame drawn, median of 30; before the fix 17.34 ms over the corner against 4.32 ms in the middle (fails the bound of twice the middle plus 1 ms); after it 5.50 ms against 4.23 ms. The fix: a rectangle already held by one in the list is not added, and the list is capped at 32 a window; past the cap a surface is cut as if nothing were in front of it.
+  - The compositor bounds the number of subsurfaces a client may have nowhere; the README's paragraph on floods now says so, with this measurement.
+- 2026-12-22T03:09Z The bound's check, judged only on an unloaded machine (UNJUDGED otherwise, as the frame time checks): 5.79 ms over the corner against 4.28 in the middle, PASS. Over four runs the middle median was 4.23 to 4.32 ms; the corner 17.34 before the bound, 5.50 and 5.79 after.
+  - corners_review measured with it: gles 10.2 s, pixman 1.2 s (table: 15 and 2). With four parts, gles corners_review falls in part 3, pixman in part 1 (parts of 291 to 292 s).
