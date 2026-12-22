@@ -130,8 +130,9 @@ pub(crate) fn want(id: NodeId, o: &Overlay, content: El, measured: El) -> El {
     let Some(anchor) = o.anchor.clone() else { return measured };
     ST.with(|s| {
         let mut s = s.borrow_mut();
-        if tracing() && !s.shown.contains_key(&id) {
-            s.since.entry(id).or_insert_with(Instant::now);
+        if tracing() && !s.shown.contains_key(&id) && !s.since.contains_key(&id) {
+            s.since.insert(id, Instant::now());
+            eprintln!("kit: overlay-step id={id} view ms=0.00 wall={:.1}", crate::now_ms());
         }
         s.wanted.insert(id, Wanted { overlay: o.clone(), content });
     });
@@ -164,7 +165,7 @@ fn trace(id: NodeId, what: &str) {
     if tracing() {
         let ms = ST.with(|s| s.borrow().since.get(&id).map(|t| t.elapsed().as_secs_f64() * 1e3));
         if let Some(ms) = ms {
-            eprintln!("kit: overlay-step id={id} {what} ms={ms:.2}");
+            eprintln!("kit: overlay-step id={id} {what} ms={ms:.2} wall={:.1}", crate::now_ms());
         }
     }
 }
@@ -179,6 +180,7 @@ pub(crate) fn note_in_window(id: NodeId) {
         let s = &mut *s.borrow_mut();
         s.window_now.insert(id);
         if !s.window_last.contains(&id) {
+            eprintln!("kit: overlay-step id={id} view ms=0.00 wall={:.1}", crate::now_ms());
             s.in_window.push((id, Instant::now()));
         }
     });

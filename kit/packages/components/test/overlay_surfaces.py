@@ -148,7 +148,23 @@ def open_menu(a, ctl, w, again=True):
         # A line another thread's output cut: the try is not counted.
         print(f"NOTE os: a trace line without its times: {line[:160]}", flush=True)
         return None, None
+    f["t0"] = t0
     return float(f["wall"]) - t0, f
+
+
+def steps(a, f):
+    """Each traced step of the overlay's opening, in ms from the check's press: `press` (to the
+    view that asked for it), then the backend's steps (view-relative) shifted by it."""
+    out = {}
+    for l in lines(a, f"overlay-step id={f['id']} "):
+        g = fields(l)
+        what = l.split(f"id={f['id']} ", 1)[1].split(" ", 1)[0]
+        if what == "view" and "wall" in g:
+            out["press"] = float(g["wall"]) - f["t0"]
+        elif "ms" in g and what not in out:
+            out[what] = float(g["ms"])
+    out["first-frame"] = float(f["ms"])
+    return out
 
 
 def close_menu(a, ctl):
@@ -203,7 +219,7 @@ def run(work, surfaces, offsets):
         if surfaces:
             check(f"os.{path}.bound", bool(lines(a, "overlays in surfaces of their own: on")), lines(a, "surfaces of their own")[:1])
         # The press to the first frame, TRIES times; Escape closes it each time.
-        times, builds, escapes = [], [], 0
+        times, builds, parts, escapes = [], [], [], 0
         for _ in range(TRIES + 3):
             if len(times) == TRIES:
                 break
@@ -213,6 +229,7 @@ def run(work, surfaces, offsets):
                 continue
             times.append(ms)
             builds.append(float(f["ms"]))
+            parts.append(steps(a, f))
             key(ctl, ESC)
             if wait_for(lambda: not is_open(a), 3):
                 escapes += 1
@@ -222,6 +239,10 @@ def run(work, surfaces, offsets):
         if times:
             print(f"MEASURE os.{path}.press-to-first-frame: median {statistics.median(times):.1f} ms, min {min(times):.1f}, max {max(times):.1f}, n {len(times)}", flush=True)
             print(f"MEASURE os.{path}.view-to-first-frame: median {statistics.median(builds):.1f} ms, min {min(builds):.1f}, max {max(builds):.1f}", flush=True)
+            # Where the time goes: the press to the view, then each step after the view.
+            names = [k for k in ("press", "window-frame", "sized", "anchored", "opened", "first-frame") if any(k in p for p in parts)]
+            medians = {k: statistics.median([p[k] for p in parts if k in p]) for k in names}
+            print(f"MEASURE os.{path}.steps (medians, ms; press from the check's click, the others from the view): " + ", ".join(f"{k} {v:.1f}" for k, v in medians.items()), flush=True)
         check(f"os.{path}.opens", len(times) == TRIES, {"opened": len(times), "tries": TRIES, "log": lines(a, "kit: overlay")[-3:]})
         check(f"os.{path}.escape", escapes == len(times) and escapes > 0, {"closed": escapes, "of": len(times)})
 
