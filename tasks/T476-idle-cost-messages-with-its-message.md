@@ -1,11 +1,11 @@
 ---
 id: T476
 title: Idle cost: Messages with its message field focused uses 25 to 45% of a processor while nothing moves
-status: in-progress
+status: done
 owner: t042-rebase
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:22Z
+updated: 2026-12-22T14:28Z
 ---
 
 ## Goal
@@ -102,3 +102,15 @@ So a focused field keeps frames coming (the caret, most likely), and in Messages
   - The macOS test VM is tidy: my session is ended; my folder there is kept (11 GB).
 - 2026-12-22T14:22Z The agent's last points, 2026-12-22: the blink is ten wakes a cycle of which two change nothing (T520 queued for that, about ten lines in the fork); a caret rests solid 60 s after the last activity, so a field left focused costs nothing after a minute; its test VM session is ended, its folder kept (~/rouge-test/t476, about 11 GB as du counts it, mostly a copy-on-write clone).
   - The reading on real Linux hardware is sent to the OS and Mac coordinators as a script that builds nothing.
+- 2026-12-22T14:28Z Read on real Linux hardware by the base system's coordinator (the lab PC, x86_64, main's development image, Messages started as the image ships it, the app's own control group, 30 s each): painter gpu; message field focused 1.74% of one processor; search field focused 1.65%; no field focused 0.01%. The card's use read 0.0% in all three; its power about 2 W higher while a caret blinks, on one reading each, which the coordinator there reads as small, not zero.
+  - So on a real GPU on Linux a blinking caret costs under 2% of one processor, as on the macOS test VM (1 to 3%).
+- 2026-12-22T14:28Z done
+- 2026-12-22T14:28Z A second reading on real hardware after the task closed, by the Mac coordinator on the laptop (painter gpu, the app's own control group, 30 s each): message field focused 2.54% of one processor, search field focused 3.25%, no field focused 0.00%. The compositor drew 300 frames in the 30 s with the caret blinking (ten a second) and none with nothing focused. It agrees with the lab PC's reading and with the closing result; the ten frames a second are what T520 would cut to eight.
+
+## Result
+
+Not a product fault. The 38% of a processor first read was the canvas's Messages entry on the CPU painter, where a blurred layer inside a stage is redrawn whole at each blink.
+
+Measured where a person would meet it: the Messages window on a real GPU on Linux costs 1.74% of one processor with its field focused and 0.01% with nothing focused (the lab PC, read by the base system's coordinator); 1 to 3% on the macOS test VM through Metal; 0.4 to 0.5% for the app's own window even on the CPU painter. A caret rests solid after 60 s, so a field left focused costs nothing after a minute.
+
+No fix was written. Two follow-ups are queued behind the bricks: T517 (the CPU painter's path, which is the speed of our checks and of the canvas without a GPU) and T520 (two of a blink's ten wakes change nothing).

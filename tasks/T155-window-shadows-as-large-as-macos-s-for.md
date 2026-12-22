@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T13:45Z
+updated: 2026-12-22T14:33Z
 ---
 
 ## Goal
@@ -113,3 +113,4 @@ Lean: 1
   - The coordinator looked at the before, after and difference pictures of windows on a desktop in light: only the shadow's ring differs, the windows' insides not at all, and the new shadow is tighter and closer under the window.
   - A finding beside it, older than this change: a shadow shows through its own translucent box (T490).
 - 2026-12-22T13:45Z Waiting on runners: the coordinator restarted run 51063542755's cancelled x86_64 jobs at about 13:31Z. At 13:51Z all six were still queued, none started.
+- 2026-12-22T14:33Z x86_64 pictures of run 51063542755 (second attempt) against main's run 51063183671: the same 100 of 782 differ as on arm64, no other. 98 are light; the 2 dark ones are the window-shadows entry, whose layout changed. Every changed pixel is shadow-like, but for the same single rounded pixel.

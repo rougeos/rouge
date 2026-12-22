@@ -5,7 +5,9 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:08Z
+updated: 2026-12-22T14:39Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -16,11 +18,32 @@ The design's riskiest part is the compositor's own glide for apps of other toolk
 
 The owner, 2026-12-22, added to it: "we need solutions for the scroll distance differing per toolkit." The design measured that the same movement scrolls a Qt list 1 point, a GTK 4 list 2.5 and a browser up to 12, and had leaned to accepting it. That lean is gone.
 
+## Choice
+
+Scrolling in apps of other toolkits (GTK, Qt, Firefox, Chromium) on our desktop: two points, each with my lean. Both were tried and measured on our compositor; nothing is built yet.
+
+(1) The glide. After a flick, our compositor would glide for these apps as it does for ours: the glide is sent to the app as more finger movement. Tried: all four toolkits follow it and none adds a glide of its own, on one condition: when a touch catches the glide at speed, the app is told of the stop 300 ms after the last movement (at 200 ms Chromium still glided on by itself in 3 of 8 tries). The cost: in those apps the scroll bar fades and the edge returns 300 ms later than they would. My lean: yes, for every toolkit.
+
+(2) The distance. For the same finger movement, where our apps move 1: a GTK 4 app moves 2.5, Firefox 4, a Qt Widgets app 6, Chromium 12. My lean: the compositor corrects it, dividing what it sends by the app's toolkit's factor. The toolkit is known from the libraries the app's process has loaded, with no list of apps. Tried: 100 points of finger moved 100 points of content in GTK 4, Qt Widgets, Firefox and Chromium. It reaches every app with nothing changed in the app.
+
+What the correction leaves: Qt Widgets and GTK 3 have no single factor, so they are close and not exact; an app that mixes toolkits (a Qt app with a web view) gets one factor; an unknown toolkit gets none; it is not yet tried on an app inside a Flatpak sandbox. What it costs: a table of about five numbers, checked again at each toolkit's release.
+
+The other ways, measured: only Firefox and Chromium have a setting for it, and a setting reaches only the browser we ship; GTK 4 has none; a patch to GTK or Qt would miss Flatpak apps. For our own browser its own settings are the cleaner way, on top of the correction.
+
+The write-up with every table: desktop/compositor/docs/toolkits.md on the branch kit/t479-toolkits (on main once its run is read).
+
+1. Yes to both leans: our glide for every toolkit, and the compositor corrects the distance
+2. Yes, with changes (I'll say which)
+3. The glide only; leave each toolkit's own distance for now
+4. Not yet: I have questions
+
+Lean: 1
+
 ## Done when
 
-- [ ] Real GTK 4, Qt 6, Chromium and Firefox windows run under our headless compositor in a check, each showing a long list or page whose scroll position the check can read.
-- [ ] For each toolkit: fed a glide as finger deltas with the stop held back as section 7.4 says (both axes' stops in one frame, three frames of value 0, a quiet gap), does it add a glide of its own, start a new scroll, or behave; the result as a table, with what each rule of 7.4 turned out to be needed for.
-- [ ] For each toolkit: the points its content moves for the same finger movement, measured; and the solutions for making them agree, each tried where it can be: a correction by the compositor for each client by its toolkit (how the toolkit is known without a list of app names), the high-resolution scroll values, a setting the toolkit itself reads, a patch we would carry. For each: what it fixes, what it breaks, what it costs to keep.
+- [x] Real GTK 4, Qt 6, Chromium and Firefox windows run under our headless compositor in a check, each showing a long list or page whose scroll position the check can read.
+- [x] For each toolkit: fed a glide as finger deltas with the stop held back as section 7.4 says (both axes' stops in one frame, three frames of value 0, a quiet gap), does it add a glide of its own, start a new scroll, or behave; the result as a table, with what each rule of 7.4 turned out to be needed for.
+- [x] For each toolkit: the points its content moves for the same finger movement, measured; and the solutions for making them agree, each tried where it can be: a correction by the compositor for each client by its toolkit (how the toolkit is known without a list of app names), the high-resolution scroll values, a setting the toolkit itself reads, a patch we would carry. For each: what it fixes, what it breaks, what it costs to keep.
 - [ ] A recommendation to the owner for the glide (does the lean hold, toolkit by toolkit) and for the distance (which solution), as a question in their inbox, before stage 3 starts.
 - [ ] Read by the coordinator; the check kept in the desktop workflow if it is cheap enough, with its measured time; on main.
 
@@ -44,3 +67,17 @@ The owner, 2026-12-22, added to it: "we need solutions for the scroll distance d
   - The three zero frames help no toolkit. They do not stop Chromium's glide, in this build.
   - A correction by toolkit (what is sent divided by its factor) brings 100 points sent to 100 points moved in GTK 4, Qt Widgets, Firefox and Chromium, within 0.2%. Qt Widgets keeps the fractions.
   - Each toolkit is known from its pid by the libraries its process maps (libgtk-4, libQt6Widgets or libQt6Quick, libxul, the Chromium binary). The two browsers also map GTK 3, so the browser wins.
+- 2026-12-22T14:38Z Findings written to desktop/compositor/docs/toolkits.md on kit/t479-toolkits (6f3d4d4f), and the recommendation sent to the coordinator to put to the owner.
+  - Glide: the lean holds for GTK 4, Qt, Firefox and Chromium, with the quiet gap before the held-back stop at 300 ms. At 200 ms Chromium still glided in 3 of 8 tries; at 300 or 400 ms in none of 9.
+  - The single-frame stops and the three zero frames were needed by no toolkit.
+  - Distance: a correction by the compositor per toolkit, the toolkit known from the libraries its process maps, recommended. The toolkits' own settings exist only for Firefox (a multiplier of 25 gives exactly our distance) and Chromium (12 becomes 2.5). The high-resolution value fixes nothing. A patch misses Flatpak apps.
+  - Size and time for a workflow check: 456 MB downloaded, 1.4 GB unpacked, about 75 s for five toolkits and three cases, plus the download.
+- 2026-12-22T14:38Z checked: Real GTK 4, Qt 6, Chromium and Firefox windows run under our headless compositor in a check, each showing a long list or page whose scroll position the check can read.
+- 2026-12-22T14:38Z checked: For each toolkit: fed a glide as finger deltas with the stop held back as section 7.4 says (both axes' stops in one frame, three frames of value 0, a quiet gap), does it add a glide of its own, start a new scroll, or behave; the result as a table, with what each rule of 7.4 turned out to be needed for.
+- 2026-12-22T14:38Z checked: For each toolkit: the points its content moves for the same finger movement, measured; and the solutions for making them agree, each tried where it can be: a correction by the compositor for each client by its toolkit (how the toolkit is known without a list of app names), the high-resolution scroll values, a setting the toolkit itself reads, a patch we would carry. For each: what it fixes, what it breaks, what it costs to keep.
+- 2026-12-22T14:39Z The agent's results, read by the coordinator in its write-up (desktop/compositor/docs/toolkits.md on kit/t479-toolkits, 6f3d4d4f): the distance table, the caught-glide table and the solutions tried.
+  - The glide: GTK 4, Qt, Firefox and Chromium all follow our glide sent as finger movement, and none adds its own after a glide that slows to its end. When a touch catches our glide at speed, one rule matters: a quiet gap before the stop. GTK 4 needs more than 150 ms, Firefox 100 ms, Chromium more than 200 ms (it glided in 3 of 8 tries at 200 ms, in none of 9 at 300 or 400 ms). The design's other two rules were needed by nobody. So 300 ms, not the design's 200.
+  - The distance, for the same finger movement, ours being 1: GTK 4 2.5; Qt Widgets 6 (5.1 by rows for a list); Qt Quick 1; Firefox 4; Chromium 12. A correction in the compositor by toolkit, the toolkit known from the libraries the client's process maps, brought GTK 4, Qt Widgets, Firefox and Chromium to 100 points for 100 sent, within 0.2%.
+  - Not tried: a client busy during the glide, GTK 3, libadwaita's swipes, Electron, anything inside a Flatpak sandbox.
+  - The check is not put in the desktop workflow now (456 MB of packages to fetch, about two minutes): it is a check run by hand at a toolkit's release and when this path changes, said in the README with its sizes. The coordinator's call; it is revisited when stage 3 builds the glide.
+- 2026-12-22T14:39Z asked: Scrolling in apps of other toolkits (GTK, Qt, Firefox, Chromium) on our desktop: two points, each with my lean. Both were tried and measured on our compositor; nothing is built yet. (1) The glide. After a flick, our compositor would glide for these apps as it does for ours: the glide is sent to the app as more finger movement. Tried: all four toolkits follow it and none adds a glide of its own, on one condition: when a touch catches the glide at speed, the app is told of the stop 300 ms after the last movement (at 200 ms Chromium still glided on by itself in 3 of 8 tries). The cost: in those apps the scroll bar fades and the edge returns 300 ms later than they would. My lean: yes, for every toolkit. (2) The distance. For the same finger movement, where our apps move 1: a GTK 4 app moves 2.5, Firefox 4, a Qt Widgets app 6, Chromium 12. My lean: the compositor corrects it, dividing what it sends by the app's toolkit's factor. The toolkit is known from the libraries the app's process has loaded, with no list of apps. Tried: 100 points of finger moved 100 points of content in GTK 4, Qt Widgets, Firefox and Chromium. It reaches every app with nothing changed in the app. What the correction leaves: Qt Widgets and GTK 3 have no single factor, so they are close and not exact; an app that mixes toolkits (a Qt app with a web view) gets one factor; an unknown toolkit gets none; it is not yet tried on an app inside a Flatpak sandbox. What it costs: a table of about five numbers, checked again at each toolkit's release. The other ways, measured: only Firefox and Chromium have a setting for it, and a setting reaches only the browser we ship; GTK 4 has none; a patch to GTK or Qt would miss Flatpak apps. For our own browser its own settings are the cleaner way, on top of the correction. The write-up with every table: desktop/compositor/docs/toolkits.md on the branch kit/t479-toolkits (on main once its run is read). (1: Yes to both leans: our glide for every toolkit, and the compositor corrects the distance; 2: Yes, with changes (I'll say which); 3: The glide only; leave each toolkit's own distance for now; 4: Not yet: I have questions)
