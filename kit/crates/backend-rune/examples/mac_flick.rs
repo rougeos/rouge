@@ -6,7 +6,8 @@
 //!   cargo run --release -p kit-backend-rune --example mac_flick -- [SECONDS]
 //!
 //! Prints one JSON object a line: `{"ready": pid}` at the first frame, then `{"t", "y"}` at each
-//! drawn frame (t: seconds of the system's uptime, the clock of the posted
+//! drawn frame, `{"t", "undrawn": why}` at each frame not drawn, `{"t", "shown"}` when the window
+//! is shown or hidden (t: seconds of the system's uptime, the clock of the posted
 //! events; y: the list's offset in points, negative past the top). Exits after SECONDS (10).
 
 #[cfg(target_os = "macos")]
@@ -46,6 +47,17 @@ fn main() {
                 let _ = writeln!(out, "{{\"t\": {:.6}, \"y\": {y}}}", uptime());
             }
             let _ = out.flush();
+        })
+        .on_frame_encoded(|f: &rune::FrameEncoded| {
+            // A frame that was not drawn (unchanged or skipped), with why: a window that stops
+            // drawing makes the check unjudged, not failed.
+            if f.outcome() != rune::FrameOutcome::Drawn {
+                let skip = f.skipped().map(|s| format!("{s:?}")).unwrap_or_default();
+                let _ = writeln!(std::io::stdout().lock(), "{{\"t\": {:.6}, \"undrawn\": \"{skip}\"}}", uptime());
+            }
+        })
+        .on_visibility(|_: &mut (), shown: bool, _: &mut rune::Tx| {
+            let _ = writeln!(std::io::stdout().lock(), "{{\"t\": {:.6}, \"shown\": {shown}}}", uptime());
         })
         .run();
 }

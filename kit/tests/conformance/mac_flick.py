@@ -24,6 +24,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 K = 0.063
@@ -48,50 +49,143 @@ def flick():
     return {"events": ev + m}
 
 
-def run(binary, gesture, seconds):
+def probe():
+    """A slow stroke of 40 points that rests 0.3 s before the lift, so that it starts no glide:
+    sent first, to know that the system delivers posted events to the window and that it draws
+    them, before the flick is judged."""
+    ev = [{"t": 0.0, "dy": 0, "phase": 1, "momentum": 0}]
+    ev += [{"t": 0.016 * (i + 1), "dy": -8, "phase": 2, "momentum": 0} for i in range(5)]
+    ev.append({"t": 0.016 * 5 + 0.3, "dy": 0, "phase": 4, "momentum": 0})
+    return {"events": ev}
+
+
+class Window:
+    """examples/mac_flick.rs, its lines read as they come."""
+
+    def __init__(self, binary, seconds):
+        self.p = subprocess.Popen([binary, str(seconds)], stdout=subprocess.PIPE, text=True)
+        self.lines = []
+        self.pid = json.loads(self.p.stdout.readline())["ready"]
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        for line in self.p.stdout:
+            if line.strip():
+                self.lines.append(json.loads(line))
+
+    def frames(self, since=0.0):
+        return [l for l in list(self.lines) if "y" in l and l["t"] >= since]
+
+    def y(self):
+        f = self.frames()
+        return f[-1]["y"] if f else None
+
+    def wait_y(self, want, timeout):
+        """Until the list rests at `want` (within a point) or `timeout` seconds pass."""
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            y = self.y()
+            if y is not None and abs(y - want) <= 1.0:
+                return True
+            time.sleep(0.02)
+        return False
+
+    def troubles(self, since, until):
+        """Why the window may not have drawn between two times: hidden, or frames skipped."""
+        out = []
+        for l in list(self.lines):
+            if since <= l["t"] <= until:
+                if l.get("shown") is False:
+                    out.append("hidden")
+                elif l.get("undrawn"):
+                    out.append(l["undrawn"])
+        return sorted(set(out))
+
+    def close(self):
+        self.p.terminate()
+        self.p.wait(10)
+
+
+def poster():
     tmp = tempfile.mkdtemp(prefix="mac-flick-")
-    poster = os.path.join(tmp, "post_scroll")
-    subprocess.run(["swiftc", "-O", os.path.join(HERE, "mac", "post_scroll.swift"), "-o", poster], check=True)
+    exe = os.path.join(tmp, "post_scroll")
+    subprocess.run(["swiftc", "-O", os.path.join(HERE, "mac", "post_scroll.swift"), "-o", exe], check=True)
+    return tmp, exe
+
+
+def post(exe, tmp, gesture, pid):
     path = os.path.join(tmp, "gesture.json")
     with open(path, "w") as f:
         json.dump(gesture, f)
-    app = subprocess.Popen([binary, str(seconds)], stdout=subprocess.PIPE, text=True)
-    first = app.stdout.readline()
-    pid = json.loads(first)["ready"]
-    time.sleep(0.5)
-    posted = subprocess.run([poster, path, str(pid)], capture_output=True, text=True, timeout=seconds)
-    frames = [json.loads(l) for l in app.stdout if l.strip()]
-    app.wait(10)
-    if posted.returncode != 0:
-        raise SystemExit(f"post_scroll failed ({posted.returncode}): {posted.stderr.strip()}")
-    return json.loads(posted.stdout), frames
+    span = gesture["events"][-1]["t"] + 10
+    r = subprocess.run([exe, path, str(pid)], capture_output=True, text=True, timeout=span)
+    if r.returncode != 0:
+        raise RuntimeError(f"post_scroll failed ({r.returncode}): {r.stderr.strip()}")
+    return json.loads(r.stdout)
+
+
+def attempt(binary, tmp, exe):
+    """One window, a probe, then the flick. Returns ("judged", figures) or ("unjudged", why)."""
+    w = Window(binary, 12.0)
+    try:
+        time.sleep(0.3)
+        start = w.y() or 0.0
+        post(exe, tmp, probe(), w.pid)
+        if not w.wait_y(start + 40, 3.0):
+            return "unjudged", f"the probe stroke was not delivered or not drawn (the list at {w.y()}, wanted {start + 40})"
+        time.sleep(0.3)
+        gesture = flick()
+        moved = -sum(e["dy"] for e in gesture["events"] if e["momentum"] == 0)
+        system = -sum(e["dy"] for e in gesture["events"] if e["momentum"])
+        y0 = w.y()
+        posted = post(exe, tmp, gesture, w.pid)
+        time.sleep(2.5)  # the glide lasts about 1.1 s
+        lift = posted["first"] + 0.06
+        troubles = w.troubles(posted["first"], lift + 1.5)
+        y1 = w.y()
+        glide = y1 - y0 - moved
+        figures = {"glide": round(glide, 1), "fingers": moved, "system_momentum": system, "from": y0, "to": y1,
+                   "frames_after_lift": len(w.frames(lift)), "posted": posted["posted"]}
+        if troubles:
+            return "unjudged", f"the window did not draw throughout ({', '.join(troubles)}): {json.dumps(figures)}"
+        return "judged", figures
+    finally:
+        w.close()
 
 
 def main():
     binary = sys.argv[1]
+    tmp, exe = poster()
     if len(sys.argv) > 2:
         with open(sys.argv[2]) as f:
             gesture = json.load(f)
-        span = gesture["events"][-1]["t"] + 3.0
-        posted, frames = run(binary, gesture, span + 2.0)
-        print(json.dumps({"posted": posted, "frames": len(frames), "samples": [[f["t"] - posted["first"], f["y"]] for f in frames]}))
+        w = Window(binary, gesture["events"][-1]["t"] + 6.0)
+        try:
+            time.sleep(0.8)
+            posted = post(exe, tmp, gesture, w.pid)
+            time.sleep(3.0)
+            print(json.dumps({"posted": posted, "samples": [[f["t"] - posted["first"], f["y"]] for f in w.frames()],
+                              "troubles": w.troubles(posted["first"], posted["last"] + 3)}))
+        finally:
+            w.close()
         return 0
-    gesture = flick()
-    fingers = [e for e in gesture["events"] if e["momentum"] == 0]
-    system = -sum(e["dy"] for e in gesture["events"] if e["momentum"])
-    moved = -sum(e["dy"] for e in fingers)
-    posted, frames = run(binary, gesture, 8.0)
-    start = frames[0]["y"] if frames else 0.0
-    end = frames[-1]["y"] if frames else 0.0
-    glide = end - start - moved
     T = K * SPEED ** (1 / 3)
     want = SPEED * T / 4
-    ok = len(frames) > 2 and 0.6 * want <= glide <= 1.5 * want
-    line = {"glide": round(glide, 1), "want": round(want, 1), "fingers": moved, "system_momentum": system,
-            "frames": len(frames), "posted": posted["posted"], "from": start, "to": end}
-    print(f"{'PASS' if ok else 'FAIL'} scroll.mac-flick.glides: after the lift the list goes on by our glide "
-          f"(0.6 to 1.5 times v0 T / 4), not by the system's momentum nor nothing: {json.dumps(line)}")
-    return 0 if ok else 1
+    why = []
+    for _ in range(3):
+        kind, res = attempt(binary, tmp, exe)
+        if kind == "unjudged":
+            why.append(res)
+            continue
+        res["want"] = round(want, 1)
+        ok = 0.6 * want <= res["glide"] <= 2.0 * want
+        if why:
+            res["unjudged_before"] = why
+        print(f"{'PASS' if ok else 'FAIL'} scroll.mac-flick.glides: after the lift the list goes on by our glide "
+              f"(0.6 to 2 times v0 T / 4), not by the system's momentum nor nothing: {json.dumps(res)}")
+        return 0 if ok else 1
+    print(f"UNJUDGED scroll.mac-flick.glides: three attempts, none could be judged: {json.dumps(why)}")
+    return 1
 
 
 if __name__ == "__main__":

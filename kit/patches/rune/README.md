@@ -259,6 +259,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A finger scroll in surface points, one for one (at today's pin the tag `pin-2026-12-22a`, `8a60ba7f`; at the port `1ae1efae`, the same constant set to one in `rune-window`'s Wayland seat and in `rune-host`'s layer-shell machine): a finger or continuous Wayland scroll moves a view by the points the compositor sent, and the compositor decides how far a finger's travel scrolls (D200). Upstream multiplied it by 12 (a browser's wheel units), about 126 points per millimeter of finger travel on a laptop's trackpad | behaviour `scroll-points`: `scroll.points.1x.finger`, `scroll.points.2x.finger` (12 times the points sent without it); revert: the check failed at the pin before it; at the port, the same factor of 12 was read in both places before `1ae1efae` | T369 |
 | A Wayland scroll at the compositor's time for it (`d86d455f`, tag `pin-2026-12-22c`): a flick's glide the same however late a Wayland app reads its movements | behaviour `flick`: `flick.*.paced-travel`, `.frames`, `.burst`; revert: at the pin before it the part failed, its travels changing from run to run (972 to 4747 points for one flick), and with it every reading of each stroke was within 0.1 point of the others (remote machine) | T404 |
 | A floating configure of a size the window has since left (`de03c1af`, tag `pin-2026-12-22d`): two sizes asked back to back end at the second, not at the compositor's late answer to the first; a size left more than a second ago is no longer set aside | behaviour `window-size`: `window-size.sway.grow-after-shrink` (5 rounds of a shrink and a grow on the renderer's socket); `later-size` for the bound. It gives the agent canvas's fit of a stage (two fits in a row) and any app's own resize under sway. Revert: at the pin before it, 4 and 5 of 5 rounds ended at the shrink under sway (remote machine, three runs); with the patch 5 of 5 grow. The one-second bound is argued: `later-size` passes with and without it, because sway answers every size (which clears the list) and our compositor sends no later configure of that size that a check can ask for | T410 |
+| A scroll physics keeps its own glide where the host would take the platform's momentum (`own-glide.patch`, proposed): on macOS a flick glides on our physics after the lift | `scroll.mac-flick.glides` (`tests/conformance/mac_flick.py`, in the macOS job): a flick posted through the system with its momentum after the lift must go on by 0.6 to 2 times our glide's distance. Revert: at pin-2026-12-22f the list stops at the fingers' 240 pt (glide 0); with the patch the last 30 of 30 runs in the macOS test VM glide 946 to 2,298 pt (the model 1,347). Kit's use (`with_own_glide` in `platform.rs`) is the same patch's other half: without it the check fails the same way | T457 |
 
 ## Worth offering upstream
 
@@ -297,6 +298,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A finger scroll in surface points, one for one (`8a60ba7f`) | yes | `wl_pointer.axis` is in surface points: the factor of 12 makes a trackpad scroll 12 times as far as its compositor sent, in every app on Wayland |
 | A Wayland scroll at the compositor's time for it (`d86d455f`) | yes | `wl_pointer.axis` carries the compositor's time for it; without it a busy app's flick glides by its own frames, not by the hand |
 | A floating configure of a size the window has since left (`de03c1af`) | yes | xdg-shell lets a client choose its floating size; a late answer to a size it left takes its window back under sway |
+| A scroll physics keeps its own glide (`own-glide.patch`) | yes | an app that draws its own glide on macOS cannot have it while the host chooses the platform's momentum for every window |
 
 ## The patches
 
@@ -1361,6 +1363,33 @@ This is the renderer's part of the running list of patches that their own projec
   left long ago. The renderer's own tests are not run.
 - **Upstream**: ours, worth offering (xdg-shell lets a client choose its floating size).
 - **In the pin** since 2026-12-22: de03c1af (tag pin-2026-12-22d), on d86d455f.
+
+### macOS: a scroll physics keeps its own glide
+
+- **What**: `proposed/own-glide.patch`, against pin-2026-12-22f (28df50bc). `ScrollPhysics::own_glide`
+  (off in every preset; `with_own_glide`): the glide after a trackpad lift is the runtime's own,
+  from the physics, on every platform. The runtime's one reader of the host's choice of the
+  platform's momentum (`ScrollTables::host_trackpad_momentum`) answers no while it is set, so
+  every path that branched on that choice takes the one Linux takes. The host's two writes of the
+  choice (at a window's start, and at each wheel event) are left as upstream has them. Kit sets
+  it for both of its physics (`crates/backend-rune/src/platform.rs`, `scroll_physics`).
+- **Why**: T457. At the port to upstream's head (1ae1efae, on main with 083ccff0) the macOS host
+  turned on its host trackpad momentum for every window: the runtime then makes no glide after a
+  lift and moves the view 1:1 by AppKit's momentum events. Kit drops those events and glides on
+  its own physics (docs/scrolling.md, "The system's momentum on macOS"), so on the owner's Mac a
+  flick stopped where the fingers left it: after each of 13 lifts the list moved exactly the
+  finger movement not yet drawn, then nothing. With the host's momentum, the stretch at an end
+  was the host's own too (a 10-point dead zone, then a twentieth of the pull), not our physics'.
+- **How it got through**: our earlier patch for the platform's momentum (`78297903`,
+  `system_momentum`, off in our presets) was dropped at the port as unused, and rightly: kit never
+  turned it on. What held our own glide on macOS was kit's code, which drops the momentum, and
+  "the live comparison of step 5", by hand; nothing automatic ran a real macOS window, and the
+  port's gate (pictures, size, memory, the suites on both architectures, all on Linux) never
+  lifted fingers on macOS. At the next port, read the host's macOS scroll path for any new
+  choice it makes over the app's, and run `scroll.mac-flick.glides` before the pin moves.
+- **Tests**: `scroll.mac-flick.glides` (above). The renderer's own tests are not run.
+- **Upstream**: ours, worth offering as an option (upstream's default is unchanged).
+- **In the pin**: not yet; proposed.
 
 ## Open
 

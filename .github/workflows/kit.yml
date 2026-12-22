@@ -638,6 +638,25 @@ jobs:
         echo "$line"
         { echo "### macos (arm64)"; echo; echo "$line"; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
+    - name: A flick through the system, with its momentum after the lift (scroll.mac-flick.glides)
+      # T457: the one check that runs a window on macOS. A gesture posted through the system's
+      # event tap needs the runner's session to take synthetic input; where it does not, the
+      # check says UNJUDGED with the reason, which is not a pass.
+      run: |
+        t=$(date +%s); code=0
+        (cd kit && CARGO_BUILD_JOBS=3 cargo build --release -p kit-backend-rune --example mac_flick) >"$KIT_CI_LOGS/mac-flick-build.log" 2>&1 || code=$?
+        b=$(( $(date +%s) - t ))
+        if [ "$code" != 0 ]; then
+          tail -30 "$KIT_CI_LOGS/mac-flick-build.log"
+          line="FAIL scroll.mac-flick.glides: its window does not build (exit $code, after ${b}s)"
+        else
+          line=$(python3 kit/tests/conformance/mac_flick.py kit/target/release/examples/mac_flick 2>"$KIT_CI_LOGS/mac-flick.log" | tail -1) || code=$?
+          [ -n "$line" ] || line="FAIL scroll.mac-flick.glides: the check printed nothing (exit $code; mac-flick.log)"
+          line="$line (its window built in ${b}s)"
+        fi
+        echo "$line"
+        echo "$line" >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
     - name: Keep the renderer build for later runs
       if: steps.renderer.outputs.run == ''
       run: kit/tests/ci/renderer.sh pack "$RUNNER_TEMP/renderer-out"
