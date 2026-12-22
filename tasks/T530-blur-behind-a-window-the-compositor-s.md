@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:59Z
+updated: 2026-12-22T23:09Z
 ---
 
 ## Goal
@@ -249,3 +249,7 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - The coordinator questioned the design before a further round, this being the third look. Reading: the core that the second look broke now stands; the faults are local ones around it, and the failure handling added last round, which is made simpler. One more round on this design, with a stop: a new fault that an ordinary desktop can hit, at the next look, and the scheduler is cut down (far fewer materials, no queue of claims) in place of a fifth round.
   - Also found by the agent: binding the manager 20,000 times costs 16 times what 5,000 does. The compositor's own part is constant, so one job locates it first; if it grows with a client's objects at each dispatch it concerns every protocol and becomes its own task.
 - 2026-12-22T22:59Z The coordinator read the hosted compositor run on the branch (51190499493): failure, three lines of two causes. The manager-binding cost fails its bound on the hosted runner (20,000 binds cost 14.5 times 5,000): the growth the agent found is real and shows as soon as the machine is slower. And on the cpu painter sixteen copies of one part cost 8.97 ms against 1.89 ms for one, though the check compares a square part with rounded ones, so it is made like with like before the figure is believed. Both go into the round in progress.
+- 2026-12-22T23:09Z Third look's round built and pushed at 372f101b9 (C1, C2, E1-E3, F1-F3 as schedule.rs's Health, H1, G1, H3, G2 in the README, the reader's I cases as unit cases).
+  - The managers check now judges what this global adds over binding wl_compositor (the binding curve is any global's: T582).
+  - The overlap check compares like with like, the least of the bench's frames.
+  - One remote job started: unit, clippy, the materials step, the whole check, and T582's which-side-pays measure.

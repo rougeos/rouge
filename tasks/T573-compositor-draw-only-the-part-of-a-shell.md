@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:57Z
+updated: 2026-12-22T23:20Z
 ---
 
 ## Goal
@@ -80,3 +80,22 @@ More pieces will have clear margins (notifications, the control center, the laun
   - A cure in the compositor for a changing number of parts waits until a piece needs one.
 - 2026-12-22T22:57Z The renderer patch that lets the framework name a shell piece's surface to the compositor was read whole by the coordinator against the fork's source: accepted as shaped (a call that lends the two pointers for its own length, the surface's teardown waiting meanwhile).
   - Before it goes on the fork: one build against it on the build machine, and the compositor's answer when a declaration arrives for a surface it has just closed, which must not be a protocol error.
+- 2026-12-22T23:09Z The backend's drawnAreas prop, written; one remote job started on 6dbde142 (the coordinator's word, #3268).
+  - The job builds kit against the renderer's source with the accessor patch, by path, and runs the compositor's checks and the bar's.
+  - What is in it:
+  - kit_core: ShellSurface.drawnAreas, up to 4 rectangles in points, edges outward to whole points; none, more than 4 or none left: the whole surface. React prop and docs (shell-surfaces.md, protocol.md, changes.md).
+  - backend-rune/src/drawn.rs: the planner (growth sent in after_batch before the tree's frame, the smaller set after its first presented frame, then one frame asked), a new layer surface found by its address and told the set; the closure at the call only builds, sends and flushes, said in a comment. A debug_assert and a unit test of the invariant over 2,000 random runs.
+  - The menu bar: CENTER_MOST (the panel's 320 by 90 with 24 a side for the spring), the bar and that box as a constant set, and a debug check that the pill at its start, rest and overshoot lies inside.
+  - The compositor: picture_redrawn (the scene drawn again in full) to compare with the frames as drawn; the drawn step at scale 1 and in the shrink way at 1.5; a set before the first configure and one after the layer object is gone, both taken; a new layer surface on the same wl_surface; the step in the check's list.
+  - frame_cost.py: the bar 28, 126 drawn whole and 126 drawn in part, on both painters.
+- 2026-12-22T23:19Z Remote run 20261222-230926-ce52 on 6dbde142: passed, 285 s, outputs removed.
+  - Compositor: build, 9 unit tests, clippy clean. Step drawn: 0 failed on pixman (9.7 s) and gles (9.8 s), scale 1 and the shrink way at 1.5. Each change of the part: the screen as drawn equals the scene drawn again, 0 pixels differ. The races (no configure yet; layer object gone) taken with no error. A new layer surface on the same wl_surface starts whole.
+  - Kit against the renderer with the accessor patch, by path: applied, the addon built; kit-core's shell tests pass; the planner's random invariant test passes; its hand-written test failed on its own first step (the planner starts from a whole surface, the test did not). Fixed in 2f142614, not run again.
+  - The bar's part of the behaviour suite: all PASS (caps-lock pill FIXED, as before). The bar's set reached the compositor: [[0,0,1463,28],[548,28,368,98]], 2 parts.
+  - frame_cost.py at 2560x1600 and 1.75, window dragged under the bar's clear part, median of about 400 frames, then full redraws:
+  - pixman: 28 tall 6.99 ms, 126 whole 7.36, 126 drawn 7.31; full redraw 3.75, 4.12, 3.89.
+  - gles: 0.35, 0.36, 0.36; full 2.71, 3.13, 2.96.
+  - The gap between 28 and 126 whole is 0.4 ms in this run, not the 3.4 ms T555 measured. The window passes under the declared middle box, which is still blended.
+- 2026-12-22T23:20Z The fork patch builds and the framework's side works against it (the bar's set reached the compositor, 2 parts); the races are cases in the check (a closed layer surface, one with no first configure: accepted, no error); the framebuffer equals a full redraw after every change on both painters.
+  - But the saving is not reproduced: at 2560x1600 at 1.75 on the cpu painter, a window dragged under the bar costs 6.99 ms a frame with a 28 pt bar, 7.36 with the 126 pt surface whole and 7.31 with the set declared. The gap is 0.4 ms, not the 3.4 ms this task was created on, and nothing on the gpu.
+  - The coordinator holds the fork patch and everything else until one interleaved measurement (three variants, two scenes, both painters, two sizes, and the earlier scene rebuilt). If the gap stays under about half a millisecond everywhere, the work stops on its branch: a protocol, a fork patch and a timing rule are not worth it.
