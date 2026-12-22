@@ -17,7 +17,9 @@ import importlib.machinery
 import importlib.util
 import hashlib
 import hmac
+import json
 import os
+import resource
 import shutil
 import stat
 import subprocess
@@ -32,6 +34,16 @@ loader = importlib.machinery.SourceFileLoader("machine_secret", PATH)
 spec = importlib.util.spec_from_loader("machine_secret", loader)
 ms = importlib.util.module_from_spec(spec)
 loader.exec_module(ms)
+
+# machine-secret lowers the core limit of whatever process runs it, main()
+# and call() alike (T362), and a lowered hard limit cannot be raised again
+# by this unprivileged process. So the tests here run with that one function
+# made a no-op, and the tests of the limit itself run in a forked child
+# (in_child below) that puts the real one back: the real code is what they
+# test, and this process keeps its limits for the next test.
+REAL_NO_CORE_DUMPS = ms.no_core_dumps
+ms.no_core_dumps = lambda: None
+REPO = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 
 
 class Hkdf(unittest.TestCase):
@@ -585,6 +597,177 @@ class Backends(unittest.TestCase):
         self.use("tpm2")
         got = self.legacy()
         self.assertEqual(got, (b"%032d" % 5).hex().encode())
+
+    # No core dumps (T362): every keeper the dispatcher starts sees its core
+    # limit at zero, soft and hard, whichever verb it runs, so a keeper that
+    # crashes while it holds an answer leaves no dump of it; whoever calls
+    # call() ends with its own limit at zero too (it may hold the answer);
+    # and the program lowers its own limit before it does anything else.
+    def in_child(self, fn):
+        """fn() in a forked child with the real no_core_dumps and its soft
+        core limit raised to its hard one (a keeper that merely inherited it
+        would show something other than 0/0); returns fn's result and the
+        child's own limit at the end. This process keeps its limits."""
+        if resource.getrlimit(resource.RLIMIT_CORE)[1] == 0:
+            self.skipTest("this machine's hard core limit is 0 already: an inherited limit proves nothing")
+        self.seen = os.path.join(self.tmp.name, "seen")
+        r, w = os.pipe()
+        pid = os.fork()
+        if pid == 0:
+            code = 0
+            try:
+                os.close(r)
+                ms.no_core_dumps = REAL_NO_CORE_DUMPS
+                hard = resource.getrlimit(resource.RLIMIT_CORE)[1]
+                resource.setrlimit(resource.RLIMIT_CORE, (hard, hard))
+                out = {"result": fn(), "own": list(resource.getrlimit(resource.RLIMIT_CORE))}
+            except BaseException as e:
+                out, code = {"error": repr(e)}, 1
+            os.write(w, json.dumps(out).encode())
+            os._exit(code)
+        os.close(w)
+        with os.fdopen(r, "rb") as f:
+            out = json.loads(f.read() or b"{}")
+        os.waitpid(pid, 0)
+        self.assertNotIn("error", out, out.get("error"))
+        return out["result"], tuple(out["own"])
+
+    def limits_keeper(self, name):
+        """A keeper (python, so that it reads its limit as the kernel holds
+        it) that writes its verb and its core limit to seen, then answers."""
+        p = os.path.join(self.dir, name)
+        with open(p, "w") as f:
+            f.write(f"#!{sys.executable} -I\n"
+                    "import resource, sys\n"
+                    f"with open({os.path.join(self.tmp.name, 'seen')!r}, 'a') as f:\n"
+                    "    f.write('%s %d %d\\n' % ((sys.argv[1],) + resource.getrlimit(resource.RLIMIT_CORE)))\n"
+                    f"v = sys.argv[1]\n"
+                    f"if v == 'probe': print({name!r})\n"
+                    "elif v == 'derive': sys.stdout.buffer.write(b'%032d' % 7)\n"
+                    "elif v == 'describe': print('boot-state=none')\n")
+        os.chmod(p, 0o755)
+        return p
+
+    def limits(self):
+        with open(self.seen) as f:
+            return [tuple(l.split()) for l in f]
+
+    def test_every_verb_runs_with_no_core_dump(self):
+        p = self.limits_keeper("tpm2")
+        self.use("tpm2")
+
+        def run():
+            self.key()                                    # probe, derive
+            self.legacy()                                 # probe, derive
+            state = ms.state_dir("tpm2", self.state)
+            ms.call(p, "describe", state=state, name="tpm2")
+            ms.call(p, "clear", state=state, name="tpm2")
+        _, own = self.in_child(run)
+        seen = self.limits()
+        self.assertEqual([v for v, *_ in seen], ["probe", "derive", "probe", "derive", "describe", "clear"])
+        for verb, soft, hard in seen:
+            self.assertEqual((soft, hard), ("0", "0"), f"{verb}: core limit {soft}/{hard}, not 0/0")
+        self.assertEqual(own, (0, 0), "the caller of key() and call() keeps a core limit")
+
+    def test_a_caller_of_call_without_main_ends_at_zero(self):
+        # Whoever calls call() may hold the answer in its own memory: call()
+        # lowers that process's limit at its entry, main() or not.
+        p = self.limits_keeper("tpm2")
+
+        def run():
+            state = ms.state_dir("tpm2", self.state)
+            return ms.call(p, "derive", "x", state=state, name="tpm2", limit=32).returncode
+        rc, own = self.in_child(run)
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.limits(), [("derive", "0", "0")])
+        self.assertEqual(own, (0, 0), f"the caller of call() ends with its core limit at {own}, not 0/0")
+
+    def test_variant_keeper_runs_with_no_core_dump(self):
+        self.backend("tpm2", "printf '%032d' 1")
+        self.use("tpm2")
+        path = os.path.join(self.vexec, "apple-m1", "machine-secret")
+        os.makedirs(os.path.dirname(path))
+        os.rename(self.limits_keeper("apple-m1"), path)
+        self.variant("apple-m1", "", exe=False)
+        n, own = self.in_child(lambda: len(self.key()))
+        self.assertEqual(n, 32)
+        self.assertEqual(self.limits(), [("probe", "0", "0"), ("derive", "0", "0")])
+        self.assertEqual(own, (0, 0))
+
+    def test_the_program_lowers_its_own_limit_first(self):
+        # A separate process, so that this one keeps its limits: it raises
+        # its soft limit to its hard one, runs main (refused, as it is not
+        # root here, or for another reason as root), and prints its limit.
+        code = ("import importlib.machinery, importlib.util, resource, sys\n"
+                "h = resource.getrlimit(resource.RLIMIT_CORE)[1]\n"
+                "resource.setrlimit(resource.RLIMIT_CORE, (h, h))\n"
+                f"l = importlib.machinery.SourceFileLoader('ms', {PATH!r})\n"
+                "m = importlib.util.module_from_spec(importlib.util.spec_from_loader('ms', l))\n"
+                "l.exec_module(m)\n"
+                "m.main(['machine-secret', 'frobnicate'])\n"
+                "print('%d %d' % resource.getrlimit(resource.RLIMIT_CORE))\n")
+        r = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.stdout.split(), ["0", "0"], r.stderr)
+
+
+# Who asks machine-secret for a key (T362, the review's M1): the process
+# that reads the 32 bytes holds them as surely as the keeper, so each one
+# runs with core dumps off too. Every file of the repository that names the
+# installed program is listed here, as a caller (with the unit that runs it)
+# or as a file that only names it; a new one fails this test until it is
+# placed, and a caller is placed only once it runs with no core dumps.
+CALLERS = {
+    "os/files/machine-area/rouge-machine-area": "os/files/machine-area/rouge-machine-area.service",
+}
+NAMES_ONLY = {
+    ".github/workflows/base.yml",              # lint: the program is in the image
+    "os/elements/rouge/machine-area.bst",      # installs it
+    "os/files/machine-area/machine-secret-tpm2",  # keepers: name their contract
+    "os/files/machine-area/machine-secret-none",
+}
+# Tests, docs and the task board name it as they like.
+NOT_SEARCHED = [":!*.md", ":!tasks/", ":!os/tests/"]
+
+
+class Callers(unittest.TestCase):
+    def named_by(self):
+        try:
+            r = subprocess.run(["git", "-C", REPO, "grep", "-l", "-I", "-P",
+                                r"/usr/libexec/rouge/machine-secret(?![\w.-])|libexecdir\}/rouge/machine-secret(?![\w.-])",
+                                "--", ".", *NOT_SEARCHED], capture_output=True, text=True, timeout=60)
+        except FileNotFoundError:
+            if os.environ.get("GITHUB_ACTIONS") == "true":
+                self.fail("no git in CI")
+            self.skipTest("no git here")
+        if r.returncode not in (0, 1) or not os.path.exists(os.path.join(REPO, ".git")):
+            # In CI this is a checkout with git: a skip there would hide a caller.
+            if os.environ.get("GITHUB_ACTIONS") == "true":
+                self.fail(f"git grep -P failed in CI: {r.stderr.strip()}")
+            self.skipTest(f"not a git checkout, or git grep -P failed: {r.stderr.strip()}")
+        return set(r.stdout.split())
+
+    def test_every_file_that_names_it_is_placed(self):
+        found = self.named_by()
+        new = found - set(CALLERS) - NAMES_ONLY
+        self.assertFalse(new, f"{sorted(new)} name machine-secret: if one asks for a key, run it with core dumps "
+                              "off (its unit's LimitCORE=0 and the script's own ulimit -c 0) and add it to CALLERS; "
+                              "otherwise add it to NAMES_ONLY")
+        gone = (set(CALLERS) | NAMES_ONLY) - found
+        self.assertFalse(gone, f"{sorted(gone)} no longer name machine-secret: take them off the lists")
+
+    def test_every_caller_runs_with_no_core_dumps(self):
+        for script, unit in CALLERS.items():
+            with open(os.path.join(REPO, unit)) as f:
+                lines = [l.strip() for l in f]
+            service = lines[lines.index("[Service]") + 1:]
+            service = service[:next((i for i, l in enumerate(service) if l.startswith("[")), len(service))]
+            self.assertIn("LimitCORE=0", service, f"{unit}: no LimitCORE=0 in [Service]")
+            with open(os.path.join(REPO, script)) as f:
+                text = f.read()
+            lowered = text.find("\nulimit -c 0\n")
+            asks = text.find('"${ms}"')
+            self.assertGreaterEqual(lowered, 0, f"{script}: does not lower its own core limit (ulimit -c 0)")
+            self.assertLess(lowered, asks, f"{script}: lowers its core limit only after it asks for a key")
 
 
 class TestList(unittest.TestCase):

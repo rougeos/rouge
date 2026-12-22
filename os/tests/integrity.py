@@ -3678,6 +3678,36 @@ def t_keeper_hook():
            crit, ok, f"results: {got}\n{out}")
 
 
+def t_keeper_dump():
+    """MS3: a keeper of the machine's secret that crashes while it holds
+    what it would answer leaves no core dump when machine-secret started it
+    (task T362), against a control: the same keeper started by hand leaves
+    one that holds the marker (os/tests/keeper-dump-guest.sh)."""
+    crit = ("On the TEST image, a test keeper put at run time where a variant's keeper goes, holding a random marker "
+            "read from a root-only file in memory (never an argument or the environment), crashes with SIGSEGV in "
+            "derive (a read at address 0). Started by hand with its soft core limit raised to its hard one (the control): systemd-coredump "
+            "keeps its dump and the dump holds the marker. Started by `machine-secret key machine-area`, from a shell "
+            "whose soft core limit is raised the same way: the key is refused (derive: exit -11, no byte of key out), "
+            "the keeper read its own core limit as 0/0, systemd-coredump logged the crash 'without generating a "
+            "coredump', coredumpctl has no dump of it, no file appeared under /var/lib/systemd/coredump nor in the "
+            "keeper's working folder, and the marker is nowhere in the journal since the crash. The machine area's unit, "
+            "which reads the key, has its core limit at 0/0. kernel.print-fatal-signals is 0, and on aarch64 "
+            "debug.exception-trace is 0 (the kernels' defaults). The image's core_pattern, the handler's unit and its "
+            "configuration are printed as evidence")
+    d = overlay("MS3")
+    with vm(d, "MS3") as v:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "keeper-dump-guest.sh"), "/run/ms3.sh")
+        _, out = v.run("bash /run/ms3.sh 2>&1", timeout=600)
+        v.poweroff()
+    got = dict(re.findall(r"^result (\S+) (yes|no)", out, re.M))
+    want = ["control-dump-holds-marker", "refused", "keeper-limit-zero", "no-dump-kept", "handler-saw-the-crash",
+            "marker-not-in-journal", "unit-limit-zero", "crash-logging-default"]
+    ok = all(got.get(k) == "yes" for k in want) and "setup" not in got
+    record("MS3", "A keeper that crashes while it holds its answer leaves no core dump through machine-secret",
+           crit, ok, f"results: {got}\n{out}")
+
+
 def t_update_from_old():
     """U3: an update from the newest green base run on main to this run's
     image (image B), on a disk with an account and a marker in its machine
@@ -4398,6 +4428,7 @@ TESTS["G7"] = t_play  # the play set and the painter in a session with ours (tas
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
 TESTS["MS2"] = t_keeper_hook  # a hardware variant's keeper through the hook (task T260, stage 4)
+TESTS["MS3"] = t_keeper_dump  # a keeper that crashes leaves no core dump (task T362)
 TESTS["MS1"] = t_machine_secret  # the machine area through machine-secret, its migration (task T260)
 TESTS["U3"] = t_update_from_old  # an update from main's image keeps the area and an account (task T260)
 TESTS["PC"] = t_product_credentials  # what reaches the product from outside its signed UKI (task T218); records PC, PA and PE
