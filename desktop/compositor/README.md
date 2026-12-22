@@ -23,6 +23,23 @@ shares no build with the renderer.
   - Input comes from libinput: keyboard, pointer and scroll. Key repeat is the client's job; the
     seat tells clients the delay and rate (600 ms, 25 a second). Ctrl+Alt+F1 to F12 switch virtual
     terminals through logind.
+  - Scrolling (D200, T369; `src/scroll.rs`): every scroll goes through one function, and a
+    client is sent `wl_pointer.axis` in surface points. A finger's movement on a trackpad is
+    multiplied by `gain * v / (v + v_half)`, where `v` is the fingers' speed over the last 40 ms,
+    in libinput's units a second (a trackpad reports about 10.5 of them a millimeter of travel, at
+    every speed). The default is linear, gain 1 and `v_half` 0: the points libinput gives. A
+    wheel's clicks, a continuous source and the stop at the end of a finger scroll are sent as
+    they come. Change the two values on a running session through the control socket
+    (`set_scrolling`, below; the control socket must be on, as in the test image's session), for
+    example `gain 1, v_half 130` to damp slow strokes:
+
+    ```sh
+    python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(sys.argv[2].encode()+b"\n"); print(s.makefile().readline())' \
+      "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control" '{"cmd":"set_scrolling","gain":1,"v_half":130}'
+    ```
+
+    The values last until the compositor stops. They are not settled: the owner settles them by
+    trial on the hardware (T369).
   - `--headless` is an output with no screen, drawn into a buffer of its own, paced at 60 Hz. It
     is for checks.
 - **Drawing.** OpenGL ES through EGL on a GPU. When the only EGL device is a software one (a VM),
@@ -544,11 +561,12 @@ shares no build with the renderer.
   not be on in the product in this form: reading the screen there needs a broker that asks the
   user. It speaks JSON lines, one request and one answer a line, and only reads: nothing in this
   stage injects input or changes the desktop, except `set_scale` (the display's scale, until there
-  is a setting for it; the framework's checks use it too). Any process of the user can so make
+  is a setting for it; the framework's checks use it too) and `set_scrolling` (how far a finger's
+  travel scrolls, the same). Any process of the user can so make
   the compositor lay out and draw everything again as often as it asks: that is accepted, as it
   is the same user, the socket is mode 0600, and the product session never passes `--control`
-  (the test image's session does). The check's `test_click` and `test_key`
-  answer only on the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`.
+  (the test image's session does). The check's `test_click`, `test_key`, `test_motion` and
+  `test_scroll` answer only on the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`.
 
   | Request | Answer |
   | --- | --- |
@@ -557,6 +575,8 @@ shares no build with the renderer.
   | `{"cmd":"picture"}` | a header line `{"ok":true,"width":W,"height":H,"bytes":N}`, then the output as a PNG of N bytes; the client writes it where it wants |
   | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `way_note` (why the way in force is not the one asked, when it is not), `size` in pixels, `logical` size in points, `usable` (the area windows are placed in, the reserving pieces left out: x, y, width, height in points), `pointer` (where it is, in points), `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
   | `{"cmd":"set_scale","scale":1.5,"way":"shrink","nudge":true}` | the output's scale changed now: a number from 0.25 to 8 (kept in 120ths), or `"default"`; `way` (optional) `exact` or `shrink`, and alone it switches the way at the same scale; `nudge` (optional) moves the scale to the nearest the screen divides by (an output with no size is refused); `output` may name the output (there is one). Answers `scale` and the output as `scale` does; anything else is refused with `ok: false` and changes nothing |
+  | `{"cmd":"scrolling"}` | how a finger's travel becomes scroll distance: `gain`, `v_half` (in libinput's units a second), the `default` of each, and a note on the units |
+  | `{"cmd":"set_scrolling","gain":1,"v_half":130}` | either or both set now: `gain` above 0 and at most 10, `v_half` from 0 to 10000 (0: the gain at every speed), or `"gain":"default"` alone for both defaults. Answers as `scrolling`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"frames"}` | the frame log: frames drawn since start, empty repaints, page flips, `ready_ms`, `first_frame_ms`, `first_flip_ms`, `first_window_ms`, `first_window_frame_ms`, the last 64 frames as [ms since start, µs to draw], and `sharp`: the last frame's enlarging filter, sharp (true) or smoothed, for the output's pass and the shrink way's picture (null: not drawn or not known) |
 
   On the screen, the picture is the scene drawn again in full with the screen's renderer into a
@@ -1065,6 +1085,14 @@ painter, that shadow, reaching no further than its own 16 points. The control so
 (`frames::shadow_key`), and says whether it is painted: kit's painter check
 (`kit/packages/components/test/painter.py`) asks the real painter for every window shadow of the
 design's tokens that way.
+
+Then scrolling (T369, `scrolling`), with the probe summing the `wl_pointer.axis` it receives and
+the control socket's `test_scroll` (test input only; each event may carry its own time,
+`time_us`, so a stroke's speed is exact): the feel read back, linear by default, where a finger's
+60 units arrive as 60 points and then its stop; at gain 0.5 and `v_half` 750, a stroke at 750
+units a second gets a quarter and one at 250 an eighth; a wheel's click (15 points, one step) and
+a continuous source arrive as they came; values out of bounds refused, changing nothing; `v_half`
+set alone keeps the gain; and `"default"` puts the defaults back.
 
 Then the lesser findings of the outside readings (T303, `lesser` and `control_file`): a frame
 asked before a maximized window's first commit leaves the bar's room; a maximized window is placed

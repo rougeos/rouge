@@ -5,7 +5,8 @@ status: in-progress
 owner: spell checking agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:35Z
+updated: 2026-12-22T02:06Z
+blocked: the coordinator: no agent is at work on it. Spell checking is on main; what is left is the coordinator's look on the booted image (type a misspelled word), which comes with the next play image
 ---
 
 ## Goal
@@ -78,3 +79,4 @@ A field says whether it is checked with a prop; the default follows the kind of 
   - Pictures: none changed in CI. The test container has no dictionary, so no field marks anything in a picture; on macOS and on the image, a TextInput whose text the checker rejects will now show a mark.
 - 2026-12-21T12:35Z Landed on main (72ac54e4), run 50795510331 read by the coordinator with the code: one prop, spelling (off, check, correct), as the owner chose (D216). Left for its last item: seen on the image with the image's own dictionaries (the image's kit commit moves with its next pin push), and the macOS system checker at run time (the coordinator looks in the canvas after the module's rebuild).
 - 2026-12-21T12:35Z checked: A prop on the text fields (a predicate, named by kit/docs/component-style.md's rules), through core and the protocol to the backend, with the defaults per kind of field; nothing of the renderer in what a developer writes
+- 2026-12-22T02:06Z blocked: the coordinator: no agent is at work on it. Spell checking is on main; what is left is the coordinator's look on the booted image (type a misspelled word), which comes with the next play image

@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T01:40Z
+updated: 2026-12-22T01:54Z
 parent: T101
 ---
 
@@ -135,3 +135,6 @@ Lean: 1
   - The three things the reader could not see: a focus change resets the cursor (yes); the painter's hot spot is within half a pixel of the theme's; wl_surface.offset is not folded into the hot spot, for drawing as sent either: a follow-up.
   - The debug mark: off by default; ROUGE_CURSOR_DEBUG=on or the control socket's cursor_debug; an 8-point square by the hot spot, green when recognized, magenta when drawn as sent, blue for a named cursor or our own; misses logged once each.
   - Not merged yet: the branch is 27 commits behind main, so it merges main after the check's warm-up fix lands and takes one four-part run.
+- 2026-12-22T01:54Z Merged main with the warm-up fix (T380) and pushed kit/t106-recognize fa1f2719, no job named, for the four-part run.
+  - STEP_SECONDS gets cursor_pictures (43, 44), scaled from local times against cursors'.
+  - On the merge: layer_first, cursors and cursor_pictures pass on both renderers; clippy is clean; 32 unit tests pass.

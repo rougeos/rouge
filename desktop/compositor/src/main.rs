@@ -14,6 +14,7 @@ mod pieces;
 mod recognize;
 mod render;
 mod scale;
+mod scroll;
 mod session;
 mod shape;
 mod shell;

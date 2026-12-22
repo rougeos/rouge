@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T01:45Z
+updated: 2026-12-22T01:59Z
 ---
 
 ## Goal
@@ -23,9 +23,9 @@ It is the look of every window on the first machine the owner tries.
 ## Done when
 
 - [ ] On the GLES renderer a window with a declared radius has rounded corners whatever its buffer (shared memory, dmabuf) and whatever the scale (1, 1.25, 1.5, 1.75, 2), clipped in a shader; its shadow follows the same shape
-- [ ] The pixman renderer keeps today's mask path, and says so where it cannot round (a dmabuf never reaches it)
-- [ ] The control socket's radius_drawn says what is really drawn: 0 where the corners are square
-- [ ] A check on the GLES job reads the corner pixels of a window whose buffer is a dmabuf or goes through a viewport, at 1 and 1.5, first seen failing on main
+- [x] The pixman renderer keeps today's mask path, and says so where it cannot round (a dmabuf never reaches it)
+- [x] The control socket's radius_drawn says what is really drawn: 0 where the corners are square
+- [x] A check on the GLES job reads the corner pixels of a window whose buffer is a dmabuf or goes through a viewport, at 1 and 1.5, first seen failing on main
 - [ ] The coordinator has seen it on the image in the GPU virtual machine, and the Mac hardware coordinator has confirmed it on the laptop
 
 ## Log
@@ -60,3 +60,41 @@ It is the look of every window on the first machine the owner tries.
   - So no cost seen on llvmpipe, rather a little less (no corner copies, no three-rectangle cut). No render pass is added: the corners' squares are drawn in the frame's own pass with another program.
   - A real GPU's time is still to be seen on the laptop.
   - Main merged in (the check in four parts, T365); the new step has its time in the check's table.
+- 2026-12-22T01:46Z Ready at b17687ab (main merged in), not pushed yet: the coordinator asked to wait for the warm-up fix of the check (T380) on main, then merge it and push once.
+  - Re-run after the merge (remote): corners_any passes on GLES and pixman, now at 1, 1.25, 1.5, 1.75 and 2; clippy with warnings as errors clean; window_frames, stuck, shapes, shape_review and server_frames green on both.
+  - Not verified here: a real GPU, a dmabuf client, and the curve against kit's own painter's mask on a real panel.
+- 2026-12-22T01:46Z checked: The pixman renderer keeps today's mask path, and says so where it cannot round (a dmabuf never reaches it)
+- 2026-12-22T01:46Z checked: The control socket's radius_drawn says what is really drawn: 0 where the corners are square
+- 2026-12-22T01:46Z checked: A check on the GLES job reads the corner pixels of a window whose buffer is a dmabuf or goes through a viewport, at 1 and 1.5, first seen failing on main
+- 2026-12-22T01:47Z The fix is built (b17687ab, not pushed: it waits for the check's warm-up fix, T380). Both outside readers were started on its source change by the coordinator at 01:48Z, from empty folders outside the repository.
+- 2026-12-22T01:52Z Pushed kit/t377-gles-corners at 120d6ac3 (main at fa8e1340 merged in, with the warm-up fix of T380; the one conflict was the check's time table, both entries kept). The desktop workflow's run 50948491731/50948491629 started; the desktop one is 50948491629.
+- 2026-12-22T01:55Z The first outside reader's findings (correctness; it declined the hostile-input reading, which the second reader has), passed to the agent with the coordinator's ruling on each:
+  - medium: surfaces that overlap in a corner are each multiplied by the corner's coverage, so the anti-aliased ring is too opaque (a subsurface over the root; the dim layer). To be measured; the opaque case fixed by not drawing the lower surface there; no intermediate target now.
+  - medium: a geometry change can leave stale corner pixels (the redraw key omits the clip's size). To fix.
+  - medium, in the software renderer's older path: a subsurface over a corner shows the root's pixels; its corner cache omits the geometry. To fix or decline.
+  - low: radius_drawn reports eligibility, not what was drawn, in three fallback cases; the dim's pixel buffer survives recovery. To fix.
+  - not established by the reader, to be checked by the agent: a single-pixel buffer (texture program or solid), an opaque-format buffer's corner.
+  - found correct: the program restored on every path, uniforms, popups and cursor untouched, small sizes, the inverse projection, alpha, opaque regions.
+- 2026-12-22T01:56Z The second outside reader's findings (it did the hostile-input reading and found no way to crash the compositor, read another client's memory, or leave the corner program in place for another element), passed to the agent with rulings:
+  - medium: stale corners on a geometry change with no element damage, three triggers (the same fault as the first reader's). The fix damages only the old and new corner squares, not the whole output, which also answers its point that a client flipping its radius each frame forces full repaints.
+  - medium: radius_drawn overstated in three more software-path cases (another shm format; a root buffer smaller than the geometry; no mask piece).
+  - low: unchecked integer arithmetic at extreme coordinates; the dim buffer not freed.
+  - low, latent: a single-pixel buffer is drawn as a solid, not through the texture program; that protocol is not offered today, so a note where it would be enabled.
+  - not assessed by it, asked of the agent: whether the hardware backend's renderer can change after start; the cost of a shrink reset.
+  - Both raw readings are kept untracked in build/t377-review/.
+- 2026-12-22T01:57Z The two outside readings are in (the coordinator's rulings, by agentcom). The plan: each finding gets its check first, seen failing on the pushed head, then the fix; one push when all are answered.
+  - Overlapping surfaces in a corner get coverage twice (a subsurface, the dark layer): measure the ring; skip a lower surface where an upper one is opaque in a corner; the dark layer applied in the shader there.
+  - A change of the cut (size, origin, radius) with no element damage: the rounded element damages its old and new corner squares, no full redraw; the damage measured before and after for a resize step and a radius flip.
+  - Pixman: decline when a subsurface reaches a corner; the corner cache keyed on the geometry; refuse other formats and geometry outside the buffer.
+  - radius_drawn from what was drawn.
+  - The dark layer's pixel freed on recovery; saturating arithmetic with a unit test at the extremes.
+  - ARGB and XRGB both checked; single-pixel buffers (not offered) and external textures (not reachable headless) written as limits.
+- 2026-12-22T01:59Z The outside readings' checks (step corners_review, and a unit test), run on the remote machine against the pushed code (120d6ac3 plus the checks and a damage counter):
+  - FAIL gles at 1: an opaque subsurface over the root's corner: largest difference 27 of 255 from the curve over the background (alone: 1). At 2: 28 (alone: 1).
+  - FAIL gles: a stopped window's dark layer: largest difference 60 of 255 in its corner.
+  - FAIL gles: damage of a radius flip (16 to 17): 522148 pixels, more than the whole output (480000; the shrink reset and full redraw); a resize step: 80352.
+  - FAIL pixman: a subsurface over a corner shows the root's pixels there ((51, 85, 170) where the subsurface is grey), radius_drawn 16.
+  - FAIL pixman: with no painter, square corners but radius_drawn 16.
+  - FAIL unit test round_squares_at_the_extremes: attempt to add with overflow in squares().
+  - PASS already: the three geometry triggers (grown with no new buffer, shrunk over a subsurface, grown over an opaque subsurface): the root's crop changes size with the geometry, so the damage tracker redraws its old and new area. The fix is made all the same (the cut's damage follows the cut).
+  - PASS: an ARGB buffer through a viewport is cut like an XRGB one (1 of 255); wp_single_pixel_buffer is not offered.
