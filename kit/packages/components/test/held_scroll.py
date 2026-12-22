@@ -9,7 +9,9 @@ times it was made at, so its glide is the same as an unheld one's.
 Each trial, in one launch with the hold on, alternating:
 
 - `alone`: a flick on the list (a two-finger touchpad swipe of the session's virtual pointer,
-  then the fingers lift), with nothing held;
+  then the fingers lift, each event stamped with the compositor's clock at exactly MOVE_MS
+  apart, so that every flick has the same speed whenever it is read: `flick` in
+  tests/tools/vinput), with nothing held;
 - `held`: a click on the stall box (150 ms of the app's work), then at once a click on a row and
   the same flick, all in one write: the row's click is held until the app answers the stall,
   and the flick waits behind it.
@@ -75,7 +77,7 @@ def main():
         # A point in the list's upper third, a row's middle away from a row's edge.
         wy = lst[1] + lst[3] / 3
         px, py = int(o["x"] + lst[0] + lst[2] / 2), int(o["y"] + wy)
-        swipe = f"swipe {DY} {MOVES} {MOVE_MS}\n"
+        swipe = f"flick {DY} {MOVES} {MOVE_MS}\n"
         for i in range(2 * TRIALS):
             send(f"move {px} {py}\n")
             time.sleep(0.3)

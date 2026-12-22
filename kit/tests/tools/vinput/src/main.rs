@@ -14,9 +14,18 @@
 //!   swipe DY N MS two-finger touchpad swipe: N moves of DY points, MS apart, then lift
 //!                 (a finger's axis value is in surface points: our apps move by exactly that, T369)
 //!   swipe2 DX DY N MS  the same, each move DX points right and DY down at once
+//!   flick DY N MS `swipe`, each event stamped with the time it was planned for on the clock
+//!                 compositors stamp input with (CLOCK_MONOTONIC): a client that reads the
+//!                 compositor's time for a scroll sees exactly MS between moves, however late
+//!                 each is sent or read (the other commands' times are vinput's own, which a
+//!                 client reads as no time)
 //!   key CODE down|up   a key of a virtual keyboard (its evdev code), with the US layout's
 //!                 keymap: its keys repeat while held, as a desktop keyboard's do (wtype's own
 //!                 keymap has keys that never repeat). Made at the first key.
+//!   ime-start     an input method on the seat (input-method-v2), made before the field it
+//!                 types in takes focus, so that the compositor activates it there
+//!   ime TEXT      the input method commits TEXT (the rest of the line) to the focused field
+//!   ime-stop      the input method gone again
 //!
 //! Usage: vinput FIFO WIDTH HEIGHT
 
@@ -28,6 +37,9 @@ use std::os::fd::AsFd;
 
 use wayland_client::protocol::{wl_pointer, wl_registry, wl_seat};
 use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop, globals::GlobalListContents};
+use wayland_protocols_misc::zwp_input_method_v2::client::{
+    zwp_input_method_manager_v2::ZwpInputMethodManagerV2, zwp_input_method_v2::{self, ZwpInputMethodV2},
+};
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{
     zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1, zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1,
 };
@@ -35,7 +47,11 @@ use wayland_protocols_wlr::virtual_pointer::v1::client::{
     zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1, zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1,
 };
 
-struct State;
+/// The input method's `done` events so far: its commits name the last.
+#[derive(Default)]
+struct State {
+    done: u32,
+}
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
     fn event(_: &mut Self, _: &wl_registry::WlRegistry, _: wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
@@ -45,6 +61,15 @@ delegate_noop!(State: ZwlrVirtualPointerManagerV1);
 delegate_noop!(State: ZwlrVirtualPointerV1);
 delegate_noop!(State: ZwpVirtualKeyboardManagerV1);
 delegate_noop!(State: ZwpVirtualKeyboardV1);
+delegate_noop!(State: ZwpInputMethodManagerV2);
+
+impl Dispatch<ZwpInputMethodV2, ()> for State {
+    fn event(state: &mut Self, _: &ZwpInputMethodV2, event: zwp_input_method_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if matches!(event, zwp_input_method_v2::Event::Done) {
+            state.done += 1;
+        }
+    }
+}
 
 /// The US layout, compiled by the client from its own keyboard data.
 const KEYMAP: &str = "xkb_keymap {
@@ -67,6 +92,15 @@ fn keyboard(mgr: &ZwpVirtualKeyboardManagerV1, seat: &wl_seat::WlSeat, qh: &Queu
     kb
 }
 
+/// CLOCK_MONOTONIC in milliseconds, as compositors stamp input (cut to the protocol's 32 bits).
+#[allow(unsafe_code)]
+fn monotonic_ms() -> u32 {
+    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: `ts` is a valid, writable timespec for the duration of the call.
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
+    (ts.tv_sec as u64 * 1000 + ts.tv_nsec as u64 / 1_000_000) as u32
+}
+
 const BTN_LEFT: u32 = 0x110;
 const BTN_RIGHT: u32 = 0x111;
 
@@ -84,7 +118,10 @@ fn main() {
     let ptr = mgr.create_virtual_pointer(Some(&seat), &qh, ());
     let kb_mgr: Option<ZwpVirtualKeyboardManagerV1> = globals.bind(&qh, 1..=1, ()).ok();
     let mut kb: Option<ZwpVirtualKeyboardV1> = None;
-    queue.roundtrip(&mut State).unwrap();
+    let im_mgr: Option<ZwpInputMethodManagerV2> = globals.bind(&qh, 1..=1, ()).ok();
+    let mut im: Option<ZwpInputMethodV2> = None;
+    let mut state = State::default();
+    queue.roundtrip(&mut state).unwrap();
     let start = Instant::now();
     let t = || start.elapsed().as_millis() as u32;
     eprintln!("vinput: ready ({w}x{h}), reading {fifo}");
@@ -161,6 +198,24 @@ fn main() {
                     ptr.axis_stop(t(), wl_pointer::Axis::HorizontalScroll);
                     ptr.axis_stop(t(), wl_pointer::Axis::VerticalScroll);
                 }
+                ["flick", dy, n, ms] => {
+                    let dy: f64 = dy.parse().unwrap_or(0.0);
+                    let n: u32 = n.parse().unwrap_or(1);
+                    let ms: u32 = ms.parse().unwrap_or(8);
+                    let (base, began) = (monotonic_ms(), Instant::now());
+                    for i in 0..=n {
+                        let due = std::time::Duration::from_millis(u64::from(i * ms));
+                        std::thread::sleep(due.saturating_sub(began.elapsed()));
+                        ptr.axis_source(wl_pointer::AxisSource::Finger);
+                        if i < n {
+                            ptr.axis(base + i * ms, wl_pointer::Axis::VerticalScroll, dy);
+                        } else {
+                            ptr.axis_stop(base + i * ms, wl_pointer::Axis::VerticalScroll);
+                        }
+                        ptr.frame();
+                        conn.flush().unwrap();
+                    }
+                }
                 ["key", code, state] if kb_mgr.is_some() => {
                     let code: u32 = code.parse().unwrap_or(0);
                     let k = kb.get_or_insert_with(|| {
@@ -170,6 +225,22 @@ fn main() {
                     });
                     k.key(t(), code, if *state == "down" { 1 } else { 0 });
                 }
+                ["ime-start"] if im_mgr.is_some() => {
+                    im.get_or_insert_with(|| im_mgr.as_ref().unwrap().get_input_method(&seat, &qh, ()));
+                }
+                ["ime-stop"] => {
+                    if let Some(m) = im.take() {
+                        m.destroy();
+                    }
+                }
+                ["ime", ..] if im.is_some() => {
+                    // What the compositor has told the input method so far, then the text.
+                    queue.roundtrip(&mut state).unwrap();
+                    let text = line.trim_start().strip_prefix("ime").unwrap_or("").trim_start();
+                    let m = im.as_ref().unwrap();
+                    m.commit_string(text.to_owned());
+                    m.commit(state.done);
+                }
                 _ => {
                     eprintln!("vinput: unknown command {line:?}");
                     continue;
@@ -177,7 +248,7 @@ fn main() {
             }
             ptr.frame();
             conn.flush().unwrap();
-            queue.dispatch_pending(&mut State).unwrap();
+            queue.dispatch_pending(&mut state).unwrap();
         }
     }
 }

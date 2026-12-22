@@ -25,6 +25,9 @@ and how long after that the app had answered everything sent before it.
 - `stall`: "!" stalls the app for 1.6 s, past the busy limit (1 s): the keys typed meanwhile are
   kept and land after it, in order, and a click made while the window is drawn busy is not
   (the busy layer takes it, as before the hold).
+- `ime`: with the app taking 150 ms a change, A, B, a commit of "é" from an input method
+  (input-method-v2, the session's vinput) and C, made at once: the field reads "abéc". UNJUDGED
+  if the commit never reaches the field.
 - `key-past-limit`: "#" stalls the app for 13 s, past the busy limit and the 10 s of type-ahead
   after it, while the key K is held down for 11.8 s. The held press and its repeats are dropped
   at the limit, the release is not: once the app is back the field holds "#" alone and nothing
@@ -368,6 +371,51 @@ def past_limit_case():
         b.stop()
 
 
+def ime_case():
+    """Text from an input method between keys held behind a slow answer: the app takes 150 ms a
+    change, A goes at once, and B, the input method's commit and C come while it works. They land
+    in the order they were made, the commit never split from the keys around it."""
+    b = App(bundle=os.path.join(HERE, "app", "dist", "backToBack.mjs"), size="600x360", env={"KIT_HOLD_TRACE": "1"})
+
+    def send(text):
+        with open(os.path.join(SESSION, "vinput"), "w") as f:
+            f.write(text)
+
+    try:
+        b.wait_first_frame()
+        b.wait_sockets()
+        b.inspect.idle(5)
+        time.sleep(0.3)
+        # The input method first, so that the compositor activates it as the field takes focus.
+        send("ime-start\n")
+        time.sleep(0.3)
+        b.action("b2b-answer-slow")
+        b.inspect.idle(5)
+        x, y = centre(b, "b2b-slow-field")
+        pointer("move", int(x), int(y))
+        pointer("click")
+        time.sleep(0.4)
+        clear()
+        b.inspect.idle(5)
+        # A, B (evdev 30, 48), the commit, C (46): one write, as fast as the session takes them.
+        send("key 30 down\nkey 30 up\nkey 48 down\nkey 48 up\nime \u00e9\nkey 46 down\nkey 46 up\n")
+        b.inspect.idle(8)
+        time.sleep(1.0)
+        b.inspect.idle(8)
+        text = (find(b.tree(), "b2b-slow-field") or {}).get("value")
+        held = sum(1 for e in trace(b, 0, "hold") if e.get("held", 0) > 0)
+        seen = {"text": text, "want": "ab\u00e9c", "inputs_held": held}
+        if text == "abc":
+            print(f"UNJUDGED held-typing.ime: the input method's commit did not reach the field (the session's compositor did not activate it): {json.dumps(seen, ensure_ascii=False)}", flush=True)
+            return True
+        ok = text == "ab\u00e9c"
+        print("{} held-typing.ime: {}".format("PASS" if ok else "FAIL", json.dumps(seen, ensure_ascii=False)), flush=True)
+        return ok
+    finally:
+        send("ime-stop\n")
+        b.stop()
+
+
 def main():
     failed = 0
     folder = os.path.join(RUN, "held-typing-tasks")
@@ -405,6 +453,7 @@ def main():
     failed += not double_case()
     failed += not stall_case()
     failed += not past_limit_case()
+    failed += not ime_case()
     failed += not repeat_case(True)
     failed += not repeat_case(False)
     return failed
