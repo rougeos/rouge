@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:46Z
+updated: 2026-12-22T03:48Z
 ---
 
 ## Goal
@@ -35,3 +35,7 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
 ## Log
 
 - 2026-12-22T03:46Z started
+- 2026-12-22T03:48Z The owner's words on preset G (a curve that keeps rising with finger speed: about half of flat when slow, 2.5 times at the fastest flicks), relayed by the Mac coordinator, 2026-12-22T03:48Z: "Yeah that's better." So growth with speed is the missing piece, as read. H (a stronger rise) is next, to compare flick distance against slow precision.
+- 2026-12-22T03:48Z The owner, 2026-12-21, relayed by the Mac coordinator, after the trials of single presets:
+  - "But also, you should be able to demonstrate that without needing my help."
+  - So the curve is no longer found by asking the owner to flick each candidate. It is fitted and shown by measurement: the strokes already recorded on the laptop's pad (slow, medium and fast, 9 to 690 mm/s) are replayed with their real timings through the compositor's mapping into a real app of ours, the total travel (stroke and glide) is read from the app, and it is compared with the travel of the owner's own strokes recorded on macOS. The owner is asked again once, with a curve already shown to match for slow strokes and for flicks.
