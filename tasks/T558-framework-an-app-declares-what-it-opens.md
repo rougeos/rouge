@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:05Z
+updated: 2026-12-22T19:16Z
 ---
 
 ## Goal
@@ -67,3 +67,7 @@ Two parts, the first small:
 - 2026-12-22T19:05Z started
 - 2026-12-22T19:05Z Building, on the kit coordinator's word (#2838), on kit/t558-opens with main merged (2cc24f06).
   - Order: the proposal's build steps 1 to 6, one remote job a step, the wait bound for --from-bus measured before it is set.
+- 2026-12-22T19:16Z Step 1 committed: kit.opens read and checked (e631fd08); the launcher passes the kinds as KIT_OPENS.
+  - Remote run 20261222-190752-5d49: the declaration and service-files tests, 15 of 15 pass.
+  - Step 2 written, not yet built (5e5e1a20): kit_core::opens, the kind of a path and the check, with its unit tests.
+  - Paused for T569, which the kit coordinator put ahead of this task's code.

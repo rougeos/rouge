@@ -1,0 +1,51 @@
+---
+id: T570
+title: Framework: system values for a TSX app, a typed source over a helper of ours
+status: in-progress
+owner: system-values agent
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T19:35Z
+blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
+---
+
+## Goal
+
+A TSX app reads and sets system values through typed sources of the framework's, fed by a helper process of ours (D228, from the study of T556, kit/docs/proposals/system-values.md).
+
+First the battery and power read, which Settings asks first and the bar shows today from the kernel's files; then the sound: the default output's volume and mute, read and set, for the bar's volume step (T555, step 2) and Settings' Sound.
+
+What the study did not measure is measured here: a real app with a window, x86_64, a real system bus and battery, and a write.
+
+## Done when
+
+- [ ] The package (useSystemValue, useSystemWrite, the power source) and the helper, in a Cargo workspace of its own, on Tokio; the helper's crates listed one by one with their licences before they are added
+- [ ] The line protocol between the package and the helper carries a version on its first line; a helper that ends shows the value as unknown and is started again after a pause
+- [ ] A check: 0 wakeups in 10 s at rest in the app and in the helper, on both architectures; an app that asks for nothing starts no process and loads nothing
+- [ ] The bar reads its battery through it, with no battery told apart from no service
+- [ ] The sound family: the default output's volume and mute read, followed when set elsewhere, and set, with a refusal shown in the service's words
+- [ ] changes.md has it as New, and the apps coordinator is told
+
+## Log
+
+- 2026-12-22T19:15Z From the base system's coordinator, reading the study: brightness through the login service is untried on our image (its test machine has no backlight); the first machine with a panel to read it is the laptop. The helper, a child of the app on a pipe, is not a service in the sense of the outside-review rule; that changes if it ever gains a socket or a bus name.
+- 2026-12-22T19:15Z What the apps side asks of the sources, accepted as requirements:
+  - power keeps unknown, no service and no battery distinct, across a reconnect too; a time or a cycle count that is not known is not zero; health may be missing where the hardware does not say.
+  - sound tells no output from no service from unknown, and a refusal from the last value read back.
+  - The apps coordinator is told the final import path when it lands.
+- 2026-12-22T19:18Z assigned: system-values agent
+- 2026-12-22T19:18Z started
+- 2026-12-22T19:19Z Started on kit/t570-system-values, from main at 23f81c3a.
+  - First step, before any crate is added: the helper's would-be closure (zbus 5 on Tokio, Tokio itself, serde and serde_json for the lines) resolved in a scratch crate on the remote machine, outside the repository, listed one by one per architecture with licences, for the coordinator (job 20261222-191928-7c75).
+  - The workspace's place: kit/system/, with its own Cargo.lock, as the coordinator leans; it is found before kit's own workspace by Cargo, as tools/agentcom's is.
+- 2026-12-22T19:33Z The helper's would-be closure, resolved outside the repository: 58 crates, the same on x86_64 and aarch64, every licence MIT, Apache-2.0, ISC-free, Unlicense-or-MIT or Unicode-3.0 with MIT-or-Apache; zbus 5.19.0, tokio 1.55.0, serde 1.0.230, serde_json 1.0.157 among them. Sent to the coordinator one by one; nothing added until its word. Remote scratch: one slot's build/t556 (433 MB) removed; the other slot's is removed with the next job.
+- 2026-12-22T19:33Z blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
+- 2026-12-22T19:33Z Correction to the line above: the licences are MIT; MIT or Apache-2.0; Apache-2.0 with the LLVM exception or Apache-2.0 or MIT; Unlicense or MIT; and (MIT or Apache-2.0) and Unicode-3.0. There is no ISC crate in this closure.
+- 2026-12-22T19:33Z The helper's crates, listed one by one before any is added and approved by the coordinator: 58 crates (the D-Bus library on Tokio, serde and what they bring), the same on both architectures, each under MIT or a choice that includes MIT or Apache-2.0. The helper lives in kit/system/ with a workspace and lock of its own, so none of them enters the framework's or the compositor's build. A check will read the helper's lock and fail on a licence outside the permissive set, so that an update cannot bring one in silently.
+- 2026-12-22T19:35Z The coordinator approved the 58 crates as listed, with conditions taken as the work's own items: kit/system/ with its own workspace and lock, and a check that the three locks share no path dependency and that zbus and Tokio are in the helper's only; a licence gate in the unit job reading the helper's lock; the 58 in kit/system/README.md as the list of record; only the features named; a stage for the helper with its measured time, its cost told before the first workflow run; nothing in the image yet.
+- 2026-12-22T19:35Z Design of the power family, before code:
+  - The helper, kit-system power: a Tokio runtime of one thread; its first line {"protocol":1,"family":"power"}; then a line for the source power.battery each time what it holds changes: unknown, noService, or a value.
+  - It re-reads the power service's state on any signal the service sends, and on the service's name coming or going, so a restart of the service is a reconnect; changes are rare, so a re-read costs nothing at rest.
+  - It ends when the app closes its input, so it never outlives the app.
+  - Unknown is never zero: a time of 0 and a cycle count below 0 are the service's 'not known', and are sent as null.
+  - A stand-in power service, a second binary of the same workspace that is never shipped, serves the checks.
