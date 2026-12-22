@@ -3,8 +3,10 @@
 // any child, and prints what that child holds on standard error, one line each, prefixed
 // "feed-probe WHEN:": its open descriptors (number and target) and the values of WAYLAND_SOCKET
 // and ROUGE_SHELL_FEED. A child of a piece must hold neither the piece's display connection nor
-// its feed, nor the variables that name them.
+// its feed, nor the variables that name them. And the feed as the app gets it: "feed-probe feed:
+// number N" (or "number none"), then "feed-probe feed: line TEXT" for each line read from it.
 import { spawn } from "node:child_process";
+import { Socket } from "node:net";
 import { useEffect, type FC } from "react";
 import { log, render, ShellSurface } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -35,6 +37,19 @@ function report(when: string): void {
 }
 
 report("start");
+
+const feed = process.env.ROUGE_SHELL_FEED === undefined ? undefined : Number(process.env.ROUGE_SHELL_FEED);
+log(`feed-probe feed: number ${feed ?? "none"}`);
+if (feed !== undefined) {
+  let pending = "";
+  const socket = new Socket({ fd: feed, readable: true, writable: false });
+  socket.setEncoding("utf8");
+  socket.on("data", (chunk: string) => {
+    const lines = (pending + chunk).split("\n");
+    pending = lines.pop() ?? "";
+    lines.forEach((line) => log(`feed-probe feed: line ${line}`));
+  });
+}
 
 //
 // Style.
