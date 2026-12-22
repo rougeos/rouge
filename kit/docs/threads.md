@@ -134,9 +134,12 @@ code, in each thread model and in dev mode (`packages/cli/node/start-failure.mjs
   found before any window opens;
 - a module that throws while loading is caught by the thread that loaded it, which writes the line
   and ends the process with status 1 through the native module (`exitNow`, `_exit`). In the worker
-  model that thread is the worker: the launcher starts `app-worker.mjs`, which imports the bundle,
-  not the bundle itself. Closing the window would not do: the renderer then ends the process
-  itself, with status 0, and nothing after the drawing loop runs.
+  model that thread is the worker: the launcher starts it from a few lines of text (`APP_WORKER`
+  in `launch.mjs`, Node's `eval`) that import the bundle, not from the bundle's file. Text and
+  not a file of its own because on the image the launcher is one bundled file with nothing beside
+  it (`os/elements/kit/launcher.bst`); the part `start-failures` builds it that way and starts
+  apps through it. Closing the window would not do: the renderer then ends the process itself,
+  with status 0, and nothing after the drawing loop runs.
 Before, such a start opened a window that stayed blank, printed nothing and never ended: the
 worker's error was an event for a thread that runs no JavaScript. The check is the behaviour part
 `start-failures` (`packages/cli/test/start_failures.py`).

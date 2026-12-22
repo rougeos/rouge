@@ -169,7 +169,12 @@ def lone():
     if built.returncode != 0 or beside != ["kit-react.mjs"]:
         check("start-failures.lone.built", False, {"code": built.returncode, "stderr": built.stderr[-400:], "folder": beside})
         return
-    env = {"KIT_ADDON": ADDON}
+    # As the image's /usr/bin/kit-react sets them: the module and the fonts named, nothing found
+    # beside the launcher.
+    fonts = os.path.join(KIT, "fonts", "files")
+    env = {"KIT_ADDON": ADDON,
+           "KIT_FONT_INTERFACE": f"{fonts}/InterVariable.ttf:{fonts}/InterVariable-Italic.ttf",
+           "KIT_FONT_CODE": f"{fonts}/FiraCode-VF.ttf"}
 
     # The default model, a built app: its first frame, and still running after it.
     err_path = os.path.join(WORK, "lone-starts.err")

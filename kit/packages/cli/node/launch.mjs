@@ -44,6 +44,22 @@ import { failStart, unreadable } from "./start-failure.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
+// A built app's worker, given to Node as text (`eval`), not as a file: on the image the launcher
+// is one bundled file (os/elements/kit/launcher.bst) with no file of this folder beside it, so a
+// worker file named from here would not exist there. It imports the app's bundle, which then runs
+// in the worker as it would as the worker's own file (the same workerData, argv and environment);
+// a bundle that fails while loading ends the start with the line and the status failStart gives
+// (start-failure.mjs). Text that esbuild leaves alone: `require` here is the worker's own.
+const APP_WORKER = `
+const { workerData } = require("node:worker_threads");
+const { writeSync } = require("node:fs");
+const { pathToFileURL } = require("node:url");
+import(pathToFileURL(workerData.bundle).href).catch((e) => {
+  writeSync(2, "kit-react start: the app's bundle " + workerData.bundle + " failed to load: " + (e?.stack ?? e) + "\\n");
+  require(process.env.KIT_ADDON).exitNow(1);
+});
+`;
+
 // The design language's fonts (committed in kit/fonts/files), used when they are there and the
 // environment names no others (KIT_FONT_INTERFACE, KIT_FONT_CODE; kit_core::backend::Fonts).
 // Missing ones are named in one line; the app still opens, with the renderer's default font.
@@ -126,8 +142,9 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
   }
 
   if (thread !== "worker") throw new Error(`unknown thread model: ${thread}`);
-  const workerFile = resolve(here, dev ? "dev-worker.mjs" : "app-worker.mjs");
-  const worker = new Worker(workerFile, {
+  // dev-worker.mjs is named by path: dev mode is not on the image.
+  const worker = new Worker(dev ? resolve(here, "dev-worker.mjs") : APP_WORKER, {
+    eval: !dev,
     workerData: { ...devOptions, entry: dev ? file : null, bundle: dev ? null : file, css: css ? resolve(css) : null, launchedAt },
     env: { ...process.env },
     // The command line's arguments, as the app sees them on the interface thread: an app reads its
