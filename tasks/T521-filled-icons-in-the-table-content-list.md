@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:56Z
+updated: 2026-12-22T16:57Z
 parent: T484
 ---
 
@@ -45,3 +45,4 @@ Support the filled variant for a column without changing existing rows or the si
   - Ruling: the check is brought to the new rule (every column primary, the old expectation seen to fail), anything else holding the old rule is found and fixed, and the landing is on this run plus remote proof of behaviour-3 and behaviour-4 whole at the merged head. Anything else red there means a second run.
 - 2026-12-22T16:55Z Proof at 995462e4, remote 20261222-162227-cd1c: everything green (see T523's log). Ready for the coordinator to land.
 - 2026-12-22T16:56Z Landed on main as 8197b0d9, with T523, on run 51096458417 (red only on two checks that held the old rule) plus remote proof 162227-cd1c of the fixed checks: behaviour-3 whole 584 PASS, behaviour-4 whole 457 PASS, assistive three passes, pictures and table-icon-ink 36 PASS, nothing failed or unjudged. The proven head was merged with main from before the pin moved to l; main's next run covers the combination.
+- 2026-12-22T16:57Z Landed by the coordinator as 8197b0d9 (with T523), on run 51096458417 and the remote proof 20261222-162227-cd1c. My work on it is finished.

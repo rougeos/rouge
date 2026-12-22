@@ -5,7 +5,7 @@ status: in-progress
 owner: table agent (t521-table)
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:56Z
+updated: 2026-12-22T16:57Z
 parent: T484
 ---
 
@@ -126,3 +126,6 @@ Lean: 1
   - pictures: every check passes, table-icon-ink 36 PASS; 182+182 components, 234 prototypes, 32+32 Tasks, 40 examples.
   - Sent to the coordinator for landing on run 51096458417 plus this proof.
 - 2026-12-22T16:56Z Landed on main as 8197b0d9 with T521: every cell in the primary ink, TableColumn.tone removed, iconTone, the 8 pt inset. The apps coordinator and the Files agent are told.
+- 2026-12-22T16:57Z Landed by the coordinator as 8197b0d9 (with T521). My work on it is finished. Two lessons, mine:
+  - run every behaviour part that a change of a shared component can reach (here the prototypes') before the one push;
+  - record a stored tree the way the workflow reads it.
