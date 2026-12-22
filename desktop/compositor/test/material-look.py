@@ -106,8 +106,14 @@ def scene(renderer, scale, target, work, out, also_print):
     # The mode in pixels: the same scene in points at every scale.
     hc.SIZE = (SIZE[0] * scale, SIZE[1] * scale)
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
-    comp, ctl, cenv, log = hc.start(renderer, target, rt, name, env,
-                                    ("--no-shell-folders", "--scale", str(scale), "--shell", f"{pc} --connect {sock}"))
+    shells = ["--shell", f"{pc} --connect {sock}"]
+    if renderer == "pixman":
+        # pixman rounds a window's corners with the painter's corner mask
+        # only: the test painter for that, its shadow refused (a reach of
+        # 0), so that the shadow is the one made in code here too.
+        tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+        shells += ["--shell", f"{tp} --set s --shadow-reach 0"]
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, name, env, ("--no-shell-folders", "--scale", str(scale), *shells))
     probes = []
     report = {"renderer": renderer, "scale": scale}
 
