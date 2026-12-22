@@ -163,7 +163,8 @@ def lone():
     folder = os.path.join(WORK, "lone")
     os.makedirs(folder)
     launcher = os.path.join(folder, "kit-react.mjs")
-    esbuild = os.path.join(KIT, "node_modules", ".bin", "esbuild")
+    # The workspace's packages, at the repository's root beside kit/ (T244).
+    esbuild = os.path.join(os.path.dirname(KIT), "node_modules", ".bin", "esbuild")
     built = subprocess.run([esbuild, *LONE_BUILD, f"--outfile={launcher}"], cwd=KIT, capture_output=True, text=True, timeout=60)
     beside = sorted(os.listdir(folder))
     if built.returncode != 0 or beside != ["kit-react.mjs"]:

@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:54Z
+updated: 2026-12-22T07:35Z
 ---
 
 ## Goal
@@ -34,3 +34,17 @@ What would lift it: a gauge that tracks the checks' real work. Measure several w
 
 - 2026-12-22T05:44Z A correction to the goal: x86_64's four jobs of 2026-12-22 read gauge 10.27, 11.49, 13.68 and 20.71 ms, with Panning 31.2, 24.5, 32.3 and 51.7 ms. Panning's range is 24.5 to 51.7, not 31.2 to 51.7. The point stands: on x86_64 the two move together, and the slowest gauge comes with the slowest render.
 - 2026-12-22T06:54Z started
+- 2026-12-22T07:01Z Cause found, on the remote build machine (arm64), branch kit/t438-speed-gauge. The gauge's render had not reached its steady time when it was timed.
+  - In one process, the render's runs take 14, 8, 7.5, 7, 6.3, 4.6, 3.3, 3.4 ms, then about 2.7. There is a slower run near the twelfth (9 to 10 ms) in every process. Ten processes, the same shape each time.
+  - speed.mjs timed runs 3 to 9 (two warm-up runs, then seven), which lie on that slope. Their median is wherever the engine's compiler had got to. So a runner whose compile thread was a little later read about 1.5 times slower.
+  - The JavaScript loop is at its steady time from its second run. That matches jsMs being steady on arm64 (3.17 to 3.25 in all seven jobs) while reactMs read in two groups.
+  - Remote, the old gauge: reactMs 4.03 to 5.91 over twelve processes.
+  - The change (9f0e59f5 [x86_64]): sixteen warm-up runs, then the median of fifteen, about 0.3 s more.
+  - Remote, the new gauge: 2.45 to 3.12, median 2.6, over twelve processes. With three busy processes beside it: 2.84 to 3.13.
+  - The references must be derived again for the new figure, by the documented method, from this branch's conformance jobs. The run on 9f0e59f5 is the first.
+- 2026-12-22T07:35Z Run 50995637932 on 9f0e59f5 [x86_64]: green on both architectures.
+  - The new gauge in CI: arm64 reactMs 5.73 (jsMs 3.38), Panning render 26.2 ms. x86_64 reactMs 6.83 (jsMs 2.86), Panning 28.7 ms.
+  - By the documented method: arm64 5.73 x 27.09 / 26.2 = 5.92, x86_64 6.83 x 25.02 / 28.7 = 5.95.
+  - 8dff6905 [x86_64] writes the references 5.9 and 6.0 and the account in kit/docs/ci.md, Unjudged by speed.
+  - Its run is the first check of the new references: ratio against Panning's own ratio in each job.
+  - Ten jobs of each architecture on main then settle item 1.

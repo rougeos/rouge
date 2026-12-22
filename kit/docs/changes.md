@@ -29,6 +29,17 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Act. One npm workspace, at the repository's root; our apps in `apps/`** (T244). The
+  repository's `package.json` and its one `package-lock.json` hold the framework's packages and
+  every folder of `apps/` (the pattern `apps/*`); `kit/package.json` and `kit/package-lock.json`
+  are gone, and the packages are installed in the root's `node_modules`. A new app, from the
+  root: `npx kit-react create apps/<name> --id io.rouge.<Name> --name "<Name>"`, then `npm
+  install` at the root, which adds the app's two lines to the lock (commit them with the app).
+  `npm ci`, `npm test` and `npm run typecheck` still work from `kit/`. A checkout or worktree
+  made before this, once, from the repository's root: `rm -rf kit/node_modules && npm ci`
+  (`npm test` fails until then; on the Mac, `kit/apps/canvas/dev/build-mac` does both itself).
+  The rest is in [making-an-app.md](making-an-app.md), "Where an app lives".
+
 - **New. A piece of the desktop can read the compositor's feed** (T431; `readsShellFeed`,
   `shellFeed()`; [shell-surfaces.md](shell-surfaces.md), "The compositor's feed").
   - A piece that declares `"readsShellFeed": true` (with `hasWindow` false) gets `feed = yes` in

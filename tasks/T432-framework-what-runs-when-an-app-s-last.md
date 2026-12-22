@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:56Z
+updated: 2026-12-22T07:13Z
 ---
 
 ## Goal
@@ -102,3 +102,16 @@ With apps keeping their working state in the database (D501), an app must have o
   - The macOS job compiles the backend with the signal catch.
   - x86_64 was not run: nothing that differs between architectures changed.
   - 9d6d0328 only adds the part's time to kit/docs/ci.md (Markdown, no run). Ready for the coordinator to read and land.
+- 2026-12-22T07:04Z The coordinator's three points (#1597), on kit/t432-last-window at 80c55ba0, [skip ci]:
+  - The dead end of run_loop is removed (busy::closing and emit(Closed) after app.run, which never returns).
+  - closing.rs's close_requested says what must change when an app can have several windows. The doc's table has its line for the macOS session end.
+  - A signal that is ignored when the backend starts is left ignored (the old action is read first).
+  - Finding on that third point: Node itself sets an inherited ignored signal back to its default as it starts, before any code of ours runs (Node 26, remote machine: SigIgn of a node started with SIGHUP ignored lacks SIGHUP, and a hang-up kills it with status -1).
+  - So under Node the guard never fires, and a nohup app is ended by a hang-up. Today it ends gracefully, with the event (status 0, written ended); before T432 it was killed.
+  - The new check closing.sway.ignored.SIGHUP prints KNOWN with what happened. It turns into a PASS/FAIL check if a runtime keeps the disposition.
+  - Remote run: 13 PASS, 1 KNOWN, 0 FAIL; with main's backend, 10 FAIL.
+- 2026-12-22T07:06Z Per the coordinator (#1604): no KNOWN line. closing.sway.ignored.SIGHUP is now a plain check: an app started with the hang-up ignored still ends at a hang-up, with the event and its write (status 0, 40 ms).
+  - One row of app-structure.md's table says why: the runtime resets the inherited ignore before our code runs.
+  - The guard stays in the code.
+  - Remote run at d6117a2f: 14 PASS, 0 FAIL; canvas-control passes. Waiting for the coordinator's word to merge main (T244 stage 2 lands first).
+- 2026-12-22T07:13Z Plan from the coordinator (#1607): at 'T432: merge', merge origin/main and origin/kit/t433-burst-check as it then stands (both change reconciler.ts), push with [x86_64], send the run. T433 lands first, then T432 on that run. Waiting on it.

@@ -1,11 +1,11 @@
 ---
 id: T371
 title: Fonts: our apps draw each script in the system's preferred font (the renderer's fallback lookup goes around it)
-status: queued
+status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:58Z
+updated: 2026-12-22T07:36Z
 ---
 
 ## Goal
@@ -33,3 +33,35 @@ The renderer update at its gate (T042) changes part of this: it samples letters 
 
 - 2026-12-22T04:05Z From the OS coordinator, 2026-12-22: the image now has font preferences of its own (os/docs/fonts.md): the generic families each answer with a named family, text in Han script follows the language, and a family that is not in the image gets the sans-serif answer. To read before this task starts: what our renderer asks the system for when a glyph is missing from our own fonts, and whether its fallback now follows these preferences (the Japanese field on the image is the first place to look).
 - 2026-12-22T04:58Z assigned: unassigned
+- 2026-12-22T07:13Z started
+- 2026-12-22T07:13Z Started on kit/t371-fonts from main. First step: the fonts probe at main's pin on the remote machine, with the image's fonts approximated by the box (Fedora's Noto packages) and the image's defaults file (os/files/fonts/52-rouge-fonts.conf). The image itself is not used; the lab machine is not touched.
+- 2026-12-22T07:24Z The probe at main's pin (de03c1af) on the remote machine, with the image's defaults file and Noto unpacked into the box (Fedora's Noto, Noto CJK, Noto Color Emoji), every script against the face we intend:
+  - Japanese, Chinese (Simplified, Traditional), Korean: in their Noto Sans CJK variant, at the weight asked (600 draws Bold, the nearest heavier, as CSS matches).
+  - Emoji: Noto Color Emoji.
+  - Arabic and Hebrew: DejaVu Sans, at every weight (500 too light, 600 Bold), though the renderer's own fontconfig query gets Noto Sans Arabic and Noto Sans Hebrew. Cause in the renderer's source: on Linux its symbol families list starts with DejaVu Sans, and that list is tried before a script's own fallback; DejaVu Sans covers Hebrew and Arabic.
+  - Thai and Devanagari: in their Noto face, but in Bold at 400, 500 and 600. The renderer keeps only some of the family's files ('some cut') and the Regular is not among them.
+  - fc-match with the same file gives Noto Sans Hebrew, Arabic, Thai and Devanagari for sans-serif.
+- 2026-12-22T07:24Z checked: The fonts probe (kit/tests/tools/font-probe) run at the new pin on the image's fonts with the image's defaults file: the table of script, face drawn, face intended
+- 2026-12-22T07:24Z unchecked: The fonts probe (kit/tests/tools/font-probe) run at the new pin on the image's fonts with the image's defaults file: the table of script, face drawn, face intended
+- 2026-12-22T07:24Z Item 1 is not checked: the table above is on Fedora's Noto in the build box, not the image's own fonts. Running it on the image needs a booted TEST image (the Mac VM), which is the coordinator's call.
+- 2026-12-22T07:25Z First reading by the framework agent, on the renderer's current pin with a common font set (not yet the image's own files):
+  - Chinese, Japanese and Korean, and emoji, are drawn in the right faces at the weight asked.
+  - Arabic and Hebrew are drawn in a general symbol font instead of their own face: the symbol fonts are tried before a script's own font, and one of them happens to cover both scripts.
+  - Thai and Devanagari are drawn in the right face but always bold: only the first 16 files of a font family are loaded, and the regular weight is not among them.
+  - Both causes are in the renderer's font code. The fix is two commits on our fork, each with a check seen to fail first; the coordinator ruled that it lands between gates, as any change of our own does (D67).
+  - The image's own fonts are read next, from the published image's files in a container, without booting anything.
+- 2026-12-22T07:35Z The probe at main's pin, on the image's own fonts and fontconfig files.
+  - Read from ghcr.io/rougeos/rouge-dev:latest = sha256:6d055e58ca3b4495f4d15bedf3af7b846dadc113f55fa62fbac137b4b01e82c4 (arm64 manifest sha256:9d497b829899559680f868e61e537ac6db9f6d5453960638cfce8ddf146effe0). Only usr/share/fonts, usr/share/fontconfig and etc/fonts were kept, in a box on the remote machine. 52-rouge-fonts.conf is read, and no face from outside the image is seen.
+  - Correct: Japanese, both Chinese and Korean in their Noto Sans CJK, and Emoji in Noto Color Emoji.
+  - Wrong: Arabic and Hebrew in DejaVu Sans, Thai in FreeSerif, Devanagari in FreeSans.
+  - fc-match sans-serif with each script's characters gives the Noto face every time.
+  - The image differs from Fedora's Noto in two ways. It carries the GNU FreeFont faces (FreeSans, FreeSerif, FreeMono). And each Noto script family has 6 files, so the renderer's cap of 16 files is never reached on the image.
+  - Cause, measured with the renderer's own question (its samples, FcConfigSubstitute, FcDefaultSubstitute, FcFontSort): the query for a script's fallback carries no family and no language. So fontconfig's rules for a language never fire, and the first face that covers the sample wins: DejaVu Sans for Hebrew and Arabic, FreeSerif for Thai, FreeSans for Devanagari.
+  - Add either the script's language or the family sans-serif to that query and each of the four comes out as its Noto face.
+  - On top of that, DejaVu Sans is in the symbol families, which come before a script's fallback. So Hebrew and Arabic need both changes.
+  - The image has a Noto face for every script on the probe's page.
+- 2026-12-22T07:36Z Second reading, on the image's own font files (read from the published image, by its digest): Chinese, Japanese, Korean and emoji are right; Arabic and Hebrew come out in a general symbol font, Thai and Devanagari in a general-purpose face, although the image has a proper face for each.
+  - Cause, measured with the renderer's own query: its question for a script's fallback names no family and no language, so the first face that covers the characters wins. The earlier theory about 16 files per family does not apply to the image, and that patch is dropped.
+  - Fix agreed with the coordinator: two small commits on our renderer fork (a script's own fallback before the symbol fonts; the fallback query asks for a generic family), and in the framework the app's language is passed to the text engine.
+  - The image lacks no face: nothing is asked of the OS side.
+  - Not covered yet: a person with an English interface who reads Japanese gets the default Han forms until the system has a list of preferred languages.

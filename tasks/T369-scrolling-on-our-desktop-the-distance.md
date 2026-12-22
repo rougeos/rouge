@@ -2,10 +2,11 @@
 id: T369
 title: Scrolling on our desktop: the distance for a finger's travel (too sensitive on the first hardware run)
 status: in-progress
-owner: trackpad agent
+owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T05:26Z
+updated: 2026-12-22T07:06Z
+blocked: the laptop's image holding a desktop pin with the scroll-time fix; then the owner's trial of the curve
 ---
 
 ## Goal
@@ -103,3 +104,9 @@ This stage: measure what a finger's travel gives on each system, then give the c
   - The owner then asked which preset is closest to macOS. Answered: none is known to be (macOS's curve was not measured against finger travel, and nothing is taken from its tables); what is known from outside is that it scrolls less than the finger when slow and more when fast. Order to try: E, then E with 1.3 times the gain, then F with 1.6 times, then D.
 - 2026-12-22T03:46Z The owner's words on preset E (slow strokes damped), relayed by the Mac coordinator, 2026-12-22T03:45Z: "Scrolling slow feels good. Scrolling with fast flicks feels WAY slower than macOS. We must be missing something. Work together with the kit agent to understand." The flick is task T404; two settings that rise across the whole range of finger speeds were given for an immediate trial.
 - 2026-12-22T05:26Z Waiting, not stalled: the fault behind the fast flicks was found and fixed under T404 (on main at 8af969d2 since 2026-12-22). What is left here is the owner's trial of the curve on the laptop, which waits for the laptop's image to hold that pin: the image run is in progress, and the OS coordinator merges it about 06:15 UTC if green.
+- 2026-12-22T07:06Z assigned: coordinator
+- 2026-12-22T07:06Z The trackpad agent has finished its part and stopped; the task is the coordinator's from here.
+  - What is left is the owner's trial on the laptop: the scroll curve and its one command are ready (in T404's log), and are sent to the owner when the laptop's image holds a desktop pin with the scroll-time fix (8af969d2 or later; the next one is the pin with the resume fix, aa58988a).
+  - Nothing is being worked on here until then.
+- 2026-12-22T07:06Z blocked: the laptop's image holding a desktop pin with the scroll-time fix; then the owner's trial of the curve
+- 2026-12-22T07:06Z blocked: the laptop's image holding a desktop pin with the scroll-time fix; then the owner's trial of the curve

@@ -5,7 +5,7 @@ status: in-progress
 owner: resume agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:53Z
+updated: 2026-12-22T07:03Z
 ---
 
 ## Goal
@@ -58,3 +58,14 @@ Why it matters: after closing and opening a lid, or any sleep, a person would se
   - What cannot be checked without a real display device: the deadlock itself. The check that catches it is a console switch in the image's session test, proposed to the OS coordinator; it should fail on main's build as it stands.
 - 2026-12-22T06:53Z OS coordinator: the cause is found by the desktop's agent from the probe: at the session's return the compositor takes a lock it already holds, on any driver and any machine. The console-switch step for the session test (G7) is briefed to the desktop's image agent: it lands in one commit with the pin that holds the fix, after being seen red once on today's pin; it judges the control socket, the frame counters, and QEMU's picture of the screen itself. Sleep in a VM is left out of the first version. My reading on the lab PC (console switch and a real sleep) follows when that pin is in main's published image
 - 2026-12-22T06:53Z started
+- 2026-12-22T06:58Z t257-image: the console-switch step written in G7 (os/tests/integrity.py), on base/kit-resume, as the OS coordinator briefed.
+  - Pushed 804ab8a7 with [integrity:graphics] on today's pin 8af969d2, to be seen red first: run 50995311478.
+  - The pin with the fix moves in the next commit, then a full run for the merge.
+- 2026-12-22T07:02Z Resume agent: desktop run 50994566557 on kit/t443-resume at 4ba224d4 (the fix, merged with main, plus a rename) is green, read line by line.
+  - Unit tests: 70 passed, among them the four new ones in udev.rs.
+  - Clippy with warnings as errors: finished clean.
+  - Headless check: the four parts ran 21, 21, 18 and 19 of the 79 steps, each 'PASS: 0 failed'; no FAIL or UNJUDGED line.
+  - Not verified here: the return itself, which needs a DRM session. The session test's console-switch step (G7, written by t257-image on base/kit-resume, shown red first on today's pin) is the proof before the merge; the test PC and the laptop confirm after the pin with the fix is in the published image, as the OS coordinator decided.
+- 2026-12-22T07:03Z The fix is on main as aa58988a, from head 4ba224d4 on desktop run 50994566557, read by the coordinator: 70 unit tests pass with the four new ones, the four headless parts report 0 failed, and no check is unjudged.
+  - Not verified yet: an actual return on a display device. No check of ours had one until now.
+  - The proof in order: the console-switch step in the image's session test, shown red on the old pin and then run on this one (the image agent, on its branch); then a console switch and a sleep on the test PC and on the laptop, once their images hold this pin.
