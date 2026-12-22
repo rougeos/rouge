@@ -62,6 +62,29 @@ Written in OKLCH (lightness L from 0 to 1, chroma C, hue H in degrees), because 
 - **Heaviness:** no part narrower than 56 units and no cut narrower than 44 units. No fine lines, no texture, no text, letters or digits.
 - **One symbol per icon.** Generic and our own: a folder, a gear, an envelope, a globe.
 
+## Precision: what the first four keep
+
+The owner judged the twelve icons drawn after the first four "too childish and not precise enough" (2026-12-22). They were drawn in the same material, on the same tiles, with the same depth; what differed is the drawing. These rules are what Files, Settings, Browser and Mail keep and the twelve broke, found by rendering all sixteen side by side at 256, 64, 32 and 16 and measuring each symbol. A new icon is checked against each of them before it is shown.
+
+1. **One object, one outline.** Each of the four is one real object whose outline alone names it: a folder, a gear, an envelope, a globe.
+   Loose pieces read as clip art: two bubbles (Messages), a big and a small star (Agents), a chevron beside a bar (Terminal), four separate signs (Calculator), rows of boxes and bars (Tasks).
+2. **Detail by cut and by slab, never by ink.** Inside the outline, the four show detail only by holes cut through (the gear's center, the globe's gaps) and by raised slabs one step tinted (the envelope's flap, the folder's front).
+   None draws colored marks on the white. The twelve did: the calendar's red dots, the photo's pink picture, the note's yellow lines, the clapperboard's violet stripes, the cube's violet faces, the cyan checks. Colored marks on white make a sticker.
+3. **Sized on keylines, by mass.** The four fill the same keylines: a round symbol 560 across (the globe, the gear), a landscape one 600 by 420 (the envelope), a near-square one about 550 by 500 (the folder); a portrait one is 440 by 580. Face and side together never pass 600 in either direction.
+   Measured face and side: the four 548 to 596 wide and 416 to 556 tall; Messages was 612 wide, Software 624 tall, Calendar 604 tall. A shape that fills its box (a square, a lock's body) is drawn smaller than one that does not (a ring).
+4. **One weight.** Bars are about 48 to 64 units wide (the globe's ring and meridians are 46 to 49), cuts 44 to 56.
+   Terminal's strokes were 72 units with round ends, a third heavier than the globe's, across a chevron 452 tall that with its bar spanned the whole keyline: white on its dark tile, it read as "too big".
+5. **Big corners outside, tight corners inside, geometric curves.** An outline's corners are about a tenth of the body (56 on the envelope's 600); the inner corners of cuts are 6 to 12 (the globe's slots have 6). Curves are circles, arcs and ellipses; straight edges are straight.
+   Puffy shapes read as toys: fully rounded ends on strokes, the music note's heads larger than a real note's on heavy stems, the star's concave sides, bubbles drawn as blobs.
+6. **Seen from the front, at a real object's proportions.** The four are drawn flat, with only the fixed 28-unit side for depth, at their object's own proportions (an envelope's 10 to 7).
+   Perspective (the cube seen from a corner), a tilted part (the clapperboard's open arm) and cartoon proportions break the set's single point of view.
+7. **A current, literal object.** A folder, a gear, an envelope and a globe are what people already use for these things.
+   A clapperboard is a film-set prop that few people handle, a cube does not say "store", and a sparkle is the generic decoration of anything automatic; none of them names its app.
+8. **At most three levels of detail.** The folder has a back and a front; the envelope a body and a flap; the gear its teeth and its hole; the globe its ring, meridians and parallels.
+   The first calendar had two rings, a header and nine dots in two colors: at 32 it was noise.
+
+To check a new icon: render it at 64, 32 and 16 between Files and Mail, on light and dark. If it is the one that catches the eye, by weight, by size or by color inside the white, it breaks one of these.
+
 ## Sizes and what changes when small
 
 The icons are drawn once, at 1024, and shown at 256, 128, 64 and 56 (the dock), 48, 32 and 16.
@@ -97,3 +120,4 @@ By an outside drawing agent from self-contained briefs (this style, the tile's c
 - **2026-12-18, three directions** for Files, Settings, Mail and Browser, four rounds each: (a) a glossy dimensional object on a pale tinted tile, (b) paper and glass, flat layers with frosted sheets, (c) the bold symbol with depth. The owner chose (c).
 - **2026-12-18, round 2 of (c):** four greys for Settings (the mid grey chosen), five colors for the browser shown as rows of the four together (sky chosen, with Files one step deeper toward indigo so that the two blues stay apart), three folders (the soft silhouette after the interface's folder glyph chosen), and this palette.
 - **2026-12-20:** the twelve other apps of the first set drawn in the style, in two rounds (the second redrew the to-do and package symbols, which collided with the browser and the folder at 16, the clapperboard's bar and the calendar's grid), and judged together at 64, 32 and 16 and in a dock. The palette stays proposed; Terminal's dark tile, Calculator's amber beside Notes' yellow, and the four blue-green hues are shown with alternatives.
+- **2026-12-22:** the owner kept the first four and found the twelve "too childish and not precise enough", with a remark on each; Tasks and Calculator left the set for now ("we don't need them for now"). The rules under "Precision" were written from that comparison, and the ten others redrawn against them, two or three candidates each, in a fourth review round.
