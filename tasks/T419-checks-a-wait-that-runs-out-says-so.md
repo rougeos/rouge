@@ -2,10 +2,10 @@
 id: T419
 title: Checks: a wait that runs out says so
 status: queued
-owner: unassigned agent
+owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:16Z
+updated: 2026-12-22T04:58Z
 ---
 
 ## Goal
@@ -21,3 +21,7 @@ Each prints a line when it runs out, or fails where running out is always a faul
 - [ ] Each wait listed in the review either fails or prints a counted line when it runs out; a run's summary shows the count, zero on main.
 - [ ] A new wait of that shape has one helper to use, in the control server and in the tests' library, named in kit/docs/ci.md.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-22T04:58Z assigned: unassigned

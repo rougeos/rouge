@@ -43,9 +43,9 @@ branch when its run is green.
 
 On `main`, fifteen jobs per run: on each architecture the build and five test jobs (unit and
 pictures in one, conformance, three behaviour shards), on arm64 the behaviour check and our
-compositor's build (below, "painter"), and one macOS job (below). On a `kit/` branch, eight: the
-arm64 ones without the compositor and a few seconds of `plan`, plus the compositor, the macOS job
-and the x86_64 ones when the branch needs them or asks for them (below, "What runs where"). And, only in a run whose set-up has no prepared image yet, a
+compositor's build (below, "Our compositor"), and one macOS job (below). On a `kit/` branch, nine:
+the arm64 ones, the compositor's build and a few seconds of `plan`, plus the macOS job and the
+x86_64 ones when the branch needs them or asks for them (below, "What runs where"). And, only in a run whose set-up has no prepared image yet, a
 `box image` job per architecture (below). All but the behaviour check and the macOS job run in a
 Fedora 44 container set up like the local build machine (`kit/tests/ci/setup-fedora.sh`: sway
 1.11, the software GL and Vulkan stack of Mesa, AT-SPI, the same fonts, Python with Pillow, Node
@@ -118,6 +118,17 @@ lines are REPORT lines and carry the ratio beside their figures.
   against 44.09 ms, 25.02 against 32.74 ms). One run each, so they are refined at the weekly
   performance review. Without a figure for an architecture, `ratio` is null and the checks are
   judged as before.
+- **Re-derived on 2026-12-22** (T389, T418) by the same method, from seven arm64 and four x86_64
+  conformance jobs of that day (runs 50938803430 to 50971817578): arm64 8.5 to 13.1 ms, median
+  12.0; x86_64 8.2 to 11.8, median 10.3. So the figures barely moved (12.2 and 10.2 before).
+  What the same jobs also show, and the method does not fix: on arm64 the workload figure came
+  in two groups, 12.3 to 13.4 ms (three jobs) and 18.0 to 19.9 (four), while Panning's render
+  stayed at 38.4 to 41.0 ms in all seven, and the worst switch at 5.2 to 6.5 frames in both
+  groups. The four jobs of the second group printed UNJUDGED for switches that would have been
+  judged the same as the first group's. The gauge, not the reference, is what misreads those
+  runners; that is a question for its own task, not a new figure here. Panning's render has
+  also grown from 27.09 ms (2026-12-19) to about 39 on a runner of the first group: the
+  fixture's own cost, not the runner's.
   `KIT_SLOW_RATIO` and `KIT_SPEED_REFERENCE` change the margin and the file, for testing.
 - `first-frame.entries` shares part of the weakness (it judges what the frames of a time window
   show, and a slow runner can leave one sample changing late, as one did on arm64 that day); it
@@ -128,8 +139,8 @@ lines are REPORT lines and carry the ratio beside their figures.
 | Run | arm64 | macOS | x86_64 |
 | --- | --- | --- | --- |
 | push to `main` | always | always | always; the coordinator reads it as before |
-| push to a `kit/` branch | when the branch changes, against `main`, a file of the workflow's own paths, or its head commit holds one of the words below (otherwise nothing runs: below) | when the branch changes, against `main`, a file of the macOS list below, or the head commit's message holds `[macos]` | when the branch changes a file of the x86_64 list below, or the head commit's message holds `[x86_64]` |
-| started by hand (`ci x86`, `ci macos`, `ci all`, or the Actions page with the boxes ticked) | always | when ticked | when ticked |
+| push to a `kit/` branch | when the branch changes, against `main`, a file of the workflow's own paths, or its head commit holds one of the words below (otherwise nothing runs: below) | when the branch changes, against `main`, a file of the macOS list below, or the head commit's message holds `[macos]` | when the branch changes a file of the x86_64 list below, or the head commit's message holds `[x86_64]`; then only after every arm64 test job has passed (below), or at once with `[x86_64-now]` |
+| started by hand (`ci x86`, `ci macos`, `ci all`, or the Actions page with the boxes ticked) | always | when ticked | when ticked, after the arm64 tests have passed |
 
 A run on a branch that changes nothing of kit against `main` builds and checks nothing (T375). A
 push's path filter reads the files of the push, and a merge of `main` into a branch brings
@@ -139,7 +150,7 @@ kit run of two compositor-only branches that had merged `main`, 8 jobs each, and
 of a framework-only one). So `plan` first compares the branch with `main` (three dots: from the
 merge base, the same call as for the lists below) against the workflow's own paths (`on.push.paths`,
 which its `kit()` repeats in the same order); when nothing there changed, and the run was not
-started by hand, and the head commit holds none of `[x86_64]`, `[macos]` or `[painter]`, it says
+started by hand, and the head commit holds none of `[x86_64]`, `[x86_64-now]` or `[macos]`, it says
 so in one line and every other job is skipped: the run is green in a few seconds, and `ci status`
 says "nothing built". When the comparison cannot be read, or 300 files or more changed, it runs.
 The desktop workflow (`desktop.yml`) has the same first job for its own paths. `main` is
@@ -165,27 +176,42 @@ workflow's own token, not the agents' shared budget). Its lists:
   `Cargo.toml` under `kit/`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`,
   `crates/node-host/build-addon.sh`, `tests/ci/renderer.sh`, `.github/workflows/kit.yml`.
 
-- **painter** (T258; the job `compositor (arm64)`, which builds our compositor, `desktop/compositor`,
-  on the hosted image in about two minutes beside the build, and hands the binary to
-  `behaviour-2`, the shard that holds every part that uses it (`painter`, `shape`, `patches`,
-  `focus-at-start`), where the part `painter` starts it with the test painter and the desktop's painter app, and the part
-  `shape` opens the components' app window in it; without it those parts print UNJUDGED, and on
-  `main` fail): `crates/backend-rune/src/painter.rs` and `picture.rs`, `crates/core/src/painter.rs`,
-  `packages/react/src/painter.ts`, the check (`packages/components/test/painter.py` and
-  `test/app/painter.tsx`), the desktop's painter app (`apps/shell-painter`) and the frame's parts
-  it shares (`packages/components/src/windowControl.tsx`, `windowTitle.tsx`),
-  `desktop/compositor/protocols/rouge-painter-v1.xml`; the window's shape
-  (`crates/backend-rune/src/shape.rs` and `window.rs`, `packages/components/src/windowFrame.tsx`,
-  the check `packages/components/test/shape.py` and `test/app/appWindow.tsx`,
-  `desktop/compositor/protocols/rouge-window-shape-v1.xml`); and `.github/workflows/kit.yml`. On `main` it runs always. `[painter]` in a commit message, or
-  `kit/tests/tools/ci painter`, asks for it.
-
 If the comparison cannot be read, or lists 300 files or more, all of them run. The run's summary page
 says which reason applied to each.
 
+**Our compositor** is built in every run of kit's jobs, on `main` and on a branch (T437). The job
+`compositor (arm64)` builds `desktop/compositor` on the hosted image beside the build (1m38s
+against the build's 4m17s on `main`'s run 50978377463, so no time to a verdict, and about 1.6
+runner-minutes a run). It hands the binary to `behaviour-2`, the shard that holds every part that
+runs under it (`painter`, `shape`, `patches`, `focus-at-start`, `session-start`, `scroll-points`,
+`window-size`, `flick`). Every arm64 test job leaves `required` beside it, so a part that needs it
+and finds none fails; only x86_64, which never gets it, prints UNJUDGED. A branch that changes
+only the compositor starts no kit run (the `desktop` workflow checks it); those parts run under
+the changed compositor on `main`.
+
+Until T437 it was built on a branch only when a hand-kept list of the painter's and the shape's
+files changed. On 2026-12-22 the scroll fix (T404) landed on a branch run where its new `flick`
+part had printed UNJUDGED, and the run was green: the list missed that part, the window size's
+part and the renderer's pin. `[painter]` and `ci painter` are gone with the list.
+
+**x86_64 after arm64, on a branch** (T417). When a branch's run has the x86_64 jobs, they start
+only once every arm64 test job (conformance, unit-pictures and the three behaviour shards) has
+passed: the job `build (x86_64, after arm64)` needs them, and its own test jobs follow it. A red
+arm64 run starts no x86_64 job. `[x86_64-now]` in the head commit's message asks for x86_64 at
+once, beside arm64, as before (the job `build (x86_64)` and its tests); it also counts as asking
+for x86_64. On `main` nothing changes: `build (x86_64)` starts at once, and the branch's jobs are
+skipped. Why: in the three hours the weekly review read (T389, 2026-12-22), kit used 2,397
+job-minutes, x86_64 1,067 of them; on branches x86_64 was 791, and 331 of those were in five red
+runs where every x86_64 job failed exactly as arm64 had, while holding five or six runners
+each at the hours when jobs waited 10 to 17 minutes for one. What it costs: a branch that
+changes the lock files sees x86_64 about 15 to 18 minutes later than before (after the arm64
+verdict, then its own build and tests). The two x86_64 paths have separate test jobs, with the
+same names, because a job that needed both builds would wait on `main` for the second one's
+condition, which GitHub reads only when the arm64 tests have ended.
+
 To ask for them on a branch whose change matters in a way the lists miss (code under
 `#[cfg(target_arch)]`, an `unsafe` layout, a native dependency, something only macOS's linker
-sees), either put `[x86_64]` or `[macos]` in the commit message before pushing (no second run), or
+sees), either put `[x86_64]` (after arm64), `[x86_64-now]` (at once) or `[macos]` in the commit message before pushing (no second run), or
 run `kit/tests/tools/ci x86` (or `macos`, or `all`) after the push: it starts a run of the branch
 with those jobs, which replaces the run in progress on the branch (the two share its
 concurrency group). On `main` nothing changes: a run in progress is never cancelled, and only one
@@ -193,7 +219,8 @@ waits behind it.
 
 `ci status` and `ci wait` read a run without x86_64 jobs or without the macOS job as complete:
 they count the arm64 and macOS jobs, as before (a skipped job has ended), and say in one line
-what was not run. The shard guard (`behaviour
+what was not run (and, for x86_64, when the reason is a failed arm64 test). A skipped x86_64 job
+is not listed: of the two x86_64 paths, one is always skipped. The shard guard (`behaviour
 (arm64)`) checks the arm64 shards, which run in every run; each x86_64 shard, when it runs,
 reports its own counts. The task tool does not read runs.
 
@@ -227,10 +254,10 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 | `menus` (until T125 `menus24`, the menus again at 24 pt rows; now the menu bar, the select, the one row size and the tooltip), `desktop` | about 33 s and 35 s (`menus24`) | 1 (`menus`), 2 (`desktop`) |
 | `tables` | about 30 s | 1 |
 | `prototypes` | 92 to 96 s | 1 |
-| `settled`, `prototypes-settled` | 33 s and 40 s | 1 |
+| `settled`, `prototypes-settled` | 33 s and 40 s | 2 (`settled`, since T418), 1 |
 | `lists` (54 of its 111 checks glide, about 4.3 s each) | 259 to 290 s; 308 s on 2026-12-18 | 2 |
 | `caret` (the caret's height, from T048) | 24 s | 2 |
-| `switch` (the switch thumb's curve, frame by frame, from T147) | about 35 s, estimated | 2 |
+| `switch` (the switch thumb's curve, frame by frame, from T147) | about 35 s, estimated; 28 s on 2026-12-22 | 3 (since T418) |
 | `fade` (the scroll fade's length and edges, from T149 and T167) | not measured yet | 2 |
 | `canvas-pan` (a content-sized entry pans, from T159) | not measured yet | 2 |
 | `blur` | 24 to 28 s | 2 |
@@ -277,11 +304,24 @@ seconds either way; x86_64 gives the same order):
 | `assistive`, `images`, `pictures`, `dialogs`, `spelling`, `patches` | 1 or 2 each | 3, except `patches` (2) |
 | `template` (the template app, then an app made from it by `kit-react create`, built and checked; T244, added after the measure) | about 15 on the remote machine | 3 |
 | `start-failures` (a start that cannot load its app ends at once, and the launcher bundled into one file as the image has it starts an app; T384, added after the measure) | about 12 on the remote machine (5 of them working starts left running) | 3 |
+| `live-query` (one click drawn whole in the next frame by every live query that reads it, T396, added after the measure) | 14 on the remote machine, the suite's builds of the test apps included | 3 |
 
-The parts that use our compositor (`painter`, `shape`, `patches`, `focus-at-start`) stay in
+The parts that use our compositor (above, "Our compositor") stay in
 shard 2, the one job that fetches it, so it is fetched once. Shard 2 then holds about 590 s of
 parts and shard 3 about 520 s. A new part goes in the shorter of the two. Both come in under
 conformance once each job's set-up (about a minute) is added.
+
+Evened again on 2026-12-22 (T418), when the cuts to conformance and the pictures had made the
+shards the last jobs of a run: shard 1 was 12m04s and ended runs, against 10m10s and 10m34s
+(run 50971817578). `switch` (28 s) went to shard 3 and `settled` (33 s) to shard 2; moving
+`tasks` (1m29s) to shard 2 instead overshot (shard 2 12m16s, run 50975446325). After it: 12m20s,
+10m56s and 10m54s (run 50980006574), on a runner about 1.2 times slower than the first; shard 1
+stays the longest by about a minute. Of its parts only `worker` (23 s) moves without
+overshooting another shard, for about 20 s; the rest is `main`, `menus` and `tables` in one
+process (behaviour.py), `prototypes`, `prototypes-settled` and `tasks` (1m29s). A new part goes
+in shard 3, or in 2 if it needs the compositor. The parts that came to `main` meanwhile were
+placed by their times in `main`'s run 50980107498: `flick` (12 s) and `window-size` (4 s), which
+need the compositor, in shard 2; `start-failures` (6 s) and `live-query` (3 s) in shard 3.
 
 T359 also cut the caret checks' time without changing what they check. They had sent their
 keys one call a key, each followed by a fixed 0.25 s: 408 keys in the selection's shape alone.
@@ -346,22 +386,32 @@ build job still adds a 24 GB swap file (a few seconds) so that a heavier rendere
 instead of failing, and frees disk only if a runner image ever comes with less than 40 GB free
 (the runners had 89 GB free on x86_64 and 106 GB on arm64).
 
-| Job (arm64) | Time |
-| --- | --- |
-| build, cold (no renderer artifact) | 11m39s: native module 6m16s, `scroll_trace` 3m35s, packing and uploading the renderer under a minute |
-| build, warm | 5m33s to 5m56s: artifact download 75 s, unpack 6 s, container 70 s, our own crates 2m45s |
-| unit | 1m33s to 2m48s |
-| pictures | 2m29s to 3m08s |
-| behaviour shards (before the split: one job, 14m20s to 16m07s) | 3m46s to 6m04s |
-| conformance | 9m15s to 10m16s |
-| whole run, push to the last arm64 result, warm | 14m02s to 14m55s, median 14m47s (five runs); before the split 19m12s to 28m04s, median 20m48s (eleven runs, two on `main` that waited 4 and 9 minutes for the previous `main` run) |
+| Job (arm64) | 2026-12-17 | 2026-12-22, after T418 (run 50980006574; before it, T416's run 50971817578) |
+| --- | --- | --- |
+| build, cold (no renderer artifact) | 11m39s: native module 6m16s, `scroll_trace` 3m35s, packing and uploading the renderer under a minute | not measured |
+| build, warm | 5m33s to 5m56s: artifact download 75 s, unpack 6 s, container 70 s, our own crates 2m45s | 4m01s (run 50975446325; 4m00s before): artifact download 17 s, unpack 6 s, container 26 s, the module 1m25s and `scroll_trace` 1m18s. In one cargo call, 3m47s and 2m36s (run 50980006574), not kept |
+| unit | 1m33s to 2m48s | in unit-pictures: 1m48s, of which the task tool's tests 1m07s |
+| pictures | 2m29s to 3m08s | in unit-pictures: 6m48s, of which the snapshots 5m56s (6m15s), the prototypes at scale 2 213 s |
+| unit-pictures, one job since T152 | | 9m20s (9m15s); the runner was about 1.2 times slower than T416's, so the prototypes' scale 1 (70 s and their checks) saved about 1.5 minutes at the same speed |
+| behaviour shards (before the split: one job, 14m20s to 16m07s) | 3m46s to 6m04s | 12m20s, 10m56s, 10m54s (12m04s, 10m10s, 10m34s) |
+| conformance | 9m15s to 10m16s | 10m44s (12m50s); `clean-install` 23 s (118 to 158 s) |
+| whole run, push to the last arm64 result, warm | 14m02s to 14m55s, median 14m47s (five runs); before the split 19m12s to 28m04s, median 20m48s (eleven runs, two on `main` that waited 4 and 9 minutes for the previous `main` run) | 17.0 min (17.3); 16.8 min on T418's first iteration (run 50975446325). The median of the week's runs was 18.1 (perf-review/2026-12-22.md) |
+
+On 2026-12-22 the verdict is bounded by the build (3m47s) and the longest shard (12m20s), not
+by conformance any more. The three shards hold about 33 minutes of work: evened perfectly that
+is about 11 minutes each, so a verdict of 15 minutes needs a fourth shard (two more runners a
+run, one on each architecture, and about a minute of set-up each) or less work in the shards.
 
 Only the build differs between a cold and a warm run; the test jobs do the same work either way.
 x86_64 is about the same (build 14m12s cold, 4m54s to 8m42s warm; conformance 8m43s to 9m43s).
 Setting up the container took 40 to 70 s per job when everything was installed in it, most of it
 `dnf`, and up to 26 minutes when a mirror was slow; from the prepared image it takes 18 to 31 s
-(44 s for the x86_64 build, whose image is the larger; run 50221625545). `scroll_trace` costs minutes because cargo compiles the renderer's crates a second
-time under the example's features; the same happens locally.
+(44 s for the x86_64 build, whose image is the larger; run 50221625545). In a warm build the
+module takes 1m25s and `scroll_trace` 1m18s (run 50975446325): cargo compiles the backend crate
+a second time for the example (the call names the backend, so its `default` feature is on, which
+changes the crate's hash), and links the example with thin LTO. Both in one cargo call took
+2m36s (run 50980006574): the second compile is a few seconds, the cost is the two links, and
+one call saved 7 s, so it was not kept (T418).
 
 ## The prepared image
 

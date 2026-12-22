@@ -33,6 +33,7 @@
 // Environment: KIT_TITLE sets the window title; KIT_TITLE_BAR, `shown` or `hidden`, the title bar
 // (the `titleBar` option sets it); KIT_INSPECT serves the inspect interface;
 // other variables pass through to the backend.
+import { closeSync, fstatSync, writeSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 import { createRequire } from "node:module";
 import { resolve, dirname } from "node:path";
@@ -72,8 +73,99 @@ function defaultFonts() {
   }
 }
 
-/** `devOptions` pass through to dev mode (dev-worker.mjs: refreshDirs, bubble, plugins, watch). */
-export async function launch({ bundle, dev, css, size = "1000x760", single = false, thread, titleBar, backendArgs = [], devOptions = {} }) {
+/** The largest descriptor number taken from the environment: Linux's default ceiling
+ *  (fs.nr_open), well inside the native call's 32 bits. */
+const MOST_DESCRIPTOR = 1048576;
+
+/**
+ * What a piece of the shell holds (docs/shell-surfaces.md, "What a piece hands its children";
+ * T431): its display connection (WAYLAND_SOCKET) and, for a piece that declares
+ * `readsShellFeed`, the compositor's feed (ROUGE_SHELL_FEED), both inherited descriptors named in
+ * the environment. Called first, right after the native module is loaded, before anything that
+ * could start a program. Nothing fails open:
+ *
+ * - a number is taken only if it is a whole number from 3 to MOST_DESCRIPTOR and names an open
+ *   socket (fstat). What is not is left alone, not closed, with a line: closing a number that
+ *   is not ours could close the runtime's own;
+ * - each is marked close-on-exec by the native module (Node marks inherited descriptors so at
+ *   its own start today, seen on Linux; this does not rely on it). One that cannot be is closed:
+ *   the display then ends the start with its line, since a piece cannot run without it;
+ * - a native module too old to mark them ends the start with one line naming it, while either
+ *   variable is set;
+ * - the feed's variable is removed from the process's environment, and a feed handed to an app
+ *   that does not declare it is closed (the compositor keeps a line waiting for every open end);
+ * - for an app that draws nothing (`hasSurfaces: false`, the painter) the renderer never
+ *   connects, so the display's variable is removed here too and its number kept for the
+ *   painter's own connection (platform.ts, takeShellDisplay); elsewhere it stays in the main
+ *   thread's environment for the renderer, whose connection removes it.
+ *
+ * Neither variable goes into the worker's copy of the environment (`workerEnv`). Returns the
+ * numbers kept: the feed's for an app that reads it, the display's for an app that draws nothing.
+ */
+function takeShellDescriptors(host, decl, addon) {
+  const stop = (message) => {
+    writeSync(2, `kit-react start: ${message}\n`);
+    if (host.exitNow) host.exitNow(1);
+    process.exit(1);
+  };
+  const isSet = (k) => process.env[k] !== undefined;
+  if (!isSet("WAYLAND_SOCKET") && !isSet("ROUGE_SHELL_FEED")) return {};
+  if (typeof host.closeOnExec !== "function") {
+    stop(`the native module ${addon} cannot protect the shell's descriptors (it has no closeOnExec): it is older than this launcher; build it again`);
+  }
+  /** The number `value` names, if it is one of ours to take; else undefined, said. */
+  const taken = (name, value) => {
+    if (value === undefined) return undefined;
+    const fd = /^\d{1,7}$/.test(value) ? Number(value) : NaN;
+    if (!(fd >= 3 && fd <= MOST_DESCRIPTOR)) {
+      process.stderr.write(`kit: ${name}=${value.slice(0, 32)} is not a descriptor from 3 to ${MOST_DESCRIPTOR}: left alone\n`);
+      return undefined;
+    }
+    let isSocket;
+    try {
+      isSocket = fstatSync(fd).isSocket();
+    } catch {
+      process.stderr.write(`kit: ${name}=${fd} is not an open descriptor: left alone\n`);
+      return undefined;
+    }
+    if (!isSocket) {
+      process.stderr.write(`kit: ${name}=${fd} is not a socket: left alone\n`);
+      return undefined;
+    }
+    if (!host.closeOnExec(fd)) {
+      closeSync(fd);
+      if (name === "WAYLAND_SOCKET") stop(`the display connection the shell handed (WAYLAND_SOCKET=${fd}) could not be made close-on-exec: closed`);
+      process.stderr.write(`kit: ${name}=${fd} could not be made close-on-exec: closed\n`);
+      return undefined;
+    }
+    return fd;
+  };
+  const display = taken("WAYLAND_SOCKET", process.env.WAYLAND_SOCKET);
+  let feed = taken("ROUGE_SHELL_FEED", process.env.ROUGE_SHELL_FEED);
+  delete process.env.ROUGE_SHELL_FEED;
+  if (feed !== undefined && !decl.readsShellFeed) {
+    closeSync(feed);
+    process.stderr.write("kit: the compositor handed a feed to an app that does not declare kit.readsShellFeed: closed\n");
+    feed = undefined;
+  }
+  if (decl.hasSurfaces === false) {
+    delete process.env.WAYLAND_SOCKET;
+    return { feed, display };
+  }
+  return { feed };
+}
+
+/** The environment the app's worker starts with: the process's, without the variables that name
+ *  the shell's descriptors, so that a child the app starts names none of them. */
+function workerEnv() {
+  return Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "WAYLAND_SOCKET" && k !== "ROUGE_SHELL_FEED"));
+}
+
+/** `devOptions` pass through to dev mode (dev-worker.mjs: refreshDirs, bubble, plugins, watch).
+ *  `minSize` ([width, height] in points) is a launcher's own statement of the smallest its window
+ *  may be, for a window that is not an app's declared one (the agent canvas's stage, which may be
+ *  any size); an app states its own in its declaration (`kit.minSize`). */
+export async function launch({ bundle, dev, css, size = "1000x760", single = false, thread, titleBar, minSize, backendArgs = [], devOptions = {} }) {
   // KIT_THREAD chooses for production bundles; dev mode runs in a worker.
   thread ??= single ? "single" : dev ? "worker" : process.env.KIT_THREAD || "worker";
   const file = resolve(dev ?? bundle);
@@ -82,11 +174,19 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
   const [w, h] = size.split("x").map(Number);
   const launchedAt = Date.now();
   process.env.KIT_LAUNCHED_AT = String(launchedAt);
-  defaultFonts();
-  applyDeclaration(readDeclaration(), { dev: !!dev });
+  // First: what the shell handed this process, before anything that could start a program. Only
+  // a file is read before it (the declaration, for readsShellFeed and hasSurfaces) and the native
+  // module loaded, which starts nothing.
+  const decl = readDeclaration();
   const addon = addonPath();
-  process.env.KIT_ADDON = addon; // the worker finds it here
   const host = createRequire(import.meta.url)(addon);
+  const { feed: shellFeed, display: shellDisplay } = takeShellDescriptors(host, decl, addon);
+  globalThis.__kitShellFeed = shellFeed; // where the app runs on this thread (platform.ts, shellFeed)
+  globalThis.__kitShellDisplay = shellDisplay; // the painter's own connection (platform.ts, takeShellDisplay)
+  defaultFonts();
+  applyDeclaration(decl, { dev: !!dev });
+  if (minSize) process.env.KIT_MIN_SIZE = `${minSize[0]}x${minSize[1]}`;
+  process.env.KIT_ADDON = addon; // the worker finds it here
   const title = process.env.KIT_TITLE ?? "kit";
   // Read by the native module when it opens the window (kit_core::backend::TitleBar).
   if (titleBar !== undefined) {
@@ -96,7 +196,7 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
 
   // A piece of the desktop that draws nothing (kit.hasSurfaces false, the painter): its script
   // runs here, with no drawing loop to open a connection of its own.
-  if (readDeclaration().hasSurfaces === false) {
+  if (decl.hasSurfaces === false) {
     if (dev) throw new Error("an app that draws nothing has no dev mode; build it and start the bundle");
     globalThis.__kitHost = host; // the platform module reuses it
     try {
@@ -145,8 +245,8 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
   // dev-worker.mjs is named by path: dev mode is not on the image.
   const worker = new Worker(dev ? resolve(here, "dev-worker.mjs") : APP_WORKER, {
     eval: !dev,
-    workerData: { ...devOptions, entry: dev ? file : null, bundle: dev ? null : file, css: css ? resolve(css) : null, launchedAt },
-    env: { ...process.env },
+    workerData: { ...devOptions, entry: dev ? file : null, bundle: dev ? null : file, css: css ? resolve(css) : null, launchedAt, shellFeed },
+    env: workerEnv(),
     // The command line's arguments, as the app sees them on the interface thread: an app reads its
     // own by name (`--wallpaper PATH`), before `--` (the backend's).
     argv: process.argv.slice(2),

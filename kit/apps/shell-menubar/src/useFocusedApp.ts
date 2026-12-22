@@ -1,9 +1,11 @@
 // The app whose window has the focus, from the compositor's feed to the shell's pieces (T431):
 // the menu bar's controller (kit/docs/app-structure.md).
 //
-// The compositor hands each piece it starts a descriptor of its own, named by ROUGE_SHELL_FEED:
-// the read end of a socket, with nothing on disk, so that no other process can read it. It
-// carries JSON lines: `{"feed":1}` first (the feed's version), then the current state at once
+// The compositor hands the pieces that ask for it (`readsShellFeed` in the bar's declaration,
+// `feed = yes` in its piece file) a descriptor of their own: the read end of a socket, with
+// nothing on disk, so that no other process can read it. The launcher takes it, makes it
+// close-on-exec and gives the bar its number through `shellFeed()` (kit/docs/shell-surfaces.md,
+// "The compositor's feed"). It carries JSON lines: `{"feed":1}` first (the feed's version), then the current state at once
 // and one line at each change, `{"focus":{"app_id":"io.rouge.Tasks","title":"Tasks"}}` or
 // `{"focus":null}`. The line names the focused toplevel window, never a surface of the shell; a
 // popup changes nothing; a dialog is a window of its own and is named with the app id it set. A
@@ -14,16 +16,15 @@
 // client: shown, never trusted (focusedAppName.tsx). A window mapped again comes back with an
 // empty app id until its client sets it: that is no app, and nothing is shown.
 //
-// Without the variable (the canvas, a process the compositor did not start), the bar knows of no
-// focused window and shows nothing. A feed of another version is said once and not read.
+// Without a feed (the canvas, macOS, a process the compositor did not start), the bar knows of
+// no focused window and shows nothing. A feed of another version is said once and not read.
 //
 // Threads: the descriptor is the process's, and the app's code runs in a worker thread
 // (packages/cli/node/launch.mjs), which shares the process's descriptors. It is opened once, at
 // its first use, as a socket on the worker's own event loop (non-blocking: no thread of Node's
-// pool waits on it), and kept for the life of the process. Nothing else is opened or closed. The
-// bar starts no child process, so the descriptor's close-on-exec flag does not arise.
+// pool waits on it), and kept for the life of the process. Nothing else is opened or closed.
 import { Socket } from "node:net";
-import { controller, log } from "@rouge-kit/react";
+import { controller, log, shellFeed } from "@rouge-kit/react";
 import { useEffect, useState } from "react";
 
 //
@@ -84,13 +85,8 @@ function openFeed(): void {
     return;
   }
   isOpened = true;
-  const named = process.env.ROUGE_SHELL_FEED;
-  if (named === undefined) {
-    return;
-  }
-  const fd = Number(named);
-  if (!/^\d+$/.test(named) || fd < 3) {
-    log(`[menu-bar] ROUGE_SHELL_FEED is not a descriptor: ${named}`);
+  const fd = shellFeed();
+  if (fd === undefined) {
     return;
   }
   let socket: Socket;

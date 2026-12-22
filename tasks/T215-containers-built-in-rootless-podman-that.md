@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-22T04:19Z
+updated: 2026-12-22T05:55Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -162,3 +162,24 @@ What starts without waiting for you: every account gets its own subordinate ID r
   - The rule of T424 reached me after both full-run pushes. 564f090a started run 50969462672; 08d32e50 cancelled it about 15 minutes in.
   - So the full run took two pushes instead of one, and I counted no runs before them. Counted once afterwards: 4 base runs in progress, mine included.
   - No more pushes from me for this round.
+- 2026-12-22T04:32Z Full run 50970683384 (08d32e50) failed in the image jobs, in rouge/accounts.bst's new cargo test.
+  - 119 passed, 1 failed, 42 ignored on x86_64, aarch64 and the products job alike.
+  - The failure is record::tests::a_record_cannot_name_a_system_account. It expects 'root' in /etc/passwd, which the build sandbox's /etc/passwd lacks (my local namespace check had a root line).
+  - That one test is marked #[ignore] with the reason, assertions unchanged: de7cf7bc.
+  - The element's commands took 1:07 to 1:28, the tests themselves 11 to 16 s.
+  - Before pushing, counted the base runs in progress (T424): 4, none mine (kernel-74, main, audio-dsp, kit-pins). Waiting ten minutes, then counting again.
+- 2026-12-22T04:39Z Second count after ten minutes: 4 base runs in progress (kit-pins, update-back, kernel-74, main). Waiting again. Per the coordinator, main is not merged again (Linux 7.4).
+- 2026-12-22T04:46Z Third count: 5 base runs in progress (audio-dsp, kit-pins, update-back, kernel-74, main). Waiting again.
+- 2026-12-22T04:53Z Fourth count: 5 base runs in progress (the same five). Waiting again.
+- 2026-12-22T05:00Z Fifth count: 5 base runs in progress (the same five). Waiting once more; at the sixth I push anyway, as the rule says.
+- 2026-12-22T05:07Z Sixth count: still 5 base runs in progress, after about an hour of counting. Pushing anyway, as the rule allows, and saying so here.
+  - Pushed de7cf7bc with no job words, without merging main again.
+- 2026-12-22T05:09Z Full run: 50978105121 (de7cf7bc).
+- 2026-12-22T05:54Z Full run 50978105121 (de7cf7bc): success, 43.8 min. Every job green, aarch64 included; integrity, updates, lint and accounts.
+  - Accounts jobs: CT 12.3 min, O 21.5, short-1 24.4, short-2 22.6, short-3 26.2. The CT job ended first.
+  - CT1 to CT9 pass, 62 of 62 checks, 424 s with two boots.
+  - The unit tests ran in rouge/accounts.bst on both architectures and in the products job (119 pass, 43 ignored with their reasons).
+  - The worktree is clean at de7cf7bc. Nothing else is pushed.
+- 2026-12-22T05:55Z Coordinator: the full run is read (50978105121 on de7cf7bc: every job green, 43.8 min; CT1 to CT9 pass in their own job of 12.3 min) and the fix round's diff too (the rule with its gap, failing closed on the list and the two files, the second lock on names, /proc that cannot be read as an error, zombies not waited for, the ending loop that goes round again for what the stop started). Nothing to correct.
+  - The merge is prepared with its record (D198), the edits to specs 04 and 26, and the plan's row; it is pushed with the desktop image's merge, one run on main for both.
+  - One thing kept for later: the unit test a_record_cannot_name_a_system_account is now ignored everywhere, since the build's sandbox has no root line in its user list; it should read a list given to it instead of the system's, so that it runs again (T428)

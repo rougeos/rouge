@@ -8,7 +8,8 @@
   "kit": {
     "id": "io.rouge.MenuBar",
     "name": "Menu bar",
-    "hasWindow": false
+    "hasWindow": false,
+    "readsShellFeed": true
   },
   "scripts": {
     "build": "kit-react build --entry src/main.tsx --out dist/app.mjs --css src/app.css",

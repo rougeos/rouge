@@ -1,11 +1,11 @@
 ---
 id: T328
 title: Rebase rougeos/linux-apple onto upstream aurora-silicon/linux
-status: queued
-owner: coordinator
+status: in-progress
+owner: mac-coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-22T04:25Z
+updated: 2026-12-22T06:31Z
 ---
 
 ## Goal
@@ -16,8 +16,8 @@ Tracks the recurring rebase cadence agreed with the owner (same model as rougeos
 
 ## Done when
 
-- [ ] Rebase rougeos/linux-apple onto latest pinned aurora-silicon/linux and current Linux 7.3.x/7.x stable release
-- [ ] Verify zero D193 Apple interface notes in commits and commit messages (pre-push check)
+- [x] Rebase rougeos/linux-apple onto latest pinned aurora-silicon/linux and current Linux 7.3.x/7.x stable release
+- [x] Verify zero D193 Apple interface notes in commits and commit messages (pre-push check)
 - [ ] Pass os/tools/kernel-check, CI variant apple (aarch64) build, and bare-metal M1 HIL suite before landing the kernel.bst ref bump
 
 ## Log
@@ -33,3 +33,19 @@ Tracks the recurring rebase cadence agreed with the owner (same model as rougeos
   - Sequencing: land Stages B and C on 7.3.9 first, then execute T328 onto dist-7.4.0-aurora2 (or latest 7.4.x point release) on branch rouge-apple-7.4 with full pre-push D193 reading, old tags preserved, kernel-check, CI variant build, and M1 HIL gate.
 - 2026-12-22T04:25Z OS coordinator merged generic Linux 7.4 onto main (060b55f9, notice #1408).
   - When rebasing rougeos/linux-apple onto 7.4, check the two junction expected-list options dropped in linux.bst and drop vub300 from os/files/variants/apple/initramfs-required.
+- 2026-12-22T04:55Z started
+- 2026-12-22T06:17Z Completed Linux 7.4.0 rebase of rougeos/linux-apple onto upstream aurora-silicon/linux tag dist-7.4.0-aurora3 (c9eed8d04a73efb5f102187a7a062a5683936902) on case-sensitive Linux ext4 and exported bare signed repo to build/linux-apple-74.git (branch rouge-apple-7.4, HEAD b7deb45c7c276102b3325bf23d07008033b7dc39, 41/41 SSH-signed commits, bit-for-bit identical tree d643043d3d12).
+  - Commit disposition: 39 Rouge commits rebased (2 dropped: 76d4485ae26a identically upstreamed in 6eaf51929be4, 900f007a9e1b obsolete 7.3.9 merge fixup) plus 2 small Linux 7.4 Rust/bindgen build-fix commits (disable __counted_by_ptr under __BINDGEN__ for GCC 16 + CONFIG_RUST, mark efi_guid_t opaque in rust/bindgen_parameters for 7.4 layout assertions).
+  - Preserved all critical contracts: Stage B machine-secret /dev/sep-key UAPI (SEP_KEY_DERIVE 0x40 / SEP_KEY_CLEAR 0x80 intact alongside upstream attestation ioctls shifted to 0x100/0x200), stock Mesa 'asahi' DRM driver name on M1, dwc3-apple T8103 quirk, RVBAR S2R, and L1SS D3cold fix.
+  - Verified full native aarch64 build in rouge-base: Image (68 MiB), 141 Apple DTBs, 3,076 BTF modules (including Rust apple-sep.ko and aurora.ko), 9/9 variants/apple/kernel.bst assertions PASS, os/tools/kernel-check PASS (16 KiB pages, 7,008 options set, 0 required missing), and D193 cleanliness audit PASS.
+  - Handed build/linux-apple-74.git (c9eed8d04a73..b7deb45c7c27) to OS coordinator for pre-push reading before pushing to rougeos/linux-apple.
+- 2026-12-22T06:21Z OS coordinator: the rebase onto 7.4 (41 commits on the third party's 7.4 tag) is read for the public-repository rule before its push: clear (every message, the two new commits, and each rebased commit compared with its public form). One change asked for before the tag: the fork keeps upstream's feature bits and command numbers as upstream has them and moves ours out of its sequence, with a compile-time check that no two commands are equal; the keeper's constants move in the same change as the pin
+- 2026-12-22T06:28Z Pushed cleared Linux 7.4.0 kernel rebase to rougeos/linux-apple:
+  - Branch rouge-apple-7.4 -> a1d5115b06243962b1fa39ba6b849f7cd66a4e9f (41/41 SSH-signed commits, GitHub verified: true).
+  - Annotated signed tag rouge-apple-7.4.0-rev1 (e615ef6840b3) -> a1d5115b0624.
+  - Previous 7.3.9 branch and tags (rouge-apple-7.3.9-rev6h, rouge-apple-7.3.9-rev6i) left untouched.
+  - Prepared matching base/variant-apple commits locally in build/worktrees/variant-apple: cbaddcb1 (hardware/apple/sep/src/uapi.rs) and 71100ebe (kernel.bst, machine-secret.bst, defconfig-fragment), handed to os-coordinator for pre-push reading.
+- 2026-12-22T06:30Z checked: Rebase rougeos/linux-apple onto latest pinned aurora-silicon/linux and current Linux 7.3.x/7.x stable release
+- 2026-12-22T06:30Z checked: Verify zero D193 Apple interface notes in commits and commit messages (pre-push check)
+- 2026-12-22T06:30Z OS coordinator: the amended kernel branch (a1d5115b: upstream's numbers untouched, ours moved, compile-time check) read and cleared; pushed by the Mac coordinator with its signed tag. The two commits for base/variant-apple (the keeper's numbers, the pin, three options) read and cleared for push after a merge of main at 4afb77d8
+- 2026-12-22T06:31Z OS coordinator cleared cbaddcb1 and 71100ebe (#1568). Merged origin/main (4afb77d8: desktop 8af969d2 + containers + generic Linux 7.4) into base/variant-apple (signed merge 40c17018), pushed to origin, and started variant=apple variant-only=true CI run 50990960880.

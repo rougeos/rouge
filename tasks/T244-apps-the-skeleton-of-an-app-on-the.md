@@ -5,7 +5,7 @@ status: in-progress
 owner: app skeleton agent (the prototype windows agent)
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T04:40Z
+updated: 2026-12-22T06:32Z
 blocked: the coordinator: stage 1 is on main; stage 2 (one npm workspace at the repository's root) moves the lock file under every branch in flight and the image's element, so it waits until the renderer update and the play image's pins have landed, and for a time agreed with the base system's coordinator
 ---
 
@@ -272,3 +272,9 @@ Lean: 1
 - 2026-12-22T04:40Z Landing run 50971205207 on b9ea10f8: every arm64 job, macOS and the compositor passed; x86_64 all passed but behaviour-3.
   - The x86_64 failure is animated-number.burst.never-blank (least ink 0.071). The same check failed on main's own run 50969466874 at f9c2630b, on arm64 (least ink 0.069). It is not from this change, and x86_64 reports without failing the run.
   - Stage 2 is ready for the coordinator's reading. Landing waits for the image run on the current pin.
+- 2026-12-22T06:31Z The image merge the second stage waited for is on main (4afb77d8). The workspace's agent is told to go: merge main, rebuild the root lock, one run on the exact head.
+- 2026-12-22T06:32Z Go from the coordinator. Merged main 848ce611 at 91952357, which brings the image's pins, the new behaviour parts and --one-per-file.
+  - Conflicts resolved: changes.md (both entries kept); canvas cli.mjs's usage line; dev-worker.mjs (the start-failure catch kept around the /@fs import); tsconfig (live-query's test app and ../apps/*/src); clean-install (one-per-file, and the sibling must have its entry drawn).
+  - New on main: start_failures.py named kit/node_modules/.bin/esbuild. It now uses the root's.
+  - Root lock rebuilt: main's kit lock is unchanged since af7d1bf5; 127 packages identical, 18 links.
+  - Pushed with [x86_64]; the run and a remote check of template and start-failures were started.

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T04:25Z
+updated: 2026-12-22T06:50Z
 ---
 
 ## Goal
@@ -40,8 +40,8 @@ Lean: 1
 ## Done when
 
 - [x] The owner has chosen what a person sees after going back (and after a version that failed to start)
-- [ ] The choice is built into the one update command that people, Settings and the timer use, with a test: update, go back, then every path a person can take ends where the choice says
-- [ ] The guides name no bootc command for an ordinary person
+- [x] The choice is built into the one update command that people, Settings and the timer use, with a test: update, go back, then every path a person can take ends where the choice says
+- [x] The guides name no bootc command for an ordinary person
 
 ## Log
 
@@ -128,3 +128,16 @@ Lean: 1
 - 2026-12-22T04:15Z Found while writing the review's checks: the self-test's total lost the T265 checks' failures (an augmented assignment read the count before they ran), so a failing T265 check printed FAILED but the lint job still passed. Fixed; the total now counts them.
 - 2026-12-22T04:22Z Review round: checks for R1-R10 written first in the self-test; on stage A's code 37 of 49 failed (list in the report). Fixes in: all pass, self-test 0 failed. B5 changed: later version published as an index of two architectures; record closed only after it runs.
 - 2026-12-22T04:25Z Review fixes committed and origin/main merged; self-tests pass (rouge-update, lab-tag, ci-plan). 4 base runs in progress: waiting 10 minutes before the full-run push (T424 rule).
+- 2026-12-22T04:37Z Per the coordinator: main not merged for the fix round. Selective run [updates] [lint] on 6af3fd08: run 50973603258. The full run waits for main's kernel images (run 50971688714) and the spacing check.
+- 2026-12-22T05:18Z Selective run 50973603258 on 6af3fd08: success (lint x86_64, updates F MS I B P). B1-B6 pass; B5 now serves the later version as an index of two architectures, the updater reports the platform manifest, the version left stays set aside and kept with back not offered until the restart, then closes as later.
+- 2026-12-22T05:18Z Full-run push waits: main's run 50971688714 still builds both kernel images (Linux 7.4); checking every 10 minutes.
+- 2026-12-22T05:19Z Coordinator: the fix round (6af3fd08) is read against the ten rulings: each is in, with its check (37 of the 49 new checks failed on the stage as it was). The record survives a newer schema; a name-only change records nothing; the version set aside stays so until a later one runs, and back refuses to lead onto it; the record is written before the updater's rollback and written back if it fails; status takes no lock and writes nothing. Its selective run is green (50973603258: lint, updates F MS I B P). One full run is left, after main's kernel is cached; then the merge, with the decision record's refinements, spec 31 and the notice of status --json to the apps coordinator
+- 2026-12-22T05:40Z Merged origin/main (with Linux 7.4) for the full run; self-tests pass (rouge-update, lab-tag, ci-plan). Push waits for the containers run 50978105121 to end (or 05:56Z).
+- 2026-12-22T05:53Z Containers run ended 05:53Z; full run pushed on 70f2f5c8 (merge of main): run 50985010089.
+- 2026-12-22T06:46Z Full run 50985010089 on 70f2f5c8: success, 52.3 min, every job green; B1-B6 pass. Ready for the coordinator.
+- 2026-12-22T06:50Z checked: The choice is built into the one update command that people, Settings and the timer use, with a test: update, go back, then every path a person can take ends where the choice says
+- 2026-12-22T06:50Z checked: The guides name no bootc command for an ordinary person
+- 2026-12-22T06:50Z Coordinator: the full run on the fix round is read (50985010089 on 70f2f5c8: every job green, 52.3 min; B1 to B6 pass in the job's own log). The first stage is merged to main.
+  - The guide's ordinary sections name only rouge-update; bootc's commands are in one section headed for developers of the OS, each with the command of ours to use instead.
+  - Recorded with the merge: D185 has a section on what is built and what the coordinator chose while building it; Q172 (a) is answered by it.
+  - Left on this task, the second stage: nothing before the owner's answers on the report (Q129) and the error signature (Q172 b). Settings' warning is the apps' work, from status --json

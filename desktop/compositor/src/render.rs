@@ -109,6 +109,10 @@ pub struct SceneInput<'a> {
     pub pieces: &'a [crate::painter::Ready],
     /// Framed windows' shadows and corners, by window id (frames.rs).
     pub frames: &'a crate::frames::Draws,
+    /// The desktop's rounded corners (corners.rs), and the points reserved
+    /// at the output's top edge, where their area starts.
+    pub corners: &'a crate::corners::DesktopCorners,
+    pub corners_top: i32,
 }
 
 /// A `SceneInput` from `Comp`'s fields, so that its backend (which holds
@@ -131,6 +135,8 @@ macro_rules! scene_input {
             mark: $c.cursor_mark.shown.map(|_| &$c.cursor_mark.buf),
             pieces: &$c.painter.ready,
             frames: &$c.frame_draws,
+            corners: &$c.desktop_corners,
+            corners_top: $c.corners_top(),
         }
     }};
 }
@@ -1310,7 +1316,23 @@ where
         layer(r, &mut out, l);
     }
     if !front_full {
-        for l in &top {
+        // The desktop's corners (corners.rs) under the top layer's surfaces
+        // that reserve the top edge (the bar), above its others and the
+        // windows; none under a full-screen window.
+        let (bar, rest): (Vec<&LayerSurface>, Vec<&LayerSurface>) = top.iter().copied().partition(|l| crate::corners::reserves_top(&l.cached_state()));
+        for l in bar {
+            layer(r, &mut out, l);
+        }
+        for p in desktop_corners(s, scale) {
+            let size = Size::<i32, Logical>::from(((p.at.size.w as f64 / scale).round() as i32, (p.at.size.h as f64 / scale).round() as i32));
+            // The whole picture as the source (its own pixels), drawn one for one on its square.
+            let src = Rectangle::from_size((p.at.size.w as f64, p.at.size.h as f64).into());
+            match MemoryRenderBufferRenderElement::from_buffer(r, p.at.loc.to_f64(), &p.buf, None, Some(src), Some(size), Kind::Unspecified) {
+                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo: p.at })),
+                Err(e) => tracing::warn!("desktop corner: {e:?}"),
+            }
+        }
+        for l in rest {
             layer(r, &mut out, l);
         }
     }
@@ -1345,6 +1367,25 @@ where
         layer(r, &mut out, l);
     }
     out
+}
+
+/// The desktop's corners for a pass composed at `scale`: their area in the
+/// pass's pixels, from the points reserved at the top edge to the screen's
+/// own sides and bottom (the shrink way's picture shows the screen in part
+/// of it, `shown`).
+fn desktop_corners(s: &SceneInput<'_>, scale: f64) -> Vec<crate::corners::Piece> {
+    if s.corners.radius == 0 {
+        return Vec::new();
+    }
+    let outer = s.output.current_scale().fractional_scale();
+    let px = if scale == outer {
+        s.output.current_mode().map(|m| s.output.current_transform().transform_size(m.size)).map(|z| (z.w, z.h))
+    } else {
+        shrink_sizes(s).ok().flatten().map(|(_, p)| (p.shown.0.round() as i32, p.shown.1.round() as i32))
+    };
+    let Some((w, h)) = px.filter(|(w, h)| *w > 0 && *h > 0) else { return Vec::new() };
+    let top = ((s.corners_top.max(0) as f64 * scale).round() as i32).min(h);
+    s.corners.pieces(Rectangle::new((0, top).into(), (w, h - top).into()), scale)
 }
 
 /// A framed window, front to back: its popups, its bar, a stuck window's

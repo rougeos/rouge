@@ -77,6 +77,20 @@ gh workflow run accounts.yml --ref base/<name> -f run-id=<a base run that built 
 
 Commit the fix with `[skip ci]` so that the push starts no base run. `parts` is a JSON list of the full test's jobs (`O` holds the ordinary tests and the parts of the services tested with it; `CDE`, `P-kill-1` and the others are the stress test's). One job takes 20 to 40 minutes against about 45 for a base run, and uses one runner instead of twenty. It holds only while nothing that goes into the image has changed since that base run; the proof before a merge is still one green base run on the head commit. First used on 2026-12-18 (run 50325519871, after a branch had spent three base runs on faults in its test script).
 
+## The accounts jobs after a build
+
+After a base run's build, `accounts.yml` runs five jobs side by side, each booting its own machines; the run's accounts verdict waits for the longest. A new part goes in the shortest, or in a job of its own when it would make that job the longest.
+
+| Job | Parts | Measured |
+| --- | --- | --- |
+| `O` | O, FP | 24.4 min (base run 50960151244) |
+| `short-1` | P-power, A, F4 (with `--short`) | 21.6 min (base run 50953214811) |
+| `short-2` | B-power, F, B-frontend | 22.7 min (base run 50960151244) |
+| `short-3` | P-kill, CDE, B-restart, SV | 24.6 min (base run 50960151244) |
+| `CT` | CT, the containers (task T215) | the part alone: 414 s, two boots included (base run 50960151244, when it ran in short-1 and made that job 32.1 min) |
+
+With `mode=full`, `O` also runs F4, SV and CT. `parts=["CT"]` runs the containers alone. The verdict requires a result for each of CT1 to CT9 whenever CT ran, since CT writes no stress line.
+
 ## By hand, with a lab image
 
 The lab job (sealing with the lab keys, the lab disk and the `rouge-lab` package) runs on `main`, or when `base.yml` is started by hand with `lab-disk`:

@@ -2,9 +2,10 @@
 //! `XDG_RUNTIME_DIR` (`$WAYLAND_DISPLAY.control`, mode 0600), off unless
 //! `--control` is given. It speaks JSON lines, one request and one answer a
 //! line. It reads only: nothing here injects input or changes the desktop,
-//! except `set_scale`, `set_scrolling` and `set_touchpad` (development
-//! tools: the display's scale, the finger's scrolling and the touchpads,
-//! until settings exist), and `test_click`, `test_drag`, `test_key`,
+//! except `set_scale`, `set_scrolling`, `set_touchpad` and
+//! `set_desktop_corners` (development tools: the display's scale, the
+//! finger's scrolling, the touchpads and the desktop's corners, until
+//! settings exist), and `test_click`, `test_drag`, `test_key`,
 //! `test_scroll` and `close`,
 //! which answer only on the headless backend started with
 //! `ROUGE_COMPOSITOR_TEST_INPUT=1`, for the check.
@@ -29,14 +30,25 @@
 //!                       set now on every touchpad; "default":true alone for
 //!                       the defaults
 //!   {"cmd":"scrolling"} how a finger's travel becomes scroll distance
-//!                       (scroll.rs): `gain`, `v_half`, the defaults
-//!   {"cmd":"set_scrolling","gain":1.2,"v_half":130}  either or both set
-//!                       now; "gain":"default" for the defaults
+//!                       (scroll.rs): `gain`, `v_half`, `top`, `v_grow`, the
+//!                       defaults
+//!   {"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}
+//!                       any of them set now, the others kept;
+//!                       "gain":"default" alone for the defaults
 //!   {"cmd":"set_scale","scale":2}   an output's scale changed now (a number
 //!                       from 0.25 to 8, kept in 120ths, or "default");
 //!                       `output` may name it (there is one); `way`:
 //!                       "exact" or "shrink" (scale.rs); `nudge`: true to
 //!                       move it to the nearest scale the screen divides by
+//!   {"cmd":"desktop_corners"}   the desktop's rounded corners (corners.rs):
+//!                       `radius`, `corners`, the `area` they round (points),
+//!                       whether they are `drawn` now, `square_px`
+//!   {"cmd":"set_desktop_corners","radius":16,"corners":"top"}  either or
+//!                       both set now: a radius in points (0 or "default":
+//!                       off), "all" or "top"
+//!   {"cmd":"feed"}      the focused window's feed (feed.rs): `built`, the
+//!                       state lines built so far, and the `pieces` that
+//!                       have one
 //!   {"cmd":"cursor_debug","on":true}   the cursor debug mark on or off
 //!                       (cursor.rs, docs/cursors.md "Seeing a miss");
 //!                       answers what it is now
@@ -44,8 +56,9 @@
 //! Test input only (the check's): `test_click`, `test_drag`, `test_key`,
 //! `test_scroll` (a scroll as a device reports it, through scroll.rs),
 //! `test_piece` (a painter's piece shown at a place), `test_radius` (a
-//! window's corner radius, until the shape protocol) and `bench` (frames of
-//! the whole scene drawn in full, timed).
+//! window's corner radius, until the shape protocol), `test_focus` (the
+//! keyboard on a window, mapped or not: the feed's check) and `bench`
+//! (frames of the whole scene drawn in full, timed).
 //!
 //! What a client of it cannot do to the desktop:
 //! - stall it: nothing is written with the socket blocking; an answer is
@@ -117,7 +130,16 @@ enum Request {
     Scrolling,
     /// Its values set, either or both: `gain`, `v_half`, or "default" for
     /// `gain` alone (both back to the defaults).
-    SetScrolling { gain: Option<Value>, v_half: Option<f64> },
+    SetScrolling { gain: Option<Value>, v_half: Option<f64>, top: Option<f64>, v_grow: Option<f64> },
+    /// The desktop's rounded corners (corners.rs): the setting, the area,
+    /// whether they are drawn now, a square's side in pixels.
+    DesktopCorners,
+    /// Either or both set now: `radius` in points (a whole number from 0,
+    /// off, to `RADIUS_MAX`, or "default": off), `corners` "all" or "top".
+    SetDesktopCorners { radius: Option<Value>, corners: Option<String> },
+    /// The focused window's feed (feed.rs): the state lines built so far and
+    /// the pieces that have one. Never a line's text.
+    Feed,
     /// Test input, refused unless the check turned it on (headless only).
     /// `slow_frame_ms`: the loop then held that long (at most 5000) after
     /// the click, in the same turn, before anything the click made is sent,
@@ -153,6 +175,9 @@ enum Request {
     /// A window's corner radius in points, declared for it (until the shape
     /// protocol, stage 4); 0 takes it away.
     TestRadius { id: u64, radius: u32 },
+    /// The keyboard put on a window's surface, mapped or not (the feed's
+    /// check, T431): what no request of a client can do.
+    TestFocus { id: u64 },
     /// A painter's piece shown at a place (logical points), for the check.
     TestPiece { kind: u32, state: u32, width: u32, height: u32, text: Option<String>, x: i32, y: i32, dark: Option<bool> },
     /// The check's pieces taken off the screen.
@@ -640,14 +665,18 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true, "cursor_debug": on})
         }
         Request::Scrolling => json!({"ok": true, "scrolling": scrolling_report(state)}),
-        Request::SetScrolling { gain, v_half } => {
+        Request::SetScrolling { gain, v_half, top, v_grow } => {
             let cur = state.scroll_feel;
+            let others = v_half.is_some() || top.is_some() || v_grow.is_some();
+            let given = |cur: crate::scroll::Feel, gain: f64| {
+                crate::scroll::Feel::new(gain, v_half.unwrap_or(cur.v_half), top.unwrap_or(cur.top), v_grow.unwrap_or(cur.v_grow))
+            };
             let feel = match gain {
-                Some(Value::String(d)) if d == "default" && v_half.is_none() => Ok(crate::scroll::Feel::DEFAULT),
+                Some(Value::String(d)) if d == "default" && !others => Ok(crate::scroll::Feel::DEFAULT),
                 Some(Value::String(_)) => Err("gain is a number, or \"default\" alone".to_string()),
-                Some(g) => g.as_f64().ok_or_else(|| "gain is a number".to_string()).and_then(|g| crate::scroll::Feel::new(g, v_half.unwrap_or(cur.v_half))),
-                None if v_half.is_some() => crate::scroll::Feel::new(cur.gain, v_half.unwrap_or(cur.v_half)),
-                None => Err("give gain, v_half or both".to_string()),
+                Some(g) => g.as_f64().ok_or_else(|| "gain is a number".to_string()).and_then(|g| given(cur, g)),
+                None if others => given(cur, cur.gain),
+                None => Err("give gain, v_half, top, v_grow, or several".to_string()),
             };
             match feel {
                 Ok(f) => {
@@ -655,6 +684,38 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                     json!({"ok": true, "scrolling": scrolling_report(state)})
                 }
                 Err(e) => json!({"ok": false, "error": e}),
+            }
+        }
+        Request::DesktopCorners => json!({"ok": true, "desktop_corners": state.corners_report()}),
+        Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
+        Request::SetDesktopCorners { radius, corners } => {
+            let max = crate::corners::RADIUS_MAX;
+            let radius = match radius {
+                None => Ok(state.desktop_corners.radius),
+                Some(Value::String(d)) if d == "default" => Ok(0),
+                Some(v) => v
+                    .as_u64()
+                    .filter(|r| *r <= max as u64)
+                    .map(|r| r as u32)
+                    .ok_or_else(|| format!("radius is a whole number of points from 0 (off) to {max}, or \"default\"")),
+            };
+            let top_only = match corners.as_deref() {
+                None => Ok(state.desktop_corners.top_only),
+                Some("all") => Ok(false),
+                Some("top") => Ok(true),
+                Some(_) => Err("corners is \"all\" or \"top\"".to_string()),
+            };
+            match (radius, top_only) {
+                (Ok(r), Ok(t)) => {
+                    let d = &mut state.desktop_corners;
+                    if (d.radius, d.top_only) != (r, t) {
+                        tracing::info!("desktop corners: radius {r}, {}", if t { "top" } else { "all" });
+                    }
+                    (d.radius, d.top_only) = (r, t);
+                    state.schedule_redraw();
+                    json!({"ok": true, "desktop_corners": state.corners_report()})
+                }
+                (Err(e), _) | (_, Err(e)) => json!({"ok": false, "error": e}),
             }
         }
         Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
@@ -666,6 +727,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestQuietOver
             | Request::TestStall { .. }
             | Request::TestRadius { .. }
+            | Request::TestFocus { .. }
             | Request::Bench { .. }
             if !state.test_input => {
             json!({"ok": false, "error": "test input is off"})
@@ -810,6 +872,18 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             Ok(ms) => json!({"ok": true, "ms": ms}),
             Err(e) => json!({"ok": false, "error": e}),
         },
+        Request::TestFocus { id } => {
+            let w = state.space.elements().chain(state.unmapped.iter()).find(|w| crate::state::win_id(w) == id).cloned();
+            match w.as_ref().and_then(|w| w.toplevel()).map(|t| t.wl_surface().clone()) {
+                Some(s) => {
+                    let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+                    let kb = state.seat.get_keyboard().unwrap();
+                    kb.set_focus(state, Some(s), serial);
+                    json!({"ok": true})
+                }
+                None => json!({"ok": false, "error": "no such window"}),
+            }
+        }
         Request::TestRadius { id, radius } => {
             let w = state.space.elements().find(|w| crate::state::win_id(w) == id).cloned();
             match w.as_ref().and_then(|w| w.user_data().get::<RefCell<crate::state::WinData>>()) {
@@ -869,9 +943,9 @@ fn touchpad_report(state: &Comp) -> Value {
 fn scrolling_report(state: &Comp) -> Value {
     let (f, d) = (state.scroll_feel, crate::scroll::Feel::DEFAULT);
     json!({
-        "gain": f.gain, "v_half": f.v_half,
-        "default": {"gain": d.gain, "v_half": d.v_half},
-        "units": "v_half in the input library's units a second (about 10.5 a millimeter of finger travel on a trackpad)",
+        "gain": f.gain, "v_half": f.v_half, "top": f.top, "v_grow": f.v_grow,
+        "default": {"gain": d.gain, "v_half": d.v_half, "top": d.top, "v_grow": d.v_grow},
+        "units": "v_half and v_grow in the input library's units a second (about 10.5 a millimeter of finger travel on a trackpad)",
     })
 }
 
