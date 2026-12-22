@@ -83,15 +83,17 @@ test("the kinds the app opens are its desktop entry's MimeType, with %F in its E
 });
 
 test("refused calls cannot spend a kept app's start limit (T558)", () => {
-  // A start by the bus whose calls are all refused stays QUIET_FOR after the last: two such starts
-  // are at least that far apart, so the limit's interval holds at most interval / QUIET_FOR of
-  // them, and a valid call's start, one more, is within the burst.
+  // A start by the bus whose calls are all refused stays QUIET_FOR after the last, no less than the
+  // limit's whole interval: it outlives the interval it began in, and while it lives a valid call
+  // goes to it, so a valid call's start after it is the only start in its interval, whatever
+  // starts of its own the app had before (two, a crash's restart, then the refused one: the
+  // reading of T558's second review).
   const bus = readFileSync(new URL("../../../crates/backend-rune/src/bus.rs", import.meta.url), "utf8");
   const quiet = Number(bus.match(/const QUIET_FOR: Duration = Duration::from_secs\((\d+)\);/)?.[1]);
   assert.ok(quiet > 0, "bus.rs states QUIET_FOR in seconds");
-  assert.ok(Math.floor(START_LIMIT_INTERVAL_S / quiet) + 1 <= START_LIMIT_BURST, `${START_LIMIT_INTERVAL_S} s / ${quiet} s + 1 <= ${START_LIMIT_BURST}`);
-  // systemd's default for the other units: 5 starts in 10 s.
-  assert.ok(Math.floor(10 / quiet) + 1 <= 5);
+  assert.ok(quiet >= START_LIMIT_INTERVAL_S, `QUIET_FOR ${quiet} s >= StartLimitIntervalSec ${START_LIMIT_INTERVAL_S} s`);
+  // systemd's default interval for the other units: 10 s.
+  assert.ok(quiet >= 10);
   // And the unit says what the test read.
   const unit = serviceFiles({ id: "com.rougeos.Files", name: "Files", runsWithoutWindow: true }, { installed: "/usr/lib/rouge/apps/files" })["systemd/user/app-com.rougeos.Files.service"];
   assert.match(unit, new RegExp(`^StartLimitBurst=${START_LIMIT_BURST}$`, "m"));

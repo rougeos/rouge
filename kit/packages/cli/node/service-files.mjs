@@ -89,9 +89,11 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       "[Unit]",
       `Description=${name}`,
       // Refused calls cannot spend this: a start by the bus whose calls are all refused stays
-      // QUIET_FOR (30 s, crates/backend-rune/src/bus.rs) after the last, so they cause at most two
-      // starts a minute, and a valid call's start is at most the third. The other units keep
-      // systemd's default (5 in 10 s), of which they cause at most one. A test reads both.
+      // QUIET_FOR (60 s, crates/backend-rune/src/bus.rs) after the last, no less than this
+      // interval, so it outlives the interval it began in, and a valid call goes to it while it
+      // lives: a valid call's start after it finds no other start in its interval, whatever
+      // starts of its own the app had before. The other units keep systemd's default (5 in 10 s),
+      // whose interval it outlives too. A test reads both numbers.
       ...(kept ? [`StartLimitBurst=${START_LIMIT_BURST}`, `StartLimitIntervalSec=${START_LIMIT_INTERVAL_S}`] : []),
       "",
       "[Service]",

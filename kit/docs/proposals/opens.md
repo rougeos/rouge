@@ -137,22 +137,28 @@ launch to the app once its name is owned (step 2). A process started with `--fro
    - **Once a call has come, only its outcome decides, never a timer.** Every way out of the
      handler but a launch given to the app is a refusal noted as one: an error, a body that does
      not decode, a wrong signature (checked by the handler, not before it), a method the interface
-     lacks, `Ending`, a panic. Every bound inside it is finite: the caller's read (200 ms) and the
-     judging (10 s).
+     lacks, `Ending`, a panic (the bus library catches none: the serving thread unwinds, and its
+     guard marks it gone, which ends the wait too). The bounds inside it: the bus's credentials
+     (200 ms) and the judging (10 s); the read of whether the caller is sandboxed, a look under its
+     own root, has none today (T584).
    - **A refused call:** the error goes to the caller. A refusal never brings a window forward:
      that happens only when a launch is delivered (`launches.rs`, `deliver`), which a refused call
      never reaches; this holds for a running app too. The start does not end at once. It stays
-     `QUIET_FOR`, 30 s after the last call, serving its name with none of the app's code run: a
+     `QUIET_FOR`, 60 s after the last call, serving its name with none of the app's code run: a
      call taken meanwhile is its first launch, and the start goes on with it; a refused one is
-     answered, under the in-process limits, and the 30 s start again. With none, it lets its name
+     answered, under the in-process limits, and the 60 s start again. With none, it lets its name
      go and ends, status 0.
-   - **Its end** is a closing's (T579; the kit coordinator, 2026-12-22): no call is taken from
-     the moment it is decided. The name is let go first; what the bus had routed to the start
-     before the release is read until the socket has been quiet 20 ms, at most 100 ms, and
-     judged: a refused call is answered as refused, and one that would have been taken is answered
-     `Ending`, which our launcher sends again, to the app's next process. Then the start exits 0.
+   - **Its end** is a closing's (T579; the kit coordinator, 2026-12-22, and after the second
+     review that day): the signals are caught first, as the ending under way, so the manager's
+     stop that follows the release is caught whenever it comes. Then the gate shuts: from then on
+     every call is answered `Ending` at the top of the handler, with nothing of it read or judged
+     (no question to the bus, no look at the file system), or is left unread at the close. A
+     refused caller loses nothing by it: it was given nothing, and our launcher's retry is judged,
+     and refused, by the next process. Then the name is let go; what the bus had routed to the
+     start before the release is read until the socket has been quiet 20 ms, at most 100 ms. The
+     start waits for that at most 1 s, and exits 0 either way (past it, saying so in one line).
      Under the unit (`Type=dbus`) the manager stops it the moment the name goes and queues the
-     next start behind that stop; its stop signal is this ending, under way, and cuts nothing.
+     next start behind that stop.
    - **An accepted launch:** the bundle is evaluated, and the launch is the app's first, as its
      own start's is today. No caller is answered success for a launch that is not delivered.
    - **No call within the bound:** the start was not the bus's. A plain app started by hand
@@ -160,11 +166,13 @@ launch to the app once its name is owned (step 2). A process started with `--fro
      `--windowless`, goes on as a windowless start does today, at sign-in for instance: it
      evaluates its bundle and opens no window.
 
-Refused calls cannot spend the unit's start limit. Each start they cause lives at least
-`QUIET_FOR`, so two of them are at least 30 s apart and a minute holds at most two. A valid call's
-start is then at most the third, inside a kept app's `StartLimitBurst=3` in
-`StartLimitIntervalSec=60`; the other units keep systemd's default (5 in 10 s), of which they
-cause at most one. The constant's comment and the unit's writer say so, and a test reads both.
+Refused calls cannot spend the unit's start limit. `QUIET_FOR`, 60 s, is no less than the unit's
+whole interval (a kept app's `StartLimitIntervalSec=60`; systemd's default 10 s for the others),
+so a start they cause outlives the interval it began in, and while it lives a valid call goes to
+it. A valid call's start after it is then the only start in its interval, even for a kept app that
+had two starts of its own in the minute before the refused one (30 s did not hold there: the
+second review of T558, 2026-12-22). The constant's comment and the unit's writer say so, and a
+test reads both numbers.
 
 What has run before a refusal, then, is all ours: Node, the launcher's modules, the native module,
 and the bus connection. The app's bundle has not been evaluated, so none of its modules has run.
@@ -186,7 +194,7 @@ about ten times the worst figure.
 - A held call later than 250 ms: under a load that delays it past the bound, the app starts
   plainly, and the late call is judged as a call to a running app.
 - A start by hand turned into a quiet door: a fast invalid call within its 250 ms makes it wait
-  for a valid one, for 30 s after the last call, and then end. It goes on at the next valid call
+  for a valid one, for 60 s after the last call, and then end. It goes on at the next valid call
   (accepted, the kit coordinator, 2026-12-22).
 - A call routed to the ending start and still unread when it exits (past the drain's 100 ms, or
   sent in the last moment) is answered by the bus with `NoReply` within a few milliseconds (seen
@@ -210,9 +218,18 @@ about ten times the worst figure.
   once or answered `Ending`, none hanging (`launches.from-bus.across-the-quiet-end`). The quiet
   times of the checks are set by a hook that only their build of the native module has
   (`test-hooks`, `KIT_QUIET_FOR_MS`; a test reads the image's build line for it).
-- A call that is not of the application interface (`Introspect`, `Peer.Ping`, `Properties`) is
-  answered by the bus library without the handler: a start the bus makes for one sees no call,
-  and acts as a start with none after 250 ms.
+- A message that is no launch (`Introspect`, `Peer.Ping`, `Properties`, a call to another path or
+  interface) is answered by the bus library without the handler: a start the bus makes for one
+  sees no call, and after 250 ms starts the app as a start by hand does, its window included for
+  an app that is not kept. The bus library offers no way to see such a call (T584).
+- A local client can keep the start alive with no end: one refused call inside each quiet time
+  (60 s) starts the wait again. What it costs: one process with none of the app's code run (Node,
+  the launcher, the native module, two bus connections), and nothing else.
+- A start with no window (`--windowless`, the session's at sign-in) that finds the name held by
+  such a start is told that all is well, and ends: if that start then ends with no call taken,
+  the app is not running (T584).
+- One misbehaving client of the same user can delay others' launches: the callers' reads share
+  one rate, and the serving thread judges one call at a time, an open for up to 10 s (T584).
 - A link's kind is read from the name the person gave (above).
 - The path may be replaced between the check and the app's own open: the check is a gate, not a
   guarantee (above).

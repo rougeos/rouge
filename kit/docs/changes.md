@@ -35,7 +35,7 @@ Each entry says what changed, and one of:
   app without `kit.opens` is given no `open` at all. Files declares `["inode/directory"]`. Also:
   - its desktop entry's Exec ends with `--files %F` (new: `kit-react start --files PATH...`, every
     argument after it a path, none included), and its unit starts with `--from-bus`: an app the
-    bus starts for a refused call shows nothing and runs none of its code, stays 30 s for a call it
+    bus starts for a refused call shows nothing and runs none of its code, stays 60 s for a call it
     takes, and then ends;
   - an open's paths are judged within 10 s; a disk or a network folder that does not answer by
     then is refused (`com.rougeos.Launch.Stalled`);

@@ -201,7 +201,8 @@ pub(crate) fn done() {
 
 /// Catches the termination, hang-up and interrupt signals once each, for the life of the
 /// process, and turns them into a quit (reason `ended`); one the process was started with
-/// ignored is left ignored. Called once, when the drawing loop starts.
+/// ignored is left ignored. Called when the drawing loop starts, and by [`ending_unseen`] in a
+/// start by the bus that ends with no drawing loop; what it sets up is set up once.
 #[cfg(unix)]
 pub(crate) fn catch_signals() {
     use std::sync::Once;
