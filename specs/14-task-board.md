@@ -172,6 +172,7 @@ tools/task listen --as NAME [--area A ...] [--task ID[:MIN] ...] [--quiet-after 
                  [--timeout S] [--json]          # waits until something needs NAME, prints it, exits
 tools/task listen --who                          # the listeners: what each listens to, alive or not
 tools/task inbox [--area A ...] [--json]         # what waits on the owner, oldest first
+tools/task day [--area A ...] [--date YYYY-MM-DD] [--json]   # the facts of a local day for a report: tasks created and done, log entries by task, the owner's answers and thread messages, what waits on the owner
 tools/task status [--area A ...] [--owner NAME] [--stale] [--json]
                                                  # the tasks in progress: owner, items, last entry, turn
 tools/task watch --area kit [--once]             # a line per task that needs the area's coordinator
