@@ -8,7 +8,7 @@
 import type { FilledIcon, Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { useContext, type FC, type ReactNode } from "react";
-import { ButtonSurfaceContext, isRaisedSurface } from "./button-surface.ts";
+import { ButtonSurfaceContext, isMacosSurface, isRaisedSurface, lightShadeOf } from "./button-surface.ts";
 import { Icon, IconContext } from "./icon.tsx";
 import { JoinedContext, joinedCorners } from "./joined-context.ts";
 import { JoinedMember } from "./joinedMember.tsx";
@@ -115,27 +115,37 @@ const ButtonFrame = tiwi.view`
       none: "",
     },
     raised: "shadow-xs",
-    // The dark candidates of T185's second round, raised as above in light (button-surface.ts).
+    // T185's second round (button-surface.ts): the owner's dark look, A, and light shades with a 3D
+    // edge for the opaque chrome; the dark classes win in dark.
+    lightFill: {
+      shade1: `
+        bg-[#f2f2f2]
+        active:bg-[#e6e6e6]
+        open:bg-[#e6e6e6]
+      `,
+      shade2: `
+        bg-[#ebebeb]
+        active:bg-[#dedede]
+        open:bg-[#dedede]
+      `,
+      shade3: `
+        bg-[#e3e3e3]
+        active:bg-[#d6d6d6]
+        open:bg-[#d6d6d6]
+      `,
+      none: "",
+    },
+    lightEdge: "shadow-[inset_0_0.5px_0_rgb(255_255_255/0.9),0_0.5px_1px_rgb(0_0_0/0.25)]",
     darkFill: {
       macos: `
         dark:bg-white/25
         dark:active:bg-white/35
         dark:open:bg-white/35
       `,
-      quiet: `
-        dark:bg-fill-3
-        dark:active:bg-fill-5
-        dark:open:bg-fill-5
-      `,
       none: "",
     },
-    darkEdge: {
-      macos: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.15),0_0.5px_1px_rgb(0_0_0/0.25)]",
-      lifted: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.2),0_1px_2px_rgb(0_0_0/0.3)]",
-      quiet: "dark:shadow-none",
-      none: "",
-    },
-    $defaultVariants: { variant: "base", fill: "none", solid: "none", darkFill: "none", darkEdge: "none" },
+    darkEdge: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.15),0_0.5px_1px_rgb(0_0_0/0.25)]",
+    $defaultVariants: { variant: "base", fill: "none", solid: "none", lightFill: "none", darkFill: "none" },
   }}
 `;
 
@@ -185,8 +195,10 @@ export const Button: FC<ButtonProps> = props => {
       $fill={variant === "light" ? (isBare ? "bare" : "yes") : "none"}
       $solid={isOnMaterial ? "rest" : "none"}
       $raised={isOnMaterial && isRaisedSurface(surface)}
-      $darkFill={isOnMaterial && (surface === "macos" || surface === "quiet") ? surface : "none"}
-      $darkEdge={isOnMaterial && (surface === "macos" || surface === "lifted" || surface === "quiet") ? surface : "none"}
+      $lightFill={isOnMaterial ? lightShadeOf(surface) : "none"}
+      $lightEdge={isOnMaterial && lightShadeOf(surface) !== "none"}
+      $darkFill={isOnMaterial && isMacosSurface(surface) ? "macos" : "none"}
+      $darkEdge={isOnMaterial && isMacosSurface(surface)}
       style={controlStyle(m, { pill: isPill })}
       {...host}
     >

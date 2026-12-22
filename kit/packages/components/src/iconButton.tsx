@@ -3,7 +3,7 @@
 import type { FilledIcon, Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { useContext, type FC } from "react";
-import { ButtonSurfaceContext, isRaisedSurface } from "./button-surface.ts";
+import { ButtonSurfaceContext, isMacosSurface, isRaisedSurface, lightShadeOf } from "./button-surface.ts";
 import { Icon, IconContext } from "./icon.tsx";
 import { JoinedContext, joinedCorners } from "./joined-context.ts";
 import { JoinedMember } from "./joinedMember.tsx";
@@ -122,7 +122,42 @@ const IconButtonFrame = tiwi.view`
       none: "",
     },
     raised: "shadow-xs",
-    // The dark candidates of T185's second round, raised as above in light (button-surface.ts).
+    // T185's second round (button-surface.ts): the owner's dark look, A, and light shades with a 3D
+    // edge for the opaque chrome; the dark classes win in dark.
+    lightFill: {
+      shade1: `
+        bg-[#f2f2f2]
+        active:bg-[#e6e6e6]
+        open:bg-[#e6e6e6]
+      `,
+      shade2: `
+        bg-[#ebebeb]
+        active:bg-[#dedede]
+        open:bg-[#dedede]
+      `,
+      shade3: `
+        bg-[#e3e3e3]
+        active:bg-[#d6d6d6]
+        open:bg-[#d6d6d6]
+      `,
+      shade1On: `
+        bg-[#e6e6e6]
+        active:bg-[#dadada]
+        open:bg-[#dadada]
+      `,
+      shade2On: `
+        bg-[#dedede]
+        active:bg-[#d2d2d2]
+        open:bg-[#d2d2d2]
+      `,
+      shade3On: `
+        bg-[#d6d6d6]
+        active:bg-[#cacaca]
+        open:bg-[#cacaca]
+      `,
+      none: "",
+    },
+    lightEdge: "shadow-[inset_0_0.5px_0_rgb(255_255_255/0.9),0_0.5px_1px_rgb(0_0_0/0.25)]",
     darkFill: {
       macos: `
         dark:bg-white/25
@@ -134,25 +169,10 @@ const IconButtonFrame = tiwi.view`
         dark:active:bg-white/45
         dark:open:bg-white/45
       `,
-      quiet: `
-        dark:bg-fill-3
-        dark:active:bg-fill-5
-        dark:open:bg-fill-5
-      `,
-      quietOn: `
-        dark:bg-fill-5
-        dark:active:bg-white/40
-        dark:open:bg-white/40
-      `,
       none: "",
     },
-    darkEdge: {
-      macos: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.15),0_0.5px_1px_rgb(0_0_0/0.25)]",
-      lifted: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.2),0_1px_2px_rgb(0_0_0/0.3)]",
-      quiet: "dark:shadow-none",
-      none: "",
-    },
-    $defaultVariants: { variant: "base", fill: "yes", solid: "none", darkFill: "none", darkEdge: "none" },
+    darkEdge: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.15),0_0.5px_1px_rgb(0_0_0/0.25)]",
+    $defaultVariants: { variant: "base", fill: "yes", solid: "none", lightFill: "none", darkFill: "none" },
   }}
 `;
 
@@ -190,7 +210,7 @@ export const IconButton: FC<IconButtonProps> = props => {
   }
   const fill = variant === "primary" || variant === "danger" ? "none" : isBare ? "bare" : "yes";
   const isOnMaterial = surface !== "today" && fill !== "none";
-  const darkFill = !isOnMaterial ? "none" : surface === "macos" ? (isChecked ? "macosOn" : "macos") : surface === "quiet" ? (isChecked ? "quietOn" : "quiet") : "none";
+  const shade = isOnMaterial ? lightShadeOf(surface) : "none";
   return (
     <IconButtonFrame
       $variant={variant}
@@ -200,8 +220,10 @@ export const IconButton: FC<IconButtonProps> = props => {
       $selected={isChecked}
       $solid={!isOnMaterial ? "none" : isChecked ? "on" : "rest"}
       $raised={isOnMaterial && isRaisedSurface(surface)}
-      $darkFill={darkFill}
-      $darkEdge={isOnMaterial && (surface === "macos" || surface === "lifted" || surface === "quiet") ? surface : "none"}
+      $lightFill={shade === "none" ? "none" : isChecked ? `${shade}On` : shade}
+      $lightEdge={shade !== "none"}
+      $darkFill={!isOnMaterial || !isMacosSurface(surface) ? "none" : isChecked ? "macosOn" : "macos"}
+      $darkEdge={isOnMaterial && isMacosSurface(surface)}
       {...host}
     >
       {glyph}

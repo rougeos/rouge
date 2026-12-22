@@ -27,7 +27,7 @@
 // edge, hence the transparency. On and open come from the members' props (`isChecked`, `isOpen`).
 import { tiwi } from "@rouge-kit/style";
 import { Children, Fragment, isValidElement, useContext, type FC, type ReactNode } from "react";
-import { ButtonSurfaceContext, isRaisedSurface } from "./button-surface.ts";
+import { ButtonSurfaceContext, isMacosSurface, isRaisedSurface, lightShadeOf } from "./button-surface.ts";
 import { JoinedContext } from "./joined-context.ts";
 import { useInPreview, type ForcedState } from "./preview.tsx";
 import { useControlSize, useMetrics, type ControlSize } from "./scale.ts";
@@ -82,20 +82,18 @@ const Shape = tiwi.view`
       dark:bg-[#6a6a6a]
     `,
     raised: "shadow-xs",
-    // The dark candidates of T185's second round, raised as above in light (button-surface.ts);
-    // the members' presses brighten the translucent shapes as they do the solid one.
-    darkFill: {
-      macos: "dark:bg-white/25",
-      quiet: "dark:bg-fill-3",
+    // T185's second round (button-surface.ts): the owner's dark look, A, and light shades with a 3D
+    // edge for the opaque chrome; the members' presses darken (light) or brighten (dark) the shape.
+    lightFill: {
+      shade1: "bg-[#f2f2f2]",
+      shade2: "bg-[#ebebeb]",
+      shade3: "bg-[#e3e3e3]",
       none: "",
     },
-    darkEdge: {
-      macos: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.15),0_0.5px_1px_rgb(0_0_0/0.25)]",
-      lifted: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.2),0_1px_2px_rgb(0_0_0/0.3)]",
-      quiet: "dark:shadow-none",
-      none: "",
-    },
-    $defaultVariants: { darkFill: "none", darkEdge: "none" },
+    lightEdge: "shadow-[inset_0_0.5px_0_rgb(255_255_255/0.9),0_0.5px_1px_rgb(0_0_0/0.25)]",
+    darkFill: "dark:bg-white/25",
+    darkEdge: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.15),0_0.5px_1px_rgb(0_0_0/0.25)]",
+    $defaultVariants: { lightFill: "none" },
   }}
 `;
 
@@ -145,8 +143,10 @@ export const JoinedButtons: FC<JoinedButtonsProps> = props => {
       aria-label={label}
       $solid={surface !== "today"}
       $raised={isRaisedSurface(surface)}
-      $darkFill={surface === "macos" || surface === "quiet" ? surface : "none"}
-      $darkEdge={surface === "macos" || surface === "lifted" || surface === "quiet" ? surface : "none"}
+      $lightFill={lightShadeOf(surface)}
+      $lightEdge={lightShadeOf(surface) !== "none"}
+      $darkFill={isMacosSurface(surface)}
+      $darkEdge={isMacosSurface(surface)}
       style={{ h: m.height, radius: m.radius }}
       testID={testID}
     >

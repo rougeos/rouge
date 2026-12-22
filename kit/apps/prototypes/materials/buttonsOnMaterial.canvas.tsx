@@ -34,19 +34,19 @@ import { Poster } from "./poster.tsx";
 
 const SURFACES: { value: ButtonSurface; label: string }[] = [
   { value: "today", label: "Today's" },
-  { value: "solid", label: "Solid" },
-  { value: "raised", label: "Raised (dark: the outlined one)" },
-  { value: "macos", label: "A: macOS" },
-  { value: "lifted", label: "B: Lifted" },
-  { value: "quiet", label: "C: Quiet" },
+  { value: "macos", label: "A, white" },
+  { value: "macosShade1", label: "A, #f2f2f2" },
+  { value: "macosShade2", label: "A, #ebebeb" },
+  { value: "macosShade3", label: "A, #e3e3e3" },
 ];
 
-// The dark candidates side by side, today's raised dark first as the reference.
+// A, the owner's dark look, with each light shade tried on the opaque chrome, and today's buttons.
 const CANDIDATES: { value: ButtonSurface; name: string; line: string }[] = [
-  { value: "raised", name: "Reference", line: "Today's raised dark: #6a6a6a and shadow-xs, whose 0.5 pt black ring at 60% is the outline" },
-  { value: "macos", name: "A: macOS", line: "White at 25% (AppKit's control surface in dark), brighter when pressed; a faint light top edge, a soft short shadow" },
-  { value: "lifted", name: "B: Lifted", line: "The reference's opaque fill and lift with no ring; a light top edge instead" },
-  { value: "quiet", name: "C: Quiet", line: "White at 17% (fill-3), brighter when pressed; no edge, no shadow" },
+  { value: "today", name: "Today's", line: "The translucent fills (fill-2 at rest, fill-4 pressed), no edge" },
+  { value: "macos", name: "A, white", line: "Iteration 3: raised white in light, white on white over the opaque chrome" },
+  { value: "macosShade1", name: "A, #f2f2f2", line: "Light: #f2f2f2, #e6e6e6 pressed; a white top edge and a short shadow" },
+  { value: "macosShade2", name: "A, #ebebeb", line: "Light: #ebebeb, #dedede pressed; the same edge" },
+  { value: "macosShade3", name: "A, #e3e3e3", line: "Light: #e3e3e3, #d6d6d6 pressed; the same edge" },
 ];
 
 // The material the owner settled on 2026-12-22 (T061, D226): white at 80% in light, #1e1e1e at 76%
@@ -65,6 +65,12 @@ const BEHIND: { value: Behind; label: string }[] = [
   { value: "blurred", label: "Blurred (after T530)" },
 ];
 
+const VIEWS: { value: string; label: string }[] = [
+  { value: "icons", label: "Icons" },
+  { value: "list", label: "List" },
+  { value: "columns", label: "Columns" },
+];
+
 const SIZES: ControlSize[] = ["small", "regular", "large"];
 
 const STATES: { name: string; force?: ForcedState[]; isOn?: boolean; isDisabled?: boolean }[] = [
@@ -80,7 +86,7 @@ const SCENE_W = 900;
 const SCENE_H = 380;
 const STRIP_W = 1400;
 const STRIP_H = 240;
-const ROW_W = 1300;
+const ROW_W = 1520;
 const ROW_H = 52;
 
 //
@@ -212,7 +218,7 @@ const StateName = tiwi.text`
 //
 
 export const ButtonsOnMaterial: FC = () => {
-  const [surface, setSurface] = useState<ButtonSurface>("macos");
+  const [surface, setSurface] = useState<ButtonSurface>("macosShade2");
   const [behind, setBehind] = useState<Behind>("opaque");
   const chrome = behind === "opaque" ? OPAQUE : MATERIAL;
   // Over the opaque chrome nothing of the wallpaper shows, so one row a candidate is enough.
@@ -255,6 +261,7 @@ export const ButtonsOnMaterial: FC = () => {
                   </Controls>
                 </StateCell>
               ))}
+              <SegmentedControl label="View" options={VIEWS} defaultValue="list" />
             </StateRow>
           </Preview>
         </ButtonSurfaceContext.Provider>
@@ -263,14 +270,14 @@ export const ButtonsOnMaterial: FC = () => {
   );
 
   return (
-    <ButtonSurfaceContext.Provider value={surface}>
-      <Layout>
+    <Layout>
         <Note>How macOS drew this before its glass redesign (public sources only; what is documented, observed or our reading is said). Big Sur to Sequoia (11 to 15): toolbar buttons show no bezel at rest, it comes back under the pointer, and a control with text keeps a stroke border; the toolbar has no material behind its items, it is the window's own tone (documented: Apple, WWDC 2020, "Adopt the new look of macOS"). Each state is "a different degree of semi-transparent gray fill", with no border (observed on macOS 11 in a browser engine's public bug report). Mojave and Catalina (10.14, 10.15) drew a bezel at rest. In dark, from 10.14 on: controls are slightly translucent, so the desktop's tint shows through them, and a press brightens instead of darkening, "generally true of all of the controls"; the dark outline and the light rim are the window's, not a control's (documented: Apple, WWDC 2018, "Introducing Dark Mode"). AppKit's color for "the flat surfaces of a control" is opaque white in light and white at 24.7% in dark (measured by a third party: a public dump of the system colors on macOS 12). So: in light an opaque white surface, as the raised look; in dark a translucent white one, never an opaque gray, and no dark ring round a control. Our reading, not measured: a faint lighter top edge and a soft short shadow under a 10.14 or 10.15 bezel; a toggle on in a toolbar keeps the pressed fill.</Note>
         <Note>The background is the window chrome you chose today (T061). Opens on what a real window will draw until the compositor blurs behind windows: the material made opaque, white in light and #181818 in dark, with the content at #040404 in dark. "Blurred" shows the material as it will be after T530: white at 80% in light, #1e1e1e at 76% in dark, over a 30 pt blur with the backdrop's colors raised 2.4 times. The switch below sets the background of everything on this page.</Note>
         <SegmentedControl label="Behind the window" options={BEHIND} value={behind} testID="bom-behind" onChange={setBehind} />
-        <Note>Where the outline came from: shadow-xs in dark is a 0.5 pt ring of black at 60% just outside the edge plus a 0 1 2 shadow of black at 30% (theme.css, T142, on the model of macOS's window outline). The trial took the segmented control's selected segment, which has the same ring in dark today. Every candidate below is the liked raised look in light; they differ only in dark. Pressed, open and on are a step brighter in dark, at once, with nothing on hover; disabled fades the whole control; the ring is keyboard focus. The switch sets the Files windows and the strip of every size; the rows show each candidate's states at the regular size, over both parts of the wallpaper when blurred.</Note>
+        <Note>Iteration 4. Dark is A, your choice: white at 25% over the chrome, 35% pressed, open and on, 45% on and pressed; a 0.5 pt white top edge at 15% and a 0 0.5 1 shadow of black at 25%; no ring (the outline of the first trial was shadow-xs's dark ring, 0.5 pt of black at 60%). The segmented control follows: its track drawn as an A button, its selected segment white at 20% over it with the same edge, no ring. Light, over the opaque chrome: three opaque shades for the buttons and the segmented track, one rung darker when pressed, with a 3D edge in place of the shadow-xs: a 0.5 pt white top edge at 90% and a 0 0.5 1 shadow of black at 25%; the selected segment stays white with that edge. Nothing on hover; disabled fades the whole control; the ring is keyboard focus. The rows show each look at the regular size (over both parts of the wallpaper when blurred); the switch under them sets the Files windows and the strip of every size.</Note>
         <StateNames>
           {STATES.map(state => <StateName key={state.name}>{state.name}</StateName>)}
+          <StateName>Segmented</StateName>
         </StateNames>
         <Candidates>
           {CANDIDATES.map(c => (
@@ -286,13 +293,16 @@ export const ButtonsOnMaterial: FC = () => {
           ))}
         </Candidates>
         <SegmentedControl label="Buttons on a material" options={SURFACES} value={surface} testID="bom-surface" onChange={setSurface} />
-        <Scenes>
-          {scene(false)}
-          {scene(true)}
-        </Scenes>
+        <ButtonSurfaceContext.Provider value={surface}>
+          <Scenes>
+            {scene(false)}
+            {scene(true)}
+          </Scenes>
+        </ButtonSurfaceContext.Provider>
         <Caption>Every size and state, on the same material over the light part</Caption>
         <Strip style={{ w: STRIP_W, h: STRIP_H }}>
           <Poster w={STRIP_W} h={STRIP_H} seed={3} label="" />
+          <ButtonSurfaceContext.Provider value={surface}>
           <StripContent style={{ abs: [0, 0], w: STRIP_W, h: STRIP_H, fill: chrome.fill, bblur: behind === "blurred" ? MATERIAL.bblur : 0, bsat: behind === "blurred" ? MATERIAL.bsat : 1 }}>
             <Preview>
               <Column className="gap-4">
@@ -318,11 +328,11 @@ export const ButtonsOnMaterial: FC = () => {
               </Column>
             </Preview>
           </StripContent>
+          </ButtonSurfaceContext.Provider>
         </Strip>
         <Note>The first round (T185). Buttons on a translucent material: today's translucent fills (fill-2 at rest, fill-4 pressed), or an opaque fill, white in light as the segmented control's selected segment and #6a6a6a in dark (the selected segment's own fill made opaque: fill-4 over the track's fill-2 over the dark window tone #262626; fill-4 over the window tone alone, #565656, is the dark material's own tone over a light wallpaper, 1.06 to 1), or the same raised by the selected segment's own shadow and edge (shadow-xs: a 1 pt shadow at 5% in light; at 30% with a half-point edge at 60% in dark). Pressed and open are one opaque rung darker in light (#e6e6e6, fill-3 over white) and lighter in dark (#7b7b7b), at once, with no change on hover; a toggle on is that rung at rest. Joined buttons are one solid shape, their separator (line-2) and their members' presses drawn over it. It applies to the toolbar's text and icon buttons, filled or bare, and joined buttons; the accent and danger variants, the segmented control and the search field keep their look. Switch between light and dark with the canvas's appearance.</Note>
         <Note>Solid buttons take the primary ink for their icon or label (T180's proposal): on white the secondary ink is 5.3 to 1 and reads, but on the dark fill it is 3.0 to 1, under the 3 to 1 a control needs, where the primary is 4.8; and the selected segment they copy has its label in the primary ink. Measured at scale 2 on New Folder, the fill against the material just above it, today's and solid. Light appearance, over the light part: 1.18 and 1.46 to 1; over the dark part: 1.16 and 1.81. Dark appearance, over the light part: 1.21 and 1.44; over the dark part: 1.40 and 2.33. Look out of step beside the solid buttons, unchanged here: the segmented control's track (its selected segment already is the solid look), the search field's translucent fill, and the light text button's fill where an app keeps it translucent. A name for the day it is real: not a variant each caller picks, but the surface's own: a control context the window's chrome sets when it is a material (a value such as "material" beside today's "plain"), read by buttons, joined buttons and, later, the search field and the segmented track, so that the same toolbar looks right on an opaque bar and on a material.</Note>
-      </Layout>
-    </ButtonSurfaceContext.Provider>
+    </Layout>
   );
 };
 

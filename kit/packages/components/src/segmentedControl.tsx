@@ -6,6 +6,8 @@
 // default button). A proposal for the owner to judge in the canvas.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
+import { useContext } from "react";
+import { ButtonSurfaceContext, isMacosSurface, lightShadeOf } from "./button-surface.ts";
 import { Icon } from "./icon.tsx";
 import { PressableContext, usePressable } from "./usePressable.ts";
 import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
@@ -84,6 +86,18 @@ const SegTrack = tiwi.view`
 
   ${{
     equal: `flex-1`,
+    // On a material, in T185's trial (button-surface.ts): the track drawn as a button of that
+    // look, its selected segment raised on it.
+    lightFill: {
+      shade1: "bg-[#f2f2f2]",
+      shade2: "bg-[#ebebeb]",
+      shade3: "bg-[#e3e3e3]",
+      none: "",
+    },
+    lightEdge: "shadow-[inset_0_0.5px_0_rgb(255_255_255/0.9),0_0.5px_1px_rgb(0_0_0/0.25)]",
+    darkFill: "dark:bg-white/25",
+    darkEdge: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.15),0_0.5px_1px_rgb(0_0_0/0.25)]",
+    $defaultVariants: { lightFill: "none" },
   }}
 `;
 
@@ -118,6 +132,13 @@ const Segment = tiwi.view`
       selected:inactive:text-tertiary
     `,
     off: `text-tertiary`,
+    // On a material, in T185's trial: the selected segment with the buttons' edges, no dark ring.
+    material: `
+      selected:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.9),0_0.5px_1px_rgb(0_0_0/0.25)]
+      dark:selected:bg-white/20
+      dark:selected:active:bg-white/20
+      dark:selected:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.15),0_0.5px_1px_rgb(0_0_0/0.25)]
+    `,
   }}
 `;
 
@@ -134,11 +155,24 @@ export function SegmentedControl<V extends string>(props: SegmentedControlProps<
   const [selected, setSelected] = useControlled<V | undefined>(value, defaultValue, onChange as (v: V | undefined) => void);
   const size = useControlSize(sizeGiven);
   const m = useMetrics(size);
+  const surface = useContext(ButtonSurfaceContext);
 
   // A group is not one control: what a parent gives a pressable reaches none of its segments.
   return (
     <SegBox>
-      <SegTrack style={{ h: m.height, radius: m.radius }} $equal={hasEqualSegments} role="radiogroup" aria-label={label} focusGroup disabled={isDisabled} testID={testID}>
+      <SegTrack
+        style={{ h: m.height, radius: m.radius }}
+        $equal={hasEqualSegments}
+        $lightFill={lightShadeOf(surface)}
+        $lightEdge={lightShadeOf(surface) !== "none"}
+        $darkFill={isMacosSurface(surface)}
+        $darkEdge={isMacosSurface(surface)}
+        role="radiogroup"
+        aria-label={label}
+        focusGroup
+        disabled={isDisabled}
+        testID={testID}
+      >
         <PressableContext.Provider value={undefined}>
           {options.map((o) => (
             <SegmentItem key={o.value} option={o} isSelected={selected === o.value} isDisabled={isDisabled || o.isDisabled} isOff={!isDisabled && !!o.isDisabled} hasEqualSegments={hasEqualSegments} size={size} force={forceOptionState?.[o.value]} testID={testID && `${testID}-${o.value}`} onPick={() => setSelected(o.value)} />
@@ -154,9 +188,10 @@ function SegmentItem<V extends string>(props: SegmentItemProps<V>) {
   const isInToolbar = useInToolbar();
   const host = usePressable({ label: option.label, role: "radio", isDisabled, forceState: force, onPress: onPick, testID });
   const m = useMetrics(size);
+  const surface = useContext(ButtonSurfaceContext);
 
   return (
-    <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={hasEqualSegments} $dim={isInToolbar} $off={isOff} {...host} aria-checked={isSelected} aria-selected={isSelected}>
+    <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={hasEqualSegments} $dim={isInToolbar} $off={isOff} $material={isMacosSurface(surface)} {...host} aria-checked={isSelected} aria-selected={isSelected}>
       {option.icon ? <Icon icon={option.icon} size={m.icon} /> : undefined}
       {option.isIconOnly && option.icon ? undefined : <Label style={labelStyle(m)}>{option.label}</Label>}
     </Segment>
