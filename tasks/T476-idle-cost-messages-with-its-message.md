@@ -5,7 +5,7 @@ status: in-progress
 owner: t042-rebase
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:11Z
+updated: 2026-12-22T14:19Z
 ---
 
 ## Goal
@@ -75,3 +75,18 @@ So a focused field keeps frames coming (the caret, most likely), and in Messages
 - 2026-12-22T14:11Z The coordinator's new order (13:04Z): the GPU first, and the CPU patch is not written now. Measure on a real GPU before designing anything (the macOS test VM, through Metal), write the reading a coordinator with real Linux hardware can take on the image, and design the GPU fix only if a blinking caret costs real time there.
   - Started on the macOS test VM, in a folder of its own: the module built from kit/T476-idle-caret with the probe's scratch line (the frame's path, damage, GPU time). The fixture (card clipped, card drawn as a layer; caret inside or outside), the Messages test entry (drawn window frame) and the Messages app window (main.tsx, what the image ships), 30 s each.
   - Found meanwhile, from the remote's earlier readings: the Messages app window (main.tsx) does not pay on the CPU painter. With its field focused and the caret blinking, 10 frames a second: 0.4 to 0.5% (run 20261222-122309-47b4). Only the test entry, whose window frame is drawn inside a stage as on the canvas, pays 25 to 45%.
+- 2026-12-22T14:19Z Readings on the macOS test VM, through Metal (the renderer's default; kit prints "drawn on: gpu (GPU: Apple Paravirtual device)"). 30 s each, the process's CPU time and the backend's frames:
+  - Fixture, card clipped: caret inside 1.17%, outside 1.23%. Card drawn as a layer: inside 1.27%, outside 1.37%. Nothing focused: 0.13%, no frames.
+  - Messages test entry (drawn frame): message field 2.43%, search field 2.23%.
+  - Messages app window (main.tsx, as the image ships it): message field 2.36%, search field 2.96%.
+  - Every case: 10 frames a second, all on the LoopOnly path, 0.15 to 0.6 ms of encoding a frame. No GPU time: the device gives no timestamps (gpu_us empty in every frame).
+  - So on this GPU a caret inside the card costs what a caret anywhere costs, about 1 to 3% of one of the VM's six processors. The 25 to 45% is the CPU painter's alone.
+  - What the VM is evidence of: the renderer's Metal path and its CPU cost (encode, present, the frame loop), on a paravirtual Metal device over an Apple Silicon host (6 virtual processors). It is not evidence of GPU time or power (no timestamp queries, and the GPU's work runs on the host through the paravirtual layer), nor of Vulkan or Linux drivers.
+- 2026-12-22T14:19Z Measured by the agent on a GPU (the macOS test VM, drawn through Metal on its paravirtual device; 30 s each, the process's CPU time): the fixture's caret inside the card 1.17%, outside 1.23%, nothing focused 0.13%. The Messages test entry: field 2.43%, search 2.23%. The Messages app's own window, which is what the image ships: field 2.36%, search 2.96%. Ten frames a second, 0.15 to 0.6 ms to encode each. GPU time could not be read on that device.
+  - And on the CPU painter the Messages app's own window does not pay either (0.4 to 0.5%, an earlier remote run): only a frame drawn inside a stage does, which is the canvas and the test entry this task's first reading came from.
+  - So: the 38% was the canvas's entry on the CPU painter. A person's Messages window with its field focused costs about what a caret costs anywhere, 1 to 3% of one processor on a GPU. No fix is written for this task. The CPU painter's path is T517, queued behind the bricks. One reading on real Linux hardware is still asked, to close the gap the VM leaves (Vulkan and real drivers).
+- 2026-12-22T14:19Z The reading for a machine with a real GPU on the image, nothing built, sent to the coordinator to relay:
+  - Open Messages with rouge-dev-app (its message field is focused at start), and read which painter drew from its unit's journal.
+  - Read its cgroup's CPU time (cpu.stat, usage_usec) over 30 s three times: message field focused, search field focused, no field focused.
+  - With an Nvidia GPU, nvidia-smi's use and power once a second meanwhile.
+  - The image's Messages is an app window, which does not have the costly card even on the CPU painter, so this measures what a blinking caret costs that hardware: the question the coordinator's rule asks.
