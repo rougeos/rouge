@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:26Z
+updated: 2026-12-22T20:33Z
 ---
 
 ## Goal
@@ -178,3 +178,10 @@ This task is the compositor's part and the framework's request for it (Q96): how
 - 2026-12-22T20:25Z The renderer pin with this task's patches (pin-2026-12-22m) is on main as 9fe20931, from run 51151275230 read by the coordinator: every job green on both architectures, the same counts as main, no failure, and its 808 pictures identical to main's byte for byte. Nothing on main uses the new calls yet.
 - 2026-12-22T20:26Z The renderer resets a window's opaque region from its own event loop, so the backend's declaration is overridden at every activation and resize. Approved by the coordinator: a small patch to our fork by which the host owns the opaque region of a window opened with alpha; it goes into the next pin. The one-frame lag when a material's area changes is to be decided on evidence: a cheap conservative rule first, and a check with a material that jumps 200 pt in one frame.
   - The compositor half compiled at its first try: 19 unit tests pass, the scheduler's cases and randomized invariants among them; the materials step 99 of 102, the three being fixed or traced.
+- 2026-12-22T20:33Z Coordinator #3048: the fork patch is approved. Written as kit/patches/rune/proposed/host-opaque-region.patch (43 lines, 6 files in rune-window and rune-host), with its row in the patches README.
+  - A window opened transparent can be told that the host owns its opaque region; the renderer then never sets or clears it. Unset, nothing changes.
+  - App branch 5dfa2e864: the backend takes the region at open and tells it only when it changes.
+  - It clears the region when a batch of the app's is applied or the size changes, before that frame is drawn.
+  - A new check: a panel of material that jumps 200 pt, with sampled pictures of the strip (the compositor's picture request now takes a rect).
+  - The app job builds against the patched renderer: a copy of cargo's checkout of the pin, and a [patch] block added for that job only. The committed lock is checked whole first.
+  - Compositor job 20261222-201832-c7ea: 102 passes, 1 failure (the popup on OpenGL ES), clippy clean. Job 20261222-203031-ee7f runs OpenGL ES alone, with a grid of what it sees.
