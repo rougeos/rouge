@@ -290,7 +290,7 @@ def main():
                     # Over the list's viewport (a move to where the pointer already is sends
                     # nothing; the window keeps the pointer's place even if it lost focus, T071).
                     pointer("move", int(x), int(y))
-                    pointer("swipe", 30, 6, 8)
+                    pointer("swipe", 360, 6, 8)
                     time.sleep(0.12)
                     a.inspect.act(f"do-{op}")
                 fr = record(a, flick, settle=1.2)

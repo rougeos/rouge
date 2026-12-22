@@ -241,7 +241,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | The spelling corrector forgets with its field; an undone correction is not made again (`4aa22e07`) | with its first user (T343); at the port it is `525c3242`, applied clean | T343 |
 | Fallback fonts loaded before drawing (`922c13dc`) | behaviour `fallback-fonts.first-frame` (51 of 60 starts failed without it, 0 of 60 with it); at the port it is `ceb4dedd`, from the patch written for the split crates | T356 |
 | An instant scroll to the end commits the rows its passes mount at once (`8f5f1541`, written at the port: upstream's head animated them) | conformance `first-frame.entries`, the entry "Desktop: menus in the window and a taskbar (compare)": seen to fail without it at the port (every run of 4 to 8 tries, both architectures in the workflow), and to pass 4 of 4 with it (remote run 20261221-172546-a8ed) | T042 |
-| A finger scroll in surface points, one for one (at today's pin the tag `pin-2026-12-22a`; at the port `1ae1efae`, the same constant set to one in `rune-window`'s Wayland seat and in `rune-host`'s layer-shell machine): a finger or continuous Wayland scroll moves a view by the points the compositor sent, and the compositor decides how far a finger's travel scrolls (D200). Upstream multiplied it by 12 (a browser's wheel units), about 126 points per millimeter of finger travel on a laptop's trackpad | behaviour `scroll-points`: `scroll.points.1x.finger`, `scroll.points.2x.finger` (12 times the points sent without it); revert: the check failed at the pin before it; at the port, the same factor of 12 was read in both places before `1ae1efae` | T369 |
+| A finger scroll in surface points, one for one (at today's pin the tag `pin-2026-12-22a`, `8a60ba7f`; at the port `1ae1efae`, the same constant set to one in `rune-window`'s Wayland seat and in `rune-host`'s layer-shell machine): a finger or continuous Wayland scroll moves a view by the points the compositor sent, and the compositor decides how far a finger's travel scrolls (D200). Upstream multiplied it by 12 (a browser's wheel units), about 126 points per millimeter of finger travel on a laptop's trackpad | behaviour `scroll-points`: `scroll.points.1x.finger`, `scroll.points.2x.finger` (12 times the points sent without it); revert: the check failed at the pin before it; at the port, the same factor of 12 was read in both places before `1ae1efae` | T369 |
 
 ## Worth offering upstream
 
@@ -277,6 +277,7 @@ This is the renderer's part of the running list of patches that their own projec
 | Presence blur by the node's size; a blur that trails the opacity (`3c837460`, `fa381538`) | no | our motion |
 | A lift past an end carries its share of the speed (`7a0aeb0b`, `d4eb1a3f`) | no | macOS's physics |
 | Always bounce, release gain, platform momentum, selection follows, caret hung from the baseline (`97a83b24`, `6b310427`, `78297903`, `30d8d9a9`, `fe37b7e2`) | no | upstream now has its own always-bounce; the others are unused and dropped at the port |
+| A finger scroll in surface points, one for one (`8a60ba7f`) | yes | `wl_pointer.axis` is in surface points: the factor of 12 makes a trackpad scroll 12 times as far as its compositor sent, in every app on Wayland |
 
 ## The patches
 
@@ -1242,6 +1243,27 @@ This is the renderer's part of the running list of patches that their own projec
   fontconfig); this patch gives it up for the first frame.
 - **In the pin** since 2026-12-21: 922c13dc (tag pin-2026-12-21n), on 4aa22e07. The file
   `proposed/fallback-fonts-before-drawing-port.patch` is the same change for the port's tip.
+
+### Scrolling: a finger scroll in surface points, one for one
+
+- **What**: `finger-scroll-points.patch` (this folder; the fork's commit 8a60ba7f, tag
+  pin-2026-12-22a). The factor a finger or continuous Wayland scroll is multiplied by,
+  `FINGER_POINTS_PER_AXIS_UNIT`, becomes 1, in both places it lives: the vendored winit's pointer
+  (`vendor/winit/.../axis_value120.rs`, and `vendor/winit.patch` with it) and the layer-shell
+  machine's pointer. A wheel is untouched (its clicks, 120 points a line, eased). Two constants.
+- **Why**: T369, D200. `wl_pointer.axis` is in surface points, the unit of a pointer motion, and
+  the compositor decides how far a finger's travel scrolls for every app. Upstream took a
+  finger's axis value as a browser's wheel units and multiplied it by 12 (120 / 10): on a laptop's
+  trackpad, about 126 points per millimeter of finger travel, where the input library gives about
+  10.5. The owner's first scroll on the hardware: "the scrolling feels way too sensitive".
+- **Tests**: in the framework, behaviour `scroll-points` (`packages/components/test/scroll_points.py`,
+  shard 2): a finger scroll of 48 points sent by our compositor (its test-only `test_scroll`)
+  moves a list 48 points, at scale 1 and 2; a wheel's click moves it 120. Without the patch the
+  finger moved it 12 times as far (576 for 48, seen on the remote machine under sway before the
+  check was in the shard). The renderer's own tests that read 12 are adjusted, not run.
+- **Upstream**: ours, worth offering (a Wayland axis value is in surface points).
+- **In the pin** since 2026-12-22: 8a60ba7f (tag pin-2026-12-22a), on 922c13dc. At the port, the
+  same change is 1ae1efae on `patched-2026-12-21`.
 
 ## Open
 
