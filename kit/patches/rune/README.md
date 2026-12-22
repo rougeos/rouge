@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), a Wayland scroll at the compositor's time for it (`wayland-axis-event-time.patch`, T404), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Moving to a newer upstream
 
@@ -207,7 +207,7 @@ Two things to know when reading a probe:
 | Event loop off the main thread (`a1be6a52`) | the single-context variant (one process, one runtime) | conformance group `single`: `single-context` (in no run until T042: the group was left out of the defaults) | revert, A: the renderer refuses `any_thread` |
 | Tunable scrolling physics, glide helpers, native list preset (`1a2b6c35`, `c10f12dc`, `6e3aa6d1`) | a trackpad list that scrolls as a native macOS list | conformance `scroll-replay`, `mac-list`: `scroll.replay.*`, `scroll.mac-list.flick.*`, `.pull.*`, `.return.*`, `.into-top`, `.drawn`, `scroll.launch.default`, `scroll.lift.stays`, `pan.free` | revert (the preset back to the renderer's), C: 38 of 103 fail; each of the preset's parts alone (cubic glide, rubber length, release average, the 20,000 pt/s limit) fails `scroll.mac-list.*` |
 | Release velocity from the events' own times (`e1d0b2a4`) | a flick's glide length right when events queue behind a frame | none on Linux: only a macOS window stamps events with the system's time | argued; macOS step 5 |
-| Wayland scrolls at the compositor's time (proposed, `proposed/wayland-axis-event-time.patch`, T404) | a flick's glide the same however late a Wayland app reads it | behaviour `flick`: `flick.*.paced-travel`, `.frames`, `.burst` | seen to fail at the pin and pass with the patch, on the remote machine (T404) |
+| Wayland scrolls at the compositor's time (`d86d455f`, T404) | a flick's glide the same however late a Wayland app reads it | behaviour `flick`: `flick.*.paced-travel`, `.frames`, `.burst` | seen to fail at the pin and pass with the patch, on the remote machine (T404) |
 | A gesture across the only scrollable axis moves nothing (`d210d68b`) | a diagonal swipe over a list does not drift it sideways | conformance `pan-both`: `pan.list-diagonal.locked`, `.free` | revert, C |
 | The platform's glide with the renderer's own edges (`78297903`) | nothing: it let macOS's own momentum events move a view, with the renderer's stretch at its ends; kit never turns it on, and drops those events itself in its macOS host (`platform.rs`, `os_momentum`), as `scroll_trace` does in the replay | none. That macOS's momentum is ignored is kit's own code, held on macOS by the live comparison of step 5 | unused; probe D: builds, and the full run passes, with it reverted (with the two below). Dropped at the next rebase |
 | Superellipse corners (`2743f23a`, `7d2a0b9a`) | the look's continuous corners | pictures: `checks.button--button` (ring uneven, 1.97 / 1.7) | revert, B (the suite stopped there; the corner scripts after it did not run) |
@@ -346,36 +346,51 @@ This is the renderer's part of the running list of patches that their own projec
   flick is released with, and so the length of the glide.
 - **Upstream**: a fix; a candidate to offer upstream.
 
-### Scrolling: a Wayland scroll at the compositor's time for it (proposed)
+### Scrolling: a Wayland scroll at the compositor's time for it
 
-- **What**: `proposed/wayland-axis-event-time.patch` (against the pin, 1ae1efae; not on the fork
-  yet). The Wayland seat stamps each axis frame with the moment its newest `wl_pointer.axis` or
-  `axis_stop` happened: the event's time is the compositor's `CLOCK_MONOTONIC` in milliseconds
+- **What**: the Wayland seat stamps each axis frame with the moment its newest `wl_pointer.axis`
+  or `axis_stop` happened. The event's time is the compositor's `CLOCK_MONOTONIC` in milliseconds
   (the input library's clock), which is the clock `Instant` reads on Linux. A time ahead of that
-  clock, or more than a second behind it, is another clock's and gives no stamp. The frame is
-  queued as a timed window event (`QueuedEvent::TimedWindow`, which the X11 loop delivers as a
-  plain one). The Wayland loop delivers it with that moment as `rune_window::unix::wayland::input_time`. The
-  host's `input::time::native` reads it for a wheel event, so the runtime's `input_clock`, which
-  stamps the trackpad's begin, moves and end ("Scrolling: release velocity from the events' own
-  times", above), is the event's own time. Nothing else changes: other input keeps the moment the
-  host got to it.
+  clock, or more than a second behind it, is another clock's and gives no stamp.
+  - The frame is queued as a timed window event (`QueuedEvent::TimedWindow`; the X11 loop
+    delivers it as a plain one). The Wayland loop delivers it with that moment as
+    `rune_window::unix::wayland::input_time`.
+  - The host's `input::time::native` reads it for a wheel event, so the runtime's `input_clock`,
+    which stamps the trackpad's begin, moves and end ("Scrolling: release velocity from the
+    events' own times", above), is the event's own time. Nothing else changes: other input keeps
+    the moment the host got to it.
+  - For whoever ports it next: the host's `native` for Unix calls the window crate's Wayland
+    module, which exists only with that crate's Wayland features. The host always turns them on,
+    so it builds; a host built without them would need its own `None` there.
 - **Why**: T404. The glide after a flick is launched from the speed of the last movements, each
   movement's distance over the time since the one before. On macOS that time is the `NSEvent`'s
   own timestamp (`native` there); iOS and Android have their own. On Linux, Windows and the web
   `native` gave nothing, so the time was when the host got to the event. A Wayland app busy
   drawing reads a flick's movements together, so its glide depended on the app's frames, not on
   the hand. Under our compositor in a container, the same flick, sent the same way, travelled 972,
-  1616, 1904 and 4747 points in four runs of the pin; with the patch, 2099 every time, which is
-  what the launch and glide give the movements at their own times.
+  1616, 1904 and 4747 points in four runs of the old pin; with the patch, 2099 every time, which
+  is what the launch and glide give the movements at their own times.
+- **Whole milliseconds**: the protocol's time is in whole milliseconds, and a trackpad's
+  movements come 7 to 8 ms apart, so one interval can be off by up to one millisecond in eight.
+  - The release speed is each interval's speed (its distance over its time, at least 2 ms)
+    averaged with a weight of 0.2 on the newest, from the last 16 movements, restarted after a
+    pause of 0.2 s. So it spans about the last five intervals, and one interval's error is
+    diluted.
+  - Modelled on 17 strokes recorded on a laptop's pad, with their times cut to whole milliseconds
+    at random phases: the launch speed varied with a standard deviation of 1 to 3%, 9% at worst.
+    Small next to the fault this patch removes (0.5 to 3 times).
+  - If it ever matters, the follow-up is the Wayland protocol that gives finer input times
+    (`zwp_input_timestamps_v1`), in our compositor and here, not a change to this patch.
 - **Tests**: in the framework, behaviour `flick` (`packages/components/test/flick.py`, shard 2):
   three made-up strokes under our compositor, each sent as an idle app reads it, a frame late
   (25 ms) and all at once after the lift. Each must travel within 3% of its expected distance, and
-  the late readings within 10% of the first. At the pin it fails, with travels that change from
-  run to run. With the patch, on the remote machine (run 20261222-043419-f1b9): 2098.9, 2099.0 and
+  the late readings within 10% of the first. Without the patch it fails, with travels that change
+  from run to run. With it, on the remote machine (run 20261222-043419-f1b9): 2098.9, 2099.0 and
   2098.9 for the shortest flick, 1650.0, 1650.1 and 1650.1 for the second, 679.3, 679.2 and 679.2
   for the medium stroke.
 - **Upstream**: a fix; worth offering (a Wayland event's time is the protocol's way to give it).
   X11's events carry a time too and keep the moment read; so does Windows.
+- **In the pin since** 2026-12-22: `d86d455f` (tag `pin-2026-12-22c`), on `1ae1efae`.
 
 ### Scrolling: a gesture across the only scrollable axis moves nothing
 

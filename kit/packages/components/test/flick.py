@@ -4,8 +4,8 @@
 Our apps launch the glide after a finger scroll from the speed of the last movements: each
 movement's distance over the time since the one before (kit/docs/scrolling.md, "Launch"). On
 macOS the times are the events' own. On Linux they were the moments the app read the events, so
-an app busy drawing a frame read a flick's movements together, and the flick went less far or
-did not glide at all. With the compositor's own time for each scroll event, the app's reading
+an app busy drawing a frame read a flick's movements together, and the flick's glide changed
+with the app's frames: shorter, longer, or none. With the compositor's own time for each scroll event, the app's reading
 time no longer matters.
 
 Under our compositor, headless with its test input, at scale 2: a long list (test/app/flick.tsx)
