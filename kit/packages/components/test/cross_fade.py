@@ -47,7 +47,8 @@ frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lists`). A la
   and the row's picture is the picture of the same text in a plain text that shrinks and
   truncates (at most 1% of its pixels differ). `.long`, `.shorter`, `.longer`: in every frame of
   a change to another long text, to a short one and back to a long one, every text drawn (both
-  layers) is inside the row; at rest a long text fills the row and a short one is whole.
+  layers) is inside the row; at rest a long text fills the row and a short one is whole. Printed:
+  how far the box itself passes the row while it grows on its spring (a point at most).
 - `cross-fade.quick.latest`, `.continues`, `.layers`, `.width` (T342): three changes 60 ms apart,
   inside one fade, as quick presses make (see `quick`). Printed frame by frame.
 - `cross-fade.leak`: 500 changes, one every 2 ms: the app's tree has as many nodes after as before,
@@ -361,7 +362,9 @@ def main():
 
         # A text longer than its row: inside it, with an ellipsis, at rest and in every frame of a
         # change (T547).
-        def outside(frames):
+        # The texts drawn are judged; the box draws nothing, and on its spring (`spring-settle`,
+        # overshoot under 1%) it may pass the row by a point while it grows: printed.
+        def outside(frames, which="texts"):
             out = []
             for t, f in frames:
                 row = f.get("ct-box")
@@ -369,7 +372,7 @@ def main():
                     continue
                 r0, r1 = row["rect"][0], row["rect"][0] + row["rect"][2]
                 for k, n in f.items():
-                    if k == "ct" or (k.startswith("ct-") and k.endswith("-text") and n["opacity"] > 0.01):
+                    if (k == "ct") if which == "box" else (k.startswith("ct-") and k.endswith("-text") and n["opacity"] > 0.01):
                         x0, x1 = n["rect"][0], n["rect"][0] + n["rect"][2]
                         if x0 < r0 - 0.5 or x1 > r1 + 0.5:
                             out.append([round(t), k, round(x0, 1), round(x1, 1), round(r0, 1), round(r1, 1)])
@@ -393,7 +396,8 @@ def main():
             frames = record(a, lambda: press(a, "c-long"))
             w, out = shown_width(frames), outside(frames)
             both = sum(1 for _, f in frames if sum(1 for k, n in f.items() if k.startswith("ct-") and k.endswith("-text") and n["opacity"] > 0.01) == 2)
-            seen = {"frames": len(frames), "with both texts": both, "outside": out[:6], "text width at rest": w}
+            over = max((x1 - r1 for _, _, _, x1, _, r1 in outside(frames, "box")), default=0)
+            seen = {"frames": len(frames), "with both texts": both, "outside": out[:6], "text width at rest": w, "the box past the row at most (points)": round(over, 1)}
             print(f"MEASURE cross-fade.truncate.{name}: {json.dumps(seen)}", flush=True)
             fits = w is not None and (170 <= w <= 200.5 if is_long else w < 120)
             check(f"cross-fade.truncate.{name}", both > 0 and not out and fits, seen)
