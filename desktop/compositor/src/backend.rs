@@ -141,12 +141,13 @@ impl Backend {
     }
 
     /// A move or resize by the pointer is under way (blur.rs, `Cache::held`).
-    pub fn set_material_held(&mut self, held: bool) {
+    pub fn set_material_held(&mut self, held: bool, move_no: u64) {
         let shrink = match self {
             Backend::Headless(h) => &mut h.shrink,
             Backend::Udev(u) => &mut u.shrink,
         };
         shrink.blur_pixman.held = held;
+        shrink.blur_pixman.move_no = move_no;
     }
 
     /// Whether a frozen material was drawn since last asked.

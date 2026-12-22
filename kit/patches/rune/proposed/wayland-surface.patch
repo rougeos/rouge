@@ -21,8 +21,9 @@ toplevel and a popup ask the same way. `wayland_toplevel` gives the `xdg_topleve
 enough for the window shape and not for this. The backend wraps the pointers on the window's own
 display, as `shape.rs` does.
 
-Check: kit's native module builds on Linux with it; without it the backend's material code does
-not compile (it calls both). In behaviour, the compositor sees the material set on the app
+Check: kit's native module builds on Linux with it; without it the backend's material code
+(`crates/backend-rune/src/material.rs`, which calls `rune::wayland_surface()`) does not compile,
+nor T535's popup code (which calls `PopupHost::wayland_surface`). In behaviour, the compositor sees the material set on the app
 window's own surface (its control socket's `material`), and a popup's on the popup's surface,
 not the window's; after a popup's dismissal its accessor gives `None` (written with T530's and
 T535's checks).
