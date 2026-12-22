@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:29Z
+updated: 2026-12-22T20:51Z
 ---
 
 ## Goal
@@ -113,3 +113,4 @@ Two parts, the first small:
   - the new from-bus refused and accepted cases passed. The refused open answered the error, the start ended and no bundle was evaluated; the held call came 0.46 ms after the name was owned;
   - the bound did not run: the session's bus had gone after the behaviour part. The next job starts a fresh session first.
   - Second job 20261222-202925-05b7 at e600ecd5.
+- 2026-12-22T20:51Z From the apps side's early integration on main at 2eaf47ee: an app whose first commit at a visible start holds no window, then renders its window later, has it reopened even though the person closed the start window in between. The coordinator's rule: that close stays owed to the first window that claims it, whenever it comes; only a launch after the close shows a window. The agent reproduces it and fixes it as its own small commit ahead of this task's landing.

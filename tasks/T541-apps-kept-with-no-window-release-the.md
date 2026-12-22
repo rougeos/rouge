@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:36Z
+updated: 2026-12-22T20:51Z
 ---
 
 ## Goal
@@ -210,3 +210,10 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - unit cases; kept-release at 4 and 2 CPUs; rest 5+2 runs;
   - Files with three arms interleaved (off, major, last-resort), three rounds. Each arm gives memory at closes 1/10/30/60 and the first correct draw of opens 10 ms, 70 ms, 200 ms and 2 s after a close, with the young generation's size before and after each collection.
   - The coordinator's rule: if last-resort costs the next open more than 3 ms at the median or 5 ms at p95 against off, in two rounds of three, and major does not, the landing uses major.
+- 2026-12-22T20:51Z Job 17 (run 20261222-203627-8ab1, at 5b49ab47):
+  - Unit 9/9; types clean; kept-release PASS 4/4. Launches 9-17 ms after the arming held the collection; launches 89-333 ms after found one run, 7-15 ms.
+  - Files, three arms over three rounds. By the coordinator's rule, last-resort costs the next open (2 s median +3.7 and +3.2 ms, 10 ms p95 +11.9 and +5.7 ms) and major does not (one round only).
+  - Files' memory at close 60: off 61-68 MB (88 MB at close 30); major 58-61 MB; last-resort 42-43 MB.
+  - Young generation: major keeps about 12 MB; last-resort shrinks it to 256 kB, and each open grows it again.
+  - The rest case failed on its own condition (its cycles reopen at once, so collections are held), not on memory: +2.4 to +4.5 MB against +30.9 to +62.3 MB off.
+  - Proposed: the major collection, the rest condition 'collections at the reads', and job 18 for the room.
