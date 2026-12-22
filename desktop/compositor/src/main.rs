@@ -194,6 +194,16 @@ impl From<&str> for Failure {
 
 fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).ok_or("XDG_RUNTIME_DIR is not set")?;
+    // A refusal first, before anything that can take time or block (the
+    // renderer's start, the seat, the socket): a control path outside
+    // XDG_RUNTIME_DIR is refused at once (README, "Security notes"; the
+    // check's bad_options holds this order). `control::listen` checks it
+    // again where it binds.
+    if args.control
+        && let Some(path) = &args.control_path
+    {
+        control::inside_runtime(path, &runtime).map_err(|e| format!("control socket {}: {e}", path.display()))?;
+    }
     let mut event_loop: EventLoop<'static, Comp> = EventLoop::try_new().map_err(|e| e.to_string())?;
     let handle = event_loop.handle();
     session::quit_on_signals(&handle, |state: &mut Comp, sig| {

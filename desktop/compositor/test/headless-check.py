@@ -547,13 +547,19 @@ def popup_grabs(renderer, target, work):
 
 def bad_options(target):
     """Security 18: options that would break the output are refused (exit 2);
-    security 11: a control socket outside XDG_RUNTIME_DIR is refused."""
+    security 11: a control socket outside XDG_RUNTIME_DIR is refused, first:
+    before the renderer starts or the socket is made (the log at debug says
+    nothing of either), so that a slow start of the renderer cannot hold
+    the refusal (a first run on a cold runner took over 10 s, T106)."""
     with tempfile.TemporaryDirectory() as rt, tempfile.TemporaryDirectory() as other:
         os.chmod(rt, 0o700)
-        env = dict(os.environ, XDG_RUNTIME_DIR=rt)
+        env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_LOG="debug")
         r = subprocess.run([os.path.join(target, "rouge-compositor"), "--headless", "--control", "--control-path",
-                            os.path.join(other, "c")], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+                            os.path.join(other, "c")], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=10, text=True)
         check(r.returncode == 1 and not os.listdir(other), f"a control socket outside XDG_RUNTIME_DIR is refused: exit {r.returncode} (security 11)")
+        before = [l[:120] for l in r.stdout.splitlines() if "control socket" not in l]
+        check("must be inside" in r.stdout and not before and not os.listdir(rt),
+              f"the refusal comes first: nothing of the renderer, the seat or the socket before it ({len(before)} other line(s): {before[:3]}) (security 11)")
     for opts in (["--scale", "0"], ["--scale", "nan"], ["--scale", "10000"], ["--size", "0x600"], ["--size", "99999x99999"]):
         r = subprocess.run([os.path.join(target, "rouge-compositor"), "--headless", *opts],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
