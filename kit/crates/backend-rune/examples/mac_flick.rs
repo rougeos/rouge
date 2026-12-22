@@ -6,7 +6,7 @@
 //!   cargo run --release -p kit-backend-rune --example mac_flick -- [SECONDS]
 //!
 //! Prints one JSON object a line: `{"ready": pid}` at the first frame, then `{"t", "y"}` at each
-//! drawn frame whose offset changed (t: seconds of the system's uptime, the clock of the posted
+//! drawn frame (t: seconds of the system's uptime, the clock of the posted
 //! events; y: the list's offset in points, negative past the top). Exits after SECONDS (10).
 
 #[cfg(target_os = "macos")]
@@ -14,7 +14,6 @@ fn main() {
     use rune::{App, AppSpec, Cx, El, Runtime, ScrollSpec, col, el};
     use std::io::Write;
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::Mutex;
 
     fn view(_: &(), _: &mut Cx<()>) -> El {
         col().size(500.0, 600.0).child(
@@ -29,7 +28,6 @@ fn main() {
         unsafe { clock_gettime_nsec_np(8) as f64 / 1e9 }
     }
     static READY: AtomicBool = AtomicBool::new(false);
-    static LAST: Mutex<Option<f64>> = Mutex::new(None);
 
     let seconds: f64 = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(10.0);
     std::thread::spawn(move || {
@@ -44,12 +42,7 @@ fn main() {
             if !READY.swap(true, Ordering::Relaxed) {
                 let _ = writeln!(out, "{{\"ready\": {}}}", std::process::id());
             }
-            let y = rt.scroll_offset_f64("list").map(|o| o.1);
-            let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(y) = y
-                && *last != Some(y)
-            {
-                *last = Some(y);
+            if let Some(y) = rt.scroll_offset_f64("list").map(|o| o.1) {
                 let _ = writeln!(out, "{{\"t\": {:.6}, \"y\": {y}}}", uptime());
             }
             let _ = out.flush();
