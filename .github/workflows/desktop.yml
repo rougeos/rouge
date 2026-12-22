@@ -1,8 +1,9 @@
 # The compositor's checks (desktop/compositor/; T236): build, clippy with warnings as errors, and
-# the headless check with both renderers (pixman, and OpenGL ES on Mesa's llvmpipe). Two arm64 jobs
+# the headless check with both renderers (pixman, and OpenGL ES on Mesa's llvmpipe), and the cursor
+# theme's check against its sources (desktop/cursor-theme/; T106). Two arm64 jobs
 # side by side on standard hosted runners, one a renderer (T365): each builds for itself (about a
-# minute, no slower than fetching a shared build), and the unit tests and clippy run in the pixman
-# job only. No x86_64 job yet. It saves nothing to the Actions cache.
+# minute, no slower than fetching a shared build), and the unit tests, clippy and the theme's
+# check run in the pixman job only. No x86_64 job yet. It saves nothing to the Actions cache.
 #
 # Named `desktop`, never `base`: the OS tools look for "the latest base run" by name.
 name: desktop
@@ -13,6 +14,9 @@ on:
     paths:
       - desktop/compositor/**
       - '!desktop/compositor/**/*.md'
+      # The cursor theme and what it is made from (T106, D218).
+      - desktop/cursor-theme/**
+      - kit/design/cursors/ours/**
       - .github/workflows/desktop.yml
   workflow_dispatch:
 
@@ -44,6 +48,12 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
+    - name: The cursor theme matches its sources
+      if: matrix.renderer == 'pixman'
+      # Renders nothing: the sources' hashes and the committed files against the manifest
+      # (desktop/cursor-theme/theme.mjs). First, as it takes a second.
+      working-directory: .
+      run: node desktop/cursor-theme/theme.mjs --check
     - name: Install the development packages
       run: |
         "$GITHUB_WORKSPACE/os/tools/ci-apt-update"
