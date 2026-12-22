@@ -286,10 +286,11 @@ def early_close(work, side, env, windows, close):
     `close(e, w)` the person's close of one."""
 
     def closed_early(e):
-        """Waits for the window, closes it at once, waits for it to go: (it went, ms from the close
-        to the first render, which must be after it)."""
+        """Waits for the window and for the app's window key (written before its first render, as
+        Files writes its own), closes the window at once, waits for it to go: (it went, the time
+        of the close)."""
         w = wait_for(lambda: next(iter(windows(e)), None), 10, 0.002)
-        if not w:
+        if not w or not wait_for(lambda: os.path.exists(e.key), 5, 0.002):
             return False, None
         closed_at = time.time() * 1000
         close(e, w)

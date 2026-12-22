@@ -31,7 +31,7 @@ pub(crate) fn deliver(launch: Launch) {
     // Held while it is sent, so that one cannot pass those still waiting.
     let mut pending = PENDING.lock().unwrap();
     if !crate::connected() {
-        crate::trace_window("held", &format!(r#""event":"launch:{}""#, kind(&launch)));
+        crate::trace_window("held", &format!(r#""item":"launch:{}""#, kind(&launch)));
         pending.push(Event::Launch(launch));
         return;
     }
@@ -44,7 +44,7 @@ pub(crate) fn deliver(launch: Launch) {
 pub(crate) fn send_or_hold(event: Event) {
     let mut pending = PENDING.lock().unwrap();
     if !crate::connected() {
-        crate::trace_window("held", &format!(r#""event":"{}""#, name(&event)));
+        crate::trace_window("held", &format!(r#""item":"{}""#, name(&event)));
         pending.push(event);
         return;
     }
