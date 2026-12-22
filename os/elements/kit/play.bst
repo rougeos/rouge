@@ -24,7 +24,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 3f53d06bd88c494c2a858263d21f9c9ec8807160
+  ref: 3f948386f2240bcd6e57000c3a12329ce43f9485
 - kind: local
   path: files/kit-play
   directory: os-play
@@ -129,5 +129,5 @@ config:
     install -d "$u/graphical-session.target.wants"
     ln -s ../rouge-dev-apps.service "$u/graphical-session.target.wants/rouge-dev-apps.service"
   # The apps' bundles hold Lucide's icons (kit/packages/icons) beside what the
-  # background's does, whose licences kit/launcher.bst installs.
-  - install -Dm644 kit/packages/icons/LICENSE-lucide "%{install-root}%{datadir}/licenses/rouge-kit/lucide/LICENSE"
+  # background's does. kit/launcher.bst installs those licences, Lucide's
+  # among them since the menu bar's bundle holds its icons too (T430).

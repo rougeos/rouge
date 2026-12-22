@@ -1,6 +1,7 @@
 # The framework's JavaScript side on the image (task T257, stage 3; kit's
 # docs/proposals/framework-on-the-image.md, sections 2 to 4): the launcher
-# that starts an app of ours, and the background as the first installed app.
+# that starts an app of ours, the background as the first installed app, and
+# the menu bar (T430).
 # TEST and dev images only: os/files/product-absent names this element.
 #
 # Built from our repository at a pinned commit of main with no network: the
@@ -17,6 +18,10 @@
 #                                         the background as a piece of the shell (stage 4): the
 #                                         compositor starts it (desktop/compositor/README.md,
 #                                         "The shell's pieces from folders")
+#   /usr/lib/rouge/apps/menu-bar/         the menu bar (T430): package.json and dist/app.mjs
+#   /usr/share/rouge/shell.d/menu-bar.shell
+#                                         the menu bar as a piece of the shell, at the top: it
+#                                         reserves its space and reads the focused window's feed
 #   /usr/share/licenses/rouge-kit/        the licences of what the bundles hold
 #
 # The native module and the fonts it uses are kit/node-host.bst's, under
@@ -27,7 +32,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 3f53d06bd88c494c2a858263d21f9c9ec8807160
+  ref: 3f948386f2240bcd6e57000c3a12329ce43f9485
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -107,6 +112,25 @@ config:
     want="command = %{bindir}/kit-react start --app %{appsdir}/background --bundle %{appsdir}/background/dist/app.mjs"
     while IFS= read -r line; do [ "$line" = "$want" ] && exit 0; done < ../../../background.shell
     echo "background.shell: no line '$want'"; exit 1
+  # The menu bar (T430), after the background (order 20). Its declaration
+  # (package.json: kit.hasWindow false, kit.readsShellFeed true) gives the
+  # piece its `feed = yes`; `--reserves` its `reserves = yes`, the bar keeping
+  # its band from windows. The three lines are checked.
+  - |
+    cd kit/apps/shell-menubar
+    node ../../packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
+  - |
+    set -eu
+    cd kit/apps/shell-menubar
+    node ../../packages/cli/node/cli.mjs shell-piece --name menu-bar --installed "%{appsdir}/menu-bar" \
+      --order 20 --reserves --out ../../../menu-bar.shell
+    cat ../../../menu-bar.shell
+    for want in "command = %{bindir}/kit-react start --app %{appsdir}/menu-bar --bundle %{appsdir}/menu-bar/dist/app.mjs" \
+                "reserves = yes" "feed = yes"; do
+      found=no
+      while IFS= read -r line; do [ "$line" = "$want" ] && found=yes; done < ../../../menu-bar.shell
+      [ "$found" = yes ] || { echo "menu-bar.shell: no line '$want'"; exit 1; }
+    done
 
   install-commands:
   - install -Dm755 os-launcher/kit-react "%{install-root}%{bindir}/kit-react"
@@ -116,13 +140,19 @@ config:
   # Root's and mode 0644, as the compositor requires of a piece (files in an
   # artifact are root's).
   - install -Dm644 background.shell "%{install-root}%{datadir}/rouge/shell.d/background.shell"
+  - install -Dm644 kit/apps/shell-menubar/package.json "%{install-root}%{appsdir}/menu-bar/package.json"
+  - install -Dm644 kit/apps/shell-menubar/dist/app.mjs "%{install-root}%{appsdir}/menu-bar/dist/app.mjs"
+  - install -Dm644 menu-bar.shell "%{install-root}%{datadir}/rouge/shell.d/menu-bar.shell"
   # React, the reconciler and the scheduler are inside every bundle, and the
   # vendored tiwi inside every app's styles (read from esbuild's metafile of
-  # the background's bundle: nothing else from outside our tree is there).
+  # the background's bundle: nothing else from outside our tree is there),
+  # and the menu bar's bundle holds Lucide's icons (kit/packages/icons; also
+  # the play set's, kit/play.bst, which installs no copy of its own).
   # Our own LICENSE is kit/node-host.bst's, in the same folder.
   - |
     set -eu
     install -Dm644 kit/packages/style/vendor/tiwi/LICENSE "%{install-root}%{licensedir}/tiwi/LICENSE"
+    install -Dm644 kit/packages/icons/LICENSE-lucide "%{install-root}%{licensedir}/lucide/LICENSE"
     for p in react react-reconciler scheduler; do
       install -Dm644 "%{kitbuild}/node_modules/$p/LICENSE" "%{install-root}%{licensedir}/npm/$p/LICENSE"
     done
