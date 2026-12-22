@@ -14,7 +14,7 @@ kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
   canvas-reload windows inline-text table-columns shell shell-feed images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling shell-appearance patches blur min-size focus-at-start assistive session-start
-  fallback-fonts template scroll-points flick drawn-on word-breaks gpu-pictures pseudo-entries start-failures live-query window-size)
+  fallback-fonts template scroll-points flick hold drawn-on word-breaks gpu-pictures pseudo-entries start-failures live-query window-size)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -157,6 +157,10 @@ if want window-size; then timeout 180 python3 packages/components/test/window_si
 # together, or all at once after the lift) as when it reads them at once (T404). UNJUDGED without
 # the compositor's binary, FAIL on main.
 if want flick; then timeout 300 python3 packages/components/test/flick.py || failed=$((failed + $?)); fi
+# Two fingers resting on the touchpad stop a glide at once and hold a return past an end, one
+# finger does not (T449). Our compositor only (sway cannot make a hold): UNJUDGED without its
+# binary, FAIL on main.
+if want hold; then timeout 180 python3 packages/components/test/hold.py || failed=$((failed + $?)); fi
 # What draws a window, as the inspect reports it and the log says: the GPU (lavapipe here) when it
 # is asked for from the first frame, the CPU on the software painter (T042).
 if want drawn-on; then timeout 300 python3 packages/components/test/drawn_on.py || failed=$((failed + $?)); fi
