@@ -20,9 +20,9 @@ and clicks (400 ms apart) are made through it, and each must reach the app's han
 
 What an input waits for through the stream is the app's own queue, not the hold: one event of
 the stream (8 ms of work) before its own, and a click two, as its press is answered before its
-release goes. On the remote machine that is 0 to 23 ms for a key and 15 to 47 ms for a click
-with the stream's work at 10 ms and a commit at each event (T444's log); with j's hold, keys
-came 2 to 8 s late and clicks too or never. A line that would fail on a runner the speed gauge
+release goes. On the remote machine that is 0 to 21 ms for a key and 16 to 44 ms for a click
+(three runs, T444's log); with j's hold, keys came 0.8 to 5.3 s late or never, and no click
+came. A line that would fail on a runner the speed gauge
 finds slow (tests/conformance/speed.py, docs/ci.md "Unjudged by speed") is UNJUDGED with the
 gauge's figures, not FAIL; the bound is never scaled.
 

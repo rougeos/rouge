@@ -133,6 +133,10 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
     that answer is in; once the window is drawn busy, a press is dropped (the layer took it
     before) and a key waits up to 10 s more (type-ahead through a stall); otherwise wait, and the
     app is pinged at once, so the wait is its answer time.
+  - The answer's arrival wakes the renderer's loop and nothing more: the answer's own batch is
+    what rebuilds the tree, before the input is fed. A rebuild at the wake made every list on
+    screen send its range again, an event that the next verdict then waited for, about once a
+    millisecond (T444's log). `held-wait-sleeps` bounds the view's builds over a held wait (6).
   - Motion behind a held input is kept to its last position, and a key's repeats to one; motion,
     scrolling and gestures never start a hold, wait only behind a held pointer input (a click
     fed after the view scrolled would land on what is there now), and pass held keys. A release
