@@ -117,6 +117,10 @@ const DEADLINE: Duration = Duration::from_secs(5);
 #[serde(tag = "cmd", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
     Info,
+    /// The materials' blurs (blur.rs): whether drawn, and their work.
+    Material,
+    /// Materials drawn or not; clients are told (material.rs).
+    SetMaterial { on: bool },
     Windows,
     Picture,
     Frames,
@@ -769,6 +773,13 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::DesktopCorners => json!({"ok": true, "desktop_corners": state.corners_report()}),
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
+        Request::Material => json!({"ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats()}),
+        Request::SetMaterial { on } => {
+            state.material_global.set_drawn(on);
+            state.backend.redraw_all();
+            state.schedule_redraw();
+            json!({"ok": true, "drawn": on})
+        }
         Request::SetDesktopCorners { radius, corners } => {
             let max = crate::corners::RADIUS_MAX;
             let radius = match radius {

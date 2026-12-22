@@ -124,6 +124,14 @@
 //!                                                "ok K", K the titles set
 //!   exit N REASON                                REASON on standard error, then exit with status N
 //!   has GLOBAL                                   "yes" or "no": whether the global is offered
+//!   material state                               rouge_material_v1's manager bound (once): "drawn D", the
+//!                                                last state told (or "drawn none")
+//!   material win|popup rects X Y W H R [...]     set_rects on the surface's material object (made on first
+//!                                                use; nothing committed): "ok" or "dead ..."
+//!   material win|popup ints N...                 set_rects with these int32 as they are (not whole rects)
+//!   material win|popup none | commit | second | destroy | flood N
+//!                                                an empty set; commit the surface; a second object for it;
+//!                                                destroy it; N set_rects of one rectangle, no commit
 //!   toplevel ... whole | fractional              draw at the scale the compositor tells (scale.rs): whole,
 //!                                                at wl_surface.preferred_buffer_scale (set_buffer_scale);
 //!                                                fractional, at wp_fractional_scale_v1's (a buffer of
@@ -193,6 +201,25 @@ mod shape_proto {
     wayland_scanner::generate_client_code!("protocols/rouge-window-shape-v1.xml");
 }
 use shape_proto::{rouge_window_shape_manager_v1::RougeWindowShapeManagerV1, rouge_window_shape_v1::RougeWindowShapeV1};
+
+#[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
+mod material_proto {
+    use wayland_client;
+    use wayland_client::protocol::*;
+    pub mod __interfaces {
+        use wayland_client::backend as wayland_backend;
+        use wayland_client::protocol::__interfaces::*;
+        wayland_scanner::generate_interfaces!("protocols/rouge-material-v1.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("protocols/rouge-material-v1.xml");
+}
+use material_proto::{
+    rouge_material_manager_v1::{self, RougeMaterialManagerV1},
+    rouge_material_v1::RougeMaterialV1,
+};
+
+const _MATERIAL_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-material-v1.xml");
 
 /// The XML as an input of this file (see src/painter.rs).
 const _SHAPE_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-window-shape-v1.xml");
@@ -336,6 +363,12 @@ struct State {
     /// the popup's (not the window's `told_fractional`).
     told_fractional_each: std::collections::HashMap<wayland_client::backend::ObjectId, u32>,
     popup_fractional: Option<wayland_client::backend::ObjectId>,
+    /// rouge_material_v1 (`material`): the manager, the last state it told,
+    /// and the window's and the popup's objects.
+    material_mgr: Option<RougeMaterialManagerV1>,
+    material_drawn: Option<u32>,
+    material_win: Option<RougeMaterialV1>,
+    material_popup: Option<RougeMaterialV1>,
     /// Scale events and toplevel configures, in order (`order`).
     events: Vec<&'static str>,
     /// The drag icon and what keeps its drag alive (`drag-icon`).
@@ -933,6 +966,58 @@ fn main() {
                 cx.map(wn, false);
                 "ok".into()
             }
+            ["material", "state"] => {
+                if cx.state.material_mgr.is_none() {
+                    cx.state.material_mgr = cx.globals.bind(&cx.qh, 1..=1, ()).ok();
+                }
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => match cx.state.material_drawn {
+                        Some(d) => format!("drawn {d}"),
+                        None => "drawn none".into(),
+                    },
+                    Err(e) => format!("dead {e}"),
+                }
+            }
+            ["material", which @ ("win" | "popup"), rest @ ..] => {
+                if cx.state.material_mgr.is_none() {
+                    cx.state.material_mgr = Some(cx.globals.bind(&cx.qh, 1..=1, ()).expect("material manager"));
+                }
+                let mgr = cx.state.material_mgr.clone().unwrap();
+                let surface = if *which == "win" { win.as_ref().unwrap().surface.clone() } else { popup.as_ref().unwrap().surface.clone() };
+                let slot = if *which == "win" { &mut cx.state.material_win } else { &mut cx.state.material_popup };
+                if slot.is_none() && !matches!(rest, ["commit"] | ["destroy"] | ["second"]) {
+                    *slot = Some(mgr.get_material(&surface, &cx.qh, ()));
+                }
+                let m = slot.clone();
+                let bytes = |v: &[i32]| v.iter().flat_map(|n| n.to_ne_bytes()).collect::<Vec<u8>>();
+                match rest {
+                    ["rects", nums @ ..] | ["ints", nums @ ..] => {
+                        let n: Vec<i32> = nums.iter().map(|v| v.parse().unwrap()).collect();
+                        m.unwrap().set_rects(bytes(&n));
+                    }
+                    ["none"] => m.unwrap().set_rects(Vec::new()),
+                    ["commit"] => surface.commit(),
+                    ["second"] => {
+                        mgr.get_material(&surface, &cx.qh, ());
+                    }
+                    ["destroy"] => {
+                        if let Some(o) = slot.take() {
+                            o.destroy();
+                        }
+                    }
+                    ["flood", n] => {
+                        let o = m.unwrap();
+                        for i in 0..n.parse::<i32>().unwrap() {
+                            o.set_rects(bytes(&[i % 50, 0, 10, 10, i % 33]));
+                        }
+                    }
+                    _ => panic!("bad material command"),
+                }
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead {e}"),
+                }
+            }
             ["shape", rest @ ..] => {
                 let wn = win.as_mut().unwrap();
                 let mgr: RougeWindowShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("shape manager");
@@ -1146,6 +1231,9 @@ fn main() {
                 format!("done {} configures {}", cx.state.popup_done, cx.state.popup_configures)
             }
             ["popup-destroy"] => {
+                // Its material object outlives it, inert (material.rs); a new
+                // popup gets a new one.
+                cx.state.material_popup = None;
                 // Its submenu first, as the protocol asks.
                 if let Some(p) = submenu.take() {
                     p.popup.destroy();
@@ -2208,6 +2296,14 @@ impl Dispatch<XdgPopup, ()> for State {
 }
 
 delegate_noop!(State: RougeWindowShapeManagerV1);
+delegate_noop!(State: RougeMaterialV1);
+impl Dispatch<RougeMaterialManagerV1, ()> for State {
+    fn event(st: &mut Self, _: &RougeMaterialManagerV1, ev: rouge_material_manager_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let rouge_material_manager_v1::Event::State { drawn } = ev {
+            st.material_drawn = Some(drawn);
+        }
+    }
+}
 delegate_noop!(State: RougeWindowShapeV1);
 delegate_noop!(State: wayland_client::protocol::wl_region::WlRegion);
 delegate_noop!(State: ignore wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration_manager::OrgKdeKwinServerDecorationManager);

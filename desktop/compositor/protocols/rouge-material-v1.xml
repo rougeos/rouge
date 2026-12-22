@@ -43,8 +43,9 @@
     <request name="get_material">
       <description summary="the material object of a surface">
         One per wl_surface: a second one while the first exists is a protocol
-        error (already_has). Any surface: a toplevel's, a popup's, a
-        subsurface, a layer surface.
+        error (already_has). Any surface may have one. This version draws the
+        material behind a toplevel's own surface, a popup and a layer
+        surface; a subsurface's is kept but not drawn.
       </description>
       <arg name="id" type="new_id" interface="rouge_material_v1"/>
       <arg name="surface" type="object" interface="wl_surface"/>

@@ -332,6 +332,9 @@ pub struct Comp {
     pub painter: crate::painter::Painter,
     /// rouge_window_shape_v1's global (shape.rs).
     pub shape_global: crate::shape::ShapeGlobal,
+    /// rouge_material_v1's global (material.rs), and whether materials are
+    /// drawn.
+    pub material_global: crate::material::MaterialGlobal,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
     /// The desktop's rounded corners (corners.rs): off until set.
@@ -391,6 +394,7 @@ impl Comp {
         // The painter's protocol: the shell's processes only (painter.rs).
         let painter = crate::painter::Painter::new(&dh);
         let shape_global = crate::shape::ShapeGlobal::new(&dh);
+        let material_global = crate::material::MaterialGlobal::new(&dh, true);
 
         let mut seat_state = SeatState::new();
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
@@ -492,6 +496,7 @@ impl Comp {
             failure: None,
             painter,
             shape_global,
+            material_global,
             frame_draws: Default::default(),
             desktop_corners: Default::default(),
             feed: Default::default(),

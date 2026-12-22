@@ -1,0 +1,298 @@
+//! `rouge_material_v1` (T530; docs/proposals/blur-behind.md; the protocol in
+//! protocols/rouge-material-v1.xml): a surface marks the parts of itself
+//! that are the material, and the compositor draws a blur of what is behind
+//! them (blur.rs). All of the protocol's handling is here; the scene asks
+//! through `rects_of`.
+//!
+//! - **Any surface** may have one; the scene draws a toplevel's own
+//!   surface's, a popup's and a layer surface's (render.rs), a subsurface's
+//!   not yet. Every client may bind it: it describes only its own surfaces.
+//! - **Double-buffered** in the surface's cached state (Smithay's), so it
+//!   applies at the surface's commit, with its parent's for a synchronized
+//!   subsurface.
+//! - **Bounds where it enters**: at most `RECTS_MAX` rectangles a set (an
+//!   array that is not whole rectangles, or longer, is `too_many`), a radius
+//!   at most `RADIUS_MAX` points (`bad_radius`), every coordinate brought
+//!   into ±`SANE`, rectangles with no area dropped. A second object for a
+//!   surface is `already_has`; a request after the surface is gone, `gone`.
+//! - **The state event**: whether the compositor draws the blur (`drawn`),
+//!   sent at bind and at every change (`set_drawn`).
+
+use std::sync::Mutex;
+
+use smithay::{
+    reexports::wayland_server::{
+        Client, DataInit, DisplayHandle, New, Resource, Weak,
+        backend::{ClientId, GlobalId},
+        protocol::wl_surface::WlSurface,
+    },
+    wayland::{
+        Dispatch2, GlobalDispatch2,
+        compositor::{Cacheable, with_states},
+    },
+};
+
+use crate::state::Comp;
+
+#[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
+mod proto {
+    use smithay::reexports::wayland_server;
+    use smithay::reexports::wayland_server::protocol::*;
+    pub mod __interfaces {
+        use smithay::reexports::wayland_server::backend as wayland_backend;
+        use smithay::reexports::wayland_server::protocol::__interfaces::*;
+        wayland_scanner::generate_interfaces!("protocols/rouge-material-v1.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_server_code!("protocols/rouge-material-v1.xml");
+}
+use proto::{
+    rouge_material_manager_v1::{self as mgr, RougeMaterialManagerV1},
+    rouge_material_v1::{self as mat, RougeMaterialV1},
+};
+
+/// The XML as an input of this file (see src/painter.rs).
+const _PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-material-v1.xml");
+
+/// The most rectangles a set may hold.
+pub const RECTS_MAX: usize = 16;
+/// The largest corner radius, in points.
+pub const RADIUS_MAX: i32 = 32;
+/// The range a coordinate the client gives is brought into.
+pub const SANE: i64 = 65536;
+
+/// One part of a surface that is the material: surface-local points, not
+/// empty, inside ±SANE, its radius 0 to `RADIUS_MAX`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Part {
+    pub x0: i64,
+    pub y0: i64,
+    pub x1: i64,
+    pub y1: i64,
+    pub radius: i64,
+}
+
+impl Part {
+    /// Normalized from what the client sent; None when it has no area.
+    fn new(x: i32, y: i32, w: i32, h: i32, radius: i32) -> Option<Part> {
+        let c = |v: i64| v.clamp(-SANE, SANE);
+        let (x, y, w, h) = (x as i64, y as i64, w as i64, h as i64);
+        if w <= 0 || h <= 0 {
+            return None;
+        }
+        let p = Part { x0: c(x), y0: c(y), x1: c(x + w), y1: c(y + h), radius: radius as i64 };
+        (p.x1 > p.x0 && p.y1 > p.y0).then_some(p)
+    }
+
+    /// Intersected with (0, 0)–(w, h), its radius bounded by half its
+    /// smaller side; None when nothing is left.
+    pub fn within(&self, w: i64, h: i64) -> Option<Part> {
+        let mut p = Part { x0: self.x0.max(0), y0: self.y0.max(0), x1: self.x1.min(w), y1: self.y1.min(h), radius: self.radius };
+        if p.x1 <= p.x0 || p.y1 <= p.y0 {
+            return None;
+        }
+        p.radius = p.radius.min((p.x1 - p.x0) / 2).min((p.y1 - p.y0) / 2).max(0);
+        Some(p)
+    }
+}
+
+/// A surface's material, double-buffered (Smithay's cached state): the
+/// parts as set (none: no material).
+#[derive(Clone, Default, Debug)]
+pub struct MaterialCached {
+    pub parts: Option<Vec<Part>>,
+}
+
+impl Cacheable for MaterialCached {
+    fn commit(&mut self, _dh: &DisplayHandle) -> Self {
+        self.clone()
+    }
+
+    fn merge_into(self, into: &mut Self, _dh: &DisplayHandle) {
+        *into = self;
+    }
+}
+
+/// Whether a surface has a material object (one at a time).
+#[derive(Default)]
+struct HasObject(Mutex<bool>);
+
+/// The parts of a surface that are the material now (its committed state),
+/// or None.
+pub fn rects_of(surface: &WlSurface) -> Option<Vec<Part>> {
+    with_states(surface, |s| s.cached_state.get::<MaterialCached>().current().parts.clone()).filter(|p| !p.is_empty())
+}
+
+pub struct MaterialGlobal {
+    _global: GlobalId,
+    /// The managers bound, to tell each of a change of state.
+    managers: Vec<RougeMaterialManagerV1>,
+    /// Whether the blur is drawn (the state event).
+    pub drawn: bool,
+}
+
+impl MaterialGlobal {
+    pub fn new(dh: &DisplayHandle, drawn: bool) -> MaterialGlobal {
+        MaterialGlobal { _global: dh.create_global::<Comp, RougeMaterialManagerV1, _>(1, MaterialManagerGlobal), managers: Vec::new(), drawn }
+    }
+
+    /// The blur is drawn, or no longer: every manager is told (once a
+    /// change).
+    pub fn set_drawn(&mut self, drawn: bool) {
+        self.managers.retain(|m| m.is_alive());
+        if self.drawn == drawn {
+            return;
+        }
+        self.drawn = drawn;
+        for m in &self.managers {
+            m.state(u32::from(drawn));
+        }
+    }
+}
+
+pub struct MaterialManagerGlobal;
+pub struct MaterialManagerData;
+/// A material object's surface (weak: the object is inert once it goes).
+pub struct MaterialObject(Weak<WlSurface>);
+
+impl GlobalDispatch2<RougeMaterialManagerV1, Comp> for MaterialManagerGlobal {
+    fn bind(&self, state: &mut Comp, _: &DisplayHandle, _: &Client, res: New<RougeMaterialManagerV1>, init: &mut DataInit<'_, Comp>) {
+        let m = init.init(res, MaterialManagerData);
+        m.state(u32::from(state.material_global.drawn));
+        state.material_global.managers.retain(|m| m.is_alive());
+        state.material_global.managers.push(m);
+    }
+
+    fn can_view(&self, _: &Client) -> bool {
+        true
+    }
+}
+
+/// One line for a protocol error, naming the client.
+fn violation<R: Resource>(res: &R, code: u32, name: &str, msg: &str) {
+    let who = res.client().map_or_else(|| "a client".to_string(), |c| format!("client {:?}", c.id()));
+    tracing::warn!("material: {who}: protocol error {name}: {msg}");
+    res.post_error(code, msg.to_string());
+}
+
+impl Dispatch2<RougeMaterialManagerV1, Comp> for MaterialManagerData {
+    fn request(
+        &self,
+        _: &mut Comp,
+        _: &Client,
+        res: &RougeMaterialManagerV1,
+        req: mgr::Request,
+        _: &DisplayHandle,
+        init: &mut DataInit<'_, Comp>,
+    ) {
+        match req {
+            mgr::Request::Destroy => {}
+            mgr::Request::GetMaterial { id, surface } => {
+                let taken = with_states(&surface, |s| {
+                    let has = s.data_map.get_or_insert_threadsafe(HasObject::default);
+                    let mut has = has.0.lock().unwrap();
+                    std::mem::replace(&mut *has, true)
+                });
+                if taken {
+                    init.init(id, MaterialObject(Weak::default()));
+                    violation(res, mgr::Error::AlreadyHas as u32, "already_has", "the surface already has a material object");
+                    return;
+                }
+                init.init(id, MaterialObject(surface.downgrade()));
+            }
+        }
+    }
+
+    fn destroyed(&self, state: &mut Comp, _: ClientId, _: &RougeMaterialManagerV1) {
+        state.material_global.managers.retain(|m| m.is_alive());
+    }
+}
+
+/// The rectangles of a `set_rects` array, or why not.
+fn parse(rects: &[u8]) -> Result<Vec<Part>, (u32, &'static str, &'static str)> {
+    const REC: usize = 5 * 4;
+    if rects.len() % REC != 0 || rects.len() / REC > RECTS_MAX {
+        return Err((mat::Error::TooMany as u32, "too_many", "an array that is not whole rectangles, or more than 16"));
+    }
+    let mut out = Vec::with_capacity(rects.len() / REC);
+    for rec in rects.chunks_exact(REC) {
+        let v = |i: usize| i32::from_ne_bytes([rec[4 * i], rec[4 * i + 1], rec[4 * i + 2], rec[4 * i + 3]]);
+        let r = v(4);
+        if !(0..=RADIUS_MAX).contains(&r) {
+            return Err((mat::Error::BadRadius as u32, "bad_radius", "a radius outside 0 to 32 points"));
+        }
+        if let Some(p) = Part::new(v(0), v(1), v(2), v(3), r) {
+            out.push(p);
+        }
+    }
+    Ok(out)
+}
+
+impl Dispatch2<RougeMaterialV1, Comp> for MaterialObject {
+    fn request(&self, _: &mut Comp, _: &Client, res: &RougeMaterialV1, req: mat::Request, _: &DisplayHandle, _: &mut DataInit<'_, Comp>) {
+        let surface = self.0.upgrade().ok();
+        match req {
+            mat::Request::Destroy => {
+                if let Some(s) = surface {
+                    forget(&s);
+                }
+            }
+            mat::Request::SetRects { rects } => {
+                let Some(surface) = surface else {
+                    violation(res, mat::Error::Gone as u32, "gone", "the surface is gone");
+                    return;
+                };
+                match parse(&rects) {
+                    Ok(parts) => with_states(&surface, |s| {
+                        s.cached_state.get::<MaterialCached>().pending().parts = (!parts.is_empty()).then_some(parts);
+                    }),
+                    Err((code, name, msg)) => violation(res, code, name, msg),
+                }
+            }
+        }
+    }
+
+    fn destroyed(&self, _: &mut Comp, _: ClientId, _: &RougeMaterialV1) {
+        // A client that goes without destroying it: the same as destroy (its
+        // surfaces go with it anyway).
+        if let Ok(s) = self.0.upgrade() {
+            forget(&s);
+        }
+    }
+}
+
+/// The object goes: no material at the surface's next commit, and the
+/// surface may get a new object.
+fn forget(surface: &WlSurface) {
+    with_states(surface, |s| {
+        if let Some(has) = s.data_map.get::<HasObject>() {
+            *has.0.lock().unwrap() = false;
+        }
+        s.cached_state.get::<MaterialCached>().pending().parts = None;
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bytes(v: &[i32]) -> Vec<u8> {
+        v.iter().flat_map(|x| x.to_ne_bytes()).collect()
+    }
+
+    #[test]
+    fn rects_are_bounded_where_they_enter() {
+        assert!(parse(&bytes(&[0, 0, 10, 10])).is_err());
+        assert_eq!(parse(&bytes(&[0, 0, 10, 10, 33])).unwrap_err().1, "bad_radius");
+        assert_eq!(parse(&bytes(&[0, 0, 10, 10, -1])).unwrap_err().1, "bad_radius");
+        let many: Vec<i32> = (0..17).flat_map(|_| [0, 0, 1, 1, 0]).collect();
+        assert_eq!(parse(&bytes(&many)).unwrap_err().1, "too_many");
+        // Past the range on the right, and empty: both dropped, no overflow.
+        assert!(parse(&bytes(&[i32::MAX, i32::MIN, i32::MAX, i32::MAX, 4, 0, 0, 0, 5, 0])).unwrap().is_empty());
+        let p = parse(&bytes(&[i32::MIN, i32::MIN, i32::MAX, i32::MAX, 0])).unwrap()[0];
+        assert_eq!(p, Part { x0: -SANE, y0: -SANE, x1: -1, y1: -1, radius: 0 });
+        let p = parse(&bytes(&[-5, -5, 20, 20, 32])).unwrap()[0];
+        assert_eq!(p.within(10, 8), Some(Part { x0: 0, y0: 0, x1: 10, y1: 8, radius: 4 }));
+        assert_eq!(p.within(-1, 8), None);
+    }
+}

@@ -130,6 +130,19 @@ impl Backend {
         }
     }
 
+    /// The materials' blurs (blur.rs): what the control socket reports.
+    pub fn material_stats(&self) -> crate::blur::Stats {
+        let shrink = match self {
+            Backend::Headless(h) => &h.shrink,
+            Backend::Udev(u) => &u.shrink,
+        };
+        match self {
+            Backend::Headless(Headless { gfx: HeadlessGfx::Pixman { .. }, .. }) => shrink.blur_pixman.stats.clone(),
+            Backend::Udev(u) if matches!(u.renderer, ScreenRenderer::Pixman(_)) => shrink.blur_pixman.stats.clone(),
+            _ => shrink.blur_gles.stats.clone(),
+        }
+    }
+
     pub fn describe(&self) -> String {
         match self {
             Backend::Headless(h) => format!("headless, {}", h.desc),
