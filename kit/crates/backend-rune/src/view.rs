@@ -718,8 +718,15 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         col().key("kit-root").w_full().h_full().min_h(0.0).fill(color(theme::window_background(env.dark)))
     }
     .motion(Spring::NONE)
-        // The window's activation: `inactive:` styles follow it, with no JavaScript render.
-        .on_window_focus(|h: &mut Host, focused: bool, _tx: &mut Tx| h.window_inactive = !focused);
+        // The window's activation: `inactive:` styles follow it, with no JavaScript render; and
+        // losing it closes what a press outside would close (overlay.rs, T560).
+        .on_window_focus(|h: &mut Host, focused: bool, _tx: &mut Tx| {
+            if !focused && h.window_focused {
+                overlay::window_left(h);
+            }
+            h.window_focused = focused;
+            h.window_inactive = !focused;
+        });
     let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
     for &c in &h.tree.root {
         root = child(h, root, c, &inh, env, flow)

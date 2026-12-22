@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:32Z
+updated: 2026-12-22T21:28Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -77,3 +77,18 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - Remote job 20261222-203221-4568 runs the package's tests 50 times on 2 CPUs.
 - 2026-12-22T20:32Z The failed test's cause, found by the agent: after a refused first line the reader went on handing later lines up, so a refused helper's value was stored until its exit cleared it, and the test raced that exit. Not the chunking the coordinator guessed. Fixed with a reader that takes whole lines, lets the first line decide and reads nothing after a refusal; a new test feeds the same bytes whole, split at every position and a byte at a time, for one accepted first line and five refused ones.
   - The rest of the failed run's system stage, as the agent counts it: 29 PASS, 0 FAIL (locks, licences, the 19 power cases with the reconnects, 0 wakeups in the four idle cases), about 37 s on the runner.
+- 2026-12-22T20:40Z Waited about 8 minutes for a remote slot (place 5 in the line) for job 20261222-203221-4568; it runs now on slot 1.
+- 2026-12-22T20:44Z Remote job 20261222-203221-4568: the package's tests 50 times on 2 CPUs, 50 of 50 passed (11 tests each).
+  - Merged main and pushed 9c97ebd3: run 51164936707. A run started by hand a minute earlier on a9a90e53, before the merge, is replaced by it.
+- 2026-12-22T21:06Z Run 51164936707 on 9c97ebd3 was to fail its typecheck: readHelper's state is narrowed by TypeScript after its early return, so 'state !== "refused"' is TS2367 twice. The node tests run with type stripping and checked no type.
+  - Fixed (the state read through a function) and pushed 5326f84c with the package's test command running its typecheck first: run 51168920128, the landing's.
+  - Sound, on a local branch over the overlay (remote 20261222-205101-dbdc): 17 unit tests pass; stand-ins 19 of 23; the real server (PipeWire 1.6.12, aarch64) 11 of 13, rest 0 wakeups in the helper (3 threads) and its monitor.
+  - The four failures are the checks' own: a write's answer and the value read back arrive in either order (the server's change can reach the monitor before wpctl exits), and the checks read them in one. Fixed to take either order; wpctl showed the volume set.
+  - Also seen there once: power's rest window with 2 wakeups in both Node processes (the app watching and the one watching nothing), helpers 0; it passed in the run before and in the same job's first round.
+  - The coordinator asked for leftovers to be removed: a job now removes my scratch on the slot it lands on (20261222-210340-c1db), and each later job removes what it wrote.
+- 2026-12-22T21:20Z Run 51168920128 at 5326f84c failed, read by the coordinator: one line, power.rest-0-wakeups: the watching app 2 wakeups, its helper 0, a helper alone 0, an app watching nothing 2. The package adds none; the control app itself woke twice in the window on that runner. The bound is not loosened on that: asked for the per-thread counts and 20 rounds at 2 CPUs, then the line split into what the package adds and what a resting app does.
+- 2026-12-22T21:28Z Run 51168920128 on 5326f84c: everything green but power.rest-0-wakeups in the system stage (26 PASS, 1 FAIL, 54 s): app 2, its helper 0, a helper alone 0, an app watching nothing 2.
+  - The coordinator asked for the thread and its cause before any change of the bound. The check now names each thread that wakes, with its switches before and after (34a77aff).
+  - 20 rounds at 2 CPUs on the remote (20261222-212135-a126): the control woke in 20 of 20, and so did the watching app, always the same threads: DelayedTaskScheduler +1 voluntary (and 0 or 2 others), one V8Worker +1 or +2. The helpers were 0 in all 20.
+  - The window begins 1.0 s after each app's ready line. A bare app measured each second for 20 s wakes in its first 3 s only and then not at all (20261222-211650-a91e).
+  - Now timing it at 100 ms and trying V8 flags that would name the task (20261222-212817-af9b).

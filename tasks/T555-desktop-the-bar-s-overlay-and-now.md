@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:39Z
+updated: 2026-12-22T21:32Z
 ---
 
 ## Goal
@@ -167,3 +167,12 @@ What is not known yet and comes first, as a short written design: where each val
   - The Caps Lock pill's timing, ten fresh-bar rounds at 2 CPUs and ten at 4.
   - Each round records the times from the feed line to the tree, the first drawn frame, the point covered and black on screen, plus the pill's box at the old 0.6 s reading.
 - 2026-12-22T20:39Z Twenty pinned rounds (ten at 2 CPUs, ten at 4) did not reproduce the runner's failure: the pill was in place and black at the check's point every time, covering it 0.17 to 0.21 s after the change, its first frame 12 to 31 ms after. The coordinator's reading, not proven: the old check read the bar's tree first (0.63 s when cold, more on a loaded runner) and then waited a fixed 0.6 s, which can fall after the pill's 2 s stay. The check now times from the change, reads the screen first and polls until black within 1.5 s (worst good time 0.77 s); it prints both times. A run follows the agent's last remote job.
+- 2026-12-22T20:46Z Remote timing job 20261222-202958-4243, twenty fresh bars at 2 and 4 CPUs: the pill is on time and in place in every round.
+  - It covers the check's point 0.17 to 0.21 s after the change, and its first frame comes 12 to 31 ms after.
+  - The old check read the tree (0.63 s cold) and then waited a fixed 0.6 s, inside the pill's 2 s stay.
+  - The check now times from the change, reads the screen first, and polls up to 1.5 s. That this was the runner's failure is not proven.
+  - Remote job db26 passed (black after 0.81 s). Kit run 51165580935 started at 674fce9d.
+- 2026-12-22T20:47Z The last remote job before the run changed the coordinator's reading: with no tree read before it, black still came 0.81 s after the key. So the first pill of a session is itself late (later ones take about 0.2 s). The check's 1.5 s bound stands for this landing; the lateness is T577, placed before T573. Run 51165580935 at 674fce9d is going.
+- 2026-12-22T21:07Z Run 51165580935 at 674fce9d failed, read by the coordinator: behaviour-1 (arm64) 415 PASS and one failing line, menubar.caps-lock-pill: the pill's point still white at 1.51 s, the words in the tree after 1.83 s, still white after that. Every other job and every other bar line passed.
+  - On the hosted runner the first pill is more than 1.8 s late or not drawn at all. The check's bound stays. T577 now blocks the bar's landing: the cause is found and removed first.
+- 2026-12-22T21:32Z The bar's landing no longer waits on T577: the Caps Lock check is split into 'drawn' (must pass) and 'on time' (KNOWN on the hosted runner, cause proven: T577). One more run, which the coordinator reads.

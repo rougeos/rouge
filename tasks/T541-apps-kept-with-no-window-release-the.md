@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:36Z
+updated: 2026-12-22T21:18Z
 ---
 
 ## Goal
@@ -210,3 +210,55 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - unit cases; kept-release at 4 and 2 CPUs; rest 5+2 runs;
   - Files with three arms interleaved (off, major, last-resort), three rounds. Each arm gives memory at closes 1/10/30/60 and the first correct draw of opens 10 ms, 70 ms, 200 ms and 2 s after a close, with the young generation's size before and after each collection.
   - The coordinator's rule: if last-resort costs the next open more than 3 ms at the median or 5 ms at p95 against off, in two rounds of three, and major does not, the landing uses major.
+- 2026-12-22T20:51Z Job 17 (run 20261222-203627-8ab1, at 5b49ab47):
+  - Unit 9/9; types clean; kept-release PASS 4/4. Launches 9-17 ms after the arming held the collection; launches 89-333 ms after found one run, 7-15 ms.
+  - Files, three arms over three rounds. By the coordinator's rule, last-resort costs the next open (2 s median +3.7 and +3.2 ms, 10 ms p95 +11.9 and +5.7 ms) and major does not (one round only).
+  - Files' memory at close 60: off 61-68 MB (88 MB at close 30); major 58-61 MB; last-resort 42-43 MB.
+  - Young generation: major keeps about 12 MB; last-resort shrinks it to 256 kB, and each open grows it again.
+  - The rest case failed on its own condition (its cycles reopen at once, so collections are held), not on memory: +2.4 to +4.5 MB against +30.9 to +62.3 MB off.
+  - Proposed: the major collection, the rest condition 'collections at the reads', and job 18 for the room.
+- 2026-12-22T20:52Z Three arms on Files, interleaved over three rounds (off, a plain full collection, the last-resort one), opens 10 ms, 70 ms, 200 ms and 2 s after a close. Decided by the coordinator: the landing uses the plain full collection.
+  - Memory over 60 closes: off 52 to 88 MB and uneven; full 51 to 61 MB, flat; last-resort about 41 MB.
+  - The next open: the evidence that last-resort slows it is weak (+3.2 and +3.7 ms at the median 2 s after a close in two rounds, -4.5 in the third; the 95th percentiles differ by up to 12 ms even where no arm collects, so they say nothing).
+  - Why the full one all the same: that weak signal, a mechanism that explains it (last-resort shrinks the young generation to 256 kB and the next open grows it again; the full one keeps its 12 MB), half the pause (4.1 ms against 8) and a simpler call.
+  - The price: about 15 MB more resident memory for a kept app than last-resort would give.
+- 2026-12-22T20:53Z The coordinator decided (#3084): the plain full collection. The flavor's fallback and its unit case go, and the rest case needs a collection at each read.
+  - The coordinator's reading, as written in the doc and the comments: the 95th-percentile leg does not discriminate (with 15 opens it is the largest value, and the arms differ by up to 12 ms where none collects).
+  - The 2 s medians (+3.2 and +3.7 ms for last-resort, -4.5 in round 1) are a weak signal. Major rests on that signal, its cause (the young generation shrunk to 256 kB against 12 MB kept) and half the pause (4.1 against 8 ms), at about 15 MB more at rest.
+  - Committed 91d7da19 ([skip ci]). Job 18 (remote run 20261222-205313-f58d) is for the rest case's room with the full collection, the worst pause, and one Files run.
+- 2026-12-22T20:58Z Job 18 (run 20261222-205313-f58d, at 91d7da19):
+  - Unit 8/8; types clean; kept-release PASS at 4 and 2 CPUs; worst pause 11.8 ms, median about 3.8.
+  - Files with the full collection: 45.7/52.5/53.3/59.6 MB at closes 1/10/30/60, 0 failures, next open 36.5/41.0 ms median/p95.
+  - The full collection does not keep lifetime.sway.rest flat (FAIL 7/7): close 10 to 60 +25.5 to +61.2 MB, the same as with the collection off (+30.9 to +62.3).
+  - The heap's pages, close 10 to 60: 43.7-62.1 to 74.4-84.6 MB, where last-resort gave 7.7-8.5 MB. The young generation keeps its high-water size through a full collection.
+  - Proposed to the coordinator: full, then last-resort when the young space is over about 16 MB; or a cap on the young generation; or accept the full collection and say so. The choice is the coordinator's.
+- 2026-12-22T20:59Z The coordinator's choice of the plain full collection was wrong for the general case, shown by the agent's next job before anything landed: a full collection empties the young generation but keeps its size, so an app used hard between rests keeps all of it. The rest case grew 25 to 61 MB with it, the same as with no collection, against 2.4 to 4.5 MB with the last-resort one (heap pages 74 to 85 MB against 8 MB).
+  - Decided, and the measuring ends here (four rounds): the landing is the last-resort collection alone, the only arm flat in every case measured. Its price as measured, no stronger: perhaps 3 ms on the first open after a rest, and a pause of about 8 ms that runs only with no window open.
+  - Not built, kept as options if that open cost is ever shown real: a full collection first and the last resort only past a bound; a cap on the worker's young generation.
+- 2026-12-22T20:59Z The coordinator decided (#3091): the last-resort collection alone, the only arm that was flat in every case measured. Its price is stated as measured: perhaps 3 ms on the first open after a rest, and an 8 ms pause with no window open.
+  - Options not built, should the open's cost ever be shown to be real:
+  - a full collection, then a last-resort one when the young space is over a bound;
+  - a cap on the worker's young generation at its start.
+  - Committed 569616c9 ([skip ci]): the last-resort release with its refused-flavor fallback and unit case, the rest case's 16 MB room, and the doc, changes and CI-doc text.
+  - Job 19 (remote run 20261222-205947-e827) confirms the head as it will land.
+- 2026-12-22T21:09Z Job 19 (run 20261222-205947-e827, at 569616c9) passed every check.
+  - Unit 9/9; types clean; kept-release PASS at 4 and 2 CPUs (worst pause 10.0 ms).
+  - lifetime.sway.rest PASS 7/7: +2.9 to +9.2 MB against the 16 MB room; worst pause 12.2 ms.
+  - cycles and list-cycles PASS.
+  - Files 37.8/39.6/43.2/47.2 MB at closes 1/10/30/60, 0 failures, next open 22.6/30.9 ms (median/p95).
+  - The head went to the coordinator for the reconciler review and the run's word.
+- 2026-12-22T21:11Z Main merged (80fb7976): the conflicts were with T569's early-close code in reconciler.ts and with changes.md, both resolved.
+  - A claim told of an early close holds no collection.
+  - The collection is armed after a flush with nothing to send as well.
+  - A collection that finds host nodes still there is due again at the next commit (e0d44d14).
+  - isClosed() is renamed hasNoWindow(). The rest room is written beside its fourteen runs (worst +9.2 MB).
+  - Waiting for kit/t569-null-first-commit to push its merge of main; then I merge it and run one job on the merged tree.
+- 2026-12-22T21:13Z Merged kit/t569-null-first-commit (20d8ca8f) as 88325d81. The conflict was in claimWindow: a claim that opens nothing (told of an early close, or isShown false) holds no collection due. Read for the three cases:
+  - A visible start before the first claim arms nothing: syncWindow waits for the first claim, and the window stays shown.
+  - A <Window isShown={false}> at a start hides the window, marks one collection due and arms it; its content is not mounted, so it runs once. Harmless.
+  - A close of the unclaimed start window marks it due at once. The next commit arms it, and the claim later told of the close does not hold it; it runs once the tree is released.
+  - Job 20 (remote run 20261222-211258-9479) is on the merged tree.
+- 2026-12-22T21:18Z Job 20 (run 20261222-211258-9479, on 88325d81, the merged tree) passed.
+  - React unit cases 37/37; types clean; lifetime and launches whole: 62 PASS, 0 FAIL, 1 UNJUDGED (lifetime.ours: no compositor in the container).
+  - At 2 CPUs, kept-release and rest PASS.
+  - Workflow run 51172273542 started on 88325d81, on the coordinator's word: x86_64 after arm64, and macOS.
