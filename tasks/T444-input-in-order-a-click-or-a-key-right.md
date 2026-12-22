@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:50Z
+updated: 2026-12-22T17:54Z
 blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
 ---
 
@@ -312,3 +312,4 @@ The first step is a design, not code: what waits for what (presses and keys held
   - The four seeded failures fail every time; the plain click and the pressed look alone pass.
   - Every click sampled through passes, the folder's double click and the conversation change included.
   - Main merged again (0898df56). Ten runs on 4 CPUs are running on that head (remote 20261222-175005-5746).
+- 2026-12-22T17:54Z Waiting on the remote machine's line since 17:50 for the 4-CPU job (now first in line).
