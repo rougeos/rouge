@@ -412,10 +412,12 @@ impl Backend for RuneBackend {
         let seq = batch.seq;
         let b = Arc::new(batch);
         rows::submitted(b.clone());
+        busy::batch_submitted();
         h.update_if(move |host, tx| {
             rows::applying(seq);
             let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
             let changed = host.apply_batch(batch, tx);
+            busy::batch_applied();
             shell::after_batch(host);
             rows::applied(seq);
             present::applied(seq);
@@ -442,6 +444,12 @@ impl Backend for RuneBackend {
             Request::Rect { id } => json!(live::shared().rects.get(&id).map(|l| l.get())),
             Request::Scroll { id } => json!(live::shared().scrolls.get(&id)),
             Request::Value { name } => json!(live::shared().values.get(&name)),
+            Request::Language { tag } => {
+                // Process-wide: every text system drops what it shaped in the old language
+                // before its next layout. A tag the engine cannot read counts as none.
+                rune::text::set_language(tag.as_deref());
+                Value::Null
+            }
             Request::Appearance { dark } => {
                 // Re-runs the view only: dark variants and light-dark tokens resolve there.
                 if let Some(h) = HANDLE.get() {

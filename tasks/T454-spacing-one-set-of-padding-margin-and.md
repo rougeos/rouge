@@ -5,7 +5,7 @@ status: in-progress
 owner: spacing agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:38Z
+updated: 2026-12-22T08:53Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t454-spacing: Spacing: one scale (compare)
@@ -100,3 +100,4 @@ Lean: 1
 - 2026-12-22T08:38Z The Rust resolver (the one tiwi! uses) takes named spacing tokens as the TypeScript one does: run once on the Mac with a throwaway crate under build/ that adds --spacing-panel: 12px and --spacing-inset-regular: 8px to the theme.
   - p-panel, gap-panel, px-inset-regular and ms-panel resolve to the same style objects in both resolvers (ms gives ml, the core's left, as everywhere); an unknown name is refused in both.
   - So named places need no new feature in the style system, on either side.
+- 2026-12-22T08:53Z Branch run 51011990595 on 26ce49ae passed: build, compositor, conformance, unit-pictures and behaviour 1 to 3 (arm64). x86_64 and macOS were not run (nothing architecture-specific changed). Stage 1 done; stage 2 waits for the owner's choice.

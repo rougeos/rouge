@@ -2122,10 +2122,31 @@ def server_frames(renderer, target, work):
               f"{name}: the active frame's shadow goes around the bar and the content, 24 points and no further: {reach} (shadow)")
         x, y, wd, ht = w1["x"], w1["y"], w1["width"], w1["height"]
         cut = [at(rows, scale, fx + 1, fy + 1), at(rows, scale, fx + fw - 2, fy + 1), at(rows, scale, x + 1, y + ht - 2), at(rows, scale, x + wd - 2, y + ht - 2)]
-        kept = [at(rows, scale, fx + 1, fy + 12), at(rows, scale, fx + fw - 2, fy + 12), at(rows, scale, x + 1, y + ht - 12), at(rows, scale, x + wd - 2, y + ht - 12)]
+        kept = [at(rows, scale, fx + 1, fy + 16), at(rows, scale, fx + fw - 2, fy + 16), at(rows, scale, x + 1, y + ht - 16), at(rows, scale, x + wd - 2, y + ht - 16)]
         # (What is outside the content's bottom corners may be the window below.)
         check(all(close(c, BACK) for c in cut[:2]) and not any(close(c, C1) for c in cut[2:]) and all(close(c, k) for c, k in zip(kept, (ACTIVE, ACTIVE, C1, C1))),
               f"{name}: the frame's four corners are rounded (the bar's top, the content's bottom): outside {cut}, inside {kept} (corners)")
+        # At the design's window radius (`rounded-window`, 18 points,
+        # kit/design/tokens.md), as a shaped window's, top and bottom alike
+        # (T450: they were 10, and on a large screen beside a window at 18
+        # the bottom ones read as square). In pixels from each corner, at
+        # scale 1: (3, 3) and (1, 8) are outside the continuous corner at 18
+        # and inside it at 10; (6, 6) is inside both; on the top row, (12, 0)
+        # is outside the curve's anti-aliased edge at 18 (the bar's start
+        # and end pieces must be as wide as the corner), (13, 1) inside.
+        def corner(i, j, right, bottom):
+            return at(rows, scale, (fx + fw - 1 - i) if right else (fx + i), (y + ht - 1 - j) if bottom else (fy + j))
+        out_px, in_px = [(3, 3), (1, 8), (8, 1)], [(6, 6)]
+        top = [corner(i, j, rt, False) for rt in (False, True) for i, j in out_px]
+        bottom = [corner(i, j, rt, True) for rt in (False, True) for i, j in out_px]
+        inside = [corner(i, j, rt, b) for b in (False, True) for rt in (False, True) for i, j in in_px]
+        edge = [corner(12, 0, rt, False) for rt in (False, True)]
+        edge_in = [corner(13, 1, rt, False) for rt in (False, True)]
+        check(all(close(c, BACK) for c in top) and not any(close(c, C1) for c in bottom)
+              and all(close(c, k) for c, k in zip(inside, (ACTIVE, ACTIVE, C1, C1)))
+              and not any(close(c, ACTIVE) for c in edge) and all(close(c, ACTIVE) for c in edge_in),
+              f"{name}: the frame's corners are the design's window radius, 18 points, top and bottom: outside {top} {bottom}, "
+              f"inside {inside}, the top row's edge {edge} {edge_in} (corners, T450)")
 
         # Active and inactive follow the focus.
         ask(ctl, {"cmd": "test_click", "x": x2 + 150, "y": y2 + 100})
@@ -2550,7 +2571,7 @@ def shapes(renderer, target, work):
 # T448: the corner radius of a server frame (decorations.rs, FRAME_RADIUS)
 # and of the checks' shaped windows, the one place each is said here; what
 # follows from a radius is computed (corner_cross, corner_reach).
-FRAME_RADIUS = 10
+FRAME_RADIUS = 18
 SHAPE_RADIUS = 10
 
 

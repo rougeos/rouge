@@ -29,6 +29,22 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. A behaviour part is a file of its own** (T436). A part of
+  `packages/components/test/behaviour.sh` is now a file in `packages/components/test/parts/`,
+  `NNN-NAME.sh`, that declares its name and shard (`part NAME SHARD`), may build its test app
+  (`build`) and says how it runs (`run`). `tests/ci/behaviour-shards` is gone. Two branches that
+  each add a part add a file each and no longer conflict. An app's behaviour check is added the
+  same way ([making-an-app.md](making-an-app.md), "Checked in the workflow"). The parts are now in
+  four shards, one more job a run on each architecture, for about 3 minutes off a run's verdict.
+- **Note. The app's language reaches the text engine** (T371, D217). The renderer sends it before
+  the first commit and on each change (`onLanguageChange` and `languageTag` in `@rouge-kit/intl`;
+  the protocol's `language` request). Nothing to change: the interface is in English today, so
+  nothing drawn moves. With a language of its own, Han text takes that language's forms.
+- **Note. A script that Inter lacks is drawn in the system's sans-serif face for it** (T371; the
+  renderer's pin `pin-2026-12-22e`). On the image, Arabic, Hebrew, Thai and Devanagari came out in
+  DejaVu Sans, FreeSerif or FreeSans, at the wrong weights; they now come out in their Noto Sans
+  face at the weight asked. Nothing to change. The behaviour part `image-fonts` checks it against
+  the image's own fonts.
 - **Act. A command's id and a menu role are written in camelCase inside a part** (T094, D220;
   [commands.md](commands.md), "Ids"). The id stays lower case and dotted: `file.new-folder` is now
   `file.newFolder`, `go.enclosing-folder` is `go.enclosingFolder`, and the standard Select All is
@@ -69,6 +85,17 @@ Each entry says what changed, and one of:
   fields only: any focusable element may ask (docs/protocol.md, `autofocus`).
 - **Note. `Table`'s `shouldAutoFocus` follows that rule now** (T094). It used to take the focus
   in any case, a canvas entry's included; no app of ours used it.
+- **Note. The inspect interface's `act` acts on what the app has answered** (T440;
+  `crates/backend-rune/src/inspect.rs`, docs/backend.md). Nothing to change.
+  - An `act` now waits, up to 2 s, until the app has answered every event sent before it, then
+    acts. Two acts back to back, the first enabling the second's control, used to be refused at
+    times ("target declined action"); a check no longer needs a wait between them.
+  - A refusal that remains says why, after 200 ms with nothing outstanding or after the 2 s.
+  - Real pointer and keyboard input that comes before the app's answer is still judged against
+    the tree from before it, and lost on a control that answer enables (T444, being designed).
+- **Note. A part of the behaviour suite whose script stops says so** (T440;
+  `packages/components/test/behaviour.sh`). A script that ends on an error or its timeout gets a
+  FAIL line naming it, the error, its line and the last check it printed.
 - **Act. A write an app holds is finished in `onClosing`, and nothing else runs as the process
   ends** (T432; [app-structure.md](app-structure.md#when-the-process-ends)).
   - What runs: `onClosing(handler)` from `@rouge-kit/react` is called once when the last window

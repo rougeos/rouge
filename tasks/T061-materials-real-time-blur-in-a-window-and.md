@@ -5,7 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T08:09Z
+updated: 2026-12-22T08:43Z
 waiting: the owner
 preview: canvas kit/t061-frost: Materials: frost, choose
 ---
@@ -134,3 +134,5 @@ Lean: 1
   - Three sliders tune the selected candidate: tint opacity (dark keeps its measured distance), blur, saturation; Reset gives back material.ts's values. No default changed.
   - Looked at off screen on the Mac (snapshot-mac, scale 1), each look in light and dark; type check clean.
 - 2026-12-22T08:09Z Iteration 1 looked at by the coordinator in the agent's off-screen render (candidate B, light): one switch paints a menu over a picture, a toolbar over scrolling rows, a sidebar over content and the menu bar with the dock; three sliders for tint, blur and saturation with their numbers.
+- 2026-12-22T08:43Z Iteration 1 in the thread; no answer from the owner after about 35 minutes of waiting.
+  - The agent stops waiting and hands back to the coordinator, who resumes it when the owner writes; the branch and worktree stay as they are.
