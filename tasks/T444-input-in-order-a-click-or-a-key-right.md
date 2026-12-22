@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:05Z
+updated: 2026-12-22T18:09Z
 blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
 ---
 
@@ -316,3 +316,5 @@ The first step is a design, not code: what waits for what (presses and keys held
 - 2026-12-22T18:05Z This round on 4 CPUs, on the merged head 0898df56: ten of ten clean, 43 PASS each (remote 20261222-175005-5746). The seeded verdicts are the same as on 2 CPUs.
   - Twenty runs with no fault. Reported to the coordinator; the landing run is the coordinator's call.
 - 2026-12-22T18:05Z The round with the pressed-look rule is clean: ten runs of ten at 2 CPUs and ten of ten at 4 (remote 173151-8910 and 175005-5746), 43 PASS each, nothing failing and nothing unjudged, with the six seeded cases giving their verdicts in every run (a flash, a return, a half-drawn state and a mark outside the control fail; a plain click and a pressed look pass). The coordinator gave the go for the landing run on the head merged with main, both architectures side by side.
+- 2026-12-22T18:09Z started
+- 2026-12-22T18:09Z On the coordinator's word: main merged again with no conflict and no source file changed on both sides, and pushed for the landing run on both architectures at once (a31ad698).

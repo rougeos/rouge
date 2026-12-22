@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:58Z
+updated: 2026-12-22T18:09Z
 ---
 
 ## Goal
@@ -42,3 +42,14 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - The check, kit/packages/react/test/forget.test.mjs, is part of npm test: after a subtree's removal, the map's count is back to its value before the subtree, exactly, and so is the count of live HostNodes.
   - The job measures, at 4 CPUs, thirty cycles with 1,000 buttons, before and after the fix: private memory by mapping, the JS heap, the map, the core's tables and malloc's in-use bytes.
 - 2026-12-22T17:58Z Waiting: job 20261222-175355-913d is fourth in the remote machine's line for a slot (submitted 17:53Z). Meanwhile I'm reading the renderer's close path: release_gpu_when_closed destroys the window and its GPU device on close, and an open recreates them.
+- 2026-12-22T18:08Z Job 1 (20261222-175355-913d, at 4 CPUs, 1,000 buttons, thirty cycles, before and after the reconciler's fix):
+  - The check fails before the fix: after one removal 152 nodes where 2 were expected; after thirty cycles 4,652 where 152 were; after a full unmount 4,651 where 0 were.
+  - Private_Dirty from the first close to the 30th: 85.0 to 157.1 MB before (+72), 82.8 to 106.2 MB with the fix (+23).
+  - JS heap in use after a forced collection: 7.9 to 42.7 MB before, 6.7 to 6.2 MB with the fix. The map grew 2,000 a cycle before (60,000 at the 30th, as many HostNodes alive) and stays at 0 with it.
+  - The core's tree holds 0 nodes after every close, both ways: not a source.
+  - Native, both ways: malloc's bytes in use go from 30.2 to 44.7 MB in one step between cycles 10 and 20. glibc holds about 42 MB free from the first close on, the open window's peak not given back. That free memory is most of the difference between the windowless start (33 MB) and the first close (83 MB).
+  - The reopen's first frame is unchanged: a median of about 64 ms before and 59 ms with the fix.
+  - Job 2 (20261222-180841-4ace) runs eighty cycles with the fix, then trims the allocator: whether the native step is bounded, and how much the free memory is.
+- 2026-12-22T18:09Z First split, from the agent's job on the remote machine (an app with 1,000 buttons opened and closed thirty times, 4 CPUs): private memory from the first close to the thirtieth grows by 72 MB before the fix and by 23 MB with the reconciler's fix. The JS heap went from 7.9 to 42.7 MB and is flat at 6.5 MB with the fix; the reconciler's table kept 2,000 nodes a cycle, all alive, and keeps none now. The core's tree is empty after every close, both ways.
+  - What is left is native and the same both ways: the bytes in use step from 30 to 45 MB once between the tenth and twentieth cycle, and the allocator holds about 42 MB free from the first close on, the open window's peak not given back.
+  - Ruled by the coordinator: the reconciler's fix lands now on its own branch with its failing-first check, after the parts where subtrees leave mid-animation are run ten times at 2 and at 4 CPUs; the native side follows from the agent's second job (80 cycles, then a trim).

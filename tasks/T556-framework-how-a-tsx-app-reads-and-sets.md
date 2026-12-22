@@ -35,3 +35,4 @@ What is not known: what Settings needs first (the apps coordinator's list), what
 - 2026-12-22T18:08Z assigned: painter agent
 - 2026-12-22T18:08Z started
 - 2026-12-22T18:08Z Given to the agent that wrote the shell pieces' surface and inspection, free since the menu bar's checks landed. What it has from the other coordinators: there is no D-Bus interface for the volume (PipeWire with its session manager; its command-line tools are in the image); the power service is on the system bus and an in-image app may read it with change signals; a sandboxed app cannot reach the system bus. Settings' first read is Battery and Power, its first write to try is Sound.
+- 2026-12-22T18:08Z started
