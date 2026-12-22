@@ -7116,7 +7116,8 @@ def cursors(renderer, target, work):
                 fw = f["width"]
                 for px, py, want, what in ((f["x"] + 1, f["y"] + 1, "nwse-resize", "the top-left notch"),
                                            (f["x"] + 18, f["y"] - 3, "nwse-resize", "beside the top-left corner along the top"),
-                                           (f["x"] + fw + 3, f["y"] + 18, "nesw-resize", "beside the top-right corner along the right"),
+                                           (f["x"] + fw - 18, f["y"] - 3, "nesw-resize", "beside the top-right corner along the top"),
+                                           (f["x"] - 3, f["y"] + f["height"] - 18, "nesw-resize", "beside the bottom-left corner along the left"),
                                            (f["x"] + 30, f["y"] - 3, "ns-resize", "past the top-left corner's reach along the top")):
                     move(px, py)
                     ok = wait_for(lambda: shows(want, px, py)[0], 3)

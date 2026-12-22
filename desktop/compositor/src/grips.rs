@@ -147,7 +147,8 @@ mod tests {
 
     /// The four corners: the rectangle's corner, the direction into the
     /// window along x and y, and the diagonal's edges.
-    const CORNERS: [((f64, f64), (f64, f64), u32); 4] = [
+    type Corner = ((f64, f64), (f64, f64), u32);
+    const CORNERS: [Corner; 4] = [
         ((X0, Y0), (1.0, 1.0), TOP | LEFT),
         ((X1, Y0), (-1.0, 1.0), TOP | RIGHT),
         ((X1, Y1), (-1.0, -1.0), BOTTOM | RIGHT),
