@@ -2310,9 +2310,8 @@ delegate_noop!(State: RougeWindowShapeManagerV1);
 delegate_noop!(State: RougeMaterialV1);
 impl Dispatch<RougeMaterialManagerV1, ()> for State {
     fn event(st: &mut Self, _: &RougeMaterialManagerV1, ev: rouge_material_manager_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let rouge_material_manager_v1::Event::State { drawn } = ev {
-            st.material_drawn = Some(drawn);
-        }
+        let rouge_material_manager_v1::Event::State { drawn } = ev;
+        st.material_drawn = Some(drawn);
     }
 }
 delegate_noop!(State: RougeWindowShapeV1);

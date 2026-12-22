@@ -47,6 +47,7 @@ use smithay::{
 
 use smithay::reexports::pixman;
 
+use crate::blur::MaterialDraw;
 use crate::state::Comp;
 
 /// How often a surface shown nowhere gets its frame callbacks.
@@ -61,7 +62,7 @@ struct LastFrame(Duration);
 pub const BG: [f32; 4] = [0.16, 0.18, 0.23, 1.0];
 
 smithay::backend::renderer::element::render_elements! {
-    pub OutElems<R> where R: ImportAll + ImportMem + RoundDraw + crate::blur::MaterialDraw;
+    pub OutElems<R> where R: ImportAll + ImportMem + RoundDraw + MaterialDraw;
     /// The cursor's arrow, the painter's pieces, frames' shadows and corners.
     Memory=MemoryRenderBufferRenderElement<R>,
     /// Clients' surfaces: windows, layers, popups, a cursor surface.
@@ -234,7 +235,7 @@ pub fn each_in_cursor_tree(surface: &WlSurface, mut f: impl FnMut(&WlSurface, &S
 
 pub fn scene<R>(r: &mut R, s: &SceneInput<'_>) -> Vec<OutElem<R>>
 where
-    R: Renderer + ImportAll + ImportMem + RoundDraw + crate::blur::MaterialDraw,
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut out = cursor(r, s, s.scale);
@@ -1251,7 +1252,7 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
 /// output's own scale, and the reason given back (the way becomes exact).
 fn fallback<R>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache, why: String, screen: bool) -> Composed<R>
 where
-    R: Renderer + ImportAll + ImportMem + RoundDraw + crate::blur::MaterialDraw,
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     cache.clear();
@@ -1285,7 +1286,7 @@ fn shrink_sizes(s: &SceneInput<'_>) -> Result<Option<(f64, crate::scale::ShrinkP
 /// The pointer, at a scale.
 fn cursor<R>(r: &mut R, s: &SceneInput<'_>, scale: f64) -> Vec<OutElem<R>>
 where
-    R: Renderer + ImportAll + ImportMem + RoundDraw + crate::blur::MaterialDraw,
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut out = Vec::new();
@@ -1344,7 +1345,7 @@ where
 /// Everything but the pointer, front to back, at a scale.
 fn content<R>(r: &mut R, s: &SceneInput<'_>, scale: f64) -> Vec<OutElem<R>>
 where
-    R: Renderer + ImportAll + ImportMem + RoundDraw + crate::blur::MaterialDraw,
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut out = Vec::new();
@@ -1485,7 +1486,7 @@ fn window_framed<R>(
     scale: f64,
     material: bool,
 ) where
-    R: Renderer + ImportAll + ImportMem + RoundDraw + crate::blur::MaterialDraw,
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let Some(tl) = w.toplevel() else { return };
@@ -1934,7 +1935,7 @@ impl Comp {
 /// from the top. Used for the control socket's picture.
 pub fn snapshot<R, T>(r: &mut R, size: Size<i32, Physical>, scale: f64, elems: &[OutElem<R>]) -> Result<Vec<u8>, String>
 where
-    R: Renderer + ImportAll + ImportMem + RoundDraw + crate::blur::MaterialDraw + Offscreen<T> + Bind<T> + ExportMem,
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw + Offscreen<T> + Bind<T> + ExportMem,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut buf: T = r.create_buffer(Fourcc::Abgr8888, (size.w, size.h).into()).map_err(|e| format!("buffer: {e:?}"))?;
