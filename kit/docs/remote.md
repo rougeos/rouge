@@ -136,6 +136,10 @@ again in under a minute. The compositor's own `target` there is bounded the same
   if your run is queued behind others for long, push and use the workflow instead, and say so in
   your task's log.
 - Pictures and anything on macOS stay elsewhere: the machine runs the Linux container only.
+- A cargo command there carries `--locked`, as the workflow's do. Without it cargo quietly
+  repairs a `Cargo.lock` that a merge left short, the remote proof passes, and the workflow's
+  first job fails on the same tree a minute in (it happened on 2026-12-22, after a merge that
+  took main's lock whole and dropped two entries of the branch's own).
 
 ## How it works
 
