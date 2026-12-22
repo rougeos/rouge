@@ -11,7 +11,9 @@
 //!   `momentumPhase` into the ordinary began/moved/ended phase, and with its own momentum on the
 //!   renderer takes the momentum's "began" for a new touch, which stops its own coast and lets
 //!   macOS's momentum pan the view 1:1 instead (read from the renderer's source; see
-//!   kit/apps/canvas/README.md, "On the Mac");
+//!   kit/apps/canvas/README.md, "On the Mac"). Its macOS host also chooses the system's
+//!   momentum over its own glide unless the physics has its own (`own_glide`, set in
+//!   `scroll_physics` below; T457);
 //! - text: the renderer's own rasteriser with the weights it uses on Linux
 //!   (`FontSmoothing::WindfoilChromium`), not its reproduction of CoreText's smoothing;
 //! - menus: menus the renderer would open by itself (a text field's context menu) are routed to
@@ -32,17 +34,7 @@ use crate::scroll_record;
 use crate::view::Host;
 
 pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
-    rune::set_scroll_physics(scroll_physics(p.scroll_physics));
-    MAC_LIST.store(p.scroll_physics == ScrollPhysics::MacList, Ordering::Relaxed);
-    app = app.trackpad_momentum(true);
-    if cfg!(target_os = "macos") && p.scroll_physics == ScrollPhysics::MacList {
-        // On macOS a mouse-wheel line is AppKit's: 10 points, shown at once (measured against
-        // an NSScrollView fed the same notches: 10 pt per line, no easing); the system has
-        // already scaled the line count by its wheel acceleration. Elsewhere a notch arrives
-        // unaccelerated, so the renderer's own wheel stays (120 points a line on Linux, eased)
-        // until the wheel is designed with our compositor.
-        app = app.wheel_line(MAC_WHEEL_LINE).wheel_glide(false);
-    }
+    app = scrolling(app, p.scroll_physics);
     // Our scrolling on macOS (the system's momentum is dropped), and the scroll recorder
     // (scroll_record.rs), both see each scroll event here.
     if cfg!(target_os = "macos") || scroll_record::enabled() || crate::rows::watches_drawn() {
@@ -69,12 +61,30 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
     app
 }
 
+/// Our scrolling's physics and wheel on a window of the renderer's, of any state: every app's
+/// window (`apply`), and the macOS flick check's (examples/mac_flick.rs), which adds
+/// `on_scroll_event` as `apply` does on macOS.
+pub(crate) fn scrolling<S: 'static>(mut app: App<S>, physics: ScrollPhysics) -> App<S> {
+    rune::set_scroll_physics(scroll_physics(physics));
+    MAC_LIST.store(physics == ScrollPhysics::MacList, Ordering::Relaxed);
+    app = app.trackpad_momentum(true);
+    if cfg!(target_os = "macos") && physics == ScrollPhysics::MacList {
+        // On macOS a mouse-wheel line is AppKit's: 10 points, shown at once (measured against
+        // an NSScrollView fed the same notches: 10 pt per line, no easing); the system has
+        // already scaled the line count by its wheel acceleration. Elsewhere a notch arrives
+        // unaccelerated, so the renderer's own wheel stays (120 points a line on Linux, eased)
+        // until the wheel is designed with our compositor.
+        app = app.wheel_line(MAC_WHEEL_LINE).wheel_glide(false);
+    }
+    app
+}
+
 /// No drawn menus yet: dismiss, as the renderer does on Linux, where it has no native menus.
 fn dismiss_menu(_: &mut Host, _: PopupMenuRequest, tx: &mut Tx) {
     tx.resolve_popup_menu(None);
 }
 
-fn on_scroll_event(_: &mut Host, ev: &WindowEvent, tx: &mut Tx) -> bool {
+pub(crate) fn on_scroll_event<S>(_: &mut S, ev: &WindowEvent, tx: &mut Tx) -> bool {
     #[cfg(target_os = "macos")]
     let os_momentum = os_momentum(ev);
     #[cfg(not(target_os = "macos"))]
@@ -193,11 +203,15 @@ pub(crate) mod macos {
 }
 
 /// The renderer's physics for the framework's setting, with the default launch and lift.
+/// The glide after a lift is the physics' own on every platform (`with_own_glide`): on macOS the
+/// renderer's host would otherwise leave it to the system's momentum, which `on_scroll_event`
+/// drops, and a flick would stop where the fingers left it (T457).
 pub(crate) fn scroll_physics(p: ScrollPhysics) -> rune::ScrollPhysics {
-    match p {
+    let physics = match p {
         ScrollPhysics::MacList => with_lift(with_launch(rune::ScrollPhysics::APPKIT_NATIVE, GlideLaunch::default()), LiftReturn::default()),
         ScrollPhysics::Renderer => rune::ScrollPhysics::RUNE,
-    }
+    };
+    physics
 }
 
 /// Whether the window scrolls with a native list's physics, whose launch `set_launch` and lift
