@@ -25,12 +25,35 @@
 //!   fractional scale), before any configure; the cursor; the layer
 //!   surfaces laid out again; toplevels' bounds, then maximized and
 //!   fullscreen windows fitted again (one configure each); the other
-//!   windows placed again by the cascade if nobody moved or resized them,
-//!   else kept at the same proportion of the room around them, all kept in
-//!   reach; the pointer on the same device pixel; the whole output drawn
+//!   windows placed again from their home (below); the pointer on the same
+//!   device pixel; the whole output drawn
 //!   again. A client's last buffer is drawn at the new scale until it draws
 //!   a new one (scaled by the compositor, smoothed: the renderers' linear
 //!   filter), so there is no blank frame.
+//! - **Windows after a change** (T361). Each window has a home: the place
+//!   and size it had before a change first fitted it, with the usable area
+//!   it was in (a maximized or fullscreen window's: its saved place). At
+//!   each change it is fitted from its home, not from what the last change
+//!   left: each side on its own keeps the home's length if that fits the
+//!   place area, else the area's less `FIT_MARGIN` at each end (a new
+//!   window's rule, T299), and the compositor asks the window for that size
+//!   when it is not the one it has (one configure, with the bounds). Its
+//!   place: the cascade's, from the home's size, if nobody moved it (its
+//!   step is kept while it does not fit, so it goes back to it); else the
+//!   home's place at the same proportion of the room around it; kept in
+//!   reach. So a window fitted at 1.5 is back at its place and size at 1,
+//!   and one of which only a side fits gets that side back. A window is
+//!   taken out of a mode the same way, from its home. The home goes when
+//!   the person moves or resizes the window (where they put it is its place
+//!   from then), when it is unmapped, and when its client takes a size of
+//!   its own: once the size asked is acknowledged, a size that is not,
+//!   each side, between the one asked and the one it had (a client that
+//!   cannot shrink as far still follows). A usable area that changes for
+//!   another reason (a reserving piece of the shell, its zone in after the
+//!   windows were placed) leaves the homes, and places again, once, a window
+//!   nobody moved that is no longer inside it, by the same rule
+//!   (`refit_to_usable`); one the person moved stays where they put it, and
+//!   one still inside gets nothing.
 //! - **Who is told.** Windows (shown or waiting for their first buffer,
 //!   their subsurfaces and popups), layer surfaces and their popups, the
 //!   cursor's surface, and a drag's icon, at a change; a surface when it is
@@ -81,14 +104,74 @@ use smithay::{
     input::pointer::CursorImageStatus,
     output::{Output, Scale},
     reexports::wayland_server::protocol::wl_surface::WlSurface,
-    utils::{IsAlive, Logical, Point, Rectangle},
+    utils::{IsAlive, Logical, Point, Rectangle, Size},
     wayland::{
         compositor::{SurfaceData, get_parent, send_surface_state, with_states},
         fractional_scale::with_fractional_scale,
     },
 };
 
-use crate::state::Comp;
+use crate::state::{Comp, WinData};
+
+/// Where a window goes back to after a change of scale fitted it (the
+/// module's notes, "Windows after a change").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Home {
+    /// Its place and size, in points, and the usable area it was in.
+    pub rect: Rectangle<i32, Logical>,
+    pub area: Rectangle<i32, Logical>,
+    /// The size it was asked to take at the last change, and the size it
+    /// had then.
+    pub asked: Size<i32, Logical>,
+    pub was: Size<i32, Logical>,
+}
+
+impl Home {
+    fn at(rect: Rectangle<i32, Logical>, area: Rectangle<i32, Logical>) -> Home {
+        Home { rect, area, asked: rect.size, was: rect.size }
+    }
+}
+
+fn with_home<T>(w: &Window, f: impl FnOnce(&mut Option<Home>) -> T) -> Option<T> {
+    w.user_data().get::<RefCell<WinData>>().map(|d| f(&mut d.borrow_mut().home))
+}
+
+/// Whether a window of size `now` still follows what it was asked at the
+/// last change: each side between the one asked and the one it had.
+fn followed(now: Size<i32, Logical>, asked: Size<i32, Logical>, was: Size<i32, Logical>) -> bool {
+    let between = |v: i32, a: i32, b: i32| a.min(b) <= v && v <= a.max(b);
+    between(now.w, asked.w, was.w) && between(now.h, asked.h, was.h)
+}
+
+/// A window's home at a change: the one it has while it follows it (or
+/// while the size asked is not yet acknowledged), else where and how large
+/// it is now, in the usable area before the change.
+fn home_of(w: &Window, now: Rectangle<i32, Logical>, area: Rectangle<i32, Logical>) -> Home {
+    let fresh = Home::at(now, area);
+    let Some(d) = w.user_data().get::<RefCell<WinData>>() else { return fresh };
+    let d = d.borrow();
+    match d.home {
+        Some(h) if d.fit.is_some() || followed(now.size, h.asked, h.was) => h,
+        _ => fresh,
+    }
+}
+
+/// The window asked to take `size` (it has `now`), unless it has it and
+/// nothing else is asked, or it is already asked: the pending size until a
+/// configure carrying it is acknowledged, then the client's choice again
+/// (state.rs, `fit_acked`). A crop left by a restore no longer stands.
+fn ask_size(w: &Window, size: Size<i32, Logical>, now: Size<i32, Logical>) {
+    let (Some(tl), Some(d)) = (w.toplevel(), w.user_data().get::<RefCell<WinData>>()) else { return };
+    let mut d = d.borrow_mut();
+    let asked = d.fit.map(|(f, _)| f);
+    if asked == Some(size) || (asked.is_none() && size == now) {
+        return;
+    }
+    crate::mode::crop_clear(w);
+    tl.with_pending_state(|s| s.size = Some(size));
+    d.fit = Some((size, None));
+    d.placed_size = Some(size);
+}
 
 /// How a scale between whole numbers is drawn (above).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -537,21 +620,30 @@ impl Comp {
                 tl.with_pending_state(|s| s.bounds = Some(bounds));
             }
         }
-        self.layers_changed();
+        self.layers_changed_with(false);
 
-        // The other windows: placed again by the cascade if nobody moved or
-        // resized them, else kept at the same proportion of the room; all
-        // kept in reach.
+        // The other windows, from their homes (the module's notes); a
+        // maximized or fullscreen window's saved place is its home.
         for (w, untouched) in placed {
             if crate::mode::mode_of(&w) != crate::mode::Mode::Normal {
+                if let Some(r) = crate::mode::saved_of(&w) {
+                    with_home(&w, |h| {
+                        h.get_or_insert(Home::at(r, before));
+                    });
+                }
                 continue;
             }
             let Some(loc) = self.space.element_location(&w) else { continue };
-            let want = if untouched { self.place_again(&w) } else { self.keep_proportion(loc, &w, before) };
-            let at = self.mode_reach(&w, want);
+            let now = crate::shape::geometry(&w).size;
+            let home = home_of(&w, Rectangle::new(loc, now), before);
+            let size = self.fit_size(home.rect.size, Comp::bar_of(&w)).unwrap_or(home.rect.size);
+            let want = if untouched { self.place_home(&w, home.rect.size) } else { self.keep_proportion(home.rect.loc, home.rect.size, home.area, size) };
+            let at = self.mode_reach_sized(&w, want, size);
             if at != loc {
                 self.space.relocate_element(&w, at);
             }
+            ask_size(&w, size, now);
+            with_home(&w, |h| *h = Some(Home { asked: size, was: now, ..home }));
         }
         // The configures of what changed (bounds): sent once.
         for w in &windows {
@@ -604,15 +696,77 @@ impl Comp {
         }
     }
 
+    /// The usable area changed for another reason than the scale (a
+    /// reserving piece came, or its zone grew), from `before`: a window in
+    /// `Normal` that nobody moved or resized (`untouched`: the person's
+    /// grabs, or a size its client took on its own) whose frame, its bar
+    /// included, is no longer inside the area is placed again from its
+    /// home, as at a change of scale, once: the cascade from the home's size
+    /// if that fits (moved in, its size kept, nothing asked), else the
+    /// fitted size at the area's top left (one configure). One the person
+    /// moved stays where they put it; one still inside is not touched.
+    pub(crate) fn refit_to_usable(&mut self, before: Rectangle<i32, Logical>) {
+        let u = self.usable_rect();
+        let windows: Vec<Window> = self.space.elements().cloned().collect();
+        for w in windows {
+            if crate::mode::mode_of(&w) != crate::mode::Mode::Normal || !crate::state::untouched(&w) {
+                continue;
+            }
+            let Some(loc) = self.space.element_location(&w) else { continue };
+            let now = crate::shape::geometry(&w).size;
+            let bar = Comp::bar_of(&w);
+            let frame = Rectangle::new((loc.x, loc.y.saturating_sub(bar)).into(), (now.w, now.h.saturating_add(bar)).into());
+            if u.contains_rect(frame) {
+                continue;
+            }
+            let home = home_of(&w, Rectangle::new(loc, now), before);
+            let size = self.fit_size(home.rect.size, bar).unwrap_or(home.rect.size);
+            let want = self.place_home(&w, home.rect.size);
+            let at = self.mode_reach_sized(&w, want, size);
+            tracing::info!(
+                "window {} placed again in the usable area: {},{} {}x{} to {},{} {}x{}",
+                crate::state::win_id(&w),
+                loc.x,
+                loc.y,
+                now.w,
+                now.h,
+                at.x,
+                at.y,
+                size.w,
+                size.h
+            );
+            if at != loc {
+                self.space.relocate_element(&w, at);
+            }
+            ask_size(&w, size, now);
+            with_home(&w, |h| *h = Some(Home { asked: size, was: now, ..home }));
+            if let Some(tl) = w.toplevel()
+                && tl.is_initial_configure_sent()
+            {
+                crate::mode::configure(tl, true);
+            }
+        }
+    }
+
+    /// A window taken out of a mode with a home (kept at a change of scale
+    /// while it was in the mode): the home fitted to the area as it is now,
+    /// at its proportion of the room; None without one.
+    pub(crate) fn home_restore(&self, w: &Window) -> Option<Rectangle<i32, Logical>> {
+        let h = with_home(w, |h| *h).flatten()?;
+        let size = self.fit_size(h.rect.size, Comp::bar_of(w)).unwrap_or(h.rect.size);
+        let at = self.keep_proportion(h.rect.loc, h.rect.size, h.area, size);
+        with_home(w, |slot| *slot = Some(Home { asked: size, was: size, ..h }));
+        Some(Rectangle::new(at, size))
+    }
+
     /// A moved window's place when the usable area's size in points
-    /// changes: at the same fraction (0 to 1) of the room around it; a
-    /// window that overhung an edge keeps its offset (`mode_reach` keeps it
-    /// in reach).
-    fn keep_proportion(&self, loc: Point<i32, Logical>, w: &Window, before: Rectangle<i32, Logical>) -> Point<i32, Logical> {
+    /// changes: at the same fraction (0 to 1) of the room around it, its
+    /// size `s0` in `before` and `s1` now; a window that overhung an edge
+    /// keeps its offset (`mode_reach` keeps it in reach).
+    fn keep_proportion(&self, loc: Point<i32, Logical>, s0: Size<i32, Logical>, before: Rectangle<i32, Logical>, s1: Size<i32, Logical>) -> Point<i32, Logical> {
         let now = self.usable_rect();
-        let size = crate::shape::geometry(w).size;
-        let along = |p: i32, o0: i32, l0: i32, o1: i32, l1: i32, s: i32| -> i32 {
-            let (room0, room1, off) = (l0 as i64 - s as i64, l1 as i64 - s as i64, p as i64 - o0 as i64);
+        let along = |p: i32, o0: i32, l0: i32, o1: i32, l1: i32, s0: i32, s1: i32| -> i32 {
+            let (room0, room1, off) = (l0 as i64 - s0 as i64, l1 as i64 - s1 as i64, p as i64 - o0 as i64);
             let at = if room0 <= 0 || room1 <= 0 || off < 0 || off > room0 {
                 o1 as i64 + off
             } else {
@@ -621,8 +775,8 @@ impl Comp {
             at.clamp(i32::MIN as i64, i32::MAX as i64) as i32
         };
         Point::from((
-            along(loc.x, before.loc.x, before.size.w, now.loc.x, now.size.w, size.w),
-            along(loc.y, before.loc.y, before.size.h, now.loc.y, now.size.h, size.h),
+            along(loc.x, before.loc.x, before.size.w, now.loc.x, now.size.w, s0.w, s1.w),
+            along(loc.y, before.loc.y, before.size.h, now.loc.y, now.size.h, s0.h, s1.h),
         ))
     }
 }

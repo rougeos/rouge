@@ -94,8 +94,10 @@ shares no build with the renderer.
       points, and the window is the same picture wherever it sits (T352). A subsurface is placed by
       Smithay's own rule (its offset and its size rounded apart), which can leave its far edge a
       pixel off a part of the frame at a fractional scale. Two
-      windows side by side may overlap by a pixel at 1.5 (never a gap); placing windows on whole
-      pixels would close that, and needs the client to be told a place in fractions of a point.
+      windows side by side may overlap by a pixel at 1.5 (never a gap), and overlap or leave a gap
+      of a pixel at 1.25 and 1.75: a window's place is in whole points. Places held in device
+      pixels would close that; they are not built on purpose until a feature places windows edge
+      to edge (the proposal's 6.4, with a worked example).
     - *Shrink* (the macOS way, the proposal's (b1)): every surface is told the next whole number
       above the scale (2 for any scale between 1 and 2), the scene is composed at that number into a
       picture of its own (an OpenGL ES texture, or a pixman image over memory kept by the
@@ -131,13 +133,36 @@ shares no build with the renderer.
     a move or resize held by the pointer ends, and popups are dismissed (each would otherwise be
     configured again at every change); the output's scale; every surface told its scale, before
     any configure; the cursor; layer surfaces laid out again; toplevels' bounds, then maximized and
-    fullscreen windows fitted again (one configure each); the other windows placed again where a
-    fresh start would place them (if nobody has moved or resized them since they were placed,
-    the person or the client; else kept at the same fraction of the room around them, a window
-    that overhung an edge keeping its offset), all kept in reach; the pointer kept on the same
-    device pixel (inside the output's far edges); the output drawn again in full. A client's last
-    buffer is shown at its own scale until it draws a new one, so nothing goes blank. The cascade
-    keeps each window inside the usable area while it fits, at a fresh start too.
+    fullscreen windows fitted again (one configure each); the other windows placed again from
+    their homes (next item), all kept in reach; the pointer kept on the same device pixel (inside
+    the output's far edges); the output drawn again in full. A client's last buffer is shown at
+    its own scale until it draws a new one, so nothing goes blank. The cascade keeps each window
+    inside the usable area while it fits, at a fresh start too.
+  - **Windows after a change** (T361). A window's *home* is the place and size it had before a
+    change first fitted it, with the usable area it was in; a maximized or fullscreen window's
+    home is its saved place, not the output. At each change a window is fitted from its home, not
+    from what the last change left: each side keeps the home's length if that fits the place
+    area, else it is the area's less 8 points at each end (a new window's rule, T299), and the
+    compositor asks the window for that size when it is not the one it has (in the change's one
+    configure, with the bounds). It is placed where a fresh start would place a window of the
+    home's size if nobody has moved or resized it since it was placed (its step in the cascade is
+    kept while it does not fit, so that it goes back to it); else at the home's place, at the same
+    fraction of the room around it (a window that overhung an edge keeps its offset). So a window
+    fitted at 1.5 is back at its place and size at 1, and of a window of which only one side
+    fits, that side is back. A window taken out of a mode goes to its home fitted the same way.
+    The home goes when the person moves or resizes the window (where they put it is its place from
+    then on), when it is unmapped, and when its client takes a size of its own: once the size asked
+    is acknowledged, a size that is not, on each side, between the one asked and the one it had
+    (a client that cannot shrink as far still counts as following). A usable area that changes
+    for another reason (a reserving piece of the shell that comes or goes) leaves the homes as they
+    are; when it changes, a window nobody has moved or resized that is no longer inside it (its
+    bar included) is placed again, once, by the same rule: the cascade from its home's size if
+    that fits (moved in, its size kept, no configure), else the fitted size at the area's top left
+    (one configure). That is what brings the first windows above a strip whose zone comes after
+    READY was sent at the bound (seen on a laptop's cold start, the strip's first frame at 5.5 s).
+    A window the person moved stays where they put it, even behind the strip (whether it should
+    move too is the owner's question), and a window still inside gets nothing. Nothing moves back
+    when a zone shrinks or goes.
 - **The hand-over from the start-up picture** ([spec 35](../../specs/35-early-picture.md)
   section 3). The DRM device is opened without resetting its connectors
   (`DrmDevice::new(fd, false)`). The connector keeps the CRTC already driving it. Nothing is
@@ -458,7 +483,9 @@ shares no build with the renderer.
     `src/shell.rs`), whichever comes first (task T351). Why: `READY=1` is what lets
     `graphical-session.target` start, and with it the units that open the session's first
     windows. A window is placed against the layer surfaces' exclusive zones as they are when it
-    first commits, and is not moved afterwards. When `READY=1` was sent as soon as the socket
+    first commits; if a zone comes later (past the bound, as on a laptop's cold start), a window
+    nobody has moved that is then no longer inside the usable area is placed again once (the
+    display scale part, "Windows after a change", T361). When `READY=1` was sent as soon as the socket
     listened, the play image's first two windows were placed before the strip had its zone and
     sat partly behind it.
   - When a shell process is in:
@@ -527,7 +554,7 @@ shares no build with the renderer.
   | `{"cmd":"info"}` | pid, Wayland socket, backend and renderer, output (name, size, refresh, scale), whether dmabuf is offered, `grabs` (whether the pointer and the keyboard are grabbed) |
   | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused, `untouched` (nobody has moved or resized it since it was placed: a change of scale places it again) |
   | `{"cmd":"picture"}` | a header line `{"ok":true,"width":W,"height":H,"bytes":N}`, then the output as a PNG of N bytes; the client writes it where it wants |
-  | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `way_note` (why the way in force is not the one asked, when it is not), `size` in pixels, `logical` size in points, `pointer` (where it is, in points), `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
+  | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `way_note` (why the way in force is not the one asked, when it is not), `size` in pixels, `logical` size in points, `usable` (the area windows are placed in, the reserving pieces left out: x, y, width, height in points), `pointer` (where it is, in points), `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
   | `{"cmd":"set_scale","scale":1.5,"way":"shrink","nudge":true}` | the output's scale changed now: a number from 0.25 to 8 (kept in 120ths), or `"default"`; `way` (optional) `exact` or `shrink`, and alone it switches the way at the same scale; `nudge` (optional) moves the scale to the nearest the screen divides by (an output with no size is refused); `output` may name the output (there is one). Answers `scale` and the output as `scale` does; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"frames"}` | the frame log: frames drawn since start, empty repaints, page flips, `ready_ms`, `first_frame_ms`, `first_flip_ms`, `first_window_ms`, `first_window_frame_ms`, the last 64 frames as [ms since start, µs to draw], and `sharp`: the last frame's enlarging filter, sharp (true) or smoothed, for the output's pass and the shrink way's picture (null: not drawn or not known) |
 
@@ -813,7 +840,11 @@ the check's and `systemctl` a stand-in on `PATH` that writes down what it is ask
 that gives its bottom zone at 0.4 s holds `READY=1` until then, and a tall window opened at
 `READY=1` lies above the zone; one that never makes a surface holds it to the bound (2 s), not
 less and not much more, with a warning naming it; with no shell process, with only a painter, and
-with one left stopped (it exits 69), `READY=1` comes at once.
+with one left stopped (it exits 69), `READY=1` comes at once. And a strip whose zone comes after
+`READY=1` was sent at the bound (T361, case h): of four windows opened at `READY=1`, the one too tall
+for the room left is fitted with one configure, the one that only overhangs the zone is moved in at
+its size with none, the one the person moved over the zone's place stays, and the one inside gets
+nothing.
 
 Then a window handled without its app (task T120, stage 1), with a ping delay of 0.6 s
 (`ROUGE_COMPOSITOR_TEST_PING_MS`, test input only): a press pings the client, which answers; ten
@@ -1079,6 +1110,14 @@ opaque fullscreen window; a viewport's sampled part decides its enlargement (60x
 client's cursor decides only where it is drawn; in the shrink way a cursor surface is told the
 screen's scale; a fullscreen window's backdrop reaches the last row and column (1366x768 at
 1.25, 1440x900 at 1.75); a popup on its window's edge meets the content at 1.25 and 1.5. Then
+windows after a change (`scale_after`, T361), on 1280x800: a window nobody moved, larger than the
+room at 1.5, of a client that keeps within its bounds and of one that does not, fitted at 1.5 and
+back at its place and size at 1; a moved window the same; one moved, resized by the person or
+resized by its client while fitted keeps that size and is not put back; 900x700 at 1.25 keeps its
+width and fits its height, fits at 1.5, is as it was at 1.25 again, and is home at 1; a maximized
+or fullscreen window taken out at 1.5 is fitted and is home at 1, and one taken out at 1 is home;
+a reserving piece added at 1.5 and gone leaves the home, and one that stays gives the window its
+size back in the room left. Then
 `scale_cost` prints, without judging it,
 the time of a whole frame at 2560x1600 and 3840x2160, 1.5 nudged, each way (MEASURE lines).
 
