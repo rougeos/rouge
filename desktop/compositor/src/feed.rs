@@ -16,33 +16,57 @@
 //!   `{"feed":1}`, the feed's version; then the state now; then one line at
 //!   each change:
 //!   `{"focus":{"app_id":"…","title":"…"}}`, or `{"focus":null}` when no
-//!   window has the focus. The window is the toplevel the keyboard is on (a
-//!   popup or a subsurface is its window's); a layer surface that takes the
-//!   keyboard (the shell's own) changes nothing; a window unmapped or gone
-//!   is no longer the focus. A reader ignores keys it does not know: later
-//!   lines may carry more.
+//!   window has the focus. The window is the mapped toplevel the keyboard
+//!   is on (a popup or a subsurface is its window's); a surface found to be
+//!   a layer surface (the shell's own, or a popup of one) changes nothing;
+//!   anything else (a window not mapped, a surface of no known role) is no
+//!   focus, and a window unmapped or gone is no longer the focus. A reader
+//!   ignores keys it does not know: later lines may carry more.
 //! - **The strings are claims**: an app id and a title are what a client
 //!   says, not who it is. Control characters (C0 and C1), the line and
 //!   paragraph separators and the explicit bidirectional controls (U+202A
 //!   to U+202E, U+2066 to U+2069) are taken out, then the strings are cut
-//!   (512 and 255 characters).
+//!   (512 and 255 characters). U+061C, U+200E and U+200F stay, on purpose:
+//!   they are ordinary marks of right-to-left text and cannot reorder
+//!   anything across an isolate, and the reader draws the string isolated.
+//!   Nothing more is taken out: zero-width joiners and tag characters are
+//!   parts of emoji, combining marks are text. The cut is by character, so
+//!   it can end inside a cluster.
+//!   What bounds the work: a Wayland request is at most 4096 bytes, so a
+//!   title is, and finding the focus scans the mapped windows.
 //! - **One line a change of what a bar shows**: two different windows with
 //!   the same app id and title, one after the other, are no line, nor is a
 //!   change past the cuts. If a piece ever needs the window's identity, that
-//!   is a new key, not this one. A change is sent from the loop's idle, so
-//!   a client that sets its title ten thousand times costs one line a turn
-//!   of the loop; a window without the focus costs none.
+//!   is a new key, not this one. A change goes from the loop's idle when no
+//!   line went in the last `SPACING` (16 ms), else once at the end of it (a
+//!   timer): a bar is told a single change with no delay, and never more
+//!   than about 60 lines a second, however many changes a client makes or
+//!   however it waits between them; a window without the focus costs none. `built` (the
+//!   control socket's `feed`) counts those sends prepared from the idle,
+//!   not the line of an attach.
 //! - **A reader that does not keep up** holds nothing back: nothing is
 //!   written blocking. What the compositor keeps for a piece is at most the
 //!   rest of the line being sent (at the start, the version line) and, after
 //!   it, the latest state not yet started: a newer one replaces it, and one
 //!   that is the line the piece was last given (sent, or being sent) is
-//!   dropped, so a piece never reads the same state twice in a row. The
-//!   socket's own buffer holds what it already took. A piece whose end is
-//!   closed is dropped; a write never raises SIGPIPE. The piece cannot write
-//!   to it (its side is shut for writing).
+//!   dropped, so a piece never reads the same state twice in a row.
+//!   "Latest" is the latest when the line is started: a state waiting for a
+//!   full socket can go out, when the socket takes it, before a newer one is
+//!   offered from the idle; the order is kept. The first state a piece reads
+//!   is the latest at that moment. The socket's own buffer holds what it
+//!   already took. A writable watch left after the state went back to the
+//!   line last given ends at the next writable event; while one is set, the
+//!   loop's report of an error or a hang-up drops the piece's end, also with
+//!   nothing left to write. Otherwise a piece that closes its end while it
+//!   runs is noticed at the next line sent to it, and dropped; a write never
+//!   raises SIGPIPE. Our end is shut down before it is dropped, so the piece
+//!   reads end-of-file at once. The piece cannot write to it
+//!   (its side is shut for writing).
 //! - **A lock screen, later**: while one is up, the feed says
-//!   `{"focus":null}` and sends no title. (There is no lock yet.)
+//!   `{"focus":null}` and sends no title. Entering it replaces a state not
+//!   yet started with null; a piece attached while it is up gets null; a
+//!   line already partly sent is finished (its bytes cannot be taken back);
+//!   and the bar itself is under the lock's surface. (There is no lock yet.)
 //! - **Its limit**: a piece runs as the person's user, so another process of
 //!   the same user that can inspect it (ptrace, its descriptors under /proc)
 //!   could read the feed through it, as it could the piece's display
@@ -51,6 +75,7 @@
 use std::{
     collections::HashMap,
     io::{ErrorKind, Write},
+    time::{Duration, Instant},
     net::Shutdown,
     os::{
         fd::{AsRawFd, OwnedFd},
@@ -60,9 +85,14 @@ use std::{
 
 use smithay::{
     reexports::{
-        calloop::{Interest, Mode, PostAction, RegistrationToken, generic::Generic},
+        calloop::{
+            Interest, Mode, PostAction, RegistrationToken,
+            generic::Generic,
+            timer::{TimeoutAction, Timer},
+        },
         wayland_server::{Resource, protocol::wl_surface::WlSurface},
     },
+    desktop::{WindowSurfaceType, layer_map_for_output},
     wayland::{
         compositor::{get_parent, with_states},
         shell::xdg::XdgToplevelSurfaceData,
@@ -79,6 +109,8 @@ pub const VERSION: u32 = 1;
 /// bounded otherwise).
 const TITLE_MAX: usize = 512;
 const APP_ID_MAX: usize = 255;
+/// At most one line in this time: about 60 a second.
+const SPACING: Duration = Duration::from_millis(16);
 
 #[derive(Default)]
 pub struct Feed {
@@ -91,6 +123,8 @@ pub struct Feed {
     dirty: bool,
     /// The state lines built, for the control socket's `feed`.
     built: u64,
+    /// When the last was built (`SPACING`).
+    last_sent: Option<Instant>,
 }
 
 struct Conn {
@@ -179,6 +213,53 @@ impl Write for Sender<'_> {
     }
 }
 
+/// What the keyboard's surface belongs to (`Comp::feed_owner`).
+enum Owner {
+    Window(WlSurface),
+    Layer,
+    Unknown,
+}
+
+/// What a writable watch does when the loop wakes it.
+#[derive(Debug, PartialEq)]
+enum Wake {
+    /// The socket is still full: it stays.
+    Keep,
+    /// All sent: it goes.
+    Done,
+    /// The piece's end is broken or hung up: the connection goes.
+    Drop,
+}
+
+/// The loop woke a writable watch (`error`: it reported an error): write
+/// what the socket takes, and drop the connection on an error or a hang-up
+/// even when nothing is left to write.
+fn on_writable(q: &mut Queue, stream: &UnixStream, error: bool) -> Wake {
+    if error || hung_up(stream) {
+        return Wake::Drop;
+    }
+    match q.flush(&mut Sender(stream)) {
+        Ok(false) => Wake::Keep,
+        Ok(true) => Wake::Done,
+        Err(_) => Wake::Drop,
+    }
+}
+
+/// The piece closed its end. (Our end is shut for reading, so a hang-up is
+/// the piece's close and nothing else.)
+fn hung_up(stream: &UnixStream) -> bool {
+    let mut p = libc::pollfd { fd: stream.as_raw_fd(), events: libc::POLLOUT, revents: 0 };
+    // SAFETY: one valid pollfd, no wait.
+    let n = unsafe { libc::poll(&mut p, 1, 0) };
+    n > 0 && p.revents & (libc::POLLHUP | libc::POLLERR) != 0
+}
+
+/// Our end, shut down both ways before it is dropped: the piece reads
+/// end-of-file at once, even while a clone of it is still in the loop.
+fn close(stream: UnixStream) {
+    let _ = stream.shutdown(Shutdown::Both);
+}
+
 /// A new pair: our end (non-blocking, never read) and the piece's (which
 /// it can only read).
 pub fn pair() -> std::io::Result<(UnixStream, OwnedFd)> {
@@ -210,10 +291,11 @@ impl Comp {
 
     /// The piece's end closed (it stopped, or starts again).
     pub fn feed_detach(&mut self, i: usize) {
-        if let Some(c) = self.feed.conns.remove(&i)
-            && let Some(t) = c.watch
-        {
-            self.handle.remove(t);
+        if let Some(c) = self.feed.conns.remove(&i) {
+            if let Some(t) = c.watch {
+                self.handle.remove(t);
+            }
+            close(c.stream);
         }
     }
 
@@ -232,18 +314,19 @@ impl Comp {
         serde_json::json!({"built": self.feed.built, "pieces": pieces})
     }
 
-    /// The keyboard went to `focused`: the window it belongs to (a popup's
-    /// or a subsurface's own) becomes the focus; none clears it; anything
-    /// else (a layer surface) leaves it, if it is still a mapped window. A
-    /// window that takes the focus when it maps is in the space by then
-    /// (state.rs, `map_if_ready`: mapped, then focused, then `feed_sync`).
+    /// The keyboard went to `focused`: the mapped window it belongs to (a
+    /// popup's or a subsurface's own) becomes the focus; a surface found to
+    /// be a layer surface (the shell's own, or its popup) leaves it, if it is
+    /// still a mapped window; anything else (none, a window not mapped, a
+    /// popup whose root is not found, a surface of no known role) is no
+    /// focus. A window that takes the focus when it maps is in the space by
+    /// then (state.rs, `map_if_ready`: mapped, then focused, then
+    /// `feed_sync`).
     pub fn feed_focus(&mut self, focused: Option<&WlSurface>) {
-        let now = match focused {
-            None => None,
-            Some(s) => match self.feed_window_of(s) {
-                Some(w) => Some(w),
-                None => self.feed.focus.clone().filter(|f| self.feed_is_mapped(f)),
-            },
+        let now = match focused.map(|s| self.feed_owner(s)) {
+            Some(Owner::Window(w)) => Some(w),
+            Some(Owner::Layer) => self.feed.focus.clone().filter(|f| self.feed_is_mapped(f)),
+            Some(Owner::Unknown) | None => None,
         };
         if now != self.feed.focus {
             self.feed.focus = now;
@@ -274,34 +357,57 @@ impl Comp {
         }
     }
 
-    /// The mapped toplevel `s` belongs to: itself, its subsurface's root, or
-    /// its popup's.
-    fn feed_window_of(&self, s: &WlSurface) -> Option<WlSurface> {
+    /// What `s` belongs to: a mapped toplevel (itself, its subsurface's
+    /// root, or its popup's), a layer surface of the output, or neither.
+    fn feed_owner(&self, s: &WlSurface) -> Owner {
+        // A dead surface (a popup or subsurface gone) belongs to nothing.
+        if !s.is_alive() {
+            return Owner::Unknown;
+        }
         let mut root = s.clone();
         while let Some(p) = get_parent(&root) {
             root = p;
         }
         if let Some(popup) = self.popups.find_popup(&root) {
-            root = smithay::desktop::find_popup_root_surface(&popup).ok()?;
+            let Ok(r) = smithay::desktop::find_popup_root_surface(&popup) else { return Owner::Unknown };
+            root = r;
             while let Some(p) = get_parent(&root) {
                 root = p;
             }
         }
-        self.feed_is_mapped(&root).then_some(root)
+        if self.feed_is_mapped(&root) {
+            Owner::Window(root)
+        } else if layer_map_for_output(&self.output).layer_for_surface(&root, WindowSurfaceType::TOPLEVEL).is_some() {
+            Owner::Layer
+        } else {
+            Owner::Unknown
+        }
     }
 
     fn feed_is_mapped(&self, s: &WlSurface) -> bool {
         s.is_alive() && self.space.elements().any(|w| w.toplevel().is_some_and(|t| t.wl_surface() == s))
     }
 
-    /// The state may have changed: sent from the loop's idle, once however
-    /// many changes come before it.
+    /// The state may have changed: sent once however many changes come
+    /// before it, from the loop's idle, or at the end of `SPACING` after the
+    /// last line.
     fn feed_update(&mut self) {
         if self.feed.conns.is_empty() || self.feed.dirty {
             return;
         }
         self.feed.dirty = true;
-        self.handle.insert_idle(|state| state.feed_send());
+        let wait = self.feed.last_sent.map_or(Duration::ZERO, |t| SPACING.saturating_sub(t.elapsed()));
+        let timed = !wait.is_zero()
+            && self
+                .handle
+                .insert_source(Timer::from_duration(wait), |_, _, state| {
+                    state.feed_send();
+                    TimeoutAction::Drop
+                })
+                .is_ok();
+        if !timed {
+            self.handle.insert_idle(|state| state.feed_send());
+        }
     }
 
     /// Offered to every piece, which is sent it if it is not what it was
@@ -313,6 +419,7 @@ impl Comp {
         }
         let line = self.feed_line();
         self.feed.built += 1;
+        self.feed.last_sent = Some(Instant::now());
         let ids: Vec<usize> = self.feed.conns.keys().copied().collect();
         for i in ids {
             let Some(c) = self.feed.conns.get_mut(&i) else { continue };
@@ -369,14 +476,18 @@ impl Comp {
         };
         let t = clone.map_err(|e| e.to_string()).and_then(|fd| {
             self.handle
-                .insert_source(Generic::new(fd, Interest::WRITE, Mode::Level), move |_, _, state: &mut Comp| {
+                .insert_source(Generic::new(fd, Interest::WRITE, Mode::Level), move |ready, _, state: &mut Comp| {
                     let Some(c) = state.feed.conns.get_mut(&i).filter(|c| c.generation == generation) else { return Ok(PostAction::Remove) };
-                    match c.queue.flush(&mut Sender(&c.stream)) {
-                        Ok(false) => Ok(PostAction::Continue),
-                        done => {
+                    match on_writable(&mut c.queue, &c.stream, ready.error) {
+                        Wake::Keep => Ok(PostAction::Continue),
+                        Wake::Done => {
                             c.watch = None;
-                            if done.is_err() {
-                                state.feed.conns.remove(&i);
+                            Ok(PostAction::Remove)
+                        }
+                        Wake::Drop => {
+                            c.watch = None;
+                            if let Some(c) = state.feed.conns.remove(&i) {
+                                close(c.stream);
                             }
                             Ok(PostAction::Remove)
                         }
@@ -420,6 +531,44 @@ mod tests {
         assert_eq!(clean(&long, 512), "a".repeat(512));
         // Letters of every script stay.
         assert_eq!(clean("Café – 東京 – עברית", 64), "Café – 東京 – עברית");
+    }
+
+    /// Our end filled to the last byte with raw bytes: the socket is full.
+    fn fill(ours: &UnixStream) {
+        let big = vec![b'a'; 1 << 16];
+        while let Ok(n) = Sender(ours).write(&big) {
+            assert!(n > 0);
+        }
+    }
+
+    #[test]
+    fn a_hang_up_drops_the_end_even_with_nothing_to_write() {
+        let (ours, theirs) = pair().unwrap();
+        fill(&ours);
+        // A was sent, B blocked, then A again: nothing waits.
+        let mut q = Queue { out: Vec::new(), pending: None, started: "A".into() };
+        q.offer("B");
+        assert_eq!(on_writable(&mut q, &ours, false), Wake::Keep);
+        q.offer("A");
+        assert!(q.pending.is_none() && q.out.is_empty());
+        assert!(!hung_up(&ours), "not hung up while the piece holds its end");
+        drop(theirs);
+        assert_eq!(on_writable(&mut q, &ours, false), Wake::Drop);
+        // And what the loop reports as an error drops it too.
+        let (ours, _theirs) = pair().unwrap();
+        let mut q = Queue { out: Vec::new(), pending: None, started: "A".into() };
+        assert_eq!(on_writable(&mut q, &ours, true), Wake::Drop);
+    }
+
+    #[test]
+    fn a_closed_end_reads_end_of_file_at_once_with_a_clone_left() {
+        let (ours, theirs) = pair().unwrap();
+        let _clone = ours.try_clone().unwrap();
+        close(ours);
+        let mut theirs = UnixStream::from(theirs);
+        theirs.set_nonblocking(true).unwrap();
+        let mut b = [0u8; 8];
+        assert_eq!(std::io::Read::read(&mut theirs, &mut b).map_err(|e| e.kind()), Ok(0));
     }
 
     #[test]

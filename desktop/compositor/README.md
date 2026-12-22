@@ -652,8 +652,9 @@ shares no build with the renderer.
   `set_desktop_corners` (the desktop's rounded corners, the same). Any process of the user can so make
   the compositor lay out and draw everything again as often as it asks: that is accepted, as it
   is the same user, the socket is mode 0600, and the product session never passes `--control`
-  (the test image's session does). The check's `test_click`, `test_key`, `test_motion` and
-  `test_scroll` answer only on the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`.
+  (the test image's session does). The check's `test_click`, `test_key`, `test_motion`,
+  `test_scroll` and `test_focus` (the keyboard on a window by its id, mapped or not) answer only on
+  the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`.
 
   | Request | Answer |
   | --- | --- |
@@ -707,26 +708,43 @@ What a client can and cannot do today:
   piece opens has neither.
   - It carries lines of JSON: `{"feed":1}` (its version), then the state at the start, then one
     line a change: `{"focus":{"app_id":…,"title":…}}`, or `{"focus":null}`. The window is the
-    toplevel the keyboard is on; a popup or a subsurface is its window's. A layer surface that
-    takes the keyboard (a piece's own) changes nothing, and a window unmapped or gone is no longer
-    the focus. A reader ignores keys it does not know.
+    mapped toplevel the keyboard is on; a popup or a subsurface is its window's. A surface found
+    to be a layer surface (a piece's own, or its popup) changes nothing; anything else the
+    keyboard is on (a window not mapped, a surface of no known role) is no focus, and a window
+    unmapped or gone is no longer the focus. A reader ignores keys it does not know.
   - The app id and the title are what a client claims, not an identity: any client can call
     itself any app. Control characters (C0 and C1), U+2028 and U+2029 and the explicit
     bidirectional controls (U+202A to U+202E, U+2066 to U+2069) are taken out, then a title is cut
-    at 512 characters and an app id at 255.
+    at 512 characters and an app id at 255. U+061C, U+200E and U+200F stay, on purpose: they are
+    ordinary marks of right-to-left text and cannot reorder anything across an isolate, and the
+    reader draws the string isolated. Nothing more is taken out: zero-width joiners and tag
+    characters are parts of emoji, combining marks are text. The cut is by character, so it can
+    end inside a cluster.
   - The feed reports what a bar shows: two windows with the same app id and title, one after the
     other, are no line. If a piece ever needs the window's identity, that is a new key.
-  - Its cost is bounded by the compositor: a change of a window without the focus builds nothing,
-    and the focused window's changes are sent from the loop's idle, one line a turn however many
-    came (10,000 titles set in a row build about 160 lines, MEASURE).
+  - Its cost is bounded by the compositor: a change of a window without the focus builds nothing.
+    The focused window's changes go from the loop's idle when no line went in the last 16 ms,
+    else once at the end of those 16 ms (a timer): a bar is told a single change with no delay,
+    and never more than about 60 lines a second, however a client sets its title (MEASURE). The rest is bounded too: a
+    Wayland request is at most 4096 bytes, so a title is, and finding the focus scans the mapped
+    windows. The control socket's `built` counts the sends prepared from the idle, not the line
+    of an attach.
   - A piece cannot write to it (its side is shut for writing) and cannot hold the compositor:
     nothing is written blocking, and a write never raises SIGPIPE (`send` with `MSG_NOSIGNAL`).
     The compositor's own queue for a piece is at most the rest of the line being sent (at the
     start, the version line) and the latest state not yet started; a newer one replaces it, and
-    one the piece was last given is not sent again. The socket's buffer holds what it already
-    took; the first write holds two lines.
+    one the piece was last given is not sent again. "Latest" is the latest when the line is
+    started: a state waiting for a full socket can go out before a newer one is offered from the
+    idle, in order. The first state a piece reads is the latest at that moment. The socket's
+    buffer holds what it already took; the first write holds two lines. A writable watch left
+    after the state went back ends at the next writable event; while one is set, the loop's
+    report of an error or a hang-up drops the piece's end, also with nothing left to write.
+    Otherwise a piece that closes its end while it runs is noticed at the next line sent to it.
+    Our end is shut down before it is dropped, so the piece reads end-of-file at once.
   - A lock screen, when there is one: while it is up, the feed says `{"focus":null}` and sends no
-    title. (There is no lock yet.)
+    title. Entering it replaces a state not yet started with null, a piece attached while it is
+    up gets null, a line already partly sent is finished (its bytes cannot be taken back), and
+    the bar itself is under the lock's surface. (There is no lock yet.)
   - Its limit: a piece runs as the person's user, so another process of the same user that can
     inspect it (ptrace, its descriptors under `/proc`) could read the feed through it, as it could
     the piece's display connection. What it tells, the app and title in front, is what a window's
@@ -1249,11 +1267,14 @@ piece and an ordinary client have none, and the piece cannot write to its own. A
 the focus as it opens, its title changed (escaped as JSON), another window, its close are each a
 line, and the same state is never two lines in a row; a popup or a layer surface taking the
 keyboard is none. A window unmapped while a layer surface has the keyboard is no longer the focus,
-and mapped again it is. Control characters, separators and bidirectional controls are taken out,
+and mapped again it is; the keyboard on a window that is not mapped (the check's `test_focus`) is no
+focus. Control characters, separators and bidirectional controls are taken out,
 and a title of 600 characters is cut to 512. 10,000 titles set by a window without the focus build
 no line (the control socket's `feed` counts them), and by the focused one a line a turn of the loop
-at most (MEASURE). With 2,000 titles of 500 characters set while the piece reads nothing, the
-control socket answers at once, and the piece then reads fewer lines, the last the latest. A piece
+at most; 5,000 each followed by a roundtrip build a line every 16 ms at most (MEASURE). With 2.5 s
+of titles of 2 KB set while the piece reads nothing, the control socket answers at once, and the
+piece then reads fewer lines than were built, the last the latest; a feed that cannot wait for its
+piece (the check's fault) is closed, in one line of the log. A piece
 started again gets a new feed from its version line.
 
 Then the lesser findings of the outside readings (T303, `lesser` and `control_file`): a frame
