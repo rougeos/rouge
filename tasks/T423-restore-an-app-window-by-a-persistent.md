@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:17Z
+updated: 2026-12-22T04:18Z
 parent: T112
 ---
 
@@ -19,3 +19,10 @@ Design the framework and desktop handoff with T112 and T122. Review the principl
 
 - [ ] Define trusted app identity plus window key, placement before the first live frame and behavior when a display is absent or changes.
 - [ ] Check two windows of one app, changed launch order and an unplugged display without losing the preferred placement.
+
+## Log
+
+- 2026-12-22T04:18Z The owner's goal, relayed by the apps' coordinator from T412, 2026-12-21: "The compositor should also be able to restore apps and their windows on restart, like macOS does. Let's add it as a goal and notify the kit coordinator."
+  - So the brick is wider than putting back windows that apps reopen themselves: the desktop also starts the apps again that were open.
+  - The coordinator's first reading of the parts, to be designed and shown to the owner before building: the session remembers which apps were running and starts them again (it is what starts programs today, spec 34); each app restores its own windows and their content from its database; the compositor puts each window back where it was by the app's identity and the window's key. An app that does not restore itself is still started, with a fresh window in its old place.
+  - Open, for the design: which restarts count (signing in again, a restart of the machine, an update, a compositor crash), the person's control over it, and other toolkits' apps.

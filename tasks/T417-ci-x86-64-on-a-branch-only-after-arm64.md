@@ -5,7 +5,7 @@ status: queued
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:16Z
+updated: 2026-12-22T04:18Z
 ---
 
 ## Goal
@@ -23,3 +23,7 @@ The workflow file is announced to the OS coordinator before the push.
 - [ ] On a branch, x86_64 starts when the arm64 tests are green, or at once when the commit asks; a red arm64 run starts no x86_64 job. Shown on two runs, one green and one made to fail.
 - [ ] main's runs are unchanged, read from a run; agents/ci.md and kit/docs/ci.md say the new rule.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-22T04:18Z Announced to the OS coordinator before any push, as agreed for the workflows: nothing of the base reads the framework's x86_64 branch jobs; cleared. The runner queue measured by the review is the organization's limit of 60 jobs at once; that question is in the owner's inbox as T424, raised by the OS coordinator with both sides' figures.
