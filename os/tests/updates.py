@@ -912,14 +912,14 @@ def t_back(works, left, later):
         V.note("B1", "first", True, f"A runs {image_digest(v)}; {works} is {w}, {left} is {x}, {later} is {y}")
         # B1: follow -> works, then -> left; back from left; restart.
         retag(works, "follow")
-        rc, out = v.run(f"rouge-update --to {follow} 2>&1 | tail -3; exit ${{PIPESTATUS[0]}}", timeout=3600)
+        rc, out = v.run(f"(rouge-update --to {follow} 2>&1 | tail -3; exit ${{PIPESTATUS[0]}})", timeout=3600)
         V.note("B1", "first", rc == 0 and staged_image(v) == w, f"follow -> {works}; rouge-update --to {follow}: status {rc}\n{out}")
         V.note("B1", "first", restart(v, V.ev["B1"], works) and image_digest(v) == w, f"after the restart: runs {image_digest(v)}")
         retag(left, "follow")
-        rc, out = v.run("rouge-update 2>&1 | tail -3; exit ${PIPESTATUS[0]}", timeout=3600)
+        rc, out = v.run("(rouge-update 2>&1 | tail -3; exit ${PIPESTATUS[0]})", timeout=3600)
         V.note("B1", "update", rc == 0 and staged_image(v) == x, f"follow -> {left}; rouge-update: status {rc}\n{out}")
         V.note("B1", "update", restart(v, V.ev["B1"], left) and image_digest(v) == x, f"after the restart: runs {image_digest(v)}")
-        rc, out = v.run("rouge-update back 2>&1; exit ${PIPESTATUS[0]}")
+        rc, out = v.run("rouge-update back 2>&1")
         st0 = update_status(v)
         V.note("B1", "back", rc == 0 and "at the next restart" in out and "set aside" in out and "bootc" not in out
                and "Next boot" not in out and st0.get("next_start") == "kept" and aside_of(st0) == x,
@@ -954,7 +954,7 @@ def t_back(works, left, later):
         # B4: --again: instant, nothing downloaded; the version runs after a restart.
         _, rx0 = v.run(rx_bytes_cmd())
         t0 = time.time()
-        rc, out = v.run("rouge-update --again 2>&1; exit ${PIPESTATUS[0]}", timeout=600)
+        rc, out = v.run("rouge-update --again 2>&1", timeout=600)
         secs = time.time() - t0
         _, rx1 = v.run(rx_bytes_cmd())
         got = int(re.findall(r"\d+", rx1)[-1]) - int(re.findall(r"\d+", rx0)[-1])
@@ -966,12 +966,12 @@ def t_back(works, left, later):
         V.note("B4", "record", st.get("set_aside") is None and history_of(st)[-1:] == [(x[:19], "again")] and kept_of(st) == w,
                f"status: set aside {aside_of(st)}, history {history_of(st)}, kept {kept_of(st)}")
         # B5: back again; then a later version under the tag: taken, record closed.
-        rc, out = v.run("rouge-update back 2>&1; exit ${PIPESTATUS[0]}")
+        rc, out = v.run("rouge-update back 2>&1")
         ok = rc == 0 and restart(v, V.ev["B5"], "back")
         V.note("B5", "back", ok and image_digest(v) == w and aside_of(update_status(v)) == x,
                f"rouge-update back: status {rc}\n{out}\nafter the restart: runs {image_digest(v)}")
         retag(later, "follow")
-        rc, out = v.run("rouge-update --auto 2>&1 | tail -4; exit ${PIPESTATUS[0]}", timeout=3600)
+        rc, out = v.run("(rouge-update --auto 2>&1 | tail -4; exit ${PIPESTATUS[0]})", timeout=3600)
         st = update_status(v)
         V.note("B5", "later taken", rc == 0 and staged_image(v) == y, f"follow -> {later}; rouge-update --auto: status {rc}, "
                f"staged {staged_image(v) or 'nothing'}\n{out}")
@@ -990,7 +990,7 @@ def t_back(works, left, later):
         v.run("bootc rollback 2>&1 | tail -1")
         V.note("B6", "restart", restart(v, V.ev["B6"], "the updater's own rollback") and image_digest(v) == w,
                f"bootc rollback, restart: runs {image_digest(v)}")
-        rc, out = v.run("rouge-update --auto 2>&1; exit ${PIPESTATUS[0]}", timeout=600)
+        rc, out = v.run("rouge-update --auto 2>&1", timeout=600)
         st = update_status(v)
         a = st.get("set_aside") or {}
         V.note("B6", "noticed", aside_of(st) == y and a.get("how") == "noticed" and a.get("went_back_to") == w,
