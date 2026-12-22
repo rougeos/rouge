@@ -62,8 +62,10 @@ STROKES = [
     ("medium", [(8 * i, a) for i, a in enumerate([10, 12, 14, 16, 18, 20, 22, 22, 22, 20, 18, 16])], 96),
 ]
 # Each stroke's travel, stroke and glide, in points (T404: the renderer's launch and glide at the
-# pin of 2026-12-22, under the compositor's default, linear mapping).
-EXPECTED = {"flick-short": 2099.0, "flick": 1650.0, "medium": 679.0}
+# pin of 2026-12-22, under the compositor's default mapping, T404's curve: gain 1, v_half 130,
+# top 2.5, v_grow 5000; measured in kit run 51052829267. Under the linear mapping before it they
+# were 2,099, 1,650 and 679).
+EXPECTED = {"flick-short": 4570.0, "flick": 3178.0, "medium": 843.0}
 EXPECTED_WITHIN = 0.03
 FRAME_MS = 25
 TOLERANCE = 0.10  # of the paced travel

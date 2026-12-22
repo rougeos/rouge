@@ -1,13 +1,11 @@
 ---
 id: T405
 title: Account providers and reusable mail protocol adapters (Q209)
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T03:56Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T13:32Z
 ---
 
 ## Goal
@@ -35,6 +33,10 @@ Bundling a baseline in the image would also make the adapters available on a fir
 3. Build the shared protocol components into the OS image
 
 Lean: 1
+
+## Answer
+
+- 2026-12-22T13:28Z option 2: Signed Flatpaks with an offline copy in the image
 
 ## Done when
 
@@ -65,3 +67,13 @@ Lean: 1
   - The design traces two accounts with the same message ID through one offline edit. Mail commits pending work with the edit and applies results through the same writer. The background handoff still needs a proof.
 - 2026-12-22T03:56Z checked: Trace two accounts, a local edit and background delivery through the proposed interfaces with OS and Kit.
 - 2026-12-22T03:56Z asked: How should reusable protocol components such as the mail adapters ship? I recommend signed Flatpaks from our registry. A protocol fix would reach all providers that use it without an OS update. An OS service in the image would check which app can access each account. Bundling a baseline in the image would also make the adapters available on a first offline start. Shipping only in the image would simplify deployment but tie fixes to OS releases. This choice is separate from how the Apple and Google packages draw their Settings pages. (1: Signed Flatpaks installed as needed; 2: Signed Flatpaks with an offline copy in the image; 3: Build the shared protocol components into the OS image)
+- 2026-12-22T13:28Z answered: option 2 (Signed Flatpaks with an offline copy in the image)
+- 2026-12-22T13:29Z The owner selected signed Flatpaks with an offline copy in the image. Informed OS and Kit for T288 and T245. Keeping the Settings page experiment independent.
+- 2026-12-22T13:32Z D503 resolves Q500 and refines D500 on main in eff878b8. The Apps plan and specs 17 and 19 now include offline copies.
+- 2026-12-22T13:32Z done
+
+## Result
+
+The owner chose signed Flatpaks with an offline copy in the image. OS and Kit were notified. D503 and the adapter design are on main in eff878b8.
+
+The protocol list, account access and worker interfaces remain open.

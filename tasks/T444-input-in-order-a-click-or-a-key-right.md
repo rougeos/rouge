@@ -5,8 +5,8 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T12:30Z
-blocked: Waiting for the coordinator's word on the narrower verdict (wait only for the answer to events that came of input).
+updated: 2026-12-22T14:11Z
+blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
 ---
 
 ## Goal
@@ -224,3 +224,35 @@ The first step is a design, not code: what waits for what (presses and keys held
   - Keys and clicks are made through that stream; each must reach the app within 50 ms.
   - With j's verdict, on remote run 20261222-122405-1da0: FAIL. Not one of 10 keys or 10 clicks reached the app during the phase (stream at 45 events a second). With the stream off, all arrived within 0 to 24 ms.
   - The fix is 82398a89: the verdict, act and idle wait only for the answer to the last input (busy.rs, input_made). The run with it is in progress.
+- 2026-12-22T13:03Z The Range stream in Messages comes from the hold at j's verdict, not from main (remote run 20261222-124601-7f92):
+  - A held click makes the verdict ask the app. The pong calls a redraw that rebuilds the tree, and the rebuilt list sends its Range again (T471's fault: one Range a build). That Range makes the next verdict wait and ask again: about one turn a millisecond.
+  - Without the hold, and with the new verdict, no process sent even 300 Range events, and the prototypes part had no FAIL line.
+  - After the fix (82398a89), on remote runs 20261222-122405-1da0 and 20261222-123905-57ce:
+  - the prototypes, prototypes-settled, settled, back-to-back and held parts pass;
+  - held-stream: keys reach the app in 0 to 23 ms and clicks in 17 to 47 ms, through a stream of 45 events a second. With j's verdict, keys arrived 6 s late or not at all, and no click arrived.
+- 2026-12-22T13:03Z The stream of Range events explained, 13:03Z (the agent's remote runs, read from the log of every event, batch and answer): it happens only with the hold as first built, never on main. A held click made the hold ask the app; the answer found nothing outstanding and rebuilt the window's tree; the rebuilt list sent its Range again (one for each build, T471's fault); that unanswered Range made the hold wait and ask again. One turn a millisecond, up to 1,228 Range events in a second, while the app committed 55 times in its whole life.
+  - With the hold off, or with the new rule (a Range never makes an input wait), no process sent even 300 and the prototypes part had no failing line.
+  - Decided by the coordinator: the hold's wake becomes a plain wake of the loop and not a rebuild, with a check that bounds the tree builds over a held wait; the stream check gets a margin a hosted runner can hold.
+- 2026-12-22T13:09Z Following the coordinator's three points (branch a0c1542c):
+  - The hold's wake for a held input is now a turn of the loop without a view rebuild. The answer's own batch rebuilds the tree.
+  - held-typing.held-wait-sleeps also bounds the view's builds over a held wait: at most 6.
+  - held-stream: the stream app no longer commits at each event, and the work is 8 ms an event. A line that would fail on a runner the speed gauge finds slow is UNJUDGED.
+  - Remote run 20261222-130936-d073 in progress: the head's parts, a probe that rebuilds at each verdict, and j's verdict against the stream check.
+- 2026-12-22T13:26Z Remote run 20261222-131304-6e80 on a0c1542c, no trace:
+  - back-to-back 9 PASS; held-typing 12, held-drag 3, held-scroll 4, held-stream 3 PASS.
+  - held-wait-sleeps: the view was built 2 times over a held wait (bound 6). With a probe that rebuilds at every waiting verdict it was built 17,215 times, and the line FAILs.
+  - held-stream through a stream of 46 to 50 events a second, three runs: keys 0 to 21 ms, clicks 16 to 44 ms against 50. With j's verdict the same check fails: keys 0.8 to 5.3 s late or never, no click arrived.
+  - The prototypes part: 312 PASS and no FAIL, UNJUDGED or KNOWN line. The settled and prototypes-settled parts: 37 PASS between them, no FAIL.
+- 2026-12-22T13:34Z The probe on main's tree (remote run 20261222-132628-1654): 480 first clicks across back-to-back's four pointer cases, and none was lost, so 'lost, then found' is 0.
+  - Main merged as 0e06623f (two conflicts, both sides kept). Remote run 20261222-133430-b6c1 is running on that head before the landing push.
+- 2026-12-22T13:41Z The coordinator's word on the stream check: keys keep their 50 ms bound and clicks get 100 ms. A click's press waits for the stream event ahead of it and its release for the press's own answer, about two frames whatever the work; the fault the line exists for is seconds late or never.
+  - UNJUDGED by the speed gauge stays on top, and the bound is not scaled.
+  - The PASS line now gives the worst key and the worst click.
+  - On main's first click: 0 lost in 480 tries neither confirms nor refutes the explanation; the intermittent on main is left to its own task.
+- 2026-12-22T13:45Z Remote run 20261222-133430-b6c1 on the merged head, no trace, was clean: prototypes 312 PASS, prototypes-settled 19, back-to-back 9, held-typing 12, held-stream 3, with no FAIL, UNJUDGED or KNOWN line.
+  - The landing run is 51072870709, on af9f0d52 [x86_64].
+- 2026-12-22T13:49Z Run 51072870709 is waiting for a runner: since the organization's plan changed at 13:25Z, x86_64 jobs get almost none (the coordinator, T492). It is read every five minutes; nothing is pushed, re-run or cancelled to move it.
+- 2026-12-22T13:58Z Remote run 20261222-134907-fbe1 on the landing head af9f0d52, run twice:
+  - held-stream passed both times: worst key 15.3 and 19.5 ms against 50, worst click 43.7 and 40.5 ms against 100, through 48 to 49 events a second.
+  - held-wait-sleeps passed both times, with the view built 2 times over the wait.
+- 2026-12-22T14:11Z blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.

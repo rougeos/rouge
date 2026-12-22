@@ -5,9 +5,7 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T22:33Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T13:24Z
 preview: canvas kit/t343-autocorrect-rule: Text fields: autocorrect
 ---
 
@@ -44,6 +42,10 @@ Each folder carries a NOTICE file saying its files are not MIT, with the source,
 
 Lean: 1
 
+## Answer
+
+- 2026-12-22T12:42Z option 1: Yes to all three, with the notices as written; We'll have a page in the settings, or about or something with all the notices.
+
 ## Thread
 
 - 2026-12-21T17:31Z agent, iteration 1: Autocorrect is ready to try: press Open Preview, type slips in the left text area, and switch between the three choices with the control above it.
@@ -60,7 +62,7 @@ Lean: 1
 - [x] A permissive frequency source is found, its terms read directly and quoted, and the rule measured again on it: slips fixed, corrections right, wrong changes per 10,000 words, in English and German, beside the study's figures; if it is clearly worse, the figures go to the owner with the CC BY-SA list's
 - [x] The rule as the study's careful variant, with its guards and the never-into list, and the measurement kept as its test with the study's numbers as floors
 - [x] Typing 'teh ' in a text area gives 'the '; Undo and Backspace right after give 'teh ' back; nothing is corrected in a composition, a secure field, a search field or a field set to check or off: behaviour checks through the real input path, written first and seen to fail
-- [ ] The patches are on the fork with their notes and proving checks, and in the port's table
+- [x] The patches are on the fork with their notes and proving checks, and in the port's table
 
 ## Log
 
@@ -199,3 +201,21 @@ Lean: 1
 - 2026-12-21T17:31Z preview: canvas kit/t343-autocorrect-rule: Text fields: autocorrect
 - 2026-12-21T17:31Z Preview set up by the coordinator on the branch at 296c289b (the worktree's Mac module built, 162 s; the entry rendered off-screen from it on the owner's Mac, 0 failed), and the first iteration posted with the three choices and the macOS gap. The licence question stays the task's Choice.
 - 2026-12-21T22:33Z Run 50857390091 on 8f58b827 (the macOS stand-in corrects English) passed every job. The head is 296c289b, a [skip ci] commit on top of it that changes only the entry's note. The comment placement fixed in the last edit is in 296c289b. Waiting for the owner's first message in the thread.
+- 2026-12-22T12:42Z answered: option 1 (Yes to all three, with the notices as written); We'll have a page in the settings, or about or something with all the notices.
+- 2026-12-22T12:44Z The owner answered the licence question, 2026-12-22T12:42Z: "Yes to all three, with the notices as written; We'll have a page in the settings, or about or something with all the notices."
+  - Recorded as D221 on main. The agent now lands the rule with As Measured as its default: its renderer patches to the coordinator for the fork, main merged, a run on both architectures. The choice between the three variants stays open in the thread.
+- 2026-12-22T12:48Z Landing, at the coordinator's word (As Measured stays the default; the variant choice stays a design round). Merged main at a91862aa and pushed, with [x86_64].
+  - Main's renderer pin cb0f6aa1 already carries the three spell patches, ported as abdd0afa, 9f58fe70 and 525c3242, so no new fork commit is needed. Type-checked in release against it: kit-node-host, kit-backend-rune and kit-autocorrect, no new warnings.
+  - The autocorrect part is now its own file, parts/405-autocorrect.sh, in shard 1. The floors job is placed in the workflow's new plan.
+  - Cargo.lock: main's, plus kit-autocorrect and its test dependency spellbook 0.4.2 (with foldhash), added by cargo.
+  - The crate's README links D221. kit/docs/changes.md has a New entry.
+- 2026-12-22T13:23Z Run 51061535241 on a91862aa (main merged, main's pin cb0f6aa1) passed every job on arm64, x86_64 and macOS.
+  - The autocorrect part: 15 of 15 PASS on both architectures, 13 s on arm64 and 12 s on x86_64, in shard 1.
+  - The job 'autocorrect floors (arm64)': 0m58s, 9 floor tests passing with the fetched dictionaries.
+  - Behaviour shards, arm64: 9m15s to 9m54s.
+- 2026-12-22T13:24Z checked: The patches are on the fork with their notes and proving checks, and in the port's table
+- 2026-12-22T13:24Z Landed on main as 21acae15, from a91862aa, on run 51061535241 read by the coordinator.
+  - All 15 autocorrect lines PASS on arm64 and on x86_64 with the same values; shards PASS 332 / 349 / 572 / 457 on arm64 with 0 FAIL; the floors job passed its 9 tests (English and German, three variants).
+  - The landed tree is the run's tree plus what main gained meanwhile: the scroll curve's default (T404, four files of the compositor and its checks, green on main's own run) and documents. Main's run on the merge is the check of the two together.
+  - The three renderer patches were already in main's pin; their files and notes are now beside the others.
+  - The task stays open for one thing: which of the three variants is the default (As Measured today), the owner's to say in the thread.

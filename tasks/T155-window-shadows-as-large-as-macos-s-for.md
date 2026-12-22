@@ -5,9 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T00:23Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T14:33Z
 ---
 
 ## Goal
@@ -30,6 +28,10 @@ To see: Foundations / Shadows / "Window shadows: macOS's size, before and after"
 3. Dark needs more work (say what)
 
 Lean: 1
+
+## Answer
+
+- 2026-12-22T12:48Z option 1: Keep dark, and take the proposed light too; We'll tweak further later.
 
 ## Done when
 
@@ -74,3 +76,41 @@ Lean: 1
   - To put to the owner as it is: by measurement macOS's shadow is not larger than ours was, it is darker close to the window, and the step between the two states is larger;
   - and the light values, behind the entry's switch.
 - 2026-12-22T00:23Z asked: Window shadows, sized against macOS's. To see: Foundations / Shadows / "Window shadows: macOS's size, before and after". - Dark is on main: the selected window's shadow reaches 56 pt (macOS 55), down from 88. - Light is unchanged. Values fitted the same way are behind the switch "Light window shadow: Proposed". (1: Keep dark, and take the proposed light too; 2: Keep dark, and leave light as it is; 3: Dark needs more work (say what))
+- 2026-12-22T12:48Z answered: option 1 (Keep dark, and take the proposed light too); We'll tweak further later.
+- 2026-12-22T12:48Z The owner answered, 2026-12-22T12:48Z: "Keep dark, and take the proposed light too; We'll tweak further later."
+  - So the proposed light window shadow becomes the default, for the selected and the unselected window. Given to the painter agent: the tokens, the canvas entry without its switch, the design notes, the pictures that change read one by one, and a run on both architectures. The real windows on our desktop take the same tokens through the painter's piece, so its pictures change too.
+- 2026-12-22T12:48Z started
+- 2026-12-22T12:49Z The owner, 2026-12-22, to the coordinator, on their answer: "I meant 'we'll tweak further later TOO'. For now we can go with the proposed values."
+  - So the proposed light values land as they are; a later round on the window shadows, light and dark, is the owner's to open.
+- 2026-12-22T12:52Z Started on kit/t155-light-shadow from main c0a9e56e.
+  - shadow-window and shadow-window-inactive take the light values the owner chose (0 18 41 at 42%, and 0 7 17 at 24%), in the same layer as dark's, with light-dark colors; dark draws as before.
+  - The largest window shadow reach is now 59 points in both appearances (light's was 104), so the compositor's SHADOW_REACH_MAX goes from 104 to 59. The piece at scale 2 and radius 18 goes from 489 to 309 pixels a side. Its check, the painter check and the docs are updated.
+  - The input region around a window does not depend on the shadow (the resize band is 8 points, EDGE_BAND).
+  - The canvas entry loses its switch. The window checks now judge light against macOS's as they judge dark, and the elevation check no longer asks the window's light values to be unchanged.
+  - Pushed 944e6e37 [skip ci]; measuring the entry on the remote machine.
+- 2026-12-22T12:59Z Light measured on the entry's snapshot (remote machine, scale 2; scale 1 within .01), with shadows-window-macos.mjs, after the change. Opacity below the window's bottom edge at 2, 4, 8, 16, 24, 32, 48 and 64 pt, then where it falls under 2%:
+  - Light, selected: .33 .32 .29 .23 .16 .10 .03 0; 51 pt. macOS: .32 .31 .28 .22 .16 .10 .03 .01; 52 pt. Before: 83 pt.
+  - Light, not selected: .18 .16 .11 .04 0 0 0 0; 18 pt. macOS: .16 .15 .11 .03 .01 0 0 0; 17 pt. Before: 13 pt.
+  - Dark is unchanged: 56 and 21 pt.
+  - Every shadows-window-macos line passes, light now judged as dark; no shadows-elevation line fails.
+  - Cost on the CPU painter, the Materials desktop drag, light, before and after interleaved (median encode per frame):
+  - scale 1: 23.27, 23.46, 22.91 ms before; 21.54, 21.78, 22.12 after.
+  - scale 2: 55.76, 56.12, 55.45 before; 52.07, 53.59, 51.85 after.
+  - The GPU painter was not measured: one layer over a smaller area instead of two.
+  - The compositor's shadow piece at scale 2 and radius 18: 309 pixels a side instead of 489 (0.38 MB instead of 0.96).
+  - Pushed 7739e451 with [x86_64] [painter] for the full run.
+- 2026-12-22T13:04Z The compositor's change (frames.rs and its check) came in the [skip ci] commit, so its workflow did not start on the push. I started it by hand on the branch: desktop run 51064590349. The kit run is 51063542755 at 7739e451.
+- 2026-12-22T13:25Z Run 51063542755 at 7739e451: every arm64 job passed. painter, conformance and unit-pictures pass, and so do the four behaviour shards.
+  - The x86_64 test jobs were cancelled after 6m30s. No push came to the branch, so the cause is not known; I asked the coordinator before starting them again.
+  - The compositor workflow, started by hand (run 51064590349), passed: shadow_reach accepts the 59-point reach at scale 1 and 2.
+  - Pictures, arm64, against main's run 51063183671 (a713353a, the same kit/ tree as this branch's base):
+  - 100 of 782 differ: 96 light pictures with windows, and the window-shadows entry in light and dark at both scales. The entry differs because its layout lost the third column.
+  - No other dark picture differs.
+  - In every one, each changed pixel is the same colour scaled on every channel (a black shadow's opacity), except one pixel rounded at a channel of 10 or 11.
+  - Finding: inside translucent sidebars (Sidebar scroll fade compare, Materials) up to 2 levels change over most of the sidebar. The window's shadow is drawn under the window too, and shows through its translucent material: about .44 under the old light layers against .42 under the new one. The opaque sidebar shows 0 changed.
+  - Three side by side (before, after, difference) are under the worktree's build/t155/.
+- 2026-12-22T13:26Z The agent's report, 2026-12-22T13:25Z: head 7739e451 on kit/t155-light-shadow. arm64 passed on run 51063542755 (the painter's and the window-shadow checks included); the compositor's run 51064590349 passed. The run's x86_64 jobs were cancelled from outside at 13:24:56Z with every other branch run; held until the cause is known.
+  - The coordinator looked at the before, after and difference pictures of windows on a desktop in light: only the shadow's ring differs, the windows' insides not at all, and the new shadow is tighter and closer under the window.
+  - A finding beside it, older than this change: a shadow shows through its own translucent box (T490).
+- 2026-12-22T13:45Z Waiting on runners: the coordinator restarted run 51063542755's cancelled x86_64 jobs at about 13:31Z. At 13:51Z all six were still queued, none started.
+- 2026-12-22T14:33Z x86_64 pictures of run 51063542755 (second attempt) against main's run 51063183671: the same 100 of 782 differ as on arm64, no other. 98 are light; the 2 dark ones are the window-shadows entry, whose layout changed. Every changed pixel is shadow-like, but for the same single rounded pixel.
