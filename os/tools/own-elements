@@ -88,6 +88,9 @@ cache_elements() {
   # The play set (task T299): TEST/dev image only, small too.
   echo kit/play.bst
   echo kit/painter.bst
+  # Our apps in the image (task T519, os/docs/apps.md): Files and the list
+  # of system apps, TEST/dev image only for now; small, so in this entry.
+  printf '%s\n' apps/files.bst apps/system-apps.bst
   if nvidia; then printf '%s\n' nvidia/kernel-modules.bst nvidia/userspace.bst nvidia/settings.bst nvidia/stack.bst; fi
   # The product image's stack, which the TEST image's holds: base.yml's
   # image job builds it, and the job that composes the product images after

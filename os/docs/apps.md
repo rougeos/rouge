@@ -1,0 +1,80 @@
+# An app of ours in the image
+
+How an app built on our framework gets into the image as a plain program, not a Flatpak (D203): its element, the three files the session starts it through, the list of system apps, the start at sign-in, and the checks. Files (`com.rougeos.Files`, `apps/files`) is the first, task T519. Settings comes next and follows this page.
+
+Today the framework, and so every app on it, is in the TEST/dev image only (`os/files/product-absent`). An app's element goes into `os/elements/oci/test/stack.bst`; it moves to the product's stack with the framework.
+
+## The pieces
+
+| Where | What | Who |
+| --- | --- | --- |
+| `apps/<name>/README.md`, "on the image" | The app's offline build command, the files it installs, what it needs at run time | The apps coordinator |
+| `os/elements/apps/<name>.bst` | The element: builds the app, installs it and its three session files | The OS coordinator |
+| `os/files/apps/system-apps.list` | The ids of our own system apps, which may run with no window and no status icon | The OS coordinator, on the owner's word |
+| `os/files/apps/at-sign-in.conf` | The drop-in for an app that the session starts at sign-in | The OS coordinator |
+| `os/elements/oci/test/stack.bst`, `os/tools/own-elements`, `os/files/product-absent` | One line each | The OS coordinator |
+
+## The element
+
+Copy `os/elements/apps/files.bst`. What it does, in order:
+
+1. **The same commit as the framework.** Its `git_repo` source is pinned to the commit `kit/node-host.bst` is pinned to, and its first build step refuses another (the native module's `source-commit`): an app's bundle talks to the module through its protocol. So the desktop's pin is now six elements (`kit/node-host.bst`, `launcher`, `play`, `painter`, `rouge/compositor.bst` and each app's), moved together in one commit.
+2. **The workspace.** `os/files/kit-launcher/node-modules.mjs` links the workspace's own packages (the root `package.json`'s `workspaces`, `apps/*` among them) and the build tools' npm packages (`kit/tools/*.bst`). There is no network in the sandbox and nothing comes from npm at build time. Every folder under `apps/` needs a `package.json`; kit's unit job runs the same resolver on every commit (`kit/tests/ci/image-resolver.sh`), so a tree it refuses is red there first.
+3. **The declaration.** The app's `package.json` `kit` section is read and checked for what the element relies on: the id, a window, and `runsWithoutWindow` for an app that stays with no window.
+4. **The build**, as the app's README says it: `kit-react build` from the app's folder, with `ESBUILD_BINARY_PATH` pointing at `kit/tools/esbuild.bst`'s binary.
+5. **The three session files**, written by the framework's command from the declaration, into an empty folder:
+
+   ```sh
+   cd apps/<name>
+   node ../../kit/packages/cli/node/cli.mjs service-files --installed /usr/lib/rouge/apps/<name> --out "$OUT"
+   ```
+
+   The element checks the few lines the session depends on and installs the files as written. It never writes or edits them: a fault in them is the framework's to fix (kit's `packages/cli/node/service-files.mjs`), reported to the desktop's coordinator.
+6. **Installed**, root's and 0644:
+
+   | Path | From |
+   | --- | --- |
+   | `/usr/lib/rouge/apps/<name>/package.json`, `dist/app.mjs` | the app; the launcher takes only a folder directly under `/usr/lib/rouge/apps` |
+   | `/usr/share/applications/<id>.desktop` | the command: `DBusActivatable=true`, so a launcher that knows the interface calls the app on the bus |
+   | `/usr/share/dbus-1/services/<id>.service` | the command: the bus starts the app through the user manager (`SystemdService=`), never by itself (`Exec=/bin/false`) |
+   | `/usr/lib/systemd/user/app-<id>.service` | the command: the unit, in `app.slice`, named as spec 32 names an app's unit; for an app that runs without a window, started `--windowless` and restarted after a crash |
+
+The bundle holds React, the reconciler, the scheduler and kit's icons; their licences are `kit/launcher.bst`'s, under `/usr/share/licenses/rouge-kit`. An app that bundles anything else installs its licence too.
+
+The framework's own launcher checks, at each start, that the process holding the app's name runs in exactly `.../app.slice/app-<id>.service` when the image ships that unit (`kit/crates/backend-rune/src/bus.rs`, `IMAGE_UNITS`); a start from outside it (a terminal, the strip's opener) has the user manager start the unit and hands its launch over. So the unit must be at that path.
+
+## Started at sign-in
+
+An app that the owner has said starts at sign-in with no window (Files: D225, point 1) gets two more files from its element, and no change to the unit:
+
+- `/usr/lib/systemd/user/graphical-session.target.wants/app-<id>.service`, a link to `../app-<id>.service`: the session's target starts it, at each sign-in and again after the compositor restarts;
+- `/usr/lib/systemd/user/app-<id>.service.d/50-at-sign-in.conf` (`os/files/apps/at-sign-in.conf`): `After=` and `PartOf=graphical-session.target`, as spec 34 (section 3) asks of the desktop's own units. It starts once the compositor is ready, with `WAYLAND_DISPLAY` in the user manager's environment, and stops with the target: at the session's end, and while the compositor restarts.
+
+The same unit serves a launch through the bus and a restart after a crash. Nothing is written per person.
+
+## The list of system apps
+
+`/usr/lib/rouge/system-apps.list` (`os/elements/apps/system-apps.bst`): one app id a line, `#` comments. These are our own system apps (D85's refinement, spec 32 section 3.1): apps of the image that may run with no window and no status icon, and are left out of the list of what runs in the background. It holds Files alone (D225, point 2); another app goes on it only by name, on the owner's word.
+
+Its element checks each id against the apps it is built with: an app under `/usr/lib/rouge/apps` that declares `kit.runsWithoutWindow`, with its unit in `/usr/lib/systemd/user`. So an app is added to the list and to the element's `build-depends` in one change.
+
+What reads it: the session's background service (spec 32, section 3.1, and the caller check of section 1.2), which is not built yet. Until it is, nothing reads the file; it is shipped in the form `kit/docs/proposals/app-lifetime.md` (section 8, "The base system") gives.
+
+## The checks
+
+- **At build time**, in the element: the commit, the declaration, the three files' names and the lines the session depends on; in `system-apps.bst`, each id against the image's apps. `os/tools/own-elements check` (in lint) fails on an element in no cache list; `os/tools/product-absent` on an app element in a product image.
+- **The desktop entries' MIME cache** (lint, both architectures, `os/tools/desktop-entries-check`; [desktop-entries.md](desktop-entries.md)): the app's entry is in it with no step of its own. An entry that declares `MimeType=` is checked to be found by GIO for each kind; Files declares none.
+- **In a running session**, integrity G8 (recorded by `t_play`, with G7, in the `graphics` group, x86_64), for Files:
+  - before the session, as root: the image's own copy of the framework's command writes the three files byte for byte as installed; modes and owners; the link and the drop-in; the list; `desktop-file-validate` on the entry;
+  - after sign-in: the unit active in `app.slice`, ordered after and part of `graphical-session.target` and wanted by it, its main process started `--windowless`, owning the app's name on the session bus, with no window;
+  - an `Activate` on `org.freedesktop.Application` (busctl, as the user) opens one window in that same process; a second `Activate`, and the strip's opener (a start from outside the unit), reach the same process and leave the one window;
+  - the app's data folder under `~/apps/<id>/` is the person's, mode 700;
+  - after `rouge-session stop`, the app is no longer running and its unit is neither active nor failed.
+
+  For the next app, add its id to the same checks, or a G-numbered record of its own in the same session if it needs more.
+
+Not checked yet (app-lifetime.md, section 8, "The base system", items 3 and 4): a Flatpak app's `Activate` the same way, and a sandboxed caller refused by one of ours, on each way Flatpak starts a process. They need a Flatpak test app that is D-Bus activatable and carries `gdbus` or `busctl`, and an override that lets it see the name.
+
+## Moving the pin
+
+The six elements move together (point 1 above). `os/tools/bst source fetch kit/node-host.bst` after moving the refs prints the new digest of the native module's vendored crates if the workspace's lock changed ([cargo-source.md](cargo-source.md)). Then read `kit/docs/changes.md` since the old pin for what the image's tests read (app ids, window flags now in package files, colours), and the app's README for a changed build command.
