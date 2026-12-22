@@ -98,6 +98,11 @@ class InspectError(RuntimeError):
     pass
 
 
+def on(surface):
+    """A request's `surface` field, when a surface is named."""
+    return {} if surface is None else {"surface": surface}
+
+
 class Inspect:
     """Our inspect interface: tree, act, snapshot, idle, frames."""
 
@@ -113,14 +118,19 @@ class Inspect:
     def tree(self):
         return self.call("tree")
 
-    def act(self, id, action="press"):
-        return self.call("act", id=id, action=action)
+    # `surface`: in an app of shell surfaces, the surface's name; without one, the one shown
+    # (docs/protocol.md, "Inspect"; T543).
+    def act(self, id, action="press", surface=None):
+        return self.call("act", id=id, action=action, **on(surface))
 
-    def snapshot(self, path):
-        return self.call("snapshot", path=path)
+    def snapshot(self, path, surface=None):
+        return self.call("snapshot", path=path, **on(surface))
 
-    def idle(self, timeout=5):
-        return self.call("idle", wait=timeout + 5, timeout=timeout)
+    def idle(self, timeout=5, surface=None):
+        return self.call("idle", wait=timeout + 5, timeout=timeout, **on(surface))
+
+    def drawn(self, id, surface=None):
+        return self.call("drawn", id=id, **on(surface))
 
     def frames(self):
         return self.call("frames", wait=3)
@@ -411,6 +421,23 @@ def pointer(*cmd):
 # After a frame the platform only took ("sent"), how long the compositor may take to show it: two
 # refreshes at 60 Hz and some. A frame the display confirmed needs none.
 SENT_GRACE_S = 0.05
+
+
+def surface_picture(app, surface, rect, path):
+    """What the display shows where the shell surface `surface` of `app` is (grim), at `rect`
+    (`[x, y, width, height]` on the display, which the caller knows from where it placed the
+    surface: no request tells a surface's place on the display), checked against the surface's
+    size in the inspect tree. Not the app's own render of the surface: the renderer draws no
+    picture of one (docs/protocol.md, "Inspect"; T543). Waits for the surface to be idle first."""
+    app.inspect.idle(5, surface=surface)
+    node = find(app.tree(), surface)
+    if node is None or node.get("role") != "shellSurface":
+        raise InspectError(f"surface_picture: no shell surface {surface}")
+    w, h = node["bounds"][2:]
+    if (round(w), round(h)) != (round(rect[2]), round(rect[3])):
+        raise InspectError(f"surface_picture: {surface} is {w}x{h}, not the {rect[2]}x{rect[3]} asked for")
+    time.sleep(SENT_GRACE_S)
+    subprocess.run(["grim", "-g", f"{rect[0]},{rect[1]} {rect[2]}x{rect[3]}", path], check=True, timeout=10)
 
 
 def screenshot(app, path):

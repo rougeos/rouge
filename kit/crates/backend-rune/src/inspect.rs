@@ -111,30 +111,9 @@ fn overlay_for(surface: Option<&str>) -> Result<Option<&'static str>, String> {
             None => Ok(None),
         };
     }
-    choose(surface, &crate::shell::addressed())
-}
-
-/// Which of the surfaces `all` a request for `surface` takes (see [`overlay_for`]).
-fn choose(surface: Option<&str>, all: &[crate::shell::Addressed]) -> Result<Option<&'static str>, String> {
-    let names = || all.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", ");
-    match surface {
-        Some(n) => {
-            let a = all.iter().find(|a| a.name == n).ok_or_else(|| format!("no shell surface {n:?} (declared: {})", names()))?;
-            a.overlay.map(Some).ok_or_else(|| format!("shell surface {n:?} is not shown"))
-        }
-        None => {
-            let shown: Vec<&crate::shell::Addressed> = all.iter().filter(|a| a.overlay.is_some()).collect();
-            match shown.as_slice() {
-                [one] => Ok(one.overlay),
-                [] => Err(format!("no shell surface is shown (declared: {})", names())),
-                many => Err(format!(
-                    "{} shell surfaces are shown ({}): name one with \"surface\"",
-                    many.len(),
-                    many.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", ")
-                )),
-            }
-        }
-    }
+    let all = crate::shell::addressed();
+    let declared: Vec<(&str, bool)> = all.iter().map(|a| (a.name.as_str(), a.overlay.is_some())).collect();
+    Ok(kit_core::inspect::surface_for(surface, &declared)?.and_then(|i| all[i].overlay))
 }
 
 /// The content of a tree the renderer dumped: the children of its accessibility root.
@@ -574,28 +553,5 @@ fn drawn_of(e: &Value) -> Drawn {
         moving: flag("moving") || rect("target").is_some(),
         exiting: flag("exiting"),
         following: None,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::shell::Addressed;
-
-    fn surfaces(list: &[(&str, Option<&'static str>)]) -> Vec<Addressed> {
-        list.iter().map(|(n, o)| Addressed { name: n.to_string(), overlay: *o }).collect()
-    }
-
-    #[test]
-    fn a_request_takes_the_surface_named_or_the_one_shown() {
-        let two = surfaces(&[("menu-bar", Some("app.menu-bar")), ("dock", Some("app.dock")), ("panel", None)]);
-        assert_eq!(choose(Some("dock"), &two), Ok(Some("app.dock")));
-        assert_eq!(choose(Some("panel"), &two), Err("shell surface \"panel\" is not shown".into()));
-        assert_eq!(choose(Some("nope"), &two), Err("no shell surface \"nope\" (declared: menu-bar, dock, panel)".into()));
-        assert_eq!(choose(None, &two), Err("2 shell surfaces are shown (menu-bar, dock): name one with \"surface\"".into()));
-        let one = surfaces(&[("menu-bar", Some("app.menu-bar")), ("panel", None)]);
-        assert_eq!(choose(None, &one), Ok(Some("app.menu-bar")));
-        let none = surfaces(&[("panel", None)]);
-        assert_eq!(choose(None, &none), Err("no shell surface is shown (declared: panel)".into()));
     }
 }

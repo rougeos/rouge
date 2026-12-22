@@ -199,6 +199,27 @@ pub trait Inspector: Send + Sync {
     }
 }
 
+/// Which of an app's shell surfaces a request for `surface` takes (T543): `declared`, each
+/// surface's name and whether it is asked to be shown, in order. The one named, which must be
+/// shown; without a name, the one shown, and an error when none or several are.
+pub fn surface_for(surface: Option<&str>, declared: &[(&str, bool)]) -> Result<Option<usize>, String> {
+    let names = |shown_only: bool| declared.iter().filter(|d| d.1 || !shown_only).map(|d| d.0).collect::<Vec<_>>().join(", ");
+    match surface {
+        Some(n) => {
+            let i = declared.iter().position(|d| d.0 == n).ok_or_else(|| format!("no shell surface {n:?} (declared: {})", names(false)))?;
+            if declared[i].1 { Ok(Some(i)) } else { Err(format!("shell surface {n:?} is not shown")) }
+        }
+        None => {
+            let shown: Vec<usize> = (0..declared.len()).filter(|&i| declared[i].1).collect();
+            match shown.as_slice() {
+                [one] => Ok(Some(*one)),
+                [] => Err(format!("no shell surface is shown (declared: {})", names(false))),
+                many => Err(format!("{} shell surfaces are shown ({}): name one with \"surface\"", many.len(), names(true))),
+            }
+        }
+    }
+}
+
 /// Answers one request line.
 pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
     let reply = (|| -> Result<Value, String> {
