@@ -40,8 +40,11 @@ process of the session may make them. Checked:
   refused calls show nothing and run none of the app's code, a valid one after them is its one
   launch, two at once give the valid one, a start with no call acts as an activate after 250 ms;
   a start whose calls were all refused ends after its quiet time, status 0; bursts of valid opens
-  sent across that end are each delivered once or answered `Ending`, and none hangs. The quiet
-  times are the checks' (KIT_QUIET_FOR_MS, the `test-hooks` feature), not the shipped 30 s.
+  sent across that end are each delivered once or answered `Ending`, and none hangs; and, with
+  the window between the gate and the release held open (KIT_HOLD_BEFORE_RELEASE_MS), our
+  launcher's open sent into it is answered `Ending`, sent again, and delivered once by the next
+  process, the ending start exiting 0. The quiet times and the hold are the checks' (the
+  `test-hooks` feature), not the shipped 30 s.
 - **together**: two starts at once give one process, which is given both launches.
 - **quitting**: a start while the app quits (its `quit` action; no unit, so nothing restarts it)
   gives a new process that owns the name.
@@ -1138,6 +1141,8 @@ QUIET_MS = 2000
 EDGE_QUIET_MS = 300
 # Where those bursts start, after the refused call's answer.
 EDGE_OFFSETS_MS = (280, 300, 320, 350)
+# How long the ending of the held start waits between its gate and its name's release.
+HOLD_MS = 1500
 NO_HOOKS = "the native module was built without the checks' hooks (KIT_ADDON_FEATURES=test-hooks crates/node-host/build-addon.sh)"
 
 
@@ -1164,7 +1169,7 @@ def from_bus(work):
     class App:
         """An app the bus starts: its folder, its start script (each start counted, each status
         written), its service file."""
-        def __init__(self, app_id, name, quiet_ms=None):
+        def __init__(self, app_id, name, quiet_ms=None, hold_ms=None):
             self.id, self.path = app_id, "/" + app_id.replace(".", "/")
             self.dir = os.path.join(work, name)
             os.makedirs(self.dir, exist_ok=True)
@@ -1180,6 +1185,8 @@ def from_bus(work):
                 f.write(f"export LAUNCHES_OUT='{self.out}' RUNE_CPU_FIRST=only KIT_TRACE_LAUNCH=1\nunset KIT_NEW_INSTANCE\ncd '{self.dir}'\n")
                 if quiet_ms is not None:
                     f.write(f"export KIT_QUIET_FOR_MS={quiet_ms}\n")
+                if hold_ms is not None:
+                    f.write(f"export KIT_HOLD_BEFORE_RELEASE_MS={hold_ms}\n")
                 f.write(f"echo start >> '{self.starts}'\n")
                 f.write(f"'{NODE}' '{CLI}' start --bundle '{BUNDLE}' --size 400x300 --from-bus 2>>'{self.err}'\n")
                 f.write(f"echo $? >> '{self.status}'\n")
@@ -1232,6 +1239,7 @@ def from_bus(work):
 
     quiet = App(ID + "Quiet", "from-bus-quiet", QUIET_MS)
     edge = App(ID + "Edge", "from-bus-edge", EDGE_QUIET_MS)
+    held = App(ID + "Held", "from-bus-held", EDGE_QUIET_MS, HOLD_MS)
     app = App(ID, "from-bus")
     subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
                     "--method", "org.freedesktop.DBus.ReloadConfig"], capture_output=True, timeout=10)
@@ -1370,8 +1378,43 @@ def from_bus(work):
             edge.stop()
         hooked = all(c.get("quiet_ms") == EDGE_QUIET_MS for c in edge.first_calls())
         check("launches.from-bus.across-the-quiet-end", hooked and not problems, {"rounds": rounds, "problems": problems[:4], "hooks": None if hooked else NO_HOOKS})
+
+        # The window itself, made to last (KIT_HOLD_BEFORE_RELEASE_MS, the checks' hook): the end
+        # decided, the gate shut, the name still held. Our launcher's open sent into it is
+        # answered `Ending`; the launcher sends it again once the name is free, and the next
+        # process (here the launcher itself, as no unit is in between) is given it, once; the
+        # ending start exits 0.
+        folder = os.path.join(base, "held")
+        os.makedirs(folder, exist_ok=True)
+        code, said = held.call("Open", f"['file://{note}']", "{}")
+        hold = wait_for(lambda: [l for l in held.lines(held.err) if '"what":"hold"' in l], 10, 0.002)
+        launcher_err = os.path.join(held.dir, "launcher.err")
+        with open(launcher_err, "w") as err:
+            launcher = subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE, "--size", "400x300", "--open", folder], cwd=held.dir,
+                                        env=env(LAUNCHES_OUT=held.out, KIT_TRACE_LAUNCH="1", **PAINTER_ENV["cpu"]), stdout=subprocess.DEVNULL, stderr=err)
+        try:
+            wait_for(lambda: held.launches(), 15, 0.02)
+            wait_for(lambda: held.lines(held.status), 10, 0.02)
+            time.sleep(0.5)
+            retries = [json.loads(l) for l in held.lines(launcher_err) if '"what":"retry"' in l]
+            fc = held.first_calls()
+            hooked = bool(hold) and bool(fc) and fc[-1].get("quiet_ms") == EDGE_QUIET_MS
+            check("launches.from-bus.ending-retried", hooked and code != 0 and "KindNotOpened" in said and held.lines(held.status) == ["0"]
+                  and fc[-1].get("outcome") == "Refused" and any(r.get("after") == "com.rougeos.Launch.Ending" for r in retries)
+                  and held.launches() == [{"kind": "open", "paths": [folder]}] and launcher.poll() is None and held.owner() == launcher.pid
+                  and held.lines(held.starts) == ["start"],
+                  {"refused": [code, said[-160:]], "hold": hold[:1], "first_status": held.lines(held.status), "first_call": fc[-1:], "launcher_retries": retries,
+                   "launches": held.launches(), "next_process": {"alive": launcher.poll() is None, "owns_the_name": held.owner() == launcher.pid},
+                   "bus_starts": held.lines(held.starts), "launcher_said": None if retries else held.lines(launcher_err)[-5:], "hooks": None if hooked else NO_HOOKS})
+        finally:
+            if launcher.poll() is None:
+                launcher.terminate()
+                try:
+                    launcher.wait(5)
+                except subprocess.TimeoutExpired:
+                    launcher.kill()
     finally:
-        for x in (app, quiet, edge):
+        for x in (app, quiet, edge, held):
             os.remove(x.service)
             x.stop()
 

@@ -76,6 +76,18 @@ const FIRST_CALL_WITHIN: Duration = Duration::from_millis(250);
 /// in any 10 s of systemd's default limit for the others (5 in 10 s).
 const QUIET_FOR: Duration = Duration::from_secs(30);
 
+/// In the behaviour checks' build only (the `test-hooks` feature): with KIT_HOLD_BEFORE_RELEASE_MS,
+/// the serving thread waits that long, reading nothing, between the gate shutting and the name
+/// being let go, said in one trace line as it begins; so that a check can send a call into that
+/// window and see it answered `Ending` (launches.py, `from-bus.ending-retried`).
+fn hold_before_release() {
+    #[cfg(feature = "test-hooks")]
+    if let Some(ms) = std::env::var("KIT_HOLD_BEFORE_RELEASE_MS").ok().and_then(|v| v.parse::<u64>().ok()) {
+        eprintln!(r#"{{"event":"trace-launch","what":"hold","ms":{ms}}}"#);
+        std::thread::sleep(Duration::from_millis(ms));
+    }
+}
+
 /// QUIET_FOR, or in the behaviour checks' build (the `test-hooks` feature) KIT_QUIET_FOR_MS.
 fn quiet_for() -> Duration {
     #[cfg(feature = "test-hooks")]
@@ -331,6 +343,7 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>) -> Claim {
                 // had already routed here, read during the release and after it, are judged and
                 // answered: a refused one as refused, one that would be taken with `Ending`
                 // (Application::call), which our launcher sends again.
+                hold_before_release();
                 conn.release_name(&name, RELEASE_WITHIN).ok();
                 is_released = true;
                 set_released(&ours);
@@ -546,7 +559,12 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
         _ => Some("org.freedesktop.DBus.Error.Disconnected"),
     };
     Forward::Done(Claim::Refused(match launch::after_call(name) {
-        AfterCall::Retry => return Forward::OwnerGone,
+        AfterCall::Retry => {
+            if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
+                eprintln!(r#"{{"event":"trace-launch","what":"retry","after":"{}"}}"#, launch::printable(name.unwrap_or("")));
+            }
+            return Forward::OwnerGone;
+        }
         AfterCall::Unknown => {
             let within = if matches!(own, Launch::Open { .. }) { FORWARD_OPEN_WITHIN } else { FORWARD_WITHIN };
             format!("{id} was sent the launch and did not answer within {} s: it may have it; nothing is sent again", within.as_secs())

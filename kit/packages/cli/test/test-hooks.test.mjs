@@ -1,4 +1,5 @@
-// The behaviour checks' hooks (the `test-hooks` cargo feature: KIT_QUIET_FOR_MS, KIT_TEST_MIME_DIR)
+// The behaviour checks' hooks (the `test-hooks` cargo feature: KIT_QUIET_FOR_MS,
+// KIT_HOLD_BEFORE_RELEASE_MS, KIT_TEST_MIME_DIR)
 // are built into the checks' native module only, never into the image's (T558).
 import { test } from "node:test";
 import assert from "node:assert/strict";

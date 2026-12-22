@@ -194,6 +194,13 @@ about ten times the worst figure.
   have reached the app, and does not send it again: it may have been taken. A call that comes
   after the release is held by the bus for the next process (`Type=dbus`; 20 of 20 in the same
   trials).
+- A caller that is not our launcher sees the window between the end's decision and the release as
+  an error: its call, routed to the ending start, is answered `com.rougeos.Launch.Ending` ("the
+  app is ending: the launch did not reach it; start it again"). The open was not given to the app.
+  A plain bus client (a file manager of another toolkit, `gdbus call`) must send it again to the
+  app's name, which the bus then holds for the next process, or the open is lost; our launcher
+  does so itself, within its second. Checked with the window held open by the checks' hook
+  (`KIT_HOLD_BEFORE_RELEASE_MS`): `launches.from-bus.ending-retried`.
 - A start of the app's own unit that finds its name held by a process outside the unit (a
   development copy) says so in one line and ends with status 0, so that the manager does not
   count it toward the start limit and lock the app out once that process has gone (T579). A
