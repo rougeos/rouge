@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:37Z
+updated: 2026-12-22T16:40Z
 ---
 
 ## Goal
@@ -57,3 +57,4 @@ To find out first: whether the control can report its animated size as its layou
   - Newly moving: around AnimatedNumber and an animated CrossFade (intended); NowPlayingMover while it moves (transforms only, rare); the demo's toasts column (an improvement).
   - Failing check started on the remote machine: run 20261222-163311-e629.
 - 2026-12-22T16:37Z The coordinator stopped the inferred rule after three rounds of refinement, before anything was built: stated statically it needed a per-axis definition of 'sized to its content', a clause for stretched children, a limit on where a curve may start and a two-way pass, and still moved things nobody asked to move; decided after layout it is one sentence but a patch on the renderer. Decided instead: the core's rule stays (an element with no curve takes its parent's or a direct child's); what surrounds an animated resize follows when its author gives it the same spring, documented with the smallest example in both components' READMEs and the motion doc; the library fixes only what is its own (the component's outermost element must be the one that carries the curve). Following decided after layout is written down as not done, with what it would take, for the next renderer move (T385).
+- 2026-12-22T16:40Z New plan from the coordinator, 16:37Z: the core's rule stays; the boxes around an animated resize get the same spring from their author, documented; the library fixes only its own outermost element; the check in two halves; three real places annotated; a 'not done, and why' in the motion doc for T385.
