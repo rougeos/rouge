@@ -1,0 +1,260 @@
+# Settings: the map of areas (T372)
+
+The design of the Settings app, for the first design round. Nothing here is decided: it is what the prototype beside this file shows, and the choices put to the owner.
+
+The owner's words that set the direction (2026-12-22):
+
+> I find the macOS settings utterly confusing. We need to really find a way to crack a simpler organization structure and layout that makes it truly easier for people to find what they're looking for. Also: great, fast search.
+
+So other systems are a reference here, not a model. The organization is chosen by a test (below), and search is the first way in.
+
+The data behind every table is code, so the map, the canvas notes and the prototype cannot drift apart:
+
+- `catalog.ts`: every setting (about 150), grouped into 25 things (Wi-Fi, Display, Backup...).
+- `structures.ts`: the candidate organizations, as lists of areas holding things.
+- `test-list.ts`: the 56 things people open Settings for, and the scoring.
+- `search.ts`: the index and the search.
+
+## 1. The areas
+
+The leading candidate, "Ten rooms": ten areas in plain words, each holding a few things. A room opens on each thing's most used groups; the rest of a thing is one row further in ("All Wi-Fi Settings"). Every setting has one home; other places link to it.
+
+"Where it lives today" names the decision, spec or task that owns the setting in our system. "Not yet" means nothing exists to set.
+
+### Wi-Fi & Bluetooth
+
+- **Wi-Fi**: on or off, networks in range, known networks, asking to join. Today: system-wide network settings (D35, secrets hidden from users); the network stack is still to be settled (T197: systemd-networkd and NetworkManager disagree). Not yet settable.
+- **Bluetooth**: on or off, devices, pairing. Not yet.
+- **VPN & Shared Folders** (linked): VPN (per user, D35), private networks, shared folders on the network (D169, Q164), Ethernet, proxy. Not yet.
+- **Printers** (linked): printers and scanners. CUPS, `~/config/printers`, Q157. Not yet.
+
+### Screen & Look
+
+- **Display**: size in five steps from larger text to more space, with no number to type (D208), and the two ways of drawing it: exact, or drawn larger and shrunk (T268, T292: the compositor's `--scale-way`). Brightness, warmer colors at night (D210), arrangement of several displays, turning the screen off. The X11 per-app 2x switch (D208) is one step in.
+- **Appearance**: light, dark or automatic; the accent (D62: configurable); text size; scroll bars; translucency. Apps read these through the settings portal (T340).
+- **Wallpaper**: the picture, the lock screen's. D80.
+- **Dock & Windows** (linked): the dock's size and place (D151, Q149), window snapping and tiling (D172, Q167), the menus (D202), hot corners. Not yet settable.
+
+### Sound & Notifications
+
+- **Sound**: volume, where sound plays, the microphone and its level, the alert sound. D192, Q178. Not yet.
+- **Notifications**: Do Not Disturb, quiet hours, each app's notifications, previews, on the lock screen. D207, D210, D190. Not yet.
+
+### Keyboard & Mouse
+
+- **Trackpad & Mouse**: tap to click, scroll direction, pointer and scroll speed, secondary click, tap and drag, gestures; the mouse its own set. D200, T369, T370, and the touchpad pipeline's list (T271, below).
+- **Keyboard**: the shortcut key (Command, Control, or by keyboard: T094, D111), layouts (xkb, T332), shortcuts, autocorrect, dictation, key repeat, Caps Lock (D216, T343; D146, Q145; D147).
+
+The touchpad pipeline's draft list (T271, not yet seen by the owner), all applied live by the compositor: natural scrolling (on by default, owner, 2026-12-15); tap to click; tap and drag; drag lock; secondary click by two fingers or a corner; three-finger drag; tracking speed; scroll speed; glide after lifting (on); disable while typing (on); ignore the touchpad when a mouse is connected (off); gestures each on or off (pinch, rotate, smart zoom, swipe between pages, swipe between desktops and show all windows); force-sensing touchpads only: click strength, force click, silent clicking. One set for all touchpads of a user, the mouse its own. The prototype shows the first of these; the rest go into "All Trackpad & Mouse Settings".
+
+### Language & Time
+
+- Language, region, time zone, formats, 24-hour clock, first day of the week, units, setting the time. D154, Q153, D95, D217, spec 04 §5. Not yet.
+
+### Apps, Agents & Privacy
+
+- **Apps**: each installed app (Flatpaks, D21, D24, D26) with its own page: what it can use (camera, microphone, files, notifications), opening at sign-in, running in the background, its size, reset, uninstall. One place to change your mind (D143). Defaults (browser, mail, PDF) one step in. D184, D190, D196, D204; the Flatpak permission ceiling is built (T255, T256).
+- **Privacy & Security**: the same permissions by kind (camera, microphone, screen recording, location, files, background): one truth, two ways in. The camera and microphone light, which cannot be turned off (D85, D173). Signing in with apps (D173: off by default). The system's integrity (D102, D103, spec 21 §6.9: four states). Reports (D138, Q129).
+- **Agents**: what agents can reach (your files, the network, tools), what they ask before doing, and a way into the agent manager. No spec yet: D6, D23, `policy.toml` (spec 05 §2), Q20 to Q22, Q29, Q64.
+
+### You & Accounts
+
+- **You**: name, picture, password, how you sign in (password, fingerprint), asking for the password after sleep (Q65, spec 34 §6), your folder's encryption and recovery key (D22, D28, D120). The accounts service exists (os/accounts, spec 26). Automatic sign-in has no product spec; shown "Not Available".
+- **Online Accounts**: accounts that fill Mail, Calendar and Contacts (an Apple, Google or work account), and which of those each fills. D92, spec 17, D149, D150, Q148, Q208, Q209. Passwords and keys (Q180, D196).
+- **Other People**: the other accounts on this computer and their kind (administrator, standard, with limits). D111, D112, D128, D131, D158.
+
+### Updates & Backup
+
+- **Updates**: the system's update (an image, applied at the next restart), installing automatically, going back to the previous version (D185: Settings offers it), the channel (Q36; D112: administrators change it), apps' updates (spec 03 §7, D170, Q165, T112, D143). `rouge-update` is built; its timer is not enabled.
+- **Backup**: as simple as Time Machine: one switch and a drive or an online store, the last backup, restore. D100, D116 (restic, to a drive or S3), D126; file history on this disk is not a backup and is said so (D115: a snapshot every 15 minutes, kept 14 days). Spec 20 proposes this page.
+- **About This Computer** (linked): name, model, version, serial number.
+
+### Battery & Storage
+
+- **Battery & Power**: level and time left, what used it, the power mode, sleep, the lid, battery health. D119, D135, D165, D166, spec 22.
+- **Storage**: the disk at a glance; erasing the computer; resetting your account. D25, spec 04 §10, D155, Q31.
+
+### Accessibility
+
+- Screen reader, zoom, contrast, pointer size, reduce motion, captions, sticky keys. D42, Q27, spec 02 §12.
+
+### Left out on purpose
+
+- **No "General".** It is the catch-all every system grows (macOS's General has 15 pages). What was in it has a room by what it is: updates and About with backup, storage with battery, language with time, sharing with the network.
+- **No "Ours" or "Connections" group labels** in the product: a label over a group of rooms is one more word to read and decides nothing.
+- **No developer settings.** The dev environments (D152, Q150) have their own app.
+- **No Control Center, Lock Screen, Desktop & Dock, Game Center or Siri-like panes** of their own: what they hold is in a room above, or does not exist here.
+- **No per-device trackpad sets** in the first version (T271's lean).
+- **No settings for the agent manager's own work** (models, projects): those live in the agent manager; Settings holds only what agents may reach.
+
+## 2. How other systems group the same things
+
+| What | macOS (System Settings) | GNOME (Settings) | Windows 11 (Settings) | iPadOS (Settings) | Ten rooms |
+| --- | --- | --- | --- | --- | --- |
+| Wi-Fi, Bluetooth | Two panes | Two panes | Network & internet; Bluetooth & devices | Two panes | Wi-Fi & Bluetooth |
+| VPN, shares, Ethernet | Network; General ▸ Sharing | Network; Sharing | Network & internet | VPN under General | Wi-Fi & Bluetooth, one step in |
+| Printers | Printers & Scanners | Printers | Bluetooth & devices | none | Wi-Fi & Bluetooth, one step in |
+| Display size | Displays | Displays | System ▸ Display | Display & Brightness | Screen & Look |
+| Light or dark, accent | Appearance | Appearance | Personalization ▸ Colors | Display & Brightness | Screen & Look |
+| Wallpaper | Wallpaper | Appearance | Personalization ▸ Background | Wallpaper | Screen & Look |
+| Dock, windows | Desktop & Dock; Control Center | Multitasking; Ubuntu Desktop | Personalization ▸ Taskbar; System ▸ Multitasking | Home Screen & Multitasking | Screen & Look, one step in |
+| Sound | Sound | Sound | System ▸ Sound | Sounds | Sound & Notifications |
+| Notifications, focus | Notifications; Focus | Notifications | System ▸ Notifications | Notifications; Focus | Sound & Notifications |
+| Trackpad, mouse | Two panes | Mouse & Touchpad | Bluetooth & devices ▸ Touchpad, Mouse | General ▸ Trackpad & Mouse | Keyboard & Mouse |
+| Keyboard | Keyboard | Keyboard | Time & language ▸ Typing; Bluetooth & devices | General ▸ Keyboard | Keyboard & Mouse |
+| Language, region, time | General ▸ Language & Region; Date & Time | System ▸ Region & Language; Date & Time | Time & language | General ▸ Language & Region; Date & Time | Language & Time |
+| Apps and their access | Privacy & Security; General ▸ Login Items; Storage | Apps | Apps; Privacy & security | Each app's own pane | Apps, Agents & Privacy |
+| Online accounts | Internet Accounts | Online Accounts | Accounts ▸ Email & accounts | Mail ▸ Accounts | You & Accounts |
+| You, other people | Your name; Users & Groups; Touch ID & Password; Lock Screen | System ▸ Users | Accounts | Your name; Face ID & Passcode | You & Accounts |
+| Updates | General ▸ Software Update | System ▸ Software Updates (in GNOME Software) | Windows Update | General ▸ Software Update | Updates & Backup |
+| Backup | General ▸ Time Machine | none (a separate app) | Accounts ▸ Windows Backup | Your name ▸ iCloud Backup | Updates & Backup |
+| Battery, storage | Battery; General ▸ Storage | Power; System ▸ Storage | System ▸ Power & battery; System ▸ Storage | Battery; General ▸ Storage | Battery & Storage |
+| Accessibility | Accessibility | Accessibility | Accessibility | Accessibility | Accessibility |
+| About | General ▸ About | System ▸ About | System ▸ About | General ▸ About | Updates & Backup, linked |
+| Top-level rows | about 33 | about 15 | 11 | about 30 before the apps | 10 |
+
+### The faults of each, named
+
+- **macOS**: too many top-level panes (about 33) in one undifferentiated list; General is a catch-all of 15 pages; one subject split across panes (you: your name, Users & Groups, Touch ID & Password, Lock Screen; desktop: Desktop & Dock, Control Center, Wallpaper); the sidebar's search is weak; long panes with sheets behind "Options…" buttons; names of technologies (AirDrop & Handoff, Login Items & Extensions).
+- **GNOME**: plain and short, but System is a second catch-all, updates live in another app, backup in another app, and Apps hides the permissions that Privacy also shows only in part. Search finds panes, not settings.
+- **Windows 11**: few top-level rows, but deep nesting (three and four levels) and the same thing in two places (the touchpad under Bluetooth & devices, typing under Time & language); the old Control Panel still behind some links.
+- **iPadOS**: each app's pane at the bottom is clear (one place per app), but the list is about 30 rows before the apps, General is a catch-all, and accounts hide under the apps that use them.
+
+## 3. The test
+
+56 things people open Settings for, in their own words, each with the setting that answers it and the words a person would scan for (`test-list.ts`). Each candidate is scored without search:
+
+- **Steps**: one to open an area; one more if the setting is past the area's first screen or in a thing it only links to; one more for a row that leads further in.
+- **Wrong first look**: the first area whose name holds one of the person's words is not the one with the setting.
+- **No obvious place**: no area's name holds any of the words.
+
+| What a person wants | Ten rooms | Home first | By what you want to do | As macOS does it (reference) |
+| --- | --- | --- | --- | --- |
+| Connect to Wi-Fi | 1 | 1 | 1 | 1 |
+| Forget a network, or see its password | 3 | 3 | 3 | 2 |
+| Pair headphones | 1 | 1 | 1 | 1 |
+| Play sound through the headphones | 1 | 0 | 1 | 1 |
+| Turn the alert sound down | 2 | 2 | 2, wrong first (Notifications) | 1 |
+| Make the microphone louder | 2 | 2 | 2 | 1 |
+| Change the wallpaper | 1 | 1 | 2 | 1 |
+| Turn on dark mode | 1 | 1 | 1 | 1 |
+| Make text bigger | 1 | 1 | 1, wrong first (Accessibility) | 1, wrong first (Displays) |
+| Make everything bigger | 1 | 1 | 1, wrong first (Accessibility) | 1 |
+| Arrange two monitors | 1 | 1 | 1 | 1 |
+| Warmer colors at night | 2 | 2 | 2 | 1 |
+| Change the screen's brightness | 1 | 0 | 1 | 1 |
+| Change the accent color | 1 | 1 | 1 | 1 |
+| Tap to click | 1 | 1 | 1 | 1 |
+| Reverse the scroll direction | 1 | 1 | 1 | 1 |
+| Make the pointer faster | 1 | 1 | 1 | 1 |
+| Add a keyboard layout | 2 | 2 | 2 | 2 |
+| Use Control instead of Command | 1 | 1 | 1 | 1 |
+| Turn off autocorrect | 2 | 2 | 2 | 1 |
+| Change a keyboard shortcut | 2 | 2 | 2 | 2 |
+| Change the system language | 1 | 1 | 2 | 2, no obvious place |
+| Use a 24-hour clock | 1 | 1 | 2 | 2, no obvious place |
+| Set the time zone | 1 | 1 | 2 | 2, no obvious place |
+| Stop an app's notifications | 1 | 1 | 1 | 1 |
+| Do not disturb for an hour | 1 | 0 | 1 | 1 |
+| Add a Google account | 1 | 1 | 1 | 1, no obvious place |
+| Choose what an account fills (mail, calendar) | 1 | 1 | 1 | 1, no obvious place |
+| Change my password | 1 | 1 | 1 | 1, wrong first (Users & Groups) |
+| Change my name or picture | 1 | 1 | 1 | 1, wrong first (Users & Groups) |
+| Add a family member | 1 | 1 | 1 | 1 |
+| Ask for the password after sleep | 1 | 1 | 1 | 1 |
+| Check for an update | 1 | 0 | 1 | 2, no obvious place |
+| Go back after a bad update | 1 | 1 | 1 | 2, no obvious place |
+| Join the beta | 2 | 2 | 2 | 2, no obvious place |
+| Set up a backup to a drive | 1 | 0 | 1, wrong first (Battery & Storage) | 2, no obvious place |
+| Get back a deleted file | 1 | 1 | 1 | 2, no obvious place |
+| See which apps can use the camera | 1 | 1 | 1, wrong first (Apps & Agents) | 1 |
+| Stop an app from starting at sign-in | 2 | 2 | 2 | 3, wrong first (Users & Groups) |
+| Uninstall an app | 2 | 2 | 2 | 3, no obvious place |
+| Let an app reach a folder | 2 | 2 | 2 | 3, wrong first (Privacy & Security) |
+| Change the default browser | 2 | 2 | 2 | 2, no obvious place |
+| Limit what agents can reach | 1 | 1 | 1 | 2 |
+| See how much disk is left | 1 | 1 | 1 | 2, no obvious place |
+| Find what drains the battery | 1 | 1 | 1 | 1 |
+| Turn the screen off sooner | 2 | 2 | 2, wrong first (Battery & Storage) | 1 |
+| Why is the fan on? | 1 | 1 | 1 | 1 |
+| Which version is this? | 2 | 2 | 2 | 2, no obvious place |
+| Turn on the screen reader | 1 | 1 | 1 | 1 |
+| Reduce motion | 1 | 1 | 1 | 1 |
+| Connect to a shared folder on a NAS | 2 | 2 | 2 | 1 |
+| Add a printer | 2 | 2 | 1 | 1 |
+| Make the dock smaller | 2 | 2 | 2 | 1 |
+| Connect to a VPN | 3 | 3 | 2 | 2 |
+| Erase the computer to sell it | 2 | 2 | 2 | 2, wrong first (Privacy & Security) |
+| Save battery | 1 | 0 | 1 | 1 |
+| **Steps in all (mean)** | **77 (1.38)** | **71 (1.27)** | **79 (1.41)** | **79 (1.41)** |
+| **Within one step** | **37 of 56** | **37 of 56** | **34 of 56** | **36 of 56** |
+| **Wrong first look** | **0** | **0** | **6** | **6** |
+| **No obvious place** | **0** | **0** | **0** | **14** |
+
+**The caveat.** The look-words and the rooms were written by the same agent, so the zeros are partly by construction. The test needs a hallway test with people who have not seen it: give them the 56 sentences and watch where they click first. The reference's steps are understated: our panes are flatter than macOS's, which put many of these behind tabs, sheets and "Options…" buttons.
+
+What the test changed on the way: "Ask for the password after sleep" first went to Apps & Privacy, so You's password row is linked there; "Which version is this?" moved About into Updates & Backup; "Turn the screen off sooner" moved that setting from Battery to Display; dock, printer, VPN and shared folders had no obvious place until each room's row said what is inside it (the second line in the sidebar).
+
+### The candidates
+
+- **A. Ten rooms** (the lead): a sidebar of ten areas, each row with a second line saying what is inside; search at the sidebar's top.
+- **B. Home first**: the same ten rooms, but the window opens on a home page that is also the search page: what is used every day, live (Wi-Fi, Bluetooth, volume, where sound goes, brightness, Do Not Disturb, power mode), then what needs a look (the update, the last backup), then the ten rooms to go into, with Back. Fewest steps; one more step to move between rooms.
+- **C. By what you want to do**: areas named by the goal (Connect, See & Hear, Type & Point, Keep Safe, Apps & Agents...). Six wrong first looks: goals overlap (is the alert sound "See & Hear" or "Notifications"?).
+- **Reference: as macOS does it**: macOS's organization filled with our settings, so the comparison is of organizations, not contents.
+
+Where agents sit: A and B, in "Apps, Agents & Privacy" (their name in the room's name); C, in "Apps & Agents"; the reference, linked from Privacy & Security. In every one, typing "agents" finds them first.
+
+## 4. Search
+
+Search is the first way in, not a last resort.
+
+- **Typing anywhere** in the window, with nothing clicked, goes into the search field. Escape clears it; Return opens the first result.
+- **Instant**: every key filters. A scan of the whole index (about 150 settings) takes 0.1 to 0.6 ms on the development machine; no index structure is needed at this size.
+- **What is matched**: every word typed must begin a word of the setting's title, its other words, or its thing's name. Title words weigh most, then other words, then the thing; a phrase that matches from the start weighs more.
+- **Other words**: synonyms ("dark" finds Light or Dark), other systems' names ("rollback", "time machine", "taskbar", "startup"), and the task in a person's words ("bigger text" finds Text Size; "ctrl" finds Shortcut Key).
+- **A result** says where the setting lives in this organization (Screen & Look › Appearance). A switch turns in the result itself. Anything else opens its pane, scrolled to the setting and marked with a tint until the next press.
+- **Places** (things whose own name answers) come first, as rows to go to.
+
+What the real app's index needs from each pane: for every setting, a stable id, its title, its description, its other words (synonyms, other systems' names, task phrases, all translated with the rest of the strings), the thing and group it belongs to, its control's kind (so a result can be live), and how deep it is (so Return can open the right page). Panes register these at build time; nothing is scraped from the screen. Searching in a language other than English matches that language's words and also the English ones (a person reading an English guide).
+
+## 5. Icons
+
+What the canvas entry "Settings: area icons (compare)" proposes:
+
+- **A (the lead)**: a white solid glyph on a tile of the area's color, lit from above: the app icons' chosen direction (T224, direction C) made small, in its palette. Rounder and richer than line icons, which the owner found dated.
+- **B**: the icon set's line glyphs in the text color, no tile (GNOME's way).
+- **C**: line glyphs in the area's color, no tile.
+
+The icon set (Lucide outlines, 93 with filled twins) lacked solid forms for 16 areas. An outside drawing model drew them from a prompt that named nothing of this project (Wi-Fi, Bluetooth, display, keyboard, trackpad, hand, drive, accessibility, backup, update, appearance, language, accounts, printer, agents, power); each SVG was read as untrusted text (only `svg` and `path` elements, no scripts, no references, no images). 14 are used; they live in `glyphs.ts` for the round and would move into the icon set if A is chosen. Where neither a filled twin nor a drawn glyph exists (VPN, Dock), the line glyph is used on the tile; those want drawing too.
+
+## 6. The open choices
+
+For the owner, with the lean:
+
+1. **The organization**: Ten rooms (lean), Home first, or By what you want to do. Lean: Ten rooms, with B's "every day" group considered as the first screen when no room is chosen.
+2. **The rooms' names**: "Apps, Agents & Privacy" and "You & Accounts" are the longest; "Screen & Look" is the least usual. Lean: keep, pending the hallway test.
+3. **The second line in the sidebar** (what a room holds): it is what took "no obvious place" to zero, at the cost of a taller sidebar. Lean: keep.
+4. **The pane's layout**: panels (lean) or the classic form.
+5. **The area icons**: A (lean), B or C.
+6. **The display's two ways** ("Exact" and "Drawn Larger, Then Shrunk"): shown to everyone, or only one step in. Lean: one step in, with exact the default; shown on the first screen for this round so it can be judged.
+7. **Settings' storage**: one file per area under the user's config folder, watched by the services (spec 04 §9.3), or one file for all (Q133). Not a design question; to the coordinators.
+
+## 7. What the standard settings panel must hold (input to T279)
+
+Built locally in this prototype, plainly marked, and not added to the component library:
+
+- **Form group** (`formGroup.tsx`): a titled group of rows on a rounded panel, with an optional footnote under it. (T279: group box, sections.)
+- **Form row** (`formRow.tsx`): label, optional description, control at the end; a hairline between rows; at least 40 pt tall; a wide variant with the control under the label; a classic-form variant with a label column ending against the control. (T279: form rows, labeled content.)
+- **Marked row**: the tint a search result leaves on the setting it opened, until the next press.
+- **Rows that lead somewhere** (`itemRows.tsx`): icon or tile or initials, title, detail, value, chevron; also with a switch or a button at the end. (T279: list in a form, disclosure.)
+- **Status header** (`statusPanel.tsx`): a large tile, a headline that may turn to the danger color, a detail, an optional meter and one action. For update, backup and battery.
+- **Picture choices** (`pictureChoices.tsx`): a row of pictures with labels, the chosen one framed in the accent. For light or dark, the wallpaper.
+- **Step chooser** (`scaleChooser.tsx`): a few steps shown as samples, with words at the two ends, no number. For the display's size.
+- **Swatches** (`accentChooser.tsx`): the accent's colors, the chosen one ringed.
+- **Slider with words at its ends** (in `settingRow.tsx`): Quieter and Louder, Dimmer and Brighter. (Controls inventory: slider labels.)
+- **Destructive button** (`DangerButton` in `settingRow.tsx`): the danger color on a neutral button, apart at a pane's end, always asking in a dialog with large controls. (Controls inventory: destructive button, confirmation dialog.)
+- **Storage bar** (`storageBar.tsx`): a segmented bar with its key.
+- **Person card** (`personCard.tsx`): a picture or tile, a name, a few lines, one action. For you, an app, this computer. (T279: an about panel.)
+- **Value row**: a value and a chevron at the end, for a setting that is chosen on the next page.
+- **Not needed in this round**: stepper and number field (no setting here wants a number typed; D208 rules it out for the display), disclosure group (a row that leads in did the work).
+- **The window**: a settings window with a sidebar, search at its top and typing anywhere going into it; the same scene opened by Command-comma in an app for its own preferences (controls inventory: app-preferences window).

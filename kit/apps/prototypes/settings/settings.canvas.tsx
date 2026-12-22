@@ -1,0 +1,231 @@
+// The Settings prototype on the canvas (T372): the three candidate organizations and the
+// reference, each a whole window with the test's verdict under it; search; the two ways to lay
+// out a pane; the area icons; and the first screens in the leading organization. The design is
+// in AREAS.md beside this file.
+import { entry } from "@rouge-kit/canvas";
+import { fake, Fakes, type Fake } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import { Icon } from "@rouge-kit/components";
+import type { FC } from "react";
+import { THINGS, type Hue } from "./catalog.ts";
+import { STRUCTURES, type StructureId } from "./structures.ts";
+import { verdictOf } from "./test-list.ts";
+import { COMPUTER, useSystem } from "./useSystem.ts";
+import { AreaTile } from "./areaTile.tsx";
+import { PaneLookContext } from "./paneLook.ts";
+import { Settings } from "./settings.tsx";
+
+//
+// Constants.
+//
+
+const GROUP = "Prototypes/Settings";
+
+const FAKE = "What is fake: every value starts from a made-up laptop and lives in memory; rows that go to a page not drawn yet (a network's details, keyboard shortcuts, learned words) do nothing; nothing is applied to the system.";
+
+const CAVEAT = "The look-words and the rooms were written by the same agent, so a zero here is partly by construction: it needs a hallway test with people. The reference's steps are understated (our panes are flatter than its tabs and sheets).";
+
+const verdictText = (id: StructureId) => {
+  const v = verdictOf(STRUCTURES[id]);
+  return `The test (AREAS.md): ${v.count} things people open Settings for, without search. Steps in all ${v.steps} (mean ${(v.steps / v.count).toFixed(2)}); within one step ${v.withinOne}; wrong first look ${v.wrong}; no obvious place ${v.none}. ${CAVEAT}`;
+};
+
+// An update ready to restart, and a backup that did not finish.
+const NEEDS_A_LOOK: readonly Fake[] = [
+  fake(useSystem, () => ({
+    ...COMPUTER,
+    update: { ...COMPUTER.update, state: "ready", newVersion: "1.5" },
+    backup: { ...COMPUTER.backup, state: "failed", reason: "Studio Drive was not connected. The next backup starts when it is." },
+  })),
+];
+
+//
+// Style.
+//
+
+const Page = tiwi.view`
+  flex
+  flex-col
+  gap-3
+`;
+
+const Apart = tiwi.view`
+  flex
+  flex-row
+  gap-24
+`;
+
+const Labelled = tiwi.view`
+  flex
+  flex-col
+  gap-1.5
+`;
+
+const Caption = tiwi.text`
+  text-xs
+  font-semibold
+  text-primary
+`;
+
+const Note = tiwi.text`
+  text-xs
+  text-secondary
+  whitespace-normal
+
+  ${{
+    width: {
+      window: "w-[980px]",
+      apart: "w-[1856px]",
+      icons: "w-[900px]",
+    },
+  }}
+`;
+
+const IconRows = tiwi.view`
+  flex
+  flex-col
+  gap-5
+`;
+
+const IconRow = tiwi.view`
+  flex
+  flex-row
+  items-center
+  gap-4
+`;
+
+const RowLabel = tiwi.text`
+  w-[180px]
+  text-xs
+  text-primary
+  whitespace-normal
+`;
+
+const Plain = tiwi.view`
+  flex
+  items-center
+  justify-center
+  size-5
+  text-primary
+`;
+
+const Colored = tiwi.view`
+  flex
+  items-center
+  justify-center
+  size-5
+
+  ${{
+    hue: {
+      red: "text-[#D33A3C]",
+      orange: "text-[#EF6C05]",
+      amber: "text-[#E39A01]",
+      green: "text-[#07A75D]",
+      sea: "text-[#0C9C83]",
+      cyan: "text-[#029EB0]",
+      sky: "text-[#0A9AD7]",
+      blue: "text-[#2D54D3]",
+      indigo: "text-[#6047C8]",
+      violet: "text-[#8F45C0]",
+      pink: "text-[#D3407E]",
+      silver: "text-[#7E858E]",
+      graphite: "text-[#2A2E36]",
+    },
+  }}
+`;
+
+//
+// Entries.
+//
+
+const Candidate: FC<{ readonly id: StructureId; readonly note: string }> = props => {
+  const { id, note } = props;
+  return (
+    <Page>
+      <Settings structure={id} testID={`settings-${id}`} />
+      <Note $width="window">{`${note} ${verdictText(id)} ${FAKE}`}</Note>
+    </Page>
+  );
+};
+
+const SIZE: [number, number] = [1028, 840];
+const OPTIONS = { group: GROUP, size: SIZE, padding: 24, background: "sunken" } as const;
+
+export const Rooms = entry("Settings: ten rooms", () => (
+  <Candidate id="rooms" note="Leading candidate. Ten areas named in plain words, each row saying what is inside it. A room opens on its most used controls; the rest is one step in. Search first: type anywhere, with nothing clicked (try “dark”, “bigger text”, “mouse speed”, “rollback”), Return opens the first result with the setting marked." />
+), OPTIONS);
+
+export const Home = entry("Settings: home first", () => (
+  <Candidate id="home" note="Home and search are one surface: the page opens on what is used every day, live, and what needs a look; typing anywhere turns it into results. The same ten rooms below, as tiles to go into, with Back." />
+), OPTIONS);
+
+export const Intents = entry("Settings: by what you want to do", () => (
+  <Candidate id="intents" note="Areas named by the goal (Connect, See & Hear, Type & Point, Keep Safe) rather than by the thing. Each row says what is inside it." />
+), OPTIONS);
+
+export const Reference = entry("Settings: as macOS does it (reference)", () => (
+  <Candidate id="reference" note="The reference to beat, not a candidate: macOS's own organization (its pane names, General's sub-pages) filled with our settings, so the test compares organizations, not contents." />
+), OPTIONS);
+
+export const Search = entry("Settings: search", () => (
+  <Page>
+    <Apart>
+      <Labelled><Caption>“bigger text”</Caption><Settings structure="rooms" initialQuery="bigger text" width={880} height={560} testID="settings-search-a" /></Labelled>
+      <Labelled><Caption>“rollback”, in Home first</Caption><Settings structure="home" initialQuery="rollback" width={880} height={560} testID="settings-search-b" /></Labelled>
+    </Apart>
+    <Note $width="apart">Every setting is found by its name, by its other words (synonyms, other systems' names, the task in a person's words) and by its area's name; each key filters at once (a scan of about 150 settings takes well under a millisecond). A result says where the setting lives in this organization; a switch turns in the result itself; anything else opens its pane with the setting marked.</Note>
+  </Page>
+), { group: GROUP, size: [1904, 680], padding: 24, background: "sunken" });
+
+export const Panes = entry("Settings: pane layout (compare)", () => (
+  <Page>
+    <Apart>
+      <Labelled><Caption>Panels: grouped rows, descriptions under the label</Caption>
+        <Settings structure="rooms" initialPlace={{ area: "updates" }} width={880} height={720} testID="settings-panels" />
+      </Labelled>
+      <Labelled><Caption>Form: a label column, descriptions under the control</Caption>
+        <PaneLookContext.Provider value="form">
+          <Settings structure="rooms" initialPlace={{ area: "updates" }} width={880} height={720} testID="settings-form" />
+        </PaneLookContext.Provider>
+      </Labelled>
+    </Apart>
+    <Note $width="apart">How a pane lays out its settings. Panels (the lead): each group on a rounded panel, a row's description under its label, the control at the end. Form: the classic form, labels in a column ending against their controls, no panels. Destructive actions (Erase, Reset, Uninstall) stand apart at a pane's end, in the danger color, and ask in a dialog with large controls.</Note>
+  </Page>
+), { group: GROUP, size: [1904, 860], padding: 24, background: "sunken" });
+
+export const Icons = entry("Settings: area icons (compare)", () => (
+  <Page>
+    <IconRows>
+      <IconRow><RowLabel>A. White solid glyph on a colored tile (the lead)</RowLabel>{THINGS.map((t) => <AreaTile key={t.id} icon={t.icon} hue={t.hue} size="medium" />)}</IconRow>
+      <IconRow><RowLabel>A, at sidebar size</RowLabel>{THINGS.map((t) => <AreaTile key={t.id} icon={t.icon} hue={t.hue} size="small" />)}</IconRow>
+      <IconRow><RowLabel>A, at page size</RowLabel>{THINGS.slice(0, 13).map((t) => <AreaTile key={t.id} icon={t.icon} hue={t.hue} size="large" />)}</IconRow>
+      <IconRow><RowLabel>B. Line glyph in the text color, no tile</RowLabel>{THINGS.map((t) => <Plain key={t.id} role="none"><Icon icon={t.icon} size={18} /></Plain>)}</IconRow>
+      <IconRow><RowLabel>C. Line glyph in the area's color, no tile</RowLabel>{THINGS.map((t) => <Colored key={t.id} role="none" $hue={t.hue as Hue}><Icon icon={t.icon} size={18} /></Colored>)}</IconRow>
+    </IconRows>
+    <Note $width="icons">Areas' icons. A: the app icons' chosen direction made small: a white solid glyph on a tile of the area's color, lit from above, the app icons' palette. Solid glyphs: fourteen drawn for this by an outside drawing agent (Wi-Fi, Bluetooth, display, keyboard, trackpad, hand, drive, accessibility, backup, update, appearance, accounts, printer, power), the rest the icon set's own filled twins; where neither exists the line glyph is used (VPN, Dock). B and C: the icon set's line glyphs, as GNOME and Windows draw theirs.</Note>
+  </Page>
+), { group: GROUP, size: [960, 420], padding: 24, background: "window" });
+
+// The first screens, in the leading organization.
+const screen = (title: string, area: string, note: string, fakes?: readonly Fake[]) => entry(`Settings: ${title}`, () => (
+  <Page>
+    {fakes ? <Fakes fakes={fakes}><Settings structure="rooms" initialPlace={{ area }} testID={`settings-${area}`} /></Fakes> : <Settings structure="rooms" initialPlace={{ area }} testID={`settings-${area}`} />}
+    <Note $width="window">{`${note} ${FAKE}`}</Note>
+  </Page>
+), OPTIONS);
+
+export const ScreenLook = screen("Screen & Look", "screen", "The display's size in five steps from larger text to more space, no number to type (D208), with the two ways of drawing it (exact, or drawn larger and shrunk) put to the owner as a visible choice; then light or dark, the accent, text size, the wallpaper.");
+export const WifiBluetooth = screen("Wi-Fi & Bluetooth", "wifi-bluetooth", "Networks in range and paired devices on the room's first screen; VPN, private networks, shared folders and printers one row away.");
+export const SoundNotifications = screen("Sound & Notifications", "sound", "The volume and where sound goes first; the microphone; Do Not Disturb and each app's notifications.");
+export const KeyboardMouse = screen("Keyboard & Mouse", "input", "Tap to click, scroll direction and pointer speed first; the shortcut key (Command, Control, or by keyboard: T094) at the top of the keyboard's settings.");
+export const LanguageTime = screen("Language & Time", "language", "Language, region and time zone first; formats and the clock under them.");
+export const AppsPrivacy = screen("Apps, Agents & Privacy", "apps", "Each app, then what apps can use by kind (the same switches as an app's page: one truth, two ways in), the camera and microphone light that cannot be turned off, and what agents can reach.");
+export const AppDetail = entry("Settings: an app's page", () => (
+  <Page>
+    <Settings structure="rooms" initialPlace={{ area: "apps", app: "calls" }} testID="settings-app" />
+    <Note $width="window">{`Everything about one app in one place: what it can use, whether it opens at sign-in or keeps running (never unseen), its size, and the actions that remove something, apart at the end. ${FAKE}`}</Note>
+  </Page>
+), OPTIONS);
+export const YouAccounts = screen("You & Accounts", "you", "You (name, picture, password, signing in, your folder's encryption), the online accounts that fill Mail, Calendar and Contacts, sync, and the other people on this computer.");
+export const UpdatesBackup = screen("Updates & Backup", "updates", "The system's update and going back to the previous version (D185), the channel, apps' updates; the backup as simple as Time Machine, file history on this disk said plainly not to be a backup. Here with an update ready and a backup that did not finish.", NEEDS_A_LOOK);
+export const BatteryStorage = screen("Battery & Storage", "battery", "The battery and what used it, the power mode, sleep; the disk at a glance; starting over, apart at the end.");
