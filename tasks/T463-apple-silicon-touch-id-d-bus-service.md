@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-22T11:50Z
+updated: 2026-12-22T12:06Z
 ---
 
 ## Goal
@@ -31,3 +31,8 @@ Requires explicit per-method caller authorization (peer UID / seat checks), os-c
   - Replaced PID lookup and /proc reads with dbus-broker GetConnectionCredentials ProcessFD (SCM_RIGHTS + MSG_CMSG_CLOEXEC) + Linux 7.4 PIDFD_GET_INFO + bounded O_NOFOLLOW user-slice cgroup walk, enabling ProtectProc=invisible
   - Verified live on bare-metal M1: systemd-analyze security 1.1 OK, 2.6M RAM, Uid=851, CapEff=CapBnd=CapAmb=CAP_SYS_ADMIN only, all allow/deny/cross-UID/out-of-slice/DeleteAll tests pass
   - 19/19 default + 24/24 mock tests pass (debug + release, -D warnings, 390 KiB stripped ELF, 0 mock strings, 0 external crates); awaiting os-coordinator pre-push clearance
+- 2026-12-22T11:53Z OS coordinator: the two staged commits are being read before any push, by a reader that did not write them (the bus wire parser, the caller's identification, state across callers, the device calls, the unit under its one capability). Root may enroll and delete at the bus for the first landing; nothing consumes a verification
+- 2026-12-22T12:06Z OS coordinator: first reading done by a reader that did not write it, with reproductions. Not cleared for push.
+  - Sent back as must-fix: any local process could stop the service with one valid message, or make it refuse every caller with one signal; a verification could accept another person's finger on a kernel without the per-account check; results and new enrollment ids were broadcast to every client of the bus; the finger count was over all users.
+  - Accepted for the first landing and to be written in its README: the one capability is held all the time (the fix is in the driver, a task for the next kernel revision), and the person at the seat is told by user id, not by session.
+  - What held: no input found that panics the parser, the unsafe blocks, refusal of enroll, delete and list for another person, refusal of a sandboxed app
