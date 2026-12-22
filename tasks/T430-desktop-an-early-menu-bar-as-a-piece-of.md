@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:34Z
+updated: 2026-12-22T18:48Z
 blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
@@ -282,3 +282,4 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
 - 2026-12-22T18:16Z checked: Checked by the coordinator and on main.
 - 2026-12-22T18:16Z On main and read on main's run 51129720537. What is left is the laptop: the bar in the owner's session there, which waits for the image that carries it (the base branch is prepared and held for the OS coordinator's word) and for the laptop to be back online.
 - 2026-12-22T18:34Z The image with the menu bar waits for main's base run (started 15:03Z): its x86_64 image job is building what the public cache cannot serve, and a run of ours started now would build the same from nothing and end later than one started once main has saved it (then about 35 minutes). The OS coordinator has no honest time for that job's end and gives its word the minute it ends; the kit coordinator then pushes the branch itself.
+- 2026-12-22T18:48Z Change of plan from the OS coordinator, to save runs: the menu bar's pin rides one integration branch with two landings of the base (versions, and the desktop entries' MIME cache), one full run for the three, started when main's image job has saved its entries; then three merges to main, the pin as its own. The kit coordinator agreed and pushes nothing.

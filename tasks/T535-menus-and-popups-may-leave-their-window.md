@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:35Z
+updated: 2026-12-22T18:48Z
 ---
 
 ## Goal
@@ -103,3 +103,7 @@ It meets blur behind windows (T530): outside its window a menu's material has on
 - 2026-12-22T18:35Z P0 written: kit/patches/rune/proposed/popup-cpu-frames.patch (commit f03f8adc), applied after P1.
   - On Linux with no live GPU, a popup is painted on the CPU into wl_shm buffers, the window's own kind; its runtime set to the CPU renderer; its first buffer committed with the configure's ack.
   - Not compiled yet. Remote run 20261222-183507-59ec builds it and runs the spike on both painters.
+- 2026-12-22T18:47Z Remote run 20261222-183507-59ec: P0 compiles (with P1, at pin l), and popups open on the CPU painter. On it every popup-path check passes but the rows step, which read the height too late on a fast painter (fixed in the check).
+  - CPU painter: press to first frame, window 4.9 ms, popup 28.2 ms (+23.3 ms, 1.4 frames). The size wait is 17.2 ms of it (P3's subject). Memory +0.3 MB with the popup open.
+  - GPU painter (lavapipe), same run: window 22.8 ms, popup 49.1 ms (+26.3 ms, 1.6 frames).
+- 2026-12-22T18:48Z The patch that lets a popup be painted on the cpu painter is written and checked (popup-cpu-frames, on the branch): with it the popup path passes every step under the painter the checks use, and fails every step with it off. Press to first frame there: 4.9 ms in the window, 28.2 ms as a popup, of which 17.2 ms is the size wait the next patch removes. The coordinator gathers it with the other renderer patches into one new pin.

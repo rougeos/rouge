@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:43Z
+updated: 2026-12-22T18:46Z
 ---
 
 ## Goal
@@ -45,3 +45,4 @@ The fix is in the framework, not in the generated files: an app says its window'
   - New lines, all PASS: lifetime.sway.declared.{start 520x340, flag 600x400, windowless 520x340, reopen 520x340}; lifetime.ours.declared.{start and reopen 520x340 undecorated, flag 520x340 decorated}; launches.activated.declared-size 520x340.
   - Our compositor built there; the lifetime part run again under it: the same lines PASS.
   - Waiting for the coordinator's word for the workflow run.
+- 2026-12-22T18:46Z Merged main (c13c7949; only kit/docs/changes.md conflicted, both sides kept) with [x86_64-now]. The push started workflow run 51139930792.
