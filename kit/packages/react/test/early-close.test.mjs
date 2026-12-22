@@ -66,14 +66,30 @@ const App = () => {
   return h(Window, { onClose: () => { seen.push("close"); setOpen(false); } }, h("view", {}));
 };
 
+// As Files (apps/files/src/startFiles.tsx): onLaunch registered at the process's scope, just after
+// its first render() and before React's first commit; a launch while its window is active is
+// ignored; onClose renders null.
+let active = false;
+const filesOpen = () => {
+  if (active) return;
+  active = true;
+  render(h(Window, { onClose: () => { seen.push("close"); active = false; render(null); } }, h("view", {})));
+};
+const filesHandler = (l) => {
+  seen.push(l.kind === "action" ? l.name : l.kind);
+  if (l.kind === "action" && l.name !== "show") return;
+  filesOpen();
+};
+
 // One process, so one sequence a process: the queue and the window are the thread's.
 const order = process.env.EARLY_CLOSE_ORDER;
+const style = process.env.EARLY_CLOSE_STYLE;
 
 if (!order) {
   // Each order in a process of its own (this file run again with EARLY_CLOSE_ORDER).
   const { spawnSync } = await import("node:child_process");
-  const run = (o) => {
-    const p = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, EARLY_CLOSE_ORDER: o }, encoding: "utf8" });
+  const run = (o, st) => {
+    const p = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, EARLY_CLOSE_ORDER: o, EARLY_CLOSE_STYLE: st }, encoding: "utf8" });
     return { status: p.status, out: p.stdout.trim().split("\n").pop(), err: p.stderr };
   };
   const cases = [
@@ -84,22 +100,33 @@ if (!order) {
     ["activate,windowclosed,action:show", ["close", "show"], true, [true]],
   ];
   for (const [o, want, isShown, wantAsked] of cases) {
-    test(`held ${o}`, () => {
-      const r = run(o);
+    test(`held ${o}, onLaunch in an effect`, () => {
+      const r = run(o, "effect");
       assert.equal(r.status, 0, r.err);
       assert.deepEqual(JSON.parse(r.out), { seen: want, shown: isShown, asked: wantAsked });
+    });
+    // The handler is there before the close: it is given the start's own activate (which Files
+    // ignores, its window being active), then the close, then what came after it.
+    test(`held ${o}, onLaunch before the first commit (as Files)`, () => {
+      const r = run(o, "files");
+      assert.equal(r.status, 0, r.err);
+      assert.deepEqual(JSON.parse(r.out), { seen: ["activate", ...want], shown: isShown, asked: wantAsked });
     });
   }
 } else {
   // The window the start opened is shown (KIT_WINDOWLESS unset). The held events come at the
   // connection, in the first render(), before its first commit (as T569's trace has them).
-  render(h(App));
+  if (style === "files") {
+    filesOpen();
+    onLaunch(filesHandler);
+  } else render(h(App));
   for (const e of order.split(",")) {
     if (e === "windowclosed") send(JSON.stringify({ t: "windowclosed" }));
     else if (e.startsWith("action:")) send(JSON.stringify({ t: "launch", kind: "action", name: e.slice(7) }));
     else send(JSON.stringify({ t: "launch", kind: e }));
   }
   await turns();
+  if (style === "files") shown = active;
   process.stdout.write(JSON.stringify({ seen, shown, asked }) + "\n");
   process.exit(0);
 }

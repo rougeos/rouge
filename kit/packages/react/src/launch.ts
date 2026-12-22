@@ -73,10 +73,16 @@ export function dropWaitingShows(): number {
   return before - l.waiting.length;
 }
 
+/** How many waiting launches ask to show the app (all but actions). */
+export function waitingShows(): number {
+  return launches().waiting.filter((launch) => launch.kind !== "action").length;
+}
+
 /**
  * The window the app started with was closed before it drew (T569): the `<Window>` that takes it
  * is told so first (its `onClose`, and the render that follows), then the launches that came
- * after the close are handled, in order (reconciler.ts, claimWindow). Until then they wait.
+ * after the close are handled, in order (reconciler.ts, windowClosedByPerson and claimWindow).
+ * Until then they wait, even for a handler already registered.
  */
 export function holdLaunches(): void {
   launches().isHeld = true;

@@ -431,7 +431,9 @@ What changes for an app that declares it:
   `onClose` is called just after it mounts, once, as at any close. A launch that came before the
   close and still waits for the app's first `onLaunch` handler, and asked to show it (the start's
   own), is dropped: the close stands over it. A launch after the close, held with it (a second
-  start, an action), waits until that `onClose` has run and its render committed, then reaches
+  start, an action), waits until that `onClose` has run and its render committed (even for an
+  `onLaunch` handler registered before the first render committed, as Files registers its own),
+  then reaches
   the app's `onLaunch` in order: one that shows the app opens the window as after any close, one
   window however the two came, and an action that shows nothing leaves it closed (T569).
 - **What the app keeps is its own.** A cache, a live query, a watch held above the `<Window>`

@@ -7,7 +7,7 @@ import { createContext, type ReactNode } from "react";
 import { currentLanguage, languageTag, onLanguageChange } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { ScrollPlace } from "./elements.ts";
-import { dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, type Launch } from "./launch.ts";
+import { dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, waitingShows, type Launch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
 
 type Props = Record<string, any>;
@@ -288,6 +288,24 @@ const traceWindow = process.env.KIT_TRACE_WINDOW
 
 /** Called once, after the next commit (claimWindow). */
 const afterCommit: (() => void)[] = [];
+/** Whether a commit has been made: an early close that comes after one waits for no commit. */
+let hasCommitted = false;
+/**
+ * An early close (windowClosedByPerson) holds the launches that come after it: "commit" until
+ * the next commit, whose `<Window>` takes the close if it has one; "told" from that `<Window>`'s
+ * claim until its onClose has run and rendered. Then they are handled in order.
+ */
+let closeHold: "none" | "commit" | "told" = "none";
+
+/** The commit after an early close has none of the app's `<Window>`: the launches go on. One
+ *  that shows the app asks for a window again, so the close is not given to the next one. */
+function releaseWithoutWindow() {
+  if (closeHold !== "commit") return;
+  closeHold = "none";
+  if (waitingShows() > 0) thread.closedUnclaimed = false;
+  traceWindow("released", { told: false });
+  releaseLaunches();
+}
 
 /**
  * A `<Window>` is mounted: its claim, or undefined when another is (one window, for now). The
@@ -311,9 +329,14 @@ export function claimWindow(closed: () => void): WindowClaim | undefined {
   traceWindow("claim", { windowShown: thread.windowShown, closedBefore: isClosed });
   if (isClosed) {
     holdLaunches();
+    closeHold = "told";
     queueMicrotask(() => {
       closed();
-      afterCommit.push(releaseLaunches);
+      afterCommit.push(() => {
+        closeHold = "none";
+        traceWindow("released", { told: true });
+        releaseLaunches();
+      });
     });
   }
   scheduleFlush();
@@ -341,7 +364,16 @@ function windowClosedByPerson() {
   traceWindow("windowclosed", { claims: open.length, windowShown: thread.windowShown });
   // The window shown, and no `<Window>` has it yet: the one the process started with, closed
   // before the app drew into it. The next `<Window>` mounted is told (claimWindow).
-  if (open.length === 0 && thread.windowShown) thread.closedUnclaimed = true;
+  // The launches after it wait until that `<Window>` has been told (a handler registered before
+  // the first commit, as Files registers its own, would otherwise take them first); none is
+  // waited for once the app has committed without one.
+  if (open.length === 0 && thread.windowShown) {
+    thread.closedUnclaimed = true;
+    if (!hasCommitted) {
+      holdLaunches();
+      closeHold = "commit";
+    }
+  }
   // A launch still waiting for the app's first handler (it is starting), that asked to show it,
   // came before this close and was answered by the window just closed: the close stands over it.
   const dropped = dropWaitingShows();
@@ -620,8 +652,10 @@ function handle(m: any, traced = false) {
   if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
   if (m.t === "windowclosed") return windowClosedByPerson();
   if (m.t === "launch") {
-    // A launch after such a close leaves it standing: the `<Window>` is told first, then the
-    // launch is handled (claimWindow).
+    // A launch after such a close waits until the `<Window>` has been told (claimWindow). Once
+    // the app has committed with no `<Window>`, one that shows the app asks for a window again:
+    // the next one is not given the close.
+    if (thread.closedUnclaimed && closeHold === "none" && m.kind !== "action") thread.closedUnclaimed = false;
     const { t: _, ...launch } = m;
     return runLaunch(launch as Launch);
   }
@@ -858,6 +892,9 @@ const hostConfig: any = {
   resetAfterCommit: () => {
     commitDone();
     for (const f of afterCommit.splice(0)) queueMicrotask(f);
+    hasCommitted = true;
+    // After the commit's layout effects: a `<Window>` of this commit has claimed the close.
+    if (closeHold === "commit") queueMicrotask(releaseWithoutWindow);
     const dt = performance.now() - commitStart;
     stats.commitPhaseMs += dt;
     stats.lastCommitPhaseMs = dt;
