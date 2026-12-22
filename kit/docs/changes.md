@@ -114,6 +114,22 @@ Each entry says what changed, and one of:
     error. `snapshot` answers an error: a surface's picture is what the display shows there,
     `kitapp.surface_picture(app, surface, rect, path)`, at the place the check gave the surface.
 
+- **New. Launches that reach the running app** (T486, D225; docs/app-structure.md, "Launches").
+  - On Linux an app with an id and a window is one process: it owns its id on the session bus. A
+    second `kit-react start` of it hands the running process its launch and ends with 0, instead
+    of starting a second process. Who starts an app twice on purpose (a check, a script) passes
+    `--new-instance`; the test harness's session sets `KIT_NEW_INSTANCE=test` for every check.
+  - `onLaunch(launch => …)` from `@rouge-kit/react` gives each launch: `activate`, `open` with
+    absolute paths (`kit-react start --open PATH`, or `Open` on the bus), or `action` with one of
+    the actions the app declares in `kit.actions`. The start's own launch comes first.
+  - An app whose window is open has it brought forward; an app that runs without a window opens it
+    in its handler.
+  - What a caller may send is checked before the app sees it; a refusal is an error with its name
+    for the caller. Not on macOS yet.
+  - An `open`'s paths come as given, decoded but not resolved (`/a/b/../c` stays so): compare
+    paths the app has opened, never their text.
+  - An id whose unit name (`app-<id>.service`, escaped) is over 255 bytes is refused.
+
 - **Note. Fix: a live query first read inside a transaction that fails no longer shows the undone
   write** (T509; `packages/live-query`). Nothing to change in an app's code, and a query may
   still be created (`useLiveQuery`, `LiveDb.entry`) while a write is open.

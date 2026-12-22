@@ -7,6 +7,7 @@ import { createContext, type ReactNode } from "react";
 import { currentLanguage, languageTag, onLanguageChange } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { ScrollPlace } from "./elements.ts";
+import { runLaunch, type Launch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
 
 type Props = Record<string, any>;
@@ -578,6 +579,10 @@ function handle(m: any, traced = false) {
   if (m.t === "ping") return host.pong?.(m.seq);
   if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
   if (m.t === "windowclosed") return windowClosedByPerson();
+  if (m.t === "launch") {
+    const { t: _, ...launch } = m;
+    return runLaunch(launch as Launch);
+  }
   // The process is about to end (closing.ts): the app's handlers, then the answer that ends it.
   if (m.t === "closing") {
     thread.windowClosed = true;
