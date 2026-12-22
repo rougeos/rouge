@@ -15,7 +15,7 @@ import { tiwi } from "@rouge-kit/style";
 import { BatteryStatus } from "./batteryStatus.tsx";
 import { Clock } from "./clock.tsx";
 import { FocusedAppName } from "./focusedAppName.tsx";
-import { DEFAULT_MARK, SystemMenu, type SystemMark } from "./systemMenu.tsx";
+import { SystemMenu } from "./systemMenu.tsx";
 
 //
 // Constants.
@@ -31,8 +31,6 @@ export const BAR_HEIGHT = 28;
 //
 
 interface TopBarProps {
-  /** The system menu's mark. Default: the one in use until the owner picks one. */
-  readonly mark?: SystemMark;
   /** The base system's status items, before the battery. None on the screen yet: the canvas puts
    *  a few of the icon set's there to judge the scale of the status icons. */
   readonly status?: ReactNode;
@@ -75,12 +73,12 @@ const End = tiwi(Row)`
 //
 
 export const TopBar: FC<TopBarProps> = props => {
-  const { mark = DEFAULT_MARK, status } = props;
+  const { status } = props;
 
   return (
     <Band role="group" aria-label={t`Menu bar`} testID="menu-bar">
       <Start role="none">
-        <SystemMenu mark={mark} />
+        <SystemMenu />
         <FocusedAppName />
       </Start>
       <Spacer role="none" />
