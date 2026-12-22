@@ -696,7 +696,10 @@ jobs:
           tail -30 "$KIT_CI_LOGS/mac-flick-build.log"
           line="FAIL scroll.mac-flick.glides: its window does not build (exit $code, after ${b}s)"
         else
-          line=$(python3 kit/tests/conformance/mac_flick.py kit/target/release/examples/mac_flick 2>"$KIT_CI_LOGS/mac-flick.log" | tail -1) || code=$?
+          # What the system tells the window about motion, for reading a result (the runtime makes
+          # no glide under reduced motion).
+          echo "reduce motion: $(defaults read com.apple.universalaccess reduceMotion 2>&1 | head -1); $(sw_vers -productVersion)" >>"$KIT_CI_LOGS/mac-flick.log"
+          line=$(MAC_FLICK_KEEP="$KIT_CI_LOGS" python3 kit/tests/conformance/mac_flick.py kit/target/release/examples/mac_flick 2>>"$KIT_CI_LOGS/mac-flick.log" | tail -1) || code=$?
           # UNJUDGED (2): this runner's session did not let the check judge (the reason is on the
           # line). Not a pass and not a failure of the change: the job stays green, the line goes
           # to the summary as a warning, and the fork's gate runs the check in the macOS test VM

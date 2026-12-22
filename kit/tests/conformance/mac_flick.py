@@ -231,6 +231,15 @@ def attempt(binary, tmp, exe):
         return "judged", figures
     finally:
         w.close()
+        keep = os.environ.get("MAC_FLICK_KEEP")
+        if keep:
+            # Each attempt's scroll events as the window took them and its frames, for a run's logs.
+            n = len([f for f in os.listdir(keep) if f.startswith("mac-flick-record-")]) + 1
+            if os.path.exists(record):
+                os.replace(record, os.path.join(keep, f"mac-flick-record-{n}.jsonl"))
+            with open(os.path.join(keep, f"mac-flick-window-{n}.jsonl"), "w") as f:
+                for l in list(w.lines):
+                    f.write(json.dumps(l) + "\n")
 
 
 def main():
