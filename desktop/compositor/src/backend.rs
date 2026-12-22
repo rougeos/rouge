@@ -318,7 +318,7 @@ impl Comp {
 
     /// The check's timing (test input only, headless): `n` frames of the
     /// whole scene drawn in full, each waited for; their times in ms.
-    pub fn bench_frames(&mut self, n: usize) -> Result<Vec<f64>, String> {
+    pub fn bench_frames(&mut self, n: usize, reblur: bool) -> Result<Vec<f64>, String> {
         let output = self.output.clone();
         let pointer = self.scene_pointer();
         let input = scene_input!(self, pointer);
@@ -330,6 +330,11 @@ impl Comp {
                 let mut tracker = OutputDamageTracker::from_output(&output);
                 // Whole frames: the shrink way's picture drawn in full too.
                 h.shrink.reset();
+                // And, asked, every material blurred again (blur.rs).
+                if reblur {
+                    h.shrink.blur_gles.blur_again();
+                    h.shrink.blur_pixman.blur_again();
+                }
                 let t = Instant::now();
                 match &mut h.gfx {
                     HeadlessGfx::Gles { renderer, fb } => {

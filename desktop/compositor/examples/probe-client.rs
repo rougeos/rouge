@@ -50,7 +50,8 @@
 //!   subsurface X Y W H / subsurface-size W H     a desynchronized child; its new size, its commit only
 //!   retoplevel [mapped]                          a new xdg_toplevel on the same surface, mapped (mapped:
 //!                                                the old one destroyed while still shown)
-//!   (a color of eight hex digits, AARRGGBB with AA not 0: a translucent ARGB buffer)
+//!   (a color of eight hex digits, AARRGGBB with AA not 0: a translucent ARGB buffer; 01RRGGBB:
+//!   a busy opaque picture around that color, bands of hue, checks and lines)
 //!   shape drag ... sub X Y W H ...               rectangles to subtract after `sub`
 //!   shape destroy-toplevel                       destroy the xdg_toplevel, keeping the surface
 //!   kde-decoration server|client                 KDE's server-decoration protocol: request_mode; answers
@@ -1927,19 +1928,29 @@ impl Ctx {
         // RRGGBB: opaque (XRGB); AARRGGBB with AA set: translucent ARGB,
         // premultiplied.
         let a = rgb >> 24;
-        let px = if a == 0 {
+        let px = if a == 0 || a == 1 {
             rgb | 0xff00_0000
         } else {
             let pm = |shift: u32| (((rgb >> shift) & 0xff) * a / 255) << shift;
             (a << 24) | pm(16) | pm(8) | pm(0)
         };
         let mut data = Vec::with_capacity(len);
-        for _ in 0..(w * h) {
-            data.extend_from_slice(&px.to_le_bytes());
+        if a == 1 {
+            // 01RRGGBB: a busy opaque picture around that color (what a
+            // blur behind is judged over): bands of hue, checks, thin lines.
+            for y in 0..h {
+                for x in 0..w {
+                    data.extend_from_slice(&busy(x, y, rgb).to_le_bytes());
+                }
+            }
+        } else {
+            for _ in 0..(w * h) {
+                data.extend_from_slice(&px.to_le_bytes());
+            }
         }
         std::io::Write::write_all(&mut &file, &data).expect("fill");
         let pool = self.shm.create_pool(file.as_fd(), len as i32, &self.qh, ());
-        let format = if a == 0 { wl_shm::Format::Xrgb8888 } else { wl_shm::Format::Argb8888 };
+        let format = if a <= 1 { wl_shm::Format::Xrgb8888 } else { wl_shm::Format::Argb8888 };
         pool.create_buffer(0, w, h, stride, format, &self.qh, ())
     }
 
@@ -2348,4 +2359,19 @@ fn read_line(fd: i32) -> Option<String> {
             return if line.is_empty() { None } else { Some(String::from_utf8_lossy(&line).into_owned()) };
         }
     }
+}
+
+/// A busy opaque pixel around `rgb` (`01RRGGBB`): hue bands across, checks
+/// of 32 pixels, a thin white line every 64, so that a blur over it shows.
+fn busy(x: i32, y: i32, rgb: u32) -> u32 {
+    let band = ((x + y / 2) / 48).rem_euclid(6) as u32;
+    let hue = [0xe6_3946, 0xf4_a261, 0xe9_c46a, 0x2a_9d8f, 0x26_4653, 0x8e_44ad][band as usize];
+    let check = ((x / 32) + (y / 32)) % 2 == 0;
+    let line = x % 64 == 0 || y % 64 == 0;
+    let mix = |a: u32, b: u32, k: u32| -> u32 {
+        let c = |s: u32| ((((a >> s) & 0xff) * (8 - k) + ((b >> s) & 0xff) * k) / 8) << s;
+        c(16) | c(8) | c(0)
+    };
+    let base = mix(hue, rgb & 0xff_ffff, if check { 3 } else { 6 });
+    0xff00_0000 | if line { 0xf0_f0f0 } else { base }
 }

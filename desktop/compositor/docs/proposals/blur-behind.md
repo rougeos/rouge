@@ -4,8 +4,8 @@ Task T530, question Q96. The look is settled by D226: a translucent tint over a 
 what is behind, with that backdrop's saturation raised 2.4 times. Inside a window the renderer
 draws that blur from the window's own pixels; what lies behind the window is the compositor's.
 
-Status: a proposal, for the kit coordinator to rule on. Measurements marked MEASURE are not taken
-yet.
+Status: ruled on by the kit coordinator on 2026-12-22 (below, where each ruling applies); being
+built on `kit/t530-blur-behind`. Measurements marked MEASURE are not taken yet.
 
 ## 1. The request
 
@@ -14,7 +14,8 @@ blur of everything below the surface in the scene, and the surface's own translu
 tint) are drawn over it as always.
 
 - It is per `wl_surface`, so it works the same for a toplevel, an `xdg_popup` (menus leaving
-  their window, T535), a subsurface and a layer surface (the menu bar and the dock, D226).
+  their window, T535) and a layer surface (the menu bar and the dock, D226). A subsurface may
+  set it, but this first version does not draw it there.
 - It is double-buffered, applied at the surface's commit, so a popup can set it before its first
   buffer and its first frame is already blurred (D70).
 - The part is a few rounded rectangles in surface-local points, each with its own corner radius
@@ -27,21 +28,23 @@ tint) are drawn over it as always.
 | | `ext-background-effect-v1` (staging) | KDE's `org_kde_kwin_blur` | one of ours, `rouge_material_v1` |
 | --- | --- | --- | --- |
 | In Smithay at our pin | yes, with double-buffered state | no | ours to write, like the shape |
-| Who uses it | Qt and KDE apps through KWin 6.7, Mutter (GNOME 51), niri, Quickshell | older KDE and terminals; KDE is dropping it | our framework only |
+| Who uses it | other desktops implement it, and toolkits ask for it | older apps on other desktops | our framework only |
 | What a client says | a `wl_region` of rectangles | the same | rounded rectangles, at most 16 |
 | Rounded corners | no | no | yes, the continuous corner |
 | Told whether blur is drawn | `capabilities`, sent at bind (Smithay sends nothing later) | the global's presence | an event at bind and at every change |
 | Bounds on the region | none in the protocol | none | in the protocol, protocol errors |
 
-**Proposal: both, one set of internals.**
+**Ruled: ours first, the public one after, one set of internals.**
 
-- `rouge_material_v1`, beside `rouge_window_shape_v1`, for our apps: it says exactly what our
-  material is (rounded rectangles, our corner) and tells whether it is drawn, also when that
-  changes. The draft is `protocols/rouge-material-v1.xml`.
-- `ext-background-effect-v1` offered too, from Smithay's code, so that other toolkits' apps get
-  their blur: rectangles with square corners, clipped by the window's shape radius when it has
-  one. It costs a few lines. A surface that uses both is drawn by ours. KDE's older protocol is
-  not offered: KDE is leaving it.
+- Stage 1: `rouge_material_v1`, beside `rouge_window_shape_v1`, for our apps: it says exactly
+  what our material is (rounded rectangles, our corner) and tells whether it is drawn, also when
+  that changes. It is what the owner's first look needs. The protocol is
+  `protocols/rouge-material-v1.xml`.
+- Stage 2, a separate change once stage 1 has been seen: `ext-background-effect-v1`, from
+  Smithay's code, so that other toolkits' apps get their blur: rectangles with square corners,
+  clipped by the window's shape radius when it has one; the same internals and bounds. A surface
+  that uses both is drawn by ours. Stage 2 does not hold stage 1.
+- The older KDE protocol is not offered.
 - With only the public protocol, a menu's corners would show the blur square past its rounded
   edge, or be approximated by stairs of rectangles.
 
@@ -57,7 +60,7 @@ The objects:
 
 ## 3. Who owns the look
 
-The lean is confirmed: the client marks where, the compositor decides how.
+Ruled: the client marks where, the compositor decides how.
 
 - The blur's size (30 pt, as the renderer's standard deviation, so 30 device pixels at scale 1
   and 60 at 2) and the saturation (2.4) are the compositor's constants. One material (D226); no
@@ -66,6 +69,11 @@ The lean is confirmed: the client marks where, the compositor decides how.
   dark, and a future change of the tint, need nothing from it.
 - What it draws is exactly D226's backdrop step: blur, then saturation, over which the client's
   pixels go. The renderer does the same inside a window, so the two meet without a seam.
+- That is checked as pictures (ruled): the same backdrop under the renderer's in-window material
+  (`bg-material` with `backdrop-material`) and under the compositor's, at scale 1 and 2. Proposed
+  tolerance: a mean difference of at most 2 levels of 255 a channel, and at most 8 at any pixel
+  farther than the blur's reach from the picture's edges (the two filters differ in shape near an
+  edge, and the renderer's blur is not exactly Gaussian either). MEASURE: the difference as built.
 
 ## 4. Where it is drawn
 
@@ -75,10 +83,19 @@ The lean is confirmed: the client marks where, the compositor decides how.
 - **Corners**: each rectangle at its own radius; a toplevel's rectangles also cut by the window's
   rounded outline (its shape radius), as its surfaces are. On OpenGL ES by the corner program
   that already cuts windows; on pixman by a mask applied as the blurred picture is made.
-- **Under opaque pixels**: what the surface's opaque region covers is not blurred, and neither is
-  a part hidden by an opaque surface in front. A window under another is not blurred at all.
+- **Seen**: the blur is made only where it is seen. That is computed from the compositor's own
+  stacking, never from anything the client states about others: the material's rectangles in
+  the output's pixels, cut to the output, less the opaque regions of every element in front of
+  it in the frame (the surface's own opaque pixels, other windows, layers, the pointer). What is
+  left gives the box that is blurred; nothing left, nothing is blurred and nothing is kept new.
+  So a material partly off screen is blurred on screen only, and a window under another is not
+  blurred where the other covers it (at most 64 rectangles in front are taken off; past that it
+  is blurred where it may be hidden: more work, never a wrong picture).
+- **Transparent there**: a surface that marks material and draws nothing there (alpha 0) shows
+  the bare blur. That is allowed: the blur is drawn because it is marked, whatever the pixels,
+  and its cost is the bounded one below (8).
 - **Fullscreen**: nothing is blurred; what is behind is the black backdrop, so the result is the
-  same. **Maximized**: blurred, the wallpaper and the bar behind.
+  same. **Maximized**: blurred, the wallpaper and the bar behind, square corners.
 - **Moving, resizing**: the blur follows in the same frame. A window dragged over a busy desktop
   is blurred again every frame (that is the case to measure, below, 7).
 - **Scales**: the blur is sized in device pixels, 30 times the scale, at 1, 2 and every
@@ -117,18 +134,17 @@ Damage and cache:
 
 ## 6. Without a GPU (pixman)
 
-The same steps, on the CPU: the backdrop drawn into a picture, shrunk by box averages to an
-eighth (a sixteenth at scale 2), blurred there with three box passes, saturated, and enlarged
-back with bilinear sampling into the full-size picture, the corners' mask applied.
+The same steps, on the CPU: the backdrop drawn into a picture, shrunk by box averages by a power
+of two near the deviation over 2.5 (8 at scale 1, 16 at 2), blurred there with a small Gaussian
+whose size makes up the rest of the 30 pt, enlarged back with bilinear sampling, saturated, and
+cut to the corners, into the picture that is drawn.
 
-Three answers were possible: opaque, a cached blur of the wallpaper alone, or a real blur at a
-measured cost. **Proposal, pending the numbers (MEASURE)**: the real blur, since the work is
-done only when what is behind changes and the shrunk passes are small; and a switch on the
-compositor's command line, `--material off`, for desktops that do not want it (an agent's
-desktop: nobody sees it, and the clients are told 0 and draw opaque).
+Ruled: numbers first. `--material off` (and the control socket's `set_material`) turn it off on
+any machine: clients are told 0 and draw opaque (an agent's desktop: nobody sees it).
 
-If a drag over a busy desktop costs more than a frame's share on the CPU, the fallback is the
-wallpaper-only blur while a window moves.
+If the real blur cannot hold a frame while a window moves, the coordinator prefers "the blur
+frozen during the move, made again when it stops" to a blur of the wallpaper alone; each is
+shown as a picture before one is chosen. MEASURE.
 
 ## 7. Measurements (MEASURE)
 
@@ -147,8 +163,9 @@ Not measured here, to be arranged by the coordinator: a real GPU (integrated gra
 ## 8. What a client can newly ask or learn (for the two outside readers)
 
 - **Cost.** Per surface at most 16 rectangles. The work is bounded by the surface's area on the
-  output plus the margin, and only what is seen is blurred; a hidden or covered surface costs
-  nothing. A client can make the compositor re-blur every frame by animating what is behind
+  output plus the margin, and only what is seen is blurred (computed from the compositor's own
+  stacking, 4); a hidden or covered surface costs nothing. A surface fully transparent where it
+  marks material is drawn the same: that is the bounded cost, not a way around it. A client can make the compositor re-blur every frame by animating what is behind
   it, only with its own other surfaces behind (a surface's own commits do not re-blur it). A
   client with many surfaces with material, stacked, costs one blur each: the frame's blurs are
   bounded at 32 (more are drawn without, one log line). Per-client quotas remain a later stage.
@@ -169,10 +186,18 @@ Not measured here, to be arranged by the coordinator: a real GPU (integrated gra
 - It needs the window's `wl_surface` from the renderer, which today gives only the display and the
   toplevel (`rune::wayland_toplevel`). A small patch exposes the surface too
   (`kit/patches/rune/proposed/wayland-surface.patch`), for the coordinator to land on the fork.
-- What a developer writes names neither: a frame marks its chrome as material, and the
-  components draw the translucent form when the platform says behind-window material is drawn,
-  the opaque form (white, #181818) otherwise. Where that flag and that mark live in the core and
-  the components is the coordinator's to place (they are outside this task's folders).
+- What a developer writes names neither. Ruled: nothing new for developers; the users are the
+  library's own window frame and, later, the root of a menu's own surface (T535). Built only once
+  T061 is on `main`, on top of it.
+- Proposed names, for the coordinator's ruling before they are written:
+  - `isWindowMaterial`, a boolean prop of the core's view vocabulary (a predicate, as the
+    component rules ask): "this element's material is the window's". The backend turns the
+    element's rounded rectangle into the window's `set_rects`. Not exported by the components'
+    public props; the frame and a menu's root set it.
+  - `material:`, a style variant at the rank of `dark:` and `inactive:` (a platform state the
+    styles read, as those two are): on when the compositor draws the material behind the window.
+    The chrome's class is then `bg-chrome material:bg-material`: opaque by default, translucent
+    only when the blur is there, so a compositor that does not offer it never shows a bare tint.
 
 ## 10. Open
 

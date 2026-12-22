@@ -231,13 +231,10 @@ impl<T: Texture> Element for MaterialElement<T> {
 
     fn damage_since(&self, _scale: Scale<f64>, commit: Option<CommitCounter>) -> DamageSet<i32, Physical> {
         let whole = Rectangle::from_size(self.geo.size);
-        match self.damage.damage_since(commit) {
-            None => DamageSet::from_slice(&[whole]),
-            Some(d) => d
-                .into_iter()
-                .filter_map(|r| Rectangle::new((r.loc.x.saturating_sub(self.geo.loc.x), r.loc.y.saturating_sub(self.geo.loc.y)).into(), r.size).intersection(whole))
-                .collect(),
-        }
+        let Some(d) = self.damage.damage_since(commit) else { return DamageSet::from_slice(&[whole]) };
+        d.iter()
+            .filter_map(|r| Rectangle::new((r.loc.x.saturating_sub(self.geo.loc.x), r.loc.y.saturating_sub(self.geo.loc.y)).into(), r.size).intersection(whole))
+            .collect()
     }
 
     fn opaque_regions(&self, _scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
@@ -392,10 +389,6 @@ impl<E: Element> Element for Moved<'_, E> {
         Rectangle::new((g.loc.x.saturating_sub(self.by.x), g.loc.y.saturating_sub(self.by.y)).into(), g.size)
     }
 
-    fn location(&self, scale: Scale<f64>) -> Point<i32, Physical> {
-        self.geometry(scale).loc
-    }
-
     fn damage_since(&self, scale: Scale<f64>, commit: Option<CommitCounter>) -> DamageSet<i32, Physical> {
         self.inner.damage_since(scale, commit)
     }
@@ -462,12 +455,15 @@ pub struct Cache<T> {
     /// (OpenGL ES: a chain of halvings; pixman: the backdrop's picture).
     gles_chain: Option<(Size<i32, Physical>, Vec<GlesTexture>)>,
     pixman_scratch: Option<(Size<i32, Physical>, smithay::reexports::pixman::Image<'static, 'static>)>,
+    /// Every seen material blurred again at the next prepass (the check's
+    /// timing of a frame where everything behind moved).
+    again: bool,
     pub stats: Stats,
 }
 
 impl<T> Default for Cache<T> {
     fn default() -> Self {
-        Cache { entries: HashMap::new(), gles_chain: None, pixman_scratch: None, stats: Stats::default() }
+        Cache { entries: HashMap::new(), gles_chain: None, pixman_scratch: None, again: false, stats: Stats::default() }
     }
 }
 
@@ -492,6 +488,12 @@ pub struct Stats {
 }
 
 impl<T> Cache<T> {
+    /// The next prepass blurs every seen material again, as if all that is
+    /// behind had changed.
+    pub fn blur_again(&mut self) {
+        self.again = true;
+    }
+
     fn sweep(&mut self) {
         let now = Instant::now();
         self.entries.retain(|_, e| e.surface.upgrade().is_ok() && now.duration_since(e.used) < KEEP);
@@ -647,7 +649,7 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
         let mut made = false;
         if let Some(p) = &p {
             seen_n += 1;
-            let again = entry.tex.is_none() || entry.scale != scale || entry.at != p.at || changed(elems, i, &entry.behind, &p.behind, p.region, scale);
+            let again = cache.again || entry.tex.is_none() || entry.scale != scale || entry.at != p.at || changed(elems, i, &entry.behind, &p.behind, p.region, scale);
             if again {
                 let t = Instant::now();
                 match blur_gles(r, &elems[i + 1..], p.region, p.at, scale, &mut cache.gles_chain, entry.tex.take().filter(|t| t.size().w == p.at.size.w && t.size().h == p.at.size.h)) {
@@ -686,6 +688,7 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
             m.opaque = opaque;
         }
     }
+    cache.again = false;
     cache.stats.materials = list.len();
     cache.stats.seen = seen_n;
     cache.stats.kept = cache.entries.len();
@@ -873,12 +876,12 @@ fn programs(r: &mut GlesRenderer) -> bool {
     }
     let off = || UniformName::new("off", UniformType::_2f);
     let made = (|| -> Result<Programs, String> {
-        let down = r.compile_custom_texture_shader(shader(DOWN), &[off()]).map_err(|e| e.to_string())?;
-        let up = r.compile_custom_texture_shader(shader(UP), &[off()]).map_err(|e| e.to_string())?;
-        let last = r.compile_custom_texture_shader(shader(LAST), &[off(), UniformName::new("sat", UniformType::_1f)]).map_err(|e| e.to_string())?;
+        let down = r.compile_custom_texture_shader(&shader(DOWN), &[off()]).map_err(|e| e.to_string())?;
+        let up = r.compile_custom_texture_shader(&shader(UP), &[off()]).map_err(|e| e.to_string())?;
+        let last = r.compile_custom_texture_shader(&shader(LAST), &[off(), UniformName::new("sat", UniformType::_1f)]).map_err(|e| e.to_string())?;
         let cut = r
             .compile_custom_texture_shader(
-                shader(CUT),
+                &shader(CUT),
                 &[UniformName::new("to_px", UniformType::Matrix3x3), UniformName::new("rect", UniformType::_4f), UniformName::new("radii", UniformType::_4f)],
             )
             .map_err(|e| e.to_string())?;
@@ -1023,7 +1026,8 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
             seen_n += 1;
             // The picture holds the cut and the seen parts: a change of
             // either is a new picture.
-            let again = entry.tex.is_none()
+            let again = cache.again
+                || entry.tex.is_none()
                 || entry.scale != scale
                 || entry.at != p.at
                 || entry.parts != parts
@@ -1067,6 +1071,7 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
             m.opaque = opaque;
         }
     }
+    cache.again = false;
     cache.stats.materials = list.len();
     cache.stats.seen = seen_n;
     cache.stats.kept = cache.entries.len();

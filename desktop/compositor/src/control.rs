@@ -212,8 +212,9 @@ enum Request {
     TestHold { phase: String, fingers: Option<u32>, cancelled: Option<bool>, time_us: Option<u64>, device: Option<u32> },
     Close { id: u64 },
     /// `frames` frames of the whole scene drawn in full, each waited for:
-    /// their times (headless only).
-    Bench { frames: usize },
+    /// their times (headless only); `reblur`: every material blurred again
+    /// each frame (blur.rs), as when all behind them moves.
+    Bench { frames: usize, reblur: Option<bool> },
     /// A window's corner radius in points, declared for it (until the shape
     /// protocol, stage 4); 0 takes it away.
     TestRadius { id: u64, radius: u32 },
@@ -1017,7 +1018,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.schedule_redraw();
             json!({"ok": true})
         }
-        Request::Bench { frames } => match state.bench_frames(frames.min(500)) {
+        Request::Bench { frames, reblur } => match state.bench_frames(frames.min(500), reblur.unwrap_or(false)) {
             Ok(ms) => json!({"ok": true, "ms": ms}),
             Err(e) => json!({"ok": false, "error": e}),
         },

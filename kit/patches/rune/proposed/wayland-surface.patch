@@ -1,0 +1,59 @@
+The window's Wayland surface, beside its toplevel (T530; for T535 too).
+
+What: `rune::wayland_surface()`, on Linux: the `wl_display` and the `wl_surface` of the first
+window the calling thread made that is still open, as raw pointers, from winit's window handle
+(`RawWindowHandle::Wayland`). `None` on X11, elsewhere, or with no window open. Fifteen lines
+beside `wayland_toplevel` in `crates/rune-host/src/window/displays.rs`, and its export in
+`crates/rune/src/lib.rs`. Written against cb0f6aa1 (the pin of 2026-12-22).
+
+Why: the compositor's material protocol (`rouge_material_v1`,
+`desktop/compositor/protocols/rouge-material-v1.xml`) is asked per `wl_surface`, so that a
+toplevel, a popup and a layer surface ask the same way. `wayland_toplevel` gives the
+`xdg_toplevel` only, which is enough for the window shape (it names the toplevel) and not for
+this. The backend wraps the pointers on the window's own display, as `shape.rs` does.
+
+Check: kit's native module builds on Linux with it (the surface's type comes from the
+raw-window-handle the host crate already depends on; if winit's is another version, take
+`winit::raw_window_handle` instead). In the framework: the compositor's headless check sees the
+material set on the app window's own surface (its control socket's `windows` and `material`),
+written with T530's checks.
+
+Upstream: a candidate, like `wayland_toplevel`.
+
+diff --git a/crates/rune/src/lib.rs b/crates/rune/src/lib.rs
+--- a/crates/rune/src/lib.rs
++++ b/crates/rune/src/lib.rs
+@@ -1051,7 +1051,7 @@
+ pub use window::displays::{DisplayEvent, displays, primary_display_scale};
+ #[cfg(feature = "full-runtime")]
+ #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+-pub use window::displays::wayland_toplevel;
++pub use window::displays::{wayland_surface, wayland_toplevel};
+ #[cfg(feature = "full-runtime")]
+ pub use rune_runtime::scroll_physics::{Glide, Release, RubberLength, ScrollPhysics, scroll_physics, set_scroll_physics};
+ #[cfg(feature = "full-runtime")]
+diff --git a/crates/rune-host/src/window/displays.rs b/crates/rune-host/src/window/displays.rs
+--- a/crates/rune-host/src/window/displays.rs
++++ b/crates/rune-host/src/window/displays.rs
+@@ -124,6 +124,21 @@
+     })
+ }
+ 
++/// Linux on Wayland: the `wl_display` and the `wl_surface` of the first window this thread made
++/// that is still open, as raw pointers (from winit's window handle), for a protocol of the
++/// compositor's that names the window's surface. `None` on X11, elsewhere, or with no window
++/// open. The pointers are valid while that window is open; the caller does not destroy them.
++#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
++pub fn wayland_surface() -> Option<(std::ptr::NonNull<std::ffi::c_void>, std::ptr::NonNull<std::ffi::c_void>)> {
++    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
++    WINDOWS.with(|windows| {
++        windows.borrow().iter().filter_map(Weak::upgrade).find_map(|w| {
++            let RawWindowHandle::Wayland(handle) = w.window_handle().ok()?.as_raw() else { return None };
++            Some((w.wayland_display_ptr()?, handle.surface))
++        })
++    })
++}
++
+ /// Keeps `displays` as the displays last read (the headless run's virtual desktop).
+ #[doc(hidden)] pub fn remember(displays: &[Display]) {
+     publish_primary_metrics(displays);

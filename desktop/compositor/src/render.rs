@@ -1167,6 +1167,7 @@ fn fallback_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut Shrin
     if let Some(px) = pass_px(s) {
         let outer = s.output.current_scale().fractional_scale();
         crate::blur::prepass_pixman(r, &mut c.elems, outer, px, &mut cache.blur_pixman);
+        outer_filter(r, s, cache, outer, true, false);
     }
     c
 }
