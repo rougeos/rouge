@@ -5,7 +5,8 @@ status: in-progress
 owner: scroll bar pictures agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T15:55Z
+updated: 2026-12-22T16:05Z
+waiting: the owner
 preview: canvas kit/t298-bar-ends: Sidebar: scroll fade (compare)
 ---
 
@@ -72,6 +73,15 @@ All 38 pictures (translucent, scale 1, other fade lengths) are in the checkout's
 - 2026-12-22T15:55Z owner: Let's go for Lines -2 for now.
   - Also, I think there's too much space above the first header (favorites).
 - 2026-12-22T15:55Z agent, state: seen
+- 2026-12-22T15:55Z agent, state: Lines − 2 noted; working on the space above Favorites
+- 2026-12-22T16:05Z agent, iteration 3: Iteration 3: a new switch, Above Favorites, sets how far the first section's title sits below the panel's top. Scroll bar ends now opens on Lines − 2, your choice.
+  - In the preview, pick Above Favorites with the list at its top:
+  - Today (4): the list's rows start 4 pt below the panel's top. The Favorites title's letters start 10.5 pt below the panel's top line.
+  - 0: the letters start 6.5 pt below it.
+  - −4: the letters start 2.5 pt below it. The first 1.5 pt of the letters then sit inside the 4 pt fade the list keeps at rest, so their tops are slightly faded.
+  - The gap from the title to Favorites 1 is unchanged in all three (11.5 pt from the letters' bottom to the row). Only the space above the title moves. The window without the fade is not changed by this switch.
+  - Measured on an off-screen render at scale 2 (light and dark identical).
+  - Your turn: which one? Or another number?
 
 ## Done when
 
@@ -124,3 +134,13 @@ All 38 pictures (translucent, scale 1, other fade lengths) are in the checkout's
 - 2026-12-22T15:54Z Iteration 2 posted (branch at 398e01f6, [skip ci]): Lines − 1 and Lines − 2 in the switch, after the owner's remark of 15:49Z.
   - Measured on 24 pictures (remote build machine, scale 2): Lines − 2 puts the thumb 2.0 pt inside the card's top and bottom lines (10 above the window's bottom), 80 long; Lines − 1, 1.0 and 1.0 (9), 80 long.
   - Crops in the main checkout's gitignored build/t298/round2/.
+- 2026-12-22T15:55Z The owner, in the thread, 2026-12-22T15:55Z:
+  - "Let's go for Lines -2 for now."
+  - Settled: the faded sidebar's bar ends 2 pt inside the content card's top and bottom lines (the switch's Lines − 2).
+  - And: "Also, I think there's too much space above the first header (favorites)."
+  - Working on it next, in the same entry.
+- 2026-12-22T16:01Z The remote build machine has a queue (four runs waiting for its two slots); my run for the space above Favorites waits behind them since 15:58Z. Looking at an off-screen render on the Mac meanwhile, as the brief allows.
+- 2026-12-22T16:05Z Iteration 3 posted (branch at 066ac8f6, [skip ci]): the Above Favorites switch (the faded list's content inset above its first row: 4 today, 0, −4), and Lines − 2 as the bar's default.
+  - Measured on off-screen renders on the Mac (snapshot-mac, scale 2): the title's letters start 10.5, 6.5 and 2.5 pt below the card's top line; the gap from the title to the first row stays 11.5 pt.
+  - At −4 the letters' top 1.5 pt fall in the 4 pt fade kept at rest.
+  - The remote run for the same was stopped: it had waited 15 minutes behind four others and was no longer needed.

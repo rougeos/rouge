@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:51Z
+updated: 2026-12-22T16:00Z
 ---
 
 ## Goal
@@ -220,3 +220,6 @@ Lean: 1
 - 2026-12-22T15:51Z Step 2, the coordinator's reading of the reworked bus and rules files, whole, at 84aeb772: one fault of the rework (a refusal for a caller that could not be read was remembered whatever its cause, so one failure of the app's own credentials connection would refuse that caller, most likely the shell, for as long as the app ran) and three smaller points. All four are worked at 9b3e1c01, with a test that failed before the fix; the launch interface's error names moved to com.rougeos (D227).
   - The two files at 9b3e1c01 went back to the second outside reader once, from an empty folder, every project name replaced; its findings follow.
   - Bench on the remote machine, CPU painter, ten rounds each, launch to first frame: an Activate on the bus to an app running with no window 6.7 ms median, a second start that hands the launch over 38.6 ms, a cold start 53.3 ms.
+- 2026-12-22T16:00Z Step 2, the second outside reader's one re-read (the reading is in the main checkout's untracked build/t486/review-b2.md): five of the nine first faults hold as fixed; it found a way past the sandbox check through a process that has exited and not been reaped, a group name with a newline, the cost a refused caller can still impose, a refusal remembered after a failure that passes (the coordinator's own ruling, reversed), bodies decoded before a bound of their own, and ten correctness points.
+  - The coordinator's rulings are sent: fourteen fixes taken, all small; the others stated as limits in the design's section 4. One claim of the reader about where Flatpak's proxy runs is not taken on its word and becomes a thing to observe in the image test (T519).
+  - The next diff is read by the coordinator; nothing goes back to the outside reader.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:51Z
+updated: 2026-12-22T16:03Z
 ---
 
 ## Goal
@@ -34,3 +34,21 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - The renderer already has out-of-window popups: PopupHost, an xdg_popup on Wayland (grab, positioner with flip/slide/resize, reposition, nested chains, shadow insets, passive input), a non-activating NSPanel child window on macOS (flipped and clamped to the screen's visible frame, keys routed without making it key).
   - Each popup is its own child runtime with its own state type and a size fixed when it opens; our overlay subtree lives in the window's tree, with handlers bound to the backend's Host. That gap is the design's main question.
   - Popups hang off a toplevel only: none off a layer surface yet (the menu bar, T430).
+- 2026-12-22T16:01Z Design written and pushed: kit/docs/proposals/overlay-surfaces.md on kit/t535-overlay-surfaces (9c071e9d, [skip ci]).
+  - Proposed: every anchored overlay (menu, submenu, select, context menu, popover, tooltip) always in its own surface; dialogs stay in the window. No new field for developers.
+  - Built on the renderer's popup host, each popup a small runtime fed from the window's tree; five renderer patches proposed, two needed first (handlers reaching the window's state; popups seen by screen readers).
+  - Seam with T530 agreed with its agent: one rounded rect per popup through its material request, set before the first commit; the opaque form when blur is not drawn.
+  - Nothing measured yet: costs are worked out (one to two frames later than today; about 4 MB a menu at scale 2), measured after building.
+  - Waiting on the coordinator's ruling; owner's questions listed in section 14.
+- 2026-12-22T16:01Z blocked: Waiting on the kit coordinator's ruling on the design (kit/docs/proposals/overlay-surfaces.md); nothing of the build starts before it.
+- 2026-12-22T16:03Z The design read and ruled on by the coordinator (kit/docs/proposals/overlay-surfaces.md on the work branch): every anchored overlay in a surface of its own is the plan, on the renderer's own popup host with the node kept in the window's tree; proven first by a spike of one menu at a window's edge, with its delay to first frame measured against today's. First to settle: which painter the workflow's checks run on, since the popup host needs a GPU device.
+  - The path stays behind an internal switch until blur behind a popup exists (T530), so no menu loses its material; screen readers seeing the popup gates the switch. The material of a menu on macOS is the owner's, asked when that stage starts.
+- 2026-12-22T16:03Z The coordinator's rulings, 2026-12-22T16:03Z:
+  - Satellite model accepted to try, proven first by a spike: one dropdown at a small window's right and bottom edges on our desktop, behind an internal switch; showing handlers through P1, rows changing after open, press to first frame against in-window (20 tries each) and memory measured.
+  - First of all: which painter the workflow's behavior checks run on, read from the workflow, and what the popup host would need to work on the CPU painter.
+  - The surface path does not become the default on our desktop before blur behind a popup exists (T530); until then behind a platform setting. No owner question about opaque menus.
+  - P1 first. P2 gates making it the default, not the first landing. P3 after the numbers. P4 one accessor shared with t530-blur. P5 second stage.
+  - The compositor's constraint to the usable area is mine, its own commit with a headless check step; not in the spike.
+  - The macOS test VM is mine to use under its rules, for section 10's observations and the child panel later; macOS material opaque until the owner rules.
+  - Section 2's list agreed; tooltips included if no visible lag.
+- 2026-12-22T16:03Z unblocked

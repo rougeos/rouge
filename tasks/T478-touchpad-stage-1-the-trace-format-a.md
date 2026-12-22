@@ -5,7 +5,7 @@ status: in-progress
 owner: t271-touchpad
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:13Z
+updated: 2026-12-22T16:04Z
 ---
 
 ## Goal
@@ -77,3 +77,4 @@ Clean room, the owner's word on T271 (2026-12-21): "we'll probably go for our ow
   - Fix (7e0ba4e9): the probe's log and log-stop start with a roundtrip, so everything the compositor sent before them has been read first; the check asks the client for the pointer's place before each replay. The comparison is as strict as before.
   - With the fix: the held case logs nothing; touchpad_replay passed 20 of 20 on pixman and 20 of 20 on gles.
   - Merged origin/main (2862fb2c): under desktop/ main changed only three proposal documents, none of this branch's files; nothing merged from both sides.
+- 2026-12-22T16:04Z Read by the coordinator and landed on main (67b19e04), from run 51092373871 on 2862fb2c: the new touchpad job 122 s, green; its replay lines pass on both renderers (two replays give the client the same 67 events, the scrolls end in their stops, the tap's and the press's clicks, the pinch left out and said so); the compositor's four parts 525, 653, 523 and 739 PASS, no FAIL, no UNJUDGED. The merge with main's later changes to the control socket was clean; main's desktop run on the merged tree is read next.

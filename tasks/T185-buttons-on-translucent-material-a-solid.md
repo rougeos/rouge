@@ -5,7 +5,7 @@ status: in-progress
 owner: t185-material-buttons
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T15:43Z
+updated: 2026-12-22T16:05Z
 waiting: the owner
 preview: canvas kit/t185-dark-buttons: Buttons on a material: solid and raised (try)
 ---
@@ -63,6 +63,16 @@ Lean: 1
   - Light: one problem. On the opaque white chrome, the raised white buttons are white on white, shown only by their faint shadow (look at the rows in light).
   - Today's gray fills (first option of the button switch) still read on white; the raised white look only works over the blurred material.
   - your turn: which dark version; and for light on the opaque white chrome, keep today's gray fill until the blur, or something else?
+- 2026-12-22T16:02Z owner: I like the A style for dark mode. The segmented control also needs to be updated.
+  - In light mode however:
+  - Without the blur this doesn't work. So we'll need to tweak the shade of the solid background until transparency lands.
+  - Could the icons also get a little 3d effects through their border like you did in dark mode?
+- 2026-12-22T16:02Z agent, state: working on it: A in dark, the segmented control to match, and a few light shades with the 3D edge
+- 2026-12-22T16:05Z agent, iteration 4: Dark is A everywhere now, and the segmented control follows it: its track is drawn like an A button and the selected segment is a little brighter on it, with the same edge and no black ring.
+  - Light, on the opaque white chrome: three solid shades for the buttons and the segmented track, each with the 3D edge (a white top edge and a short soft shadow under it). The selected segment stays white with that edge.
+  - To look at: the rows compare Today's, A with white (iteration 3), and A with #f2f2f2, #ebebeb and #e3e3e3, each with a segmented control at the end. The switch under them sets the Files windows; it opens on #ebebeb.
+  - your turn: which light shade, and is the 3D edge right (stronger, softer)?
+- 2026-12-22T16:05Z agent: I read "the icons ... through their border" as the buttons' edges, as in dark. If you meant the glyphs inside the buttons, tell me and I'll try that instead.
 
 ## Done when
 
@@ -126,3 +136,13 @@ Lean: 1
   - Checked: type check clean; off-screen render at scale 2, light and dark, read.
   - Dark: all three candidates read on #181818; only the reference has the ring.
   - Light: on the opaque white chrome the raised white buttons are white on white, shown only by their faint shadow; put to the owner as a question.
+- 2026-12-22T16:02Z The owner in the thread, 2026-12-22, answering iteration 3:
+  - "I like the A style for dark mode. The segmented control also needs to be updated."
+  - "In light mode however: Without the blur this doesn't work. So we'll need to tweak the shade of the solid background until transparency lands."
+  - "Could the icons also get a little 3d effects through their border like you did in dark mode?"
+  - Settled: dark is A (white at 25%, brighter when pressed, faint light top edge, soft short shadow). Open: the segmented control in A's style; light's solid shade on the opaque chrome, with a 3D edge.
+- 2026-12-22T16:05Z Committed cf4bf683 on kit/t185-dark-buttons, [skip ci]: iteration 4.
+  - Dark: A only (B and C removed). The segmented control follows A: track white 25% with A's edge, selected segment white 20% over it with the same edge, no ring.
+  - Light on the opaque chrome: three opaque shades for buttons and the segmented track, #f2f2f2 / #ebebeb / #e3e3e3, pressed #e6e6e6 / #dedede / #d6d6d6, on one rung further; 3D edge: inset 0.5 pt white top at 90% and 0 0.5 1 black 25%, in place of shadow-xs; the selected segment stays white with that edge.
+  - The trial's context now also reaches segmentedControl.tsx (default unchanged); the entry's own switches are outside it.
+  - Checked: type check clean; off-screen render at scale 2, light and dark, read: dark rows identical and ringless but for today's; the three light shades stand out on the white chrome, the edge shows as a soft shadow under each.

@@ -5,7 +5,8 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T15:54Z
+updated: 2026-12-22T16:01Z
+waiting: the owner
 preview: canvas kit/t061-frost: Materials
 ---
 
@@ -114,6 +115,8 @@ Lean: 1
   - What is behind a window is the desktop and other apps' windows. An app never sees those pixels; only the compositor does, so only the compositor can blur them. That is T530.
   - A menu that went past the window's edge would be a surface of its own, and would need the compositor for the same reason.
 - 2026-12-22T15:54Z owner: Ok. Ship it.
+- 2026-12-22T15:58Z agent, state: seen
+- 2026-12-22T15:59Z agent: Thank you. It is going through its checks now; the coordinator lands it on main once the run is read.
 
 ## Done when
 
@@ -246,3 +249,12 @@ Lean: 1
   - changes.md has the Act entry (frosted-1/-2 and blur-popup removed; none used under apps/) and a Note for window-content and chrome.
   - Checked: tsc clean; off-screen renders of every Materials entry, light and dark, read.
   - Preview now names the entry "Materials".
+- 2026-12-22T15:57Z Pictures, main against the branch (snapshot-mac, scale 1, every components and prototypes entry, light and dark): 216 of 412 change, plus 4 renamed entries in Lab/Materials.
+  - Six pairs, plus the table on the darker content, sent to the coordinator; the Files toolbar in light shows T185's white-on-white.
+  - GPU frame cost not measured: both window benches need a headless sway session (Linux only). CPU numbers sent to the T530 agent at the coordinator's request.
+  - Waiting for the coordinator's go for the one [x86_64] run.
+- 2026-12-22T15:58Z The build's pictures read by the coordinator before its run (three of six before/after pairs, from the renderer): in dark the chrome at #181818 and the content at #040404 read as the owner chose, the table header included, and a menu and the menu bar in the material read over the wallpaper. In light a real window is white chrome around a white content card, held apart by a hairline, until blur behind windows exists (T530): told to the owner. 216 of 412 pictures change. The one workflow run is allowed after remote proof of the merged head.
+- 2026-12-22T15:58Z Remote pictures suite on acb6a943: two FAILs, window-layout.{files,messages}-unified.light.rounded-card. In light the card and the chrome are now one white, so the card's fill no longer differs 12 pt in; its edge is the hairline. The check now holds the corners in every case and the fill only where the tones differ (2699ad14). Rerunning pictures and unit on the remote.
+- 2026-12-22T15:59Z Owner, 15:54Z, in the thread: "Ok. Ship it."
+  - The design is declared right: the material on menus, bars, the menu bar and dock; windows' chrome opaque (white / #181818) until T530; content #ffffff / #040404.
+- 2026-12-22T16:01Z Waiting on the remote build machine since 15:59Z: the two proof runs of f53df7e0 (pictures, behaviour shard 3) are queued behind four other branches' runs.

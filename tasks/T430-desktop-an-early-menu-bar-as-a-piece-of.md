@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:48Z
+updated: 2026-12-22T16:04Z
 blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
 waiting: the owner
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
@@ -94,6 +94,20 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
 - 2026-12-22T15:48Z agent, iteration 8: Wi-Fi a little wider, same height:
   - It fans 33° either side of vertical instead of 30°. The height you kept is unchanged, and its point still sits on the speaker's bottom edge. The spread knob is gone.
   - Your turn: is the width right? Also still open: the icon size (16, 18 or 20 pt), the battery outline's weight, the battery's width, and whether the bar is right as a whole.
+- 2026-12-22T15:58Z owner: Have the wifi icon be just a little less tall. Take the height from the lower band, which shouldn't be that much taller than the others.
+- 2026-12-22T15:58Z agent, state: seen
+- 2026-12-22T15:59Z agent, state: Working on it: a shorter wedge, the Wi-Fi a little less tall.
+- 2026-12-22T15:59Z agent, iteration 9: Wi-Fi a little less tall, the height taken from the lower band:
+  - The wedge at the bottom is now 5 units tall instead of 7: a little more than a band, which is 3.6.
+  - The two upper bands and the gaps are unchanged, so the icon is 16.6 units tall instead of 19. Its point still sits on the speaker's bottom edge.
+  - To keep the width you asked for last time, it now fans 38° either side instead of 33°.
+  - Your turn: is the Wi-Fi right now? Also still open: the icon size (16, 18 or 20 pt), the battery outline's weight, the battery's width, and whether the bar is right as a whole.
+- 2026-12-22T16:03Z owner: It's a little too low. Center it vs the sound.
+- 2026-12-22T16:03Z agent, state: seen
+- 2026-12-22T16:04Z agent, iteration 10: Wi-Fi centred on the sound:
+  - It now sits halfway between the speaker's top and bottom, raised about 0.7 units, roughly half a pixel at 16 pt.
+  - Its size and shape are unchanged.
+  - Your turn: is the Wi-Fi right now? Also still open: the icon size (16, 18 or 20 pt), the battery outline's weight, the battery's width, and whether the bar is right as a whole.
 
 ## Done when
 
@@ -215,3 +229,7 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
 - 2026-12-22T15:47Z Owner, in the thread, 2026-12-22: "Wifi new height is good. Make it a little wider."
   - Settled: the Wi-Fi's height (reach 19, its point on the speaker's bottom edge).
 - 2026-12-22T15:48Z Iteration 8 pushed (54503ecf, [skip ci]): the canvas's Wi-Fi at 33 degrees (was 30), reach 19 kept; the spread knob removed. Checked: tsc clean; the three entries rendered at 1x and looked at, enlarged.
+- 2026-12-22T15:59Z Owner, in the thread, 2026-12-22: "Have the wifi icon be just a little less tall. Take the height from the lower band, which shouldn't be that much taller than the others."
+- 2026-12-22T15:59Z Iteration 9 pushed (dffe076b, [skip ci]): the canvas's Wi-Fi with a wedge of 5 (was 7), bands 3.6, gaps 2.4, so 16.6 high (was 19); half angle 38 degrees to keep the width (0.8 to 23.2). Checked: tsc clean; rendered at 1x and looked at, enlarged.
+- 2026-12-22T16:04Z Owner, in the thread, 2026-12-22: "It's a little too low. Center it vs the sound."
+- 2026-12-22T16:04Z Iteration 10 pushed (edba7adb, [skip ci]): the canvas's Wi-Fi centred on the filled speaker's middle (12.0) instead of resting on its bottom edge. Checked: tsc clean; rendered at 1x and looked at, enlarged.
