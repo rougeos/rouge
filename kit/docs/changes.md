@@ -36,8 +36,8 @@ Each entry says what changed, and one of:
 - **Note. A flick glides the same however late an app reads it, on Linux** (T404): the renderer
   now times each Wayland scroll by the compositor's time for it, as it times one on macOS by the
   event's own time. Before, a busy app read a flick's movements together and its glide changed
-  with the app's frames. The pin moved for it (`d86d455f`, `kit/Cargo.lock` changed); nothing in
-  an app changes.
+  with the app's frames. The pin moved for it (to `de03c1af`, which holds this fix, `d86d455f`, and
+  T410's; `kit/Cargo.lock` changed); nothing in an app changes.
 - **New. A behaviour check of a flick read late** (`flick`, shard 2,
   `packages/components/test/flick.py`): three flicks sent under our compositor must each travel
   their expected distance, and as far when the app reads their movements a frame late, or all at
