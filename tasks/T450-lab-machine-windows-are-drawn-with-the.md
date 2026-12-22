@@ -2,10 +2,10 @@
 id: T450
 title: Lab machine: windows are drawn with the fallback frame (no shadow, square bottom corners)
 status: in-progress
-owner: coordinator
+owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:49Z
+updated: 2026-12-22T07:55Z
 ---
 
 ## Goal
@@ -33,3 +33,7 @@ First the facts, from the lab machine's journal (asked of the OS coordinator): w
   - But Demo's lower corners have never been seen in the VM: it is placed so that its bottom edge sits under the strip in every picture. On the lab machine it is placed in the middle of a larger screen, so its lower edge shows for the first time.
   - So either the painter's pictures are absent on the lab machine (the first reading), or they are there and a framed window's lower corners are simply not rounded and its lower shadow not drawn, a fault of the frame that no check has looked at.
   - The lab session's journal line 'painter: switched to set' tells the two apart. The thin band to Demo's right is Tasks behind it, which is wider: not a fault.
+- 2026-12-22T07:55Z assigned: compositor agent
+- 2026-12-22T07:55Z From the OS coordinator, on the live session (its message, 2026-12-22T07:48Z): a second picture two minutes later is the same, so 'never', not 'late'. The painter bound its global and its set was switched in; no refused, failed or gone line; its process is alive. Demo's bar has a title, which the fallback never draws.
+  - So the painter's pieces are in use and the first reading (the fallback frame) is very likely wrong. What is left: a framed window's lower corners are not cut, and perhaps its lower shadow not drawn, on a real GPU or everywhere.
+  - Given to the compositor's agent, with the OS coordinator's offer of further readings from the session.

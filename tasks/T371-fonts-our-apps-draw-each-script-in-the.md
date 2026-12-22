@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:36Z
+updated: 2026-12-22T07:55Z
 ---
 
 ## Goal
@@ -65,3 +65,11 @@ The renderer update at its gate (T042) changes part of this: it samples letters 
   - Fix agreed with the coordinator: two small commits on our renderer fork (a script's own fallback before the symbol fonts; the fallback query asks for a generic family), and in the framework the app's language is passed to the text engine.
   - The image lacks no face: nothing is asked of the OS side.
   - Not covered yet: a person with an English interface who reads Japanese gets the default Han forms until the system has a list of preferred languages.
+- 2026-12-22T07:55Z Measured with the renderer patched in a box on the remote machine, on the image's own fonts (rouge-dev sha256:6d055e58...). The patch: the fallback query asks for sans-serif.
+  - Hebrew at 400, 500 and 600: Noto Sans Hebrew Regular, Medium and Bold (same pixels). Before: DejaVu Sans.
+  - Arabic at 400, 500 and 600: Noto Sans Arabic Regular, Medium and Bold. Before: DejaVu Sans.
+  - Thai at 400, 500 and 600: Noto Sans Thai Regular, Medium and Bold (same pixels). Before: FreeSerif.
+  - Devanagari at 500 and 600: Noto Sans Devanagari Medium and Bold. Before: FreeSans.
+  - Devanagari at 400: the probe cannot tell. Its reference picture draws each candidate face as the line's first font, and there Noto Sans Devanagari places the i-sign differently from the line drawn by fallback. Every face is about 0.13 off, and FreeSans comes out nearest. The drawn line has Noto's letterforms.
+  - So the symbol-family patch is not needed on the image: with the query fixed, DejaVu Sans no longer comes first for Hebrew or Arabic.
+  - The probe's query helper (queries.py) now asks the renderer's current question: its samples, sans-serif, FcDefaultSubstitute, FcFontSort. --no-family asks the old one.

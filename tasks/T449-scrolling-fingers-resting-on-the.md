@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:52Z
+updated: 2026-12-22T07:55Z
 ---
 
 ## Goal
@@ -48,3 +48,7 @@ Wanted: fingers resting on the trackpad stop a glide at once on our desktop, thr
   - Exactly two fingers stop a glide; one, three or four do nothing.
   - macOS's momentum end reaching the same catch is not in T449.
   - The Mac coordinator's measurement: hold-begin comes 40 to 45 ms after two fingers are down, with tap to click on or off, also right after a flick. The input library also begins a hold with one finger.
+- 2026-12-22T07:55Z Compositor side committed on kit/t449-hold as 52f2522b (signed), pushed.
+  - It offers the pointer-gestures protocol (version 3) and forwards the input library's hold begin (with its finger count) and end (with its cancelled flag) to the surface under the pointer only.
+  - test_hold, beside test_scroll and behind the same test-input switch, makes a hold for the headless check.
+  - On an arm64 build machine: build, clippy, 70 unit tests, and the scrolling and touchpad steps on both renderers passed. The new checks cover a two-finger and a one-finger hold reaching the surface, nothing with the pointer elsewhere, malformed holds refused, and test_hold refused without the test input.
