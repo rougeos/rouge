@@ -214,7 +214,7 @@ const screen = (title: string, area: string, note: string, fakes?: readonly Fake
   </Page>
 ), OPTIONS);
 
-export const ScreenLook = screen("Screen & Look", "screen", "The display's size in five steps from larger text to more space, no number to type (D208), with the two ways of drawing it (exact, or drawn larger and shrunk) put to the owner as a visible choice; then light or dark, the accent, text size, the wallpaper.");
+export const ScreenLook = screen("Screen & Look", "screen", "The display's size in five steps from larger text to more space, no number to type (D208), and never the way it is drawn (the owner on T292: apps draw at the exact scale); then light or dark, the accent, text size, the wallpaper.");
 export const WifiBluetooth = screen("Wi-Fi & Bluetooth", "wifi-bluetooth", "Networks in range and paired devices on the room's first screen; VPN, private networks, shared folders and printers one row away.");
 export const SoundNotifications = screen("Sound & Notifications", "sound", "The volume and where sound goes first; the microphone; Do Not Disturb and each app's notifications.");
 export const KeyboardMouse = screen("Keyboard & Mouse", "input", "Tap to click, scroll direction and pointer speed first; the shortcut key (Command, Control, or by keyboard: T094) at the top of the keyboard's settings.");

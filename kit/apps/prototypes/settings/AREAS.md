@@ -30,7 +30,7 @@ The leading candidate, "Ten rooms": ten areas in plain words, each holding a few
 
 ### Screen & Look
 
-- **Display**: size in five steps from larger text to more space, with no number to type (D208), and the two ways of drawing it: exact, or drawn larger and shrunk (T268, T292: the compositor's `--scale-way`). Brightness, warmer colors at night (D210), arrangement of several displays, turning the screen off. The X11 per-app 2x switch (D208) is one step in.
+- **Display**: size in five steps from larger text to more space, with no number to type (D208). How it is drawn is not a setting: apps draw at the exact scale, and drawing larger then shrinking stays behind the compositor's switch for comparisons (the owner on T292, 2026-12-22: "Let's do exact for now" and "No need to expose in settings though."; D208's refinement). Brightness, warmer colors at night (D210), arrangement of several displays, turning the screen off. The X11 per-app 2x switch (D208) is one step in.
 - **Appearance**: light, dark or automatic; the accent (D62: configurable); text size; scroll bars; translucency. Apps read these through the settings portal (T340).
 - **Wallpaper**: the picture, the lock screen's. D80.
 - **Dock & Windows** (linked): the dock's size and place (D151, Q149), window snapping and tiling (D172, Q167), the menus (D202), hot corners. Not yet settable.
@@ -260,8 +260,7 @@ For the owner, with the lean:
 3. **The second line in the sidebar** (what a room holds, wrapped to two lines and never cut): it is what took "no obvious place" to zero, at the cost of a taller sidebar. Lean: keep.
 4. **The pane's layout**: panels (lean) or the classic form.
 5. **The area icons**: A (lean), B or C.
-6. **The display's two ways** ("Exact" and "Drawn Larger, Then Shrunk"): shown to everyone, or only one step in. Lean: one step in, with exact the default; shown on the first screen for this round so it can be judged.
-7. **Where the notices go**: (a) a row of About This Computer inside Settings, reached from the system's About window too (lean: one page, two ways in, and search finds it); or (b) only in the system's About window, outside Settings. Placed, not designed, until the owner picks.
+6. **Where the notices go**: (a) a row of About This Computer inside Settings, reached from the system's About window too (lean: one page, two ways in, and search finds it); or (b) only in the system's About window, outside Settings. Placed, not designed, until the owner picks.
 
 Open, not for this round (the coordinators take it up once the organization is chosen):
 

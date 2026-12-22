@@ -29,10 +29,6 @@ export const strings = {
   largerText: "Larger Text",
   moreSpace: "More Space",
   sizeDefault: "Default for This Display",
-  sizeWay: "Drawing",
-  sizeWayExact: "Exact",
-  sizeWayShrunk: "Drawn Larger, Then Shrunk",
-  sizeWayNote: "Exact draws every app at the size chosen, sharpest. Shrunk draws at twice the size and scales the picture down, as some systems do.",
   sizeSample: "The quick brown fox",
   arrangementHint: "Drag a display to arrange it. The white bar marks the main display.",
   // Appearance.

@@ -98,8 +98,7 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
       ) : null}
       {id === "display.scale" ? (
         <FormRow label={setting.title} description={undefined} isFirst isWide testID={`${testID}-row`}>
-          <ScaleChooser step={Number(get("display.scale", 1))} way={String(get("display.scaleWay", "exact"))} testID={`${testID}-chooser`}
-            onStep={set("display.scale")} onWay={set("display.scaleWay")} />
+          <ScaleChooser step={Number(get("display.scale", 1))} testID={`${testID}-chooser`} onStep={set("display.scale")} />
         </FormRow>
       ) : null}
       {id === "appearance.mode" ? (
