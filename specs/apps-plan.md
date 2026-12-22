@@ -27,6 +27,7 @@ These are candidate first versions. The [app list](17-first-party-apps.md) holds
 | --- | --- | --- |
 | [Files](16-files-app.md) (T117) | Browse Home (`~/user`), show every entry and follow changes without writing files. | Ordinary directory watches work. Measure first-frame opening with no window already open. Cache budget and visibility outside Home remain open (Q206, Q31). |
 | Notes | Edit a note in a local library and reopen it after quitting. | The template keeps titles in memory. Use persistent app storage and plan for multiple libraries. |
+| Onboarding (T461) | Resume an interrupted [setup flow](10-reactive-data.md#onboarding-without-a-step-counter) at the first applicable unanswered question, including a partially edited answer. | Decide the scope before and after sign-in with OS and Kit (Q502). Reuse Settings values for shared choices. |
 | Settings | Show actual battery state in the approved layout. | Kit's design and controls (T372, T279), OS data (T379). Account and preference scope is open (Q208). |
 | Preview (T103) | Open a local image, then a PDF. | Share rendering with Quick Look (T102). Editing scope is open (Q163). |
 | Messages | Send and receive in one real conversation. | Choose a provider and account access. The prototype simulates replies. |

@@ -67,6 +67,14 @@ The owner added one app to the list: "Other app to add to the list: app store." 
 
 [D502](D502-terminal-and-development-images.md) adds Terminal to the list. Only development images may provide a system terminal. The product's Terminal is planned with development sandboxes.
 
+## Onboarding added on 2026-12-22
+
+The owner added Onboarding as a first-party app (T461).
+
+> Other app we'll need: onboarding flow.
+
+[D501](D501-restoring-work-in-apps.md) already covers resuming from saved answers. The example in [spec 10](../specs/10-reactive-data.md#onboarding-without-a-step-counter) illustrates that behavior. The actual questions and the point at which Onboarding runs remain open (Q502).
+
 ## Open
 
 - Q207: music: one app with adapters, or ports of Spotify and Apple Music built on our framework. The owner: "I haven't decided yet".
