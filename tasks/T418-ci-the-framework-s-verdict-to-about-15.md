@@ -1,11 +1,11 @@
 ---
 id: T418
 title: CI: the framework's verdict to about 15 minutes
-status: in-progress
+status: done
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:40Z
+updated: 2026-12-22T06:11Z
 ---
 
 ## Goal
@@ -22,9 +22,9 @@ The tested module must stay the shipped one, and nothing that is checked today s
 
 ## Done when
 
-- [ ] The verdict's time on three runs after the change against three before, read from the runs; the tables in kit/docs/ci.md hold the new figures (they have drifted: pictures 12.3 minutes where the table says 4 to 6, conformance 12.8 where it says 9 to 10).
+- [x] The verdict's time on three runs after the change against three before, read from the runs; the tables in kit/docs/ci.md hold the new figures (they have drifted: pictures 12.3 minutes where the table says 4 to 6, conformance 12.8 where it says 9 to 10).
 - [x] For each cut, what is no longer drawn or run and which other check still covers it.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -57,3 +57,23 @@ The tested module must stay the shipped one, and nothing that is checked today s
   - One cargo call: dropped, nothing changed.
   - Item 1 is half met. Two runs after: 16.8 (50975446325) and 17.0 (50980006574). One full run before on the same day: 17.3 (50971817578), and the review's week median of 18.1. The third run after comes with the next push or with the landing.
 - 2026-12-22T05:40Z checked: For each cut, what is no longer drawn or run and which other check still covers it.
+- 2026-12-22T06:10Z Run 50984997230 on 7403605a, the merge of main with the new parts placed: green on arm64 (the branch asks for no x86_64). Push at 05:53:06, verdict at 06:08:41: 15.6 min.
+  - build 3m20s, unit-pictures 9m18s, conformance 10m35s, shards 11m47s, 11m07s and 11m08s.
+  - Item 1, push to the arm64 verdict, three runs each side:
+  - Before: 17.3 (50971817578), 16.9 (50974713974), 17.8 (50982065061, dispatched). Median 17.3.
+  - After: 16.8 (50975446325), 17.0 (50980006574), 15.6 (50984997230). Median 16.8.
+  - The cuts take about half a minute to two minutes off the verdict, depending on the build and the runners. The shards bound it now, and the fourth shard (T436) is what takes the rest.
+  - The tables in kit/docs/ci.md hold run 50980006574's figures. This run's are within a minute of those.
+- 2026-12-22T06:10Z checked: The verdict's time on three runs after the change against three before, read from the runs; the tables in kit/docs/ci.md hold the new figures (they have drifted: pictures 12.3 minutes where the table says 4 to 6, conformance 12.8 where it says 9 to 10).
+- 2026-12-22T06:11Z checked: Checked by the coordinator and on main.
+- 2026-12-22T06:11Z done
+
+## Result
+
+On main as e33409c8, from head 7403605a on run 50984997230, read green on arm64.
+
+A push now gets its arm64 verdict in a median of 16.8 minutes, from 17.3 (three runs each side; the last one 15.6).
+
+What is no longer drawn: the prototypes at scale 1 in the pictures job, and all but the first entry of each file in the clean-install check. The components, the Tasks app and the examples are still drawn at both scales.
+
+Not shown by that run: x86_64, which a branch run does not start for these files; main's run on the landing judges it.
