@@ -384,6 +384,8 @@ pub fn step<K: Hash + Eq + Clone>(mut state: State<K>, scene: &Scene<'_, K>) -> 
         true
     };
     // Over the bound on entry, only the idle can be: they go, the least recently drawn first.
+    // (No kept or owed picture is trimmed here, nor a wanting one turned without below: each
+    // holds at most its room, and the rooms add up to at most `kept_max`.)
     while total > kept_max && evict(&mut total, &mut idle_held, &mut a) {}
     // The order: the oldest claim first; within a claim, back to front.
     let mut wants: Vec<usize> = (0..n).filter(|&i| d[i].is_none()).collect();

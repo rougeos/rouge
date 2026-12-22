@@ -129,6 +129,10 @@ enum Request {
     /// `freeze`: pixman's materials while they move, "auto" (the rule),
     /// "on" or "off" (blur.rs, `Cache::freeze`).
     /// `fail` (the check's): every blur fails, to show what a failing blur costs.
+    /// `retry_ms` (the check's): the first wait before a blur failing everywhere is tried
+    /// again (blur.rs, `Retry`; 10 s otherwise). Both only with test input on (a headless
+    /// compositor started for the check); like every request here, on the control socket
+    /// (mode 0600, off unless asked), never on the Wayland socket: no client reaches them.
     SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64> },
     Windows,
     /// The output's last frame as a PNG; `rect` (x, y, width, height in pixels): only that part
