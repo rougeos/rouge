@@ -1,0 +1,61 @@
+---
+id: T555
+title: Desktop: the bar's overlay and now playing as a real shell piece
+status: in-progress
+owner: overlays agent
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T17:52Z
+---
+
+## Goal
+
+The overlay for volume, brightness and the like, and the now playing indicator, exist as prototypes in the canvas (T194, T313), settled with the owner. On the desktop they are part of the black bar's center.
+
+This task makes them real: drawn by the menu bar's shell piece (T430) on a running session, fed by real values.
+
+What is not known yet and comes first, as a short written design: where each value comes from (the volume and its mute, the brightness, the keyboard's light, Caps Lock; the player's title, artist and state; the sound's spectrum for the visualizer, T313), which of those the base system already offers and which need a task in area os, who hears the volume and brightness keys (the compositor, since no app may take them), and how the bar's center grows below the bar's 28 points without taking the keyboard or the pointer where it draws nothing (T535 touches this).
+
+## Done when
+
+- [x] A short design: each value's source, what is asked of the OS coordinator as tasks, who takes the keys, how the center's surface grows; read by the coordinator before anything is built
+- [ ] The overlay shows on a running session when the volume or the brightness changes, with the motion and the rules of the prototype (exclusive with the expanded now playing)
+- [ ] Now playing shows a real player's title and artist; the visualizer follows when its feed exists
+
+## Log
+
+- 2026-12-22T17:43Z assigned: overlays agent
+- 2026-12-22T17:43Z started
+- 2026-12-22T17:43Z started
+- 2026-12-22T17:43Z Started the design (first part only). Branch kit/t555-bar-center-design from origin/main. Asked the OS coordinator what the base offers for each value and the keys, and t535-overlay-surfaces what T535 decides for surfaces below a piece.
+- 2026-12-22T17:44Z The OS coordinator's answers on what the base system offers today (read on a running session of main's image; nothing checked on aarch64 or a laptop):
+  - Volume, mute, the default output and the microphone: PipeWire with WirePlumber; an unsandboxed session process reads, sets and hears every change, with no extra permission. No D-Bus interface for volume.
+  - Screen brightness: logind sets it for the active session without root; the value is read from the backlight device and its changes come as udev events. Not tried on hardware with a backlight.
+  - Keyboard light: UPower's interface where the kernel names such a light, or logind. Not tried.
+  - Caps Lock: the compositor's own keyboard state.
+  - Players: MPRIS on the session bus; a sandboxed app may own its player name with no grant, and the shell sees and calls them.
+  - A spectrum: an unsandboxed session process can capture the default output's monitor; shell only, never a sandboxed app. Not tried.
+  - The volume and brightness keys: nothing in the base takes them; they are the compositor's.
+  - Asked in return: if the shell links the PipeWire libraries, the image's agent is told, since the shell's element then needs them at build time (both are in the base's source set already).
+- 2026-12-22T17:47Z The design is written: kit/docs/proposals/bar-center-piece.md on kit/t555-bar-center-design (52da3ed2, [skip ci]), 109 lines.
+  - Sources: PipeWire/WirePlumber for the sound, logind and sysfs for the brightness, UPower for the keyboard light, the compositor for Caps Lock, MPRIS for the player, a monitor capture for the spectrum (from the OS coordinator's answer).
+  - Keys: kept by the compositor, written to the bar's feed, repeated by it; the bar applies them.
+  - Surface: the menu bar's made taller, its reserved space kept at 28, the pointer by regions.
+  - Order: Caps Lock, volume, now playing, the spectrum, brightness.
+  - Sent to the coordinator to read before anything is built.
+- 2026-12-22T17:49Z The design is written (kit/docs/proposals/bar-center-piece.md on branch kit/t555-bar-center-design) and read by the coordinator. It stands, with these rulings:
+  - The renderer at our pin has no pointer mode by region (the coordinator read it): the backend sets the surface's input region itself, which needs the renderer's accessor to its Wayland surface, coming with the next pin. Step 1 (Caps Lock) waits for that pin.
+  - The bar's surface is made taller and always there, as the first form: its 28 points declared opaque, and the compositor's frame time measured against today's bar in step 1; if it costs, the surface grows only while something is out.
+  - A key pressed while the bar is away is lost for that moment. No service of ours owns the levels; the bar's native code is a crate that Settings can use too.
+  - The keys on a piece's feed go to both outside readers before they merge; only a piece file in the root-owned folder may ask for them.
+  - The asks of the base are filed when their step starts; none now.
+- 2026-12-22T17:50Z The coordinator read the design and ruled; its rulings are written in (2f0951e5):
+  - Regions are ours to build (input region set by the backend); step 1 waits for the renderer's next pin and its surface accessor (asked t535-overlay-surfaces for its shape).
+  - The taller surface is the first form, with the bar's 28 pt opaque, and a measure of the compositor's frame time before it lands; t530-blur told about the empty part.
+  - A key while the bar is away is lost; no service owns the levels; the native code is one crate, rouge-system (desktop/system/), shared with Settings.
+  - Nothing ships an app's own Rust in the image yet: a brick of its own before step 2 (tied to hybrid-components.md section 7).
+  - keys = system only from root-owned shell.d; the feed change goes to both outside readers before merging.
+  - Deleted build/t194 (346 MB). Next: the compositor's side of step 1 on kit/t555-caps-lock once the accessor's shape is known.
+- 2026-12-22T17:51Z Design corrected per D224 (an app is all TSX or all Rust for now): how the bar reads and sets values is open, T556, a brick before step 2; no crate named. Head ab972750, handed to the coordinator to land. t530-blur: no conflict. Starting the compositor's side of step 1 (keys kept, the capsLock line, keys = system) on kit/t555-caps-lock.
+- 2026-12-22T17:52Z checked: A short design: each value's source, what is asked of the OS coordinator as tasks, who takes the keys, how the center's surface grows; read by the coordinator before anything is built
+- 2026-12-22T17:52Z The proposal is on main (kit/docs/proposals/bar-center-piece.md). How the bar reads and sets the values is left open in it, as a brick before step 2 with its own task (T556), since the owner's decision D224 keeps an app all TSX or all Rust for now. Step 1 (Caps Lock) started with the compositor's side: the keys kept, the Caps Lock line on the feed, and which piece may ask for keys.

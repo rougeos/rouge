@@ -20,14 +20,22 @@
   --color-surface-2: light-dark(#fafafa, #262626);
   --color-surface-3: light-dark(#f5f5f5, #2b2b2b);
   /* The unified window's chrome: one tone behind its toolbar and sidebar, round the content card
-     (surface-1). In light, near the gray of macOS's sidebars and unified toolbars, so the white
-     card reads against it; in dark, surface-2's value. */
-  --color-chrome: light-dark(#ececec, #262626);
+     (window-content). It is the material (below) made opaque over the content's colour, as the
+     window has nothing behind it to blur until the compositor blurs behind windows (T530): white
+     in light, #1e1e1e at 76% over #040404 in dark (the owner, 2026-12-22, T061: "The material,
+     opaque."). */
+  --color-chrome: light-dark(#ffffff, #181818);
 
-  /* Translucent planes laid over blurred content: 1 for bars that content scrolls under,
-     2 for popups. Equal in light; in dark, popups lift onto surface-2. */
-  --color-frosted-1: light-dark(rgb(255 255 255 / 0.8), rgb(18 18 18 / 0.8));
-  --color-frosted-2: light-dark(rgb(255 255 255 / 0.8), rgb(38 38 38 / 0.8));
+  /* The window's content area (WindowContent): white in light, near black in dark, so that the
+     material round it stands apart (the owner, 2026-12-22, T061: "#040404 for content"). Only
+     the content area uses it; surface-1 stays the plane of cards and panels. */
+  --color-window-content: light-dark(#ffffff, #040404);
+
+  /* The material: one translucent plane over a blur of what is behind it, for menus and popups,
+     bars, sidebars, the window's chrome where something of the window is behind it, and the
+     shell's menu bar and dock (the owner's choice, 2026-12-22, T061: G, with #1e1e1e as its
+     dark tone). Always with `backdrop-material`, its blur and saturation, below. */
+  --color-material: light-dark(rgb(255 255 255 / 0.8), rgb(30 30 30 / 0.76));
 
   /* ------------------------------------------------------------------ fills
      Translucent tints in four steps, for rest and the stronger pressed and selected states.
@@ -275,10 +283,8 @@
   --shadow-window-inactive: 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.85)), 0 7px 17px light-dark(rgb(0 0 0 / 0.24), rgb(0 0 0 / 0.49));
 
   /* ------------------------------------------------------------------ blur and materials
-     Popup material: frosted-2 over a heavy blur of what is behind (about 30 px standard
-     deviation, alpha boosted 1.8 times at the edges in the reference). Overlay panels on
-     content (the drop target) use 12 px. */
-  --blur-popup: 30px;
+     The material's blur is `backdrop-material` (below), not a size of its own. Overlay panels
+     on content (the drop target) use 12 px. */
   --blur-md: 12px;
 
   /* ------------------------------------------------------------------ opacity */
@@ -332,4 +338,12 @@
   :root {
     --opacity-disabled: 65%;
   }
+}
+
+/* The material's backdrop (T061): a 30 pt blur of what is behind, its colours raised 2.4 times,
+   so that a busy backdrop shows through as colour and not as gray. One utility, so that no
+   caller sets the blur and the saturation apart; it goes with `bg-material`. Both style
+   compilers read it. */
+@utility backdrop-material {
+  backdrop-filter: blur(30px) saturate(2.4);
 }
