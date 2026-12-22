@@ -307,6 +307,12 @@ effect, so that a component that goes away takes its handler with it:
   (below) never gets `"closed"`: its window's close does not end its process.
 - **The bound is one constant,** `CLOSING_BOUND` in `crates/core/src/backend.rs`, agreed with the
   apps' coordinator (T432). It stands until an app shows a write it must hold longer than 100 ms.
+- **A close before the app's first render** (T569). The app's thread connects to the framework in
+  its first `render()`, which an app may hold while it prepares its data. A close, a quit or a
+  signal before then is held, and the event comes as the app renders, its window hidden
+  meanwhile; the bound starts then. An app that has not rendered 2 s after the close
+  (`CONNECT_BOUND`, `crates/backend-rune/src/closing.rs`) is not told: the process ends, said in
+  one line of its log.
 
 Which exits give the event:
 
@@ -419,6 +425,17 @@ What changes for an app that declares it:
   `<Window>`'s `onClose` is called. The app removes the `<Window>` there, and forgets the window if
   it keeps windows: a close the person asks for retires it (D501). Until the `<Window>` is removed
   and rendered again, it draws nothing.
+- **A close before the app has drawn.** The window a start opens may be closed before the app has
+  rendered its `<Window>` (a slow first render, a database read first). The close is held until
+  the app's first render, and the first `<Window>` the app then mounts is that window: its
+  `onClose` is called just after it mounts, once, as at any close. A launch that came before the
+  close and still waits for the app's first `onLaunch` handler, and asked to show it (the start's
+  own), is dropped: the close stands over it. A launch after the close, held with it (a second
+  start, an action), waits until that `onClose` has run and its render committed (even for an
+  `onLaunch` handler registered before the first render committed, as Files registers its own),
+  then reaches
+  the app's `onLaunch` in order: one that shows the app opens the window as after any close, one
+  window however the two came, and an action that shows nothing leaves it closed (T569).
 - **What the app keeps is its own.** A cache, a live query, a watch held above the `<Window>`
   stays. What is inside it is mounted again from the app's state when the window opens again.
 - **`onClosing`** gets `"quit"` (its Quit command, its own call, with or without a window) and

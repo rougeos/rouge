@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:14Z
+updated: 2026-12-22T20:26Z
 ---
 
 ## Goal
@@ -157,3 +157,11 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - One place converts between frames of reference, with a unit test.
   - P3's figures are measured again.
   - os.<path>.triangle and its opposite are added.
+- 2026-12-22T20:25Z Built the copy's removal on the switched-on path:
+  - The window keeps only a zero-size watch placed against the anchor. The popup reports its content's size from its own layout.
+  - A popup node's pointer points and rects are moved into window points by surface_to_window, the one place that does it, with a unit test. The popup's origin comes from Placed or Repositioned.
+  - The context menu's submenu is now its first item, and a Wider button grows its labels.
+  - New checks: typeahead, focus-back, triangle, triangle-out, wider, follows.
+  - Run 20261222-202513-bbef.
+- 2026-12-22T20:25Z The renderer pin with this task's patches (pin-2026-12-22m) is on main as 9fe20931, from run 51151275230 read by the coordinator: every job green on both architectures, the same counts as main, no failure, and its 808 pictures identical to main's byte for byte. Nothing on main uses the new calls yet.
+- 2026-12-22T20:26Z With the switch on, a popup menu's items are in no inspect or accessibility tree (they never were: the window's copy was inert), so a screen reader cannot read such a menu. Recorded by the coordinator as a condition of the default, with the safe triangle: the items come into the tree, once and in window points, before the switch can be on by default. The copy is gone on the switched-on path; new checks: type-ahead, focus back, the triangle and its opposite, a menu that widens, a menu that follows a resize.

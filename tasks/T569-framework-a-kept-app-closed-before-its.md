@@ -1,11 +1,11 @@
 ---
 id: T569
 title: Framework: a kept app closed before its first content does not reopen
-status: in-progress
+status: done
 owner: app-launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:14Z
+updated: 2026-12-22T20:46Z
 ---
 
 ## Goal
@@ -87,3 +87,23 @@ Their guess, not confirmed: the window's close reaches the reconciler before the
 - 2026-12-22T20:09Z The apps side accepts the sources at 09184387: the original test five of five on a real compositor, four orders with the real Files start (full component and minimal view), 26 of 26 unit tests with the strict mode and early removal cases.
 - 2026-12-22T20:14Z Job 20261222-200726-4ff3 passed at 09184387: lifetime 45 PASS, 0 FAIL in each round; launches and closing 39 PASS, 0 FAIL; held-order unit cases passed. The apps side accepted 09184387 (#3010).
   - Landing head 9517a7ef, pushed with [x86_64-now]: kit run 51158887700.
+- 2026-12-22T20:34Z The landing run (51158887700 on 9517a7ef) is green and read by the coordinator: the 14 early-close cases under both compositors on arm64 and under the reference compositor on x86_64, the reconciler's 26 unit cases, no failure. It does not land yet: the memory fix landed on main meanwhile and both changed the lifetime check's two test files. The agent merges main, keeps both sides and runs the lifetime part on the merged tree in one remote job; the coordinator lands on that.
+- 2026-12-22T20:35Z Run 51158887700 on 9517a7ef: green on every job, 0 FAIL; the kit coordinator read it. It does not land as is because main moved: the memory fix (88012e40) conflicts in the lifetime test app and check.
+  - Merged main, both sides kept (e9643a19); remote job 20261222-203520-a9a0 on the merged tree.
+- 2026-12-22T20:45Z Job 20261222-203520-a9a0 passed on the merged tree e9643a19:
+  - react unit tests 26 of 26, the 14 early-close cases among them;
+  - lifetime 47 PASS, 0 FAIL in each round (45 plus main's 2 memory checks), 71 s;
+  - launches and closing 39 PASS, 0 FAIL.
+  - Head and counts sent to the kit coordinator for the landing.
+- 2026-12-22T20:45Z checked: The fix, with the kept window state consistent after such a close
+- 2026-12-22T20:46Z done
+
+## Result
+
+On main as 2eaf47ee.
+
+A window the person closes before the app has claimed it is now told to the app as a close, and launches that arrive between that close and the app being told wait in order and are delivered after.
+
+Read by the coordinator in run 51158887700 (both architectures, no failure; the 14 early-close cases under both compositors on arm64, under the reference compositor on x86_64; the reconciler's 26 unit cases). The memory fix had changed the same two test files on main: merged keeping both, and the merged tree's lifetime part (47 lines, twice), launches and closing (39) pass in a remote job.
+
+The apps coordinator accepted the same revision with its own Files probes. The commit is sent to the apps and OS coordinators for Files in the image.

@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:55Z
+updated: 2026-12-22T21:08Z
 ---
 
 ## Goal
@@ -23,7 +23,7 @@ Two parts, the first small:
 
 - [ ] The declaration and the refusal, with checks: an app that declares nothing refuses an open launch with a named error and is not started; one that declares folders takes a folder and refuses a file
 - [ ] kit/docs/changes.md says it, and the apps coordinator is told
-- [ ] A short design for defaults by kind of file, with the apps and OS coordinators' needs, read by the coordinator
+- [x] A short design for defaults by kind of file, with the apps and OS coordinators' needs, read by the coordinator
 
 ## Log
 
@@ -96,3 +96,44 @@ Two parts, the first small:
   - Sent to the kit coordinator to read, and to the apps coordinator for review.
   - One choice for the kit coordinator: how the person's choice is written (GIO in the writing process only, or our own writer); I lean GIO.
 - 2026-12-22T19:55Z A first draft of the second part's design is written (kit/docs/proposals/default-apps.md on the branch): the standard files only, one entry point for opening a file with seven named outcomes, an Open With chooser where a one-time choice changes nothing. Ruled by the coordinator: the person's choice is written by starting the platform's own tool with validated arguments, not by linking its library (LGPL, the owner's call) and not by a writer of our own. It goes to the apps and OS coordinators for review; the early-close fix stays first.
+- 2026-12-22T20:18Z Part 2: the proposal is in its third draft (aa17e74d), with the apps coordinator's review and the OS coordinator's in it.
+  - no reset in the first build; gio on the image is the writer;
+  - an unavailable saved choice asks first;
+  - three kinds refused, not five;
+  - the portal's chooser asks by upstream's rule.
+  - Remote job 20261222-201435-66ac is running: steps 2 to 5 and the bound.
+- 2026-12-22T20:18Z checked: A short design for defaults by kind of file, with the apps and OS coordinators' needs, read by the coordinator
+- 2026-12-22T20:18Z Correction: I ticked the third Done-when item too early. The design has both reviews in it, but the kit coordinator has not yet said it has read the third draft. The tool has no way to untick.
+- 2026-12-22T20:18Z The second part's design (kit/docs/proposals/default-apps.md, third draft) is read whole by the coordinator and accepted by the three coordinators as the design to build from; what the OS side has not yet tried on an image stays marked untried. Decided by the coordinator, from the owner's earlier rule that behaviour follows the classic macOS guidelines: opening a file from Files asks no extra confirmation. The way back to the system's choice is T575. Nothing of it is built before the first part is on main and the owner has answered T572.
+- 2026-12-22T20:20Z Part 2 accepted by the kit coordinator as the design to build from (#3040), at aa17e74d. 3e821bfa records the acceptance and the coordinator's decision: no confirmation for our own apps' opens (D63). The way back is T575. Nothing of part 2 is built before part 1 is on main and T572 is answered.
+- 2026-12-22T20:29Z Remote job 20261222-201435-66ac (steps 2 to 5, first build):
+  - cargo check clean; launcher tests 30 of 30; addon and type check OK;
+  - kit-core: 33 of 34. One rule was wrong: a name's kind must try the globs that keep case first, as the MIME specification says (x.C is C++, not C). Fixed;
+  - launches: 38 PASS, 3 FAIL. Two refused cases hit the caller's rate (the new cases made twelve calls in a row), now paused; from-bus.no-call read the app's launches before it wrote them, now waited for;
+  - the new from-bus refused and accepted cases passed. The refused open answered the error, the start ended and no bundle was evaluated; the held call came 0.46 ms after the name was owned;
+  - the bound did not run: the session's bus had gone after the behaviour part. The next job starts a fresh session first.
+  - Second job 20261222-202925-05b7 at e600ecd5.
+- 2026-12-22T20:51Z From the apps side's early integration on main at 2eaf47ee: an app whose first commit at a visible start holds no window, then renders its window later, has it reopened even though the person closed the start window in between. The coordinator's rule: that close stays owed to the first window that claims it, whenever it comes; only a launch after the close shows a window. The agent reproduces it and fixes it as its own small commit ahead of this task's landing.
+- 2026-12-22T20:53Z The null first commit, read from the code by the agent: on main a visible start whose first commit holds no window hides the start window, and a window rendered later shows it again, so an app whose root returns nothing while it loads flashes at its start; the close the apps side saw reopened can only land in the short gap before that hide. The coordinator's earlier reading (a dropped close) is replaced by this one. Approved fix, its own commit ahead of this task's: at a visible start the start window waits for the first window claim; an app that wants none says so with a claim that is not shown.
+  - The first part's remote job passed at 3fc653a2: the core's 34 unit cases, the launcher's 30, launches 41 PASS 0 FAIL.
+- 2026-12-22T20:58Z Null first commit (coordinator's #3086), its own branch kit/t569-null-first-commit, b4e2e8c5 [skip ci].
+  - At a visible start the start window waits for the first <Window>: a first render of nothing no longer hides it and shows it again, and a close made meanwhile is told to that <Window>.
+  - New: <Window isShown={false}> hides the start window for a start that wants none, and shows it when isShown turns true.
+  - Checks: 5 unit cases, and 3 lifetime lines on each compositor (no-flash, a close in the delay, hidden-start).
+  - The remote job 20261222-205837-e218 runs them on the fix and again on main's reconciler.
+- 2026-12-22T21:05Z Part 1 revised, ea0bda3a on kit/t558-opens [skip ci], after main merged (8bcf6688).
+  - Names: a name that is not UTF-8 is refused on the bus as NotText, with nothing of the call opened; a real U+FFFD is delivered. The command line still refuses U+FFFD; the doc and open-paths.mjs say so.
+  - Exec: the desktop entry's Exec ends with --files %F when kit.opens is not empty. The new launcher flag --files takes every argument after it as a path, none included.
+  - FIRST_CALL_WITHIN is 250 ms, with the four figures in its comment; the lifetime part's time in ci.md is 71 s.
+  - First launches, route by route, read from the code: none lacks one. New lines launches.first.open, first.new-instance and first.dev.
+  - New: launches.opens.name.*, launches.exec.* (none, one and two paths, refused cold and running, two paths cold).
+  - Docs: kit.opens in app-structure.md, the guarantee sentence, and an Act entry in changes.md.
+  - Files' reopen.py: its unsupported-open check now expects Kit's refusal.
+  - Its remote job waits for my slot (the null-first job is running).
+- 2026-12-22T21:08Z Null first commit: remote job 20261222-205837-e218 passed at b4e2e8c5.
+  - The fix: react 31 of 31; lifetime 53 PASS, 0 FAIL, two rounds.
+  - Main's reconciler with the same checks: the 5 new unit cases fail, and no-flash fails on sway (window=false then true; the window mapped in 33 of 83 samples).
+  - T558: the apps review's two points are done at 737d66fe.
+  - The Files check allows only the namespace advisory beside its one refusal.
+  - --open, --files and --app are made absolute once, before chdir; a kept app's start again gets those paths. New launches.first.relative lines.
+  - Remote job 20261222-210842-fa86 is queued.

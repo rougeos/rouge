@@ -40,6 +40,30 @@ Each entry says what changed, and one of:
   next window fast. The app's code never sees a `gc`. See app-structure.md, "An app that runs
   without a window".
 
+- **Note. An open menu, popover, select or context menu closes when its window stops being the
+  focused one** (T560), as on the Mac: a press on the desktop, on another window or on a shell
+  piece that takes the keyboard, or a window that opens and takes it. Each is asked to close as a
+  press outside asks it (`onClose`), so nothing in an app changes. A dialog stays open (only
+  Escape or its buttons close it), and a select inside it closes. A window that never had the
+  focus (a picture, an off-screen snapshot) closes nothing. Under our compositor a press on the
+  desktop, where no window or shell piece is, or on the background piece, now makes the window
+  inactive (`inactive:` styles), where it changed nothing before; a press on the menu bar still
+  leaves the focus where it is.
+
+- **Note. Fix: a window closed before the app's first render** (T569). An app that renders late,
+  after preparing its data (Files reads its first folder first), needs no change. Before, a close
+  the person made before the app's first `render()` was lost: a kept app's first `<Window>` counted
+  as open with no window there and a later launch showed nothing, and any other app ended without
+  its `onClosing`. What `onClose` now guarantees, for an app that runs without a window: every
+  close of the person's reaches it, once, including one made before its first render, which comes
+  just after its first `<Window>` mounts. A launch to show the app that came before the close and
+  still waited for the first `onLaunch` handler is dropped, so that the window stays closed. A
+  launch after the close (a second start, an action) reaches `onLaunch` only once that `onClose`
+  has run and rendered, so `onClose` comes first even when the window is shown again at once,
+  and an action that shows nothing leaves the window closed. Any other app gets its `closing` (`closed`) as it renders, at most 2 s
+  after the close, its window hidden meanwhile. `KIT_TRACE_WINDOW` traces the window's state
+  ([environment.md](environment.md)).
+
 - **Note. Fix: a text in a `CrossFade` longer than its room ends in an ellipsis** (T547). Before, it
   was drawn past its box, and an author had to pass `className="shrink"` (and still saw it drawn
   past, since its text did not shrink). Now the box, its layer and its text shrink by default, at

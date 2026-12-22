@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:10Z
+updated: 2026-12-22T21:07Z
 ---
 
 ## Goal
@@ -159,3 +159,19 @@ What is not known yet and comes first, as a short written design: where each val
   - T573's design (a private shell-piece protocol for the drawn part, cropping in the compositor) sent to the coordinator for review before any code.
 - 2026-12-22T20:10Z Coordinator on T573's design: yes, but the piece declares its drawn part itself (a ShellSurface prop, proposed as drawnAreas), with no renderer patch.
   - Nothing of T573 starts before the bar's half has landed.
+- 2026-12-22T20:26Z Run 51157398396: one failure, menubar.caps-lock-pill. The pill's point read white though its words were in the tree; the same check passed on the remote machine.
+  - The check now reads until the pill's black is there (up to 1.5 s) and reports where it read and the pill's bounds: cebfd573, [skip ci].
+  - Waiting for the coordinator's word for another run.
+- 2026-12-22T20:26Z The bar's run 51157398396 failed on one line, the new Caps Lock pill check on arm64: the words were in the bar's tree, but 0.6 s later the screen at the pill's point was not yet black. It had passed on the remote machine. Asked by the coordinator before any new run: twenty rounds pinned at 2 and 4 CPUs with the time to black, and a picture of a failing round, to tell late from absent from misplaced; a bound only if argued from those.
+- 2026-12-22T20:30Z Coordinator: a remote job first, not a run. Started remote job 20261222-202958-4243 at 8f08a081.
+  - The Caps Lock pill's timing, ten fresh-bar rounds at 2 CPUs and ten at 4.
+  - Each round records the times from the feed line to the tree, the first drawn frame, the point covered and black on screen, plus the pill's box at the old 0.6 s reading.
+- 2026-12-22T20:39Z Twenty pinned rounds (ten at 2 CPUs, ten at 4) did not reproduce the runner's failure: the pill was in place and black at the check's point every time, covering it 0.17 to 0.21 s after the change, its first frame 12 to 31 ms after. The coordinator's reading, not proven: the old check read the bar's tree first (0.63 s when cold, more on a loaded runner) and then waited a fixed 0.6 s, which can fall after the pill's 2 s stay. The check now times from the change, reads the screen first and polls until black within 1.5 s (worst good time 0.77 s); it prints both times. A run follows the agent's last remote job.
+- 2026-12-22T20:46Z Remote timing job 20261222-202958-4243, twenty fresh bars at 2 and 4 CPUs: the pill is on time and in place in every round.
+  - It covers the check's point 0.17 to 0.21 s after the change, and its first frame comes 12 to 31 ms after.
+  - The old check read the tree (0.63 s cold) and then waited a fixed 0.6 s, inside the pill's 2 s stay.
+  - The check now times from the change, reads the screen first, and polls up to 1.5 s. That this was the runner's failure is not proven.
+  - Remote job db26 passed (black after 0.81 s). Kit run 51165580935 started at 674fce9d.
+- 2026-12-22T20:47Z The last remote job before the run changed the coordinator's reading: with no tree read before it, black still came 0.81 s after the key. So the first pill of a session is itself late (later ones take about 0.2 s). The check's 1.5 s bound stands for this landing; the lateness is T577, placed before T573. Run 51165580935 at 674fce9d is going.
+- 2026-12-22T21:07Z Run 51165580935 at 674fce9d failed, read by the coordinator: behaviour-1 (arm64) 415 PASS and one failing line, menubar.caps-lock-pill: the pill's point still white at 1.51 s, the words in the tree after 1.83 s, still white after that. Every other job and every other bar line passed.
+  - On the hosted runner the first pill is more than 1.8 s late or not drawn at all. The check's bound stays. T577 now blocks the bar's landing: the cause is found and removed first.

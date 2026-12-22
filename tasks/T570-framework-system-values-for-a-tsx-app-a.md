@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:13Z
+updated: 2026-12-22T21:06Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -68,3 +68,21 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - The stage: 29.5 s from an empty cargo home, 12.7 s warm. Locks and licences from the lock alone: 26 ms.
   - Merged main, and pushed cbe379c7 with the stages in kit/docs/ci.md's table, on the coordinator's word: workflow run 51157979079. The x86_64 jobs follow the arm64 tests (the branch changes the workflow).
 - 2026-12-22T20:13Z Sound, on the coordinator's word (option 1): the helper starts the sound server's own tools by path, pw-dump --monitor to follow the default output and wpctl to set it; no new crate. Remote job 20261222-201311-b482 records their real output (PipeWire and WirePlumber fetched into the job's scratch, nothing installed) for the stand-ins the unit job will use. The sound code waits aside until power has landed.
+- 2026-12-22T20:30Z The first workflow run (51157979079) failed on one line, read by the coordinator: one of the package's seven unit tests, 'a first line that is not the protocol's is refused too', received a value where it must refuse. It passes on the remote machine, so it depends on timing; the agent is to feed the same bytes split at every position, fix the reader, and keep the test strict. Every other arm64 job passed.
+- 2026-12-22T20:32Z Run 51157979079 on cbe379c7: every arm64 job passed but unit-pictures, which failed in the package's own tests: 'a first line that is not the protocol's is refused too' saw a value where it expects unknown.
+  - The cause, read in the code: after a refused first line, the reader marked the first line as seen and went on handing later lines up, so the refused helper's value was set until its exit cleared it. Whether the test saw it depended on whether the check ran before the exit event.
+  - The fix: the helper's output is read by readHelper, a state machine over chunks: whole lines only, the first one deciding, nothing read after a refusal, a line over 1 MB a refusal if first and skipped otherwise.
+  - A new test feeds the same bytes in one chunk, split at every position and a byte at a time, for an accepted first line and five refused ones. 11 of 11 pass locally.
+  - The system stage's own lines in the failed run: 29 PASS, 0 FAIL (locks, licences, build 20 s, cargo test, the 19 power cases, the app's side, 0 wakeups in all four processes); about 37 s.
+  - Remote job 20261222-203221-4568 runs the package's tests 50 times on 2 CPUs.
+- 2026-12-22T20:32Z The failed test's cause, found by the agent: after a refused first line the reader went on handing later lines up, so a refused helper's value was stored until its exit cleared it, and the test raced that exit. Not the chunking the coordinator guessed. Fixed with a reader that takes whole lines, lets the first line decide and reads nothing after a refusal; a new test feeds the same bytes whole, split at every position and a byte at a time, for one accepted first line and five refused ones.
+  - The rest of the failed run's system stage, as the agent counts it: 29 PASS, 0 FAIL (locks, licences, the 19 power cases with the reconnects, 0 wakeups in the four idle cases), about 37 s on the runner.
+- 2026-12-22T20:40Z Waited about 8 minutes for a remote slot (place 5 in the line) for job 20261222-203221-4568; it runs now on slot 1.
+- 2026-12-22T20:44Z Remote job 20261222-203221-4568: the package's tests 50 times on 2 CPUs, 50 of 50 passed (11 tests each).
+  - Merged main and pushed 9c97ebd3: run 51164936707. A run started by hand a minute earlier on a9a90e53, before the merge, is replaced by it.
+- 2026-12-22T21:06Z Run 51164936707 on 9c97ebd3 was to fail its typecheck: readHelper's state is narrowed by TypeScript after its early return, so 'state !== "refused"' is TS2367 twice. The node tests run with type stripping and checked no type.
+  - Fixed (the state read through a function) and pushed 5326f84c with the package's test command running its typecheck first: run 51168920128, the landing's.
+  - Sound, on a local branch over the overlay (remote 20261222-205101-dbdc): 17 unit tests pass; stand-ins 19 of 23; the real server (PipeWire 1.6.12, aarch64) 11 of 13, rest 0 wakeups in the helper (3 threads) and its monitor.
+  - The four failures are the checks' own: a write's answer and the value read back arrive in either order (the server's change can reach the monitor before wpctl exits), and the checks read them in one. Fixed to take either order; wpctl showed the volume set.
+  - Also seen there once: power's rest window with 2 wakeups in both Node processes (the app watching and the one watching nothing), helpers 0; it passed in the run before and in the same job's first round.
+  - The coordinator asked for leftovers to be removed: a job now removes my scratch on the slot it lands on (20261222-210340-c1db), and each later job removes what it wrote.

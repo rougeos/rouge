@@ -1,11 +1,11 @@
 ---
 id: T560
 title: An open menu closes when its window loses the focus
-status: in-progress
+status: done
 owner: resize corners agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:10Z
+updated: 2026-12-22T21:10Z
 ---
 
 ## Goal
@@ -83,3 +83,22 @@ It is fixed in the library, for every overlay that closes on an outside press, a
   - Fix at the cause (2e44ecee): a press on the bar that became a move is no first press of a double press. server_frames now checks the first press does not zoom and the frame stays active through the drag.
   - Merged main again (0a9f504c, the system keys). The whole headless check, both painters, runs on the remote: 20261222-201012-951b.
 - 2026-12-22T20:10Z The failed compositor run's cause is found: a drag on a window's bar followed within half a second by a press was taken as a double press, so the window zoomed and the next press landed on the desktop. That fault was there before this task; this task's change made it visible (a press on the desktop now takes the focus from the window). Fixed where it is: a press that turned into a move is not the first press of a double press. The check now holds that exact case. The whole headless check is running on the remote before a new workflow run.
+- 2026-12-22T20:38Z Kit run 51150791385 (merged head 1ddd05ab): success, every job, both architectures.
+  - behaviour-2 arm64: focus-dismiss 10 of 10 PASS (5 s). x86_64: UNJUDGED, as every part under our compositor there (no compositor binary in x86_64 jobs).
+  - settled.*: 39 lines, all PASS (behaviour-1 and -2, each architecture). FAIL 0 in every job.
+  - Remote 20261222-201012-951b at 2e44ecee: the whole headless check, both painters, 2514 PASS, 0 FAIL, 0 UNJUDGED (1331 s); unit tests 109 of 109; clippy clean.
+  - Waiting on the coordinator's word for the new desktop run.
+- 2026-12-22T20:38Z The framework's run (51150791385 on 1ddd05ab) is green on both architectures as the agent counts it: the 10 focus-dismiss lines pass on arm64, and the 39 settled lines on both. The whole headless check of the compositor on the remote machine at 2e44ecee: 2,514 PASS, 0 FAIL on both painters, 109 unit tests, clippy clean, with the new lines for the double-press fix.
+  - Not landed yet: the remote job's output holds 30 Python tracebacks with no failing line beside them, which the coordinator wants explained (a check that died uncounted, or something already on main); and the desktop workflow's run on the merged head is started now.
+- 2026-12-22T20:39Z Merged origin/main (e2cba30f: the renderer pin, the memory fix). Desktop run started by hand on the coordinator's word: 51164162441.
+  - The coordinator asks that the 30 tracebacks in the remote headless output be explained before landing: remote job 20261222-203925-1064 places each in its step and painter, at the head and at main's compositor.
+- 2026-12-22T20:49Z Both runs read by the coordinator. Desktop run 51164162441 on the merged head e2cba30f: every part green, 2,543 PASS, 0 FAIL, one frame-time line unjudged for a loaded machine, 109 unit tests, no traceback in any part; the desktop-press lines and the double-press-after-drag lines pass on both painters. Framework run 51150791385 on 1ddd05ab: the 10 focus-dismissal lines pass under our compositor on arm64, the 39 settled lines on both architectures, no failure.
+  - The landing waits only on where the remote job's 30 tracebacks come from.
+- 2026-12-22T21:10Z done
+
+## Result
+
+On main as 890d1fbd.
+A press on the desktop or on the bar ends an app's open menu, popover, select or context menu, and a window that loses the keyboard closes them; a dialog stays.
+Read by the coordinator: desktop run 51164162441 (every part green, the task's lines passing on both painters, 109 unit tests) and framework run 51150791385 (the ten focus lines passing on arm64).
+The tracebacks seen on the remote machine are a test client's pipe closed at teardown, in three steps the branch does not touch; no check dies and the hosted runs print none.

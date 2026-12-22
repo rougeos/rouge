@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:11Z
+updated: 2026-12-22T21:06Z
 ---
 
 ## Goal
@@ -158,3 +158,52 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - App half, a finding: job 20261222-200027-55b2 passed, but the compositor's stats in it show the window's material never seen (seen 0, blurs 0). The renderer's window is opaque by default (an opaque region over the whole window, an opaque buffer format), so the compositor rightly hid the material behind it.
   - Fix (ba692ab5c): a bare window on our compositor opens transparent.
   - The check now asks for a blur seen (seen 1, blurs at least 1), so it would have failed before the fix.
+- 2026-12-22T20:16Z Found by the agent: the framework's material check passed without proving anything, because the renderer opens windows opaque, so the compositor correctly hid the material behind the window's own surface. Its first fix made every window without a title bar transparent to the compositor, which is every app of ours.
+  - Ruled by the coordinator: not that. The window still declares what is opaque, and our backend declares it: the whole window when it has no translucent material (nothing changes, with a check), the window less the material's rects when it has, set in the same commit as the material. A fork patch only if the renderer overrides it.
+  - The compositor half's rework for the readers' findings is committed, each finding with its named failing case; not compiled yet.
+- 2026-12-22T20:18Z Compositor job 20261222-201141-37c2: it compiled, and the 19 unit tests pass: the scheduler's cases, the randomized invariants and the coverage rule. The materials step: 99 passes and 3 failures, which take 34 s.
+  - The managers case (both renderers): the probe never answered, because it bound thousands of managers without reading the compositor's answers. It now does a roundtrip every 256.
+  - The popup case, OpenGL ES only: (158, 155, 123), not yet understood. The case now prints what it saw.
+  - Clippy: two findings in the tests, fixed.
+  - Job 20261222-201832-c7ea runs it all again.
+  - Coordinator #3035: no transparency on every window. The window says what is opaque: the whole window without material, the window less its material's rects with material.
+- 2026-12-22T20:25Z The opaque region (coordinator #3035). A finding: at pin m the renderer sets the window's opaque region itself, from its event loop. It does so at creation, at every configure and resize, and at a change of the corner radius. That overrides the backend's. Asked the coordinator whether to propose a fork patch (the host owns the region).
+  - Written meanwhile (10b4a5ca1), on the app branch:
+  - The backend says what is opaque after every drawn frame: all of the window but its corners in the opaque form, and less the material's rects when translucent and still.
+  - None while the rects change, and none for a frame before the translucent form is painted.
+  - Unit tests for the region.
+  - The check reads the region from the compositor (a new 'opaque' field in its windows report).
+  - New cases: a divided-layout window occluding a material window, and a resize with no stale pixels.
+  - The compositor branch is merged into the app branch (8b0da11fa).
+- 2026-12-22T20:25Z The renderer pin with this task's patches (pin-2026-12-22m) is on main as 9fe20931, from run 51151275230 read by the coordinator: every job green on both architectures, the same counts as main, no failure, and its 808 pictures identical to main's byte for byte. Nothing on main uses the new calls yet.
+- 2026-12-22T20:26Z The renderer resets a window's opaque region from its own event loop, so the backend's declaration is overridden at every activation and resize. Approved by the coordinator: a small patch to our fork by which the host owns the opaque region of a window opened with alpha; it goes into the next pin. The one-frame lag when a material's area changes is to be decided on evidence: a cheap conservative rule first, and a check with a material that jumps 200 pt in one frame.
+  - The compositor half compiled at its first try: 19 unit tests pass, the scheduler's cases and randomized invariants among them; the materials step 99 of 102, the three being fixed or traced.
+- 2026-12-22T20:33Z Coordinator #3048: the fork patch is approved. Written as kit/patches/rune/proposed/host-opaque-region.patch (43 lines, 6 files in rune-window and rune-host), with its row in the patches README.
+  - A window opened transparent can be told that the host owns its opaque region; the renderer then never sets or clears it. Unset, nothing changes.
+  - App branch 5dfa2e864: the backend takes the region at open and tells it only when it changes.
+  - It clears the region when a batch of the app's is applied or the size changes, before that frame is drawn.
+  - A new check: a panel of material that jumps 200 pt, with sampled pictures of the strip (the compositor's picture request now takes a rect).
+  - The app job builds against the patched renderer: a copy of cargo's checkout of the pin, and a [patch] block added for that job only. The committed lock is checked whole first.
+  - Compositor job 20261222-201832-c7ea: 102 passes, 1 failure (the popup on OpenGL ES), clippy clean. Job 20261222-203031-ee7f runs OpenGL ES alone, with a grid of what it sees.
+- 2026-12-22T20:39Z The popup case's colour on OpenGL ES (158, 155, 123): the grid of job 20261222-203031-ee7f shows the popup's material right everywhere (205, 228, 251) but at the sampled point and one point above it.
+  - Those two points are under the pointer: the stacked case's drag ends at the output's middle (back window +180,+115), and on OpenGL ES no later case moves it; on pixman the move cases take it elsewhere.
+  - The case now shows it on both painters (the pointer put at +178,+125, the pixel printed) and takes the pointer away before judging (b5a27d2ed). Job 20261222-203941-c91f runs it.
+- 2026-12-22T20:51Z Popup cause confirmed by job 20261222-203941-c91f (b5a27d2ed): with the pointer put at +178,+125 both painters show (158, 155, 123) at +180,+130; with it taken away, the popup's material is right.
+  - Materials step: 104 passed, 0 failed, 31 s; unit tests blur/material/schedule 19 passed; clippy exit 0.
+  - App job 20261222-205108-95c1 (5dfa2e864, the renderer with the proposed host-opaque-region patch, applied at job time) started.
+- 2026-12-22T20:55Z The compositor half is green on the remote machine at b5a27d2ed: 19 unit tests (the scheduler's cases and its randomized invariants), the materials step 104 of 104 on both painters, clippy clean. The last failure was the check's own pointer over the sampled pixel, proved on both painters.
+  - The coordinator read the protocol, its handler, the scheduler and the planning and prepass whole. The handler is clean. Three points to the agent: a search inside a loop that makes the change test quadratic in the surfaces behind a material; a blur that fails is tried and logged again every frame without end; a client stopped at half the budget stays stopped after the others have finished (safe, not work-conserving).
+  - The one second look by the outside reader that gave the security reading is started, on the whole reworked source with the eight earlier findings and six new questions.
+- 2026-12-22T20:59Z The coordinator's three points of #3089, written in 5de497caa (not run yet):
+  - changed: one walk of the elements behind with a cursor (changed_in, pure); unit case what_changed_behind_is_one_walk_of_the_elements: 50 committing surfaces look at 50 ids, 500 at 500.
+  - A blur that fails: given up after 3 in a row until its size or the scale changes; the log line at most once a second with a count; headless 'failing' with set_material's fail (test input only).
+  - decide's half cap: not a two-line change; left, said in schedule.rs's header.
+  - The app job's first try failed at once: the container has no patch command; it uses git apply now (job 20261222-205618-4285 runs).
+- 2026-12-22T21:02Z App job 20261222-205618-4285 failed to compile: the patch was not in the copy. git apply run inside the repository's build/ folder skipped every path, without a word; it now runs from the repository's top with --directory, and the job checks the function is in the copy.
+  - The remote machine refused the next start: 14 GB free, a run needs 15. A loop retries every 2.5 minutes; I am waiting on the machine's disk.
+- 2026-12-22T21:06Z The second outside look is in and read whole by the coordinator: it does not merge as it is.
+  - Gone: the cpu painter's starvation, the area budget, the cost of many binds, overlapping rectangles' cost, the parts' order.
+  - Not gone: past 64 materials a static scene keeps the compositor drawing for ever (a material not chosen in a frame loses its picture, which is damage for those in front), and an honest window's blur can be denied for good (its claim is wiped each time the rotation leaves it out); many connections defeat the turns between clients.
+  - New: the change test is quadratic in the surfaces behind a material; a blur that fails is retried and logged every frame and can keep frames coming; what is kept of the elements behind is unbounded; the rounded outline is applied once for each overlapping part.
+  - Unchanged and already told to the owner: a client can tell from its frame timing when something behind it changes; the reader adds roughly where, and how much of it windows in front cover. No pixel reaches a client.
+  - The coordinator's ruling, since a second failed look questions the design: the scheduling gets smaller, not more fixes. No rotation (the shell's pieces, the focused window, then front to back, at most 64; the rest drawn without and costing nothing); no turns per client (oldest owed first); the whole per-frame transition a pure function, tested by simulating frames on random arrangements with the reader's as named cases. One limit is accepted and written down: an app with 64 material surfaces in front of a window denies that window its blur while they stay there, the shell and the focused window excepted.
