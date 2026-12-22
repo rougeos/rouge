@@ -1,11 +1,12 @@
 [package]
 name = "vinput"
 version = "0.1.0"
-description = "Test helper: a persistent virtual pointer for a headless wlroots compositor"
+description = "Test helper: a persistent virtual pointer (and keyboard) for a headless wlroots compositor"
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [dependencies]
 wayland-client = "0.31"
+wayland-protocols-misc = { version = "0.3", features = ["client"] }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }

@@ -4,7 +4,8 @@
 // once, or after 150 ms of work on its thread, so that the time between a press and the app's
 // answer is long enough to be met every time. The slow field's change handler works for 30 ms
 // before it answers (150 ms with the answer control on "After 150 ms"), for typing against a
-// slow app (test/held_typing.py; T444). The slow
+// slow app (test/held_typing.py; T444); a text that ends with "!" stalls the app for 1.6 s,
+// past the busy limit. The slow
 // slider's works for 12 ms a change, longer than a mouse's motion takes to come, for a drag
 // whose every motion sends the app an event (test/held_drag.py; T444); its readout gives the
 // changes of the last drag, the largest step between two, in thousandths of its range, and its
@@ -42,6 +43,7 @@ const ANSWERS: { value: Answer; label: string }[] = [
 const SLOW_MS = 150;
 const SLOW_FIELD_MS = 30;
 const SLOW_SLIDER_MS = 12;
+const STALL_MS = 1600;
 
 //
 // Style.
@@ -80,7 +82,7 @@ const App: FC = () => {
     setCorner(v);
   };
   const onText = (v: string) => {
-    const until = performance.now() + (answer === "slow" ? SLOW_MS : SLOW_FIELD_MS);
+    const until = performance.now() + (v.endsWith("!") ? STALL_MS : answer === "slow" ? SLOW_MS : SLOW_FIELD_MS);
     while (performance.now() < until) {
       // The app's work before it answers a change.
     }

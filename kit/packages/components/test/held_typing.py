@@ -13,11 +13,14 @@ and how long after that the app had answered everything sent before it.
 - `tasks-loaded`: the same with every core busy: the numbers.
 - `slow-idle`, `slow-loaded`: a field whose change handler works for 30 ms
   (test/app/backToBack.tsx): the numbers.
-- `repeat`: a key held down for 1.6 s in that field, its handler working for 150 ms a change,
+- `repeat`: a key held down for 1.6 s in that field (sway's repeat: after 600 ms, 25 a second), its handler working for 150 ms a change,
   longer than the 40 ms between a key's repeats: the repeats that wait for the app's answer
   coalesce to one, so the typing stops within `REPEAT_STOP_MS` of the key's release. Without the
   hold (`repeat-without`, `KIT_INPUT_HOLD=0`, the numbers) the app is sent every repeat and goes
   on typing after the release.
+- `stall`: "!" stalls the app for 1.6 s, past the busy limit (1 s): the keys typed meanwhile are
+  kept and land after it, in order, and a click made while the window is drawn busy is not
+  (the busy layer takes it, as before the hold).
 
 Each line gives, for key presses and for releases apart: how many were held, and the spread of
 the hold (with the renderer's hold, the time an input spent in it; with `KIT_INPUT_HOLD=0`, the
@@ -208,14 +211,13 @@ def repeat_case(hold):
         time.sleep(0.4)
         clear()
         b.inspect.idle(5)
-        # The session's keyboard repeats as a desktop's does (sway's own defaults, set again).
-        subprocess.run(["swaymsg", "input type:keyboard repeat_delay 600"], timeout=10, capture_output=True)
-        subprocess.run(["swaymsg", "input type:keyboard repeat_rate 25"], timeout=10, capture_output=True)
         typed = lambda: len((find(b.tree(), "b2b-slow-field") or {}).get("value") or "")
         since = now()
-        subprocess.run(["wtype", "-P", "k"], timeout=10)
+        # The key K (evdev 37) of the session's virtual keyboard with a desktop's keymap
+        # (tests/tools/vinput): wtype's own keymap has keys that never repeat.
+        pointer("key", 37, "down")
         time.sleep(REPEAT_DOWN_S)
-        subprocess.run(["wtype", "-p", "k"], timeout=10)
+        pointer("key", 37, "up")
         released = now()
         at_release = typed()
         last, grew = at_release, released
@@ -238,6 +240,43 @@ def repeat_case(hold):
             return ok
         print("PASS held-typing.{}: the numbers: {}".format(name, json.dumps(seen)), flush=True)
         return True
+    finally:
+        b.stop()
+
+
+def stall_case():
+    b = App(bundle=os.path.join(HERE, "app", "dist", "backToBack.mjs"), size="600x360", env={"KIT_HOLD_TRACE": "1"})
+    try:
+        b.wait_first_frame()
+        b.wait_sockets()
+        b.inspect.idle(5)
+        time.sleep(0.3)
+        cx, cy = centre(b, "b2b-corner-round")
+        x, y = centre(b, "b2b-slow-field")
+        pointer("move", int(x), int(y))
+        pointer("click")
+        time.sleep(0.4)
+        clear()
+        b.inspect.idle(5)
+        t0 = now()
+        subprocess.run(["wtype", "!"], timeout=10)
+        for ch in "abc":
+            time.sleep(0.2)
+            subprocess.run(["wtype", ch], timeout=10)
+        # Drawn busy from 1 s after the "!": a click on a corner then.
+        rest = 1250 - (now() - t0)
+        if rest > 0:
+            time.sleep(rest / 1000)
+        pointer("move", int(cx), int(cy))
+        pointer("click")
+        b.inspect.idle(8)
+        time.sleep(0.3)
+        text = (find(b.tree(), "b2b-slow-field") or {}).get("value")
+        states = (find(b.tree(), "b2b-corner-round") or {}).get("states") or []
+        seen = {"text": text, "round_checked": "checked" in states, "stalled_ms": 1600}
+        ok = text == "!abc" and "checked" not in states
+        print("{} held-typing.stall: {}".format("PASS" if ok else "FAIL", json.dumps(seen)), flush=True)
+        return ok
     finally:
         b.stop()
 
@@ -276,6 +315,7 @@ def main():
         failed += not case(b, "slow-loaded", "b2b-slow-field", True, False)
     finally:
         b.stop()
+    failed += not stall_case()
     failed += not repeat_case(True)
     failed += not repeat_case(False)
     return failed
