@@ -6201,6 +6201,146 @@ def cursor_color(name):
     return (64 + (h & 0x7f), 64 + ((h >> 8) & 0x7f), 64 + ((h >> 16) & 0x7f))
 
 
+def cursor_pictures(renderer, target, work):
+    """T106 (D218): a client that sends a picture from our cursor theme
+    (desktop/cursor-theme) gets our cursor of that kind, as if it had named
+    it: at scale 1, 1.5 and 2, from a GTK 3 style commit (24 pixels at
+    buffer scale 1), a Qt or SDL style one (48 at buffer scale 2) and an SDL
+    style one through a viewport (the size for the scale, to 24 points); a
+    busy cursor's frame turns our spinner; an older name's file is the same
+    picture. Drawn as sent: one byte changed, a hot spot two points off, a
+    custom cursor; a hidden pointer stays hidden; with the switch off, or no
+    theme, every picture is drawn as sent and the start is not stopped.
+    Against the test painter's stand-ins, as `cursors`."""
+    rt = os.path.join(work, renderer + "-cursor-pictures")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    theme = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "cursor-theme", "rouge"))
+    files = os.path.join(theme, "cursors")
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_LOG": "warn,rouge_compositor=info,rouge_compositor::cursor_recognize=debug"}
+    WHITE = (255, 255, 255)
+    BOX = {"default": (24, 24), "text": (24, 24), "pointer": (28, 28), "progress": (28, 40)}
+
+    def near(a, b, tol=3):
+        return all(abs(x - y) <= tol for x, y in zip(a[:3], b[:3]))
+
+    def at_px(v, scale):
+        return math.floor(v * scale + 0.5)
+
+    def session(tag, scale, extra=(), more_env=None):
+        args = ("--no-shell-folders", "--shell", f"{tp} --set s") + (("--scale", str(scale)) if scale != 1 else ()) + tuple(extra)
+        return start(renderer, target, rt, tag, dict(env, **(more_env or {})), args)
+
+    def run_in(ctl, cenv, scale, body):
+        def pic():
+            return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+        def move(x, y):
+            ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
+
+        def shows(cursor, x, y, settle=True):
+            if settle:
+                time.sleep(0.25)
+            rows = pic()
+            px, py = at_px(x, scale), at_px(y, scale)
+            bw = round(BOX.get(cursor, (24, 24))[0] * scale)
+            hx = bw // 4
+            c = cursor_color(cursor)
+            got = [pixel(rows, px, py), pixel(rows, px + 1, py), pixel(rows, px - hx + bw - 1, py), pixel(rows, px - 1, py), pixel(rows, px - hx + bw, py)]
+            ok = near(got[0], WHITE) and all(near(g, c) for g in got[1:3]) and not near(got[3], c) and not near(got[4], c)
+            return ok, got
+
+        def at_pointer(x, y):
+            time.sleep(0.25)
+            return pixel(pic(), at_px(x, scale), at_px(y, scale))
+
+        pr = Probe(target, cenv)
+        try:
+            pr("toplevel 300 200 3355aa")
+            w = window(ctl)
+            mx, my = w["x"] + 150, w["y"] + 100
+            move(mx, my)
+            wait_for(lambda: pr("pointer").split()[1] != "0", 2)
+            body(pr, pic, shows, at_pointer, mx, my)
+        finally:
+            pr.close()
+
+    dark = lambda p: sum(p[:3]) < 150
+
+    for scale in (1, 1.5, 2):
+        at = f"{renderer} at {scale}x"
+        styles = {1: [("b1", 24), ("vp", 24)], 1.5: [("b1", 24), ("b2", 48), ("vp", 36)], 2: [("b1", 24), ("b2", 48), ("vp", 48)]}[scale]
+        comp, ctl, cenv, log = session(f"{renderer}-pictures{scale}", scale, ("--cursor-theme", theme))
+
+        def body(pr, pic, shows, at_pointer, mx, my):
+            for style, nominal in styles:
+                for kind in ("text", "pointer", "progress"):
+                    r = pr(f"cursor-xcursor {files}/{kind} {nominal} 0 {style}")
+                    ok = r.startswith("ok") and wait_for(lambda: shows(kind, mx, my)[0], 3)
+                    check(ok, f"{at}: {kind}'s {nominal}-pixel picture, {style}: our {kind} ({r}; {shows(kind, mx, my, False)[1]})")
+            style, nominal = styles[-1]
+            # An older name: the same file, through its link.
+            r = pr(f"cursor-xcursor {files}/xterm {nominal} 0 {style}")
+            ok = r.startswith("ok") and wait_for(lambda: shows("text", mx, my)[0], 3)
+            check(ok, f"{at}: xterm (a link to text), {style}: our text ({r})")
+            # A busy cursor's frame: our spinner, turning at the display's rate.
+            r = pr(f"cursor-xcursor {files}/wait {nominal} 5 {style}")
+            time.sleep(0.4)
+            n0 = frames(ctl)
+            time.sleep(0.5)
+            n1 = frames(ctl)
+            centre = at_pointer(mx, my)
+            check(r.startswith("ok") and near(centre, (0x20, 0x20, 0x20)) and n1 - n0 >= 20,
+                  f"{at}: wait's sixth frame, {style}: our spinner on the pointer, turning (the centre {centre}, {n1 - n0} frames in 0.5 s)")
+            # One byte changed: drawn as sent (the I-beam's stem, dark, under the hot spot).
+            r = pr(f"cursor-xcursor {files}/text {nominal} 0 {style} flip")
+            time.sleep(0.3)
+            ok, got = shows("text", mx, my)
+            p = at_pointer(mx, my)
+            check(r.startswith("ok") and not ok and not near(p, WHITE, 8), f"{at}: text with one byte changed, {style}: drawn as sent (at the pointer {p}, not our white hot spot; {got})")
+            # The hot spot a point off: ours, at our hot spot; two points off: as sent.
+            r = pr(f"cursor-xcursor {files}/text {nominal} 0 {style} 1 -1")
+            ok = r.startswith("ok") and wait_for(lambda: shows("text", mx, my)[0], 3)
+            check(ok, f"{at}: text with its hot spot a point off: ours, at our hot spot ({r}; {shows('text', mx, my, False)[1]})")
+            r = pr(f"cursor-xcursor {files}/text {nominal} 0 {style} 2 0")
+            time.sleep(0.3)
+            ok, got = shows("text", mx, my)
+            check(r.startswith("ok") and not ok, f"{at}: text with its hot spot two points off: drawn as sent ({r}; {got})")
+            # A custom cursor: as sent. A hidden pointer: nothing.
+            pr("cursor 00ff00")
+            p = at_pointer(mx + 2, my + 2)
+            check(near(p, (0, 255, 0), 8), f"{at}: a custom cursor, as sent: {p}")
+            pr("cursor-hide")
+            p = at_pointer(mx, my)
+            check(near(p, (0x33, 0x55, 0xaa), 8), f"{at}: a hidden pointer: the window under it, {p}")
+
+        try:
+            run_in(ctl, cenv, scale, body)
+        finally:
+            stop(comp, log)
+
+    # The switch off, and no theme: every picture as sent; the start goes on.
+    for label, extra, more_env, said in (
+            ("off", ("--cursor-theme", theme), {"ROUGE_CURSOR_RECOGNITION": "off"}, "recognition is off"),
+            ("missing", ("--cursor-theme", os.path.join(rt, "no-such-theme")), None, "recognizes nothing")):
+        comp, ctl, cenv, log = session(f"{renderer}-pictures-{label}", 2, extra, more_env)
+
+        def body(pr, pic, shows, at_pointer, mx, my):
+            r = pr(f"cursor-xcursor {files}/text 48 0 b2")
+            time.sleep(0.3)
+            ok, got = shows("text", mx, my)
+            p = at_pointer(mx, my)
+            check(r.startswith("ok") and not ok and dark(p), f"{renderer}, {label}: text's picture drawn as sent ({p}; {got})")
+
+        try:
+            run_in(ctl, cenv, 2, body)
+        finally:
+            stop(comp, log)
+        with open(os.path.join(rt, f"{renderer}-pictures-{label}.log")) as f:
+            text = f.read()
+        check(text.count("cursor pictures:") == 1 and said in text, f"{renderer}, {label}: said once in the log ({said!r}): {text.count('cursor pictures:')} line(s)")
+
+
 def cursors(renderer, target, work):
     """T312 (D83): the compositor draws our cursors, asked of the painter by
     name at the output's scale and placed by their hot spot: the arrow over
@@ -7223,7 +7363,7 @@ def main():
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, cursors, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, cursors, cursor_pictures, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_cost]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     else:

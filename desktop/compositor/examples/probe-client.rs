@@ -116,6 +116,15 @@
 //!                                                fractional scale) and toplevel configures since the last `scale-order`
 //!   cursor-told / icon-told                      "buffer N": the preferred buffer scale last told to the
 //!                                                `cursor` surface / the drag icon (0: none)
+//!   cursor-xcursor FILE NOMINAL FRAME STYLE [DX DY] [flip]
+//!                                                a frame of an Xcursor file (the image of that nominal size,
+//!                                                the FRAME-th of them) as the pointer's cursor, its pixels as
+//!                                                they are; STYLE b1: at buffer scale 1 (GTK 3), b2: at buffer
+//!                                                scale 2 (Qt, SDL at 2), vp: through a viewport to its size
+//!                                                in points, NOMINAL / 24 (SDL); the hot spot is the frame's in
+//!                                                points (+ DX, DY); flip: one byte of its middle pixel changed.
+//!                                                "ok WxH hot X Y"
+//!   cursor-hide                                  wl_pointer.set_cursor with no surface: "ok"
 //!   cursor-tree RGB HX HY [X Y]...               a 16x16 cursor surface with its hotspot at (HX, HY) and a
 //!                                                16x16 subsurface at each (X, Y), set as the pointer's: "ok"
 //!   drag-icon                                    wl_data_device.start_drag with an 8x8 icon, from the window,
@@ -575,6 +584,69 @@ fn main() {
                     p.set_cursor(cx.state.enter_serial, Some(&surface), 0, 0);
                 }
                 cx.state.cursor = Some(surface);
+                if let Some((d, _)) = cx.state.cursor_shape.take() {
+                    d.destroy();
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["cursor-xcursor", file, nominal, frame, style, rest @ ..] => {
+                let (nominal, frame): (u32, usize) = (nominal.parse().unwrap(), frame.parse().unwrap());
+                let flip = rest.contains(&"flip");
+                let d: Vec<i32> = rest.iter().filter_map(|s| s.parse().ok()).collect();
+                let (dx, dy) = (d.first().copied().unwrap_or(0), d.get(1).copied().unwrap_or(0));
+                let data = std::fs::read(file).expect("the Xcursor file");
+                let u = |at: usize| u32::from_le_bytes(data[at..at + 4].try_into().unwrap());
+                let mut found = Vec::new();
+                for k in 0..u(12) as usize {
+                    let pos = u(16 + k * 12 + 8) as usize;
+                    if u(16 + k * 12) == 0xfffd_0002 && u(pos + 8) == nominal {
+                        found.push(pos);
+                    }
+                }
+                let pos = *found.get(frame).expect("no such frame");
+                let (w, h, hx, hy) = (u(pos + 16) as i32, u(pos + 20) as i32, u(pos + 24) as i32, u(pos + 28) as i32);
+                let mut px = data[pos + 36..pos + 36 + (w * h * 4) as usize].to_vec();
+                if flip {
+                    let mid = ((h / 2 * w + w / 2) * 4) as usize;
+                    px[mid] ^= 1;
+                }
+                let surface = cx.compositor.create_surface(&cx.qh, ());
+                let buf = cx.buffer_of(w, h, &px);
+                let pt = |v: i32| (v as f64 * 24.0 / nominal as f64).round() as i32;
+                let (hot_x, hot_y) = match *style {
+                    "b1" => (hx, hy),
+                    "b2" => {
+                        surface.set_buffer_scale(2);
+                        (hx / 2, hy / 2)
+                    }
+                    "vp" => {
+                        let v: WpViewporter = cx.globals.bind(&cx.qh, 1..=1, ()).expect("viewporter");
+                        let vp = v.get_viewport(&surface, &cx.qh, ());
+                        vp.set_destination(pt(w), pt(h));
+                        (pt(hx), pt(hy))
+                    }
+                    _ => panic!("style b1, b2 or vp"),
+                };
+                surface.attach(Some(&buf), 0, 0);
+                surface.damage_buffer(0, 0, w, h);
+                surface.commit();
+                let (hot_x, hot_y) = (hot_x + dx, hot_y + dy);
+                if let Some(p) = &cx.state.pointer {
+                    p.set_cursor(cx.state.enter_serial, Some(&surface), hot_x, hot_y);
+                }
+                cx.state.cursor = Some(surface);
+                if let Some((d, _)) = cx.state.cursor_shape.take() {
+                    d.destroy();
+                }
+                cx.roundtrip();
+                format!("ok {w}x{h} hot {hot_x} {hot_y}")
+            }
+            ["cursor-hide"] => {
+                if let Some(p) = &cx.state.pointer {
+                    p.set_cursor(cx.state.enter_serial, None, 0, 0);
+                }
+                cx.state.cursor = None;
                 if let Some((d, _)) = cx.state.cursor_shape.take() {
                     d.destroy();
                 }
@@ -1385,6 +1457,19 @@ impl Ctx {
                 guard.read().ok();
             }
         }
+    }
+
+    /// An ARGB8888 buffer of these pixels (premultiplied, as wl_shm holds
+    /// them).
+    fn buffer_of(&self, w: i32, h: i32, px: &[u8]) -> WlBuffer {
+        // SAFETY: memfd_create with a static name.
+        let fd = unsafe { libc::memfd_create(c"rouge-probe".as_ptr(), libc::MFD_CLOEXEC) };
+        assert!(fd >= 0, "memfd_create");
+        // SAFETY: a fresh fd we own.
+        let file = std::fs::File::from(unsafe { OwnedFd::from_raw_fd(fd) });
+        std::io::Write::write_all(&mut &file, px).expect("fill");
+        let pool = self.shm.create_pool(file.as_fd(), px.len() as i32, &self.qh, ());
+        pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Argb8888, &self.qh, ())
     }
 
     fn buffer(&self, w: i32, h: i32, rgb: u32) -> WlBuffer {

@@ -33,7 +33,7 @@ pub struct Spin {
 }
 
 /// Our set's cursors and their boxes (the SVGs' own width and height).
-const SET: [(&str, (u32, u32)); 17] = [
+pub(crate) const SET: [(&str, (u32, u32)); 17] = [
     ("default", (24, 24)),
     ("context-menu", (28, 40)),
     ("help", (28, 40)),
@@ -166,8 +166,9 @@ impl crate::state::Comp {
     /// The cursor the pointer shows now, by our name: a grab of ours names
     /// its own (a resize its edge's, a move the arrow); over no client's
     /// surface, ours (a frame's edge its resize shape, else the arrow);
-    /// over a client's, the shape it names. None for a client's own
-    /// surface or a hidden pointer.
+    /// over a client's, the shape it names, or the kind of ours its surface
+    /// is a picture of. None for a client's own surface or a hidden
+    /// pointer.
     fn cursor_shown(&self) -> Option<Look> {
         use smithay::input::pointer::CursorImageStatus;
         if let Some(name) = self.grab_cursor {
@@ -183,8 +184,13 @@ impl crate::state::Comp {
         match &self.cursor_status {
             CursorImageStatus::Hidden => None,
             CursorImageStatus::Named(icon) => Some(for_icon(*icon)),
-            CursorImageStatus::Surface(s) if crate::render::cursor_surface_ok(s) => None,
-            CursorImageStatus::Surface(_) => Some(look("default")),
+            // A picture from our theme: ours of that kind, as if named
+            // (recognize.rs, D218).
+            CursorImageStatus::Surface(s) => match self.pictures.recognize(s) {
+                Some(kind) => Some(look(kind)),
+                None if crate::render::cursor_surface_ok(s) => None,
+                None => Some(look("default")),
+            },
         }
     }
 

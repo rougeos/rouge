@@ -13,9 +13,10 @@ picture. The code is in `src/cursor.rs`.
   where a press would resize, that edge's resize shape; elsewhere the arrow.
 - **Over a client's surface, the shape the client names** with cursor-shape-v1, or with
   `wl_pointer.set_cursor` and no surface. The table below maps each name to one of ours.
+- **A picture from our cursor theme** is drawn as our cursor of that kind, as if the client had
+  named it (D218; below, "Pictures from our theme").
 - **A client's own surface cursor** is drawn as it is (D83: allowed where it is not a standard
-  shape). One larger than 256 points a side, or a dead one, shows the arrow instead. Recognizing
-  a standard cursor among the pictures that programs send is a later stage.
+  shape). One larger than 256 points a side, or a dead one, shows the arrow instead.
 - **The spinner cursors turn.** The turning part comes from the painter's spinner sheet, the same
   drawing as a stuck window's spinner (`frames.rs`), copied one phase a frame at the display's
   rate. It has a cell of its own, so it never displaces a window's.
@@ -56,6 +57,68 @@ The gaps in the set show the arrow. Each one is a drawing to make (T160):
 | `all-scroll` | `default` |
 | `zoom-in`, `zoom-out` | `default` |
 | `dnd-ask`, `all-resize` (cursor-shape version 2) | `default` |
+
+## Pictures from our theme
+
+Task T106, decision D218. A program that sends its cursor as pixels instead of naming it (every
+X11 program, GTK 3 for its older names and before 3.24.49, Qt before 6.6, SDL 2 before 2.32, older
+Chromium and Electron) finds our cursor theme on the image, `rouge`
+([desktop/cursor-theme](../../cursor-theme/README.md)), and sends one of its frames. The
+compositor recognizes that frame and draws our vector cursor of that kind in its place, at the
+output's scale, as if the program had named it through cursor-shape. The busy cursors turn from
+our clock at the display's rate; the program's own frames, each recognized as the same kind,
+change nothing.
+
+`--cursor-theme DIR` names the theme's folder (`/usr/share/icons/rouge` on the image). At start the
+compositor reads `DIR/cursors/<name>` for each cursor of our set and hashes every frame (64-bit
+SipHash, keyed at random for each start). So what it recognizes is what the image ships, never a
+second table that could disagree.
+
+A client's cursor is recognized when all of these hold:
+
+- it is one surface, with no subsurfaces, and its buffer is wl_shm ARGB8888;
+- its size in pixels is the size of a frame of the theme (24x24 to 84x120); a buffer of any
+  other size is never read;
+- its pixels, copied once a commit, hash to a frame of that size;
+- the whole buffer is shown (no viewport source, or one that is the whole buffer), at exactly the
+  drawing's size in points: 24x24, 28x28 or 28x40. This takes in a GTK 3 frame (24 pixels at buffer
+  scale 1, on any output), Qt's and SDL's at scale 2 (48 at buffer scale 2), and SDL's through a
+  viewport (36 to 24 points at 1.5). Exact equality passed all three toolkits at 1, 1.5 and 2, so no
+  tolerance is allowed on the size;
+- its hot spot is within a point of the frame's.
+
+Recognized, it is drawn at **our** hot spot, not the client's. The worst case is the tolerance:
+the drawing is at most one point off, on each axis, from where the client's own hot spot would
+have put it.
+
+**What a person sees when a picture is not recognized: the picture as the program sent it.**
+That is the case for:
+
+- a program in a container that brings its own copy of a theme (Adwaita, Breeze), or any theme
+  but ours;
+- a size we do not ship: a toolkit that asks for a size other than 24, 36, 48 or 72 pixels and
+  gets a frame scaled to it (libXcursor's resize option, off by default), or a viewport sized for
+  a scale whose frame we do not ship (SDL at 1.25 shows a 36-pixel frame at 29 points);
+- a cursor in a dmabuf, in another format, or made of several surfaces;
+- a theme frame with any pixel changed (a toolkit that tints or shadows it);
+- GTK 4, which draws its own cursors and never reads a theme (it names its cursor through
+  cursor-shape on our desktop anyway).
+
+Until the painter has drawn our cursor of that kind, the picture is drawn as sent for that frame.
+
+**Turning it off on a running image**, if a fault is found in it after it ships: start the
+compositor with `ROUGE_CURSOR_RECOGNITION=off` in its environment (a drop-in for its unit, in
+`/etc/systemd/user/`), and every cursor is drawn as sent. Without `--cursor-theme`, or with a folder
+it cannot read, nothing is recognized either. Each case is said once in the log, and the start
+goes on.
+
+**Its log** is the target `rouge_compositor::cursor_recognize`, at `debug`
+(`ROUGE_COMPOSITOR_LOG=warn,rouge_compositor=info,rouge_compositor::cursor_recognize=debug`). It
+writes a line for each buffer read (recognized as a kind, or not and why) and for each picture
+that matched but was shown at another size or with its hot spot elsewhere.
+
+What a client can do with it is in the README's security notes: it gets our cursor of that kind,
+which it could have asked for by name, and nothing else.
 
 ## The hardware cursor plane
 
