@@ -15,7 +15,8 @@ Rune, `docs/backend.md`). What is not built is listed at the end.
 - Dismissal: a press outside or Escape asks the owner to close; an overlay never closes itself.
   So does the window's losing the focus, for an overlay that a press outside closes (T560): a
   menu, a popover, a select, a context menu. Only when a window that had the focus loses it,
-  never in one that never had it (a picture, an off-screen snapshot); a dialog stays.
+  never in one that never had it (a picture, an off-screen snapshot); a dialog stays. The case of
+  a window chosen by a switching key, from no focus, is unchecked until our compositor has that key.
 - Focus moved into a popup or dialog when it opens, kept inside a modal one (Tab cycles), and
   given back to where it was when it closes.
 - Frame-perfect (D70): an overlay appears complete and placed in the first frame it is drawn,

@@ -9,10 +9,12 @@
     "id": "io.rouge.prototypes.Files",
     "name": "Files (prototype)",
     "hasWindow": true,
-    "minSize": [840, 420]
+    "minSize": [840, 420],
+    "size": [980, 600],
+    "titleBar": "hidden"
   },
   "scripts": {
     "build": "kit-react build --entry main.tsx --out dist/app.mjs --css ../app.css",
-    "start": "kit-react start --bundle dist/app.mjs --size 980x600 --title-bar hidden"
+    "start": "kit-react start --bundle dist/app.mjs"
   }
 }

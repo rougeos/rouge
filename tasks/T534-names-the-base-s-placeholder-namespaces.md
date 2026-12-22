@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T15:45Z
+updated: 2026-12-22T18:33Z
 ---
 
 ## Goal
@@ -27,3 +27,7 @@ Not a build of its own: each part rides with the next change that already runs t
 - [ ] The image's tests use the desktop's new app ids, in the merge of the pin that renames them
 - [ ] The tests' made-up ids are under com.rougeos.test
 - [ ] T527's reserved namespace reads com.rougeos from the image
+
+## Log
+
+- 2026-12-22T18:33Z Coordinator: one more thing to ride with a later desktop pin (from the desktop coordinator): once a pin holds its T561 (an app's window size and title bar come from its package file), os/files/kit-play/apps.list and os/tests/integrity.py can drop the --size and --title-bar flags they pass for the Tasks, Files and Messages prototypes. A flag still wins over the field, so nothing breaks before; done in the merge of that pin or the one after

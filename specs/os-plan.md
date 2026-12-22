@@ -87,6 +87,10 @@ Asked by the desktop, from the design for an app that outlives its last window (
 
 A fault of 2026-12-22, closed when a second run of `main` is seen warm: the Actions cache fell back to 10 GB and every x86_64 entry was evicted; the owner raised the limit the same day (T538).
 
+With it, so that it cannot cost hours again: an image job that is cut by its time limit, or fails late, keeps what it had built (T567). It rides with the next change to the workflow.
+
+Before the first app that declares the kinds of file it opens reaches an image (the desktop's T558): the desktop entries' MIME cache, which the image lacks, so that standard callers find an app for a kind (T564).
+
 Riding with changes that already run the tests they touch: the base's placeholder namespaces move to `com.rougeos` (the owner's answer for app ids, D227, applied to the base's service names too; T534).
 
 Waiting behind the bricks: what a sandbox reaches of the kernel (the kernel's log, modules loaded by opening a socket, the keyring), seen in the containers trial (T513).

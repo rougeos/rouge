@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:02Z
+updated: 2026-12-22T19:14Z
 ---
 
 ## Goal
@@ -83,3 +83,32 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - The renderer accessor goes to the fork now as its own pin: one patch (window, shell piece layer surface, popup if ready within the hour), compiled at the pin and run on the remote through the parts that touch windows and shell pieces, with its note; the fork's commit message names nothing of ours. Then branch kit/pin-m from main.
   - The framework half on kit/t530-material-app from kit/t530-blur-behind. The compositor half lands first, after the readers.
   - The readers' brief keeps the owed rule with its starvation case.
+- 2026-12-22T18:19Z Run 20261222-180427-d833 (8c1d7029: the move rule, the frame bound, the design's shadow, scales 1, 2, 1.5): build clean, 4 unit tests pass, 39 pictures.
+  - pixman's rule chose frozen at 1.5 and 2, live at 1 (auto_choice), as FREEZE_OVER_MS says.
+  - A frozen drag at pixman scale 2 drew frames as slow as the live one (median 17 ms): the look script now counts frames, blurs and motion per drag to find why.
+  - Then: owed blurs served oldest first (no starving); a material past the pictures' bound waits without asking frames (found writing the checks: before, it could keep the compositor drawing every frame).
+  - Framework half written on kit/t530-material-app (8e747af0): isWindowMaterial, translucent:, the backend's material.rs, the frame's chrome bg-chrome translucent:bg-material, changes.md and protocol.md entries.
+  - Checks: step materials in headless-check.py (light, dark, off at scale 1 and 2, pending, corners, popup, six protocol errors, client gone, idle line, the bound with 8 materials, pixman's one-blur time as a NOTE).
+  - Job 20261222-181915-1fa3 submitted: compositor build, clippy, units, the materials step, the look's drag counts, then the renderer with the accessor patch and the window and shell parts.
+- 2026-12-22T18:23Z Pictures with the product's window shadow, at scales 1, 1.5 and 2, light, dark and off, on both painters, are in the agent's worktree (37 pictures). The coordinator looked at three. One flaw, on the cpu painter at 1.5 only: a small light square at each corner of a dark material, from the painter's resampled corner pieces; left out of this work as T563, since the corner is already soft there without the material. Open: the cpu painter's frozen drag at scale 2 drew frames as slowly as the live one (median 17 ms); the agent's next job says whether the move was frozen at all.
+  - Since the first pictures: owed blurs are served oldest first, a material past the bound waits without asking for frames, a picture check step is written, and the app's half exists on its own branch (the prop, the translucent: variant, the frame's chrome).
+- 2026-12-22T18:24Z Job 20261222-181915-1fa3 failed at clippy (-D warnings): eight findings in my code (too many arguments on window_framed, needless borrows of the shaders, a float's precision, two in the request's parsing). Fixed; the materials step now also judges the window's corner band at 1, 2 and 1.5 (recorded, not judged, on pixman at 1.5: T563). Resubmitted as 20261222-182413-1eff.
+- 2026-12-22T18:31Z Job 20261222-182413-1eff stopped after a clean clippy: an empty grep ended the script under the machine's pipefail (my script's fault, not the code's). Resubmitted as 20261222-183113-577e.
+- 2026-12-22T18:45Z Job 20261222-183113-577e: clippy clean, 4 unit tests pass, the materials step 86 passes and 3 fails, the patched renderer and the backend's material.rs build.
+  - Fail 1, both painters: the popup check sampled outside the popup (the probe centres a popup on its anchor). Fixed in the check.
+  - Fail 2, pixman at scale 2: the corner band shows the bare blur. With the material off, the window's own corner is blocks of 2 pixels there: the painter's corner pieces are resampled, the cause T563 names. Now recorded, not judged, at any scale but 1 on pixman.
+  - The step's measured time: 14.3 s pixman, 14.8 s gles (STEP_SECONDS 21, 22).
+  - The frozen drag at pixman scale 2 blurred on all 24 frames (0 at scale 1; the auto drag after it at scale 2 froze with 0 blurs). The move rule's choice is not applied there. A temporary log now names why.
+  - The components' build failed: translucent:bg-material was unknown to Tailwind. translucent: is now declared in utilities.css beside inactive:.
+  - Resubmitted as 20261222-184533-1051.
+- 2026-12-22T19:02Z Job 20261222-184533-1051 (279749b3) passed.
+  - Compositor: clippy clean, 4 unit tests pass, the materials step has 89 passes and 0 fails (11.5 s pixman, 11.9 s gles). pixman's corner band is recorded at scales 2 and 1.5 (T563).
+  - The renderer with the accessor patch builds, and so does the backend's material.rs. Behaviour parts windows, shell, shell-feed, menubar, shape, painter, window-size, closing, lifetime and patches: 189 passes, 0 fails. The style conformance matches.
+  - The frozen drag at scale 2, named: the move rule's choice was carried over from the forced-live drag before it.
+  - A choice was reset only in a frame drawn with no grab. At scale 2 the release and the next press fell within one frame (frames of 17 ms), so the second move kept the first move's 'live'.
+  - Fix (8ec?): the compositor counts the grabs as they start, and a choice belongs to its grab.
+  - The accessor patch applies at the pin with P1 (popup-parent-state) and P0 (popup-cpu-frames) after it; checked by git apply in that order.
+  - Job 20261222-190239-a75b: the three patches built in the pin's order, the match with the framework's material, the drag counts again, and the window and shell parts.
+- 2026-12-22T19:02Z Correction to the last entry: the fix for the carried-over choice is commit aed071aa on kit/t530-blur-behind.
+- 2026-12-22T19:03Z A fault found by the frozen-drag question and fixed: the choice between a live and a frozen blur for a move was kept from the previous move when a release and the next press fell within one frame, so a second drag could stay live where it should freeze. A choice now belongs to its grab. The materials step passes (89 lines, 11.5 s on the cpu painter and 11.9 s on the gpu one); ten behaviour parts pass on the renderer with the accessor patch (189 lines). The accessor patch is written and applies before the two popup patches.
+- 2026-12-22T19:14Z Job 20261222-190239-a75b failed to compile: a stray brace was left when I took the temporary log out (my edit). Fixed. Also added, at the coordinator's word: a headless case of two moves within one frame, through a test request that releases and presses in one go. Resubmitted as 20261222-191426-5f91.

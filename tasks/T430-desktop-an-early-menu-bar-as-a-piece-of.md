@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:45Z
+updated: 2026-12-22T19:04Z
 blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
@@ -113,10 +113,10 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
 
 ## Done when
 
-- [ ] A canvas entry shows the bar over fake data, and the task's preview opens it; the owner's remarks are answered in the task's thread.
+- [x] A canvas entry shows the bar over fake data, and the task's preview opens it; the owner's remarks are answered in the task's thread.
 - [ ] The piece runs on the laptop in the owner's session, started as a piece of the shell, with the focused app's name, the time and the battery true.
-- [ ] The owner says the design is right; then: its checks, its place in the image's session, and the workflow's verdict.
-- [ ] Checked by the coordinator and on main.
+- [x] The owner says the design is right; then: its checks, its place in the image's session, and the workflow's verdict.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -277,3 +277,12 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
 - 2026-12-22T17:40Z Landed by the coordinator as 3f948386 on run 51116298447. The packaging list is with the image's agent. Staying reachable for the laptop trial.
 - 2026-12-22T17:40Z Laptop trial: the bar comes with the image's pin, prepared by the image's agent; this agent builds nothing for it and answers the Mac coordinator's findings (coordinator's word).
 - 2026-12-22T17:45Z The image's agent prepared the next desktop pin (3f948386) on a base branch: the launcher's element builds the menu bar and installs its piece (order 20, reserving its height), the autocorrect lists and their notice are installed with it, and the image's integrity test gains a check for the bar (black at the screen's middle column for 20 to 40 rows, the first windows' tops at or under it). The OS coordinator reads the files before the push.
+- 2026-12-22T18:16Z checked: A canvas entry shows the bar over fake data, and the task's preview opens it; the owner's remarks are answered in the task's thread.
+- 2026-12-22T18:16Z checked: The owner says the design is right; then: its checks, its place in the image's session, and the workflow's verdict.
+- 2026-12-22T18:16Z checked: Checked by the coordinator and on main.
+- 2026-12-22T18:16Z On main and read on main's run 51129720537. What is left is the laptop: the bar in the owner's session there, which waits for the image that carries it (the base branch is prepared and held for the OS coordinator's word) and for the laptop to be back online.
+- 2026-12-22T18:34Z The image with the menu bar waits for main's base run (started 15:03Z): its x86_64 image job is building what the public cache cannot serve, and a run of ours started now would build the same from nothing and end later than one started once main has saved it (then about 35 minutes). The OS coordinator has no honest time for that job's end and gives its word the minute it ends; the kit coordinator then pushes the branch itself.
+- 2026-12-22T18:48Z Change of plan from the OS coordinator, to save runs: the menu bar's pin rides one integration branch with two landings of the base (versions, and the desktop entries' MIME cache), one full run for the three, started when main's image job has saved its entries; then three merges to main, the pin as its own. The kit coordinator agreed and pushes nothing.
+- 2026-12-22T19:02Z The OS coordinator stopped waiting for main's image job (it would have been cut by its five-hour limit before saving) and started the combined run now: 51143501673, the menu bar's pin in it unchanged. Its x86_64 image builds most of the system cold: about 22:15Z, the test jobs after. Asked: when the aarch64 image of the Mac variant, which is the one the laptop takes, is ready in that run, and whether the trial can install from it before the rest ends.
+- 2026-12-22T19:03Z The laptop's image is not made by the combined run at all: the Mac variant's image comes from its own job, started by hand, with its kernel cached on its own branch. The short way, agreed by the OS coordinator as a trial: that branch fast-forwards to the menu bar's pin commit and the Mac coordinator starts the variant job (about 40 to 50 minutes, not measured), then builds the trial disk in a few minutes. The kit coordinator asked for it now. The laptop is asleep and off the network until the owner is next at it, so the bar shows at its next restart. It is a trial of a pin whose full run has not ended, sealed with test keys.
+- 2026-12-22T19:04Z The Mac coordinator fast-forwarded the variant's branch to the menu bar's pin and started the variant job as a trial: run 51143856225. It stages the trial disk from that image when the job ends.

@@ -452,7 +452,10 @@ shares no build with the renderer.
   where no window, frame or shell piece is, or on the background piece, takes the keyboard from
   the windows and shows them inactive, raising nothing, as a click on the desktop does on the Mac
   (T560; `desktop_press`): their apps close their open menus. Nothing then has the keyboard until
-  a window is pressed (the first click) or opens. A press on a shell piece that never takes the
+  a window is pressed (the first click) or opens. Smithay, at the pin in `Cargo.toml`, calls
+  `focus_changed` when the keyboard's focus is set and never when it is unset, so `desktop_press`
+  calls it itself: without that the feed kept the last window's name and the selections and popup
+  serials kept its client (T560). Read this again at each move of the pin. A press on a shell piece that never takes the
   keyboard (the bar) leaves the focus where it is, as the Mac's menu bar does; one that takes it
   takes it, as before. A null buffer unmaps it until
   its next first buffer. A window moves and resizes by its own requests (xdg_toplevel's move and

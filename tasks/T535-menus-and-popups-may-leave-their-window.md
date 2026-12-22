@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:11Z
+updated: 2026-12-22T19:09Z
 ---
 
 ## Goal
@@ -94,3 +94,21 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Ruled by the coordinator: the path stays behind its switch; before it can be the default, the menu's size comes from the overlay's own layout in the same frame, and the bound is one frame at 60 Hz over the in-window menu, measured on a real GPU. Painting popups on the cpu painter comes next, since the checks run there.
   - Found on the way: today's in-window menu does not close on a press on the desktop under our compositor (T560).
 - 2026-12-22T18:11Z Coordinator's rulings on a to d (#2728): a accepted as the popup path's checks; b a fault to name first; c (+36 ms) goes to the owner, P3 required before the default, its design in half a page before P0's code; the bound for the default is one frame on a real GPU. The in-window menu not closing on a desktop press is T560, sent with its line and steps.
+- 2026-12-22T18:23Z Remote run 20261222-181003-9a34: the rows step in the window passes (130 to 193 pt, stays open). In a popup it grows 130 to 226 pt; the 'closed' reading was the check's: the window's copy of a popup's menu takes no input and is not in the inspect tree, so is_open was false on that path from the start. Fixed: a popup is judged open from the backend's trace (opened, not closed or dismissed since). Also a name clash in the check stopped both paths after their last step. Run 20261222-182326-69cf has the fixes and the step-by-step timing.
+- 2026-12-22T18:31Z Remote run 20261222-182326-69cf: every popup-path check passes, b included. Rows added while it is open: the popup grows from 130 to 226 pt and stays open. The window path's rows step passes too (130 to 193 pt).
+  - Steps, medians: press to the view 21.7 ms (window path 18.8); from the view, the window's frame with the measured copy at 1.6 ms, its size read at 20.4 ms (the next frame), opened at 20.7, first frame at 30.5.
+  - Press to first frame: window 23.1 ms, popup 52.7 ms, +29.6 ms (1.8 frames at 60 Hz).
+  - Only failure: the in-window menu not closing on a desktop press (T560).
+- 2026-12-22T18:32Z The popup's menu never closed when its rows changed: the check misjudged it (the window's copy of a popup's menu is not in the inspect tree). A popup is now judged open from the backend's trace; the earlier 'closed' readings on the popup path were empty and are real from this run on, all passing. Press to first frame: 23.1 ms in the window, 52.7 ms as a popup (1.8 frames more). The design for the same-frame size is written (the host lays the content out in the popup's own runtime before asking for the popup) and accepted; it removes the 19 ms wait for the window's next frame, leaving about 12 ms on the software painter.
+- 2026-12-22T18:35Z P0 written: kit/patches/rune/proposed/popup-cpu-frames.patch (commit f03f8adc), applied after P1.
+  - On Linux with no live GPU, a popup is painted on the CPU into wl_shm buffers, the window's own kind; its runtime set to the CPU renderer; its first buffer committed with the configure's ack.
+  - Not compiled yet. Remote run 20261222-183507-59ec builds it and runs the spike on both painters.
+- 2026-12-22T18:47Z Remote run 20261222-183507-59ec: P0 compiles (with P1, at pin l), and popups open on the CPU painter. On it every popup-path check passes but the rows step, which read the height too late on a fast painter (fixed in the check).
+  - CPU painter: press to first frame, window 4.9 ms, popup 28.2 ms (+23.3 ms, 1.4 frames). The size wait is 17.2 ms of it (P3's subject). Memory +0.3 MB with the popup open.
+  - GPU painter (lavapipe), same run: window 22.8 ms, popup 49.1 ms (+26.3 ms, 1.6 frames).
+- 2026-12-22T18:48Z The patch that lets a popup be painted on the cpu painter is written and checked (popup-cpu-frames, on the branch): with it the popup path passes every step under the painter the checks use, and fails every step with it off. Press to first frame there: 4.9 ms in the window, 28.2 ms as a popup, of which 17.2 ms is the size wait the next patch removes. The coordinator gathers it with the other renderer patches into one new pin.
+- 2026-12-22T18:52Z P3 written: kit/patches/rune/proposed/popup-fitted-open.patch (commit 244cce3d).
+  - PopupHost::open_fitted lays the content out in the popup's own runtime, then asks for the popup at that size.
+  - The spike opens a new popup in the view that asks for it, with the anchor from the window's last layout.
+  - Remote run 20261222-185210-da86 compiles it with P1 and P0 and measures both painters.
+- 2026-12-22T19:09Z Remote run 20261222-185210-da86: P3 compiles with P1 and P0. The spike's popup path stopped at once: a trace line I added borrowed the backend's state twice (fixed). The window path's numbers hold on both painters.
