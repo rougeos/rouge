@@ -5,7 +5,7 @@ status: in-progress
 owner: bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:11Z
+updated: 2026-12-22T21:21Z
 ---
 
 ## Goal
@@ -44,3 +44,12 @@ The cause is not known. The agent's guess, not checked: the session's first shap
   - Proposed to the coordinator: gdb stacks in the job's container, at 2 CPUs with the session's first bar.
 - 2026-12-22T21:11Z The profile: no JavaScript is busy (the app's isolate idle 1193 of 1203 ms). A native thread spends about 0.7 s while the drawing thread waits, only in the first bar of a session.
   - The coordinator's guess, to be refuted in the next job: the software GL driver compiling a pipeline first used by the pill, cached on disk afterwards. Test: the driver's shader disk cache off (every round late) and kept from an earlier session (the first on time); then the threads' stacks.
+- 2026-12-22T21:20Z Cause found (remote job 20261222-211649-d81e): the software GL driver compiling a pipeline the bar first uses at the pill, kept in its on-disk shader cache.
+  - Cache off: every round late (809 to 840 ms). Empty cache: 803 then 229. Cache kept across sessions: 240.
+  - The GPU painter on llvmpipe pays the same.
+  - The stall starts at the content's batch, so the likely pipeline is the content's blur fade-in. Not yet confirmed.
+  - The cache key likely depends on the CPU set, so a hosted runner always starts cold.
+  - Sent to the coordinator; a blur-off job proposed to confirm.
+- 2026-12-22T21:21Z Cause found, by test (remote job, CPU painter, 2 CPUs; ms from the key to the black pill): the graphics driver's shader cache off: 829, 809, 840, every round late; an empty cache folder: 803 then 229; the same folder kept, new session: 240, 221. The driver compiles a pipeline first used by the pill's content, most likely the blur of its fade, and keeps it on disk.
+  - So a person pays the long compile once per machine and driver version, and the hosted runner at every run (its home is empty). What remains for everyone is about 70 ms with no frame the first time a blur fade shows in a process.
+  - The coordinator's lean, not built: the backend warms the library's filter pipelines once per process after the first frame, and a check that times a first effect waits for that. Asked first: the blur confirmed (a round with blur 0), and whether the fork needs a hook.
