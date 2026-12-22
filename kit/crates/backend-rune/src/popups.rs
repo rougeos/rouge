@@ -1,13 +1,16 @@
 //! Overlays in a surface of their own (`docs/proposals/overlay-surfaces.md`, T535): the spike.
 //!
-//! Behind the build feature `overlay-surfaces` (it needs the renderer's proposed patch
-//! `popup-parent-state`) and, at run time, `KIT_OVERLAY_SURFACES=1`, on Linux. Everything else
-//! keeps the in-window overlay of overlay.rs.
+//! Behind the build feature `overlay-surfaces` (it needs the renderer's proposed patches
+//! `popup-parent-state`, `popup-cpu-frames` and `popup-fitted-open`) and, at run time,
+//! `KIT_OVERLAY_SURFACES=1`, on Linux and macOS. Everything else keeps the in-window overlay of
+//! overlay.rs.
 //!
-//! An anchored overlay's node stays in the window's tree. The window lays it out where it would
-//! draw it, but draws nothing of it (transparent, inert): that layout gives its size. The same
-//! element, built for the window's state, is then shown in a popup of the window (the renderer's
-//! popup host), placed against its anchor by the display server, free to leave the window. The
+//! An anchored overlay's node stays in the window's tree. The same element, built for the
+//! window's state, is shown in a popup of the window (the renderer's popup host), opened in the
+//! view that asks for it at the size its own runtime lays it out to, placed against its anchor
+//! by the display server, free to leave the window. The window also lays a copy out where it
+//! would draw it, but draws nothing of it (transparent, inert): that layout follows later
+//! changes of its size. The
 //! popup's handlers reach the window's state because the window lends it while it steps its
 //! popups (`rune::popup::lend_parent_state`).
 //!
@@ -39,10 +42,13 @@ use crate::view::Host;
 /// reaches about 16 points below a menu).
 const MARGIN: f32 = 24.0;
 
-/// Whether anchored overlays open in a surface of their own: the switch, read once.
+/// Whether anchored overlays open in a surface of their own: the switch, read once. On our
+/// desktop (Wayland popups) and on macOS (the renderer's child panels).
 pub(crate) fn enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| cfg!(target_os = "linux") && std::env::var("KIT_OVERLAY_SURFACES").is_ok_and(|v| v == "1"))
+    *ON.get_or_init(|| {
+        cfg!(any(target_os = "linux", target_os = "macos")) && std::env::var("KIT_OVERLAY_SURFACES").is_ok_and(|v| v == "1")
+    })
 }
 
 /// Whether to print when each overlay's first frame is out (the spike's measurement).
