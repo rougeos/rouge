@@ -9645,7 +9645,8 @@ def popup_keyboard(renderer, target, work):
     menu open: the keyboard is on no dead surface."""
     rt = os.path.join(work, renderer + "-popup-keyboard")
     os.mkdir(rt, 0o700)
-    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-popup-keyboard", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-popup-keyboard",
+                                 {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_LOG": "warn,rouge_compositor=info,rouge_compositor::popup_grab=debug"})
     probes = []
     grabs = lambda: ask(ctl, {"cmd": "info"}).get("grabs")  # noqa: E731
     mapped = lambda: [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]  # noqa: E731
@@ -9697,24 +9698,29 @@ def popup_keyboard(renderer, target, work):
               f"{renderer}: Escape closes a menu, then a letter with no pointer event between: Escape on the menu (gone since), "
               f"the letter on the window: {k} (T583)")
 
-        # 3. The pointer over the menu, Escape, then one click on the window
-        # with nothing between: the window gets the press and the release.
+        # 3. The pointer over the menu, Escape, then one right click where
+        # the pointer stands, nothing between (no motion): the window gets
+        # the press and the release once, and its keyboard enter came before
+        # them, with no leave after it (an app's focus true, then no false).
         r = opened()
         ask(ctl, {"cmd": "test_motion", "x": on_menu[0], "y": on_menu[1]})
         ask(ctl, {"cmd": "test_key", "code": 1})
         a("popup-destroy")
         n0 = a("pointer").split()
-        ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
-        n1 = a("pointer").split()
+        a("order")
+        for st in ("press", "release"):
+            ask(ctl, {"cmd": "test_button", "x": 0, "y": 0, "state": st, "button": 0x111, "still": True})
+        n1, o = a("pointer").split(), a("order")
         got = int(n1[3]) - int(n0[3]) if len(n0) > 3 and len(n1) > 3 else None
-        check(r == "ok done 0" and got == 2 and grabs() == free,
-              f"{renderer}: the pointer over a menu closed with Escape, then one click on the window: the window gets "
-              f"{got} button events of 2 ({' '.join(n0)} -> {' '.join(n1)}) (T583)")
+        check(r == "ok done 0" and got == 2 and o == "order press release" and grabs() == free,
+              f"{renderer}: the pointer over a menu closed with Escape, then one right click where it stands: the window gets "
+              f"{got} button events of 2 ({' '.join(n0)} -> {' '.join(n1)}), and after the menu went: {o} (T583)")
 
         # 4. Nested: the submenu goes (Escape in it), the keyboard to the menu
         # under it, the grab held; then the menu goes, the window.
+        log_at = os.path.getsize(log.name)
         r = opened(sub=True)
-        kf0 = a("kfocus")
+        kf0, g0 = a("kfocus"), grabs()
         ask(ctl, {"cmd": "test_key", "code": 1})
         a("submenu-destroy")
         kf1, g1 = a("kfocus"), grabs()
@@ -9723,7 +9729,12 @@ def popup_keyboard(renderer, target, work):
         check(r == ("ok done 0", "ok done 0") and kf0 == "kfocus submenu" and kf1 == "kfocus popup" and g1 == {"pointer": True, "keyboard": True}
               and k == "keys-on other,popup",
               f"{renderer}: a submenu closed with Escape: the keyboard on the menu under it at once, the grab held "
-              f"({r}; {kf0} then {kf1}, grabs {g1}); the next letter on the menu: {k} (T583)")
+              f"({r}; {kf0}, grabs {g0}, then {kf1}, grabs {g1}); the next letter on the menu: {k} (T583)")
+        if kf0 != "kfocus submenu":
+            log.flush()
+            with open(log.name, errors="replace") as f:
+                f.seek(log_at)
+                print("    the compositor's log as the menu and its submenu opened:\n      " + "\n      ".join(f.read().splitlines()[-30:]), flush=True)
         a("popup-destroy")
         kf2, g2 = a("kfocus"), grabs()
         ask(ctl, {"cmd": "test_key", "code": 30})
