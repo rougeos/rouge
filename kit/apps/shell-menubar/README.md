@@ -20,9 +20,10 @@ compositor from its piece file (`kit/docs/shell-surfaces.md`). What it shows is 
   something under them changes. T573 lifts it: the piece tells the compositor which part of its
   surface is drawn, and nothing else is blended. `test/frame_cost.py` is its check, run by hand
   (a timing figure on a shared runner proves nothing).
-- The first pill of a session is late (T577): on the remote machine, with the CPU painter at 2 and
-  4 CPUs, it is black on screen 0.75 to 0.8 s after the change, and every later one, even in a
-  freshly started bar, in about 0.2 s. A read of the bar's inspect tree during that first
-  appearance took 0.63 s, so something in the bar is busy then. Why is not known yet; T577 breaks
-  it down from a trace and removes it. Until then the Caps Lock check's bound (1.5 s) holds the
-  first appearance as it is.
+- The first pill after an empty shader cache is late (T577): the graphics driver compiles the
+  pipeline of the content's blur at its first use, about 0.7 s of one core on the remote machine
+  with software rendering (black on screen 0.75 to 0.8 s after the change, against about 0.2 s),
+  and more on a hosted runner, whose cache is empty at every run. Every later process pays about
+  70 ms once, at its first blur, even from the cache. The renderer's own warm-up of effects is
+  refused on a software adapter, so T577 adds an opt-in to the renderer and names the effects the
+  library draws. Until then `menubar.caps-lock-pill.on-time` is KNOWN where the cache is empty.
