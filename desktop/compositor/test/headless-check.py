@@ -2753,33 +2753,17 @@ def corner_grips(renderer, target, work):
 GRIPS_DEFAULT = {"out": 4.0, "inside": 3.0, "corner_inside": 6.0, "corner_reach": "curve", "corner_min": 12.0}
 
 
-def sd_continuous(px, py, hx, hy, r):
-    """corners.rs's `sd_continuous`: the signed distance from a point (from
-    the rectangle's centre) to the continuous-corner outline, + outside."""
-    m = min(hx, hy)
-    pill = r >= m
-    e = m if pill else min(1.25 * r, m)
-    n = 2.14354693 if pill else 2.82842712
-    qx, qy = hx - abs(px), hy - abs(py)
-    vx, vy = e - qx, e - qy
-    if vx <= 0 or vy <= 0 or e <= 0:
-        return max(-qx, -qy)
-    ax, ay = vx / e, vy / e
-    f = (ax ** n + ay ** n) ** (1 / n)
-    gx, gy = (ax / f) ** (n - 1), (ay / f) ** (n - 1)
-    return e * (f - 1) / max(math.hypot(gx, gy), 1e-6)
-
-
 def grip_edges(g, rect, r, x, y):
     """grips.rs's rule for a resizable window, as the checks expect it: the
-    edges a point resizes from (xdg-shell's bits), 0 for none."""
+    edges a point resizes from (xdg-shell's bits), 0 for none (the curve is
+    `sd_continuous`, below, the shader's)."""
     x0, y0, w, h = rect
     x1, y1 = x0 + w, y0 + h
     if not (x0 - g["out"] <= x < x1 + g["out"] and y0 - g["out"] <= y < y1 + g["out"]):
         return 0
     hx, hy = w / 2, h / 2
     r = max(0.0, min(r, hx, hy))
-    d = sd_continuous(x - x0 - hx, y - y0 - hy, hx, hy, r)
+    d = sd_continuous((x - x0 - hx, y - y0 - hy), (hx, hy), r)
     in_rect = x0 <= x < x1 and y0 <= y < y1
     m = min(hx, hy)
     span = m if r >= m else min(1.25 * r, m)
@@ -3003,9 +2987,9 @@ def grip_band(renderer, target, work):
                 for a in range(49):
                     for b in range(49):
                         px, py = cx0 + height * a / 48, cy0 + height * b / 48
-                        if sd_continuous(px - cx0 - height / 2, py - cy0 - height / 2, height / 2, height / 2, cr) > 0:
+                        if sd_continuous((px - cx0 - height / 2, py - cy0 - height / 2), (height / 2, height / 2), cr) > 0:
                             continue
-                        d = sd_continuous(px - x0 - w / 2, py - y0 - h / 2, w / 2, h / 2, wr)
+                        d = sd_continuous((px - x0 - w / 2, py - y0 - h / 2), (w / 2, h / 2), wr)
                         if best is None or d > best[0]:
                             best = (d, px, py)
                 d, px, py = best

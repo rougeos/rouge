@@ -402,7 +402,7 @@ mod tests {
                         if near(0.0) || near(D.out) || near(-D.inside) || near(-D.corner_inside) {
                             continue;
                         }
-                        let want = if corner { (d >= -D.corner_inside && d <= D.out) || (in_rect && d > 0.0) } else { d >= -D.inside && d <= D.out };
+                        let want = if corner { (-D.corner_inside..=D.out).contains(&d) || (in_rect && d > 0.0) } else { (-D.inside..=D.out).contains(&d) };
                         let got = grip(&D, rc, r, None, true, pt(x, y));
                         match got {
                             Some(Part::Edges(e)) => {
@@ -534,8 +534,9 @@ mod tests {
             // The control at the end (top-right) and the first light (its
             // centre on the bar's middle, radius 6) at the start (top-left).
             let bar = height + 2.0 * inset;
-            let shapes: [((f64, f64), (f64, f64), f64); 2] =
-                [((X1 - inset - height, Y0 + inset), (height, height), radius), ((X0 + bar / 2.0 - 6.0, Y0 + bar / 2.0 - 6.0), (12.0, 12.0), 6.0)];
+            // Each shape: its top-left corner, its size, its corner radius.
+            type Shape = ((f64, f64), (f64, f64), f64);
+            let shapes: [Shape; 2] = [((X1 - inset - height, Y0 + inset), (height, height), radius), ((X0 + bar / 2.0 - 6.0, Y0 + bar / 2.0 - 6.0), (12.0, 12.0), 6.0)];
             for ((sx, sy), (sw, sh), sr) in shapes {
                 let n = 96;
                 for i in 0..=n {
