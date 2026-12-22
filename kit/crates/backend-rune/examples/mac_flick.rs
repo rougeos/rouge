@@ -21,9 +21,12 @@ fn main() {
             col().key("list").size(500.0, 600.0).scroll(ScrollSpec { stick_bottom: false }).child(el().w_full().h(28.0 * 1000.0)),
         )
     }
+    unsafe extern "C" {
+        fn clock_gettime_nsec_np(clock: u32) -> u64;
+    }
     fn uptime() -> f64 {
-        // CLOCK_UPTIME_RAW is mach_absolute_time, the clock of the system's uptime.
-        unsafe { libc::clock_gettime_nsec_np(libc::CLOCK_UPTIME_RAW) as f64 / 1e9 }
+        // CLOCK_UPTIME_RAW (8) is mach_absolute_time, the clock of the system's uptime.
+        unsafe { clock_gettime_nsec_np(8) as f64 / 1e9 }
     }
     static READY: AtomicBool = AtomicBool::new(false);
     static LAST: Mutex<Option<f64>> = Mutex::new(None);
