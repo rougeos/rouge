@@ -6,7 +6,7 @@
 // its feed, nor the variables that name them.
 import { spawn } from "node:child_process";
 import { useEffect, type FC } from "react";
-import { render, ShellSurface } from "@rouge-kit/react";
+import { log, render, ShellSurface } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -29,8 +29,8 @@ function report(when: string): void {
     out += chunk;
   });
   child.on("close", () => {
-    out.split("\n").filter((line) => line !== "").forEach((line) => process.stderr.write(`feed-probe ${when}: ${line}\n`));
-    process.stderr.write(`feed-probe ${when}: end\n`);
+    out.split("\n").filter((line) => line !== "").forEach((line) => log(`feed-probe ${when}: ${line}`));
+    log(`feed-probe ${when}: end`);
   });
 }
 
