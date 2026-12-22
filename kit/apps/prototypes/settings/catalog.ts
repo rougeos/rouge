@@ -477,6 +477,7 @@ export const THINGS: readonly Thing[] = [
         { id: "about.name", title: "Name", control: link("Home Laptop"), also: ["computer name", "hostname", "rename computer"] },
         { id: "about.version", title: "Version", control: infoValue("1.4 (2026.12.18)"), also: ["os version", "what version"] },
         { id: "about.serial", title: "Serial Number", control: infoValue("C02F81XYZ") },
+        { id: "about.notices", title: "Notices", description: "The licenses of the software and data this system is made of.", control: link(), also: ["licenses", "licences", "open source", "legal", "acknowledgements", "credits", "attribution", "copyright"] },
       ] },
     ],
   },

@@ -67,7 +67,7 @@ The touchpad pipeline's draft list (T271, not yet seen by the owner), all applie
 
 - **Updates**: the system's update (an image, applied at the next restart), installing automatically, going back to the previous version (D185: Settings offers it), the channel (Q36; D112: administrators change it), apps' updates (spec 03 §7, D170, Q165, T112, D143). `rouge-update` is built; its timer is not enabled.
 - **Backup**: as simple as Time Machine: one switch and a drive or an online store, the last backup, restore. D100, D116 (restic, to a drive or S3), D126; file history on this disk is not a backup and is said so (D115: a snapshot every 15 minutes, kept 14 days). Spec 20 proposes this page.
-- **About This Computer** (linked): name, model, version, serial number.
+- **About This Computer** (linked): name, model, version, serial number, and **Notices**: the licenses and attributions of the software and data the system ships (owner, answering T343, 2026-12-22: "We'll have a page in the settings, or about or something with all the notices."; D221). Where it sits is an open choice (§6); the prototype places it as a row of About This Computer, and search finds it from "licenses", "open source", "legal", "credits", "attribution".
 
 ### Battery & Storage
 
@@ -261,6 +261,7 @@ For the owner, with the lean:
 4. **The pane's layout**: panels (lean) or the classic form.
 5. **The area icons**: A (lean), B or C.
 6. **The display's two ways** ("Exact" and "Drawn Larger, Then Shrunk"): shown to everyone, or only one step in. Lean: one step in, with exact the default; shown on the first screen for this round so it can be judged.
+7. **Where the notices go**: (a) a row of About This Computer inside Settings, reached from the system's About window too (lean: one page, two ways in, and search finds it); or (b) only in the system's About window, outside Settings. Placed, not designed, until the owner picks.
 
 Open, not for this round (the coordinators take it up once the organization is chosen):
 
