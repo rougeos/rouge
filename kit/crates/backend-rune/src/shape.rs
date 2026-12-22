@@ -100,6 +100,11 @@ pub(crate) fn probe(shell: bool) -> bool {
     false
 }
 
+/// Whether the nodes being built are the window's (not an off-screen picture's).
+pub(crate) fn on_window_thread() -> bool {
+    WINDOW_THREAD.with(Cell::get)
+}
+
 /// The window's view is being built on this thread (window.rs).
 pub(crate) fn window_view() {
     WINDOW_THREAD.with(|w| w.set(true));

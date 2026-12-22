@@ -44,12 +44,13 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
         app = app.on_frame_presented(scroll_record::presented).on_visibility(scroll_record::visibility);
     }
     // Frames recorded for checks (rows.rs, `KIT_WATCH_DRAWN`) and for scrolling; the window's
-    // shape told to our compositor after each frame (shape.rs).
+    // shape and its material told to our compositor after each frame (shape.rs, material.rs).
     if scroll_record::enabled() || crate::rows::watches_drawn() || crate::shape::active() {
         app = app.on_frame_drawn(|rt: &rune::Runtime<crate::view::Host>| {
             scroll_record::frame(rt);
             crate::rows::frame_drawn(rt);
             crate::shape::frame_drawn();
+            crate::material::frame_drawn();
         });
     }
     if p.text == Behavior::Own {

@@ -150,6 +150,7 @@ pub(crate) fn mover(e: El) -> El {
 /// them.
 pub(crate) fn after_build(h: &Host, cx: &mut Cx<Host>) {
     crate::shape::after_build(h);
+    crate::material::after_build(h);
     if !frameless() {
         return;
     }
@@ -182,6 +183,7 @@ pub(crate) fn report() -> serde_json::Value {
         "frameless": frameless(),
         "shaped": crate::shape::active(),
         "shape": crate::shape::report(),
+        "material": crate::material::report(),
         "controls": controls,
         "fullScreen": full_screen,
         "drawnOn": { "on": if drawn.on.is_empty() { "pending" } else { drawn.on }, "gpu": drawn.gpu, "why": drawn.why },

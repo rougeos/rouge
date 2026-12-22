@@ -26,6 +26,7 @@ mod image;
 mod inspect;
 mod keys;
 mod live;
+mod material;
 mod motion;
 mod multiline;
 mod overlay;

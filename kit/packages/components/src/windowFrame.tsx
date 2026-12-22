@@ -125,9 +125,10 @@ const Shadow = tiwi.view`
   }}
 `;
 
-// Unified, the frame's background is the chrome tone (`bg-chrome`: the material made opaque, as
-// a window has nothing of its own behind it to blur until the compositor blurs behind windows,
-// T530; T061); `surface-3` is an alternative, for the canvas's comparison only.
+// Unified, the frame's background is the chrome tone (`bg-chrome`: the material made opaque, T061),
+// and the material itself (`bg-material`, the translucent tint) where the compositor blurs what is
+// behind the window (`translucent:`; the app's window marks its frame as the window's material,
+// T530); `surface-3` is an alternative, for the canvas's comparison only.
 const Frame = tiwi.view`
   flex
   flex-col
@@ -138,7 +139,7 @@ const Frame = tiwi.view`
   ${{
     layout: {
       divided: "bg-surface-1",
-      unified: "bg-chrome",
+      unified: "bg-chrome translucent:bg-material",
       "unified-surface-3": "bg-surface-3",
       "unified-material": "",
     },
@@ -291,6 +292,7 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
       testID={testID}
       inactive={isAppWindow ? undefined : !isActive}
       windowRadius={isAppWindow ? WINDOW_RADIUS : undefined}
+      isWindowMaterial={isAppWindow && layout === "unified" && !material && !chromePreview}
       $edge={!isAppWindow}
       $layout={material ? "unified-material" : layout === "unified" && chromePreview === "surface-3" ? "unified-surface-3" : layout}
       style={material}

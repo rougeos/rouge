@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **New. `translucent:` and `isWindowMaterial`: the window's chrome over a blur of what is
+  behind it, on our compositor** (T530). An element marked `isWindowMaterial` is the window's
+  material: on our compositor the backend asks for a blur of what is behind the window behind it,
+  and when the compositor draws it the window is `translucent`, which the `translucent:` variant
+  reads (at the rank of `dark:` and `inactive:`). Paint the opaque form by default and the tint
+  only there: the app window's frame is now `bg-chrome translucent:bg-material`, marked by
+  `WindowFrame` itself. Never `backdrop-material` on such an element (the compositor blurs). An
+  app that paints its own root or sidebar with `bg-chrome` can add `translucent:bg-material` and
+  mark that element; elsewhere (macOS, other compositors, the canvas) nothing changes.
 - **Act. One material: `bg-material` with `backdrop-material`; `frosted-1`, `frosted-2` and
   `blur-popup` are removed** (T061, the owner's choice in its design round). A menu, a popup, a
   bar or a panel with something of its own behind it is painted `bg-material` over
