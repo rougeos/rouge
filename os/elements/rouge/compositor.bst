@@ -23,7 +23,11 @@
 # in only once its exclusive zone counts in the layout, so that the first
 # windows are placed above the strip, and a window placed before that zone
 # came is placed again when it does (T351, T361); a finger's scrolling
-# distance taken as sent (T369). At start the compositor reads
+# distance taken as sent (T369); touchpad settings, a tap a click (T370); and a
+# program's cursor sent as pixels of our theme drawn as our vector cursor,
+# from the theme named by --cursor-theme (the session's leader names
+# /usr/share/icons/rouge), its hot spot following its buffer (T106, T382). At
+# start the compositor reads
 # /usr/share/rouge/shell.d/ and /etc/rouge/shell.d/ (a missing folder
 # starts no piece; T253). It also installs our cursors as an Xcursor
 # theme, the default one, named in the session's environment
