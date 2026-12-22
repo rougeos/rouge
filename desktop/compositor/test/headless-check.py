@@ -10214,7 +10214,7 @@ def materials(renderer, target, work):
             # Reader two's S5: many managers bound by one client cost each the
             # same (four times as many, about four times as long).
             pm, _ = new("toplevel 100 80 777777")
-            few, many = pm("material managers 5000"), pm("material managers 20000")
+            few, many = pm("material managers 5000", timeout=30), pm("material managers 20000", timeout=60)
             t_few, t_many = (float(a.split()[1]) if a.startswith("ok") else None for a in (few, many))
             pm.close()
             probes.remove(pm)
@@ -10222,7 +10222,7 @@ def materials(renderer, target, work):
             ask(ctl, {"cmd": "windows"})
             gone = time.monotonic() - t0
             check(t_few is not None and t_many is not None and t_many <= 8 * t_few + 50 and gone < 1.0,
-                  f"{name}: 5000 managers bound in {t_few} ms, 20000 in {t_many} ms; the client gone, the compositor answered in {gone:.2f} s (managers)")
+                  f"{name}: 5000 managers bound in {t_few} ms ({few}), 20000 in {t_many} ms ({many}); the client gone, the compositor answered in {gone:.2f} s (managers)")
             if renderer == "pixman":
                 # Reader two's S3: a client moving its own rectangle by a
                 # point a frame is not a move: never frozen, blurred live.
@@ -10318,6 +10318,9 @@ def materials(renderer, target, work):
             p("material popup rects 0 0 120 80 0")
             p("material popup commit")
             ok, got = becomes(w["x"] + 180, w["y"] + 130, over(LIGHT, saturate(BG)))
+            if not ok:
+                print(f"    NOTE {name}: popup: window {w}, its center {px(w['x'] + 60, w['y'] + 60)}, "
+                      f"stats {stats()}, windows {ask(ctl, {'cmd': 'windows'})['windows']}", flush=True)
             check(ok, f"{name}: a popup's material: {got} ({r}) (popup)")
             p.close()
             probes.remove(p)

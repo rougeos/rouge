@@ -1049,11 +1049,17 @@ fn main() {
             ["material", "managers", n] => {
                 // Many managers bound by one client (reader two's S5): how
                 // long the compositor takes to answer them all, in ms.
+                // A roundtrip every 256, so that neither side's buffer of
+                // messages fills (each bind is answered by a state event).
                 let t = std::time::Instant::now();
-                for _ in 0..n.parse::<usize>().unwrap() {
+                let mut res = Ok(0);
+                for k in 0..n.parse::<usize>().unwrap() {
                     let _: RougeMaterialManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("material manager");
+                    if k % 256 == 255 && res.is_ok() {
+                        res = cx.queue.roundtrip(&mut cx.state);
+                    }
                 }
-                match cx.queue.roundtrip(&mut cx.state) {
+                match res.and_then(|_| cx.queue.roundtrip(&mut cx.state)) {
                     Ok(_) => format!("ok {:.1}", t.elapsed().as_secs_f64() * 1000.0),
                     Err(e) => format!("dead {e}"),
                 }

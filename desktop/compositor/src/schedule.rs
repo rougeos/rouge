@@ -462,7 +462,7 @@ mod tests {
     #[test]
     fn hundred_clients_all_planned_by_frame_two() {
         let mut cands: Vec<Candidate> = (0..100).map(|c| Candidate { client: c, planned: None }).collect();
-        let mut ever = vec![false; 100];
+        let mut ever = [false; 100];
         for f in 1..=2u64 {
             let s = select(&cands, PLANNED_MAX);
             assert_eq!(s.iter().filter(|x| **x).count(), PLANNED_MAX);
@@ -520,10 +520,10 @@ mod tests {
                 it
             })
             .collect();
-        for j in 0..n {
+        for (j, it) in items.iter_mut().enumerate() {
             for b in j + 1..n {
                 if rng.below(8) == 0 {
-                    items[j].behind.push(b);
+                    it.behind.push(b);
                 }
             }
         }
