@@ -1,11 +1,11 @@
 ---
 id: T347
 title: Shapes: a smoother, longer end for pills (a corner's smoothing)
-status: in-progress
+status: done
 owner: pill shape agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T10:42Z
+updated: 2026-12-22T11:18Z
 preview: canvas kit/t347-pill-ends: Pill ends (compare)
 ---
 
@@ -35,7 +35,7 @@ It needs a change to the renderer, as a commit on our fork. The liquid pill's ow
 - [x] A short note: how corners are drawn today (where, with which exponents), what the established models are for a smoother, longer corner, and the smallest change proposed, with its cost
 - [x] A canvas entry shows a pill with live controls for the end's length and smoothing, beside today's end, at 1x and 2x, light and dark; previewed from this task
 - [x] The owner has chosen the values; their words are in the log
-- [ ] After the owner's word: the style value's name agreed with the coordinator, checks (pictures at both scales, the resolver and conformance lines), the fork commit with its note and proving check, the workflow run, landed; the overlay and now-playing pills use it
+- [x] After the owner's word: the style value's name agreed with the coordinator, checks (pictures at both scales, the resolver and conformance lines), the fork commit with its note and proving check, the workflow run, landed; the overlay and now-playing pills use it
 
 ## Log
 
@@ -142,3 +142,23 @@ It needs a change to the renderer, as a commit on our fork. The liquid pill's ow
   - Order changed by the coordinator: this no longer waits for the macOS scrolling fix. The fork commits it carries along (a selection setting, the macOS glide) do nothing until the framework sets them, and that run was green with them. It merges the command system's head and runs once more; that is the landing run.
 - 2026-12-22T10:40Z unblocked
 - 2026-12-22T10:42Z Merged origin/kit/t094-choices (23f13ca4) on the coordinator's word: T347 now lands before T457 and moves main's pin from e to i. Conflicts in Cargo.toml/lock (kept i), changes.md (every entry kept), the renderer patches' README (both notes kept; the pin line lists e, f, g, h, i). Pushed cd6f209e with [x86_64]: the landing run.
+- 2026-12-22T11:16Z Landing run 51036927004 on cd6f209e: passed, all 19 jobs green on arm64 and x86_64, the macOS job included.
+  - pill-ends.mjs: 36 PASS on each architecture, no FAIL.
+  - Pictures, byte for byte against run 51031503346 (23f13ca4, the head beneath, whose kit tree main holds): on each architecture 10 differ and 6 are new, the same 16 as the early run and all of them this change's; nothing else differs, nothing is gone.
+  - image-fonts 13 PASS + 1 REPORT (shard 2), back-to-back 6 PASS + 3 KNOWN (shard 3), commands 6 PASS (commands.*), on both architectures, under pin i.
+  - Totals: arm64 2619 PASS, 22 KNOWN, 0 FAIL; x86_64 2494 PASS, 22 KNOWN, 9 UNJUDGED (shard 2's compositor parts, by design), 0 FAIL.
+  - macOS job: the native module built from pin i (3m31s); its 6 warnings are in busy, drags and shape code that this change does not touch.
+- 2026-12-22T11:16Z Correction to the last entry: the macOS job's 6 warnings are in backend-rune's lib.rs (a variant never constructed), drags.rs and shape.rs, none of them touched by this change (not 'busy').
+- 2026-12-22T11:17Z checked: After the owner's word: the style value's name agreed with the coordinator, checks (pictures at both scales, the resolver and conformance lines), the fork commit with its note and proving check, the workflow run, landed; the overlay and now-playing pills use it
+- 2026-12-22T11:17Z done
+- 2026-12-22T11:18Z Cleanup after landing: removed build/t347 (2.9 GB: snapshots, both runs' pictures and logs, start-time and zero-difference scratch) and my three fork clones under the worktree's build/ (rune 687 MB, rune2 482 MB, rune2-base 325 MB; rune2's uncommitted change was the one now in the fork as cb0f6aa1). Nothing of mine on the remote machine: T347 never used it. Left: the native module build-mac made for this worktree, build/kit-mac/target/addon-agent-ae517d9b5c0914966 in the main checkout (32 MB), which I do not delete from the main checkout; the worktree itself.
+
+## Result
+
+The pill's longer, smoother end is on main as 08bfee93, at the owner's value (0.25) on the bar's black pills and the overlay's pill; every other shape is as it was.
+
+Read by the coordinator in the landing run (19 jobs green on both architectures, macOS's build included): the 44 pill lines on each, and the fonts, click and command checks passing beside it under the new renderer pin. By the agent's byte-for-byte comparison, 10 pictures differ and 6 are new on each architecture, all of them this change's.
+
+The renderer's change is a commit on our fork, and main's pin moved to it.
+
+Not verified: nobody has looked at the pills on a real screen since the design round; the owner's canvas shows them after its next rebuild.

@@ -113,6 +113,8 @@ pub struct SceneInput<'a> {
     /// at the output's top edge, where their area starts.
     pub corners: &'a crate::corners::DesktopCorners,
     pub corners_top: i32,
+    /// The grips' tints, when shown (grips_show.rs).
+    pub grip_tints: &'a crate::grips_show::Tints,
 }
 
 /// A `SceneInput` from `Comp`'s fields, so that its backend (which holds
@@ -137,6 +139,7 @@ macro_rules! scene_input {
             frames: &$c.frame_draws,
             corners: &$c.desktop_corners,
             corners_top: $c.corners_top(),
+            grip_tints: &$c.grip_tints,
         }
     }};
 }
@@ -1337,6 +1340,16 @@ where
         }
     }
     for w in s.space.elements().rev() {
+        // Its grips' tint over it, when shown: placed from the output's
+        // origin in the pass's pixels (grips_show.rs).
+        for (geo, buf) in s.grip_tints.get(&crate::state::win_id(w)).filter(|t| t.at(scale)).map_or(&[][..], |t| &t.pieces[..]) {
+            let size = Size::<i32, Logical>::from(((geo.size.w as f64 / scale).round() as i32, (geo.size.h as f64 / scale).round() as i32));
+            let src = Rectangle::from_size((geo.size.w as f64, geo.size.h as f64).into());
+            match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), buf, None, Some(src), Some(size), Kind::Unspecified) {
+                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo: *geo })),
+                Err(e) => tracing::warn!("grips' tint: {e:?}"),
+            }
+        }
         let Some(loc) = s.space.element_location(w) else { continue };
         // The client chooses its geometry and its surfaces' places: sums
         // with them are made on values brought into range (shape.rs).

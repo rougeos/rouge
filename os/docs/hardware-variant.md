@@ -99,6 +99,7 @@ Each needs its own element in your folder, installing under the paths below, nam
 | D-Bus system services | `/usr/share/dbus-1/system.d/<bus name>.conf` and `/usr/share/dbus-1/system-services/<bus name>.service`. They are named after the bus name, not your variant, so your `allowed-paths` lists each one by its exact path, no wildcard |
 | polkit | Actions `/usr/share/polkit-1/actions/<action>.policy`, each by its exact path in `allowed-paths` as for D-Bus; rules `/usr/share/polkit-1/rules.d/NN-rouge-<name>.rules` |
 | Services of your own | `/usr/lib/systemd/system/rouge-<name>-*`, presets `NN-rouge-<name>.preset`, programs under `/usr/libexec/rouge/variants/<name>/` |
+| The user of a service of your own | `/usr/lib/sysusers.d/rouge-<name>-<service>.conf`: one user, `rouge-<name>-<service>`, with a number the OS coordinator registers in `os/files/services/users` (its element there is yours, `variants/<name>/<service>.bst`), no home folder and no login shell. Its unit is `rouge-<name>-<service>.service`. The variant job runs `os/tools/service-check users` on your image: the number, and every `rouge-*` unit covered by the register (the units you run as root by one `reserved rouge-<name>` line). The unit's hardening is not checked by a tool for a variant: write it to [service.md](service.md), "The unit", and it is read at the merge |
 | Data | `/usr/lib/rouge/variants/<name>/`, `/usr/share/rouge/variants/<name>/` |
 | Licences | `/usr/share/licenses/<thing>/` |
 

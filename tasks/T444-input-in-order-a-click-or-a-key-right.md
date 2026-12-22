@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T10:39Z
+updated: 2026-12-22T11:13Z
 ---
 
 ## Goal
@@ -149,3 +149,31 @@ The first step is a design, not code: what waits for what (presses and keys held
   - New on Linux (agent): a key held down across the 10-second limit comes up cleanly. A click held behind a slow handler, then a click on a row and a flick: the row is right 6 of 6, and fails 6 of 6 without the rule.
   - Blocking: after a held click the flick's glide is 2 to 26% longer than a flick alone. The agent is tracing it. If the fix is not small, the fallback is that a scroll never waits and cancels a held press.
   - Not built unless a test fails: never holding a press that starts a window drag or a drag out.
+- 2026-12-22T10:52Z Changes after the coordinator's decision of 10:39 (branch at e2b87c3e and after):
+  - The hold is Linux only for now: set_input_hold does nothing elsewhere. The macOS side data is out of the patch; it stays in the branch's history (commit 10359900). Notes for the macOS task are in kit/docs/threads.md, under "macOS, not held yet".
+  - The patch is regenerated on the fork's head i: 309 lines added in 7 files.
+  - Remote run 20261222-104523-f3c8, patch on i:
+  - held-scroll.travel PASS. Every flick, held or alone, travels 1586.6 pt, within 0.1 pt. The earlier FAIL was the test tool's own timing: its scroll times were its own clock, which the renderer reads as no time, so the speed came from when the events arrived (8 to 12 ms apart on a loaded machine). The tool now stamps a flick on the compositor's clock.
+  - A trace of the replayed scroll events showed they keep the times they were made at, 8 to 12 ms apart, not bunched.
+  - held-typing.ime PASS: A, B, an input method's commit and C, against a 150 ms answer, read abéc. With input-method events taken out of the hold, it FAILS: aébc, the commit ahead of the held B.
+- 2026-12-22T10:53Z Held input, state at 10:52Z (the agent's report, not yet read in a run by the coordinator):
+  - The flick that travelled further after a held click was the test tool's clock, not the hold: its scroll events carried a clock the renderer rejects, so arrival times were used. With a flick command stamped on the right clock, 12 of 12 trials land within 0.2 pt, alone and held. The patch did not change.
+  - Input method on Wayland: a commit between held keys keeps its place (field 'abéc'); with input-method events taken out of the hold the check fails ('aébc').
+  - The patch is Wayland only now: 309 lines, 29 of them in files that exist upstream. The macOS half is T467.
+  - Left: one check of a window drag right after a click under our compositor, then the landing run.
+- 2026-12-22T10:59Z Remote run 20261222-105419-9076, patch on i:
+  - held-bar PASS: under our compositor, a drag of a shaped window's bar right after a click the app answers in 150 ms moves the window by exactly (40, 30), as the same drag alone, and not again a second later. 3 trials each way; every held trial's click reached its box.
+  - So a press on the bar needs no rule. Under sway a kit window has no client-side move region, and under ours the bar is the compositor's. Kit has no drag out yet.
+  - held-typing.ime-composition PASS: a composition, a key while it shows, then its commit read abéc sent at once against the slow answers, the same as spaced out.
+  - The compositor binary in that run was one already built in the slot, not built from this branch. The next run builds its own.
+  - The branch has main merged, as of ce926884. The held parts are part files 450-480, all in shard 2.
+- 2026-12-22T11:02Z After the coordinator read the patch (branch d4533023):
+  - A release is kept past the 256-input cap.
+  - The loop is now woken at the 100 ms rebuild wait's end: a deadline in the turn's end. Before, nothing guaranteed a wake.
+  - set_input_hold is set on Linux only (target_os = linux).
+  - The patch is regenerated on i: 317 lines added in 8 files, 29 of them in upstream's files.
+  - Next: the coordinator pushes it to the fork as tag j; then the pin moves on this branch for a CI run with x86_64.
+- 2026-12-22T11:13Z Second review fix (branch a0147d9b):
+  - The let-go moment now belongs to its head only. It is cleared when the head is told to wait again, and when a head is dropped or its window is gone. So the new wake deadline cannot be one already past: a spinning loop.
+  - New check held-typing.held-wait-sleeps: the window's thread may run at most 25 ms of CPU over 500 ms of a held click.
+  - Remote run of the final patch started, with a probe that makes the deadline spin.

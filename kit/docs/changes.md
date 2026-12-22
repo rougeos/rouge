@@ -29,6 +29,16 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. A text selection's highlight has square corners** (T207; docs/caret.md, "Selection").
+  Nothing to change.
+  - The owner, 2026-12-22: "Let's not round text selection."
+  - Everywhere: within one line and over several lines, in text inputs, text areas and search
+    fields, and in selectable text that is not a field. Over several lines the selection is still
+    one shape, each line it runs past the end of still reaches the text's edge, and the highlight
+    is still as tall as the line.
+  - It is the framework's one look (a constant of the core, `theme::SELECTION_RADIUS`), not a
+    prop or a token: an app's pictures of a selection change at its corners only.
+
 - **Note. A click or a key right after another waits for the app's answer to the first** (T444;
   docs/threads.md, "Input in order"). Nothing to change, once the renderer's patch is carried.
   On Linux only for now: on macOS nothing is held yet.
@@ -111,6 +121,18 @@ Each entry says what changed, and one of:
 - **Note. A part of the behaviour suite whose script stops says so** (T440;
   `packages/components/test/behaviour.sh`). A script that ends on an error or its timeout gets a
   FAIL line naming it, the error, its line and the last check it printed.
+- **New. `corner-smoothing-bar-pill`: the longer, smoother end of the black pills that grow out
+  of the bar** (T347; [design/tokens.md](../design/tokens.md), "The bar's black pills").
+  - What it does: written beside `rounded-full corner-continuous`, each end of the pill runs 1.25
+    times its half height along the long edge instead of once, its curvature growing from nothing
+    where it leaves the edge; the tip stays round. It applies only while the radius is a pill's.
+  - Where it is used: the overlay's pill and the now-playing pill that grow out of the black bar,
+    and the liquid scene's pill, by the owner's choice (owner, 2026-12-22: "Let's go with 0.25
+    for the bigger black pills. Let's keep what we had before for the rest."). It is not a general
+    recommendation: every other pill (buttons, switches, badges, tracks) keeps `rounded-full`
+    as it is.
+  - The utility takes theme values only (`--corner-smoothing-*` in `design/theme.css`); there is
+    no arbitrary `corner-smoothing-[…]` value, and Rust's `tiwi!` takes the same classes.
 - **Act. A write an app holds is finished in `onClosing`, and nothing else runs as the process
   ends** (T432; [app-structure.md](app-structure.md#when-the-process-ends)).
   - What runs: `onClosing(handler)` from `@rouge-kit/react` is called once when the last window

@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T10:39Z
+updated: 2026-12-22T11:00Z
 ---
 
 ## Goal
@@ -130,3 +130,11 @@ The values (how far along an edge the diagonal reaches, how far inside the outli
 - 2026-12-22T10:39Z Stage 2 landed on main as f3dd2aa5 (by the coordinator, on run 51032730457).
   - Now the second commit: set_grips "show" tints every window's grips (new src/grips_show.rs), each pixel asked of the rule; off at every start.
   - Commit 23a73940 on kit/t448-grips (main merged in first); on the remote build machine now.
+- 2026-12-22T10:58Z The tint (set_grips "show") is ready to land: head b272923b on kit/t448-grips, desktop run 51037926748 green on it.
+  - 83 of 83 steps, PASS: 0 failed in each part, 90 of 90 unit tests (3 new: every pixel of the tint is the rule's at 1, 1.5, 1.75 and 2; nothing for a maximized window; a button keeps its press untinted), no FAIL.
+  - 560 T448 PASS lines; new: show on and off at each scale on both renderers (7 places each: band in and out, past the band, the notch, a bottom edge, the front window's band).
+  - One UNJUDGED, not this change (gles frame time, loaded runner).
+  - grip_band 48.8 s pixman, 50.5 s gles; the table says 50.
+  - My headers folder on the remote slot is removed.
+- 2026-12-22T10:59Z The tint is on main as 6171a49f, from desktop run 51037926748 read by the coordinator: set_grips with show tints where every window resizes, off at every start. The Mac coordinator has the commit for the laptop. Open until the owner settles the values there.
+- 2026-12-22T11:00Z The tint landed on main as 6171a49f (by the coordinator). The README's note that the tint shows over a window's popups, which take their presses first, is on kit/t448-grips as 4117d44a (docs only, [skip ci]). T448 waits on the owner's values from the laptop.

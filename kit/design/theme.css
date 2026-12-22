@@ -232,6 +232,14 @@
      bottom edges, so concentric with its corner, the window radius less the inset (never under 8). */
   --radius-window-card: 10px;
 
+  /* ------------------------------------------------------------------ corner smoothing
+     A pill's longer, smoother end (corner-smoothing-*, with corner-continuous and rounded-full):
+     each end runs 1 + s times the half height along the long edge and leaves it with its
+     curvature growing from nothing (exponent 2 + 2s); s = 0 is today's end. One value, named
+     for its place, by the owner's choice (T347): the black pills that grow out of the bar.
+     Every other pill keeps today's end. */
+  --corner-smoothing-bar-pill: 0.25;
+
 
   /* ------------------------------------------------------------------ borders */
   --border-width-hairline: 0.5px;  /* border-hairline: the 0.5 px edge of what floats */

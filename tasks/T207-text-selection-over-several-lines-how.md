@@ -1,12 +1,11 @@
 ---
 id: T207
 title: Text selection over several lines: how macOS does it, and options
-status: in-progress
+status: done
 owner: selection agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T10:43Z
-blocked: waiting for the coordinator's word that main's renderer pin holds the patch (T457 first)
+updated: 2026-12-22T11:19Z
 ---
 
 ## Goal
@@ -40,7 +39,7 @@ Lean: 1
 ## Done when
 
 - [x] The analysis and the options given to the owner (macOS: caret, highlight and line are one height on every line; ours: a 16 pt caret on 18 pt lines)
-- [ ] The owner's choice built, shown first as a compare in the canvas if it changes what they have seen, and proven on main's run
+- [x] The owner's choice built, shown first as a compare in the canvas if it changes what they have seen, and proven on main's run
 
 ## Log
 
@@ -203,3 +202,23 @@ Lean: 1
   - Left: after main's pin holds 9944ebd3, merge main, move the patch out of proposed/ (note 'In the pin'), one unmarked commit, push with [x86_64], read the run
 - 2026-12-22T10:43Z Merged kit/t347-pill-ends (cd6f209e; renderer pin-2026-12-22i, which holds the patch as 9944ebd3, tag g) and pushed 3ab3d6e6 with [x86_64]
   - Patch file moved out of proposed/, note 'In the pin'; selection_shape.py runs in part caret (parts/060-caret.sh), shard 4
+- 2026-12-22T10:50Z Remote 20261222-104359-b3f4 on 3ab3d6e6 (pinned renderer i): selection_shape 16 PASS, 0 FAIL at scale 1 and at scale 2
+  - Each picture's sha1 the same as in the override run before (20261222-091729-f37c): the pinned build draws exactly what was checked
+- 2026-12-22T11:18Z Run 51037216132 on 3ab3d6e6 passed, 19 jobs (arm64, x86_64, macOS)
+  - selection-shape: 16 PASS, 0 FAIL in behaviour-4 on arm64 and on x86_64 (scale 1); scale 2 on arm64 from the remote machine, 16 PASS
+  - Pictures against T347's run 51036927004: 4 of 782 differ, all the compare entry's note text (scale 1 and 2, light and dark); no picture draws a selection
+  - Ready for the coordinator to land
+- 2026-12-22T11:19Z checked: The owner's choice built, shown first as a compare in the canvas if it changes what they have seen, and proven on main's run
+- 2026-12-22T11:19Z done
+
+## Result
+
+A text selection has square corners, on main as 3842c447.
+
+The owner, 2026-12-22: "Let's not round text selection."
+
+A selection over several lines is one shape with square corners, its lines running to the field's edge. Read by the coordinator in the landing run (19 jobs green on both architectures, macOS's build included): the 16 selection-shape lines on each, at scale 1. At scale 2 the same 16 passed on the remote machine on arm64 (the agent's run); the workflow runs that part at scale 1 only. The coordinator looked at the pictures at scale 2 before the run.
+
+Main's tree is the landing run's, but for three tool files no check runs.
+
+Not covered: selectable text that is not a field has no check, since a headless session cannot select it (T181). The owner sees it in their canvas after its next rebuild.

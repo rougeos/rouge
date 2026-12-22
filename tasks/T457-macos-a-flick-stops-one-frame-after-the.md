@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T10:36Z
+updated: 2026-12-22T11:17Z
 ---
 
 ## Goal
@@ -76,3 +76,16 @@ Find which change did it (the renderer's move to upstream's head, T042, and the 
   - Fixed in d7591a70: a launch under 2,000 pt/s (the flick is about 5,000) is unjudged with the gaps between the movements as the window took them; a pass needs a want above 0.
   - UNJUDGED is its own exit status. The macOS job stays green with a warning on the run and the line in its summary, and the fork's gate step 5 runs the check in the macOS test VM.
   - The VM is lent to the T444 agent meanwhile.
+- 2026-12-22T10:58Z Why the check fails on GitHub's hosted macOS runner (run 51038174050, the window's own record kept in the run's logs): the runner's session has Reduce Motion on.
+  - Under Reduce Motion the renderer stops a trackpad scroll dead at the lift, by design, so no glide is right there; the system's momentum arrived and was dropped as it should.
+  - The runner also merges the posted movements (all 240 pt in one event in one attempt) and draws on the CPU, with no GPU.
+  - Now (e657fd5a): the job tries to turn Reduce Motion off first, and the check says UNJUDGED at once when it is still on. The fork's gate step 5 runs it in the macOS test VM, where it is off.
+- 2026-12-22T11:16Z The check runs on GitHub's hosted macOS runner, judged, both ways:
+  - Run 51040061776 (e657fd5a, the job turning Reduce Motion off first): PASS, glide 1,535.4 pt against a want of 1,535.4 for the launch the window measured (5,517 pt/s); 31 momentum events, all dropped.
+  - Run 51041944181 (c302eb45, a temporary commit with kit's own glide off): FAIL, glide 0, the list stopped at the fingers' 240 pt.
+  - The temporary commit is reverted in 564cb5ed.
+- 2026-12-22T11:17Z The agent's answers to the three conditions, 11:16Z (its report; the landing run is still to be read by the coordinator):
+  - The three early runs that did not glide fell inside another session's pointer checks on the shared test VM; since then 100 and more patched runs glided, and the check now waits for its condition and retries when another program moves the pointer. 50 passes in a row, worst error 0.4 pt.
+  - The hosted macOS runner can judge it: PASS with the fix (glide 1,535.4 against a want of 1,535.4), FAIL with kit's own glide turned off (glide 0). One vacuous pass was found on the way and closed.
+  - The owner's 13 lifts replayed through a real window: 250 to 1,650 pt past the fingers with the fix, 0 for every lift at the port's pin without it.
+  - Found on the way: with Reduce Motion on, a list stops dead at the lift (T469, the owner's question).

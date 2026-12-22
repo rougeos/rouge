@@ -340,6 +340,11 @@ impl Resolver {
                 return Ok(keys.iter().map(|k| Set(k, n(px))).collect());
             }
         }
+        // A pill's longer, smoother end (utilities.css): a theme value only (corner-smoothing-bar-pill).
+        if let Some(v) = after("corner-smoothing-") {
+            let s = self.theme.var(&format!("--corner-smoothing-{v}")).and_then(|x| x.trim().parse::<f64>().ok()).filter(|s| s.is_finite() && *s >= 0.0);
+            return s.map(|s| vec![Set("cornerSmoothing", json!(s))]).ok_or_else(bad);
+        }
         // The edge fade of any element (utilities.css): any of these turns it on. A band names its
         // side and where along the other axis it is measured from.
         for (side, keys, froms) in [

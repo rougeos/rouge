@@ -282,6 +282,8 @@ fn run_loop(w: WindowSpec) {
     // A fallback font that is not cached (a script no loaded font covers) loads before the frame
     // that needs it is drawn: the first frame shows the text in it, never missing-glyph boxes
     // that a later frame corrects (D70; the renderer's patch, patches/rune; T356).
+    // Square selection highlights (paint::selection_look), set before the first frame.
+    paint::selection_look();
     let app = App::new(spec).presence_opt_in(true).fallback_fonts_before_drawing(true).effect_compositor(scene::Scenes::default());
     // The app's last moment as its process ends (closing.rs, docs/app-structure.md): a close the
     // person asked for is noted for the reason, and the renderer waits for the app's answer to
