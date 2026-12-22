@@ -8292,6 +8292,8 @@ STEP_SECONDS = {
     # with four scales), one and a half times that for a hosted runner and
     # the fifth scale; pixman has no comparison.
     "corners_any": (5, 10),
+    # T377, the readings' checks: pixman 1.2 s, gles 8.3 s on the remote
+    # build machine.
     "corners_review": (2, 12),
     # T369: not yet measured on a runner; 1.5 s and 1.4 s on an arm64 build machine.
     "scrolling": (2, 2),
