@@ -39,10 +39,10 @@ pub fn caret_style(c: &theme::Caret, t: &TextStyle) -> rune::CaretStyle {
 }
 
 /// The corners of every selection highlight the renderer draws, in a field and in selectable
-/// text: the design token's (`theme::selection_radius`, square since T207). The renderer holds it
-/// for the whole process, so it is set before the first frame, by each way a runtime is made.
+/// text: square (`theme::SELECTION_RADIUS`, T207). The renderer holds it for the whole process,
+/// so it is set before the first frame, by each way a runtime is made.
 pub fn selection_look() {
-    rune::SelectionStyle::set_corner_radius(kit_core::theme::selection_radius());
+    rune::SelectionStyle::set_corner_radius(kit_core::theme::SELECTION_RADIUS);
 }
 
 pub fn spring((d, b): (f32, f32)) -> Spring {

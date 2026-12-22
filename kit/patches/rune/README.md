@@ -1387,8 +1387,8 @@ This is the renderer's part of the running list of patches that their own projec
   constant; a process-wide setting is the framework's one look, not an element's choice, so it
   is not a prop and not a field of `CaretStyle` (which our backend sets only on fields).
 - **Used by**: `kit-backend-rune`, `paint::selection_look`, called where a window's `App` is made
-  (`lib.rs`) and where the picture runtime is made (`picture.rs`), with the design token
-  `--selection-radius` (0px, `kit/design/theme.css`, read by `theme::selection_radius`).
+  (`lib.rs`) and where the picture runtime is made (`picture.rs`), with the core's constant
+  `theme::SELECTION_RADIUS` (0, square).
 - **Defaults**: `SelectionStyle::DEFAULT_CORNER_RADIUS`, 2 pt, the drawing before the patch: an
   app that does not set it sees no difference.
 - **Tests**: none in the renderer (type-checked by building). In the framework: behaviour `caret`,

@@ -189,12 +189,12 @@ is not a field (`select-text`, inline text). Nothing else changed: over several 
 selection is still one shape, each line it runs past the end of is still highlighted to the text's
 edge, and the highlight is still as tall as the line.
 
-The radius is a design token, `--selection-radius: 0px` in `kit/design/theme.css`, read by the core
-(`theme::selection_radius`). The renderer drew a 2 pt radius as a constant in four places (a
+The radius is a constant of the core, `theme::SELECTION_RADIUS` (0), not a design token, so that no
+theme rounds the highlight again. The renderer drew a 2 pt radius as a constant in four places (a
 field's selection, selectable text's, positioned text's, and the inspect recording's boxes); our
 fork reads one process-wide setting there instead (`SelectionStyle::set_corner_radius`,
 kit/patches/rune/README.md, "Text selection: one corner radius for every highlight"), which the
-backend sets from the token before the first frame (`paint::selection_look`, where a window's app
+backend sets from the constant before the first frame (`paint::selection_look`, where a window's app
 and where the picture runtime are made). It is the framework's one look, not a prop.
 
 ### Over several lines: one shape (T207, 2026-12-21)

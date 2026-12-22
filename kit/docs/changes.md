@@ -36,8 +36,8 @@ Each entry says what changed, and one of:
     fields, and in selectable text that is not a field. Over several lines the selection is still
     one shape, each line it runs past the end of still reaches the text's edge, and the highlight
     is still as tall as the line.
-  - It is the framework's one look (the design token `--selection-radius`), not a prop: an app's
-    pictures of a selection change at its corners only.
+  - It is the framework's one look (a constant of the core, `theme::SELECTION_RADIUS`), not a
+    prop or a token: an app's pictures of a selection change at its corners only.
 - **Note. The inspect interface's `act` acts on what the app has answered** (T440;
   `crates/backend-rune/src/inspect.rs`, docs/backend.md). Nothing to change.
   - An `act` now waits, up to 2 s, until the app has answered every event sent before it, then
