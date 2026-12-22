@@ -5,7 +5,7 @@ status: done
 owner: Files lifetime agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T19:07Z
+updated: 2026-12-22T19:10Z
 parent: T117
 ---
 
@@ -79,6 +79,7 @@ Measure the first visible rows after a folder changes with no window open. Test 
   - The 30 separate CLI activations showed the updated two rows on the first draw. Median and p95 were 47.85 and 55.26 ms after ordinary start, 48.45 and 64.01 ms after windowless start. Includes the second command through the first Kit draw.
   - Two watches remained. Private dirty memory grew from 56,324 to 260,868 KiB across 60 closes. Kit T541 has the measurements. Repeat after the fix lands.
 - 2026-12-22T19:07Z done
+- 2026-12-22T19:10Z Repeated the 60-close test at main 6ff612896 using the same native build after the T541 reconciler change. All first draws remained correct. The last worker heap sample fell from 63,076 to 28,132 KiB. Private dirty memory still grew from 59,760 to 253,824 KiB, with two watches. Sent Kit the comparison for its native follow-up.
 
 ## Result
 
