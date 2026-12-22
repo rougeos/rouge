@@ -5,7 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T16:01Z
+updated: 2026-12-22T16:16Z
 waiting: the owner
 preview: canvas kit/t061-frost: Materials
 ---
@@ -258,3 +258,6 @@ Lean: 1
 - 2026-12-22T15:59Z Owner, 15:54Z, in the thread: "Ok. Ship it."
   - The design is declared right: the material on menus, bars, the menu bar and dock; windows' chrome opaque (white / #181818) until T530; content #ffffff / #040404.
 - 2026-12-22T16:01Z Waiting on the remote build machine since 15:59Z: the two proof runs of f53df7e0 (pictures, behaviour shard 3) are queued behind four other branches' runs.
+- 2026-12-22T16:16Z Full run started for the head a6064d72: workflow run 51106474530, with the x86_64 jobs.
+  - The remote build machine became unreachable at about 16:06Z with the two proof runs still queued, so the proof is the workflow run, as kit/docs/ci.md says.
+  - An empty commit with [x86_64] started nothing (a push's path filter reads only that push's files), so the run was started with kit/tests/tools/ci x86.

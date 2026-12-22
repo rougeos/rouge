@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll bar pictures agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T16:14Z
+updated: 2026-12-22T16:17Z
 preview: canvas kit/t298-bar-ends: Sidebar: scroll fade (compare)
 ---
 
@@ -89,7 +89,7 @@ All 38 pictures (translucent, scale 1, other fade lengths) are in the checkout's
 
 - [x] Pictures at the top and at the bottom, light and dark, opaque and translucent, with the bar showing, in a folder the owner can open
 - [x] A table of the measured distances beside them
-- [ ] The owner has looked and said what the end state should be
+- [x] The owner has looked and said what the end state should be
 
 ## Log
 
@@ -157,3 +157,5 @@ All 38 pictures (translucent, scale 1, other fade lengths) are in the checkout's
   - fade.edges.bar now wants the thumb 2 pt inside the panel's lines; fade.edges.first-row wants the first title on the panel's top line (4 above the window without the fade).
   - changes.md (Note), design/components.md and docs/scrolling.md updated.
   - Next: the old values seen to fail and the new ones pass, on the remote build machine, scale 1 and 2.
+- 2026-12-22T16:15Z Remote proof started at 6c3b94e4 (one job): npm ci, build, type check, fade part at scale 1 and 2 with the new values, then with the old values (FADE_TOP_INSET 4, FADE_BAR_INSET 0) put back to see them fail, then the pictures suite's count.
+- 2026-12-22T16:17Z checked: The owner has looked and said what the end state should be

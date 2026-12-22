@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:09Z
+updated: 2026-12-22T16:16Z
 ---
 
 ## Goal
@@ -57,3 +57,4 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - The renderer's popup host refuses to open on Wayland without a live GPU device (rune-shell popup/wayland/wire.rs, open_for_window: NoSurfaceRenderer), so on the CPU painter every popup falls back in the window.
   - So as the checks run today the new path would never be exercised in CI. What it takes: a CPU frame path for popups (P0), the CPU painter drawing a popup's scene into wl_shm buffers as it already does for windows (rune-host platform/cpu_frames/wayland.rs), chosen when the window paints on the CPU.
 - 2026-12-22T16:09Z Read from the code by the agent: the workflow's behaviour checks draw on the CPU painter, and the renderer's popup host refuses without a live GPU device, so the new path would be unchecked in CI and absent on machines that draw on the CPU. The coordinator's ruling: popups on the CPU painter become a needed renderer patch, gating the default together with screen readers; the spike on software Vulkan comes first, to prove the model cheaply.
+- 2026-12-22T16:16Z Coordinator (#2333): P0 (popups on the CPU painter) is needed, not optional; it gates the default with P2. Order: P1 and the spike on lavapipe for both paths (a, b, c), then P0. c is read as the difference between the paths in frames, not lavapipe's absolute times. The recipe for building a proposed patch is to be written into kit/patches/rune/README.md, after asking t440-declined-click how it built its patches.

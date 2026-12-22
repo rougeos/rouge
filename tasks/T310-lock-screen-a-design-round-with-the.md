@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T16:13Z
+updated: 2026-12-22T16:15Z
 waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
@@ -320,3 +320,8 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - Switches kept beside the screen for comparison: time, sign-in length, curve, flight, flakes, machine, background, people, 'Signed in' place.
 - 2026-12-22T16:08Z The owner declared the design right, 2026-12-22T16:07Z, read by the coordinator in the thread: "Animation is good." "Let's keep the time integrated into the scene. Ship it like this." The coordinator gave the agent the go for the checks: behaviour checks at the settled design, unit tests for the curve and the corners, the scene's settings documented, pictures, then one workflow run on the coordinator's word.
 - 2026-12-22T16:08Z Phase 2 started on the coordinator's word (agentcom #2330, 16:08Z): entry defaults, checks, scene docs, Rust tests, pictures, merge main, remote proof, push with skip ci.
+- 2026-12-22T16:15Z Phase 2, step by step:
+  - merged main (3fe4eac8); the merge moved Rust inputs, so the preview's module was rebuilt (214 s)
+  - docs/scenes.md: the gold's new settings (curve, reverse, streak, time blur, corner radius, color length, the time's look) and the mask's limit for a rolling digit; Rust unit tests for the curve and the corner radius (c09895d3)
+  - found and fixed: the canvas's time switch had the time's own test id, so the scene hid its labels (21cc8892)
+  - the layout D checks brought to the settled design (c8752164); remote run 20261222-161456-efbd started (build, the scene's unit tests, type check, the prototypes part)
