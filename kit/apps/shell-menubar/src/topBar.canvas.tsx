@@ -80,27 +80,21 @@ const CASES: Readonly<Record<Case, State>> = {
 // straight up, as filled shapes on the 24 unit grid. The wedge's corners are rounded at 0.9; each
 // band ends in a half circle, as a stroke's round cap. Its point sits on the filled speaker's
 // bottom edge, 21.31 (owner, 2026-12-22: "The wifi icon is too wide, and still not tall enough.
-// I want the bottom edge to align with the speaker's bottom edge."), and it reaches `reach` up
-// from its centre: the wedge 0.37 of that, the gaps 0.125, the bands 0.19. The canvas offers three
-// spreads, narrower and taller than the first two tries (45 degrees, 14 and 15.5 high).
+// I want the bottom edge to align with the speaker's bottom edge."), and it reaches 19 up from its
+// centre ("Wifi new height is good."): the wedge 0.37 of that, the gaps 0.125, the bands 0.19. Its
+// half angle is 33 degrees ("Make it a little wider.", from 30), so 0.8 to 23.2 wide with its round
+// ends.
 const SPEAKER_BOTTOM = 21.311;
 const ROUND = 0.9;
-
-type Spread = "26" | "30" | "35";
-
-/** Each spread's half angle in degrees and its reach. */
-const SPREADS: Readonly<Record<Spread, { readonly degrees: number; readonly reach: number }>> = {
-  "26": { degrees: 26, reach: 19 },
-  "30": { degrees: 30, reach: 19 },
-  "35": { degrees: 35, reach: 17 },
-};
+const DEGREES = 33;
+const REACH = 19;
 
 const n = (x: number, y: number) => `${x.toFixed(3)} ${y.toFixed(3)}`;
 
-/** The Wi-Fi glyph for a spread. */
-const fanOf = (spread: Spread): FilledIcon => {
-  const { degrees, reach } = SPREADS[spread];
-  const half = degrees * Math.PI / 180;
+/** The Wi-Fi glyph. */
+const fan = (): FilledIcon => {
+  const reach = REACH;
+  const half = DEGREES * Math.PI / 180;
   const [sin, cos] = [Math.sin(half), Math.cos(half)];
   const cx = 12;
   // The rounded point's lowest edge is `ROUND` below the centre of its rounding, which is
@@ -135,11 +129,13 @@ const fanOf = (spread: Spread): FilledIcon => {
     + `A${ROUND} ${ROUND} 0 0 1 ${n(cx - ROUND * cos, ay + ROUND * sin)}Z`;
 
   return {
-    name: `wifi-fan-${spread}`,
+    name: "wifi-fan",
     o: wifi.o,
     f: wedgePath + bandPath(wedge + gap + band / 2) + bandPath(wedge + 2 * gap + 1.5 * band),
   };
 };
+
+const WIFI_FAN = fan();
 
 /** The battery's levels shown side by side, each charging and not. */
 const LEVELS: readonly number[] = [0, 5, 20, 50, 100];
@@ -170,7 +166,6 @@ interface ScreenProps {
   readonly iconSize: number;
   /** Puts Wi-Fi and sound beside the battery, to judge the scale (the canvas's only). */
   readonly hasExtras: boolean;
-  readonly spread?: Spread;
   /** The icon context's stroke: the battery's outline, and the system menu's asterisk. */
   readonly outlineStroke?: number;
 }
@@ -277,10 +272,10 @@ const Note = tiwi.text`
 //
 
 const Screen: FC<ScreenProps> = props => {
-  const { state, wallpaper, height, iconSize, hasExtras, outlineStroke = 1.75, spread = "30" } = props;
+  const { state, wallpaper, height, iconSize, hasExtras, outlineStroke = 1.75 } = props;
   const extras = hasExtras ? (
     <>
-      <Icon icon={fanOf(spread)} isFilled label="Wi-Fi" />
+      <Icon icon={WIFI_FAN} isFilled label="Wi-Fi" />
       <Icon icon={volume2} isFilled label="Sound" />
     </>
   ) : undefined;
@@ -307,7 +302,6 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
     wallpaper: knob<Wallpaper>("dark", ["dark", "light"]),
     iconSize: knob<IconSize>("16", ["16", "18", "20"]),
     extras: knob<Extras>("shown", ["shown", "hidden"]),
-    spread: knob<Spread>("30", ["26", "30", "35"]),
     batteryStroke: knob<Stroke>("1.75", ["1.75", "2.25", "2.5"]),
   });
   return (
@@ -319,7 +313,6 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
         iconSize={Number(k.iconSize)}
         hasExtras={k.extras === "shown"}
         outlineStroke={Number(k.batteryStroke)}
-        spread={k.spread}
       />
       <Controls>
         <Control>
@@ -370,17 +363,6 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
         </Control>
       </Controls>
       <Controls>
-        <Control>
-          <Label>Wi-Fi spread</Label>
-          <SegmentedControl
-            label="Wi-Fi spread"
-            options={[{ value: "26", label: "26°" }, { value: "30", label: "30°" }, { value: "35", label: "35°" }]}
-            value={k.spread}
-            size="small"
-            testID="menu-bar-wifi-spread"
-            onChange={(v) => setKnobs({ spread: v })}
-          />
-        </Control>
         <Control>
           <Label>Battery outline</Label>
           <SegmentedControl
