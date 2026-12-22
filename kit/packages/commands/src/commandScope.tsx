@@ -33,10 +33,12 @@ export interface CommandScopeProps {
 // Style.
 //
 
+// A column that may shrink both ways, so that a list inside it scrolls rather than grows it.
 const FocusArea = tiwi.view`
   flex
   flex-col
   min-w-0
+  min-h-0
 `;
 
 //
