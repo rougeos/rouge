@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:35Z
+updated: 2026-12-22T08:19Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ Two things to find out: why a click is declined at that moment (the control bein
 
 ## Done when
 
-- [ ] The cause is named: what declined the click, and whether a person's second click right after a first can be lost the same way.
-- [ ] Fixed where it belongs, with a check that was seen to fail first (the two clicks back to back, many times).
-- [ ] A part whose script stops on an error says which of its checks were not run.
+- [x] The cause is named: what declined the click, and whether a person's second click right after a first can be lost the same way.
+- [x] Fixed where it belongs, with a check that was seen to fail first (the two clicks back to back, many times).
+- [x] A part whose script stops on an error says which of its checks were not run.
 - [ ] Checked by the coordinator and on main.
 
 ## Log
@@ -59,3 +59,14 @@ Two things to find out: why a click is declined at that moment (the control bein
   - Started the branch's workflow run with the x86_64 jobs.
 - 2026-12-22T07:31Z Branch run 50997646319 (arm64): one FAIL, images.resize-timers-bounded (11 timers against a bound of 10, resizing 1.73 s). Caused by the fix: each act waited for the watchdog's next ping, at most every 50 ms, which spread the check's 30 presses in a row over 1.7 s, and the check's bound assumes presses close together. The act now sends a ping of its own while it waits, so the wait is the app's answer time. x86_64 did not run (arm64 failed first).
 - 2026-12-22T07:35Z On the remote build machine at 854e7515, parts images and back-to-back three times: images.resize-timers-bounded PASS each time (6 timers, bound 6, resizing 0.84 to 0.88 s; on main's run 50980107498 it was 5 and 5 in 0.65 s, at its bound there too); act-fast 0 of 30 and act-slow 0 of 15 refused each time. Started the branch run again with the x86_64 jobs.
+- 2026-12-22T07:39Z Merged main (the root npm workspace, T244 stage 2; conflicts in the behaviour runner, the shards and changes.md, resolved from main's side with this branch's additions) and pushed 7844c7b0 with x86_64 asked for; that push replaced the run of 854e7515.
+- 2026-12-22T08:16Z Branch run 51002286077 on 7844c7b0 (main merged): every job green on arm64, x86_64 and macOS. Read my lines in the shards' logs:
+  - behaviour-3, both architectures: back-to-back.act-fast 0 of 30 refused, act-slow 0 of 15, pointer-control PASS; pointer-burst, pointer-slow-app and keys-slow-app KNOWN (T444), 15 of 15 lost each; images.resize-timers-bounded PASS (5, bound 5, 0.68 s and 0.67 s, as on main).
+  - behaviour-1, both architectures: the corners loop PASS, corners.r10-clear (where main failed) included.
+  - Done on my side; the coordinator lands.
+- 2026-12-22T08:16Z checked: The cause is named: what declined the click, and whether a person's second click right after a first can be lost the same way.
+- 2026-12-22T08:16Z checked: Fixed where it belongs, with a check that was seen to fail first (the two clicks back to back, many times).
+- 2026-12-22T08:16Z checked: A part whose script stops on an error says which of its checks were not run.
+- 2026-12-22T08:19Z Merged main again (T432's closing part and T433), keeping both sides in busy.rs, behaviour.sh, the shards file and changes.md.
+  - back-to-back's time (36 s in behaviour-3 arm64 of run 51002286077) is now in the shard notes of kit/docs/ci.md.
+  - Pushed as 52642ca8 with [x86_64]; run 51009078631 is going.

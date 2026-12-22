@@ -4,7 +4,7 @@
 // ({name, ok, detail}) and exits 1 if any failed.
 //
 //   node tests/conformance/canvas-control.mjs
-import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, copyFileSync, rmSync, existsSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, readdirSync, copyFileSync, rmSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
@@ -519,6 +519,19 @@ try {
       await stopHeadless(lrec);
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+  // Last: the canvas's window closed as a person closes it (sway's polite close). The control
+  // server's socket and session record go as the process ends (onClosing; T432), not later.
+  await attempt("close", async () => {
+    const xdg = join(rec.dir, "xdg");
+    const swaysock = readdirSync(xdg).map((f) => join(xdg, f)).find((f) => /sway-ipc\..*\.sock$/.test(f));
+    const t = Date.now();
+    const kill = spawnSync("swaymsg", ["kill"], { env: { ...process.env, SWAYSOCK: swaysock }, encoding: "utf8" });
+    const alive = () => { try { process.kill(rec.pid, 0); return true; } catch { return false; } };
+    while (alive() && Date.now() - t < 5000) await new Promise((r) => setTimeout(r, 20));
+    const log = readFileSync(join(rec.dir, "canvas.log"), "utf8").split("\n").filter((l) => l.includes('"control-closed"'));
+    check("close.socket-gone", kill.status === 0 && !alive() && !existsSync(rec.control) && !existsSync(join(runDir(), `${rec.name}.json`)) && log.some((l) => l.includes("closing (closed)")),
+      { swaymsg: kill.status, ended: !alive(), ms: Date.now() - t, socket: existsSync(rec.control), record: existsSync(join(runDir(), `${rec.name}.json`)), log: log.slice(-1) });
   });
 } finally {
   c.close();

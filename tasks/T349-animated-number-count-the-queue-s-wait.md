@@ -1,11 +1,11 @@
 ---
 id: T349
 title: Animated number: count the queue's wait in drawn time, not app time
-status: in-progress
+status: done
 owner: framework agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T07:12Z
+updated: 2026-12-22T08:17Z
 ---
 
 ## Goal
@@ -44,3 +44,8 @@ What it takes: the component (or a hook under it) learns when a roll was actuall
   - Cause: across a stalled frame the motion clock moves the entering digit far less than the wall clock, then charges the leaving one at once. The queue counts wall time from the first frame, which after a stall is not that much motion. Not small to fix in the control (it would need the motion's own clock from the core); proposed to the coordinator as a task of its own.
 - 2026-12-22T07:12Z Done with T433 on 488ad477: the queue's wait counted from when the roll before is first drawn. What is left of 'no timing precondition' is the check's stall rule (over 100 ms the screen stood still), which belongs to T442.
 - 2026-12-22T07:12Z checked: The queue's wait is counted from when the previous roll was first drawn; the burst check passes judged on a runner that draws late, with no timing precondition
+- 2026-12-22T08:17Z done
+
+## Result
+
+Closed with T433 (main 9897aaac): notifyOnNextCommit answers every caller waiting for the same commit, where only the last was answered before.

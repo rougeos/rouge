@@ -5,8 +5,7 @@ status: in-progress
 owner: pill shape agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:04Z
-waiting: the owner
+updated: 2026-12-22T08:37Z
 preview: canvas kit/t347-pill-ends: Pill ends (compare)
 ---
 
@@ -27,12 +26,15 @@ It needs a change to the renderer, as a commit on our fork. The liquid pill's ow
 - 2026-12-21T12:58Z agent, iteration 1: Pill ends: today's end beside a longer, smoother one, on the overlay's pill (232 × 44) and the now-playing pill in the bar (200 × 28), at 1× and at 2× (or 4×), with both outlines drawn over each other (today grey, new blue).
   - Look at where each end leaves the straight edge. The new end starts at smoothing 0.5: it runs 1.5 times the half height along the edge (33 pt instead of 22 on the overlay's pill) and its curvature grows from nothing there, while the tip stays as round as a half circle. Smoothing moves both together (length 1 + s, exponent 2 + 2s); switch Controls to 'Length and exponent apart' to set the length and how gently it leaves the edge on their own. Presets: Half circle, Moderate (0.5), Strong (1.0). Every knob is live, no rebuild; light and dark from the canvas's switch.
   - your turn: which end looks right (a preset, or the values you settle on with the knobs), or what to change
+- 2026-12-22T08:36Z owner: Let's go with 0.25 for the bigger black pills. Let's keep what we had before for the rest.
+- 2026-12-22T08:36Z agent, state: seen
+- 2026-12-22T08:36Z agent, state: Settled: smoothing 0.25 on the bar's black pills, today's end for every other pill. Handed to the coordinator for the next step.
 
 ## Done when
 
 - [x] A short note: how corners are drawn today (where, with which exponents), what the established models are for a smoother, longer corner, and the smallest change proposed, with its cost
 - [x] A canvas entry shows a pill with live controls for the end's length and smoothing, beside today's end, at 1x and 2x, light and dark; previewed from this task
-- [ ] The owner has chosen the values; their words are in the log
+- [x] The owner has chosen the values; their words are in the log
 - [ ] After the owner's word: the style value's name agreed with the coordinator, checks (pictures at both scales, the resolver and conformance lines), the fork commit with its note and proving check, the workflow run, landed; the overlay and now-playing pills use it
 
 ## Log
@@ -78,3 +80,18 @@ It needs a change to the renderer, as a commit on our fork. The liquid pill's ow
   - as given: the end as set, held to half the width;
   - done in the entry's stand-ins only for the round: the backend does not know an element's size where it sets the end; the renderer's continuous_radius does, so phase 2 would ease there;
   - checked off screen at 2x: eased, the one-digit badge is a true circle and the thumb gets length 1.38 and exponent 2.75 at s = 0.5.
+- 2026-12-22T08:36Z The owner settled the round in the thread, 2026-12-22T08:36Z:
+  - "Let's go with 0.25 for the bigger black pills. Let's keep what we had before for the rest."
+  - The values: cornerSmoothing 0.25 (length 1.25 times the half height, exponent 2.5 at the edge) on the bar's black pills: the overlay's pill (232 by 44 pt) and the now-playing pill (200 by 28 pt).
+  - Every other pill keeps today's end, so the Short pills easing is not needed.
+  - The answer to 'every pill or only the bar's pills' is: only the bar's pills. The explicit carrier question stays for phase 2.
+  - The entry now starts at 0.25 (commit on the branch, local). Phase 2 waits for the coordinator's word.
+- 2026-12-22T08:36Z checked: The owner has chosen the values; their words are in the log
+- 2026-12-22T08:36Z The owner settled the round in the thread (2026-12-22T08:36Z): 'Let's go with 0.25 for the bigger black pills. Let's keep what we had before for the rest.'
+  - So: the longer, smoother end at 0.25 on the bar's black pills only (the overlay's and the now-playing one); every other pill keeps today's end.
+  - The coordinator's rulings for phase 2: the style value keeps the name corner-smoothing-* (style key cornerSmoothing), and the 0.25 lives once, as a theme value named for its place (bar-pill), so the two pills cannot drift apart. The renderer's change is a patch on our fork, above the two that went on tonight; it lands after them.
+- 2026-12-22T08:37Z Phase 2 started on the coordinator's word (2026-12-22T08:36Z):
+  - the utility corner-smoothing-* with one theme value, bar-pill (0.25), on the overlay's pill and the now-playing pill; other pills untouched;
+  - the renderer patch rebased on the fork's pin-2026-12-22f;
+  - checks: the two pills' pictures, zero difference elsewhere, resolver and conformance lines, Rust's tiwi!;
+  - merge origin/main first.

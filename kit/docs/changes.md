@@ -69,6 +69,28 @@ Each entry says what changed, and one of:
   fields only: any focusable element may ask (docs/protocol.md, `autofocus`).
 - **Note. `Table`'s `shouldAutoFocus` follows that rule now** (T094). It used to take the focus
   in any case, a canvas entry's included; no app of ours used it.
+- **Act. A write an app holds is finished in `onClosing`, and nothing else runs as the process
+  ends** (T432; [app-structure.md](app-structure.md#when-the-process-ends)).
+  - What runs: `onClosing(handler)` from `@rouge-kit/react` is called once when the last window
+    closes, when the app quits, and on SIGTERM, SIGHUP or SIGINT, with the reason `"closed"`,
+    `"quit"` or `"ended"`. It returns the function that removes the handler.
+  - When the process ends: once every handler has settled, or 200 ms after the event.
+  - Nothing else runs at the end, on Linux or on macOS: not `process.on("exit")`, not
+    `beforeExit`, and not code after `render`. An app that saved anything there lost it.
+  - What to do: move such a save into a controller's effect with `onClosing` (the template is in
+    app-structure.md), and keep writing as the person works. A crash, a kill or a power cut gives
+    no event.
+  - Signals: before, each of the three killed the app (in the worker model whatever listener it
+    had registered). Now they end it with status 0, after the event. With the interface-thread
+    model, an app's own `process.on` for one of them replaces the framework's catch.
+- **Note. The canvas's control socket goes when the canvas closes** (T432): its socket file and
+  session record are removed in the same event, and `control-closed` is logged with the reason.
+  Before, both were left behind until the next session read them.
+- **Note. `notifyOnNextCommit` answers every caller waiting for the same commit** (T349, T433).
+  Before, only the last caller in a commit was answered and the earlier promises never settled.
+  Nothing to change. `AnimatedNumber` now waits for this notice, so its queue counts from when a
+  roll is on screen and not from the commit. A place's rolls are drawn at least 120 ms apart
+  even on a loaded machine. A frame that the screen never shows (T442) is still not covered.
 
 - **Act. One npm workspace, at the repository's root; our apps in `apps/`** (T244). The
   repository's `package.json` and its one `package-lock.json` hold the framework's packages and

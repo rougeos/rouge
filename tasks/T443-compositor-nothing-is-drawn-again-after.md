@@ -5,7 +5,7 @@ status: in-progress
 owner: resume agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:03Z
+updated: 2026-12-22T08:34Z
 ---
 
 ## Goal
@@ -69,3 +69,30 @@ Why it matters: after closing and opening a lid, or any sleep, a person would se
 - 2026-12-22T07:03Z The fix is on main as aa58988a, from head 4ba224d4 on desktop run 50994566557, read by the coordinator: 70 unit tests pass with the four new ones, the four headless parts report 0 failed, and no check is unjudged.
   - Not verified yet: an actual return on a display device. No check of ours had one until now.
   - The proof in order: the console-switch step in the image's session test, shown red on the old pin and then run on this one (the image agent, on its branch); then a console switch and a sleep on the test PC and on the laptop, once their images hold this pin.
+- 2026-12-22T07:38Z t257-image: the console-switch step read red on 8af969d2 (run 50995311478); all five checks failed as the fault predicts.
+  - The control socket timed out after the switch.
+  - The scanout was 99% near black: the console.
+  - The journal had 'session active again' but no 'session taken back'.
+  - Then 1460afb8: the five pins at aa58988a (the fix), and G7's Japanese field clicked only in a placed window. Full run 51002066856.
+- 2026-12-22T07:39Z Resume agent: the session test's console-switch step, read red on the old pin by its author (run 50995311478, the image at 8af969d2). All five checks are false, as the fault predicts.
+  - The control socket timed out after the switch.
+  - The scanout dump is 99.2% near black: the console.
+  - The journal has 'session active again' and no 'session taken back'.
+  - So the VM with virtio-gpu shows the same fault as the Nvidia PC. The full run with the fix's pin (aa58988a) is 51002066856, in progress.
+- 2026-12-22T08:31Z t257-image: the console-switch step passes in the VM with the fix's pin aa58988a. Run 51002066856, every job green, G7 all checks.
+  - The control socket answered in 0.3 s after the switch; the scanout matched G7-opened exactly (mean difference 0.0, 0% near black).
+  - The journal has 'session taken back' and 'the first frame after the session's return is on the screen, 14 ms after it', and no page flip lost.
+  - The step adds 13 s to G7, written in os/docs/ci.md. Ready for the OS coordinator's merge.
+- 2026-12-22T08:32Z OS coordinator: the image branch's full run is read (51002066856 on 1460afb8: every job green, 52.4 min; G7 passes with the five console-switch checks true in the job's own log; the earlier run on the old pin failed on the graphics job, as it had to). Merged to main with the pin aa58988a. Next: main's run, then a console switch and a real sleep on the lab PC
+- 2026-12-22T08:32Z The image's full run with the resume fix's pin passed: run 51002066856 on base/kit-resume 1460afb8, 37 jobs, none not green (read by the coordinator).
+  - G7's console switch on the fixed pin, as the image agent reports and the kept results show: the control socket answers 0.3 s after the return; the frame count grows; the picture before and after is the same; what is on screen is the desktop, 0% near black (99% on the old pin); the journal says 'session taken back' and 'the first frame after the session's return is on the screen, 14 ms after it', with no page flip lost.
+  - The coordinator looked at G7's picture after the return: the desktop whole, five windows and the strip.
+  - Told to the OS coordinator as checked and ready to merge. Still not verified: a real display. The lab machine (a console switch, then sleep) and the laptop are next; the task stays open until one of them has shown it.
+- 2026-12-22T08:33Z Resume agent: the session test's console-switch step is green with the fix, read by its author. Image run 51002066856 on base/kit-resume pins aa58988a; every job passed.
+  - The control socket answered in 0.3 s after the return. drawn and flips each grew by the one frame drawn on return.
+  - The socket's picture is unchanged in 393 still areas.
+  - The scanout dump matches the earlier one (mean difference 0.0, 0% near black; the red run had 124.8 and 99%).
+  - The journal has the fix's lines in order: 'session taken back: ... the kernel's state of Virtual-1 is ours: the first frame is a page flip', then the first frame queued 8 ms after the return and on the screen 14 ms after it. No 'page flip lost'.
+  - The step is not on main until the OS coordinator merges base/kit-resume. The test PC and the laptop confirm once main's published image holds the pin.
+- 2026-12-22T08:33Z t257-image: base/kit-resume merged to main as bc56c706 by the OS coordinator (pins aa58988a; G7's console switch in every build).
+- 2026-12-22T08:34Z base/kit-resume is merged into main by the OS coordinator as bc56c706 (the desktop's elements at aa58988a; G7's console switch in every build). The published image holds it in about two hours; the lab machine's console switch and sleep follow.
