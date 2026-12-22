@@ -23,14 +23,31 @@ from kitapp import App  # noqa: E402
 from behaviour import check, failures  # noqa: E402
 
 
+def cpu_seconds(pid):
+    """User and system time of a process and its threads, in seconds (Linux)."""
+    with open(f"/proc/{pid}/stat") as f:
+        fields = f.read().rsplit(")", 1)[1].split()
+    return round((int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK"), 1)
+
+
 def read(painter, n):
     a = App(painter=painter, n=n, size="640x480")
     try:
-        # On the GPU from the first frame, a software GPU builds its pipelines before that frame:
-        # a few seconds on a large machine, more on the workflow's four-processor runners.
-        start = time.time()
-        a.wait_first_frame(90)
-        print(f"MEASURE drawn-on.{painter}.first-frame: {time.time() - start:.1f} s waited for it", flush=True)
+        # The first frame can take long on a software GPU (T042: over 20 s on the workflow's
+        # runners). The time is printed with the app's processor time beside it, second by second,
+        # so that a run tells work (processor time growing with the wait) from a wait (it does not).
+        # This part judges what drew, not how fast: it fails only at the limit.
+        start, cpus, steps = time.time(), len(os.sched_getaffinity(0)), []
+        while True:
+            try:
+                a.wait_first_frame(1)
+                break
+            except RuntimeError as e:
+                if "no first frame" not in str(e) or time.time() - start > 90:
+                    raise
+                steps.append([round(time.time() - start), cpu_seconds(a.p.pid)])
+        print(f"MEASURE drawn-on.{painter}.first-frame: {time.time() - start:.1f} s, the app's processor time "
+              f"{cpu_seconds(a.p.pid)} s, {cpus} processors; [s, processor s] {steps[::5]}", flush=True)
         a.wait_sockets()
         a.inspect.idle(5)
         # The reading is taken at each build: one more build, after the window has settled.
