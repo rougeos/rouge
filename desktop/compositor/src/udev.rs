@@ -9,6 +9,14 @@
 //! The hand-over from the start-up picture (spec 35 section 3): the device
 //! is opened without resetting its connectors (`DrmDevice::new(fd, false)`),
 //! and nothing is committed before the first frame, which is drawn in full.
+//!
+//! One rule for this file: no call on an output (`DrmOutput`, every one of
+//! which takes the manager's lock for reading) while the manager's own
+//! lock (`DrmOutputManager::lock`, the same lock for writing) is held. The
+//! lock is not reentrant: a call made under it blocks the compositor for
+//! ever. Bind what is done under `lock()` in a statement of its own, so the
+//! guard ends there, never in the scrutinee of a `match` or an `if let`
+//! (T443: the screen never came back after a pause).
 
 use std::{
     path::{Path, PathBuf},
@@ -107,10 +115,10 @@ pub struct Udev {
     pub device_path: String,
     pub connector_name: String,
     pub mode_size: Size<i32, Physical>,
-    /// A frame is queued and its page flip has not completed.
-    pub flip_pending: bool,
-    /// When it was queued, and the timer that gives up on its completion.
-    flip_queued_at: Option<Instant>,
+    /// The frame in flight, and the session's return.
+    flip: Flip,
+    /// The timer that gives up on the frame in flight's completion: armed
+    /// when the frame is queued, removed at its completion and at a pause.
     flip_watchdog: Option<RegistrationToken>,
     /// Failed attempts to take the screen and input back after a pause.
     resume_tries: u32,
@@ -118,6 +126,118 @@ pub struct Udev {
     pub active: bool,
     /// The shrink way's picture (render.rs).
     pub shrink: ShrinkCache,
+}
+
+/// How long a queued frame's page flip may take before it is given up.
+const FLIP_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// What we keep of the frame in flight across frames and across a pause
+/// (T443), apart from the screen so that it is checked without one. Smithay
+/// keeps its own pending frame: each change here goes with the same call
+/// there (`queue_frame`, `frame_submitted`).
+#[derive(Default)]
+struct Flip {
+    /// A frame is queued and its page flip has not completed.
+    pending: bool,
+    /// When it was queued.
+    queued_at: Option<Instant>,
+    /// The session came back at this time; cleared when the first frame
+    /// after it is on the screen.
+    resumed: Option<Instant>,
+    /// The first frame after the return has been queued (its line written).
+    resumed_queued: bool,
+    /// A pass after the return found nothing to draw (its line written).
+    resumed_empty: bool,
+}
+
+impl Flip {
+    /// A frame was queued for a page flip now. The line to write if it is
+    /// the first after the session's return.
+    fn queued(&mut self, now: Instant) -> Option<String> {
+        self.pending = true;
+        self.queued_at = Some(now);
+        let at = self.resumed.filter(|_| !self.resumed_queued)?;
+        self.resumed_queued = true;
+        Some(format!("the first frame after the session's return is queued, {} ms after it", ms(now, at)))
+    }
+
+    /// The page flip completed. The line to write if it was the first frame
+    /// after the session's return.
+    fn completed(&mut self, now: Instant) -> Option<String> {
+        self.pending = false;
+        self.queued_at = None;
+        let at = self.resumed.filter(|_| self.resumed_queued)?;
+        *self = Flip::default();
+        Some(format!("the first frame after the session's return is on the screen, {} ms after it", ms(now, at)))
+    }
+
+    /// A pass found nothing to draw. The line to write, once, if no frame
+    /// has been queued since the session's return.
+    fn empty_pass(&mut self) -> Option<String> {
+        if self.resumed.is_none() || self.resumed_queued || self.resumed_empty {
+            return None;
+        }
+        self.resumed_empty = true;
+        Some("a pass after the session's return found nothing to draw".to_string())
+    }
+
+    /// The frame in flight will not complete. False if there was none.
+    fn lost(&mut self) -> bool {
+        let was = self.pending;
+        self.pending = false;
+        self.queued_at = None;
+        // The next frame queued is the first after the return again.
+        self.resumed_queued = false;
+        was
+    }
+
+    /// The session is paused: a frame in flight is dropped with it, not
+    /// waited for after (its completion may never come once the console
+    /// has the screen). True if there was one.
+    fn paused(&mut self) -> bool {
+        let was = self.pending;
+        *self = Flip::default();
+        was
+    }
+
+    /// The session is ours again now.
+    fn resumed(&mut self, now: Instant) {
+        *self = Flip { resumed: Some(now), ..Flip::default() };
+    }
+
+    /// How long the watchdog of the frame in flight waits from now.
+    fn watchdog_wait(&self, now: Instant) -> Duration {
+        FLIP_TIMEOUT.saturating_sub(self.queued_at.map_or(Duration::ZERO, |t| now.saturating_duration_since(t)))
+    }
+}
+
+/// A mode as `WxH@Hz`, for the log.
+fn mode_name(m: &smithay::reexports::drm::control::Mode) -> String {
+    let (w, h) = m.size();
+    format!("{w}x{h}@{}", m.vrefresh())
+}
+
+fn ms(now: Instant, then: Instant) -> u128 {
+    now.saturating_duration_since(then).as_millis()
+}
+
+/// Arm the watchdog of the frame in flight, if it is not armed.
+fn arm_flip_watchdog(u: &mut Udev, handle: &LoopHandle<'static, Comp>) {
+    if u.flip_watchdog.is_some() || !u.flip.pending {
+        return;
+    }
+    u.flip_watchdog = handle
+        .insert_source(Timer::from_duration(u.flip.watchdog_wait(Instant::now())), |_, _, state| {
+            if let Backend::Udev(u) = &mut state.backend {
+                u.flip_watchdog = None;
+            }
+            state.flip_lost("no page flip completion in 1 s");
+            TimeoutAction::Drop
+        })
+        .ok();
+    if u.flip_watchdog.is_none() {
+        tracing::warn!("cannot arm the page flip watchdog: tried again at the next frame asked for");
+    }
 }
 
 /// What `open` finds before the compositor's state exists.
@@ -396,8 +516,7 @@ impl UdevOpen {
             device_path,
             connector_name,
             mode_size,
-            flip_pending: false,
-            flip_queued_at: None,
+            flip: Flip::default(),
             flip_watchdog: None,
             resume_tries: 0,
             // Started on another VT, the session is not ours yet: its
@@ -425,22 +544,10 @@ impl Comp {
             // The session's return draws it.
             return;
         }
-        if u.flip_pending {
+        if u.flip.pending {
             // The page flip's completion draws it; if none comes, the
-            // watchdog does.
-            if u.flip_watchdog.is_none() {
-                let wait = Duration::from_secs(1).saturating_sub(u.flip_queued_at.map_or(Duration::ZERO, |t| t.elapsed()));
-                u.flip_watchdog = self
-                    .handle
-                    .insert_source(Timer::from_duration(wait), |_, _, state| {
-                        if let Backend::Udev(u) = &mut state.backend {
-                            u.flip_watchdog = None;
-                        }
-                        state.flip_lost("no page flip completion in 1 s");
-                        TimeoutAction::Drop
-                    })
-                    .ok();
-            }
+            // watchdog does (armed when the frame was queued).
+            arm_flip_watchdog(u, &self.handle);
             return;
         }
         self.dirty = false;
@@ -510,8 +617,13 @@ impl Comp {
             let Backend::Udev(u) = &mut self.backend else { return };
             match on_screen!(&mut u.screen, |_m, o| o.queue_frame(Some(feedback)).map_err(|e| format!("{e:?}"))) {
                 Ok(()) => {
-                    u.flip_pending = true;
-                    u.flip_queued_at = Some(Instant::now());
+                    if let Some(line) = u.flip.queued(Instant::now()) {
+                        tracing::info!("{line}");
+                    }
+                    // Armed now, not at the next frame asked for: on an idle
+                    // screen there may be none, and a completion that never
+                    // comes would leave the screen as it is, without a word.
+                    arm_flip_watchdog(u, &self.handle);
                 }
                 Err(e) => {
                     self.frame_failed(&format!("queue frame: {e}"));
@@ -524,6 +636,11 @@ impl Comp {
             self.frames.drawn(ms, t.elapsed(), hw);
         } else {
             self.frames.empty += 1;
+            if let Backend::Udev(u) = &mut self.backend
+                && let Some(line) = u.flip.empty_pass()
+            {
+                tracing::info!("{line}");
+            }
         }
         self.after_frame(drawn);
     }
@@ -547,7 +664,9 @@ impl Comp {
             Ok(_) => {}
             Err(e) => tracing::warn!("frame submitted: {e:?}"),
         }
-        u.flip_pending = false;
+        if let Some(line) = u.flip.completed(Instant::now()) {
+            tracing::info!("{line}");
+        }
         if let Some(t) = u.flip_watchdog.take() {
             self.handle.remove(t);
         }
@@ -565,10 +684,12 @@ impl Comp {
     /// commit sets it again, and draw.
     fn flip_lost(&mut self, why: &str) {
         let Backend::Udev(u) = &mut self.backend else { return };
-        if !u.flip_pending {
+        let after_return = u.flip.resumed.is_some();
+        if !u.flip.lost() {
             return;
         }
-        tracing::warn!("page flip lost ({why}): drawing again");
+        let which = if after_return { ", the first frame after the session's return" } else { "" };
+        tracing::warn!("page flip lost ({why}{which}): drawing again");
         if let Some(t) = u.flip_watchdog.take() {
             self.handle.remove(t);
         }
@@ -579,8 +700,6 @@ impl Comp {
         if let Ok(Some(Some(mut fb))) = done {
             fb.discarded();
         }
-        u.flip_pending = false;
-        u.flip_queued_at = None;
         self.schedule_redraw();
     }
 
@@ -602,11 +721,28 @@ impl Comp {
                 let pointer = self.seat.get_pointer().unwrap();
                 pointer.unset_grab(self, SERIAL_COUNTER.next_serial(), time);
                 let Backend::Udev(u) = &mut self.backend else { return };
-                tracing::info!("session paused: the screen and input are given back");
                 u.active = false;
                 u.resume_tries = 0;
                 u.libinput.suspend();
                 on_screen!(&mut u.screen, |m, _o| m.pause());
+                // A frame in flight is dropped with the pause, in Smithay
+                // too: its completion may never come once the console has
+                // the screen, and Smithay would hold the first frame after
+                // the return back until it did (T443). A completion that
+                // does come in the pause then finds nothing pending.
+                let ours = u.flip.paused();
+                if let Some(t) = u.flip_watchdog.take() {
+                    self.handle.remove(t);
+                }
+                let smithay = on_screen!(&mut u.screen, |_m, o| o.frame_submitted().map_err(|e| format!("{e:?}")));
+                let theirs = matches!(smithay, Ok(Some(_)));
+                if let Ok(Some(Some(mut fb))) = smithay {
+                    fb.discarded();
+                }
+                tracing::info!(
+                    frame_in_flight_dropped = ours || theirs,
+                    "session paused: the screen and input are given back"
+                );
             }
             SessionEvent::ActivateSession => {
                 tracing::info!("session active again");
@@ -623,21 +759,40 @@ impl Comp {
             return;
         }
         let input = u.libinput.resume().is_ok();
-        let screen = on_screen!(&mut u.screen, |m, o| match m.lock().activate(false) {
-            Ok(()) => {
+        // Activating re-reads the CRTC's state from the kernel (the console
+        // may have changed it) and makes the next frame a full commit.
+        //
+        // The manager's lock (`m.lock()`) holds the write side of the lock
+        // every output call takes for reading (`with_compositor`): it must
+        // end before any call on `o`, so its result is bound first. Held
+        // through a `match` on it, it blocked the compositor for ever at
+        // every return of the session (T443).
+        let screen = on_screen!(&mut u.screen, |m, o| {
+            let activated = m.lock().activate(false);
+            activated.map_err(|e| e.to_string()).map(|()| {
                 o.reset_buffers();
-                Ok(())
-            }
-            Err(e) => Err(e.to_string()),
+                o.with_compositor(|c| {
+                    let s = c.surface();
+                    (s.commit_pending(), s.current_mode(), s.pending_mode())
+                })
+            })
         });
-        if input && screen.is_ok() {
+        if input && let Ok((modeset, kernel, ours)) = &screen {
+            let kernel_state = if *modeset {
+                format!("differs from ours (its mode {}, ours {}): the first frame sets the mode", mode_name(kernel), mode_name(ours))
+            } else {
+                "is ours: the first frame is a page flip".to_string()
+            };
+            tracing::info!(
+                "session taken back: input resumed, the screen activated, every buffer drawn again; the kernel's state of {} {kernel_state}",
+                u.connector_name
+            );
             // The shrink way's picture drawn whole at the first frame back,
             // as the screen's buffers are.
             u.shrink.reset();
             u.active = true;
             u.resume_tries = 0;
-            u.flip_pending = false;
-            u.flip_queued_at = None;
+            u.flip.resumed(Instant::now());
             if let Some(t) = u.flip_watchdog.take() {
                 self.handle.remove(t);
             }
@@ -727,5 +882,79 @@ impl Comp {
     /// each setting true (taken), false (refused) or null (not offered).
     pub fn touchpad_devices(&self) -> Vec<(String, crate::touchpad::Applied)> {
         self.touchpads.each().map(|(d, a)| (d.name().to_string(), *a)).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// T443: a frame in flight when the pause comes is dropped with it, so
+    /// that after the return nothing waits for its completion, and the
+    /// first frame after the return is reported when it is queued and when
+    /// it is on the screen, once each.
+    #[test]
+    fn a_frame_in_flight_is_dropped_with_the_pause() {
+        let t = Instant::now();
+        let mut f = Flip::default();
+        assert!(f.queued(t).is_none(), "no line before any return");
+        assert!(f.pending);
+        assert!(f.paused(), "the frame in flight is reported dropped");
+        assert!(!f.pending && f.queued_at.is_none());
+        assert!(!f.paused(), "nothing is left to drop");
+
+        let back = t + Duration::from_secs(2);
+        f.resumed(back);
+        assert!(!f.pending, "nothing is waited for after the return");
+        let line = f.queued(back + Duration::from_millis(16)).expect("the first frame queued is reported");
+        assert!(line.contains("queued, 16 ms after it"), "{line}");
+        assert!(f.queued(back + Duration::from_millis(20)).is_none(), "once");
+        let line = f.completed(back + Duration::from_millis(33)).expect("its completion is reported");
+        assert!(line.contains("on the screen, 33 ms after it"), "{line}");
+        assert!(!f.pending && f.resumed.is_none());
+        assert!(f.queued(back + Duration::from_millis(50)).is_none());
+        assert!(f.completed(back + Duration::from_millis(66)).is_none());
+    }
+
+    /// The first frame after the return lost (no completion): the next one
+    /// queued is reported as the first again.
+    #[test]
+    fn a_lost_first_frame_is_reported_again() {
+        let t = Instant::now();
+        let mut f = Flip::default();
+        f.resumed(t);
+        assert!(f.queued(t).is_some());
+        assert!(f.lost());
+        assert!(!f.pending && f.resumed.is_some());
+        assert!(f.queued(t + FLIP_TIMEOUT).is_some(), "the next frame is the first again");
+        assert!(f.completed(t + FLIP_TIMEOUT * 2).is_some());
+        assert!(!f.lost(), "nothing in flight");
+    }
+
+    /// A pass that draws nothing after the return is reported once, and
+    /// not after a frame has been queued.
+    #[test]
+    fn an_empty_pass_after_the_return_is_reported_once() {
+        let t = Instant::now();
+        let mut f = Flip::default();
+        assert!(f.empty_pass().is_none(), "not before any return");
+        f.resumed(t);
+        assert!(f.empty_pass().is_some());
+        assert!(f.empty_pass().is_none());
+        f.resumed(t);
+        assert!(f.queued(t).is_some());
+        assert!(f.empty_pass().is_none());
+    }
+
+    /// The watchdog waits out what is left of the timeout from the queue,
+    /// and nothing once it has passed.
+    #[test]
+    fn the_watchdog_counts_from_the_queue() {
+        let t = Instant::now();
+        let mut f = Flip::default();
+        assert_eq!(f.watchdog_wait(t), FLIP_TIMEOUT);
+        f.queued(t);
+        assert_eq!(f.watchdog_wait(t + Duration::from_millis(400)), Duration::from_millis(600));
+        assert_eq!(f.watchdog_wait(t + FLIP_TIMEOUT * 2), Duration::ZERO);
     }
 }
