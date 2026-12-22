@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. What surrounds an animated size follows only when given the same spring** (T532;
+  docs/protocol.md, "Motion"). A `CrossFade` (with `resize` animated) or an `AnimatedNumber` moves
+  its own size on `spring-settle`, and what is beside it in the same row follows. A box around it
+  (a row centered in a wider box, a wrapper between it and its row) takes its new size and place
+  at once unless the box is given `spring-settle` too: give it that spring where it should follow.
+
 - **New. A table's icon column can draw its icons filled** (T521; `table.tsx`, `TableColumn`).
   - Set `isIconFilled: true` on the column that has `icon` (the first): its icons are drawn as
     their filled twins, in the outline's place, size and ink, on a selection too. A glyph with no
@@ -120,6 +126,23 @@ Each entry says what changed, and one of:
   - The owner, 2026-12-22: "Ok yeah the held strategy is good. Ship it."
   - In this repository, the now-playing prototype's title was the one user; it now uses the
     control with no prop. There is no `apps/` folder on `main` yet, so no app uses it.
+
+- **New. An app that runs without a window** (T486, D225; docs/app-structure.md, "An app that runs
+  without a window").
+  - Declare `"runsWithoutWindow": true` in the `kit` section of the app's `package.json`. The
+    person's close of its window then closes the window and leaves the process, with everything
+    the app holds (a cache, live queries, watches), so that its next window opens at once.
+  - Render the window's content inside a `<Window onClose={…}>` from `@rouge-kit/react`. Rendered,
+    the window opens; removed, it closes. In `onClose` the person has closed it: remove the
+    `<Window>` (and retire the window, D501). One window at a time for now.
+  - `onClosing` then gets `"quit"` and `"ended"`, never `"closed"`. `kit-react start --windowless`
+    starts the app with no window, and `isWindowlessStart()` says so.
+  - Who: our own system apps (Files first). An app without the field sees no change, and a
+    `<Window>` in it only renders its content.
+  - Not yet: a launch that reaches the running app (opening a folder in it), several windows, a
+    status icon for apps that are not ours. They come as the next steps of
+    `docs/proposals/app-lifetime.md`, section 9.
+
 - **Note. Fix: a virtual list that does not move no longer tells its app its range again** (T471;
   `crates/backend-rune/src/rows.rs`, `report_range`). Nothing to change.
   - Before, a `VirtualList` or a `TemplateList` sent `onRange`'s event again at every build of

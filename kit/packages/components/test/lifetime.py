@@ -57,6 +57,20 @@ REOPEN_MS = 50
 KEPT_PRIVATE_KB = 48 * 1024
 # How long the process is watched after its window's close before it counts as kept.
 KEPT_WAIT_S = 1.0
+# The kept memory is read once it is steady: two reads STEADY_GAP_S apart within STEADY_WITHIN of
+# each other, for at most STEADY_FOR_S. Not the renderer's idle: that is asked of a window, and
+# here the app has closed its window on purpose. The renderer keeps the closed window's host, and
+# idle needs a frame presented with nothing stale; a closed window presents no frame (on the CPU
+# painter there is no offscreen fallback either: it needs a GPU). Whether idle then holds depends
+# on when the app's unmount lands against the window's teardown: it timed out on arm64
+# behaviour-2 (run 51085737390), and 3 times in 5 on the remote container pinned to 4 CPUs, never
+# at 2 CPUs nor with the unmount delayed 300 ms past the close (run 20261222-163256-585e).
+# 200 ms is longer than the unmount and the frees after it take in the container (the kept check
+# has already seen the content unmounted); 1% of about 33 MB is 330 kB, under any change that
+# matters to a bound of 48 MB; 5 s is the wait the idle had.
+STEADY_GAP_S = 0.2
+STEADY_WITHIN = 0.01
+STEADY_FOR_S = 5.0
 
 
 def folder(work, name, kit):
@@ -120,6 +134,19 @@ class Started:
     def stop(self):
         self.a.stop()
 
+    def steady_private_kb(self):
+        """Private memory once two reads STEADY_GAP_S apart agree within STEADY_WITHIN; the last
+        read if they never do within STEADY_FOR_S (the bound then judges it)."""
+        end = time.monotonic() + STEADY_FOR_S
+        last = self.private_kb()
+        while time.monotonic() < end:
+            time.sleep(STEADY_GAP_S)
+            now = self.private_kb()
+            if last and abs(now - last) <= STEADY_WITHIN * last:
+                return now
+            last = now
+        return last
+
 
 def sway_close(pid):
     r = subprocess.run(["swaymsg", f"[pid={pid}] kill"], capture_output=True, text=True, timeout=10)
@@ -155,8 +182,7 @@ def kept_on_sway(work):
             if i == 0:
                 check("lifetime.sway.kept", s.alive() and window_rect(s.pid) is None and closed == 1 and not s.closings() and not s.cmd("state")["isRendered"],
                       {"alive": s.alive(), "window": window_rect(s.pid), "onClose": closed, "closing": s.closings()})
-                s.a.inspect.idle(5)
-                kept_kb = s.private_kb()
+                kept_kb = s.steady_private_kb()
             if not s.alive():
                 problems.append(f"round {i}: the process ended at the close")
                 break

@@ -5,7 +5,7 @@ status: in-progress
 owner: header navigation agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:01Z
+updated: 2026-12-22T17:05Z
 waiting: the owner
 preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: a long title, scrolled (compare)
 ---
@@ -29,6 +29,9 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
 - 2026-12-22T17:00Z agent, iteration 1: Four header patterns for a window with pages, over a Settings-like window laid out as T372 (sidebar of areas, content at full height, the header on the line of the window's lights)
   - Look at: the switch at the top of the compare entry flips A (Back and the title), B (Back and Forward joined, as Files: they walk the places shown), C (a path of crumbs, each a way back) and D (Back names where it goes, the title centered). It opens on Network › Wi‑Fi › Home Network; click down to DNS Servers or an app's Notifications, Command-[ and Command-] go back and forward, a search for "dns" opens a page four levels in. The title cross-fades on a change and the content is the new page at once, with no slide. The second entry shows the four side by side on a long title, scrolled under the header.
   - your turn: which pattern reads best to you when you are lost, and should Back mean the page that holds this one (A, C, D) or the places you came through (B)?
+- 2026-12-22T17:05Z agent, iteration 2: Two changes, from the coordinator's look at iteration 1: D's long title now slides off center and takes all the room after Back before it is cut (it was cut early with free room on both sides); and a second switch, Where the header starts, puts Back and the title on the content column's edge (the panels' edge) instead of the card's edge
+  - Look at: the compare entry with D and a long title (the second entry shows it, three levels into Wi‑Fi), and flip the second switch on a wide window: at the card's edge the header lines up with nothing below it; on the column it stands over the panels.
+  - your turn: the same question as before (which pattern, and Back as the parent or as the places you came through), and which edge the header starts from.
 
 ## Done when
 
@@ -61,3 +64,5 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
   - Looked at off-screen, light and dark, at scale 2; fixed: the long title drew past its box (CrossFade's text did not shrink; one-line fix on the branch, told to the coordinator), crumbs cut to two letters, link rows' hairline running to the panel's edge.
   - Not possible yet: the mouse's back button and a touchpad swipe (the framework has no event for either).
 - 2026-12-22T17:01Z checked: A short study of how other systems do it, from their public guidelines, with what each gets right and wrong, in the task's log
+- 2026-12-22T17:05Z Iteration 2 posted (8th commit on the branch, see git log): D's centered title slides off center before it is cut (flex only: the renderer has no grid and no flex basis, so a transparent stand-in as wide as Back balances it); a second switch puts the header on the content column's edge or the card's. The coordinator's rulings: CrossFade truncation is T547 (the fix stays on this branch for the round), mouse back and swipe T548, scroll position T549, a Button's label holding a CrossFade only if the owner leans to D.
+- 2026-12-22T17:05Z Correction to the last entry: iteration 2 is commit 46a5bb8a on kit/t545-header-navigation.
