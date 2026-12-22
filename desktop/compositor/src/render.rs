@@ -1539,6 +1539,20 @@ fn window_framed<R>(
             }
         }
     };
+    // The window's material, then its shadow behind it, which its backdrop
+    // leaves out (blur.rs, `skip`).
+    let shadow_behind = |r: &mut R, out: &mut Vec<OutElem<R>>, m: Option<crate::blur::MaterialElement<R::TextureId>>| {
+        let at = m.map(|m| {
+            out.push(OutElems::Material(m));
+            out.len() - 1
+        });
+        let before = out.len();
+        memory(r, out, &f.shadow);
+        let n = out.len() - before;
+        if let Some(OutElems::Material(m)) = at.and_then(|i| out.get_mut(i)) {
+            m.skip = n;
+        }
+    };
     memory(r, out, &f.bar);
     if let Some(s) = &f.spinner {
         memory(r, out, std::slice::from_ref(s));
@@ -1596,8 +1610,7 @@ fn window_framed<R>(
                 out.push(OutElems::Rounded(Rounded { inner: e, clip, was, hidden, outside_only: false, at }));
             }
         }
-        memory(r, out, &f.shadow);
-        out.extend(own().map(OutElems::Material));
+        shadow_behind(r, out, own());
         if let Some((at, buf)) = &f.backdrop {
             let geo = placed(*at);
             out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo }));
@@ -1626,8 +1639,7 @@ fn window_framed<R>(
             out.extend(tree(r).into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, rect)).map(OutElems::Crop));
         }
     }
-    memory(r, out, &f.shadow);
-    out.extend(own().map(OutElems::Material));
+    shadow_behind(r, out, own());
     if let Some((at, buf)) = &f.backdrop {
         let geo = placed(*at);
         out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo }));

@@ -4,8 +4,8 @@
 //! The look is ours alone, one material (D226): `SIGMA_PT` and `SATURATION`.
 //!
 //! - **In the scene** a surface's material is one element (`MaterialElement`),
-//!   placed right behind the surface (for a window, behind its own shadow
-//!   too, so that the shadow is not in its backdrop). It is built empty;
+//!   placed right behind the surface (for a window, in front of its own
+//!   shadow, which its backdrop leaves out: `skip`). It is built empty;
 //!   before the pass (`prepass_gles`, `prepass_pixman`), back to front, each
 //!   is given its blurred picture.
 //! - **Seen**: the parts of a material, less what is opaque in front of it in
@@ -183,6 +183,10 @@ pub struct MaterialElement<T> {
     tex: Option<(T, Rectangle<i32, Physical>)>,
     /// Where it is opaque, relative to `geo`.
     opaque: Vec<Rectangle<i32, Physical>>,
+    /// How many elements right behind it are its window's own shadow: not
+    /// in its backdrop (it is drawn in front of them, so that the shadow's
+    /// slices, which reach under the window's edge, do not darken it).
+    pub skip: usize,
 }
 
 impl<T> MaterialElement<T> {
@@ -200,6 +204,7 @@ impl<T> MaterialElement<T> {
             damage: DamageSnapshot::empty(),
             tex: None,
             opaque: Vec::new(),
+            skip: 0,
         })
     }
 }
@@ -558,7 +563,7 @@ where
     let at = seen.iter().copied().reduce(|a, b| a.merge(b))?;
     let m = margin(scale);
     let region = Rectangle::<i32, Physical>::new((at.loc.x - m, at.loc.y - m).into(), (at.size.w + 2 * m, at.size.h + 2 * m).into()).intersection(out)?;
-    let behind: Behind = elems[i + 1..]
+    let behind: Behind = elems[start(elems, i)..]
         .iter()
         .filter_map(|e| {
             let g = e.geometry(sc);
@@ -583,7 +588,7 @@ where
             return true;
         }
         if wc != nc {
-            let Some(e) = elems[i + 1..].iter().find(|e| e.id() == nid) else { return true };
+            let Some(e) = elems[start(elems, i)..].iter().find(|e| e.id() == nid) else { return true };
             let local = Rectangle::new((region.loc.x - ng.loc.x, region.loc.y - ng.loc.y).into(), region.size);
             if e.damage_since(sc, Some(*wc)).iter().any(|d| d.overlaps(local)) {
                 return true;
@@ -591,6 +596,20 @@ where
         }
     }
     false
+}
+
+/// Where the backdrop of the material at `i` starts in the frame's list:
+/// past its own window's shadow.
+fn start<R>(elems: &[OutElem<R>], i: usize) -> usize
+where
+    R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let skip = match &elems[i] {
+        OutElems::Material(m) => m.skip,
+        _ => 0,
+    };
+    (i + 1).saturating_add(skip).min(elems.len())
 }
 
 /// The materials of a frame's list, back to front.
@@ -664,7 +683,7 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
             } else if again {
                 entry.frozen = false;
                 let t = Instant::now();
-                match blur_gles(r, &elems[i + 1..], p.region, p.at, scale, &mut cache.gles_chain, entry.tex.take().filter(|t| t.size().w == p.at.size.w && t.size().h == p.at.size.h)) {
+                match blur_gles(r, &elems[start(elems, i)..], p.region, p.at, scale, &mut cache.gles_chain, entry.tex.take().filter(|t| t.size().w == p.at.size.w && t.size().h == p.at.size.h)) {
                     Ok(tex) => {
                         entry.bytes = (p.at.size.w as usize) * (p.at.size.h as usize) * 4;
                         entry.tex = Some(tex);
@@ -1059,7 +1078,7 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
             } else if again {
                 entry.frozen = false;
                 let t = Instant::now();
-                match blur_pixman(r, &elems[i + 1..], p.region, p.at, &p.seen, &parts, scale, &mut cache.pixman_scratch) {
+                match blur_pixman(r, &elems[start(elems, i)..], p.region, p.at, &p.seen, &parts, scale, &mut cache.pixman_scratch) {
                     Ok(tex) => {
                         entry.bytes = (p.at.size.w as usize) * (p.at.size.h as usize) * 4;
                         entry.tex = Some(tex);

@@ -78,8 +78,10 @@ Ruled: the client marks where, the compositor decides how.
 ## 4. Where it is drawn
 
 - **Behind**: everything below the surface in the scene: other windows, layers, the background.
-  For a popup that includes its own parent window. For a window, not its own shadow: the blur is
-  placed under the shadow, so the material does not darken at the window's edges.
+  For a popup that includes its own parent window. For a window, not its own shadow: the
+  material is drawn in front of the shadow (whose slices reach under the window's edge, by its
+  radius) and the shadow is left out of what it blurs, so the material neither darkens at the
+  window's edges nor shows a band there.
 - **Corners**: each rectangle at its own radius; a toplevel's rectangles also cut by the window's
   rounded outline (its shape radius), as its surfaces are. On OpenGL ES by the corner program
   that already cuts windows; on pixman by a mask applied as the blurred picture is made.
