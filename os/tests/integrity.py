@@ -2997,12 +2997,12 @@ def t_play():
             "inspect interface and 'the wrnog word' typed on the VM's keyboard, with no press or focus given first (its field "
             "takes the focus as the window appears, T353): within 20 s its tree has one field whose "
             "misspelled words are exactly ['wrnog'], with en_US, and whose value reads 'the wrnog word' (what draws it under "
-            "the shipped painter setting is recorded). A second demo window (DEMO_TAB=text, its inspect interface, and "
+            "the shipped painter setting is recorded). The session's demo is closed and a second demo window opened (DEMO_TAB=text, framed by ours, its inspect interface, and "
             "RUNE_CPU_FIRST=off: the GPU asked for from the first frame, as kit's drawn-on.gpu check does) is listed within "
             "60 s; within 30 s its inspect window request's drawnOn reads gpu or gpu-software with the adapter named (T042); and after a click on its field ja-field (東京 five "
             "times), a double-click on the field's third ideograph and x typed on the VM's keyboard, the field reads 東京 "
             "five times with exactly one 東京 replaced by x, within 10 s (the system's ICU; T042). That window is 1000x680, so its "
-            "lower edge lies above the strip: in G7-japanese.png each of its lower corners with no other window within 40 points "
+            "lower edge lies above the strip: in G7-japanese.png each of its lower corners with no other window within 24 points "
             "reads a radius within 3 of G7_FRAME_RADIUS (18, T450), fitted to how far the outline is cut in its 10 lowest rows. With the pointer moved by the VM's USB tablet, the pixels "
             "that differ around it from a dump with the pointer far away (Tasks closed first, so that the screen has an empty "
             "place) read as the arrow (its hot spot near the top "
@@ -3425,14 +3425,24 @@ def t_play():
         # 東京 five times with no space: a click gives it the focus, a
         # double-click on its third character selects a word, and x typed
         # over it is read back from the tree. One 東京 replaced by x passes;
-        # one ideograph replaced would be the fallback.
+        # one ideograph replaced would be the fallback. The session's demo is
+        # closed first, and this one, framed by ours like it (a title bar,
+        # no --title-bar hidden), stays open for the steps after: with
+        # nothing under its lower corners but the desktop, they are read
+        # below (T450). Opened with --title-bar hidden, a window has no
+        # frame of ours, and square corners (run 51017273529).
+        for row in unit_of("io.rouge.Demo"):
+            v.run(f"{mgr} systemctl --user stop {row[0]}", timeout=60)
+        end = time.time() + 30
+        while time.time() < end and any(w.get("app_id") == "io.rouge.Demo" for w in windows()):
+            time.sleep(2)
         ja_sock = f"/run/user/{uid}/g7-ja.sock"
         ja_unit = "app-io.rouge.Demo@7a9a1.service"
         before = {w.get("id") for w in windows() if w.get("app_id") == "io.rouge.Demo"}
         rc, out = rcrun(f"{mgr} systemd-run --user --quiet --collect --slice=app.slice --unit={ja_unit} "
                         f"--setenv=KIT_INSPECT={ja_sock} --setenv=DEMO_TAB=text --setenv=DEMO_DB=/run/user/{uid}/g7-ja.db "
                         f"--setenv=RUNE_CPU_FIRST=off "
-                        f"/usr/bin/kit-react start --app /usr/lib/rouge/apps/demo --size 1000x680 --title-bar hidden",
+                        f"/usr/bin/kit-react start --app /usr/lib/rouge/apps/demo --size 1000x680",
                         timeout=60, lines=3)
         ja_win, field, ja_value, end = None, None, None, time.time() + 60
         while time.time() < end and not (ja_win and field):
@@ -3497,9 +3507,10 @@ def t_play():
                   f"ja-field {field}; after a click, a double-click on its third ideograph and x typed: {ja_value!r}")
         jw, jh, jpx = screendump(qsock, "G7-japanese")
 
-        # A framed window's lower corners (T450): the window is 680 points
-        # tall, so its lower edge lies above the strip, and each lower corner
-        # with no other window within 40 points is read from G7-japanese.
+        # A framed window's lower corners (T450): the window's content is 680
+        # points tall, so its frame's lower edge lies above the strip, and
+        # each lower corner with no other window within 24 points (the
+        # radius and a margin) is read from G7-japanese.
         # Up from the edge, row by row (1 to 10), the first pixel in from the
         # side that has the window's own colour (within 20 of the colour 24
         # points inside the corner) gives how far the outline is cut there;
@@ -3524,8 +3535,9 @@ def t_play():
                 return tuple(jpx[i:i + 3])
             for side in ("left", "right"):
                 cx = fx if side == "left" else fx + fw_
-                if any(ox < cx + 40 and cx - 40 < ox + ow_ and oy < bottom + 40 and bottom - 40 < oy + oh_
-                       for ox, oy, ow_, oh_ in others) or not (0 <= fx and fx + fw_ <= jw and bottom + 2 <= jh):
+                m = G7_FRAME_RADIUS + 6
+                if any(ox < cx + m and cx - m < ox + ow_ and oy < bottom + m and bottom - m < oy + oh_
+                       for ox, oy, ow_, oh_ in others) or not (0 <= fx and fx + fw_ <= jw and bottom <= strip_top + 1):
                     corners[side] = "covered, or off the screen: not read"
                     continue
                 ix = fx + G7_FRAME_RADIUS + 24 if side == "left" else fx + fw_ - 1 - G7_FRAME_RADIUS - 24
@@ -3549,10 +3561,6 @@ def t_play():
         checks["a framed window's lower corners have the design's radius"] = (
             bool(read) and all(abs(r - G7_FRAME_RADIUS) <= 3 for r in read))
         ev.append(f"--- the second demo window's lower corners in G7-japanese (radius asked {G7_FRAME_RADIUS}, within 3): {corners}")
-        v.run(f"{mgr} systemctl --user stop {ja_unit}", timeout=60)
-        end = time.time() + 30
-        while time.time() < end and any(w.get("app_id") == "io.rouge.Demo" and w.get("id") not in before for w in windows()):
-            time.sleep(2)
 
         # The pointer's cursor (T312): our set, drawn by the painter. Over a
         # frame's edge (4 points outside a framed window, in the band that
