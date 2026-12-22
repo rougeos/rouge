@@ -15,8 +15,8 @@ and how long after that the app had answered everything sent before it.
   (test/app/backToBack.tsx): the numbers.
 
 Each line gives, for key presses and for releases apart: how many were held, and the spread of
-`held` (the hold strict order gives) and of `waited` (from the key's arrival to the window's hook,
-the delivery's own delay).
+the hold (with the renderer's hold, the time an input spent in it; with `KIT_INPUT_HOLD=0`, the
+time it would have) and of `waited` (from the key's arrival to the window's hook).
 """
 import json, os, re, subprocess, sys, time
 
@@ -96,7 +96,10 @@ def summary(es, answers):
         ks = [e for e in es if e["kind"] == kind]
         if not ks and kind == "repeat":
             continue
-        out[kind] = {"n": len(ks), "held": sum(1 for e in ks if e["held"] > 0), "held_ms": spread([e["held"] for e in ks]),
+        # Held: it came out of the renderer's hold (its wait is then in `waited`), or, without the
+        # hold (KIT_INPUT_HOLD=0), it found the app with an answer outstanding (`held`).
+        held = [e for e in ks if e.get("replayed") or e["held"] > 0]
+        out[kind] = {"n": len(ks), "held": len(held), "held_ms": spread([e["held"] + (e["waited"] if e.get("replayed") else 0) for e in ks]),
                      "waited_ms": spread([e["waited"] for e in ks])}
     return out
 

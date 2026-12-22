@@ -33,6 +33,10 @@ use crate::view::Host;
 
 pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
     rune::set_scroll_physics(scroll_physics(p.scroll_physics));
+    // A discrete input waits for the app's answer to the input before it (busy.rs, the input hold).
+    if crate::busy::hold_on() {
+        rune::set_input_hold(crate::busy::hold_verdict);
+    }
     MAC_LIST.store(p.scroll_physics == ScrollPhysics::MacList, Ordering::Relaxed);
     app = app.trackpad_momentum(true);
     if cfg!(target_os = "macos") && p.scroll_physics == ScrollPhysics::MacList {

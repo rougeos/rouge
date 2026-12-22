@@ -37,6 +37,8 @@ use crate::now_ms;
 static JS_SINCE: AtomicU64 = AtomicU64::new(0);
 /// The window is drawn busy (worker model).
 static SHOWN: AtomicBool = AtomicBool::new(false);
+/// Since when it is (wall clock, ms).
+static SHOWN_AT: AtomicU64 = AtomicU64::new(0);
 
 struct Log {
     /// Since when the app has not answered, if it has not.
@@ -124,6 +126,9 @@ pub fn pong(seq: u64) {
     if !GONE.load(Ordering::Acquire) && SHOWN.swap(false, Ordering::AcqRel) {
         end();
         redraw();
+    } else if held_input() && outstanding() == (0, 0) {
+        // Input waits in the renderer for this answer: the loop goes on with it.
+        redraw();
     }
     settle_held();
 }
@@ -180,6 +185,55 @@ pub fn outstanding() -> (u64, u64) {
     (events, SUBMITTED.load(Ordering::Acquire).saturating_sub(APPLIED.load(Ordering::Acquire)))
 }
 
+// ------------------------------------------------------------------ the input hold
+//
+// T444 (docs/proposals/held-input.md): the renderer asks, for each discrete input (a button, a
+// key, input-method text), whether it must wait; a held input waits with everything after it, in
+// order, and is judged once the app has answered every event sent before it and the tree is
+// rebuilt from that answer. Nothing waits while nothing is outstanding. The bound is the busy
+// limit: once the window is drawn busy, presses are dropped (the busy layer took them before),
+// and keys wait for the answer (type-ahead through a stall), for at most `TYPE_AHEAD` more.
+
+/// How long keys wait through a stall, past the moment the window was drawn busy.
+const TYPE_AHEAD_MS: u64 = 10_000;
+
+/// The hold is on: always, but with `KIT_INPUT_HOLD=0` (to measure without it).
+pub fn hold_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("KIT_INPUT_HOLD").map_or(true, |v| v != "0"))
+}
+
+/// Input waits in the renderer's hold.
+fn held_input() -> bool {
+    hold_on() && rune::input_held()
+}
+
+/// The highest event count a ping of the hold's own has asked about.
+static ASKED: AtomicU64 = AtomicU64::new(0);
+
+/// The renderer's question: may this input go now?
+pub fn hold_verdict(kind: rune::HoldInput) -> rune::InputHold {
+    use rune::{HoldInput, InputHold};
+    if outstanding() == (0, 0) {
+        return InputHold::Go;
+    }
+    if shown() {
+        let busy_for = (now_ms() as u64).saturating_sub(SHOWN_AT.load(Ordering::Acquire));
+        return match kind {
+            HoldInput::Pointer => InputHold::Drop,
+            HoldInput::Key if GONE.load(Ordering::Acquire) || busy_for > TYPE_AHEAD_MS => InputHold::Drop,
+            HoldInput::Key => InputHold::Wait,
+        };
+    }
+    // Ask the app now whether it has reached what was sent, once a count: its answer, not the
+    // watchdog's next ping (at most every 50 ms), lets the input go.
+    let sent = SENT.load(Ordering::Acquire);
+    if ASKED.fetch_max(sent, Ordering::AcqRel) < sent {
+        ask();
+    }
+    InputHold::Wait
+}
+
 // ------------------------------------------------------------------ input that strict order holds
 //
 // T444 (docs/proposals/held-input.md): a discrete input that comes while the app has an answer
@@ -191,7 +245,9 @@ pub fn outstanding() -> (u64, u64) {
 //     {"event":"hold","kind":"key","at":<arrival, wall ms>,"waited":<ms>,"held":<ms>}
 //
 // `waited` is from its arrival to the hook, `held` from the hook to that answer (0 when nothing
-// was outstanding). Strict order holds the input for their sum. Each time the app has answered
+// was outstanding), `replayed` whether it came out of the renderer's hold (then `waited` is
+// mostly the time it was held). Without the hold (`KIT_INPUT_HOLD=0`) strict order would hold
+// the input for `held`. Each time the app has answered
 // everything sent to it, `{"event":"answered","at":<wall ms>}`: how long the app took to answer
 // an input, whether or not the next one came in time to wait for it.
 
@@ -206,6 +262,7 @@ struct Held {
     kind: &'static str,
     arrived: f64,
     reached: f64,
+    replayed: bool,
 }
 
 static HELD: Mutex<Vec<Held>> = Mutex::new(Vec::new());
@@ -223,11 +280,12 @@ pub fn trail() {
 pub fn input_reached(kind: &'static str, waited_ms: f64) {
     let reached = now_ms();
     let arrived = reached - waited_ms;
+    let replayed = rune::input_replayed();
     if outstanding() == (0, 0) {
-        log_held(kind, arrived, reached, reached);
+        log_held(kind, arrived, reached, reached, replayed);
         return;
     }
-    HELD.lock().unwrap().push(Held { kind, arrived, reached });
+    HELD.lock().unwrap().push(Held { kind, arrived, reached, replayed });
     // The answer may have come between the two reads.
     settle_held();
 }
@@ -243,13 +301,13 @@ fn settle_held() {
         eprintln!("{}", json!({"event": "answered", "at": (at * 100.0).round() / 100.0}));
     }
     for h in done {
-        log_held(h.kind, h.arrived, h.reached, at);
+        log_held(h.kind, h.arrived, h.reached, at, h.replayed);
     }
 }
 
-fn log_held(kind: &str, arrived: f64, reached: f64, answered: f64) {
+fn log_held(kind: &str, arrived: f64, reached: f64, answered: f64, replayed: bool) {
     let r = |v: f64| (v * 100.0).round() / 100.0;
-    eprintln!("{}", json!({"event": "hold", "kind": kind, "at": r(arrived), "waited": r(reached - arrived), "held": r(answered - reached)}));
+    eprintln!("{}", json!({"event": "hold", "kind": kind, "at": r(arrived), "waited": r(reached - arrived), "held": r(answered - reached), "replayed": replayed}));
 }
 
 /// The app's JavaScript thread has ended (and no new one has connected).
@@ -279,6 +337,7 @@ pub fn app_gone(why: &str) {
 
 fn show() {
     if !SHOWN.swap(true, Ordering::AcqRel) {
+        SHOWN_AT.store(now_ms() as u64, Ordering::Release);
         redraw();
     }
 }
