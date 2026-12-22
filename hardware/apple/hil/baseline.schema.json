@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rougeos.org/schemas/apple-hil-baseline.schema.json",
+  "title": "Rouge Apple Silicon HIL Baseline",
+  "description": "Schema for external per-board hardware-in-the-loop regression baselines supplied at runtime via --baseline, --baselines-dir, or ROUGE_HIL_BASELINES_DIR.",
+  "type": "object",
+  "required": [
+    "board",
+    "soc",
+    "dtb",
+    "min_kernel_prefix",
+    "expected_cpus_online",
+    "native_panel_mode",
+    "bootargs",
+    "usb_gadget_max_boot_s",
+    "power_budget_w"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Optional URI reference to this JSON Schema."
+    },
+    "board": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Target board profile identifier (e.g. 'synthetic-arm64')."
+    },
+    "soc": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Target SoC family identifier (e.g. 'synthetic-soc')."
+    },
+    "dtb": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Relative path to the Device Tree Blob inside the staged kernel bundle."
+    },
+    "min_kernel_prefix": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Expected version substring in 'uname -r' output."
+    },
+    "expected_cpus_online": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Expected contents of /sys/devices/system/cpu/online (e.g. '0-7')."
+    },
+    "native_panel_mode": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Expected internal display DRM mode string (e.g. '1920x1080')."
+    },
+    "bootargs": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Kernel command line for tethered boot. Must include non-destructive safety flags 'apple_sep.keystore_only=1' and 'apple_sep.xart_guard=1'."
+    },
+    "usb_gadget_max_boot_s": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Maximum allowed seconds from kernel handoff to USB CDC-ACM serial enumeration."
+    },
+    "power_budget_w": {
+      "type": "object",
+      "description": "Maximum allowed idle power draw (watts) reported by hwmon.",
+      "required": [
+        "display_on_system_max",
+        "display_on_soc_max",
+        "dpms_off_system_max",
+        "dpms_off_soc_max"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "display_on_system_max": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Maximum total system idle power (watts) with display active."
+        },
+        "display_on_soc_max": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Maximum SoC idle power (watts) with display active."
+        },
+        "dpms_off_system_max": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Maximum total system idle power (watts) with display blanked (strictly less than display_on_system_max)."
+        },
+        "dpms_off_soc_max": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Maximum SoC idle power (watts) with display blanked."
+        }
+      }
+    },
+    "must_suspend_darts": {
+      "type": "array",
+      "description": "Platform IOMMU device names expected to enter runtime 'suspended' state at idle.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "must_be_off_domains": {
+      "type": "array",
+      "description": "Generic power domain (pm_genpd) names expected to report an 'off' state at idle.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "expected_pci_ids": {
+      "type": "array",
+      "description": "PCI vendor:device ID strings expected under /sys/bus/pci/devices/ (e.g. '1234:5678').",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "expected_input_devices": {
+      "type": "array",
+      "description": "Device name substrings expected in /proc/bus/input/devices 'N:' entries.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "expected_asound_cards": {
+      "type": "array",
+      "description": "Audio card substrings expected in /proc/asound/cards (e.g. snd-soc-macaudio entries).",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "expect_dwc3_int_ep_quirk": {
+      "type": "boolean",
+      "description": "Whether dmesg must report the DWC3 interrupt-endpoint-as-bulk quirk."
+    },
+    "min_usb4_domains": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Minimum number of Thunderbolt/USB4 domains expected under /sys/bus/thunderbolt/devices/."
+    },
+    "expect_pmgr_misc_idle": {
+      "type": "boolean",
+      "description": "Whether debugfs must report 'tier=idle' when the display is blanked."
+    }
+  }
+}

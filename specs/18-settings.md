@@ -1,0 +1,84 @@
+# Settings pages supplied by components
+
+**Proposal for [Q208 and Q209](open-questions.md), T398.** The owner asked whether a compatibility package could update its page and services between OS releases. The example below describes the product we would like to support. It makes no claim about compatibility with a particular provider or device.
+
+## What is decided
+
+[Settings ships in the image](03-app-model.md) and has no privileges of its own (D203). The user adds an online account once and can use it in [several apps](17-first-party-apps.md) (D92). The [local account service](26-account-service.md) signs the person into the machine. That is a different responsibility.
+
+[D500](../decisions/D500-account-providers-and-protocol-adapters.md) adds a distinction between an account package and a reusable protocol adapter. Apple and Google each have an account package. Users can add several accounts from one provider where supported. Our own future services use the signed-in system account without a second setup. Mail reaches the protocol components selected for its accounts. See [how an account connects to several apps](19-adapters.md).
+
+The owner chose a trial with native Kit rows and a separately updated test Flatpak on 2026-12-22 (T398). The production interface, placement of ordinary app preferences and service design are still proposals.
+
+## Who owns the page
+
+Keep one Settings app responsible for the window, navigation, search, accessibility, page identity and consent. Each component owns the contents of its pages and the code behind them. Use two ways to deliver a page.
+
+| What the user changes | Who supplies the page | Who carries out the change |
+| --- | --- | --- |
+| A machine setting such as Wi-Fi, updates or local users | The component ships a Kit page in the image. Settings assembles these pages at build time. | The relevant [OS service](../os/docs/service.md) checks the caller and applies the change. |
+| A personal integration such as an online account | An approved first-party Flatpak supplies the page through a sandboxed process. Settings draws its controls with Kit. | A service for the signed-in person manages the account. The desktop and OS mediate access to shared resources. |
+
+Ship the personal integration as an ordinary app Flatpak with two entry points. One runs only while the page is open. The other handles provider-specific work under the session supervisor. It can connect an account to separately delivered protocol adapters. Closing Settings ends the first and leaves the second alone.
+
+For example, an update to an Apple account provider could add a Calendar selection list, fix a sync problem and change a troubleshooting flow in one release. It could use any control and operation the installed system already supports. A new control type, new privileged operation or driver would still require support in the image.
+
+## From search to a running page
+
+1. **Install or update.** Start with providers named in the image and distributed through our signed registry. The OS needs to verify the installed copy it will actually launch. A matching app ID or a writable installation record is insufficient. This depends on T245 and the trust trial in [D191](../decisions/D191-core-apps-start-in-the-image-as-flatpaks.md). T288 found that an older per-user copy can take precedence over one in the image.
+2. **Find.** Have the sandboxed reader validate a small description tied to that version at installation or update. It supplies stable page and control IDs, localized labels, keywords and availability conditions. Settings assigns each setting one home and can link to it from several places. A search hit can only open the assigned page and focus a row. Resolve the particular account on open. Searching never launches the provider, reads account data or turns on a radio.
+3. **Open.** Ask the OS launcher for a fixed command in that Flatpak. [Flatpak run](https://docs.flatpak.org/en/latest/flatpak-command-reference.html) supports choosing a command and dropping extra permissions with `--sandbox`. Try private input and output pipes first, with diagnostics kept off the message channel. Negotiate a protocol version before showing a page. The launcher chooses the command and the system supplies the provider name and icon.
+4. **Draw.** The process sends a small, typed tree of groups, switches, choices, status rows, links to approved destinations and buttons. A sandboxed reader checks message size, nesting, counts, values, allowed destinations and action IDs. Settings accepts only these typed values. It opens no supplied paths, interprets no markup and executes no provider code. Only the host can display credential or permission prompts.
+5. **Interact.** A click returns a row ID, the requested value and the page revision. The provider can change several rows together. Apply the entire reply in one render, dropping obsolete replies. An adapter could let the provider describe rows with React and [controller hooks](../kit/docs/app-structure.md). Rust could produce the same messages.
+6. **Leave or update.** Close the page process when leaving. End a session whose deployment changes, discard old replies and reopen against the new version. Keep a crash, timeout, removal or unsupported version local to this page. Show a reason and a way to retry or update. The host retains a way to stop work and remove grants even if the provider is gone.
+
+Start with a fixed set of rows agreed with Kit in T372 and T279. A static description reserves the positions of ordinary rows. Show them immediately with values pending and keep their size and order when values arrive. The provider can populate a list or open another step on request. The [UI thread](../kit/docs/threads.md) never waits for a reply. Try a two-second deadline for the first reply, then show “Provider unavailable” and Retry in the page. Measure cold and warm starts before settling that budget.
+
+The provider localizes each label, displayed value and accessible name for the session's locale, including plurals and text direction. Index the translated search terms and English equivalents. Omit an unknown summary. Limit update rates, use named icons and scope every ID to this provider. Keep complex controls such as display arrangement or device pairing in the corresponding built-in page.
+
+## One account, four independent choices
+
+Adding an Apple account would establish an identity. The user chooses each feature separately. The account page can show the four standard rows below. The service reports separately what was requested, what is authorized and what can run right now.
+
+| Row | What enabling it would request | What else the user might see |
+| --- | --- | --- |
+| Mail | Authorize a mail adapter for this account. Give approved apps access to mail operations. | Last successful sync or a request to sign in again. |
+| Calendar | Authorize a separate adapter and select calendars. | Turning it off stops only Calendar work. Mail keeps running. |
+| AirDrop | Link to the desktop's nearby sharing controls. Request discovery only after consent. | Show when the radio is off or the device lacks support. The OS owns the radio and driver. |
+| Universal Clipboard | Link to controls for allowed peers and clipboard sharing. The desktop mediates transfers. | Pause sharing when locked or another user is active. |
+
+The last two rows are summaries and links to host-owned screens. The host decides the targets. Peer authorization is separate from signing into an account. These features depend on capabilities that still need investigation. A provider update cannot silently enable them.
+
+**Feedback on a click.** For a local SQLite commit, [the next render sees all changes](10-reactive-data.md) (D70). A round trip to another process takes time. Show the requested change as pending immediately. Apply the confirmed value, status and dependent rows together, or restore the confirmed value with a reason on refusal. An enabled switch can coexist with “Waiting for network”. Settings keeps no second writable copy of the service's state.
+
+**Credentials and background work.** Keep a renewable sign-in in the person's protected store (T402, Q180). Only the authorized provider service should be able to renew it. Workers should receive short-lived, scoped access. Keep credentials out of page messages, app preferences, logs and search. A second command in the same Flatpak has the same app identity. Prove the page cannot obtain worker access or isolate the credential reader separately before using real accounts.
+
+Installation alone starts nothing at sign-in. Start workers only for enabled features while the person is signed in. Make them visible and stoppable independently of the page. Stop them before the encrypted folder closes at sign-out. Background controls (Q200) and scheduling under power and network limits remain open. The [product permission ceiling](../os/docs/flatpak-ceiling.md) currently grants no optional permissions. Network and service access need OS work.
+
+**Removal.** Before discarding unsent changes, offer to keep them. On removal deny new access locally even offline, stop associated work and ignore outstanding replies. Show remote revocation as pending until the provider confirms it, where supported. Leave other accounts, other users and the machine's Wi-Fi configuration alone.
+
+## Why use native rows
+
+[KDE's settings modules](https://develop.kde.org/docs/features/configuration/kcm/) show how a component can own a page. [Apple's Settings bundles](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/UserDefaults/Preferences/Preferences.html) show how a host can draw standard preferences. [GNOME Online Accounts](https://gnome.pages.gitlab.gnome.org/gnome-online-accounts/dbus-org.gnome.OnlineAccounts.Account.html) shows why an account needs per-feature state and a way to report problems. [Shopify's remote rendering](https://shopify.engineering/remote-rendering-ui-extensibility) is the closest model for a live page defined in another process.
+
+An alternative is for the provider to draw its own pixels. Wayland's [xdg-foreign](https://wayland.app/protocols/xdg-foreign-unstable-v2) establishes parent relationships between top-level windows. It does not put a window inside a scrolling Settings page. Kit has a [surface API](../kit/crates/core/src/surface.rs) and a [web view prototype](../kit/docs/web-view.md). A Flatpak surface would need a transport for frames, input, focus, text composition, scaling and accessibility. Native rows avoid that work and keep keyboard navigation and search consistent. Their cost is maintaining a versioned set of controls.
+
+## Reusing React across processes
+
+The [React renderer](../kit/packages/react/src/reconciler.ts) already batches changes at a commit. A provider can keep its React root mounted across clicks and use hooks, keyed children and batching (T488). The [current messages](../kit/crates/core/src/protocol.rs) address a whole window, including focus and commands. Some controls, such as [Select](../kit/packages/components/src/select.tsx), also query geometry synchronously. Forwarding all of this would couple provider releases to Kit internals and make a stalled provider harder to isolate.
+
+For the trial, keep the renderer inside the provider. Send one bounded, versioned group of values per commit over private pipes. Return the requested change with the row identity and the revision the user saw. Settings keeps the actual controls, geometry, accessibility and keyboard focus. Give the provider the session locale on open. A refused change restores the last confirmed value and supplies a reason in the same update.
+
+T489 used Kit's test host to observe one React root inside a signed test Flatpak. On Fedora arm64 with Flatpak 1.18.6 and Node 24, a synthetic Mail switch and status traveled over ordinary pipes. T491 exercised install, a signed update, rollback and removal. The host held a pipe open across the update and discarded a reply from the old deployment.
+
+The probe controlled updates itself. It did not authenticate the running process. Calendar appeared in the installed description only. Native focus, accessibility, search and presentation in Settings still need a trial. On the x86_64 development image (T494), a shell peer completed 1,000 exchanges with the patched Flatpak. Pipe closure reported termination immediately. The instance list could lag for seconds. This test did not run React on the image.
+
+## Smallest experiment
+
+Use one signed test Flatpak with fake data and no optional permissions. The [guest tests](../os/tests/flatpak-guest.py) cover launching a command and updating a package. Test the page inside Settings with a version change while it is open.
+
+1. Find Mail with the provider stopped. Open the account page, change one switch and verify pending, confirmation and refusal with a keyboard and a screen reader.
+2. Install a second version that adds Calendar with Settings open. Confirm the old process loses its session. Search for the new row and reopen it without restarting Settings or changing the OS.
+3. Try a timeout, a crash, an oversized reply, an incompatible protocol, removal and rollback. Check that the rest of Settings still works, stale events do nothing and the user can stop the integration.
+
+Use the results to judge whether the row vocabulary is sufficient. Placement of ordinary app preferences (Q208) and the architecture for adapters (Q209) remain open.

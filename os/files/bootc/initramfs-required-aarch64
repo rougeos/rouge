@@ -25,6 +25,7 @@ nvme_fabrics
 nvme_fc
 
 # MMC, SD and card readers.
+# (vub300 is no longer listed: Linux 7.4 removed that driver, T363.)
 cb710_mmc
 rtsx_pci_sdmmc
 rtsx_usb_sdmmc
@@ -34,7 +35,6 @@ tifm_sd
 toshsd
 ushc
 via_sdmmc
-vub300
 
 # UFS hosts.
 cdns_pltfrm

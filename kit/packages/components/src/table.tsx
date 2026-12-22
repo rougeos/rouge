@@ -45,15 +45,15 @@ import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronUp } from "@rouge-kit/icons";
 import { native, TemplateList, type AdjustEvent, type HostNode, type KeyDownEvent, type TrackEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
 import { ROW_INKS, rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
-import { strings as defaultStrings } from "./strings.ts";
 import { useInWindowCard } from "./window-context.ts";
+import { t, type Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -61,7 +61,7 @@ import { useInWindowCard } from "./window-context.ts";
 
 export interface TableColumn<T> {
   readonly id: string;
-  readonly title: string;
+  readonly title: Text;
   /** The cell's text for a row. */
   readonly value: (row: T) => string;
   /** A fixed width in points. Without it the column shares the width left with the other
@@ -143,7 +143,7 @@ let tableCount = 0;
 
 export interface TableProps<T> {
   /** The table's accessible name. */
-  readonly label: string;
+  readonly label: Text;
   readonly rows: readonly T[];
   /** A row's key: selection and events name rows by it. */
   readonly rowKey: (row: T) => string;
@@ -168,7 +168,7 @@ export interface TableProps<T> {
    *  A SelectionLookContext above sets it for every table inside. */
   readonly look?: SelectionLook;
   /** Shown when there are no rows. */
-  readonly emptyText?: string;
+  readonly emptyText?: Text;
   /** Its own edge, for a table set in a page rather than filling its area: the surface inside a
    *  0.5 pt line-1 hairline with 10 pt corners, which clip the header's press. Off by default: the
    *  table fills its area edge to edge (a window's content card), the area's edge its own. */
@@ -176,8 +176,12 @@ export interface TableProps<T> {
   /** When its rows fit, a drag still stretches the table and springs it back (`bounce-always-y` on
    *  its rows). Off by default: a table with nothing to scroll does not move. */
   readonly shouldBounce?: boolean;
-  /** Take the focus when the table appears. */
+  /** The table takes the keyboard focus as it appears, as a field's `shouldAutoFocus` does: in
+   *  the window's first frame or mounted later, the first element that asks, only when nothing in
+   *  the window has the focus, never inside an `ignoresAutoFocus` container (a canvas entry). The
+   *  panel a window starts in (docs/commands.md, "Focus scopes"). */
   readonly shouldAutoFocus?: boolean;
+
   /** Keep this row in view: the table is built showing it (its first frame is already there),
    *  and is moved to it, in the same frame, whenever the value changes (a row the app just added
    *  or came back to). Centred unless it is already in view. */
@@ -626,7 +630,7 @@ const CellNumberSecondary = tiwi.text`
 export function Table<T>(props: TableProps<T>) {
   const {
     label, rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, sort,
-    size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "fill", emptyText = defaultStrings.noItems,
+    size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "fill", emptyText = t`No Items`,
     isFramed = false, shouldBounce = false, shouldAutoFocus, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
     onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown,
   } = props;
@@ -664,11 +668,6 @@ export function Table<T>(props: TableProps<T>) {
     }
     s.onKey(e);
   };
-  useEffect(() => {
-    if (shouldAutoFocus && s.wrapRef.current) {
-      native.focus(s.wrapRef.current);
-    }
-  }, []);
   // The row to show: given to the list when it is built (`initialScroll`, before its first frame),
   // and sent with the commit that changes it afterwards (a layout effect's op travels in the same
   // batch), so no frame shows the list elsewhere first.
@@ -747,8 +746,8 @@ export function Table<T>(props: TableProps<T>) {
     if (c.minWidth != null) {
       return c.minWidth;
     }
-    const t = titles.current.get(c.id);
-    const r = t ? native.rect(t) : undefined;
+    const title = titles.current.get(c.id);
+    const r = title ? native.rect(title) : undefined;
     return Math.ceil((r?.[2] ?? 0) + (c.isNumeric ? TITLE_CHROME.numeric : TITLE_CHROME.text));
   };
   // A column's widest: its own, and what the table leaves once every other column has its width
@@ -821,6 +820,7 @@ export function Table<T>(props: TableProps<T>) {
       aria-multiselectable={selectionMode === "multiple"}
       testID={testID}
       focusable
+      autoFocus={shouldAutoFocus}
       forceState={forced.forceState}
       keys={SELECTABLE_KEYS}
       onKeyDown={onKey}
@@ -855,7 +855,7 @@ export function Table<T>(props: TableProps<T>) {
               {isResizing && before ? (
                 <ResizeHandle
                   role="separator"
-                  aria-label={defaultStrings.columnWidth.replace("{name}", before.title)}
+                  aria-label={t`${before.title} Width`}
                   testID={`${testID}-resize-${before.id}`}
                   cursor="col-resize"
                   focusable={false}

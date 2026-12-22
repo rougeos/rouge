@@ -59,6 +59,9 @@ pub enum Effect {
     Follow(String, NodeId),
     /// A text input was created; its state is in [`Tree::inputs`].
     InputCreated(NodeId),
+    /// An element other than an input was created with `autofocus` (a list): the backend gives
+    /// it the focus as it gives a field's (T094).
+    AutoFocusCreated(NodeId),
     /// The interface replaced an input's text; the backend replaces its editor's text.
     InputReplaced(NodeId),
     /// An input's `secure` or `multiline` changed.
@@ -178,12 +181,19 @@ impl Tree {
                     let state = InputState { value: String::new(), seq: 0, secure: props.secure, multiline: props.multiline };
                     self.inputs.insert(id, state);
                     self.effects.push(Effect::InputCreated(id));
+                } else if props.autofocus {
+                    self.effects.push(Effect::AutoFocusCreated(id));
                 }
                 if kind == Kind::TList {
                     self.set_template(id, &raw);
                 }
                 if kind == Kind::ShellSurface && props.shell.is_none() {
                     self.warnings.push(format!("shell surface {id}: no `shell` prop (its name and level)"));
+                }
+                if kind == Kind::ShellSurface
+                    && let Some(p) = props.shell.as_ref().and_then(crate::shell::ShellSurface::problem)
+                {
+                    self.warnings.push(p);
                 }
                 if kind == Kind::Image {
                     self.warnings.extend(crate::image::warnings(id, &props));
@@ -210,6 +220,11 @@ impl Tree {
                 }
                 let props = self.decode(&raw);
                 let n = self.nodes.get_mut(&id).expect("checked above");
+                if n.kind == Kind::ShellSurface
+                    && let Some(p) = props.shell.as_ref().and_then(crate::shell::ShellSurface::problem)
+                {
+                    self.warnings.push(p);
+                }
                 n.key = key_for(id, &props);
                 n.raw = raw;
                 if n.kind == Kind::Input
@@ -356,14 +371,16 @@ impl Tree {
 
     /// Problems found since the last call (props that could not be decoded).
     /// The shell surfaces at the top of the tree, in order, with their place on the display
-    /// (`docs/shell-surfaces.md`). One without a `shell` prop is left out (it was warned of).
+    /// (`docs/shell-surfaces.md`). One without a `shell` prop, or whose props have a problem
+    /// (`ShellSurface::problem`), is left out (it was warned of).
     pub fn shell_surfaces(&self) -> Vec<(NodeId, &crate::shell::ShellSurface)> {
         self.root
             .iter()
             .filter_map(|id| {
                 let n = self.nodes.get(id)?;
                 (n.kind == Kind::ShellSurface).then_some(())?;
-                Some((*id, n.props.shell.as_ref()?))
+                let s = n.props.shell.as_ref()?;
+                s.problem().is_none().then_some((*id, s))
             })
             .collect()
     }

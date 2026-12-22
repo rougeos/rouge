@@ -1,0 +1,49 @@
+#!/bin/bash
+# Inside the TEST image, as root (integrity test F1, task T373): what
+# fontconfig gives in the booted image. Every fontconfig call runs with a
+# fresh, empty HOME and cache folder of its own, as a person's first program
+# would, so that a font cache it had to build is seen (it would write it
+# there) and no cache left by an earlier call hides one.
+#
+#   fonts-guest.sh QUERIES
+#
+# QUERIES holds fc-match patterns, one a line. Prints, tab-separated:
+#   match   QUERY   FAMILY   what fc-match wrote on stderr (empty when clean)
+#   conf    a line of fc-conflist ("+ FILE: description" when read)
+#   link    where /etc/fonts/conf.d/52-rouge-fonts.conf leads (empty if nowhere)
+#   cache   the files a program's first fontconfig call wrote (0 when every
+#           cache in the image was valid), and FC_DEBUG's rebuilt folders
+#   journal_lines, journal  how many of this boot's journal lines name
+#           fontconfig, then the first 20 of them
+#   stderr  what fc-conflist and fc-list wrote on stderr
+set -u
+fresh() { t=$(mktemp -d /run/f1.XXXXXX); export HOME=$t XDG_CACHE_HOME=$t/cache XDG_CONFIG_HOME=$t/config XDG_DATA_HOME=$t/data; }
+tabs() { tr '\n\t' '  ' | sed 's/ *$//'; }
+
+# The cache first, before any other call: a first call must build nothing.
+fresh
+FC_DEBUG=16 fc-list > "$t.debug" 2>&1
+printf 'cache\twritten\t%s\n' "$(find "$t" -type f | wc -l)"
+printf 'cache\trebuilt\t%s\n' "$(grep -o 'FcDirCacheWriteDir dir "[^"]*"' "$t.debug" | sed 's/.*dir //' | tabs)"
+rm -rf "$t" "$t.debug"
+
+while IFS= read -r q; do
+  [ -n "$q" ] || continue
+  fresh
+  fam=$(fc-match -f '%{family[0]}' "$q" 2> "$t.err")
+  printf 'match\t%s\t%s\t%s\n' "$q" "$fam" "$(tabs < "$t.err")"
+  rm -rf "$t" "$t.err"
+done < "$1"
+
+fresh
+fc-conflist 2> "$t.err" | sed 's/^/conf\t/'
+printf 'stderr\tfc-conflist\t%s\n' "$(tabs < "$t.err")"
+fc-list : family > /dev/null 2> "$t.err"
+printf 'stderr\tfc-list\t%s\n' "$(tabs < "$t.err")"
+rm -rf "$t" "$t.err"
+printf 'link\t%s\n' "$(readlink -e /etc/fonts/conf.d/52-rouge-fonts.conf)"
+
+j=$(journalctl -b --no-pager -o cat | grep -i 'fontconfig')
+printf 'journal_lines\t%s\n' "$(printf '%s' "$j" | grep -c .)"
+printf '%s\n' "$j" | grep . | head -20 | sed 's/^/journal\t/'
+true

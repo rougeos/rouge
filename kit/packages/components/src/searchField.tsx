@@ -4,8 +4,8 @@
 import { search } from "@rouge-kit/icons";
 import type { FC } from "react";
 import type { ControlSize } from "./scale.ts";
-import { strings } from "./strings.ts";
 import { TextInput } from "./textInput.tsx";
+import { t, type Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -14,9 +14,9 @@ import { TextInput } from "./textInput.tsx";
 export interface SearchFieldProps {
   readonly value?: string;
   readonly defaultValue?: string;
-  /** The accessible name and the placeholder (strings.ts: "Search"). */
-  readonly label?: string;
-  readonly placeholder?: string;
+  /** The accessible name and the placeholder (default: "Search"). */
+  readonly label?: Text;
+  readonly placeholder?: Text;
   /** `light` (a fill-2 field with no edge, surface-2 while focused) sits with a toolbar's filled buttons. */
   readonly variant?: "base" | "light";
   readonly size?: ControlSize;
@@ -35,7 +35,7 @@ export interface SearchFieldProps {
 //
 
 export const SearchField: FC<SearchFieldProps> = props => {
-  const { value, defaultValue, label = strings.search, placeholder, variant, size, isDisabled, forceState, testID, onChange, onSubmit } = props;
+  const { value, defaultValue, label = t`Search`, placeholder, variant, size, isDisabled, forceState, testID, onChange, onSubmit } = props;
   return (
     <TextInput
       label={label}

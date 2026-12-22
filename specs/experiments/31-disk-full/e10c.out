@@ -1,0 +1,219 @@
+=== e10c-0-tiny
+[00:29:22] E10 part c ['0', 'tiny']; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:29:24] outer: 8589934592 on /dev/loop3, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:29:26] c margin 0.0 MiB, compress=zstd:1,discard=async: used 1024.0 of 2048.0 MiB; partition free set to 1024.0 MiB (aim 1024.0); image allocated 1036.0 MiB
+[00:29:27] c rounds: ['r0: 68 files, stopped by Read-only file system', 'r0 large files: Read-only file system', 'r0 small files: Input/output error at 0', "r0 syncfs: sync: error syncing '/scratch/e10/mnt-c/home/user': Input/output error", 'r0: READ-ONLY']
+[00:29:27] c after 1 s: read-only True; partition free 0.0 MiB; image allocated 2059.9 MiB; quota usage 2023.1 MiB; kernel lines: 24 ['[418178.715099] critical space allocation error, dev loop4, sector 6685184 op 0x1:(WRITE) flags 0x4000 phys_seg 20 prio class 2', '[418178.715139] BTRFS warning (device dm-1): bdev /dev/mapper/t452q-c unexpected block io error: 3', '[418178.716051] critical space allocation error, dev loop4, sector 6687744 op 0x1:(WRITE) flags 0x0 phys_seg 6 prio class 2', '[418178.716892] critical space allocation error, dev loop4, sector 6688512 op 0x1:(WRITE) flags 0x0 phys_seg 14 prio class 2', '[418178.716922] BTRFS warning (device dm-1): bdev /dev/mapper/t452q-c unexpected block io error: 3', '[418178.717701] critical space allocation error, dev loop4, sector 6690304 op 0x1:(WRITE) flags 0x4000 phys_seg 20 prio class 2']
+[00:29:27] c umount rc 0 
+[00:29:28] c probes (64 MiB accepted by write() without fsync, one a round): 0 accepted, 0 missing or different after the remount []
+[00:29:28] c verdict margin 0.0 MiB: 83 files fsynced and remembered, 0 missing or different []; kernel errors 24; read-only during the run True
+[00:29:29] c scrub: Error summary:    no errors found
+[00:29:29] teardown done; loops left: 0, maps left: 0
+
+=== e10c-0
+[00:28:58] E10 part c ['0']; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:28:59] outer: 8589934592 on /dev/loop3, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:29:01] c margin 0.0 MiB, compress=zstd:1,discard=async: used 1024.0 of 2048.0 MiB; partition free set to 1024.0 MiB (aim 1024.0); image allocated 1036.0 MiB
+[00:29:02] c rounds: ['r0: 68 files, stopped by Read-only file system', 'r0 large files: Read-only file system', 'r0 small files: Input/output error at 0', "r0 syncfs: sync: error syncing '/scratch/e10/mnt-c/home/user': Input/output error", 'r0: READ-ONLY']
+[00:29:02] c after 1 s: read-only True; partition free 0.0 MiB; image allocated 2059.9 MiB; quota usage 2023.1 MiB; kernel lines: 24 ['[418153.341309] critical space allocation error, dev loop4, sector 6683392 op 0x1:(WRITE) flags 0x4000 phys_seg 20 prio class 2', '[418153.341436] BTRFS warning (device dm-1): bdev /dev/mapper/t452q-c unexpected block io error: 3', '[418153.343096] critical space allocation error, dev loop4, sector 6685952 op 0x1:(WRITE) flags 0x4000 phys_seg 20 prio class 2', '[418153.343139] BTRFS warning (device dm-1): bdev /dev/mapper/t452q-c unexpected block io error: 3', '[418153.344109] critical space allocation error, dev loop4, sector 6688512 op 0x1:(WRITE) flags 0x4000 phys_seg 20 prio class 2', '[418153.344133] BTRFS warning (device dm-1): bdev /dev/mapper/t452q-c unexpected block io error: 3']
+[00:29:02] c umount rc 0 
+[00:29:03] c probes (64 MiB accepted by write() without fsync, one a round): 0 accepted, 0 missing or different after the remount []
+[00:29:03] c verdict margin 0.0 MiB: 83 files fsynced and remembered, 0 missing or different []; kernel errors 24; read-only during the run True
+[00:29:03] c scrub: Error summary:    no errors found
+[00:29:04] teardown done; loops left: 0, maps left: 0
+
+=== e10c-1024-2
+[00:51:58] E10 part c ['1024']; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:51:59] outer: 8589934592 on /dev/loop1, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:52:01] c margin 1024.0 MiB, compress=zstd:1,discard=async : used 1024.0 of 2048.0 MiB; partition free set to 2048.0 MiB (aim 2048.0); image allocated 1036.0 MiB
+[00:52:07] c rounds: ['r0: 68 files, stopped by No space left on device', 'r1: 83 files, stopped by No space left on device', 'r2: 68 files, stopped by No space left on device', 'r3: 59 files, stopped by No space left on device', 'r4: 37 files, stopped by No space left on device', "r4 syncfs: sync: error syncing '/scratch/e10/mnt-c/home/user': Input/output error", 'r4: READ-ONLY']
+[00:52:07] c after 7 s: read-only True; partition free 0.0 MiB; image allocated 3083.9 MiB; quota usage 1573.1 MiB; kernel lines: 23 ['[419538.565229] critical space allocation error, dev loop2, sector 7102976 op 0x1:(WRITE) flags 0x4000 phys_seg 20 prio class 2', '[419538.565335] BTRFS warning (device dm-0): bdev /dev/mapper/t452q-c unexpected block io error: 3', '[419538.570954] critical space allocation error, dev loop2, sector 7105536 op 0x1:(WRITE) flags 0x4000 phys_seg 20 prio class 2', '[419538.571011] BTRFS warning (device dm-0): bdev /dev/mapper/t452q-c unexpected block io error: 3', '[419538.572107] critical space allocation error, dev loop2, sector 7108096 op 0x1:(WRITE) flags 0x4000 phys_seg 20 prio class 2', '[419538.572144] BTRFS warning (device dm-0): bdev /dev/mapper/t452q-c unexpected block io error: 3']
+[00:52:07] c umount rc 0 
+[00:52:08] c probes (64 MiB accepted by write() without fsync, one a round): 5 accepted, 1 missing or different after the remount [('/scratch/e10/mnt-c/home/user/r4/probe', 'No such file or directory')]
+[00:52:08] c verdict margin 1024.0 MiB: 49 files fsynced and remembered, 0 missing or different []; kernel errors 23; read-only during the run True
+[00:52:08] c scrub: Error summary:    no errors found
+[00:52:09] teardown done; loops left: 0, maps left: 0
+
+=== e10c-1024-churn-crashed
+(The script stopped on the read-only folder before its checks: the folder went read-only in round 7; the probes were not checked. Fixed in the script; to be run again.)
+[01:04:00] E10 part c ['1024', 'churn']; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[01:04:02] outer: 8589934592 on /dev/loop1, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[01:04:04] c margin 1024.0 MiB, compress=zstd:1,discard=async : used 1024.0 of 2048.0 MiB; partition free set to 2048.0 MiB (aim 2048.0); image allocated 1036.0 MiB
+[01:04:29] teardown done; loops left: 0, maps left: 0
+Traceback (most recent call last):
+  File "specs/experiments/31-disk-full/e10-quota.py", line 841, in <module>
+    {"a": part_a, "b": part_b, "c": part_c, "d": part_d, "e": part_e, "e2": part_e2}[PART]()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "specs/experiments/31-disk-full/e10-quota.py", line 543, in part_c
+    os.unlink(old)
+    ~~~~~~~~~^^^^^
+OSError: [Errno 30] Read-only file system: '/scratch/e10/mnt-c/home/user/r7/probe'
+
+=== e10c-1024-meta
+[00:30:15] E10 part c ['1024', 'meta']; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:30:17] outer: 8589934592 on /dev/loop3, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:30:22] c margin 1024.0 MiB (metadata filled too), compress=zstd:1,discard=async: used 1024.0 of 2048.0 MiB; partition free set to 1881.0 MiB (aim 2048.0); image allocated 1037.6 MiB
+[00:30:34] c rounds: ['r0: 68 files, stopped by No space left on device', 'r1: 83 files, stopped by No space left on device', 'r2: 68 files, stopped by No space left on device', 'r3: 59 files, stopped by No space left on device', 'r4: 37 files, stopped by No space left on device', "r4 syncfs: sync: error syncing '/scratch/e10/mnt-c/home/user': Read-only file system", 'r4: READ-ONLY']
+[00:30:34] c after 11 s: read-only True; partition free 0.0 MiB; image allocated 2918.5 MiB; quota usage 1580.9 MiB; kernel lines: 24 ['[418243.994250] critical space allocation error, dev loop4, sector 365280 op 0x1:(WRITE) flags 0x1800 phys_seg 1 prio class 2', '[418243.996194] BTRFS warning (device dm-1): bdev /dev/mapper/t452q-c unexpected block io error: 3', '[418243.998920] critical space allocation error, dev loop4, sector 365312 op 0x1:(WRITE) flags 0x1800 phys_seg 2 prio class 2', '[418243.998950] BTRFS warning (device dm-1): bdev /dev/mapper/t452q-c unexpected block io error: 3', '[418243.998971] BTRFS warning (device dm-1): bdev /dev/mapper/t452q-c unexpected block io error: 3', '[418244.002440] critical space allocation error, dev loop4, sector 365376 op 0x1:(WRITE) flags 0x1800 phys_seg 1 prio class 2']
+[00:30:34] c umount rc 0 
+[00:30:42] c probes (64 MiB accepted by write() without fsync, one a round): 5 accepted, 1 missing or different after the remount [('/scratch/e10/mnt-c/home/user/r4/probe', 'No such file or directory')]
+[00:30:42] c verdict margin 1024.0 MiB meta: 49 files fsynced and remembered, 0 missing or different []; kernel errors 24; read-only during the run True
+[00:30:42] c scrub: Error summary:    no errors found
+[00:30:43] teardown done; loops left: 0, maps left: 0
+
+=== e10c-1024-nodiscard
+[00:30:43] E10 part c ['1024', 'nodiscard']; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:30:45] outer: 8589934592 on /dev/loop3, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:30:46] c margin 1024.0 MiB, compress=zstd:1,nodiscard: used 1024.0 of 2048.0 MiB; partition free set to 2048.0 MiB (aim 2048.0); image allocated 1037.4 MiB
+[00:30:53] c rounds: ['r0: 68 files, stopped by No space left on device', 'r1: 83 files, stopped by No space left on device', 'r2: 68 files, stopped by No space left on device', 'r3: 59 files, stopped by No space left on device', 'r4: 37 files, stopped by No space left on device', 'r5: 26 files, stopped by Input/output error', 'r5 small files: Input/output error at 749', 'r5 snapshot: ERROR: Could not create subvolume: Read-only file system', "r5 syncfs: sync: error syncing '/scratch/e10/mnt-c/home/user': Input/output error", 'r5: READ-ONLY']
+[00:30:53] c after 7 s: read-only True; partition free 0.0 MiB; image allocated 3085.4 MiB; quota usage 1652.0 MiB; kernel lines: 24 ['[418264.728177] critical space allocation error, dev loop4, sector 6247936 op 0x1:(WRITE) flags 0x800 phys_seg 18 prio class 2', '[418264.728224] BTRFS warning (device dm-1): bdev /dev/mapper/t452q-c unexpected block io error: 3', '[418264.734974] critical space allocation error, dev loop4, sector 6250496 op 0x1:(WRITE) flags 0x4800 phys_seg 20 prio class 2', '[418264.735012] BTRFS warning (device dm-1): bdev /dev/mapper/t452q-c unexpected block io error: 3', '[418264.736366] critical space allocation error, dev loop4, sector 6253056 op 0x1:(WRITE) flags 0x4800 phys_seg 20 prio class 2', '[418264.736392] BTRFS warning (device dm-1): bdev /dev/mapper/t452q-c unexpected block io error: 3']
+[00:30:53] c umount rc 0 
+[00:30:54] c probes (64 MiB accepted by write() without fsync, one a round): 5 accepted, 0 missing or different after the remount []
+[00:30:54] c verdict margin 1024.0 MiB: 37 files fsynced and remembered, 0 missing or different []; kernel errors 24; read-only during the run True
+[00:30:54] c scrub: Error summary:    no errors found
+[00:30:55] teardown done; loops left: 0, maps left: 0
+
+=== e10c-1024-sync-msingle-churn
+[01:01:17] E10 part c ['1024', 'sync', 'msingle', 'churn']; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[01:01:19] outer: 8589934592 on /dev/loop1, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[01:01:22] c margin 1024.0 MiB, compress=zstd:1,discard=sync -m single: used 1024.0 of 2048.0 MiB; partition free set to 2048.0 MiB (aim 2048.0); image allocated 1029.2 MiB
+[01:02:49] c rounds: ['r0: 68 files, stopped by No space left on device', 'r1: 83 files, stopped by No space left on device', 'r2: 71 files, stopped by No space left on device', 'r3: 63 files, stopped by No space left on device', 'r4: 76 files, stopped by No space left on device', 'r5: 72 files, stopped by No space left on device', 'r6: 77 files, stopped by No space left on device', 'r7: 69 files, stopped by No space left on device', 'r8: 57 files, stopped by No space left on device', 'r9: 58 files, stopped by No space left on device', 'r10: 79 files, stopped by No space left on device', 'r11: 76 files, stopped by No space left on device', 'r12: 68 files, stopped by No space left on device', 'r13: 53 files, stopped by No space left on device', 'r14: 68 files, stopped by No space left on device', 'r15: 52 files, stopped by No space left on device', 'r16: 68 files, stopped by No space left on device', 'r17: 62 files, stopped by No space left on device', 'r18: 69 files, stopped by No space left on device', 'r19: 75 files, stopped by No space left on device', 'r20: 43 files, stopped by No space left on device', 'r21: 68 files, stopped by No space left on device', 'r22: 61 files, stopped by No space left on device', 'r23: 44 files, stopped by No space left on device', 'r24: 54 files, stopped by No space left on device', 'r25: 53 files, stopped by No space left on device', 'r26: 63 files, stopped by No space left on device', 'r27: 37 files, stopped by No space left on device', 'r28: 69 files, stopped by No space left on device', 'r29: 41 files, stopped by No space left on device', 'r30: 46 files, stopped by No space left on device', 'r31: 37 files, stopped by No space left on device', 'r32: 54 files, stopped by No space left on device', 'r33: 26 files, stopped by No space left on device', 'r34: 51 files, stopped by No space left on device', 'r35: 42 files, stopped by No space left on device', 'r36: 48 files, stopped by No space left on device', 'r37: 35 files, stopped by No space left on device', 'r38: 37 files, stopped by No space left on device', 'r39: 34 files, stopped by No space left on device']
+[01:02:49] c after 87 s: read-only False; partition free 1398.1 MiB; image allocated 1610.1 MiB; quota usage 1602.8 MiB; kernel lines: 0 []
+[01:02:49] c umount rc 0 
+[01:02:50] c probes (64 MiB accepted by write() without fsync, one a round): 1 accepted, 0 missing or different after the remount []
+[01:02:50] c verdict margin 1024.0 MiB: 36 files fsynced and remembered, 0 missing or different []; kernel errors 0; read-only during the run False
+[01:02:51] c scrub: Error summary:    no errors found
+[01:02:52] teardown done; loops left: 0, maps left: 0
+
+=== e10c-1024-sync-msingle-meta
+[00:51:22] E10 part c ['1024', 'sync', 'msingle', 'meta']; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:51:24] outer: 8589934592 on /dev/loop1, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:51:27] c margin 1024.0 MiB (metadata filled too), compress=zstd:1,discard=sync -m single: used 1024.0 of 2048.0 MiB; partition free set to 2036.0 MiB (aim 2048.0); image allocated 1029.2 MiB
+[00:51:33] c rounds: ['r0: 68 files, stopped by No space left on device', 'r1: 83 files, stopped by No space left on device', 'r2: 68 files, stopped by No space left on device', 'r3: 59 files, stopped by No space left on device', 'r4: 37 files, stopped by No space left on device', 'r5: 33 files, stopped by No space left on device', 'r6: 20 files, stopped by No space left on device', 'r7: 12 files, stopped by No space left on device', 'r8: 3 files, stopped by No space left on device', 'r9: 1 files, stopped by No space left on device', 'r9 small files: No space left on device at 0', 'r10 large files: No space left on device', 'r10 small files: No such file or directory at 0', 'r11 large files: No space left on device', 'r11 small files: No such file or directory at 0']
+[00:51:33] c after 7 s: read-only False; partition free 985.6 MiB; image allocated 2055.1 MiB; quota usage 2048.2 MiB; kernel lines: 0 []
+[00:51:33] c umount rc 0 
+[00:51:37] c probes (64 MiB accepted by write() without fsync, one a round): 8 accepted, 0 missing or different after the remount []
+[00:51:37] c verdict margin 1024.0 MiB meta: 6 files fsynced and remembered, 0 missing or different []; kernel errors 0; read-only during the run False
+[00:51:37] c scrub: Error summary:    no errors found
+[00:51:38] teardown done; loops left: 0, maps left: 0
+
+=== e10c-1024-sync-msingle-tiny
+[00:51:01] E10 part c ['1024', 'sync', 'msingle', 'tiny']; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:51:03] outer: 8589934592 on /dev/loop1, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:51:05] c margin 1024.0 MiB, compress=zstd:1,discard=sync -m single: used 1024.0 of 2048.0 MiB; partition free set to 2048.0 MiB (aim 2048.0); image allocated 1029.2 MiB
+[00:51:19] c rounds: ['r0: 68 files, stopped by No space left on device', 'r0 small files: No space left on device at 196596', 'r1 large files: No space left on device', 'r1 small files: No such file or directory at 0', 'r2 large files: No space left on device', 'r2 small files: No such file or directory at 0', 'r3 large files: No space left on device', 'r3 small files: No such file or directory at 0', 'r4 large files: No space left on device', 'r4 small files: No such file or directory at 0', 'r5 large files: No space left on device', 'r5 small files: No such file or directory at 0', 'r6 large files: No space left on device', 'r6 small files: No such file or directory at 0', 'r7 large files: No space left on device', 'r7 small files: No such file or directory at 0', 'r8 large files: No space left on device', 'r8 small files: No such file or directory at 0', 'r9 large files: No space left on device', 'r9 small files: No such file or directory at 0', 'r10 large files: No space left on device', 'r10 small files: No such file or directory at 0', 'r11 large files: No space left on device', 'r11 small files: No such file or directory at 0']
+[00:51:19] c after 14 s: read-only False; partition free 468.9 MiB; image allocated 2058.2 MiB; quota usage 2047.9 MiB; kernel lines: 0 []
+[00:51:20] c umount rc 0 
+[00:51:21] c probes (64 MiB accepted by write() without fsync, one a round): 0 accepted, 0 missing or different after the remount []
+[00:51:21] c verdict margin 1024.0 MiB: 42 files fsynced and remembered, 0 missing or different []; kernel errors 0; read-only during the run False
+[00:51:22] c scrub: Error summary:    no errors found
+[00:51:22] teardown done; loops left: 0, maps left: 0
+
+=== e10c-1024-sync-msingle
+[00:50:28] E10 part c ['1024', 'sync', 'msingle']; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:50:29] outer: 8589934592 on /dev/loop1, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:50:32] c margin 1024.0 MiB, compress=zstd:1,discard=sync -m single: used 1024.0 of 2048.0 MiB; partition free set to 2048.0 MiB (aim 2048.0); image allocated 1029.2 MiB
+[00:50:43] c rounds: ['r0: 68 files, stopped by No space left on device', 'r1: 83 files, stopped by No space left on device', 'r2: 68 files, stopped by No space left on device', 'r3: 59 files, stopped by No space left on device', 'r4: 37 files, stopped by No space left on device', 'r5: 33 files, stopped by No space left on device', 'r6: 20 files, stopped by No space left on device', 'r7: 12 files, stopped by No space left on device', 'r8: 3 files, stopped by No space left on device', 'r9: 1 files, stopped by No space left on device', 'r9 small files: No space left on device at 0', 'r10 large files: No space left on device', 'r10 small files: No such file or directory at 0', 'r11 large files: No space left on device', 'r11 small files: No such file or directory at 0']
+[00:50:43] c after 11 s: read-only False; partition free 998.7 MiB; image allocated 2055.2 MiB; quota usage 2048.1 MiB; kernel lines: 0 []
+[00:50:43] c umount rc 0 
+[00:50:44] c probes (64 MiB accepted by write() without fsync, one a round): 8 accepted, 0 missing or different after the remount []
+[00:50:44] c verdict margin 1024.0 MiB: 6 files fsynced and remembered, 0 missing or different []; kernel errors 0; read-only during the run False
+[00:50:44] c scrub: Error summary:    no errors found
+[00:50:45] teardown done; loops left: 0, maps left: 0
+
+=== e10c-1024-sync
+[00:50:15] E10 part c ['1024', 'sync']; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:50:17] outer: 8589934592 on /dev/loop1, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:50:18] c margin 1024.0 MiB, compress=zstd:1,discard=sync : used 1024.0 of 2048.0 MiB; partition free set to 2048.0 MiB (aim 2048.0); image allocated 1030.7 MiB
+[00:50:25] c rounds: ['r0: 68 files, stopped by No space left on device', 'r1: 83 files, stopped by No space left on device', 'r2: 68 files, stopped by No space left on device', 'r3: 59 files, stopped by No space left on device', 'r4: 37 files, stopped by No space left on device', 'r5: 33 files, stopped by No space left on device', 'r6: 20 files, stopped by No space left on device', 'r7: 12 files, stopped by No space left on device', 'r8: 3 files, stopped by No space left on device', 'r9: 1 files, stopped by No space left on device', 'r9 small files: No space left on device at 0', 'r10 large files: No space left on device', 'r10 small files: No such file or directory at 0', 'r11 large files: No space left on device', 'r11 small files: No such file or directory at 0']
+[00:50:25] c after 7 s: read-only False; partition free 897.4 MiB; image allocated 2133.8 MiB; quota usage 2048.2 MiB; kernel lines: 0 []
+[00:50:25] c umount rc 0 
+[00:50:26] c probes (64 MiB accepted by write() without fsync, one a round): 8 accepted, 0 missing or different after the remount []
+[00:50:26] c verdict margin 1024.0 MiB: 6 files fsynced and remembered, 0 missing or different []; kernel errors 0; read-only during the run False
+[00:50:27] c scrub: Error summary:    no errors found
+[00:50:27] teardown done; loops left: 0, maps left: 0
+
+=== e10c-1024-tiny
+[00:29:29] E10 part c ['1024', 'tiny']; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:29:31] outer: 8589934592 on /dev/loop3, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:29:32] c margin 1024.0 MiB, compress=zstd:1,discard=async: used 1024.0 of 2048.0 MiB; partition free set to 2048.0 MiB (aim 2048.0); image allocated 1036.0 MiB
+[00:29:41] c rounds: ['r0: 68 files, stopped by No space left on device', 'r0 small files: Input/output error at 98549', "r0 syncfs: sync: error syncing '/scratch/e10/mnt-c/home/user': Input/output error", 'r0: READ-ONLY']
+[00:29:41] c after 8 s: read-only True; partition free 0.0 MiB; image allocated 3083.9 MiB; quota usage 1522.5 MiB; kernel lines: 39 ['[418186.977162] Buffer I/O error on dev dm-2, logical block 0, async page read', '[418186.977391] Buffer I/O error on dev dm-2, logical block 0, async page read', '[418186.977707] Buffer I/O error on dev dm-2, logical block 0, async page read', '[418186.978211] Buffer I/O error on dev dm-2, logical block 0, async page read', '[418186.978298] Buffer I/O error on dev dm-2, logical block 0, async page read', '[418187.575040] BTRFS info (device loop5): last unmount of filesystem 3f0e80f7-103d-49bd-b7e9-4564fbc69db0']
+[00:29:41] c umount rc 0 
+[00:29:45] c probes (64 MiB accepted by write() without fsync, one a round): 0 accepted, 0 missing or different after the remount []
+[00:29:45] c verdict margin 1024.0 MiB: 42 files fsynced and remembered, 0 missing or different []; kernel errors 39; read-only during the run True
+[00:29:47] c scrub: Error summary:    no errors found
+[00:29:48] teardown done; loops left: 0, maps left: 0
+
+=== e10c-1024
+[00:29:11] E10 part c ['1024']; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:29:12] outer: 8589934592 on /dev/loop3, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:29:14] c margin 1024.0 MiB, compress=zstd:1,discard=async: used 1024.0 of 2048.0 MiB; partition free set to 2048.0 MiB (aim 2048.0); image allocated 1036.0 MiB
+[00:29:21] c rounds: ['r0: 68 files, stopped by No space left on device', 'r1: 83 files, stopped by No space left on device', 'r2: 68 files, stopped by No space left on device', 'r3: 59 files, stopped by No space left on device', 'r4: 37 files, stopped by No space left on device', 'r5: 33 files, stopped by No space left on device', 'r6: 20 files, stopped by No space left on device', 'r7: 12 files, stopped by No space left on device', 'r7 small files: Input/output error at 1750', "r7 syncfs: sync: error syncing '/scratch/e10/mnt-c/home/user': Input/output error", 'r7: READ-ONLY']
+[00:29:21] c after 7 s: read-only True; partition free 0.0 MiB; image allocated 3083.9 MiB; quota usage 1943.6 MiB; kernel lines: 42 ['[418170.287836] loop5: detected capacity change from 0 to 25165824', '[418170.387426] BTRFS: device fsid 2dd794a0-b418-462d-9d6c-a57366fd2c86 devid 1 transid 8 /dev/loop5 (7:5) scanned by mount (3204641)', '[418170.395955] BTRFS info (device loop5): first mount of filesystem 2dd794a0-b418-462d-9d6c-a57366fd2c86', '[418170.396016] BTRFS info (device loop5): using crc32c checksum algorithm', '[418170.407685] BTRFS info (device loop5): checking UUID tree', '[418170.407871] BTRFS info (device loop5): enabling ssd optimizations']
+[00:29:21] c umount rc 0 
+[00:29:21] c probes (64 MiB accepted by write() without fsync, one a round): 7 accepted, 0 missing or different after the remount []
+[00:29:21] c verdict margin 1024.0 MiB: 21 files fsynced and remembered, 0 missing or different []; kernel errors 42; read-only during the run True
+[00:29:22] c scrub: Error summary:    no errors found
+[00:29:22] teardown done; loops left: 0, maps left: 0
+
+=== e10c-256-sync-msingle-churn
+[01:02:52] E10 part c ['256', 'sync', 'msingle', 'churn']; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[01:02:53] outer: 8589934592 on /dev/loop1, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[01:02:56] c margin 256.0 MiB, compress=zstd:1,discard=sync -m single: used 1024.0 of 2048.0 MiB; partition free set to 1280.0 MiB (aim 1280.0); image allocated 1029.2 MiB
+[01:03:57] c rounds: ['r0: 68 files, stopped by No space left on device', 'r1: 83 files, stopped by No space left on device', 'r2: 71 files, stopped by No space left on device', 'r3: 63 files, stopped by No space left on device', 'r4: 76 files, stopped by No space left on device', 'r5: 72 files, stopped by No space left on device', 'r6: 77 files, stopped by No space left on device', 'r7: 69 files, stopped by No space left on device', 'r8: 57 files, stopped by No space left on device', 'r9: 58 files, stopped by No space left on device', 'r10: 79 files, stopped by No space left on device', 'r11: 76 files, stopped by No space left on device', 'r12: 68 files, stopped by No space left on device', 'r13: 53 files, stopped by No space left on device', 'r14: 68 files, stopped by No space left on device', 'r15: 52 files, stopped by No space left on device', 'r16: 68 files, stopped by No space left on device', 'r17: 62 files, stopped by No space left on device', 'r18: 69 files, stopped by No space left on device', 'r19: 75 files, stopped by No space left on device', 'r20: 42 files, stopped by No space left on device', 'r21: 60 files, stopped by No space left on device', 'r22: 57 files, stopped by No space left on device', 'r23: 50 files, stopped by No space left on device', 'r24: 57 files, stopped by No space left on device', 'r25: 54 files, stopped by No space left on device', 'r26: 57 files, stopped by No space left on device', 'r27: 49 files, stopped by No space left on device', 'r28: 69 files, stopped by No space left on device', 'r29: 58 files, stopped by No space left on device', 'r30: 45 files, stopped by No space left on device', 'r31: 49 files, stopped by No space left on device', 'r32: 44 files, stopped by No space left on device', 'r33: 38 files, stopped by No space left on device', 'r34: 41 files, stopped by No space left on device', 'r35: 38 files, stopped by No space left on device', 'r36: 37 files, stopped by No space left on device', 'r37: 35 files, stopped by No space left on device', 'r38: 46 files, stopped by No space left on device', 'r39: 48 files, stopped by No space left on device']
+[01:03:57] c after 62 s: read-only False; partition free 618.1 MiB; image allocated 1621.3 MiB; quota usage 1613.9 MiB; kernel lines: 0 []
+[01:03:58] c umount rc 0 
+[01:03:58] c probes (64 MiB accepted by write() without fsync, one a round): 1 accepted, 0 missing or different after the remount []
+[01:03:58] c verdict margin 256.0 MiB: 44 files fsynced and remembered, 0 missing or different []; kernel errors 0; read-only during the run False
+[01:03:59] c scrub: Error summary:    no errors found
+[01:04:00] teardown done; loops left: 0, maps left: 0
+
+=== e10c-256-sync-msingle
+[00:50:45] E10 part c ['256', 'sync', 'msingle']; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:50:47] outer: 8589934592 on /dev/loop1, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:50:49] c margin 256.0 MiB, compress=zstd:1,discard=sync -m single: used 1024.0 of 2048.0 MiB; partition free set to 1280.0 MiB (aim 1280.0); image allocated 1029.2 MiB
+[00:50:59] c rounds: ['r0: 68 files, stopped by No space left on device', 'r1: 83 files, stopped by No space left on device', 'r2: 68 files, stopped by No space left on device', 'r3: 59 files, stopped by No space left on device', 'r4: 37 files, stopped by No space left on device', 'r5: 33 files, stopped by No space left on device', 'r6: 20 files, stopped by No space left on device', 'r7: 12 files, stopped by No space left on device', 'r8: 3 files, stopped by No space left on device', 'r9 large files: No space left on device', 'r9 small files: No such file or directory at 0', 'r10 large files: No space left on device', 'r10 small files: No such file or directory at 0', 'r11 large files: No space left on device', 'r11 small files: No such file or directory at 0']
+[00:50:59] c after 10 s: read-only False; partition free 232.1 MiB; image allocated 2054.9 MiB; quota usage 2048.0 MiB; kernel lines: 0 []
+[00:50:59] c umount rc 0 
+[00:51:00] c probes (64 MiB accepted by write() without fsync, one a round): 8 accepted, 0 missing or different after the remount []
+[00:51:00] c verdict margin 256.0 MiB: 12 files fsynced and remembered, 0 missing or different []; kernel errors 0; read-only during the run False
+[00:51:00] c scrub: Error summary:    no errors found
+[00:51:01] teardown done; loops left: 0, maps left: 0
+
+=== e10c-256
+[00:29:04] E10 part c ['256']; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:29:06] outer: 8589934592 on /dev/loop3, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:29:07] c margin 256.0 MiB, compress=zstd:1,discard=async: used 1024.0 of 2048.0 MiB; partition free set to 1280.0 MiB (aim 1280.0); image allocated 1036.0 MiB
+[00:29:09] c rounds: ['r0: 68 files, stopped by No space left on device', 'r1: 56 files, stopped by Input/output error', 'r1 small files: Input/output error at 1709', "r1 syncfs: sync: error syncing '/scratch/e10/mnt-c/home/user': Input/output error", 'r1: READ-ONLY']
+[00:29:09] c after 2 s: read-only True; partition free 0.0 MiB; image allocated 2315.9 MiB; quota usage 834.5 MiB; kernel lines: 24 ['[418160.600042] critical space allocation error, dev loop4, sector 5219584 op 0x1:(WRITE) flags 0x4800 phys_seg 20 prio class 2', '[418160.600076] BTRFS warning (device dm-1): bdev /dev/mapper/t452q-c unexpected block io error: 3', '[418160.601158] critical space allocation error, dev loop4, sector 5222144 op 0x1:(WRITE) flags 0x4800 phys_seg 20 prio class 2', '[418160.601178] BTRFS warning (device dm-1): bdev /dev/mapper/t452q-c unexpected block io error: 3', '[418160.602243] critical space allocation error, dev loop4, sector 5224704 op 0x1:(WRITE) flags 0x4800 phys_seg 20 prio class 2', '[418160.602269] BTRFS warning (device dm-1): bdev /dev/mapper/t452q-c unexpected block io error: 3']
+[00:29:09] c umount rc 0 
+[00:29:10] c probes (64 MiB accepted by write() without fsync, one a round): 1 accepted, 0 missing or different after the remount []
+[00:29:10] c verdict margin 256.0 MiB: 49 files fsynced and remembered, 0 missing or different []; kernel errors 24; read-only during the run True
+[00:29:10] c scrub: Error summary:    no errors found
+[00:29:11] teardown done; loops left: 0, maps left: 0
+
+=== e10c-3072-tiny-2
+[00:51:38] E10 part c ['3072', 'tiny']; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:51:39] outer: 8589934592 on /dev/loop1, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:51:41] c margin 3072.0 MiB, compress=zstd:1,discard=async : used 1024.0 of 2048.0 MiB; partition free set to 4096.0 MiB (aim 4096.0); image allocated 1036.0 MiB
+[00:51:55] c rounds: ['r0: 68 files, stopped by No space left on device', 'r0 small files: No space left on device at 198011', 'r1 large files: No space left on device', 'r1 small files: No such file or directory at 0', 'r2 large files: No space left on device', 'r2 small files: No such file or directory at 0', 'r3 large files: No space left on device', 'r3 small files: No such file or directory at 0', 'r4 large files: No space left on device', 'r4 small files: No such file or directory at 0', 'r5 large files: No space left on device', 'r5 small files: No such file or directory at 0', 'r6 large files: No space left on device', 'r6 small files: No such file or directory at 0', 'r7 large files: No space left on device', 'r7 small files: No such file or directory at 0', 'r8 large files: No space left on device', 'r8 small files: No such file or directory at 0', 'r9 large files: No space left on device', 'r9 small files: No such file or directory at 0', 'r10 large files: No space left on device', 'r10 small files: No such file or directory at 0', 'r11 large files: No space left on device', 'r11 small files: No such file or directory at 0']
+[00:51:55] c after 15 s: read-only False; partition free 528.4 MiB; image allocated 4603.6 MiB; quota usage 2047.9 MiB; kernel lines: 0 []
+[00:51:55] c umount rc 0 
+[00:51:56] c probes (64 MiB accepted by write() without fsync, one a round): 0 accepted, 0 missing or different after the remount []
+[00:51:56] c verdict margin 3072.0 MiB: 42 files fsynced and remembered, 0 missing or different []; kernel errors 0; read-only during the run False
+[00:51:57] c scrub: Error summary:    no errors found
+[00:51:58] teardown done; loops left: 0, maps left: 0
+
+=== e10c-3072-tiny
+[00:29:48] E10 part c ['3072', 'tiny']; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:29:50] outer: 8589934592 on /dev/loop3, discard=async; kernel 7.2.12-orbstack-00394-gbecdd6130068; btrfs-progs v7.1
+[00:29:52] c margin 3072.0 MiB, compress=zstd:1,discard=async: used 1024.0 of 2048.0 MiB; partition free set to 4096.0 MiB (aim 4096.0); image allocated 1037.4 MiB
+[00:30:08] c rounds: ['r0: 68 files, stopped by No space left on device', 'r0 small files: No space left on device at 198185', 'r1 large files: No space left on device', 'r1 small files: No such file or directory at 0', 'r2 large files: No space left on device', 'r2 small files: No such file or directory at 0', 'r3 large files: No space left on device', 'r3 small files: No such file or directory at 0', 'r4 large files: No space left on device', 'r4 small files: No such file or directory at 0', 'r5 large files: No space left on device', 'r5 small files: No such file or directory at 0', 'r6 large files: No space left on device', 'r6 small files: No such file or directory at 0', 'r7 large files: No space left on device', 'r7 small files: No such file or directory at 0', 'r8 large files: No space left on device', 'r8 small files: No such file or directory at 0', 'r9 large files: No space left on device', 'r9 small files: No such file or directory at 0', 'r10 large files: No space left on device', 'r10 small files: No such file or directory at 0', 'r11 large files: No space left on device', 'r11 small files: No such file or directory at 0']
+[00:30:08] c after 17 s: read-only False; partition free 521.7 MiB; image allocated 4611.6 MiB; quota usage 2047.9 MiB; kernel lines: 0 []
+[00:30:09] c umount rc 0 
+[00:30:11] c probes (64 MiB accepted by write() without fsync, one a round): 0 accepted, 0 missing or different after the remount []
+[00:30:11] c verdict margin 3072.0 MiB: 42 files fsynced and remembered, 0 missing or different []; kernel errors 0; read-only during the run False
+[00:30:14] c scrub: Error summary:    no errors found
+[00:30:15] teardown done; loops left: 0, maps left: 0
+

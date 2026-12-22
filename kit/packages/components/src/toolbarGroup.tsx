@@ -2,6 +2,7 @@
 import { tiwi } from "@rouge-kit/style";
 import type { FC, ReactNode } from "react";
 import { Row } from "./row.tsx";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -9,7 +10,7 @@ import { Row } from "./row.tsx";
 
 export interface ToolbarGroupProps {
   /** Names the group for assistive technology. */
-  readonly label?: string;
+  readonly label?: Text;
   readonly children: ReactNode;
 }
 

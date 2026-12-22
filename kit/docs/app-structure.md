@@ -43,7 +43,7 @@ in T287. A reviewer walks [review-checklist.md](review-checklist.md), which poin
 | Watching anything outside the tree (a folder, a socket, the platform) | Watching the tree: focus, hover, scroll, size |
 | A writer or service given by the app's root, passed in as an argument | Choosing a default from the data (the Tasks app opens on the inbox when something waits): that is UI logic over data |
 | | State shared by the parts of one window (a hook of its own, used by more than one component, that calls the controllers; the Tasks window's `useTasks` in `tasks-state.ts`) |
-| | Every word: `strings.ts` now, the localization interface when it lands |
+| | Every word, written localized (`<Tr>`, `` t`…` ``; [component-style.md](component-style.md#text)) |
 
 Two lines that are easy to cross:
 
@@ -93,7 +93,7 @@ The component, `noteList.tsx`, written to [component-style.md](component-style.m
 import { useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, Row } from "@rouge-kit/components";
-import { strings } from "./strings.ts";
+import { Tr } from "@rouge-kit/intl";
 import { useNoteList } from "./useNoteList.ts";
 
 //
@@ -148,11 +148,11 @@ export const NoteList: FC<NoteListProps> = props => {
 
   return (
     <Layout role="list" testID={testID}>
-      {notes.length === 0 ? <Empty>{strings.noNotes}</Empty> : null}
+      {notes.length === 0 ? <Empty><Tr>No Notes</Tr></Empty> : null}
       {notes.map((note) => (
         <NoteRow key={note.id} role="listitem" $selected={note.id === selectedId} testID={`${testID}-${note.id}`} onPress={() => setSelectedId(note.id)}>
           <Title>{note.title}</Title>
-          <Button isDisabled={note.id !== selectedId} onPress={() => remove(note.id)}>{strings.remove}</Button>
+          <Button isDisabled={note.id !== selectedId} onPress={() => remove(note.id)}><Tr>Remove</Tr></Button>
         </NoteRow>
       ))}
     </Layout>
@@ -270,9 +270,111 @@ The pieces, all in `@rouge-kit/react` (`packages/react/src/fakes.tsx`):
 - **Commands** ([commands.md](commands.md)): the declarations, the shortcut table, the menus and
   `useCommandHandler` stay in the component tree, where scopes are; a handler that changes data
   calls the controller's handler, as a button's `onPress` does.
-- **Localization** ([proposals/localization.md](proposals/localization.md), a proposal): because
-  controllers return no words, the move from `strings.ts` to the localization interface changes
-  components only.
+- **Localization** ([proposals/localization.md](proposals/localization.md); D95, D217): because
+  controllers return no words, the words are all in components, written as messages
+  ([component-style.md](component-style.md#text)). The Tasks app was moved from its `strings.ts`
+  to them without a change to a controller (T170).
+
+## When the process ends
+
+**An app that is correct only because it gets this event is not correct.** It writes as the
+person works ([D501](../../specs/10-reactive-data.md#reopening-with-work-intact)): a crash, a
+kill, a power cut or a failed start end the process with nothing of the app run. What the
+framework gives is a short last moment to finish a write the app holds on purpose, such as a
+draft saved a few hundred milliseconds after the last key, so that the last keys are not lost
+when the person closes the window right after typing them.
+
+`onClosing(handler)`, from `@rouge-kit/react`, runs the handler once as the app's process is
+about to end, with why, and returns a function that removes it. It is called in a controller's
+effect, so that a component that goes away takes its handler with it:
+
+- **Several handlers may be registered.** All are called; the process ends when all have
+  settled (a handler may return a promise) or **200 ms** after the event, whichever comes first,
+  whatever the app is doing then. A handler that throws or rejects is named in one line of the
+  app's log and does not stop the others. A handler that is still running at the bound is not
+  told: the process ends. The framework's log says so in one line. (With the app on the drawing
+  thread, `KIT_THREAD=interface`, a handler that never returns holds the thread that would end
+  the process; it is ended 300 ms after the bound instead.)
+- **The reason is one of three:** `"closed"` (the person closed the app's last window: its close
+  button, the window menu, a shortcut), `"quit"` (the app was asked to quit with its window open:
+  its Quit command, the Dock, the app's own call) and `"ended"` (the system ended it: a
+  termination, hang-up or interrupt signal, as at the end of a session, an update restarting it,
+  a terminal closed or Ctrl-C). D501 tells the first from the other two: an explicit close
+  retires the window from the open set, a quit or a restart keeps it.
+- **The event is the process's, not a window's.** An app has one window per process today. When
+  it has several, closing one of them while others stay open gives nothing from this: that is the
+  window's own close, for the window's component to handle.
+- **The bound is one constant,** `CLOSING_BOUND` in `crates/core/src/backend.rs`, agreed with the
+  apps' coordinator (T432). It stands until an app shows a write it must hold longer than 100 ms.
+
+Which exits give the event:
+
+| The process ends because | The event |
+| --- | --- |
+| the person closed the last window | `"closed"` |
+| the app was asked to quit with its window open (Quit, the Dock, its own call) | `"quit"` |
+| SIGTERM, SIGHUP or SIGINT (a session ending on Linux, an update, a closed terminal, Ctrl-C) | `"ended"`; a second signal of the three while the app waits ends it at once. |
+| SIGHUP to an app started with it ignored (`nohup`) | `"ended"` all the same: the runtime (Node) sets an inherited ignored signal back to its default as it starts, before the framework's code runs, so a hang-up ends the app as it did before, now with the event |
+| a crash, SIGKILL, a power cut | none |
+| a failed start (T384's exit, `start-failure.mjs`): nothing of the app ran | none |
+| the bound itself, or a second signal | none (it is the end of the event) |
+| on macOS, logging out, restarting or shutting down | none today: the renderer skips its last step on a session end (T432; not verified on the test machine, and to be done as a task of its own) |
+
+With the interface-thread model (`KIT_THREAD=interface`, [threads.md](threads.md)) the app's own
+`process.on("SIGTERM")` (or SIGINT, SIGHUP) replaces the framework's catch of that signal: an app
+that wants the event on a signal registers no listener of its own for it.
+
+The template: a draft that is saved 300 ms after the last change, and at once as the process
+ends, `useDraft.ts`. The text being typed is the composer's own state; it starts from `saved`
+and calls `change` on each edit:
+
+```ts
+// A message's draft, saved as the person types: the composer's controller
+// (kit/docs/app-structure.md, "When the process ends").
+import { useEffect, useRef } from "react";
+import { getDb, useLiveQuery } from "@rouge-kit/live-query";
+import { controller, onClosing } from "@rouge-kit/react";
+
+// How long after the last change the draft is written.
+const SAVE_MS = 300;
+
+export interface DraftController {
+  readonly saved: string;
+  readonly change: (text: string) => void;
+}
+
+export const useDraft = controller(function useDraft(threadId: number): DraftController {
+  const [row] = useLiveQuery<{ draft: string }>("SELECT draft FROM threads WHERE id = ?", [threadId], ["threads"]);
+  const held = useRef<string | undefined>(undefined);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const save = () => {
+    clearTimeout(timer.current);
+    if (held.current === undefined) return;
+    getDb().run("UPDATE threads SET draft = ? WHERE id = ?", [held.current, threadId], ["threads"]);
+    held.current = undefined;
+  };
+  // The held draft is written when the composer goes away, and as the process ends.
+  useEffect(() => {
+    const off = onClosing(save);
+    return () => {
+      off();
+      save();
+    };
+  }, [threadId]);
+  const change = (text: string) => {
+    held.current = text;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(save, SAVE_MS);
+  };
+  return { saved: row?.draft ?? "", change };
+});
+```
+
+A fake of this controller (`fake(useDraft, …)`) registers nothing: a canvas entry has no
+process of its own to end. The check that holds the event is `closing` in the behaviour suite
+(`packages/components/test/closing.py`): a write held for 30 ms is on disk after a close and
+after each of the three signals, a handler that never settles and one that never returns are
+ended at the bound, and a second signal ends the process at once.
 
 ## The worked example: the Tasks app
 

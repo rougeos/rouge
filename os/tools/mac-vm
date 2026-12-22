@@ -41,6 +41,7 @@ root is logged in automatically, and it says so.
 Firmware: Homebrew QEMU's edk2, which has no Secure Boot: the image's
 signatures are not checked by the firmware in this VM.
 """
+import hashlib
 import json
 import os
 import shutil
@@ -140,8 +141,11 @@ def linux_make(dl, size, run):
         print("+", " ".join(cmd), flush=True)
         subprocess.run(cmd, check=True, **kw)
     tools = os.path.join(CHECKOUT, "os", "tools")
-    tag = f"localhost/mac-vm-{run}"
-    work = f"/var/tmp/mac-vm-{run}"
+    # Per MAC_VM_DIR as well as per run: two makes of the same run, each for
+    # its own VM folder, must not share a work folder or an image name.
+    key = hashlib.sha256(D.encode()).hexdigest()[:8]
+    tag = f"localhost/mac-vm-{run}-{key}"
+    work = f"/var/tmp/mac-vm-{run}-{key}"
     keys = os.path.join(D, "keys")
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work + "/seal-tools")

@@ -14,6 +14,10 @@
 # Existing users of ours: none (the account service runs as root; people's
 # accounts are 1000 and up, from the service's records).
 #
+# A hardware variant's own service (os/docs/hardware-variant.md): its user is
+# rouge-<variant>-<service> and its element is the variant's,
+# variants/<variant>/<service>.bst.
+#
 # name             number  service (its element)
 rouge-example      850     services/example/example.bst
 
@@ -25,6 +29,7 @@ rouge-example      850     services/example/example.bst
 reserved rouge-accounts
 reserved rouge-compositor
 reserved rouge-crash-logs
+reserved rouge-dev-apps
 reserved rouge-dev-keys
 reserved rouge-dev-user
 reserved rouge-flatpak-remotes
@@ -38,4 +43,5 @@ reserved rouge-session
 reserved rouge-shell
 reserved rouge-signin
 reserved rouge-test
+reserved rouge-update
 reserved rouge-zram-setup

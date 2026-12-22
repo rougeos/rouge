@@ -1,11 +1,11 @@
 ---
 id: T283
 title: Controls: the animated number
-status: in-progress
+status: done
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:49Z
+updated: 2026-12-21T13:51Z
 preview: canvas kit/t283-round3: Animated number; Blur fade
 ---
 
@@ -79,7 +79,7 @@ A number whose digits move when it changes, as when counting down a time; an all
 
 - [x] An animated number in the library: digits that roll when the value changes, steady width where it must be, reduced motion honored
 - [x] Canvas entries (a countdown, a counter, a price), checks and docs
-- [ ] Shown to the owner in the canvas before it is called done
+- [x] Shown to the owner in the canvas before it is called done
 
 ## Log
 
@@ -218,3 +218,10 @@ A number whose digits move when it changes, as when counting down a time; an all
   - Head 2ac813e6 reported to the coordinator for landing. Local scratch removed (the local renderer copy and patches).
 - 2026-12-21T13:49Z Landed on main as 03880564 (branch head 2ac813e6, run 50810126540 green on arm64 with the macOS compile; the judged pass of the burst check on the remote machine at the same head: least ink 0.32, frames every 18 ms, rolls 108 ms apart). Code read by the coordinator; the owner's word read in the thread ('Let's ship like this. We might tweak further later.').
   - Ships unclipped by default, as shown to the owner; whether every blur fade trails stays the owner's to say (only the animated number and CrossFade do).
+- 2026-12-21T13:51Z Seen by the coordinator from main (42ca0e21): the main checkout's module rebuilt and matching, the owner's canvas restarted on it (282 entries, every file loaded), and an off-screen render of both Animated number entries, light and dark, with the settled defaults (blur fade by the text's size, Queue, Unclipped). The motion itself was judged by the owner in the round and by the frame checks in the run; a still does not show it.
+- 2026-12-21T13:51Z checked: Shown to the owner in the canvas before it is called done
+- 2026-12-21T13:51Z done
+
+## Result
+
+On main as 03880564: the animated number as the owner settled it in the design round ('Let's ship like this. We might tweak further later.'): a leaving digit that fades early and blurs late, a queue that mixes changes on different places, unclipped by default; with a blur fade sized by the text and a blur that trails its fade in the framework. Follow-up: T349 (the queue's wait counted in drawn time).

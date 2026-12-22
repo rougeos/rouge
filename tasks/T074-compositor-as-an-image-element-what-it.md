@@ -1,11 +1,11 @@
 ---
 id: T074
 title: Compositor as an image element: what it needs, and a first scene on a real screen
-status: in-progress
+status: done
 owner: image agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-19T02:51Z
+updated: 2026-12-22T00:15Z
 ---
 
 ## Goal
@@ -177,3 +177,11 @@ Findings handed over by the OS coordinator from its graphics work (T069), to be 
 - 2026-12-19T02:51Z The second run's doc landed on main as 88555dd6 (read and scanned by the coordinator). Under the real session the canvas ran as a transient user unit with nothing set by hand;
   - three by-hand steps are left (--software in a VM, copying the payload, dragging the window under the example compositor). The six points the contract leaves open went to the base system's coordinator.
   - Next for this task: the framework as elements of the image (part 2), with the base system's T210; the compositor's first stage is T236.
+- 2026-12-22T00:15Z done
+
+## Result
+
+Closed after the board review of 2026-12-22: each item checked against main.
+What the desktop needs from the image is listed in kit/docs/on-our-image.md, with each gap given to a task.
+The compositor became an image element (T236, T240) and ran on a real screen in the lab. The framework became elements in T257.
+The canvas ran under the real session on our image in a VM.

@@ -34,3 +34,6 @@ variables:
   - variant == "pages16k":
       variant-id: pages16k
       variant-name: development, 16 KiB pages
+  - variant == "apple":
+      variant-id: apple
+      variant-name: development, Apple Silicon

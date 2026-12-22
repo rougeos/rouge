@@ -13,6 +13,7 @@ use crate::mounts;
 use crate::procs;
 use crate::space;
 use crate::record::Record;
+use crate::subid;
 use crate::steps::Hook;
 use crate::steps::{self, Ctx, Images, NewAccount, Res};
 use crate::store::Area;
@@ -34,7 +35,6 @@ const AREA: &str = "/var/lib/rouge/area/accounts";
 const PAUSE: &str = "/run/rouge/accounts/test-pause";
 #[cfg(feature = "test-hook")]
 const PAUSED: &str = "/run/rouge/accounts/test-paused";
-use crate::record::{UID_MAX, UID_MIN};
 
 type R = Result<Value, String>;
 
@@ -125,11 +125,33 @@ fn record(name: &str) -> Result<Record, String> {
     svc().area.read_record(name)?.ok_or_else(|| format!("{name}: no such account"))
 }
 
+/// After any change: the records served to the rest of the system, the
+/// IDs given this boot, and the subordinate ID files (task T215). One at a
+/// time, so the last to run writes what it read last.
 fn refresh() {
+    let _l = refresh_lock().lock().unwrap_or_else(|e| e.into_inner());
     match svc().area.records() {
-        Ok(v) => *svc().snap.write().unwrap_or_else(|e| e.into_inner()) = v,
+        Ok(v) => {
+            // A failure here holds back every creation (op_create checks
+            // both) until a later refresh succeeds; it is logged. A wipe's
+            // stale line is safe meanwhile: its name goes to no new account
+            // (no creation) and its range to no one (its ID is listed).
+            if let Err(e) = subid::note_given(&v) {
+                eprintln!("subordinate IDs: the list of given IDs: {e}; no account is created until it is written");
+            }
+            match subid::write(&v) {
+                Ok(notes) => notes.iter().for_each(|n| eprintln!("subordinate IDs: {n}")),
+                Err(e) => eprintln!("subordinate IDs: {e}; no account is created until they are written"),
+            }
+            *svc().snap.write().unwrap_or_else(|e| e.into_inner()) = v;
+        }
         Err(e) => eprintln!("records: {e}"),
     }
+}
+
+fn refresh_lock() -> &'static Mutex<()> {
+    static L: Mutex<()> = Mutex::new(());
+    &L
 }
 
 /// Finish or undo the user's unfinished change. The caller holds the
@@ -267,10 +289,26 @@ fn op_create(req: &Value) -> R {
     }
     with_user(name, || {
         let t0 = Instant::now();
-        let mut used: Vec<u32> = svc().area.records()?.iter().map(|r| r.uid).collect();
+        // Subordinate IDs (task T215): no account without its range, so
+        // IDs only from the block's; none given to an account since this
+        // boot (its subordinate IDs go with it, and a wiped account's files
+        // outside its folder, in memory only, last until the next start);
+        // and the ID on that list, and the two files written with the new
+        // account's lines, before anything of the account exists.
+        subid::files_ok()?;
+        let records = svc().area.records()?;
+        let mut used: Vec<u32> = records.iter().flat_map(|r| [r.uid, r.gid]).collect();
         used.extend(unreadable_ids.iter().copied());
         used.extend(sys_ids.iter().copied());
-        let uid = (UID_MIN..=UID_MAX).find(|u| !used.contains(u)).ok_or("no free user ID")?;
+        let uid = subid::take(&used)?;
+        {
+            let _l = refresh_lock().lock().unwrap_or_else(|e| e.into_inner());
+            let mut with_new = svc().area.records()?;
+            with_new.push(Record { user_name: name.to_string(), uid, gid: uid, real_name: String::new(), admin: false,
+                                   luks_uuid: String::new(), vk_check: String::new(), keys: Vec::new(), generation: 0,
+                                   provisional: false });
+            subid::write(&with_new).map_err(|e| format!("{} and {} could not be written ({e}); no account was created", subid::SUBUID, subid::SUBGID))?;
+        }
         let mut made = steps::create(&ctx(), &NewAccount {
             user: name,
             uid,
@@ -410,7 +448,7 @@ fn signout_locked(name: &str) -> R {
             std::fs::symlink_metadata(format!("{}/user", folder::home_of(name))).map_err(|m| format!("{e}; and the folder's owner: {m}"))?.uid()
         }
     };
-    let signalled = procs::end_programs(uid)?;
+    let signalled = procs::end_programs(procs::Ids { uid, sub: subid::range(uid) })?;
     let ended = t0.elapsed().as_secs_f64();
     // Space and close, in the order of `space::sign_out` (spec 26 sections
     // 6.6 and 10): forgotten; the folder's lock; the flush; the shrink and
@@ -824,6 +862,80 @@ fn dispatch(req: &Value) -> R {
     }
 }
 
+/// The user ID of the process at the other end, as the kernel recorded it
+/// when it connected (`SO_PEERCRED`); None if it cannot be read.
+fn peer_uid(s: &UnixStream) -> Option<u32> {
+    use std::os::fd::AsRawFd;
+    // SAFETY: getsockopt into a ucred of the size given.
+    let mut c: libc::ucred = unsafe { std::mem::zeroed() };
+    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+    let r = unsafe {
+        libc::getsockopt(s.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, &mut c as *mut libc::ucred as *mut libc::c_void, &mut len)
+    };
+    (r == 0 && len as usize == std::mem::size_of::<libc::ucred>()).then_some(c.uid)
+}
+
+/// `room BYTES` (task T262): keep BYTES of the partition free for an update
+/// while the caller keeps this connection open. Root only: the socket is
+/// already root's alone (0600 in a 0700 folder); the caller's user ID is
+/// read from the socket all the same, so that a change of the socket's mode
+/// cannot open this request to others. Where a root caller runs is not
+/// checked: root can be anywhere and claim anything (os/peer, "What it
+/// cannot tell").
+///
+/// The hold lasts until the caller closes the connection, sends anything
+/// more (a protocol error: F15), or `space::HOLD_CEILING` from its start.
+/// Bytes after the request's line, even in the same write, are refused
+/// (H4). The caller must not half-close its end (shutdown for writing): the
+/// service reads that as the end of the hold.
+fn op_room(stream: &UnixStream, req: &Value) -> Result<(space::Hold, Value), Value> {
+    match peer_uid(stream) {
+        Some(0) => {}
+        Some(u) => return Err(json!({"error": format!("NotAllowed: room is for root only (the caller is user {u})")})),
+        None => return Err(json!({"error": "NotAllowed: the caller could not be identified"})),
+    }
+    let (bytes, want) = room_args(req)?;
+    space::hold_room(bytes, want)
+}
+
+/// A room request's (bytes, want): `bytes` what must be free (what bootc
+/// checks); `want`, if given, at least `bytes`, what the take-back aims at
+/// (what the update is expected to write: H5).
+fn room_args(req: &Value) -> Result<(u64, u64), Value> {
+    let bytes = req.get("bytes").and_then(Value::as_u64).filter(|b| *b > 0)
+        .ok_or_else(|| json!({"error": "bad request: \"bytes\" must be a number more than 0"}))?;
+    let want = match req.get("want") {
+        None => bytes,
+        Some(w) => w.as_u64().filter(|w| *w >= bytes)
+            .ok_or_else(|| json!({"error": "bad request: \"want\" must be a number at least \"bytes\""}))?,
+    };
+    Ok((bytes, want))
+}
+
+/// Wait until the caller closes its end ("closed"), sends anything
+/// ("sent": the hold ends at once, F15), or `until` ("ceiling").
+fn wait_closed(s: &mut UnixStream, until: Instant) -> &'static str {
+    use std::io::Read;
+    let mut b = [0u8; 1];
+    loop {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return "ceiling";
+        }
+        // A timeout that cannot be set would make the read below wait past
+        // the ceiling: the hold ends instead.
+        if s.set_read_timeout(Some(left.min(std::time::Duration::from_secs(60)))).is_err() {
+            return "error";
+        }
+        match s.read(&mut b) {
+            Ok(0) => return "closed",
+            Ok(_) => return "sent",
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted) => {}
+            Err(_) => return "closed",
+        }
+    }
+}
+
 /// The longest request read (a real one is a few hundred bytes).
 const REQUEST_MAX: usize = 64 << 10;
 
@@ -836,6 +948,7 @@ fn read_request(s: &mut UnixStream, line: &mut Vec<u8>) -> bool {
     let ok = loop {
         let n = match s.read(&mut b) {
             Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(_) => break false,
         };
         if n == 0 {
@@ -862,17 +975,36 @@ fn serve_one(mut stream: UnixStream) {
     let t0 = Instant::now();
     let started = util::now_ns();
     let end = line.iter().position(|&c| c == b'\n').unwrap_or(line.len());
+    // Anything after the first line (read with it, whatever the grouping).
+    let trailing = end + 1 < line.len();
     let parsed = serde_json::from_slice::<Value>(&line[..end]);
+    let mut hold: Option<space::Hold> = None;
     util::zero_bytes(&mut line);
     let (mut resp, op, user) = match parsed {
         Ok(mut req) => {
             let op = s(&req, "op").unwrap_or("").to_string();
             let user = s(&req, "user").unwrap_or("").to_string();
             util::log_line("ops.log", &json!({"t": started.to_string(), "event": "start", "op": op, "user": user}).to_string());
-            let r = match dispatch(&req) {
+            let r = if op == "room" && trailing {
+                // A protocol error, however the reads were grouped: nothing
+                // is held (H4).
+                Err(json!({"error": "bad request: bytes after the room request's line (a caller that holds sends nothing more)"}))
+            } else if op == "room" {
+                op_room(&stream, &req).map(|(h, v)| {
+                    hold = Some(h);
+                    v
+                })
+            } else {
+                dispatch(&req).map_err(Value::String)
+            };
+            let r = match r {
                 Ok(mut v) => {
                     v["ok"] = json!(true);
                     v
+                }
+                Err(Value::Object(mut m)) => {
+                    m.insert("ok".into(), json!(false));
+                    Value::Object(m)
                 }
                 Err(e) => json!({"ok": false, "error": e}),
             };
@@ -891,9 +1023,23 @@ fn serve_one(mut stream: UnixStream) {
     util::log_line("ops.log", &log.to_string());
     let mut w = stream;
     let mut text = format!("{resp}\n");
-    let _ = w.write_all(text.as_bytes());
+    if hold.is_some() {
+        // A caller that does not read its answer does not keep the floor.
+        let _ = w.set_write_timeout(Some(std::time::Duration::from_secs(10)));
+    }
+    let wrote = w.write_all(text.as_bytes()).is_ok();
     util::zero(&mut text);
     util::scrub(&mut resp);
+    // A floor held for an update lasts as long as the caller's connection,
+    // and `HOLD_CEILING` from its start at most.
+    if let Some(h) = hold {
+        let t = Instant::now();
+        let how = if wrote { wait_closed(&mut w, h.end) } else { "unanswered" };
+        drop(h);
+        eprintln!("space: the floor held for an update is released ({how}, after {:.0} s)", t.elapsed().as_secs_f64());
+        util::log_line("ops.log", &json!({"t": util::now_ns().to_string(), "event": "room_released", "how": how,
+                                          "seconds": t.elapsed().as_secs_f64()}).to_string());
+    }
 }
 
 pub fn run() {
@@ -941,5 +1087,50 @@ pub fn run() {
             // Out of descriptors or memory: wait instead of spinning.
             Err(_) => std::thread::sleep(std::time::Duration::from_millis(100)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // F15 (T262): bytes from a caller that holds are a protocol error: the
+    // hold ends at once, not at the ceiling.
+    #[test]
+    fn f15_a_caller_that_sends_while_holding_is_released_at_once() {
+        use std::io::Write;
+        let (mut a, mut b) = UnixStream::pair().unwrap();
+        a.write_all(b"more").unwrap();
+        let t = Instant::now();
+        let how = wait_closed(&mut b, t + std::time::Duration::from_secs(3));
+        assert_eq!(how, "sent");
+        assert!(t.elapsed() < std::time::Duration::from_secs(1));
+        drop(a);
+    }
+
+    // H4 (T262, review round 2): bytes after a room request's first line
+    // are a protocol error, however the reads were grouped: answered,
+    // nothing held.
+    #[test]
+    fn h4_bytes_after_the_first_line_of_a_room_request_hold_nothing() {
+        use std::io::{BufRead, Write};
+        let (mut a, b) = UnixStream::pair().unwrap();
+        a.write_all(b"{\"op\":\"room\",\"bytes\":1048576}\n{\"op\":\"ping\"}\n").unwrap();
+        let t = std::thread::spawn(move || serve_one(b));
+        let mut line = String::new();
+        std::io::BufReader::new(&a).read_line(&mut line).unwrap();
+        t.join().unwrap();
+        let v: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(v["ok"], json!(false), "{v}");
+        assert!(v["error"].as_str().unwrap_or("").starts_with("bad request"), "{v}");
+    }
+
+    // H5: `want`, at least `bytes`; without it, `bytes`.
+    #[test]
+    fn h5_a_room_request_may_want_more_than_it_needs() {
+        assert_eq!(room_args(&json!({"op": "room", "bytes": 5, "want": 12})).unwrap(), (5, 12));
+        assert_eq!(room_args(&json!({"op": "room", "bytes": 5})).unwrap(), (5, 5));
+        assert!(room_args(&json!({"op": "room", "bytes": 5, "want": 4})).is_err());
+        assert!(room_args(&json!({"op": "room", "bytes": 5, "want": "x"})).is_err());
     }
 }

@@ -44,6 +44,8 @@ const Popover = tiwi.view`
 
 const Label = tiwi.text`text-sm font-medium text-primary truncate ${{ code: "font-mono text-xs" }}`;
 
+const BarPill = tiwi.view`rounded-full corner-continuous corner-smoothing-bar-pill bg-black overflow-hidden`;
+
 function styleOf(el: ReactNode): unknown {
   let r: any;
   act(() => { r = create(el); });
@@ -69,6 +71,7 @@ const cases: Record<string, ReactNode> = {
   popover: <Popover />,
   label: <Label />,
   label_code: <Label $code />,
+  bar_pill: <BarPill />,
   ...exampleCases,
 };
 const out: Record<string, unknown> = {};

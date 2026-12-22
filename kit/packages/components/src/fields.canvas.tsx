@@ -1,11 +1,13 @@
 // Text fields and key shortcuts.
-import { entry, setKnobs, useKnobs, variants } from "@rouge-kit/canvas";
+import { useEffect } from "react";
+import { entry, setAutocorrectStandIn, setAutocorrectVariant, setKnobs, useKnobs, variants, type AutocorrectVariant } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { search } from "@rouge-kit/icons";
 import { TextInput, type TextInputProps } from "./textInput.tsx";
 import { TextArea } from "./textArea.tsx";
 import { SearchField } from "./searchField.tsx";
 import { Switch } from "./switch.tsx";
+import { SegmentedControl } from "./segmentedControl.tsx";
 import { Button } from "./button.tsx";
 import { Shortcut, type ShortcutProps } from "./shortcut.tsx";
 import { Column } from "./column.tsx";
@@ -40,6 +42,13 @@ const FORMS: Record<string, Pick<ShortcutProps, "form" | "platform">> = {
   "Text, other": { form: "text", platform: "other" },
 };
 
+// The rule's forms the owner chooses between (T343): a dev setting for the whole process.
+const AUTOCORRECT_VARIANTS: { value: AutocorrectVariant; label: string }[] = [
+  { value: "measured", label: "As Measured" },
+  { value: "common-slips", label: "Common Slips Too" },
+  { value: "common-typos", label: "Common Typos Too" },
+];
+
 const GROWN = ["Two lines,", "the second after Shift+Return."].join("\n");
 const FULL = ["One", "Two", "Three", "Four", "Five", "Six, past the fifth: it scrolls inside"].join("\n");
 // Four lines, the third blank, for a selection over several lines.
@@ -72,11 +81,12 @@ const SizeRow = tiwi.view`
 `;
 
 // The text caret (kit/docs/caret.md). A caret needs the field's own focus: a forced focus paints
-// the ring only, and `shouldAutoFocus` applies in a dialog only, so the entry asks for a click; then the
-// caret blinks as it does in an app. The first entry has a field of each size and a text area, so
-// the caret's height against each text size can be compared; the second draws a field magnified
-// eight times, where the round ends and the caret's reach above and below the text can be seen;
-// the canvas's light and dark switch shows both appearances.
+// the ring only, and an entry is not a window that opens (`shouldAutoFocus` takes the focus only
+// when nothing in the window has it), so the entry asks for a click; then the caret blinks as it
+// does in an app. The first entry has a field of each size and a text area, so the caret's height
+// against each text size can be compared; the second draws a field magnified eight times, where the
+// round ends and the caret's reach above and below the text can be seen; the canvas's light and
+// dark switch shows both appearances.
 const CaretStage = tiwi.view`
   flex
   flex-col
@@ -225,6 +235,23 @@ const SpellingStack = tiwi(Column)`
 // The switch with its label, as wide as a field rather than the whole entry.
 const SpellingSwitch = tiwi.view`
   w-[260px]
+`;
+
+// The autocorrect entry's note: short lines that wrap inside the stage.
+const AutocorrectNote = tiwi(Column)`
+  w-[640px]
+  gap-1
+`;
+
+const NoteLine = tiwi.text`
+  text-xs
+  text-tertiary
+  whitespace-normal
+`;
+
+// The autocorrect entry's choice of the rule's form: three labels side by side.
+const VariantChoice = tiwi.view`
+  w-[440px]
 `;
 
 const SpellingRow = tiwi.view`
@@ -383,7 +410,7 @@ export const TextAreaLine = entry("Text area: line height, before and now", () =
 export const TextAreaSelection = entry("Text area: selection over several lines", () => (
   <Preview>
     <GrowStack>
-      <GrowNote>A selection over several lines is one shape, as macOS draws it: every line the selection runs past the end of is highlighted to the text's edge (the left for right-to-left text), a blank line in it across the width, and the last line stops at its last selected character; only the shape's outer corners are rounded, the joins between lines are square. A selection within one line keeps its four rounded corners. A line whose line break is selected runs to the edge too, as on macOS: Select All over text that ends in a line break ends at the edge of its last line of text. Where the selected parts of two lines do not meet (the first starts to the right of where the second ends), they are two shapes, each rounded at its four corners. Each field says how to make its selection (an entry cannot start with text selected); the last field is magnified three times.</GrowNote>
+      <GrowNote>A selection over several lines is one shape, as macOS draws it: every line the selection runs past the end of is highlighted to the text's edge (the left for right-to-left text), a blank line in it across the width, and the last line stops at its last selected character. Every corner is square, as you asked ("Let's not round text selection."): the shape's outer ends, the joins between lines, a selection within one line, and selectable text that is not a field. A line whose line break is selected runs to the edge too, as on macOS: Select All over text that ends in a line break ends at the edge of its last line of text. Where the selected parts of two lines do not meet (the first starts to the right of where the second ends), they are two shapes, each with four square corners. Each field says how to make its selection (an entry cannot start with text selected); the last field is magnified three times.</GrowNote>
       <SelectionRow>
         {SELECTIONS.map((c) => (
           <SelectionCell key={c.title}>
@@ -405,7 +432,7 @@ export const TextSpelling = entry("Text fields: spelling", () => {
   return (
     <Preview>
       <SpellingStack>
-        <GrowNote>Misspelled words are marked by the platform's spell checker, once the caret has left them: on our OS by the checker in the framework (D211), on macOS by the system's. A field says what it does with spelling (D216): off, check (mark), or correct (also correct a typing slip when the correction is near certain). A text area corrects by default and a text input checks; until the correcting rule exists, correct marks exactly as check does. The switch turns spelling off for the two fields above it, and back to their defaults; a right-click on a marked word does not offer suggestions yet. Below, the kinds that never mark: a password, whatever it is given, a search field, and a field of one token (an email address), whose caller turns spelling off.</GrowNote>
+        <GrowNote>Misspelled words are marked by the platform's spell checker, once the caret has left them: on our OS by the checker in the framework (D211), on macOS by the system's. A field says what it does with spelling (D216): off, check (mark), or correct (also correct a typing slip when the correction is near certain). A text area corrects by default and a text input checks; how correcting behaves is in "Text fields: autocorrect". The switch turns spelling off for the two fields above it, and back to their defaults; a right-click on a marked word does not offer suggestions yet. Below, the kinds that never mark: a password, whatever it is given, a search field, and a field of one token (an email address), whose caller turns spelling off.</GrowNote>
         <SpellingSwitch><Switch isChecked={k.isSpellingOn} size="small" testID="spelling-switch" onChange={(isChecked) => setKnobs({ isSpellingOn: isChecked })}>Check Spelling</Switch></SpellingSwitch>
         <SpellingRow>
           <SpellingCell>
@@ -435,6 +462,47 @@ export const TextSpelling = entry("Text fields: spelling", () => {
     </Preview>
   );
 }, { group: "Components/Text input", size: "content" });
+
+export const TextAutocorrect = entry("Text fields: autocorrect", () => {
+  const k = useKnobs({ variant: "measured" as AutocorrectVariant });
+
+  useEffect(() => {
+    setAutocorrectVariant(k.variant);
+    return () => setAutocorrectVariant("measured");
+  }, [k.variant]);
+
+  useEffect(() => {
+    setAutocorrectStandIn(true);
+    return () => setAutocorrectStandIn(false);
+  }, []);
+
+  return (
+    <Preview>
+      <SpellingStack>
+        <AutocorrectNote>
+          <NoteLine>Type a slip, then a space, in both: becasue, whcih, abotu.</NoteLine>
+          <NoteLine>The left one corrects (a text area's default, D216), only when one fix is near certain; Backspace or Undo right after gives back what you typed. The right one only marks.</NoteLine>
+          <NoteLine>As Measured: misspellings common in print stay (teh, untill).</NoteLine>
+          <NoteLine>Common Slips Too: also swapped or doubled letters (teh → the, untill → until).</NoteLine>
+          <NoteLine>Common Typos Too: also any slip into the thousand commonest words (goverment → government), even on purpose (wifi → wife).</NoteLine>
+          <NoteLine>On this Mac the English word list stands in for the dictionary, so it may correct a little more than our OS.</NoteLine>
+          <NoteLine>Outside this entry nothing is corrected on a Mac yet: the system's own correction is not built (D216).</NoteLine>
+        </AutocorrectNote>
+        <VariantChoice><SegmentedControl label="Corrects" options={AUTOCORRECT_VARIANTS} value={k.variant} size="small" testID="autocorrect-variant" onChange={(v) => setKnobs({ variant: v })} /></VariantChoice>
+        <SpellingRow>
+          <SpellingCell>
+            <Text $tone="secondary">Corrects</Text>
+            <TextArea label="Corrects" placeholder="Type a slip and a space" minLines={4} maxLines={4} />
+          </SpellingCell>
+          <SpellingCell>
+            <Text $tone="secondary">Checks Only</Text>
+            <TextArea label="Checks only" placeholder="Type a slip and a space" spelling="check" minLines={4} maxLines={4} />
+          </SpellingCell>
+        </SpellingRow>
+      </SpellingStack>
+    </Preview>
+  );
+}, { group: "Components/Text area", size: "content" });
 
 export const Shortcuts = entry("Keyboard shortcut", () => (
   <ShortcutStack>

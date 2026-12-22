@@ -35,6 +35,8 @@ tiwi! {
         inset-shadow-2xs inset-shadow-white/20 open:enter-scale enter-fade"
 
     Label = text "text-sm font-medium text-primary truncate" { code: "font-mono text-xs" }
+
+    BarPill = view "rounded-full corner-continuous corner-smoothing-bar-pill bg-black overflow-hidden"
 }
 
 // The code examples' Style sections (apps/canvas/examples): every example's tiwi! blocks, as its
@@ -62,6 +64,7 @@ fn cases() -> Vec<(String, Style)> {
         ("popover", Popover::new().style()),
         ("label", Label::new().style()),
         ("label_code", Label::new().code(true).style()),
+        ("bar_pill", BarPill::new().style()),
     ];
     mine.into_iter().map(|(k, s)| (k.to_string(), s)).chain(examples::cases()).collect()
 }

@@ -1,0 +1,42 @@
+Subject: [PATCH] text: the Linux script fallback asks fontconfig for
+ sans-serif
+
+The fontconfig query for a script no loaded font covers carried the script's sample characters
+and, when known, a language, but no family. So fontconfig's preferences for sans-serif and its
+rules keyed on a language never applied, and the first installed face that covers the sample
+won: on a system with DejaVu Sans and GNU FreeFont beside Noto, Hebrew and Arabic fell back to
+DejaVu Sans, Thai to FreeSerif and Devanagari to FreeSans, where fc-match sans-serif names the
+Noto face of each. The query now asks for sans-serif, as fc-match and browsers do.
+
+The fallback is shared by every text in the script, so monospace and serif text gets the
+sans-serif face too.
+---
+ .../2026-12-22-fontconfig-fallback-asks-sans-serif.md       | 1 +
+ .../src/fonts/system_fonts/fontconfig_ffi.rs                | 6 ++++++
+ 2 files changed, 7 insertions(+)
+ create mode 100644 changelog/unreleased/2026-12-22-fontconfig-fallback-asks-sans-serif.md
+
+diff --git a/changelog/unreleased/2026-12-22-fontconfig-fallback-asks-sans-serif.md b/changelog/unreleased/2026-12-22-fontconfig-fallback-asks-sans-serif.md
+new file mode 100644
+index 000000000..b4097c7c0
+--- /dev/null
++++ b/changelog/unreleased/2026-12-22-fontconfig-fallback-asks-sans-serif.md
+@@ -0,0 +1 @@
++- **Linux script fallback follows the system's sans-serif preferences (`rune-text`).** The fontconfig query that finds a font for a script none of the loaded fonts covers now asks for the family `sans-serif` with the script's sample characters. With no family, fontconfig's preferences and its rules keyed on a language never applied, and the first installed face covering the sample won: on a system with DejaVu Sans and GNU FreeFont beside Noto, Hebrew and Arabic fell back to DejaVu Sans, Thai to FreeSerif and Devanagari to FreeSans, where `fc-match sans-serif` names Noto Sans Hebrew, Arabic, Thai and Devanagari. Monospace and serif text in such a script gets the sans-serif face too, because the fallback is shared by every text in the script.
+diff --git a/crates/rune-text-fonts/src/fonts/system_fonts/fontconfig_ffi.rs b/crates/rune-text-fonts/src/fonts/system_fonts/fontconfig_ffi.rs
+index 22b2f4252..046c62129 100644
+--- a/crates/rune-text-fonts/src/fonts/system_fonts/fontconfig_ffi.rs
++++ b/crates/rune-text-fonts/src/fonts/system_fonts/fontconfig_ffi.rs
+@@ -682,6 +682,12 @@ impl FontconfigSystem {
+         let Some(mut pat) = PatternGuard::new(lib) else {
+             return Vec::new();
+         };
++        // Asked as `sans-serif`, as fc-match and browsers ask: with no family, the system's own
++        // preferences never apply, and the first face covering the sample wins (DejaVu Sans for
++        // Hebrew and Arabic, FreeSerif for Thai, where the system prefers Noto Sans for each).
++        // The fallback is shared by every text in the script, so it is not the text's own
++        // generic family: monospace or serif text gets the sans-serif face too.
++        pat.add_string(FC_FAMILY, c"sans-serif");
+         let lang_guard = key.locale_str().and_then(|loc| LangSetGuard::new(lib, loc));
+         let char_guard = script_sample(script).and_then(|s| CharSetGuard::from_sample(lib, s));
+         if let Some(ref ls) = lang_guard {

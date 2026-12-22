@@ -1,0 +1,5 @@
+# The same toolchain as the compositor (desktop/compositor/rust-toolchain.toml) and kit.
+# clippy: the desktop workflow runs it with warnings as errors.
+[toolchain]
+channel = "1.99.1"
+components = ["clippy"]

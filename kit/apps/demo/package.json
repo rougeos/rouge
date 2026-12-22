@@ -16,6 +16,7 @@
     "start": "kit-react start --bundle dist/app.mjs"
   },
   "dependencies": {
+    "@rouge-kit/intl": "*",
     "@rouge-kit/live-query": "*",
     "@rouge-kit/react": "*",
     "@rouge-kit/style": "*"

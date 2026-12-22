@@ -4,13 +4,14 @@ import { useCommandPlace, useRegistryVersion, type MenuItem } from "@rouge-kit/c
 import type { FC, ReactNode } from "react";
 import { commandEntries } from "./command-menu.ts";
 import { ContextMenu } from "./contextMenu.tsx";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Props.
 //
 
 export interface CommandContextMenuProps {
-  readonly label: string;
+  readonly label: Text;
   readonly items: readonly MenuItem[];
   /** The area grows to fill its column (ContextMenu's `shouldFill`). */
   readonly shouldFill?: boolean;

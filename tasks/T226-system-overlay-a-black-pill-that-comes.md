@@ -1,11 +1,11 @@
 ---
 id: T226
 title: System overlay: a black pill that comes out of the black bar like a liquid
-status: in-progress
+status: done
 owner: liquid overlay agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T05:09Z
+updated: 2026-12-22T00:15Z
 parent: T194
 ---
 
@@ -203,3 +203,12 @@ What to tell me, in a note or by picking:
   - New defaults, each a proposal with its slider kept: way out 0.4 s, way back 0.32 s, no stretch, the neck breaks at 60%, the content starts appearing at 15% of the way out and travels inside the pill.
   - Not verified: how the motion feels, GPU time per frame, x86_64.
 - 2026-12-21T05:09Z Coordinator reopened the owner's canvas on the rebuilt module (253 of 253 entries, no errors) and rendered the pill's stills from main: the content is inside the pill from 30% of the way out, the neck thins and breaks at 60%, the way back empties the pill before it meets the bar, and the end's old and new curves are shown magnified.
+- 2026-12-22T00:15Z done
+
+## Result
+
+Closed as superseded (board review, 2026-12-22).
+The liquid pill is on main (71fe8485, then 53cdbb18 with the owner's changes) and stays in the canvas to compare.
+The owner chose the now-playing motion for the system overlays instead (T344).
+The pill's ends continue in T347.
+Not measured: GPU time per frame.

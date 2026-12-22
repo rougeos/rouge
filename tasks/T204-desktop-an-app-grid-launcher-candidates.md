@@ -5,7 +5,8 @@ status: in-progress
 owner: app grid agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-19T00:13Z
+updated: 2026-12-22T02:06Z
+blocked: the coordinator: no agent is at work on it. The app grid became part of the combined launcher (see T143); kept until that is built
 ---
 
 ## Goal
@@ -108,3 +109,4 @@ which key opens it.
   - The app grid is the panel over the dock (candidate B) with the quick launcher's search.
 - 2026-12-19T00:13Z The owner's choice (D99): one launcher, the panel over the dock with the quick launcher's search.
   - Open in D99: selection on open, recent or pinned apps, the key, sizes on other screens, folders and arranging. Built as a piece of the shell after brick 3 of specs/kit-plan.md.
+- 2026-12-22T02:06Z blocked: the coordinator: no agent is at work on it. The app grid became part of the combined launcher (see T143); kept until that is built

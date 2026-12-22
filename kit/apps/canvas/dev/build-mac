@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds what is stale for running the canvas natively on macOS, in place on this checkout:
-#   - the JavaScript workspace: `npm ci` when package-lock.json changed since the last install;
+#   - the JavaScript workspace, at the repository's root: `npm ci` when its package-lock.json
+#     changed since the last install;
 #   - the fonts (Inter, Fira Code): fetched once, if missing;
 #   - the native module, for macOS: cargo decides what is stale (a no-op build takes a second or two).
 # Everything it downloads or builds goes under the main checkout's build/ (dev/mac-env.sh).
@@ -17,11 +18,17 @@ if [[ -z ${KIT_ADDON_LOCKED:-} ]]; then
   exec lockf -k "$CARGO_TARGET_DIR/.addon.lock" "$CANVAS_DEV/build-mac" "$@"
 fi
 
-stamp=node_modules/.lock-hash-darwin
-want=$(shasum -a 256 package-lock.json | cut -c1-64)
+# The workspace is the repository's root, above kit/ (T244). A kit/node_modules left from before
+# would be found before the root's packages: it goes.
+if [[ -d node_modules ]]; then
+  mlog "removing kit/node_modules, left from before the workspace moved to the repository's root"
+  rm -rf node_modules
+fi
+stamp=../node_modules/.lock-hash-darwin
+want=$(shasum -a 256 ../package-lock.json | cut -c1-64)
 if [[ ! -f $stamp || $(cat "$stamp") != "$want" ]]; then
-  mlog "npm ci (the lock file changed, or first run)"
-  npm ci --no-audit --no-fund --loglevel=error
+  mlog "npm ci at the repository's root (the lock file changed, or first run)"
+  (cd .. && npm ci --no-audit --no-fund --loglevel=error)
   echo "$want" > "$stamp"
 fi
 
@@ -115,12 +122,14 @@ if [[ -n ${KIT_RUNE_PATCH:-} ]]; then
   mlog "renderer from $KIT_RUNE_PATCH (not the pinned revision)"
   u='patch."https://github.com/rougeos/rune"'
   args=()
-  # Every renderer crate kit/Cargo.toml names, so that none comes twice (one from each source).
-  for c in rune rune-render rune-edit rune-transfer rune-kit-core; do
+  # Every renderer crate kit/Cargo.toml names, so that none comes twice (one from each source):
+  # read from it, as the fork's crates change with its layout.
+  for c in $(sed -n 's/^\([a-z0-9_-]*\) = { git = "https:\/\/github.com\/rougeos\/rune".*/\1/p' Cargo.toml); do
     args+=(--config "$u.$c.path=\"$KIT_RUNE_PATCH/crates/$c\"")
   done
+  # The vendored crates of a fork that still carries them.
   for c in wgpu wgpu-hal naga winit sctk-adwaita parley_engine accesskit_consumer; do
-    args+=(--config "$u.$c.path=\"$KIT_RUNE_PATCH/vendor/$c\"")
+    [[ -d $KIT_RUNE_PATCH/vendor/$c ]] && args+=(--config "$u.$c.path=\"$KIT_RUNE_PATCH/vendor/$c\"")
   done
   # Kept per build (worktrees share KIT_MAC_BUILD), and put back even if the build is stopped.
   pinned=$(mktemp "$TMPDIR/Cargo.lock.XXXXXX")

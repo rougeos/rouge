@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T10:18Z
+updated: 2026-12-22T03:51Z
 ---
 
 ## Goal
@@ -361,3 +361,4 @@ Real signing keys are not part of this task: they need the owner and are made wh
   - the VM section of the guide now holds the command the outside reader ran (aarch64, HVF), under its evidence
 - 2026-12-21T10:16Z Coordinator: the owner, 2026-12-21, in the session: 'Also, let's re-use the [reference app's] versioning scheme.' (the app is named in the owner's sentence; it is another project of the owner's and is not named in this repository) It bears on this task's second item (how a release will be named). The scheme is not in this repository and neither coordinator knows it; asked of the owner in the session: its format, and what makes each part move. Nothing is named or numbered until then
 - 2026-12-21T10:18Z Coordinator: the scheme reached me through the desktop's coordinator, who read it at the owner's word; recorded as D194 (1.<UTC date>.<run number>), with how it applies to our images marked as mine: the version in the image's label, a registry tag and the Release's title, not in the image's files. Building it is T325, queued behind T262
+- 2026-12-22T03:51Z Coordinator: main's run on 5b85fe66 (50959883138) passed every job but the last, the dev tag: the index of the two architectures was written to the registry (no error on the write) and the read-back that follows at once got 404 'manifest unknown'. The registry had not yet made the new name readable; the tool retries on 429 and 5xx but not on a 404 after its own write. The tool was not changed by tonight's merge. The failed job alone is run again (the write is the same bytes); the read-back gets a short retry in the tool, with a check, in the next push to main

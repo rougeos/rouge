@@ -14,6 +14,7 @@ import { JoinedContext, joinedCorners } from "./joined-context.ts";
 import { JoinedMember } from "./joinedMember.tsx";
 import { PressableContext, usePressable, type PressableInput, type PressableControlProps } from "./usePressable.ts";
 import { controlStyle, labelStyle, useControlSize, useMetrics, type ControlSize } from "./scale.ts";
+import { isMsg, type Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -35,7 +36,7 @@ export interface ButtonProps extends PressableControlProps {
   /** Draw the icon's filled twin. */
   readonly isIconFilled?: boolean;
   /** The accessible name when the label is not plain text. */
-  readonly label?: string;
+  readonly label?: Text;
   /** The light variant without its resting fill (the second style, kept until apps show which
    *  one they need). */
   readonly isBare?: boolean;
@@ -137,7 +138,7 @@ export const Button: FC<ButtonProps> = props => {
   const m = useMetrics(useControlSize(size ?? joined?.size));
   const press: PressableInput = {
     isDisabled, isDefault, isCancel, isOpen, popup, shortcut, forceState, testID, onPress, onTrack,
-    label: label ?? (typeof children === "string" ? children : undefined),
+    label: label ?? (typeof children === "string" || isMsg(children) ? children : undefined),
   };
   const host = usePressable(press);
   const content = (

@@ -117,7 +117,7 @@ def s_later(a, n, scroll):
         if scroll:
             lx, ly = centre(a, "tlist")
             pointer("move", int(lx), int(ly))
-            pointer("swipe", 40, 6, 8)
+            pointer("swipe", 480, 6, 8)
         time.sleep(2.0)
         if not scroll:
             a.action("spin")

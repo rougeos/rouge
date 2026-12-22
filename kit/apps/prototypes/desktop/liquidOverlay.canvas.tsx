@@ -89,6 +89,8 @@ interface StillProps {
   readonly isReturning: boolean;
   readonly change: Change;
   readonly hasMotion: boolean;
+  // The pill's id (and the scene's shape), unique in the entry.
+  readonly testID: string;
 }
 
 //
@@ -224,6 +226,7 @@ const ContinuousEnd = tiwi.view`
   bg-black
   rounded-full
   corner-continuous
+  corner-smoothing-bar-pill
 `;
 
 const ArcLine = tiwi.view`
@@ -237,6 +240,7 @@ const ContinuousLine = tiwi.view`
   absolute
   rounded-full
   corner-continuous
+  corner-smoothing-bar-pill
   border-2
   border-black
 `;
@@ -250,7 +254,7 @@ const iconOf = (c: Change): IconData => (c.kind === "brightness" ? sun : c.isMut
 const said = (c: Change) => (c.kind === "brightness" ? S.brightness(percent(c)) : c.isMuted ? S.volumeMuted : S.volume(percent(c)));
 
 const Still: FC<StillProps> = props => {
-  const { at, isReturning, change, hasMotion } = props;
+  const { at, isReturning, change, hasMotion, testID } = props;
 
   return (
     <StillBox role="none">
@@ -266,6 +270,7 @@ const Still: FC<StillProps> = props => {
           hasMotion={hasMotion}
           hold={{ at, isReturning }}
           screenWidth={CELL_W}
+          testID={testID}
         />
       </Cell>
       <CellCaption>{`${Math.round(at * 100)}%`}</CellCaption>
@@ -401,20 +406,20 @@ const Stills: FC = () => {
       <StillsNote>Fixed moments of the motion, as shares of its duration (coming out 0.4 s, the content fading in from 15% and the neck breaking at 60%; going back 0.32 s, the content gone before the pill meets the bar), on a slice of the desktop at the middle of the black bar's lower edge. Then the pill at rest with each content, and without motion (reduced motion, no GPU): the same pill, simply there. Last, the pill's end magnified 4 times: the circular arc it had before, the continuous curve it has now (the one our controls use for a full rounding), and the two outlines over each other.</StillsNote>
       <Caption>Coming out</Caption>
       <Strip>
-        {MOMENTS.map(at => <Still key={at} at={at} isReturning={false} change={volume} hasMotion />)}
+        {MOMENTS.map(at => <Still key={at} at={at} isReturning={false} change={volume} hasMotion testID={`still-out-${at}`} />)}
       </Strip>
       <Caption>Going back</Caption>
       <Strip>
-        {MOMENTS.map(at => <Still key={at} at={at} isReturning change={volume} hasMotion />)}
+        {MOMENTS.map(at => <Still key={at} at={at} isReturning change={volume} hasMotion testID={`still-back-${at}`} />)}
       </Strip>
       <Caption>At rest: volume, muted, brightness; then each without motion</Caption>
       <Strip>
-        <Still at={1} isReturning={false} change={volume} hasMotion />
-        <Still at={1} isReturning={false} change={{ kind: "volume", step: 9, isMuted: true }} hasMotion />
-        <Still at={1} isReturning={false} change={{ kind: "brightness", step: 12, isMuted: false }} hasMotion />
-        <Still at={1} isReturning={false} change={volume} hasMotion={false} />
-        <Still at={1} isReturning={false} change={{ kind: "volume", step: 9, isMuted: true }} hasMotion={false} />
-        <Still at={1} isReturning={false} change={{ kind: "brightness", step: 12, isMuted: false }} hasMotion={false} />
+        <Still at={1} isReturning={false} change={volume} hasMotion testID="still-rest-volume" />
+        <Still at={1} isReturning={false} change={{ kind: "volume", step: 9, isMuted: true }} hasMotion testID="still-rest-muted" />
+        <Still at={1} isReturning={false} change={{ kind: "brightness", step: 12, isMuted: false }} hasMotion testID="still-rest-brightness" />
+        <Still at={1} isReturning={false} change={volume} hasMotion={false} testID="still-flat-volume" />
+        <Still at={1} isReturning={false} change={{ kind: "volume", step: 9, isMuted: true }} hasMotion={false} testID="still-flat-muted" />
+        <Still at={1} isReturning={false} change={{ kind: "brightness", step: 12, isMuted: false }} hasMotion={false} testID="still-flat-brightness" />
       </Strip>
       <Caption>{`The pill's end at rest, ${MAGNIFY} times: before (a circular arc), now (continuous curvature), both outlines (the arc in red)`}</Caption>
       <Strip>

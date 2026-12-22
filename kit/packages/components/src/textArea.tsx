@@ -4,6 +4,7 @@ import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { useForced } from "./preview.tsx";
 import { useMetrics, useControlSize, fieldInset, type ControlSize } from "./scale.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -11,10 +12,10 @@ import { useMetrics, useControlSize, fieldInset, type ControlSize } from "./scal
 
 export interface TextAreaProps {
   /** Required: the field's accessible name (visible labels are the caller's). */
-  readonly label: string;
+  readonly label: Text;
   readonly value?: string;
   readonly defaultValue?: string;
-  readonly placeholder?: string;
+  readonly placeholder?: Text;
   /** The control scale's text size (scale.ts); the area's height follows its lines. */
   readonly size?: ControlSize;
   /** Height bounds in lines; between them it grows with its content, then scrolls. Default 3 and
@@ -35,6 +36,11 @@ export interface TextAreaProps {
   readonly spelling?: "off" | "check" | "correct";
   readonly isInvalid?: boolean;
   readonly isDisabled?: boolean;
+  /** The field takes the keyboard focus as it appears: in the window's first frame, or mounted
+   *  later (once its data has loaded). Only the first field in tree order that asks takes it,
+   *  and only when nothing in the window has the focus and the same change moves none. A field
+   *  inside an `ignoresAutoFocus` container never takes it this way (the canvas's stage: an
+   *  entry is a preview). In a dialog, it is the field the dialog focuses as it opens. */
   readonly shouldAutoFocus?: boolean;
   /** Previews only: show the field focused. */
   readonly forceState?: ("focus")[];

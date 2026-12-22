@@ -1,0 +1,133 @@
+# The dev/TEST image's play set (task T299): apps of ours to open windows
+# with, and a strip to open them from. TEST and dev images only:
+# os/files/product-absent names this element.
+#
+#   /usr/lib/rouge/apps/<name>/              each app: package.json (its declaration) and dist/app.mjs
+#                                            (tasks, demo, files, messages, dev-strip)
+#   /usr/lib/rouge/dev/apps.list             the set, one app a line (os/files/kit-play/apps.list)
+#   /usr/libexec/rouge-dev/rouge-dev-app     opens one window of an app of the set, as
+#                                            app-<id>@<random>.service in app.slice
+#   /usr/share/rouge/dev/tasks-sample/       the task files Tasks shows (kit/apps/tasks/fixture)
+#   /usr/share/rouge/shell.d/dev-strip.shell the development strip, a piece of the shell that
+#                                            reserves space (reserves = yes; T351)
+#   /usr/lib/systemd/user/rouge-dev-apps.service
+#                                            Tasks and the demo at the start of a graphical session
+#
+# Built from our repository at a pinned commit of main with no network, the
+# same way and from the same commit as kit/launcher.bst (and so the module):
+# the bundles talk to the native module through its protocol. The GTK
+# dialog of the set is zenity's, from freedesktop-sdk, framed by the
+# compositor (GTK_CSD=0).
+kind: manual
+
+sources:
+- kind: git_repo
+  url: github:rougeos/rouge.git
+  track: main
+  ref: 3f53d06bd88c494c2a858263d21f9c9ec8807160
+- kind: local
+  path: files/kit-play
+  directory: os-play
+- kind: local
+  path: files/kit-launcher
+  directory: os-launcher
+
+build-depends:
+- freedesktop-sdk.bst:public-stacks/buildsystem-make.bst
+- rouge/nodejs.bst
+# For its source-commit: the bundles and the module must come from one commit.
+- kit/node-host.bst
+- kit/tools/esbuild.bst
+- kit/tools/oxc-parser.bst
+- kit/tools/npm-packages.bst
+
+depends:
+- kit/launcher.bst
+
+variables:
+  kitdir: '%{prefix}/lib/rouge/kit'
+  appsdir: '%{prefix}/lib/rouge/apps'
+  devdir: '%{prefix}/lib/rouge/dev'
+  kitbuild: '%{libdir}/rouge-kit-build'
+
+environment:
+  ESBUILD_BINARY_PATH: '%{kitbuild}/bin/esbuild'
+
+config:
+  build-commands:
+  # The same commit as kit/node-host.bst's (and so kit/launcher.bst's, which
+  # checks the same): the refs of the three are moved together.
+  - |
+    h=$(cat .git/HEAD)
+    case "$h" in "ref: "*) h=$(cat ".git/${h#ref: }") ;; esac
+    m=$(cat "%{kitdir}/source-commit")
+    if [ "$h" != "$m" ]; then
+      echo "kit/play.bst is at commit $h, kit/node-host.bst at $m: move the refs to the same commit"
+      exit 1
+    fi
+    echo "play set and module both at commit $h"
+  # The npm workspace is the repository's root (T244): its package.json
+  # lists the framework's packages and apps by folder, and apps/* (none yet).
+  - node os-launcher/node-modules.mjs . "%{kitbuild}/node_modules"
+  # Each app as its own package.json's build script says: an app's folder,
+  # its entry and its styles.
+  - |
+    set -eu
+    cli=$PWD/kit/packages/cli/node/cli.mjs
+    build() { (cd "kit/apps/$1" && node "$cli" build --entry "$2" --out dist/app.mjs --css "$3"); }
+    build tasks src/main.tsx src/app.css
+    build demo src/main.tsx src/app.css
+    build dev-strip src/main.tsx src/app.css
+    build prototypes/files main.tsx ../app.css
+    build prototypes/messages main.tsx ../app.css
+  # Every app of the list is installed, and every installed app is in the
+  # list; each declares the id the opener reads.
+  - |
+    set -eu
+    for d in tasks demo dev-strip prototypes/files prototypes/messages; do
+      node -e '
+        const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).kit || {};
+        if (!/^io\.rouge\./.test(d.id || "")) { console.error(process.argv[1] + ": no kit.id io.rouge.*"); process.exit(1); }
+        console.log(process.argv[1] + ": " + d.id);' "kit/apps/$d/package.json"
+    done
+    names=$(grep -v '^#' os-play/apps.list | grep -v '^$' | cut -f1 | grep -vx gtk | sort | tr '\n' ' ')
+    [ "$names" = "demo files messages tasks " ] || { echo "apps.list names '$names'"; exit 1; }
+  - |
+    set -eu
+    cd kit/apps/dev-strip
+    node ../../packages/cli/node/cli.mjs shell-piece --name dev-strip --installed "%{appsdir}/dev-strip" \
+      --order 90 --reserves --out ../../../dev-strip.shell
+    cat ../../../dev-strip.shell
+    # The strip keeps its space from windows, and says so: the compositor
+    # holds the session's READY=1 until that space counts, so that Tasks and
+    # the demo, opened at READY, are placed above the strip (T351).
+    grep -qx 'reserves = yes' ../../../dev-strip.shell
+
+  install-commands:
+  - |
+    set -eu
+    inst() { install -Dm644 "kit/apps/$1/package.json" "%{install-root}%{appsdir}/$2/package.json"
+             install -Dm644 "kit/apps/$1/dist/app.mjs" "%{install-root}%{appsdir}/$2/dist/app.mjs"; }
+    inst tasks tasks
+    inst demo demo
+    inst dev-strip dev-strip
+    inst prototypes/files files
+    inst prototypes/messages messages
+  - install -Dm644 os-play/apps.list "%{install-root}%{devdir}/apps.list"
+  - install -Dm755 os-play/rouge-dev-app "%{install-root}%{prefix}/libexec/rouge-dev/rouge-dev-app"
+  - |
+    set -eu
+    install -d "%{install-root}%{datadir}/rouge/dev/tasks-sample"
+    for f in kit/apps/tasks/fixture/*; do
+      [ -f "$f" ] && install -m644 "$f" "%{install-root}%{datadir}/rouge/dev/tasks-sample/"
+    done
+  - install -Dm644 dev-strip.shell "%{install-root}%{datadir}/rouge/shell.d/dev-strip.shell"
+  - |
+    set -eu
+    u="%{install-root}%{prefix}/lib/systemd/user"
+    install -Dm644 os-play/rouge-dev-apps.service "$u/rouge-dev-apps.service"
+    install -d "$u/graphical-session.target.wants"
+    ln -s ../rouge-dev-apps.service "$u/graphical-session.target.wants/rouge-dev-apps.service"
+  # The apps' bundles hold Lucide's icons (kit/packages/icons) beside what the
+  # background's does, whose licences kit/launcher.bst installs.
+  - install -Dm644 kit/packages/icons/LICENSE-lucide "%{install-root}%{datadir}/licenses/rouge-kit/lucide/LICENSE"

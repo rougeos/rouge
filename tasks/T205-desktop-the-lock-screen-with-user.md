@@ -1,11 +1,11 @@
 ---
 id: T205
 title: Desktop: the lock screen with user selection, and animated backgrounds
-status: in-progress
+status: done
 owner: lock screen agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T04:17Z
+updated: 2026-12-22T00:15Z
 ---
 
 ## Goal
@@ -114,3 +114,11 @@ Pick a layout here and say the background in a note (light bands, dunes, both as
 - 2026-12-21T04:16Z Layout D (one person in the middle, one bar at the top right with the other people as small pictures) is built as a trial under T232 on kit/t232-scene; the live lock screen entry opens on it.
   - Notes in kit/design/lock-screen.md, section 4, D.
 - 2026-12-21T04:17Z Owner, 2026-12-21: 'I already provided some feedback elsewhere. Let's see the next turn before you ask more questions.' So nothing more is asked on the lock screen until the round in progress (T232) is shown.
+- 2026-12-22T00:15Z done
+
+## Result
+
+Closed as superseded (board review, 2026-12-22).
+The lock screen's candidates and comparison are on main.
+The owner took layout D forward: one person in the middle, a bar at the top right. That layout landed with T232, and the design continues in T310.
+Building it as a shell piece after brick 3 needs its own task. The base system's needs are in section 7 of kit/design/lock-screen.md.

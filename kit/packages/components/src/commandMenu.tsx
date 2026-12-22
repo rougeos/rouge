@@ -4,6 +4,7 @@ import { useCommandPlace, useRegistryVersion, type MenuItem } from "@rouge-kit/c
 import type { FC, ReactNode } from "react";
 import { commandEntries } from "./command-menu.ts";
 import { Menu } from "./menu.tsx";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -11,7 +12,7 @@ import { Menu } from "./menu.tsx";
 
 export interface CommandMenuProps {
   /** The popup's accessible name. */
-  readonly label: string;
+  readonly label: Text;
   readonly items: readonly MenuItem[];
   readonly align?: "start" | "center" | "end";
   readonly testID?: string;

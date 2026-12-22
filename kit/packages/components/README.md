@@ -34,8 +34,8 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 
 Shared parts: `preview.tsx` (`<Preview>` and forced states, below), `scale.ts` (control sizes,
 their metrics, and the size a control takes where it is given none), `focus.ts` (the one focus ring), `selection.ts` and `selectable.ts` (the selection,
-keys and type-select a list and a table share), `strings.ts` (the library's text, for
-localization, D75). `icon-fit.ts` and `icon-fit-cases.ts` serve the "Icons at 1x" entries only
+keys and type-select a list and a table share). The library's own words are messages, each a `t`
+at its use (D75, D95; `kit/docs/component-style.md`, "Text"). `icon-fit.ts` and `icon-fit-cases.ts` serve the "Icons at 1x" entries only
 (T041), not a control.
 
 Some entry files measure or compare rather than show a component: `Contrast`, `Focus`,
@@ -82,10 +82,16 @@ Run from `kit/`. The workflow runs all but the last group (`kit/docs/ci.md`).
   (`animated_number.py`: rolls frame by frame, clipping, the settled picture against one drawn
   from nothing, steady width, bursts that leave nothing behind, reduced motion), `blur` (`blur.py`), and the prototypes' `prototypes` and
   `prototypes-settled` (`kit/apps/prototypes/test`). The test apps are in `test/app/`. In the
-  workflow the parts are spread over shards (`kit/tests/ci/behaviour-shards`).
+  workflow the parts are spread over shards: each part is a file in `test/parts/` that declares
+  its shard.
 - **Pictures** (`test/snapshots.sh`, in a session): every entry of this package, the prototypes
   and the Tasks app at scales 1 and 2, then the checks on the pictures: `checks.mjs` (optical
-  centering of labels and icons, focus rings; its library is `picture.mjs`),
+  centering of labels and icons, focus rings, and nothing reaching outside the stage except what
+  a scroll view or a declared viewport holds beyond its edges: a node whose test id starts with
+  `viewport-`, `VIEWPORT_PREFIX`, which only the desktop prototypes' `ScreenMask` declares, for a
+  strip of a taller screen; a control such a viewport hides wholly is not measured either, and
+  the count of those is printed in the summary line; its library is `picture.mjs`;
+  `overflow.test.mjs` holds the rule),
   `window-corner.mjs`, `toolbar-size.mjs`, `window-layout.mjs`, `blur.mjs`, `code-view.mjs` (the
   code view's syntax colors, at scale 2), and
   `blur-scroll.mjs` (a blur follows what scrolls under it). `cap-centring.mjs` (labels centered

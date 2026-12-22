@@ -5,8 +5,11 @@
 //   kit-react dev   [--entry src/main.tsx] [--css src/app.css] [--size WxH] [--title-bar shown|hidden]
 //   kit-react build [--entry src/main.tsx] [--out dist/app.mjs] [--css src/app.css]
 //   kit-react start --app DIR ...   start the app installed in DIR (its package.json), from anywhere
+//   kit-react create FOLDER --id ID --name NAME
+//                   a new app in FOLDER, copied from the template app (node/create.mjs,
+//                   docs/making-an-app.md)
 //   kit-react shell-piece --name NAME --installed DIR [--bundle dist/app.mjs] [--launcher PATH]
-//                         [--order N] [--out FILE]
+//                         [--order N] [--reserves] [--out FILE]
 //                   the compositor's declaration of this app as a piece of the desktop
 //                   (node/piece.mjs); written to FILE, or to standard output
 //
@@ -22,17 +25,32 @@ const own = dd >= 0 ? argv.slice(0, dd) : argv;
 const opt = (k, d) => { const i = own.indexOf(k); return i >= 0 ? own[i + 1] : d; };
 const flag = (k) => own.includes(k);
 
+// A start that cannot begin (no such folder, a bundle that cannot be read, an invalid
+// declaration) ends with one line and a failing code (T384).
+const startFailed = (e) => {
+  process.stderr.write(`kit-react ${cmd}: ${e.message}\n`);
+  process.exit(1);
+};
+
 switch (cmd) {
   case "start": {
     // An installed app is started from its own folder, where its declaration is.
-    if (opt("--app")) process.chdir(opt("--app"));
     const { launch } = await import("./launch.mjs");
-    await launch({ bundle: opt("--bundle", "dist/app.mjs"), size: opt("--size"), titleBar: opt("--title-bar"), thread: flag("--interface") ? "interface" : flag("--worker") ? "worker" : flag("--single") ? "single" : undefined, backendArgs });
+    try {
+      if (opt("--app")) process.chdir(opt("--app"));
+      await launch({ bundle: opt("--bundle", "dist/app.mjs"), size: opt("--size"), titleBar: opt("--title-bar"), thread: flag("--interface") ? "interface" : flag("--worker") ? "worker" : flag("--single") ? "single" : undefined, backendArgs });
+    } catch (e) {
+      startFailed(e);
+    }
     break;
   }
   case "dev": {
     const { launch } = await import("./launch.mjs");
-    await launch({ dev: opt("--entry", "src/main.tsx"), css: opt("--css", "src/app.css"), size: opt("--size"), titleBar: opt("--title-bar"), backendArgs });
+    try {
+      await launch({ dev: opt("--entry", "src/main.tsx"), css: opt("--css", "src/app.css"), size: opt("--size"), titleBar: opt("--title-bar"), backendArgs });
+    } catch (e) {
+      startFailed(e);
+    }
     break;
   }
   case "build": {
@@ -42,11 +60,26 @@ switch (cmd) {
     await bundle({ entry: opt("--entry", "src/main.tsx"), outfile: opt("--out", "dist/app.mjs"), css: opt("--css", "src/app.css") });
     break;
   }
+  case "create": {
+    const { createApp, APPS } = await import("./create.mjs");
+    const { dirname } = await import("node:path");
+    const folder = own[0] && !own[0].startsWith("--") ? own[0] : undefined;
+    try {
+      const dir = createApp({ folder, id: opt("--id"), name: opt("--name") });
+      // A folder of apps/ is a package of the root's workspace: in the lock once installed.
+      const install = dirname(dir) === APPS ? "npm install at the repository's root (adds it to the lock); then in" : "In";
+      process.stdout.write(`Created ${opt("--name")} (${opt("--id")}) in ${folder}. ${install} that folder: npm run build, then npm start; npm run dev for hot reload (kit/docs/making-an-app.md).\n`);
+    } catch (e) {
+      process.stderr.write(`kit-react create: ${e.message}\n`);
+      process.exit(1);
+    }
+    break;
+  }
   case "shell-piece": {
     const { shellPieceOf } = await import("./piece.mjs");
     let text;
     try {
-      text = shellPieceOf(process.cwd(), { name: opt("--name"), installed: opt("--installed"), bundle: opt("--bundle"), launcher: opt("--launcher"), order: opt("--order") });
+      text = shellPieceOf(process.cwd(), { name: opt("--name"), installed: opt("--installed"), bundle: opt("--bundle"), launcher: opt("--launcher"), order: opt("--order"), reserves: flag("--reserves") });
     } catch (e) {
       process.stderr.write(`kit-react shell-piece: ${e.message}\n`);
       process.exit(1);
@@ -56,6 +89,6 @@ switch (cmd) {
     break;
   }
   default:
-    process.stderr.write("usage: kit-react start|dev|build|shell-piece [options] (see the top of this file)\n");
+    process.stderr.write("usage: kit-react start|dev|build|create|shell-piece [options] (see the top of this file)\n");
     process.exit(2);
 }

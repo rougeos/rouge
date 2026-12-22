@@ -44,22 +44,55 @@ export function stage(cx) {
 
   // The headless canvas's window is fitted to the stage, so frames stay cheap to paint.
   const MARGIN = 24;
+  // How long a fit may take before it is an error: a size is taken in a few milliseconds (a
+  // request and the compositor's answer, measured 2 to 17 ms on the remote machine, T410); the
+  // rest is room for a loaded runner.
+  const FIT_MS = 2000;
   let swayOutput = null;
   async function fitWindow() {
     const info = app().info();
-    const size = info.frameSize ?? [800, 600];
     const zoom = info.settings.scale ?? 1;
-    const want = [Math.ceil(size[0] * zoom + MARGIN * 2), Math.ceil(size[1] * zoom + MARGIN * 2)];
+    // An entry sized `content` is drawn at its own size (frame-size.ts, isContentFit): the window
+    // takes the frame as laid out. Its content does not depend on the window, so one fit holds;
+    // a second pass is taken only if the first moved it.
+    for (let pass = 0; pass < (info.isContentFit ? 2 : 1); pass++) {
+      let size = info.frameSize ?? [800, 600];
+      if (info.isContentFit) {
+        const f = (await target("#canvas-frame").catch(() => null))?.rect;
+        if (!f || !(f[2] > 0 && f[3] > 0)) break;
+        size = [f[2] / zoom, f[3] / zoom];
+      }
+      const want = [Math.ceil(size[0] * zoom + MARGIN * 2), Math.ceil(size[1] * zoom + MARGIN * 2)];
+      if (!(await resizeTo(want))) break;
+    }
+  }
+
+  /** Resizes the window to `want` points, unless it is that size; returns whether it changed.
+   *  A size the window does not take within FIT_MS is an error, in the request's answer and the
+   *  canvas's log: a stage of another size than asked would be measured and pictured wrong. */
+  async function resizeTo(want) {
     const layout = await ins.call({ op: "layout" });
-    if (Math.abs(layout.window[0] - want[0]) < 1 && Math.abs(layout.window[1] - want[1]) < 1) return;
+    const at = (w) => Math.abs(w[0] - want[0]) < 1 && Math.abs(w[1] - want[1]) < 1;
+    if (at(layout.window)) return false;
     await fitOutput(want, layout.scale);
-    await ins.call({ op: "resize", width: want[0], height: want[1] });
-    for (let i = 0; i < 100; i++) {
-      const l = await ins.call({ op: "layout" });
-      if (Math.abs(l.window[0] - want[0]) < 1 && Math.abs(l.window[1] - want[1]) < 1) break;
+    const given = await ins.call({ op: "resize", width: want[0], height: want[1] });
+    const end = Date.now() + FIT_MS;
+    let l = layout;
+    while (Date.now() < end) {
+      l = await ins.call({ op: "layout" });
+      if (at(l.window)) break;
       await sleep(20);
     }
+    if (!at(l.window)) {
+      const why = given && (Math.abs(given.width - want[0]) >= 1 || Math.abs(given.height - want[1]) >= 1)
+        ? `the window was given ${given.width}x${given.height} (its minimum size; kit/docs/shell-surfaces.md, minSize)`
+        : "the compositor or the window did not apply it";
+      const msg = `kit-canvas: the stage's window did not take ${want[0]}x${want[1]} points within ${FIT_MS} ms: it is ${l.window[0]}x${l.window[1]}; ${why}`;
+      console.error(msg);
+      throw new Error(msg);
+    }
     await cx.settle();
+    return true;
   }
 
   function swaymsg(cmd) {

@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:41Z
+updated: 2026-12-22T14:51Z
 preview: canvas kit/t342-cross-fade-quick: Blur cross-fade
 ---
 
@@ -16,6 +16,27 @@ The owner, 2026-12-21T11:44Z, in the now-playing round (T313), on a title that c
 The agent's reading of the code, not verified live: CrossFade's default, whileChanging="wait", holds a second change until the first fade has ended, so under quick presses the text lags behind what changed with it. The hand-written fade it replaced let the new content enter at once while the old one left from where it was (what the control calls "interrupt").
 
 The round's preview now lets the owner compare the three. This task takes the answer to the control: its default under quick changes, and whether "wait" should exist at all.
+
+## Thread
+
+- 2026-12-21T14:18Z agent, iteration 1: The Blur cross-fade entry now compares three ways to handle a change that comes while a cross-fade plays (While changing switch, beside the controls you know).
+  - Held (today's default): waits for the fade in progress, then goes to the latest.
+  - At once: every change starts at once; what was arriving leaves from where it is.
+  - At once, replacing a young arrival: while the arriving text is young (the Young slider, 10% to 100% of the fade, 50% to start), the new text takes its place and goes on fading in; after that, as At once.
+  - The blur now trails the fade (T283's rule, on main).
+  - What to try: Three Quick (three changes in 120 ms, like quick presses), Every 5 ms and Every Frame (a stream), and Next Title pressed fast.
+  - Measured on the build machine (250 ms fade):
+  - Three quick changes: Held shows the latest 260 ms after the first change, as two fades back to back, and skips the middle one. At once shows it at 126 ms, with up to 4 layers drawn in one frame. Replacing shows it at about 150 ms with one arriving layer only, at most 2 seen.
+  - A stream (every 5 ms or every frame): Held stays readable (no frame where the text is under half its opacity; median 0.91). At once is near blank while it runs (53 of 68 frames under half; median 0.03). Replacing stays readable (3 of 68 frames under half; median 0.72), with up to 3 layers seen at Young 50%.
+  - With replacing, the arriving text's box springs from the old text's width to the new one (it is the same layer): a longer text may look revealed rather than faded. Watch for it on Three Quick.
+  - your turn: which of the three should be CrossFade's one behaviour (and, if replacing, where Young should sit)?
+- 2026-12-21T14:43Z agent: One more measurement, with Young at 100% (the arriving text replaced until it is fully in):
+  - Three quick changes: the latest at about 150 ms, one arriving layer, at most 2 seen (as at 50%).
+  - A stream: as readable as Held (no frame under half opacity; median 0.91), at most 2 layers seen, and fewer texts shown (5 in a second against 9 at 50%).
+  - So at 100% it is Held's calm under a stream with At once's speed on quick presses.
+- 2026-12-22T12:41Z owner: Ok yeah the held strategy is good. Ship it.
+- 2026-12-22T12:41Z agent, state: seen
+- 2026-12-22T12:41Z agent: Thank you: Held stays as CrossFade's one behaviour. The coordinator takes it from here.
 
 ## Done when
 
@@ -61,3 +82,45 @@ The round's preview now lets the owner compare the three. This task takes the an
 - 2026-12-21T13:40Z preview: canvas kit/t342-cross-fade-quick: Blur cross-fade
 - 2026-12-21T13:41Z Merged main (renderer pin b928a1ff) as 0e024fcf, so the preview reuses main's native module with no build (checked: addon-inputs matches main's stamp; the entry rendered off screen with KIT_ADDON_REUSE, light and dark, from that module).
   - Run 50813432837 replaces the cancelled 50813191742 and measures the three settings.
+- 2026-12-21T14:18Z Iteration 1 posted. Numbers from run 50815150125 (main with the blur trail; head 537327b4):
+  - Three changes 60 ms apart: Held, the latest at 260 ms after the first, 2 seen. At once, 126 ms, 4 drawn in one frame. Replace (Young 50%), 1 layer made, the latest about 150 ms (read from frames: the same layer's width springs, so the check's width-based read said 408 ms and failed; corrected in f831796e).
+  - 5 ms flood / 16 ms stream, frames under half opacity while running: Held 0 of 74 / 0 of 76 (median 0.91). At once 53 of 69 / 53 of 68 (median 0.02 to 0.03). Replace 3 of 65 / 3 of 68 (median 0.72), up to 3 seen.
+  - Blur trail measured: opacity 0.23 blur 1.21, 0.53 blur 0.28, 0.77 blur 0.03 (radius 2.6 by size).
+  - Run 50820240669 adds replace with Young at the whole fade.
+- 2026-12-21T14:43Z Run 50820240669 (f831796e): all arm64 jobs green, 38 cross-fade checks pass.
+  - Replace with Young at the whole fade: three quick changes, latest at 152 ms, at most 2 seen; streams 0 frames under half opacity (median 0.91), at most 2 seen, 5 layers in a second.
+  - Replace at Young 50%: 152 ms; streams 5 of 63 / 5 of 66 under half (median 0.71 / 0.69), up to 3 seen.
+  - The new read gave wait and interrupt wrong times (0 and 63 ms); 1e37cf1f keeps their earlier read (260 and 126 ms in 50815150125), the heading read for replace only.
+  - Posted to the thread as a note (no new question).
+- 2026-12-21T16:18Z No answer in the thread for two hours after iteration 1; still waiting (the wait is started again).
+- 2026-12-22T10:33Z Still no answer to iteration 1 (posted 2026-12-21 14:18Z); the round waits on the owner. Thread wait started again.
+- 2026-12-22T12:41Z The owner settled the round, answering iteration 1 (2026-12-22 12:41Z):
+  - "Ok yeah the held strategy is good. Ship it."
+  - So Held (whileChanging wait, main's default since T318) is CrossFade's one behaviour.
+  - Entry Blur cross-fade, branch kit/t342-cross-fade-quick, head 1e37cf1f; values: 250 ms fade, blur by size trailing the fade (blur-trail-3), resize on spring-settle.
+  - Waiting for the coordinator's word on the next phase.
+- 2026-12-22T12:42Z The owner settled the round, 2026-12-22T12:41Z, in the thread: "Ok yeah the held strategy is good. Ship it."
+  - Decided by the coordinator on that: CrossFade keeps one behaviour, held (a change during a fade waits for it to end, then goes to the latest content), which is what main already does; the option to start at once is removed, from the control, its canvas entry and the now-playing prototype that passed it.
+  - Verification starts now: D214's refinement, the change note, and a run on both architectures.
+- 2026-12-22T12:42Z The coordinator's word (2026-12-22 12:42Z): trim to the one behaviour, Held, with no option; remove every use on main; D214 refinement; a changes.md entry; then verification with x86_64. Merged main as 1657f5dd.
+- 2026-12-22T12:45Z Trimmed to the one behaviour, Held, as cbfbb268 (on main as merged at 1657f5dd); pushed with x86_64, run 51060879157.
+  - crossFade.tsx: whileChanging, youngMs and the at-once and replacing code removed; a change during a cross-fade always waits for it, then the latest.
+  - Entry Blur cross-fade: the compare switch and Young slider removed (looked at off screen); the now-playing title uses the control with no prop and its Title change switch is gone (four now-playing entries render).
+  - git grep whileChanging in kit/: only kit/docs/changes.md's Act entry, which names the removed prop. There is no apps/ folder on main.
+  - D214: a Refined 2026-12-22 section with the three ways and the owner's words; the index row in open-questions.md names no option, so it is unchanged.
+  - The second Done-when item was written before the round (the last content entering at once). The check now proves what the owner chose instead: under three changes inside one fade, two layers are made and the latest is the one shown when the fade ends (within 330 ms, named by it), and in a stream no frame drops under half opacity (cross-fade.flood.readable, .every-frame.readable).
+  - Local: tsc clean; unit tests 18 pass (crossFade, component structure, style rules, spelling).
+- 2026-12-22T13:02Z Run 51060879157 (cbfbb268): arm64 all green but one check, cross-fade.every-frame.readable: 1 of 82 frames had its most opaque layer under half.
+  - Held itself is fine (median 0.90; quick: two layers, the latest at 271 ms, named Quick three; flood 0 of 82 under half).
+  - Where two fades cross, the leaving and the arriving layer meet near half (seen 0.49 in the change's own frames), so half was too tight a line.
+  - fe9d1714 sets it at 0.4 and prints the lowest; at once had been under half in 53 of 68 frames, so the check still tells the two apart.
+  - x86_64 did not run: on a branch it waits for every arm64 test to pass. Run 51064028532 for fe9d1714.
+- 2026-12-22T13:27Z Run 51064028532 (fe9d1714): every arm64 job green, cross-fade checks all pass; x86_64 built, then its test jobs were cancelled at about 13:25Z with other branches' runs, by no push of ours (the coordinator is finding out who).
+  - arm64: quick, two layers, the latest at 257 ms, named Quick three; flood lowest 0.50, every-frame lowest 0.51, median 0.90, none under half.
+  - The stream's floor, argued (the coordinator's condition): the arriving layer rises on e(t) and the leaving one falls from s on s * (1 - e(t)), so they meet at s / (1 + s) whatever the curve. Held starts a change with the leaving layer at about 0.98, a floor of about 0.495; once seen under 0.5 (cbfbb268's run, its value not printed).
+  - 32250d85 (local, not pushed: holding at the coordinator's word): FLOOR 0.45 (a starting opacity of 0.82) with that reasoning beside it; D214, the control's comment and its entry say what is measured (never under about half, lowest seen 0.50), not never under half.
+- 2026-12-22T13:32Z Hold lifted; pushed 32250d85 with x86_64, run 51070189361.
+- 2026-12-22T13:46Z Waiting on run 51070189361: since the organization's plan change at 13:25Z, x86_64 jobs get almost no runner (the coordinator, 13:46Z; owner's question T492). Not pushing or re-running; reading the run every five minutes.
+- 2026-12-22T14:51Z The coordinator's landing plan (14:50Z; runs take two hours today): main merged locally as 6ba57e4b (not pushed while run 51070189361 runs).
+  - Only kit/docs/changes.md was changed on both sides: both entries kept. No source file merged from both sides; nothing on main uses whileChanging. Type check clean.
+  - Next, when the run ends: push this once with skip ci, then on the remote machine the build, the type check, the cross-fade part, the prototypes part (the now-playing title) and the autocorrect part.
