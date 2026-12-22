@@ -154,8 +154,15 @@ shares no build with the renderer.
     then on), when it is unmapped, and when its client takes a size of its own: once the size asked
     is acknowledged, a size that is not, on each side, between the one asked and the one it had
     (a client that cannot shrink as far still counts as following). A usable area that changes
-    for another reason (a reserving piece of the shell that comes or goes) moves no window and
-    leaves the homes as they are.
+    for another reason (a reserving piece of the shell that comes or goes) leaves the homes as they
+    are; when it changes, a window nobody has moved or resized that is no longer inside it (its
+    bar included) is placed again, once, by the same rule: the cascade from its home's size if
+    that fits (moved in, its size kept, no configure), else the fitted size at the area's top left
+    (one configure). That is what brings the first windows above a strip whose zone comes after
+    READY was sent at the bound (seen on a laptop's cold start, the strip's first frame at 5.5 s).
+    A window the person moved stays where they put it, even behind the strip (whether it should
+    move too is the owner's question), and a window still inside gets nothing. Nothing moves back
+    when a zone shrinks or goes.
 - **The hand-over from the start-up picture** ([spec 35](../../specs/35-early-picture.md)
   section 3). The DRM device is opened without resetting its connectors
   (`DrmDevice::new(fd, false)`). The connector keeps the CRTC already driving it. Nothing is
@@ -473,7 +480,9 @@ shares no build with the renderer.
     `src/shell.rs`), whichever comes first (task T351). Why: `READY=1` is what lets
     `graphical-session.target` start, and with it the units that open the session's first
     windows. A window is placed against the layer surfaces' exclusive zones as they are when it
-    first commits, and is not moved afterwards. When `READY=1` was sent as soon as the socket
+    first commits; if a zone comes later (past the bound, as on a laptop's cold start), a window
+    nobody has moved that is then no longer inside the usable area is placed again once (the
+    display scale part, "Windows after a change", T361). When `READY=1` was sent as soon as the socket
     listened, the play image's first two windows were placed before the strip had its zone and
     sat partly behind it.
   - When a shell process is in:
@@ -828,7 +837,11 @@ the check's and `systemctl` a stand-in on `PATH` that writes down what it is ask
 that gives its bottom zone at 0.4 s holds `READY=1` until then, and a tall window opened at
 `READY=1` lies above the zone; one that never makes a surface holds it to the bound (2 s), not
 less and not much more, with a warning naming it; with no shell process, with only a painter, and
-with one left stopped (it exits 69), `READY=1` comes at once.
+with one left stopped (it exits 69), `READY=1` comes at once. And a strip whose zone comes after
+`READY=1` was sent at the bound (T361, case h): of four windows opened at `READY=1`, the one too tall
+for the room left is fitted with one configure, the one that only overhangs the zone is moved in at
+its size with none, the one the person moved over the zone's place stays, and the one inside gets
+nothing.
 
 Then a window handled without its app (task T120, stage 1), with a ping delay of 0.6 s
 (`ROUGE_COMPOSITOR_TEST_PING_MS`, test input only): a press pings the client, which answers; ten

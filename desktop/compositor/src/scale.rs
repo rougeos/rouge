@@ -49,8 +49,11 @@
 //!   its own: once the size asked is acknowledged, a size that is not,
 //!   each side, between the one asked and the one it had (a client that
 //!   cannot shrink as far still follows). A usable area that changes for
-//!   another reason (a reserving piece of the shell) moves no window and
-//!   leaves the home.
+//!   another reason (a reserving piece of the shell, its zone in after the
+//!   windows were placed) leaves the homes, and places again, once, a window
+//!   nobody moved that is no longer inside it, by the same rule
+//!   (`refit_to_usable`); one the person moved stays where they put it, and
+//!   one still inside gets nothing.
 //! - **Who is told.** Windows (shown or waiting for their first buffer,
 //!   their subsurfaces and popups), layer surfaces and their popups, the
 //!   cursor's surface, and a drag's icon, at a change; a surface when it is
@@ -617,7 +620,7 @@ impl Comp {
                 tl.with_pending_state(|s| s.bounds = Some(bounds));
             }
         }
-        self.layers_changed();
+        self.layers_changed_with(false);
 
         // The other windows, from their homes (the module's notes); a
         // maximized or fullscreen window's saved place is its home.
@@ -689,6 +692,58 @@ impl Comp {
             for p in popups {
                 tracing::debug!(target: "rouge_compositor::popup_grab", "popup dismissed: the scale changed");
                 let _ = PopupManager::dismiss_popup(&root, &p);
+            }
+        }
+    }
+
+    /// The usable area changed for another reason than the scale (a
+    /// reserving piece came, or its zone grew), from `before`: a window in
+    /// `Normal` that nobody moved or resized (`untouched`: the person's
+    /// grabs, or a size its client took on its own) whose frame, its bar
+    /// included, is no longer inside the area is placed again from its
+    /// home, as at a change of scale, once: the cascade from the home's size
+    /// if that fits (moved in, its size kept, nothing asked), else the
+    /// fitted size at the area's top left (one configure). One the person
+    /// moved stays where they put it; one still inside is not touched.
+    pub(crate) fn refit_to_usable(&mut self, before: Rectangle<i32, Logical>) {
+        let u = self.usable_rect();
+        let windows: Vec<Window> = self.space.elements().cloned().collect();
+        for w in windows {
+            if crate::mode::mode_of(&w) != crate::mode::Mode::Normal || !crate::state::untouched(&w) {
+                continue;
+            }
+            let Some(loc) = self.space.element_location(&w) else { continue };
+            let now = crate::shape::geometry(&w).size;
+            let bar = Comp::bar_of(&w);
+            let frame = Rectangle::new((loc.x, loc.y.saturating_sub(bar)).into(), (now.w, now.h.saturating_add(bar)).into());
+            if u.contains_rect(frame) {
+                continue;
+            }
+            let home = home_of(&w, Rectangle::new(loc, now), before);
+            let size = self.fit_size(home.rect.size, bar).unwrap_or(home.rect.size);
+            let want = self.place_home(&w, home.rect.size);
+            let at = self.mode_reach_sized(&w, want, size);
+            tracing::info!(
+                "window {} placed again in the usable area: {},{} {}x{} to {},{} {}x{}",
+                crate::state::win_id(&w),
+                loc.x,
+                loc.y,
+                now.w,
+                now.h,
+                at.x,
+                at.y,
+                size.w,
+                size.h
+            );
+            if at != loc {
+                self.space.relocate_element(&w, at);
+            }
+            ask_size(&w, size, now);
+            with_home(&w, |h| *h = Some(Home { asked: size, was: now, ..home }));
+            if let Some(tl) = w.toplevel()
+                && tl.is_initial_configure_sent()
+            {
+                crate::mode::configure(tl, true);
             }
         }
     }
