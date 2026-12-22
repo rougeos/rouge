@@ -2797,9 +2797,10 @@ def t_play():
     misspelled word typed in a text field is marked (T317); the pointer
     shows our resize shape over a window's edge and the arrow over nothing
     (T312); and the two windows the session opens by itself lie above the
-    strip (T351: the strip's piece file says it reserves space, and ours
-    reports the session ready only once that space counts in the layout,
-    so the windows opened at READY are placed against the area above it).
+    strip once its zone is in (T351: the strip's piece file says it
+    reserves space; ours reports the session ready once that space counts
+    in the layout, or at its bound, and a window placed before the space
+    came is placed again when it does).
     Then the
     opener made to fail:
     the session starts all the same and the unit is failed. Moving,
@@ -2809,8 +2810,9 @@ def t_play():
     title = "The play set of the dev/TEST image: its windows open by themselves and from the strip's opener, framed by the painter"
     crit = ("`rouge-session start USER` succeeds; within 120 s our control socket lists a window of io.rouge.Tasks and "
             "one of io.rouge.Demo, each run by an app-<its id>@<hex>.service of the user's manager in app.slice, and "
-            "rouge-dev-apps.service has ended with result success; both those windows' bottoms are at or above the strip's top "
-            "line (read from G7-play.png), the strip's piece declaring that it reserves space (T351). The development strip (kit-react start --app "
+            "rouge-dev-apps.service has ended with result success; once ours' journal says the usable area changed (the strip's "
+            "zone is in, within 60 s) and the two windows have stayed still for 2 s, both their bottoms are at or above the "
+            "strip's top line (read from G7-play.png), the strip's piece declaring that it reserves space (T351). The development strip (kit-react start --app "
             "/usr/lib/rouge/apps/dev-strip) and the painter (--app /usr/lib/rouge/apps/painter) run as the user, each "
             "ours' child, and ours' journal says it switched to the painter's set. A Messages window started as the "
             "user asking 980x1400 on the 1280x800 screen is listed within 60 s shorter than 1400, its top at or below "
@@ -2940,7 +2942,30 @@ def t_play():
             and bool(cjl) and cjl[0].strip().isdigit() and int(cjl[0]) >= 1)
         ev.append(f"--- strip {strip}; painter {painter}\n--- the count of 'painter: switched to set' lines and the last of them, then "
                   f"'could not paint' (recorded):\n{cj}")
-        time.sleep(5)
+        # The strip's zone is in before the picture and the first windows are
+        # read: ours logs "the usable area is now ..." each time the layer
+        # surfaces' zones change it, and the first such change is the
+        # strip's (the background reserves none). A window placed before it
+        # is placed again once it comes (T351), so the windows are then read
+        # until they stay where they are for 2 s. Bounded, not timed: a slow
+        # machine waits longer, a fast one not at all.
+        zone, end = "", time.time() + 60
+        while time.time() < end:
+            _, zone = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a 'the usable area is now' "
+                            "| cut -c1-200 | head -1", timeout=30)
+            if zone.strip():
+                break
+            time.sleep(1)
+        last, still_since, end = None, time.time(), time.time() + 30
+        while time.time() < end:
+            now = sorted((w.get("app_id"), json.dumps(w.get("frame") or w, sort_keys=True)) for w in windows()
+                         if w.get("app_id") in ("io.rouge.Tasks", "io.rouge.Demo"))
+            if now != last:
+                last, still_since = now, time.time()
+            elif time.time() - still_since >= 2:
+                break
+            time.sleep(0.5)
+        ev.append(f"--- the strip's zone in: {zone.strip() or 'not seen in 60 s'}")
         pw, ph, ppx = screendump(qsock, "G7-play")
 
         # A window taller than the screen is fitted above the strip. The
@@ -2958,10 +2983,13 @@ def t_play():
         # The session's first windows lie above the strip (T351). The
         # strip's piece file says `reserves = yes` (kit/play.bst), and ours
         # holds READY=1 until one of the strip's layer surfaces holds its
-        # exclusive zone in the layout; rouge-dev-apps.service starts after
-        # READY, so Tasks and the demo are placed against the area above the
-        # strip. Before that fix (compositor at 16fe7d76, run 50836546803)
-        # their bottoms were 794 and 792 against the strip's top at 767.
+        # exclusive zone in the layout, or its bound (2 s); a window placed
+        # before the zone came is placed again when it does. So, read once
+        # the zone is in and the windows are still (above), Tasks and the
+        # demo lie above the strip. Before the fix (compositor at 16fe7d76,
+        # run 50836546803) their bottoms were 794 and 792 against the
+        # strip's top at 767; with READY alone and the strip later than the
+        # bound on CI's VM (05105312, run 50917466374), the demo's was 794.
         def bottom(w):
             r = w.get("frame") if isinstance(w.get("frame"), dict) else w
             return r["y"] + r["height"] if all(isinstance(r.get(k), int) for k in ("y", "height")) else None
