@@ -275,6 +275,11 @@ fn follow() {
         }
         if DIRTY.take() {
             apply(&mut s);
+            if tracing() {
+                let ids: Vec<NodeId> = s.wanted.keys().copied().collect();
+                let shown: Vec<NodeId> = s.shown.keys().copied().collect();
+                eprintln!("kit: overlay-follow wanted={ids:?} shown={shown:?} wall={:.1}", crate::now_ms());
+            }
             sync(&mut s, true);
         }
         false
@@ -464,6 +469,9 @@ fn sync(s: &mut State, opening_only: bool) {
             // opens the popup at the size it takes (P3); after a layout too (a point's stand-in,
             // or an item in a parent's popup, laid out for the first time).
             {
+                if let Some(t) = s.since.get(&id).filter(|_| tracing()) {
+                    eprintln!("kit: overlay-step id={id} opening ms={:.2} parent={parent:?} after-layout={opening_only}", t.elapsed().as_secs_f64() * 1e3);
+                }
                 let spec = spec(&w.overlay, placement(&w.overlay, anchor, [1.0, 1.0], room), parent);
                 let (outcome, fitted) = host.open_fitted(&spec, FITTED_MAX, w.content.clone());
                 if let PopupOutcome::Native(handle) = outcome {
