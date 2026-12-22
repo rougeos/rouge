@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-22T16:59Z
+updated: 2026-12-22T17:48Z
 ---
 
 ## Goal
@@ -77,3 +77,4 @@ Requires explicit per-method caller authorization (peer UID / seat checks), os-c
   - variant-check apple: pass; service-check users: pass (rouge-apple-biometrics 851:851, rouge-apple-fwextract 852:852); bootc lint: 17 passed, 1 skipped; seal-variant: pass.
   - Exact owned files for variants/apple/biometrics.bst (2: usr/libexec/rouge/variants/apple/biometrics, usr/share/licenses/rouge-biometrics-apple/LICENSE) and variants/apple/config.bst (11) verified in owners-apple-aarch64.json.
   - Handed to os-coordinator for merge onto main; downloading image-apple-aarch64 for cold-boot bare-metal M1 verification.
+- 2026-12-22T17:48Z Merged onto main as 22ec87f5 by os-coordinator (#2640). Remaining verification before marking done: bare-metal M1 cold-boot check of D-Bus activation + root-only policy on 51ec6472.
