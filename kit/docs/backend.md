@@ -398,9 +398,8 @@ carry (`patches/rune/README.md`).
   overshoots; `u` is the speed a glide reaches the end with (`a` 0.31), or the fingers' speed
   when they lift past the end while still pulling (`a` 0.273, the renderer's
   `ScrollPhysics::lift_carry`: a native list's, fitted on its returns under real fingers, T331),
-  zero after a held drag. The earlier 0.31 for a lift stays a switch away: the protocol's request
-  `{"op":"lift-return","lift":"native"|"earlier"}` (core `LiftReturn`, default `Native`) sets it
-  for the process, and the canvas's "Glide and stretch" entry has the switch.
+  zero after a held drag. There is no switch for it since the owner chose the native one (T331,
+  2026-12-22).
 - **Mouse wheel on macOS:** 10 points a line, at once (AppKit's); elsewhere the renderer's own.
 
 The values, how each was read and checked against AppKit, and the replay checks that hold them

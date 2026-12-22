@@ -172,11 +172,6 @@ pub fn with_launch(p: rune::ScrollPhysics, launch: kit_core::backend::GlideLaunc
     platform::with_launch(p, launch)
 }
 
-/// The same physics with a lift past an end returning as `lift` says (examples/scroll_trace.rs).
-#[doc(hidden)]
-pub fn with_lift(p: rune::ScrollPhysics, lift: kit_core::backend::LiftReturn) -> rune::ScrollPhysics {
-    platform::with_lift(p, lift)
-}
 
 /// Our scrolling on a window of the renderer's, of any state, as every app's window has it: the
 /// default physics, the wheel, and on macOS the system's momentum dropped (platform.rs), for the
@@ -482,10 +477,6 @@ impl Backend for RuneBackend {
             Request::Drags => drags::report(),
             Request::Launch { launch } => {
                 platform::set_launch(launch);
-                json!(true)
-            }
-            Request::LiftReturn { lift } => {
-                platform::set_lift_return(lift);
                 json!(true)
             }
             Request::Marks => {

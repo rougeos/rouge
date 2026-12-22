@@ -509,9 +509,6 @@ pub enum Request {
     /// How fast a flick's glide starts, for the whole process (T080; the default is `native`):
     /// `{"op":"launch","launch":"chosen"|"native"}`.
     Launch { launch: crate::backend::GlideLaunch },
-    /// How much of the fingers' speed a lift past an end carries into the return, for the whole
-    /// process (T331; the default is `native`): `{"op":"lift-return","lift":"native"|"earlier"}`.
-    LiftReturn { lift: crate::backend::LiftReturn },
     /// The delay of the recent drags, from each pointer input to the frame that showed it, with
     /// its stages, and the frame intervals meanwhile (docs/protocol.md, "Drag delay").
     Drags,
@@ -533,10 +530,6 @@ impl Request {
             "launch" => {
                 let l = v.get("launch").and_then(Value::as_str).unwrap_or("");
                 Request::Launch { launch: crate::backend::GlideLaunch::parse(l).ok_or_else(|| format!("unknown launch {l}"))? }
-            }
-            "lift-return" => {
-                let l = v.get("lift").and_then(Value::as_str).unwrap_or("");
-                Request::LiftReturn { lift: crate::backend::LiftReturn::parse(l).ok_or_else(|| format!("unknown lift return {l}"))? }
             }
             o => return Err(format!("unknown request {o}")),
         })

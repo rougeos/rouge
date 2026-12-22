@@ -187,9 +187,9 @@ deltas, with the physics an `NSScrollView` draws by itself, from kit/docs/macos-
   glide that reaches an end starts that return from the edge with its speed there: deepest
   `0.31 u / (12.5 e) = 0.00912 u`. Fingers that lift past an end while still pulling carry 0.273
   of their speed, not 0.31: `(s0 + 0.273 u t) e^(-12.5 t)`, a native list's ("A lift past an
-  end", T331). The earlier 0.31 stays a switch away in the "Glide and stretch" entry
-  (`{"op":"lift-return","lift":"native"|"earlier"}`; core `LiftReturn`, default `Native`; the
-  backend's `with_lift`, the renderer's `ScrollPhysics::lift_carry`).
+  end", T331; the renderer's `ScrollPhysics::lift_carry`, set in its native list's preset). The
+  earlier 0.31 had a switch in the "Glide and stretch" entry until the owner chose the native one
+  (2026-12-22: "The native setting feels right: remove the switch").
 - **Mouse wheel on macOS:** AppKit's line, 10 points, at once (the system has already
   accelerated the line count). Elsewhere the renderer's own wheel (120 points a line on Linux,
   eased) until the wheel is designed with our compositor.
@@ -318,8 +318,8 @@ those native lifts in 10 runs (`tests/data/scroll-edge/native-lifts.json`, made 
 `tests/bench/scroll_edge_lifts.py`, numbers only) through `scroll_trace` over a list as tall as
 the native one: the deepest stretch after each lift must be within 4% of the native list's at
 the median and 10% for every lift, and every run within 2 points rms of what it drew.
-`scroll.edge.lifts.earlier` holds that the switch's other side still goes deeper (median at least
-1.05).
+A second check held the switch's other side (still at least 5% deeper at the median); it went
+with the switch.
 
 Not measured:
 
