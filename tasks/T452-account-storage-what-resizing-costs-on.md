@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T08:02Z
+updated: 2026-12-22T08:03Z
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ The result is a recommendation to the owner; nothing in the account service chan
   - To weigh here: run the rebalance only at sign-in, sign-out, account creation and an update's request (which already call it), plus a low-space signal from a folder or the partition in place of the timer. Measure the wake-ups saved on a laptop and say what the signal would be
 - 2026-12-22T08:01Z started
 - 2026-12-22T08:02Z Coordinator: started at the owner's word (2026-12-21: 'Let's wait to see what the research shows then'), with a research agent on the build machine. Three experiments continuing spec 31's series: E9 (the built design on an aged folder: what a shrink moves and how far it gets in its 10 s), E10 (a limit by simple quota on a sparse image: is the error at the write, how far real use overshoots, whether an accepted write can still be lost, whether freed space returns, what snapshots cost), E11 (what the 5-second loop does and what events could replace the timer). Nothing in the account service changes in this task. T050's question goes back to the owner's inbox with the numbers
+- 2026-12-22T08:03Z Research agent: started. Plan: E9 (shrink cost, aged against young folders), E10 (simple quotas in place of resizing), E11 (what the 5 s loop does, and what could wake it instead), on the OrbStack build machine, kernel 7.2.12, btrfs-progs 7.1 (simple quotas are supported there). Results as new scripts in the disk-full experiments.
