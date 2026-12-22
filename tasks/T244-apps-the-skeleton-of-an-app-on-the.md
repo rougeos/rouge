@@ -5,7 +5,7 @@ status: in-progress
 owner: app skeleton agent (the prototype windows agent)
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T01:50Z
+updated: 2026-12-22T03:24Z
 blocked: the coordinator: stage 1 is on main; stage 2 (one npm workspace at the repository's root) moves the lock file under every branch in flight and the image's element, so it waits until the renderer update and the play image's pins have landed, and for a time agreed with the base system's coordinator
 ---
 
@@ -229,3 +229,7 @@ Lean: 1
   - Not verified, as the agent says: an app's own window on macOS (no general opener yet) and an app made by create on our image under our compositor.
   - Next: when localization's stage 1 lands (T170), the template takes its words through it, since every new app is a copy of it. Stage 2 (one npm workspace at the repository's root, apps in the top-level folder) is scheduled by the coordinator with the OS coordinator.
 - 2026-12-22T01:50Z blocked: the coordinator: stage 1 is on main; stage 2 (one npm workspace at the repository's root) moves the lock file under every branch in flight and the image's element, so it waits until the renderer update and the play image's pins have landed, and for a time agreed with the base system's coordinator
+- 2026-12-22T03:24Z The apps coordinator exists since 2026-12-22 and its first real app must live under apps/ at the repository's root (its T388; the owner confirmed to it: one folder per app under apps/, most apps delivered as signed Flatpaks from our own registry). So stage 2 (one npm workspace at the root) now unblocks someone building on top and moves up: prepared on a branch now, landed right after the play image's next pin is pushed, with its own pin move agreed with the OS coordinator.
+  - What the apps coordinator asks stage 2 to cover: a generated sibling app under apps/ in the clean build and in the headless check; the template test's search for its ancestor folder; the Mac focus tool's kit-only root; the root's app and lock paths in both workflows' path filters; the image's resolver, which rejects workspace globs today.
+  - Its recommended first app is Files, waiting on the owner's priority in its T118.
+- 2026-12-22T03:24Z started
