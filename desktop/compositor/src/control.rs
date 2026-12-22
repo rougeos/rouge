@@ -122,7 +122,7 @@ enum Request {
     /// The materials' blurs (blur.rs): whether drawn, and their work.
     Material,
     /// Materials drawn or not; clients are told (material.rs).
-    SetMaterial { on: bool },
+    SetMaterial { on: bool, freeze: Option<bool> },
     Windows,
     Picture,
     Frames,
@@ -780,8 +780,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::DesktopCorners => json!({"ok": true, "desktop_corners": state.corners_report()}),
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
         Request::Material => json!({"ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats()}),
-        Request::SetMaterial { on } => {
+        Request::SetMaterial { on, freeze } => {
             state.material_global.set_drawn(on);
+            if let Some(f) = freeze {
+                state.backend.set_material_freeze(f);
+            }
             state.backend.redraw_all();
             state.schedule_redraw();
             json!({"ok": true, "drawn": on})

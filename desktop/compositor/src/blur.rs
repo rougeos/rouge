@@ -334,7 +334,7 @@ impl MaterialDraw for GlesRenderer {
         let outside = Rectangle::subtract_rects_many(damage.iter().copied(), squares.iter().copied());
         if !outside.is_empty() {
             let o = rel(&outside);
-            frame.render_texture_from_to(tex, src, at, &o, &o, Transform::Normal, 1.0)?;
+            frame.render_texture_from_to(tex, src, at, &o, &o, Transform::Normal, 1.0, None, &[])?;
         }
         let inside: Vec<Rectangle<i32, Physical>> = damage.iter().flat_map(|d| squares.iter().filter_map(move |s| d.intersection(*s))).collect();
         if inside.is_empty() {
@@ -345,7 +345,7 @@ impl MaterialDraw for GlesRenderer {
         let (Some(p), Some(to_px)) = (programs, to_px) else {
             // No program: square corners rather than nothing.
             let i = rel(&inside);
-            return frame.render_texture_from_to(tex, src, at, &i, &[], Transform::Normal, 1.0);
+            return frame.render_texture_from_to(tex, src, at, &i, &[], Transform::Normal, 1.0, None, &[]);
         };
         let r = part.rect;
         let uniforms = vec![
@@ -353,10 +353,7 @@ impl MaterialDraw for GlesRenderer {
             Uniform::new("rect", [r.loc.x as f32, r.loc.y as f32, r.size.w as f32, r.size.h as f32]),
             Uniform::new("radii", part.radii),
         ];
-        frame.override_default_tex_program(p.cut, uniforms);
-        let res = frame.render_texture_from_to(tex, src, at, &rel(&inside), &[], Transform::Normal, 1.0);
-        frame.clear_tex_program_override();
-        res
+        frame.render_texture_from_to(tex, src, at, &rel(&inside), &[], Transform::Normal, 1.0, Some(&p.cut), &uniforms)
     }
 }
 
@@ -443,6 +440,8 @@ struct Entry<T> {
     tex: Option<T>,
     bytes: usize,
     bag: DamageBag<i32, Physical>,
+    /// Its picture is a frozen one (`Cache::freeze`), from before a move.
+    frozen: bool,
     /// The element's place in the last frame, and whether it drew.
     geo: Rectangle<i32, Physical>,
     drew: bool,
@@ -458,12 +457,18 @@ pub struct Cache<T> {
     /// Every seen material blurred again at the next prepass (the check's
     /// timing of a frame where everything behind moved).
     again: bool,
+    /// While a material only moves (its box the same size, elsewhere), its
+    /// picture is kept as it was and made again once it stops (`refresh`):
+    /// an answer for a renderer that cannot blur a frame's worth in time.
+    pub freeze: bool,
+    /// A frozen picture was drawn: a frame is wanted soon to make it again.
+    refresh: bool,
     pub stats: Stats,
 }
 
 impl<T> Default for Cache<T> {
     fn default() -> Self {
-        Cache { entries: HashMap::new(), gles_chain: None, pixman_scratch: None, again: false, stats: Stats::default() }
+        Cache { entries: HashMap::new(), gles_chain: None, pixman_scratch: None, again: false, freeze: false, refresh: false, stats: Stats::default() }
     }
 }
 
@@ -492,6 +497,12 @@ impl<T> Cache<T> {
     /// behind had changed.
     pub fn blur_again(&mut self) {
         self.again = true;
+    }
+
+    /// Whether a frozen picture was drawn since last asked: the caller draws
+    /// again shortly, and the picture is made again if the move has ended.
+    pub fn take_refresh(&mut self) -> bool {
+        std::mem::take(&mut self.refresh)
     }
 
     fn sweep(&mut self) {
@@ -634,6 +645,7 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
             tex: None,
             bytes: 0,
             bag: DamageBag::default(),
+            frozen: false,
             geo,
             drew: false,
         });
@@ -649,8 +661,16 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
         let mut made = false;
         if let Some(p) = &p {
             seen_n += 1;
-            let again = cache.again || entry.tex.is_none() || entry.scale != scale || entry.at != p.at || changed(elems, i, &entry.behind, &p.behind, p.region, scale);
-            if again {
+            let moving = entry.tex.is_some() && entry.scale == scale && entry.at.size == p.at.size && entry.at.loc != p.at.loc;
+            let frozen = cache.freeze && !cache.again && moving;
+            let again = !frozen
+                && (cache.again || entry.frozen || entry.tex.is_none() || entry.scale != scale || entry.at != p.at || changed(elems, i, &entry.behind, &p.behind, p.region, scale));
+            if frozen {
+                entry.at = p.at;
+                entry.frozen = true;
+                cache.refresh = true;
+            } else if again {
+                entry.frozen = false;
                 let t = Instant::now();
                 match blur_gles(r, &elems[i + 1..], p.region, p.at, scale, &mut cache.gles_chain, entry.tex.take().filter(|t| t.size().w == p.at.size.w && t.size().h == p.at.size.h)) {
                     Ok(tex) => {
@@ -921,9 +941,7 @@ fn pass(r: &mut GlesRenderer, src: &GlesTexture, from: Rectangle<f64, BufferCoor
     let mut target = r.bind(dst).map_err(|e| format!("{e:?}"))?;
     let mut frame = r.render(&mut target, size, Transform::Normal).map_err(|e| format!("{e:?}"))?;
     let all = [Rectangle::from_size(size)];
-    frame.override_default_tex_program(program.clone(), uniforms);
-    let res = frame.render_texture_from_to(src, from, Rectangle::from_size(size), &all, &all, Transform::Normal, 1.0);
-    frame.clear_tex_program_override();
+    let res = frame.render_texture_from_to(src, from, Rectangle::from_size(size), &all, &all, Transform::Normal, 1.0, Some(program), &uniforms);
     res.map_err(|e| format!("{e:?}"))?;
     let _ = frame.finish().map_err(|e| format!("{e:?}"))?;
     Ok(())
@@ -1013,6 +1031,7 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
             tex: None,
             bytes: 0,
             bag: DamageBag::default(),
+            frozen: false,
             geo,
             drew: false,
         });
@@ -1030,14 +1049,23 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
             seen_n += 1;
             // The picture holds the cut and the seen parts: a change of
             // either is a new picture.
-            let again = cache.again
+            let moving = entry.tex.is_some() && entry.scale == scale && entry.at.size == p.at.size && entry.at.loc != p.at.loc;
+            let frozen = cache.freeze && !cache.again && moving;
+            let again = !frozen
+                && (cache.again
+                || entry.frozen
                 || entry.tex.is_none()
                 || entry.scale != scale
                 || entry.at != p.at
                 || entry.parts != parts
                 || entry.seen != p.seen
-                || changed(elems, i, &entry.behind, &p.behind, p.region, scale);
-            if again {
+                || changed(elems, i, &entry.behind, &p.behind, p.region, scale));
+            if frozen {
+                entry.at = p.at;
+                entry.frozen = true;
+                cache.refresh = true;
+            } else if again {
+                entry.frozen = false;
                 let t = Instant::now();
                 match blur_pixman(r, &elems[i + 1..], p.region, p.at, &p.seen, &parts, scale, &mut cache.pixman_scratch) {
                     Ok(tex) => {

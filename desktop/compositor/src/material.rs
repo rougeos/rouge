@@ -153,7 +153,7 @@ impl MaterialGlobal {
 pub struct MaterialManagerGlobal;
 pub struct MaterialManagerData;
 /// A material object's surface (weak: the object is inert once it goes).
-pub struct MaterialObject(Weak<WlSurface>);
+pub struct MaterialObject(Option<Weak<WlSurface>>);
 
 impl GlobalDispatch2<RougeMaterialManagerV1, Comp> for MaterialManagerGlobal {
     fn bind(&self, state: &mut Comp, _: &DisplayHandle, _: &Client, res: New<RougeMaterialManagerV1>, init: &mut DataInit<'_, Comp>) {
@@ -194,11 +194,11 @@ impl Dispatch2<RougeMaterialManagerV1, Comp> for MaterialManagerData {
                     std::mem::replace(&mut *has, true)
                 });
                 if taken {
-                    init.init(id, MaterialObject(Weak::default()));
+                    init.init(id, MaterialObject(None));
                     violation(res, mgr::Error::AlreadyHas as u32, "already_has", "the surface already has a material object");
                     return;
                 }
-                init.init(id, MaterialObject(surface.downgrade()));
+                init.init(id, MaterialObject(Some(surface.downgrade())));
             }
         }
     }
@@ -230,7 +230,7 @@ fn parse(rects: &[u8]) -> Result<Vec<Part>, (u32, &'static str, &'static str)> {
 
 impl Dispatch2<RougeMaterialV1, Comp> for MaterialObject {
     fn request(&self, _: &mut Comp, _: &Client, res: &RougeMaterialV1, req: mat::Request, _: &DisplayHandle, _: &mut DataInit<'_, Comp>) {
-        let surface = self.0.upgrade().ok();
+        let surface = self.0.as_ref().and_then(|w| w.upgrade().ok());
         match req {
             mat::Request::Destroy => {
                 if let Some(s) = surface {
@@ -255,7 +255,7 @@ impl Dispatch2<RougeMaterialV1, Comp> for MaterialObject {
     fn destroyed(&self, _: &mut Comp, _: ClientId, _: &RougeMaterialV1) {
         // A client that goes without destroying it: the same as destroy (its
         // surfaces go with it anyway).
-        if let Ok(s) = self.0.upgrade() {
+        if let Some(s) = self.0.as_ref().and_then(|w| w.upgrade().ok()) {
             forget(&s);
         }
     }

@@ -130,6 +130,25 @@ impl Backend {
         }
     }
 
+    /// Materials kept frozen while they move (blur.rs, `Cache::freeze`).
+    pub fn set_material_freeze(&mut self, freeze: bool) {
+        let shrink = match self {
+            Backend::Headless(h) => &mut h.shrink,
+            Backend::Udev(u) => &mut u.shrink,
+        };
+        shrink.blur_gles.freeze = freeze;
+        shrink.blur_pixman.freeze = freeze;
+    }
+
+    /// Whether a frozen material was drawn since last asked.
+    pub fn material_refresh(&mut self) -> bool {
+        let shrink = match self {
+            Backend::Headless(h) => &mut h.shrink,
+            Backend::Udev(u) => &mut u.shrink,
+        };
+        shrink.blur_gles.take_refresh() | shrink.blur_pixman.take_refresh()
+    }
+
     /// The materials' blurs (blur.rs): what the control socket reports.
     pub fn material_stats(&self) -> crate::blur::Stats {
         let shrink = match self {
