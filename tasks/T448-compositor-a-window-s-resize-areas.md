@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T09:41Z
+updated: 2026-12-22T09:53Z
 ---
 
 ## Goal
@@ -108,3 +108,4 @@ The values (how far along an edge the diagonal reaches, how far inside the outli
 - 2026-12-22T09:41Z unblocked: Stage 2 started on the coordinator's word.
 - 2026-12-22T09:41Z started
 - 2026-12-22T09:41Z Stage 2, on the coordinator's word: build the pick as the defaults (out 4, inside 3, corner_inside 6, corner_reach 1.25 r with corner_min 12), with set_grips and grips, checks that fail first against main's rule, then the show tint as a second commit.
+- 2026-12-22T09:53Z Owner's pause (relayed 09:51Z): nothing runs on the Mac from this task. The fail-first unit tests run on the remote build machine (allowed during the pause).

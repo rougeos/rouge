@@ -5,7 +5,7 @@ status: done
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T09:03Z
+updated: 2026-12-22T09:51Z
 ---
 
 ## Goal
@@ -455,6 +455,7 @@ Lean: 1
   - The lock's 127 outside packages are unchanged, so the npm sources stand.
   - G7 judges a framed window's lower corners against 18.
 - 2026-12-22T09:03Z t257-image: base/kit-root pushed (794ab75d, the root-workspace pin 152a5462) on the kit coordinator's 'pin: go'. Full run 51017273529, no job named.
+- 2026-12-22T09:51Z t257-image: paused at the owner's request (09:51Z): nothing local runs; only the wait on GitHub run 51017273529 continues.
 
 ## Result
 

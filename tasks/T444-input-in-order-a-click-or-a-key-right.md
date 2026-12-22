@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T09:38Z
+updated: 2026-12-22T09:51Z
 ---
 
 ## Goal
@@ -88,3 +88,19 @@ The first step is a design, not code: what waits for what (presses and keys held
   - A revision refused for a queued commit was retried with no pause.
   - The hold also waits for earlier input whose handlers the window has queued.
   - New: part held-drag (a slow slider dragged with the hold and without it), and a key held down against a slow handler in held-typing.
+- 2026-12-22T09:44Z The typing measurement in CI, on 4-core runners (run 51018830849, before the patch, behaviour-2 on both architectures): 0 of 45 keys held in all four cases.
+  - Tasks answer field, idle: the app answers a key in 0.33 ms (median) on arm64 and 0.43 ms on x86_64.
+  - The same with every core busy: 1.25 and 2.3 ms.
+  - The 30 ms field: about 30-31 ms, idle and loaded.
+- 2026-12-22T09:51Z With the patched renderer, on the remote machine (20261222-094833-b610 and the runs before it):
+  - back-to-back: every case passes, pointer and keyboard, at once and against the app taking 150 ms. The three KNOWN cases print FIXED.
+  - Typing into the Tasks answer field: 0 of 45 keys held, idle and with every core busy.
+  - Stall past the busy limit (1.6 s): the keys typed meanwhile land after it, in order ("!abc"). A click made while the window was drawn busy is not delivered.
+  - Key repeat, a key held 1.6 s against a 150 ms handler:
+  - With the hold, 8 repeats reached the field, one per answer, and typing stopped 59 ms after the release.
+  - Without it, the field took all 22 repeats as they came.
+  - wtype's own keymap has keys that never repeat, so the test pointer tool now has a virtual keyboard with a desktop keymap.
+  - A drag on a slider whose handler takes 12 ms a change, 3 drags in each of 2 launches, with and without the hold:
+  - No jump: the largest step between two changes is 16 thousandths of the range in both.
+  - The release takes 37 ms (median) with the hold and 26 ms without. It waits for the one answer outstanding.
+  - Frame intervals: 17.7 ms median in both. The worst is 23.5 ms with the hold and 20.1 ms without.
