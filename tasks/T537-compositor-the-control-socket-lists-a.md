@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:06Z
+updated: 2026-12-22T17:08Z
 ---
 
 ## Goal
@@ -42,3 +42,6 @@ It reads and changes nothing. It is for the control socket only, which is a deve
 - 2026-12-22T17:06Z checked: The request and its answer, documented in the compositor's README beside the other control requests
 - 2026-12-22T17:06Z checked: A step of the headless check on the virtual device, with its measured time; what a real device adds is read on a machine by the OS coordinator
 - 2026-12-22T17:06Z checked: No device's name, id or figure in a tracked file or a task log
+- 2026-12-22T17:07Z Ready on kit/t537-display-properties (35e3c05f): a read-only request on the control socket listing each connector's, its CRTC's and its primary plane's properties, and what the EDID says of color, by about 150 lines of our own. Remote job: build and clippy clean, the decoder's tests pass (a made-up EDID, and broken ones cut at every length with no panic), the new step passes on both renderers. Not verified: a real screen, which is the OS coordinator's to read. The coordinator skimmed the diff (nothing that names a screen is answered) and gave the go for the one workflow run.
+- 2026-12-22T17:08Z The coordinator's reading: read-only, nothing that names a screen. That is now a rule in display_props.rs's header (no serial, maker, model, date or monitor name; the EDID by its size only).
+  - Merged main; pushed 5537db23 for the one workflow run, at the coordinator's word: desktop run 51118572849.

@@ -5,7 +5,7 @@ status: in-progress
 owner: shell surfaces agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:05Z
+updated: 2026-12-22T17:12Z
 ---
 
 ## Goal
@@ -55,3 +55,6 @@ Wanted: a shell app's inspect tree describes each surface's content as a window'
   - The idle comment now says which condition closes which gap: a batch counts as outstanding until the overlay's loop has applied it (busy::batch_applied runs inside the update that marks the overlay changed), and that count is now asked before the overlay's state, so one read covers the app's batches; the second read guards only the renderer's own wakes. With KIT_SHELL_TRACE each read is said (idle, frame, outstanding, loading).
   - act's message on a surface no longer holds a task id.
   - Merged origin/main (changes.md: both entries kept). Head 6968c044. Job 20261222-170523-5d5d: the part once, then ten runs pinned to 2 CPUs and ten to 4, every line.
+- 2026-12-22T17:12Z Proof job 20261222-170523-5d5d at 6968c044 passed: the part once (13 PASS), then shell_inspect.py 10 times at 2 CPUs and 10 at 4 (taskset, the session pinned too): 260 lines PASS, 0 FAIL.
+  - At rest, idle answered in 0.016 to 0.025 s. Right after a press, idle 0.5 s answered not idle in all 20 (frame 27 to 33). Idle answered 2.51 to 2.54 s later, with the fader at opacity 1.
+  - Sent to the coordinator; waiting for the go for the one workflow run.
