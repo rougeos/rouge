@@ -1,11 +1,11 @@
 ---
 id: T417
 title: CI: x86_64 on a branch only after arm64 has passed
-status: queued
+status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:18Z
+updated: 2026-12-22T04:28Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ The workflow file is announced to the OS coordinator before the push.
 ## Log
 
 - 2026-12-22T04:18Z Announced to the OS coordinator before any push, as agreed for the workflows: nothing of the base reads the framework's x86_64 branch jobs; cleared. The runner queue measured by the review is the organization's limit of 60 jobs at once; that question is in the owner's inbox as T424, raised by the OS coordinator with both sides' figures.
+- 2026-12-22T04:28Z started

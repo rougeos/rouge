@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:13Z
+updated: 2026-12-22T04:27Z
 ---
 
 ## Goal
@@ -40,3 +40,18 @@ Who pays: every agent canvas request that changes the stage, a design round's pr
   - The 400 pt floor is deliberate upstream and correct: since the port, the Wayland window clamps a size the app itself asks for to the minimum the window states to the compositor, because the protocol lets a compositor treat a smaller size as an error. The minimum is ours: 420x400, or the opening size if smaller. We do not work against it; the agent canvas will state its real minimum.
   - Added by the coordinator: a clamped request is logged by our backend; the behaviour is written for app authors; and whether a window can state its minimum through the framework's own interface is checked (if not, a small case for the library).
   - The growth that never takes looks like a race with a stale configure (it takes in 4 ms when protocol debugging slows the client). Cause wanted before any workaround.
+- 2026-12-22T04:27Z The growth that never takes, cause found: a race with a stale configure.
+  - The client's Wayland log, with the performance agent's probe: geometry 700x500, then 900x640 1.6 ms later; then sway's configure(700, 500), its answer to the first, arrives and the window obeys it.
+  - Sway then has nothing left to correct, so the window stays 700x500.
+  - In the renderer's Wayland window code (rune-window, wayland/window/state.rs apply_configure), a floating configure's size is always obeyed, even when the client has since asked for another.
+  - With slower requests (the client log on, or a pause between them) the growth takes, in 1 to 4 ms.
+  - Fixes, on kit/t410-window-size (not pushed for a run yet):
+  - Backend: kit's resize answers the size the window was given, and logs one line when a size was clamped to the minimum.
+  - Canvas: the agent canvas states its own minimum (1x1), through a new minSize option of the launcher (launch()); an app states its own in kit.minSize.
+  - Canvas: a fit that does not take within 2 s is an error, in the answer and the canvas's log.
+  - Renderer: proposed patch kit/patches/rune/proposed/wayland-stale-floating-configure.patch. A floating configure of a size the window has since asked to leave does not take it back.
+  - Checks:
+  - canvas-control gains fit.small (248x148) and fit.grown (528x288).
+  - On the remote machine both fail with main's canvas code (420x400, 528x400; the group 75 s) and pass with the fix (the group 31 s).
+  - New behaviour part window-size (shard 2): five rounds of a grow right after a shrink, on sway and on our compositor; and a size below the minimum, given the minimum and logged.
+  - The compositor cannot be built in the remote's container (no libudev), so its half runs in the workflow.

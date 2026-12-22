@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:19Z
+updated: 2026-12-22T04:30Z
 ---
 
 ## Goal
@@ -82,3 +82,7 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
   - The cause: it estimated the compositor's clock from the shortest delay seen so far. While that minimum is still being learned, the last movements of a flick get squeezed together, and the launch weighs them most.
   - The patch now takes the compositor's time as the monotonic clock, which is what compositors use (the input library's clock), and gives no time when the stamp is not on that clock (ahead of it, or more than a second behind).
   - Run again: 20261222-041913-dd9d.
+- 2026-12-22T04:30Z Correction to the two entries above on the patched runs (041435-51a3 and 041913-dd9d): the patch was not applied in them. On the remote machine it was applied inside the slot's own repository, which applies nothing and reports no error.
+  - Those runs were the pin, built again. So their differences from the first run (a flick of 972 points, then 1904, 1906 and 1616) are the variation of the same unpatched app from one run to the next.
+  - That variation is the fault itself: the travel depends on when the app reads the events.
+  - Run again with the patch applied and checked: 20261222-043036-71a4.
