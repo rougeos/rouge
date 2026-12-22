@@ -6,3 +6,4 @@ depends:
 - variants/apple/config.bst
 - variants/apple/machine-secret.bst
 - variants/apple/fwextract.bst
+- variants/apple/biometrics.bst

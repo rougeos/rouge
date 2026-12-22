@@ -27,3 +27,11 @@ usr/lib/systemd/system/rouge-apple-wireless-load.service
 usr/lib/systemd/system/multi-user.target.wants/rouge-apple-fwextract.service
 usr/lib/systemd/system/multi-user.target.wants/rouge-apple-wireless-load.service
 usr/share/licenses/rouge-fwextract-apple/LICENSE
+
+# Apple Silicon Touch ID D-Bus service (io.rouge.Biometrics, T463).
+usr/libexec/rouge/variants/apple/biometrics
+usr/lib/sysusers.d/rouge-apple-biometrics.conf
+usr/lib/systemd/system/rouge-apple-biometrics.service
+usr/share/dbus-1/system.d/io.rouge.Biometrics.conf
+usr/share/dbus-1/system-services/io.rouge.Biometrics.service
+usr/share/licenses/rouge-biometrics-apple/LICENSE

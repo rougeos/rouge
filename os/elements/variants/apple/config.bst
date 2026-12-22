@@ -22,3 +22,9 @@ sources:
 - kind: local
   path: files/variants/apple/sysusers
   directory: usr/lib/sysusers.d
+- kind: local
+  path: files/variants/apple/dbus/system.d
+  directory: usr/share/dbus-1/system.d
+- kind: local
+  path: files/variants/apple/dbus/system-services
+  directory: usr/share/dbus-1/system-services

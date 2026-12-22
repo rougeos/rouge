@@ -6,13 +6,17 @@
 ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x106b", TEST=="power/control", ATTR{power/control}="auto"
 ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x14e4", ATTRS{vendor}=="0x106b", TEST=="power/control", ATTR{power/control}="auto"
 
-# 2. Apple Silicon SEP character devices (root-only; service permissions are gated in later stages)
-KERNEL=="sep-bio",       SUBSYSTEM=="misc", MODE="0600"
-KERNEL=="sep-bio-rearm", SUBSYSTEM=="misc", MODE="0600"
-KERNEL=="sep-key",       SUBSYSTEM=="misc", MODE="0600"
-KERNEL=="sep-pnon",      SUBSYSTEM=="misc", MODE="0600"
+# 2. Apple Silicon SEP character devices:
+#    - sep-bio / sep-bio-rearm are root-owned with group access for
+#      rouge-apple-biometrics (UID/GID 851) so the daemon cannot chmod them
+#    - sep-key / sep-pnon remain strictly root-only
+KERNEL=="sep-bio",       SUBSYSTEM=="misc", OWNER:="root", GROUP:="rouge-apple-biometrics", MODE:="0660"
+KERNEL=="sep-bio-rearm", SUBSYSTEM=="misc", OWNER:="root", GROUP:="rouge-apple-biometrics", MODE:="0440"
+KERNEL=="sep-key",       SUBSYSTEM=="misc", OWNER:="root", GROUP:="root", MODE:="0600"
+KERNEL=="sep-pnon",      SUBSYSTEM=="misc", OWNER:="root", GROUP:="root", MODE:="0600"
 
-# 3. Read-only access for rouge-apple-fwextract (UID 852) to internal nvme-apple
-#    Apple Boot/APFS GPT partitions only (never the whole disk or other GPT types).
-ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", DRIVERS=="nvme-apple", ENV{ID_PART_TABLE_TYPE}=="gpt", ENV{ID_PART_ENTRY_TYPE}=="69646961-6700-11aa-aa11-00306543ecac", GROUP:="rouge-apple-fwextract", MODE:="0440"
-ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", DRIVERS=="nvme-apple", ENV{ID_PART_TABLE_TYPE}=="gpt", ENV{ID_PART_ENTRY_TYPE}=="7c3457ef-0000-11aa-aa11-00306543ecac", GROUP:="rouge-apple-fwextract", MODE:="0440"
+# 3. Read-only access for rouge-apple-fwextract (UID 852) strictly to internal
+# nvme-apple GPT partitions carrying Apple ISC or APFS container types.
+# Never grants access to whole disks, Linux/LUKS partitions, RecoveryOS, or external drives.
+ACTION=="add|change", SUBSYSTEM=="block", DRIVERS=="nvme-apple", ENV{DEVTYPE}=="partition", ENV{ID_PART_TABLE_TYPE}=="gpt", ENV{ID_PART_ENTRY_TYPE}=="69646961-6700-11aa-aa11-00306543ecac", GROUP:="rouge-apple-fwextract", MODE:="0440"
+ACTION=="add|change", SUBSYSTEM=="block", DRIVERS=="nvme-apple", ENV{DEVTYPE}=="partition", ENV{ID_PART_TABLE_TYPE}=="gpt", ENV{ID_PART_ENTRY_TYPE}=="7c3457ef-0000-11aa-aa11-00306543ecac", GROUP:="rouge-apple-fwextract", MODE:="0440"

@@ -18,8 +18,9 @@
 # rouge-<variant>-<service> and its element is the variant's,
 # variants/<variant>/<service>.bst.
 #
-# name             number  service (its element)
+# name                   number  service (its element)
 rouge-example            850     services/example/example.bst
+rouge-apple-biometrics   851     variants/apple/biometrics.bst
 rouge-apple-fwextract    852     variants/apple/fwextract.bst
 
 # Names the base already uses (its own units, programs and folders): no
