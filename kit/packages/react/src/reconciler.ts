@@ -76,6 +76,8 @@ interface ThreadWindow {
   teller?: WindowClaim;
   /** Whether a commit has been made: a close after one waits for none. */
   hasCommitted: boolean;
+  /** Whether a `<Window>` has been mounted: until then the window is the start's (syncWindow). */
+  hasClaimed: boolean;
   /** Called once, after the next commit. */
   afterCommit: (() => void)[];
   connected: boolean;
@@ -88,7 +90,7 @@ const thread: ThreadWindow = ((globalThis as any).__kitWindow ??= {});
 for (const [k, v] of Object.entries({
   nextId: 1, seq: 0, shared: {}, nextBytes: 1, notifyNext: false, presentedWaiters: new Map(), commitListeners: new Set(),
   stats: {}, windowClosed: false, connected: false, windows: new Set(), windowShown: process.env.KIT_WINDOWLESS !== "1",
-  closedUnclaimed: false, closeHold: "none", hasCommitted: false, afterCommit: [],
+  closedUnclaimed: false, closeHold: "none", hasCommitted: false, hasClaimed: false, afterCommit: [],
 } satisfies Omit<ThreadWindow, "stats"> & { stats: object })) if (!(k in thread)) (thread as any)[k] = v;
 for (const [k, v] of Object.entries(statsInit)) if (!(k in thread.stats)) (thread.stats as any)[k] = v;
 
@@ -283,9 +285,12 @@ function flush(force = false) {
 // window's first frame draws it. Any other app's window is its process's: a `<Window>` there only
 // renders its content.
 
-/** A mounted `<Window>`: open until the person closes it; `closed` tells it they did. */
+/** A mounted `<Window>`: open while the app shows it (`isShown`) and the person has not closed it
+ *  (`isClosed`); `closed` tells it they did. */
 export interface WindowClaim {
   isOpen: boolean;
+  isShown: boolean;
+  isClosed: boolean;
   readonly closed: () => void;
 }
 const keepsProcess = process.env.KIT_RUNS_WITHOUT_WINDOW === "1";
@@ -326,18 +331,19 @@ function endCloseHold(told: boolean) {
  * as at any close. The close stays the thread's until a claim has really told it: one removed in
  * the same commit (strict mode's second mount) leaves it to the next.
  */
-export function claimWindow(closed: () => void): WindowClaim | undefined {
+export function claimWindow(closed: () => void, isShown = true): WindowClaim | undefined {
   if (thread.windows.size > 0) {
     if (!saidSecond) log("[react] a second <Window> is not drawn: an app has one window for now (docs/app-structure.md)");
     saidSecond = true;
     return undefined;
   }
   const isClosed = thread.closedUnclaimed;
-  const claim = { isOpen: !isClosed, closed };
+  thread.hasClaimed = true;
+  const claim: WindowClaim = { isOpen: isShown && !isClosed, isShown, isClosed, closed };
   thread.windows.add(claim);
-  // A claim the close is told to opens nothing: the collection due stays due.
-  if (!isClosed) holdRelease();
-  traceWindow("claim", { windowShown: thread.windowShown, closedBefore: isClosed });
+  // A claim that opens nothing (told of an early close, or not shown) holds no collection due.
+  if (claim.isOpen) holdRelease();
+  traceWindow("claim", { windowShown: thread.windowShown, closedBefore: isClosed, isShown });
   if (isClosed) {
     holdLaunches();
     thread.closeHold = "told";
@@ -351,6 +357,14 @@ export function claimWindow(closed: () => void): WindowClaim | undefined {
   }
   scheduleFlush();
   return claim;
+}
+
+/** A `<Window>`'s `isShown` changed: its window is shown or hidden, unless the person has closed
+ *  it (the app removes that `<Window>` and renders a new one). */
+export function showWindow(claim: WindowClaim, isShown: boolean) {
+  claim.isShown = isShown;
+  claim.isOpen = isShown && !claim.isClosed;
+  scheduleFlush();
 }
 
 /** A `<Window>` is removed: its window closes. The one that was to be told of an early close, removed
@@ -368,6 +382,10 @@ export function releaseWindow(claim: WindowClaim) {
 
 function syncWindow() {
   if (!keepsProcess) return;
+  // The window a visible start opened waits for the app's first `<Window>`: a commit before it
+  // (a first render of nothing, while the app reads its data) neither hides it nor gives away a
+  // close the person makes meanwhile, which that `<Window>` is told (T569).
+  if (!thread.hasClaimed) return;
   const isWanted = [...thread.windows].some((c) => c.isOpen);
   if (isWanted === thread.windowShown) return;
   thread.windowShown = isWanted;
@@ -386,7 +404,9 @@ function windowClosedByPerson() {
   // above endCloseHold).
   // The launches after it wait until that `<Window>` has been told (a handler registered before
   // the first commit, as Files registers its own, would otherwise take them first); none is
-  // waited for once the app has committed without one.
+  // waited for once the app has committed without one. The start window waits for the first
+  // `<Window>` (syncWindow), so this close can come after commits of nothing: the close is owed
+  // to that `<Window>` all the same, and a launch after it, which asks for a window, takes it.
   if (open.length === 0 && thread.windowShown) {
     thread.closedUnclaimed = true;
     if (!thread.hasCommitted) {
@@ -403,6 +423,7 @@ function windowClosedByPerson() {
   releaseDue = true;
   for (const c of open) {
     c.isOpen = false;
+    c.isClosed = true;
     c.closed();
   }
 }

@@ -436,6 +436,12 @@ What changes for an app that declares it:
   then reaches
   the app's `onLaunch` in order: one that shows the app opens the window as after any close, one
   window however the two came, and an action that shows nothing leaves it closed (T569).
+- **The start's window waits for the first `<Window>`.** At a visible start, the window the start
+  opened stays as it is until the app mounts its first `<Window>`: a render of nothing before it
+  (while the app reads its data) neither hides it nor gives away a close the person makes
+  meanwhile, which that `<Window>` is told. An app that wants no window for a start says so with a
+  `<Window isShown={false}>`, which hides it once, and shows it when `isShown` turns true; a
+  windowless start opens none and asks for none.
 - **What the app keeps is its own.** A cache, a live query, a watch held above the `<Window>`
   stays. What is inside it is mounted again from the app's state when the window opens again.
 - **`onClosing`** gets `"quit"` (its Quit command, its own call, with or without a window) and

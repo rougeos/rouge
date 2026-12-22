@@ -40,6 +40,14 @@ Each entry says what changed, and one of:
   next window fast. The app's code never sees a `gc`. See app-structure.md, "An app that runs
   without a window".
 
+- **Note. Fix: a kept app's start window no longer flashes while the app loads** (T569). Before, at
+  a visible start, a first render without a `<Window>` (a root that returns null while it reads
+  its data, the commonest pattern) hid the start window, and the `<Window>` showed it again. Now a
+  visible start's window stays until the first `<Window>` claims it, and a close the person makes
+  meanwhile is told to that `<Window>`. An app that relied on `render(null)` to hide the window at
+  a visible start uses `<Window isShown={false}>` (new: `isShown`, default true; turned true, it
+  shows the window). A windowless start is unchanged.
+
 - **Note. An open menu, popover, select or context menu closes when its window stops being the
   focused one** (T560), as on the Mac: a press on the desktop, on another window or on a shell
   piece that takes the keyboard, or a window that opens and takes it. Each is asked to close as a
