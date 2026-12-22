@@ -274,11 +274,9 @@ pub struct Comp {
     /// (xdg_popup.grab). A client's entries go when the keyboard focus moves
     /// to another client.
     pub recent_input: VecDeque<(Serial, ClientId)>,
-    /// Keys whose press switched the VT: their release is not forwarded.
-    pub vt_keys: std::collections::HashSet<smithay::input::keyboard::Keycode>,
-    /// System keys held whose press was kept for the shell (feed.rs, T555):
-    /// their release is not forwarded either.
-    pub system_keys: std::collections::HashMap<smithay::input::keyboard::Keycode, crate::feed::SystemKey>,
+    /// Where each held key's press went (`KeyFate`), written at every press
+    /// and taken at its release, which goes the same way.
+    pub key_fates: std::collections::HashMap<smithay::input::keyboard::Keycode, KeyFate>,
     /// The held system key that repeats, and its timer.
     pub key_repeat: Option<KeyRepeat>,
     /// The longest a held system key repeats (`key_repeat_start`).
@@ -477,8 +475,7 @@ impl Comp {
             kept_presses: Vec::new(),
             activating: None,
             recent_input: VecDeque::new(),
-            vt_keys: Default::default(),
-            system_keys: Default::default(),
+            key_fates: Default::default(),
             key_repeat: None,
             repeat_limit: REPEAT_LIMIT,
             control_conns: 0,
@@ -1191,14 +1188,11 @@ impl Comp {
         let pressed = state == smithay::backend::input::KeyState::Pressed;
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();
-        if pressed && let Some(w) = focus.as_ref().and_then(|f| self.window_of(f)) {
-            self.ping_window(&w);
-        }
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, _, keysym| {
             let code = keysym.raw_code();
             if !pressed {
-                // The release of a key whose press we kept is not forwarded either.
+                // A release goes where its press went (`KeyFate`).
                 return if data.release_is_kept(code) { FilterResult::Intercept(0) } else { FilterResult::Forward };
             }
             let sym = keysym.modified_sym().raw();
@@ -1206,27 +1200,42 @@ impl Comp {
             // symbol: no modifier changes it (Shift+Play is XF86AudioPause on
             // the standard layouts, and still the bar's).
             let first = keysym.raw_syms().first().map(|s| s.raw());
-            if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
-                data.vt_keys.insert(code);
-                FilterResult::Intercept((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32)
+            let fate = if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
+                KeyFate::Vt
             } else if let Some(key) = first.and_then(crate::feed::SystemKey::from_sym)
                 && data.system_keys_kept()
             {
-                data.system_keys.insert(code, key);
-                if data.feed_key(key, false) {
-                    data.key_repeat_start(code, key);
-                } else {
-                    // No feed took it: no repeat of a press nobody saw.
-                    data.key_repeat_stop();
-                }
-                FilterResult::Intercept(0)
+                KeyFate::System(key)
             } else {
-                FilterResult::Forward
+                KeyFate::Forwarded
+            };
+            // Every press writes where it went, over whatever an earlier press
+            // of the code left (a release that never came).
+            data.key_fates.insert(code, fate);
+            if data.key_repeat.as_ref().is_some_and(|r| r.code == code) {
+                data.key_repeat_stop();
+            }
+            match fate {
+                KeyFate::Vt => FilterResult::Intercept((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32),
+                KeyFate::System(key) => {
+                    if data.feed_key(key, false) {
+                        data.key_repeat_start(code, key);
+                    } else {
+                        // No feed took it: no repeat of a press nobody saw.
+                        data.key_repeat_stop();
+                    }
+                    FilterResult::Intercept(0)
+                }
+                KeyFate::Forwarded => FilterResult::Forward,
             }
         });
-        // A key's serial is remembered for its client only when the key went
-        // to it: a kept key gives no client a serial of input to present.
+        // A key that went to the focused client, and only such a key, pings
+        // its window and is remembered for its client: a kept key gives no
+        // client a serial of input to present, nor a ping to time.
         if pressed && kept.is_none() {
+            if let Some(w) = focus.as_ref().and_then(|f| self.window_of(f)) {
+                self.ping_window(&w);
+            }
             self.note_input(serial, focus.as_ref());
         }
         let caps = kb.modifier_state().caps_lock;
@@ -1240,7 +1249,7 @@ impl Comp {
     /// the releases made when the session pauses (udev.rs).
     pub fn release_is_kept(&mut self, code: smithay::input::keyboard::Keycode) -> bool {
         let repeating = self.key_repeat.as_ref().map(|r| r.code);
-        let (kept, stop) = release_decision(&mut self.vt_keys, &mut self.system_keys, repeating, code);
+        let (kept, stop) = release_decision(&mut self.key_fates, repeating, code);
         if stop {
             self.key_repeat_stop();
         }
@@ -1276,7 +1285,9 @@ impl Comp {
         let since = std::time::Instant::now();
         let t = self.handle.insert_source(Timer::from_duration(delay), move |_, _, state: &mut Comp| {
             // Ours still (the same press), or it ends.
-            if !state.key_repeat.as_ref().is_some_and(|r| r.code == code && r.since == since) || !state.system_keys.contains_key(&code) {
+            if !state.key_repeat.as_ref().is_some_and(|r| r.code == code && r.since == since)
+                || !matches!(state.key_fates.get(&code), Some(KeyFate::System(_)))
+            {
                 return TimeoutAction::Drop;
             }
             // Taken while it runs: what it calls may end it, and this source
@@ -1554,24 +1565,35 @@ impl Comp {
     }
 }
 
-/// The release of `code`, decided from the keys whose press was kept: whether
-/// it is kept too (it was a VT key or a system key, now forgotten), and
-/// whether the repeat of the key repeating (`repeating`) ends with it. A pure
-/// function, so that the rule the ordinary release and the pause's releases
-/// share is tested alone (below).
+/// Where a key's press went (T555): forwarded to the focused client, kept as
+/// a VT switch, or kept as a system key for the shell. Written at every press
+/// of the code, over what was there, and taken at its release, so that a
+/// press and its release go the same way whatever changed between them (the
+/// shell piece's state, a keyboard unplugged, a release that never came).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyFate {
+    Forwarded,
+    Vt,
+    System(crate::feed::SystemKey),
+}
+
+/// The release of `code`, decided from where its press went (`fates`, whose
+/// record of it is taken): whether it is kept too (its press was a VT key or
+/// a system key), and whether the repeat of the key repeating (`repeating`)
+/// ends with it. A release with no record (its press came before the
+/// compositor started, or before the session's pause cleared the records)
+/// goes to the client. A pure function, so that the rule the ordinary release
+/// and the pause's releases share is tested alone (below).
 fn release_decision(
-    vt_keys: &mut std::collections::HashSet<smithay::input::keyboard::Keycode>,
-    system_keys: &mut std::collections::HashMap<smithay::input::keyboard::Keycode, crate::feed::SystemKey>,
+    fates: &mut std::collections::HashMap<smithay::input::keyboard::Keycode, KeyFate>,
     repeating: Option<smithay::input::keyboard::Keycode>,
     code: smithay::input::keyboard::Keycode,
 ) -> (bool, bool) {
-    if vt_keys.remove(&code) {
-        return (true, false);
+    match fates.remove(&code) {
+        Some(KeyFate::Vt) => (true, false),
+        Some(KeyFate::System(_)) => (true, repeating == Some(code)),
+        Some(KeyFate::Forwarded) | None => (false, false),
     }
-    if system_keys.remove(&code).is_some() {
-        return (true, repeating == Some(code));
-    }
-    (false, false)
 }
 
 /// The keyboard's repeat, told to clients, and used for the system keys
@@ -2491,27 +2513,36 @@ mod tests {
     use super::*;
     use crate::feed::SystemKey;
     use smithay::input::keyboard::Keycode;
-    use std::collections::{HashMap, HashSet};
+    use std::collections::HashMap;
+
+    /// A press: its record written over whatever was there, as `key_input`.
+    fn press(fates: &mut HashMap<Keycode, KeyFate>, code: Keycode, fate: KeyFate) {
+        fates.insert(code, fate);
+    }
 
     #[test]
     fn a_kept_press_keeps_its_release_once_and_ends_its_repeat() {
         // T555, the outside readings' item 5: one rule for every release.
         let (vt, vol, mute, a) = (Keycode::new(67 + 8), Keycode::new(115 + 8), Keycode::new(113 + 8), Keycode::new(30 + 8));
-        let mut vts: HashSet<Keycode> = [vt].into();
-        let mut sys: HashMap<Keycode, SystemKey> = [(vol, SystemKey::VolumeUp), (mute, SystemKey::Mute)].into();
-        // A key nobody kept goes to the client.
-        assert_eq!(release_decision(&mut vts, &mut sys, Some(vol), a), (false, false));
+        let mut fates = HashMap::new();
+        press(&mut fates, vt, KeyFate::Vt);
+        press(&mut fates, vol, KeyFate::System(SystemKey::VolumeUp));
+        press(&mut fates, mute, KeyFate::System(SystemKey::Mute));
+        press(&mut fates, a, KeyFate::Forwarded);
+        // A forwarded key goes to the client.
+        assert_eq!(release_decision(&mut fates, Some(vol), a), (false, false));
         // A kept VT key: kept, no repeat touched.
-        assert_eq!(release_decision(&mut vts, &mut sys, Some(vol), vt), (true, false));
+        assert_eq!(release_decision(&mut fates, Some(vol), vt), (true, false));
         // A system key that is not the one repeating: kept, the repeat goes on.
-        assert_eq!(release_decision(&mut vts, &mut sys, Some(vol), mute), (true, false));
+        assert_eq!(release_decision(&mut fates, Some(vol), mute), (true, false));
         // The repeating one: kept, and its repeat ends.
-        assert_eq!(release_decision(&mut vts, &mut sys, Some(vol), vol), (true, true));
-        // Each is forgotten: a second release of the same code is the client's.
-        for code in [vt, vol, mute] {
-            assert_eq!(release_decision(&mut vts, &mut sys, None, code), (false, false));
+        assert_eq!(release_decision(&mut fates, Some(vol), vol), (true, true));
+        // Each is forgotten: a second release of the same code, with no
+        // record, is the client's.
+        for code in [vt, vol, mute, a] {
+            assert_eq!(release_decision(&mut fates, None, code), (false, false));
         }
-        assert!(vts.is_empty() && sys.is_empty());
+        assert!(fates.is_empty());
     }
 
     #[test]
@@ -2520,10 +2551,68 @@ mod tests {
         // key (udev.rs), through the same rule: a held VT key and a held
         // system key are not forwarded, an ordinary key is.
         let (vt, vol, a, b) = (Keycode::new(59 + 8), Keycode::new(225 + 8), Keycode::new(30 + 8), Keycode::new(48 + 8));
-        let mut vts: HashSet<Keycode> = [vt].into();
-        let mut sys: HashMap<Keycode, SystemKey> = [(vol, SystemKey::BrightnessUp)].into();
+        let mut fates = HashMap::new();
+        press(&mut fates, a, KeyFate::Forwarded);
+        press(&mut fates, vt, KeyFate::Vt);
+        press(&mut fates, vol, KeyFate::System(SystemKey::BrightnessUp));
+        press(&mut fates, b, KeyFate::Forwarded);
         let held = [a, vt, vol, b];
-        let forwarded: Vec<Keycode> = held.into_iter().filter(|&c| !release_decision(&mut vts, &mut sys, Some(vol), c).0).collect();
+        let forwarded: Vec<Keycode> = held.into_iter().filter(|&c| !release_decision(&mut fates, Some(vol), c).0).collect();
         assert_eq!(forwarded, [a, b]);
+    }
+
+    #[test]
+    fn a_stale_kept_record_does_not_swallow_a_later_forwarded_release() {
+        // T555, the second reading (a): a kept press whose release never came
+        // (its keyboard unplugged, a release lost); the bar then gives the
+        // keys back, and the same key is pressed again and forwarded. Its
+        // release is the client's: the second press wrote over the first.
+        let vol = Keycode::new(115 + 8);
+        let mut fates = HashMap::new();
+        press(&mut fates, vol, KeyFate::System(SystemKey::VolumeUp));
+        press(&mut fates, vol, KeyFate::Forwarded);
+        assert_eq!(release_decision(&mut fates, None, vol), (false, false));
+        assert!(fates.is_empty());
+    }
+
+    #[test]
+    fn a_forwarded_press_keeps_its_release_forwarded_when_the_bar_takes_the_keys_back() {
+        // (b): the press went to the client while no piece had the keys; the
+        // bar starts (or opens its feed) before the release. The release is
+        // the client's, whatever the bar's state now.
+        let vol = Keycode::new(114 + 8);
+        let mut fates = HashMap::new();
+        press(&mut fates, vol, KeyFate::Forwarded);
+        assert_eq!(release_decision(&mut fates, None, vol), (false, false));
+    }
+
+    #[test]
+    fn a_kept_press_keeps_its_release_kept_when_the_bar_stops() {
+        // (c): the press was the bar's; the bar is left stopped before the
+        // release. The release is still kept: the client never had the press.
+        let vol = Keycode::new(115 + 8);
+        let mut fates = HashMap::new();
+        press(&mut fates, vol, KeyFate::System(SystemKey::VolumeUp));
+        assert_eq!(release_decision(&mut fates, Some(vol), vol), (true, true));
+    }
+
+    #[test]
+    fn one_code_has_one_record_whether_its_press_was_a_vt_switch_or_a_system_key() {
+        // (d): a layout that puts a VT switch and a system key on one code.
+        // The press decides (a VT switch first, by its modified symbol), and
+        // its one record is what the release reads: a stale record of the
+        // other kind is written over, never left behind.
+        let code = Keycode::new(68 + 8);
+        let mut fates = HashMap::new();
+        press(&mut fates, code, KeyFate::System(SystemKey::BrightnessDown));
+        press(&mut fates, code, KeyFate::Vt);
+        // Kept, as a VT switch: the repeat of the earlier system press is
+        // not touched by this release (key_input stopped it at the press).
+        assert_eq!(release_decision(&mut fates, Some(code), code), (true, false));
+        assert!(fates.is_empty());
+        press(&mut fates, code, KeyFate::Vt);
+        press(&mut fates, code, KeyFate::System(SystemKey::BrightnessDown));
+        assert_eq!(release_decision(&mut fates, Some(code), code), (true, true));
+        assert!(fates.is_empty());
     }
 }

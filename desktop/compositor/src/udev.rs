@@ -725,15 +725,14 @@ impl Comp {
                 let kb = self.seat.get_keyboard().unwrap();
                 for code in kb.pressed_keys() {
                     let serial = SERIAL_COUNTER.next_serial();
-                    // A key whose press was kept (a VT key, a system key) was
-                    // never the client's: its release is not either, as in
-                    // `key_input`.
+                    // Each release goes where its press went, as in
+                    // `key_input`: a key kept (a VT key, a system key) was
+                    // never the client's, and its release is not either.
                     kb.input::<(), _>(self, code, smithay::backend::input::KeyState::Released, serial, time, |data, _, keysym| {
                         if data.release_is_kept(keysym.raw_code()) { FilterResult::Intercept(()) } else { FilterResult::Forward }
                     });
                 }
-                self.vt_keys.clear();
-                self.system_keys.clear();
+                self.key_fates.clear();
                 self.key_repeat_stop();
                 // Caps Lock as the keyboard holds it after those releases.
                 let caps = kb.modifier_state().caps_lock;

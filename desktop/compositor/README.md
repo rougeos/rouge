@@ -862,9 +862,15 @@ What a client can and cannot do today:
     they are the focused client's again, said in one line. With no piece that asks, they are any
     client's keys, as before.
   - A kept key gives no client anything: its press records no serial of input (the serial a
-    client presents for a popup's grab or a drag), and its release is not forwarded either. The
-    same decision is made for the releases the compositor sends when the session pauses, for a
-    kept VT key as for a system key; Caps Lock is read again after them.
+    client presents for a popup's grab or a drag) and pings no window, and its release is not
+    forwarded either.
+  - A release goes where its press went. Each press writes, for its key code, where it went
+    (forwarded, kept as a VT switch, kept as a system key), over whatever an earlier press of
+    the code left; the release takes that record, and a release with no record is forwarded. So
+    a press and its release go the same way whatever changed between them: the piece giving the
+    keys back or taking them, a keyboard unplugged, a release that never came. The same record
+    decides the releases the compositor sends when the session pauses, for a kept VT key as for a
+    system key; Caps Lock is read again after them.
   - A key held while the focus moves is in no client's keyboard enter: at our Smithay pin an
     enter lists only the keys that were forwarded, so a kept key needs nothing of ours there, and
     no client gets a press it never sees released. The headless check is the proof at the pin,
@@ -1472,8 +1478,11 @@ release lets the window grab; a held volume key is in no keyboard enter, of a ne
 window pressed; a bar started again under a held key is told no repeat, and the key stays kept;
 a key held 2.5 s repeats until the bound (1.5 s in the check, `ROUGE_COMPOSITOR_TEST_REPEAT_LIMIT_MS`
 with test input only), in one line; a bar that closes its feed and lives on gives the keys back to
-the window, in one line, and so does a bar left stopped (it exits 69). The releases sent when the
-session pauses and a keyboard unplugged are the screen backend's and not in the headless check.
+the window, in one line, and so does a bar left stopped (it exits 69). A volume key pressed and
+kept, never released, then pressed again once the bar's feed is closed, reaches the window with its
+release (the second reading: the release goes where its press went). The releases sent when the
+session pauses and a keyboard unplugged are the screen backend's and not in the headless check;
+the record they share with the ordinary release is unit-tested (`state.rs`, `release_decision`).
 
 Then the lesser findings of the outside readings (T303, `lesser` and `control_file`): a frame
 asked before a maximized window's first commit leaves the bar's room; a maximized window is placed
