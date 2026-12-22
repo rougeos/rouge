@@ -65,7 +65,7 @@ The design's leans that stand, as the owner left them:
 The two the owner changed:
 
 - **Scroll distance in other toolkits.** The same movement scrolls a Qt list 1 point, a GTK 4 list 2.5 and a browser up to 12. The design leaned to accepting that for apps we do not ship. The owner asked for solutions instead; they are looked for in stage 2 and put to the owner before stage 3.
-- **Tap to click.** The design leaned to off, as on macOS. It is on by default. (It already was on `main`, from the interim work, after the owner tried it on a laptop.)
+- **Tap to click.** The design leaned to off, as on macOS. It is on by default. (It already was on `main` from the interim work, and the owner had tried it on a laptop: "Tap to click works.")
 
 ## Why
 
