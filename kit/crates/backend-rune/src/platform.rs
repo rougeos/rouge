@@ -44,8 +44,9 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
         app = app.wheel_line(MAC_WHEEL_LINE).wheel_glide(false);
     }
     // Our scrolling on macOS (the system's momentum is dropped), and the scroll recorder
-    // (scroll_record.rs), both see each scroll event here.
-    if cfg!(target_os = "macos") || scroll_record::enabled() || crate::rows::watches_drawn() {
+    // (scroll_record.rs), both see each scroll event here; so does the hold trace (busy.rs,
+    // `KIT_HOLD_TRACE`), each discrete input.
+    if cfg!(target_os = "macos") || scroll_record::enabled() || crate::rows::watches_drawn() || crate::busy::hold_trace() {
         app = app.on_window_event(on_scroll_event);
     }
     if scroll_record::enabled() {
@@ -81,12 +82,31 @@ fn on_scroll_event(_: &mut Host, ev: &WindowEvent, tx: &mut Tx) -> bool {
     let os_momentum = false;
     scroll_record::event(ev, os_momentum);
     crate::rows::note_button(ev);
+    if crate::busy::hold_trace()
+        && let Some(kind) = discrete(ev)
+    {
+        crate::busy::input_reached(kind, tx.input_time().map_or(0.0, |t| t.elapsed().as_secs_f64() * 1000.0));
+    }
     // Our scrolling drops the system's momentum: the renderer's own glide, started when the
     // fingers lift, is the only one.
     if os_momentum {
         tx.live_only();
     }
     os_momentum
+}
+
+/// What kind of discrete input an event is, for the hold trace (busy.rs): the ones strict order
+/// holds (docs/proposals/held-input.md).
+fn discrete(ev: &WindowEvent) -> Option<&'static str> {
+    Some(match ev {
+        WindowEvent::Key(k) if k.pressed && k.repeat => "repeat",
+        WindowEvent::Key(k) if k.pressed => "key",
+        WindowEvent::Key(_) => "key-up",
+        WindowEvent::PointerButton { pressed: true, .. } => "press",
+        WindowEvent::PointerButton { .. } => "release",
+        WindowEvent::Ime(_) => "ime",
+        _ => return None,
+    })
 }
 
 /// macOS: how soon after the fingers lift a new "began" counts as the system's momentum (the

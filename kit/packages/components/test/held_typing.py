@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Typing under strict order (T444; docs/proposals/held-input.md, section 6, check 2). Run in the
+session of packages/components/test/behaviour.sh, part `held-typing`.
+
+Strict order holds a key that comes while the app has an answer outstanding, until that answer.
+This part types at 15 keys a second, with real key input (one `wtype` a key: pressed for 50 ms,
+then released), and reads how long each key was held from the backend's hold trace
+(`KIT_HOLD_TRACE`, crates/backend-rune/src/busy.rs): for each key, when it reached the window,
+and how long after that the app had answered everything sent before it.
+
+- `tasks-idle`: the Tasks app's answer field, over a copy of the board. No key may be held:
+  ordinary typing must not wait (the owner has complained of typing lag before).
+- `tasks-loaded`: the same with every core busy: the numbers.
+- `slow-idle`, `slow-loaded`: a field whose change handler works for 30 ms
+  (test/app/backToBack.tsx): the numbers.
+
+Each line gives, for key presses and for releases apart: how many were held, and the spread of
+`held` (the hold strict order gives) and of `waited` (from the key's arrival to the window's hook,
+the delivery's own delay).
+"""
+import json, os, re, subprocess, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+TASKS_TEST = os.path.join(KIT, "apps", "tasks", "test")
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+sys.path.insert(0, HERE)
+sys.path.insert(0, TASKS_TEST)
+from kitapp import RUN, App, centre, find, loadavg, pointer  # noqa: E402
+from key_delay import FIELD, TEXT, TOOL, prepare, select  # noqa: E402
+
+KEYS = 45
+GAP_MS = 1000 / 15
+DOWN_MS = 50
+
+
+def now():
+    return time.time() * 1000
+
+
+def keysym(ch):
+    return "space" if ch == " " else ch
+
+
+def type_keys(n):
+    for i in range(n):
+        k = keysym(TEXT[i % len(TEXT)])
+        t0 = now()
+        subprocess.run(["wtype", "-P", k, "-s", str(DOWN_MS), "-p", k], timeout=10)
+        rest = GAP_MS - (now() - t0)
+        if rest > 0:
+            time.sleep(rest / 1000)
+    time.sleep(1.0)
+
+
+def clear():
+    subprocess.run(["wtype", "-M", "ctrl", "-k", "a", "-m", "ctrl", "-k", "BackSpace"], timeout=10)
+    time.sleep(0.5)
+
+
+def holds(a, since):
+    out = []
+    for line in open(a.err_path, errors="replace"):
+        for m in re.finditer(r'\{"event":"hold"[^{}]*\}', line):
+            e = json.loads(m.group(0))
+            if e["at"] >= since:
+                out.append(e)
+    return out
+
+
+def spread(xs):
+    xs = sorted(xs)
+    if not xs:
+        return None
+    return {"median": round(xs[len(xs) // 2], 2), "p95": round(xs[min(len(xs) - 1, int(len(xs) * 0.95))], 2), "worst": round(xs[-1], 2)}
+
+
+def summary(es):
+    out = {}
+    for kind in ("key", "key-up", "repeat"):
+        ks = [e for e in es if e["kind"] == kind]
+        if not ks and kind == "repeat":
+            continue
+        out[kind] = {"n": len(ks), "held": sum(1 for e in ks if e["held"] > 0), "held_ms": spread([e["held"] for e in ks]),
+                     "waited_ms": spread([e["waited"] for e in ks])}
+    return out
+
+
+class Load:
+    """Every core busy: one loop a core, at our own priority."""
+
+    def __enter__(self):
+        n = os.cpu_count() or 1
+        self.ps = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(n)]
+        time.sleep(1.0)
+        return self
+
+    def __exit__(self, *exc):
+        for p in self.ps:
+            p.kill()
+        for p in self.ps:
+            p.wait()
+
+
+def case(a, name, loaded, must_be_zero):
+    clear()
+    since = now()
+    if loaded:
+        with Load():
+            type_keys(KEYS)
+            load = loadavg()
+    else:
+        type_keys(KEYS)
+        load = loadavg()
+    s = summary(holds(a, since))
+    s["load"] = load
+    keys = s["key"]
+    seen_all = keys["n"] == KEYS
+    ok = seen_all and (keys["held"] == 0 if must_be_zero else True)
+    what = "no key held" if must_be_zero else "the numbers"
+    if not seen_all:
+        what += ", but {} keys of {} seen".format(keys["n"], KEYS)
+    print("{} held-typing.{}: {}: {}".format("PASS" if ok else "FAIL", name, what, json.dumps(s)), flush=True)
+    return ok
+
+
+def main():
+    failed = 0
+    folder = os.path.join(RUN, "held-typing-tasks")
+    short, _ = prepare(folder)
+    a = App(bundle=os.path.join(TASKS_TEST, "..", "dist", "app.mjs"), size="1100x760", n=7, cwd=os.path.join(TASKS_TEST, ".."),
+            env={"TASKS_DIR": folder, "TZ": "UTC", "TASK_TOOL": os.path.abspath(TOOL), "KIT_HOLD_TRACE": "1"})
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        x, y = centre(a, "tasks-sidebar-inbox")
+        pointer("move", int(x), int(y))
+        pointer("click")
+        time.sleep(0.5)
+        select(a, short)
+        failed += not case(a, "tasks-idle", False, True)
+        failed += not case(a, "tasks-loaded", True, False)
+    finally:
+        a.stop()
+    b = App(bundle=os.path.join(HERE, "app", "dist", "backToBack.mjs"), size="600x300", env={"KIT_HOLD_TRACE": "1"})
+    try:
+        b.wait_first_frame()
+        b.wait_sockets()
+        b.inspect.idle(5)
+        time.sleep(0.3)
+        x, y = centre(b, "b2b-slow-field")
+        pointer("move", int(x), int(y))
+        pointer("click")
+        time.sleep(0.4)
+        failed += not case(b, "slow-idle", False, False)
+        failed += not case(b, "slow-loaded", True, False)
+    finally:
+        b.stop()
+    return failed
+
+
+if __name__ == "__main__":
+    sys.exit(1 if main() else 0)

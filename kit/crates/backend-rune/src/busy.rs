@@ -100,10 +100,10 @@ static GONE: AtomicBool = AtomicBool::new(false);
 static CLOSING: AtomicBool = AtomicBool::new(false);
 
 /// An event was handed to the app's sink.
-pub fn sent(e: &kit_core::protocol::Event) {
+pub fn sent(e: &kit_core::protocol::Event) -> bool {
     use kit_core::protocol::Event;
     if matches!(e, Event::Ping { .. } | Event::Presented { .. } | Event::Error { .. } | Event::Closed | Event::Closing { .. }) {
-        return;
+        return false;
     }
     SENT.fetch_add(1, Ordering::AcqRel);
     let _ = WAITING_SINCE.compare_exchange(0, now_ms() as u64, Ordering::AcqRel, Ordering::Acquire);
@@ -111,6 +111,7 @@ pub fn sent(e: &kit_core::protocol::Event) {
     if !crate::rows::js_here() {
         wake();
     }
+    true
 }
 
 /// The app answered the ping numbered `seq`: it has handled every event sent before it.
@@ -123,6 +124,7 @@ pub fn pong(seq: u64) {
         end();
         redraw();
     }
+    settle_held();
 }
 
 /// A JavaScript thread connected (a new worker): it answers from now on.
@@ -150,6 +152,7 @@ pub fn batch_submitted() {
 /// The interface thread applied a batch.
 pub fn batch_applied() {
     APPLIED.fetch_add(1, Ordering::AcqRel);
+    settle_held();
 }
 
 /// Asks the app at once whether it has reached every event sent so far, with a ping as the
@@ -174,6 +177,71 @@ pub fn outstanding() -> (u64, u64) {
         SENT.load(Ordering::Acquire).saturating_sub(ANSWERED.load(Ordering::Acquire))
     };
     (events, SUBMITTED.load(Ordering::Acquire).saturating_sub(APPLIED.load(Ordering::Acquire)))
+}
+
+// ------------------------------------------------------------------ input that strict order holds
+//
+// T444 (docs/proposals/held-input.md): a discrete input that comes while the app has an answer
+// outstanding waits for that answer. With `KIT_HOLD_TRACE` set, each event sent to the app is
+// followed by a ping, so its answer is known the moment the app has handled it, and each
+// discrete input that reaches the window's hook is logged on stderr when the app has answered
+// everything sent before it:
+//
+//     {"event":"hold","kind":"key","at":<arrival, wall ms>,"waited":<ms>,"held":<ms>}
+//
+// `waited` is from its arrival to the hook, `held` from the hook to that answer (0 when nothing
+// was outstanding). Strict order holds the input for their sum.
+
+/// The trace is on (`KIT_HOLD_TRACE`).
+pub fn hold_trace() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("KIT_HOLD_TRACE").is_ok_and(|v| !v.is_empty() && v != "0"))
+}
+
+/// An input that reached the hook while the app had an answer outstanding.
+struct Held {
+    kind: &'static str,
+    arrived: f64,
+    reached: f64,
+}
+
+static HELD: Mutex<Vec<Held>> = Mutex::new(Vec::new());
+
+/// An event the app counts was handed to it: a ping behind it, while the trace is on.
+pub fn trail() {
+    if hold_trace() && !GONE.load(Ordering::Acquire) && !crate::rows::js_here() {
+        crate::emit(kit_core::protocol::Event::Ping { seq: SENT.load(Ordering::Acquire) });
+    }
+}
+
+/// A discrete input reached the window's hook, `waited_ms` after it arrived.
+pub fn input_reached(kind: &'static str, waited_ms: f64) {
+    let reached = now_ms();
+    let arrived = reached - waited_ms;
+    if outstanding() == (0, 0) {
+        log_held(kind, arrived, reached, reached);
+        return;
+    }
+    HELD.lock().unwrap().push(Held { kind, arrived, reached });
+    // The answer may have come between the two reads.
+    settle_held();
+}
+
+/// Logs the inputs waiting for the app's answer, once it has answered everything.
+fn settle_held() {
+    if !hold_trace() || outstanding() != (0, 0) {
+        return;
+    }
+    let done = std::mem::take(&mut *HELD.lock().unwrap());
+    let at = now_ms();
+    for h in done {
+        log_held(h.kind, h.arrived, h.reached, at);
+    }
+}
+
+fn log_held(kind: &str, arrived: f64, reached: f64, answered: f64) {
+    let r = |v: f64| (v * 100.0).round() / 100.0;
+    eprintln!("{}", json!({"event": "hold", "kind": kind, "at": r(arrived), "waited": r(reached - arrived), "held": r(answered - reached)}));
 }
 
 /// The app's JavaScript thread has ended (and no new one has connected).
