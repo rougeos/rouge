@@ -220,6 +220,23 @@ def main():
         black_after = round(time.time() - sent, 2)
         on = label_once(bar, "bar-overlay-change", "Caps Lock on", 3)
         words_after = round(time.time() - sent, 2)
+        # For diagnosis only (T577), when the pill was not black in time: is it very late, or never
+        # drawn there? The point read on to 6 s, and what the bar says it drew.
+        late = None
+        if not near(out, (0, 0, 0), 8):
+            late = {"black_at_s": None}
+            while time.time() - sent < 6:
+                if near(colour_at(px, py), (0, 0, 0), 8):
+                    late["black_at_s"] = round(time.time() - sent, 2)
+                    break
+                time.sleep(0.1)
+            for what, call in (("frames", lambda: bar.inspect.frames()),
+                               ("drawn", lambda: bar.inspect.drawn("bar-overlay", surface="menu-bar")),
+                               ("frames_later", lambda: (time.sleep(0.5), bar.inspect.frames())[1])):
+                try:
+                    late[what] = call()
+                except Exception as e:
+                    late[what] = "error: %s" % str(e)[:120]
         send(ours, {"capsLock": False})
         off = label_once(bar, "bar-overlay-change", "Caps Lock off", 3)
         gone = label_once(bar, "bar-overlay-change", None, 5)
@@ -229,7 +246,7 @@ def main():
               at_start is None and on == "Caps Lock on" and near(out, (0, 0, 0), 8) and off == "Caps Lock off"
               and gone is None and not near(after, (0, 0, 0), 40),
               {"at_start": at_start, "pill": out, "black_after_s": black_after, "on": on, "words_after_s": words_after,
-               "at": [px, py], "off": off, "then": gone, "there_after": after})
+               "at": [px, py], "off": off, "then": gone, "there_after": after, "late": late})
 
         # A second bar in UTC, which the compositor puts under the first; both clocks read in the
         # same minute, away from a minute's turn. The words are compared space for space as words:
