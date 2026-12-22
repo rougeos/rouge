@@ -46,6 +46,8 @@ The run's first job, `plan`, decides (`os/tools/ci-plan`, its self-test first) a
 
 A selective run is a way to iterate, not a verdict: **the last run before a merge is a full one** (no word, or `[all]`), on the head commit that is merged.
 
+One exception, since 2026-12-22 (asked by the desktop coordinator after a one-file fix to a session test cost a second full run of 50 minutes): **a fix to a test's own code after a full run that was red on that test only.** When the full run on the branch failed in one test group and nowhere else, and the commit after it changes nothing but that test's code under `os/tests/` (the OS coordinator reads the diff: no helper another group calls, no element, no file of the image), the fix is pushed with that group's word (`[integrity:graphics]` for the G tests) and the merge is made on the two runs together: the full one for everything else, the selective one for the fixed test. Such a run builds no new image (every element comes from the cache) and runs 4 jobs where a full run has about 38; measured on two branches of 2026-12-21, 29 and 39 minutes against 50 to 76. `main`'s own run after the merge is full and is what moves the tags, so a mistake in this judgment costs a red run on `main`, never a published image.
+
 ## The x86_64 product images, in a job of their own
 
 On x86_64 the image job composes the TEST image and the sealing tools only; the job `image-products-x86_64` composes the product images (`rouge`, and with our kernel `rouge-nvidia`), and uploads them under the same artifact names as before (`image-product-x86_64`, `image-nvidia-x86_64`, task T320). So the tests that boot only the TEST image start sooner: in branch run 50928416078 the image job took 13.4 minutes, and the products job's build 8.6 (the two images one after the other, 3:04 and 3:40, and their layers).
@@ -91,6 +93,15 @@ After a base run's build, `accounts.yml` runs five jobs side by side, each booti
 
 With `mode=full`, `O` also runs F4, SV and CT. `parts=["CT"]` runs the containers alone. The verdict requires a result for each of CT1 to CT9 whenever CT ran, since CT writes no stress line.
 
+## The integrity graphics job
+
+The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for G1, G3 and G6, and G7 (the play set of the dev/TEST image, the desktop's gate). A new step in G7 says what it adds here.
+
+| Job, or step | Measured |
+| --- | --- |
+| `integrity graphics (x86_64)` | 16.3 min (base run 51002066856) |
+| G7's console switch (T443): a switch to the text console and back, read by ours' control socket, its picture, the scanout and its journal | 13 s, of which 5 s are the switch's own waits (base run 51002066856); 41 s when ours does not come back, its reads timing out (base run 50995311478) |
+
 ## By hand, with a lab image
 
 The lab job (sealing with the lab keys, the lab disk and the `rouge-lab` package) runs on `main`, or when `base.yml` is started by hand with `lab-disk`:
@@ -133,7 +144,23 @@ Each image job restores, then saves when needed, these entries (`ARCH` is `x86_6
 
 Every save is checked (`os/tools/gh-cache check`): a refused save shows as a "Cache not saved" warning and in the job's `cache-ARCH.txt`. After the saves, each image job prunes the older entries of each family on its own ref (`gh-cache prune`), and on `main` the `cache housekeeping` job deletes the entries of merged and deleted branches and closed pull requests, and superseded ones (`gh-cache sweep`; on a branch it only lists what it would delete). Nothing younger than two hours is deleted. Each image job records the cache's size (`gh-cache usage`). The first 10 GB of the repository's cache are free; the limit is 50 GB (AGENTS.md).
 
+**While the cache holds 10 GB (since 2026-12-22).** The repository's cache limit reads 10 GB (`gh api repos/rougeos/rouge/actions/cache/storage-limit`); it held 32.7 GB in 35 entries at 12:38 UTC that day (the housekeeping job of run 51059433370), and at 16:08 UTC, after the organization moved under an enterprise account at about 13:25, 10.8 GB in 9 entries: GitHub evicts in order of last read, oldest first, and every x86_64 entry of `main` went. GitHub's documentation: the default is 10 GB a repository; more needs a payment method and a limit set in the cache settings; an enterprise's setting is the most its organizations may set, and an organization's the most its repositories may. Whether joining an enterprise resets an organization's limit is not stated there; the timing says it did. A cold x86_64 image job then ran for more than two hours where a warm one takes 34 minutes (Node alone is about 85 minutes from source). So, until the limit is raised:
+
+- `FDSDK_ALL_SAVE` in `base.yml` is `'false'`: the `fdsdk-all` entries (4 to 5 GB for each architecture) are not saved. They save only downloads from the public cache: 5.1 minutes for 387 artifacts when measured (T138), so about 10 for the 780 a build uses now; everything else in the table costs far more to lose.
+- What must fit: our elements, the kernel, Node, the framework's module and tools, and `fdsdk` (what the public cache cannot serve), for both architectures: about 8.5 GB, which leaves little for anything else. A branch's own copies push `main`'s out, so a merged branch's entries are deleted at once, not at the next housekeeping.
+- A workflow that wants cache room says so to the OS coordinator first, as before; the room is now counted against 10 GB.
+
 The `fdsdk-all` decision is printed in every run (step "Decide whether to save freedesktop-sdk's artifacts again", and `fdsdk_all_save=` in `cache-ARCH.txt`): `first`, `resave`, or `none`; on a branch that pulled enough to justify a save, a notice says what a run on `main` would do.
+
+## A test job's time limit
+
+A test job is ended at about three times its longest measured part: accounts 75 minutes (longest part 24), updates 100 (34), integrity 90 (28). The limits were 355, 240 and 180, from when each was one long job.
+
+Why: on 2026-12-22 the containers part of the accounts tests, which takes 7 minutes, ran for 46 on `main` until GitHub lost the runner. It left no log, and with the old limit a runner that stayed up would have held the run for six hours.
+
+When a part grows past a third of its limit, the limit moves with it, in the same commit, with the new measurement here.
+
+A job that fails with "the hosted runner lost communication" has no log to read. It is run again once by itself (`gh run rerun RUN --failed`). If the same part is lost a second time, it is a fault of the test (memory or a hang) and gets a task.
 
 ## Fetch failures
 

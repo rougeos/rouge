@@ -13,7 +13,9 @@
 // default limit of 128.
 #![recursion_limit = "256"]
 
+mod autocorrect;
 mod busy;
+mod closing;
 mod drags;
 mod follow;
 mod group_focus;
@@ -107,6 +109,11 @@ fn set_start(s: Start) {
     c.notify_all();
 }
 
+/// An app's thread is connected and has not ended: something will answer an event.
+pub(crate) fn connected() -> bool {
+    SINK.lock().unwrap().is_some() && !busy::gone()
+}
+
 pub(crate) fn emit(e: Event) {
     let e = template::translate(e);
     rows::note_event(&e);
@@ -166,10 +173,13 @@ pub fn with_launch(p: rune::ScrollPhysics, launch: kit_core::backend::GlideLaunc
     platform::with_launch(p, launch)
 }
 
-/// The same physics with a lift past an end returning as `lift` says (examples/scroll_trace.rs).
+
+/// Our scrolling on a window of the renderer's, of any state, as every app's window has it: the
+/// default physics, the wheel, and on macOS the system's momentum dropped (platform.rs), for the
+/// macOS flick check (examples/mac_flick.rs).
 #[doc(hidden)]
-pub fn with_lift(p: rune::ScrollPhysics, lift: kit_core::backend::LiftReturn) -> rune::ScrollPhysics {
-    platform::with_lift(p, lift)
+pub fn with_our_scrolling<S: 'static>(app: rune::App<S>) -> rune::App<S> {
+    platform::scrolling(app, kit_core::backend::ScrollPhysics::default()).on_window_event(platform::on_scroll_event::<S>)
 }
 
 /// Points one mouse-wheel line scrolls in the framework's own scrolling on macOS, shown at once
@@ -273,7 +283,15 @@ fn run_loop(w: WindowSpec) {
     // A fallback font that is not cached (a script no loaded font covers) loads before the frame
     // that needs it is drawn: the first frame shows the text in it, never missing-glyph boxes
     // that a later frame corrects (D70; the renderer's patch, patches/rune; T356).
+    // Square selection highlights (paint::selection_look), set before the first frame.
+    paint::selection_look();
     let app = App::new(spec).presence_opt_in(true).fallback_fonts_before_drawing(true).effect_compositor(scene::Scenes::default());
+    // The app's last moment as its process ends (closing.rs, docs/app-structure.md): a close the
+    // person asked for is noted for the reason, and the renderer waits for the app's answer to
+    // `closing` before its fast exit. Its own timeout is a margin past ours, which closing.rs keeps.
+    let app = app
+        .on_close_request(closing::close_requested)
+        .on_quit_cleanup(kit_core::backend::CLOSING_BOUND + Duration::from_millis(100), closing::cleanup);
     // An app of shell surfaces opens no window: its tree waits in the app's state until the
     // first surface is mounted (shell.rs).
     let app = if w.shell { app.windowless() } else { app };
@@ -294,10 +312,11 @@ fn run_loop(w: WindowSpec) {
         eprintln!("kit: inspect socket {path}: {e}");
     }
     busy::start_watchdog();
+    closing::catch_signals();
     set_start(Start::Ready);
+    // Does not return once the app has quit: the renderer ends the process itself (its fast exit),
+    // after the app's last moment (closing.rs).
     app.run();
-    busy::closing();
-    emit(Event::Closed);
 }
 
 impl Backend for RuneBackend {
@@ -364,6 +383,10 @@ impl Backend for RuneBackend {
         busy::connected();
     }
 
+    fn closing_done(&self) {
+        closing::done();
+    }
+
     fn app_gone(&self, why: &str) {
         busy::app_gone(why);
     }
@@ -395,10 +418,12 @@ impl Backend for RuneBackend {
         let seq = batch.seq;
         let b = Arc::new(batch);
         rows::submitted(b.clone());
+        busy::batch_submitted();
         h.update_if(move |host, tx| {
             rows::applying(seq);
             let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
             let changed = host.apply_batch(batch, tx);
+            busy::batch_applied();
             shell::after_batch(host);
             rows::applied(seq);
             present::applied(seq);
@@ -425,6 +450,12 @@ impl Backend for RuneBackend {
             Request::Rect { id } => json!(live::shared().rects.get(&id).map(|l| l.get())),
             Request::Scroll { id } => json!(live::shared().scrolls.get(&id)),
             Request::Value { name } => json!(live::shared().values.get(&name)),
+            Request::Language { tag } => {
+                // Process-wide: every text system drops what it shaped in the old language
+                // before its next layout. A tag the engine cannot read counts as none.
+                rune::text::set_language(tag.as_deref());
+                Value::Null
+            }
             Request::Appearance { dark } => {
                 // Re-runs the view only: dark variants and light-dark tokens resolve there.
                 if let Some(h) = HANDLE.get() {
@@ -447,10 +478,6 @@ impl Backend for RuneBackend {
             Request::Drags => drags::report(),
             Request::Launch { launch } => {
                 platform::set_launch(launch);
-                json!(true)
-            }
-            Request::LiftReturn { lift } => {
-                platform::set_lift_return(lift);
                 json!(true)
             }
             Request::Marks => {

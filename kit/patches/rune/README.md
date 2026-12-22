@@ -60,7 +60,16 @@ the current base. Each move comes with a dated reading of upstream's direction i
    It also checks three things an assistive client does over AT-SPI: invoking a button's action,
    setting a slider's value, and hearing a focus move by Tab. Its trees are sorted and recorded
    the same way (`KIT_A11Y_RECORD=1 python3 packages/components/test/assistive.py`).
-5. The macOS checks, by hand in the macOS test VM, which no Linux job can run:
+5. The macOS checks, which no Linux job can run:
+   - **A flick through the system** (`17e0db91`, the own glide; T457): `scroll.mac-flick.glides`
+     runs in the workflow's macOS job; read its line in the run. Where it says UNJUDGED there (the
+     runner's session did not take the posted input), run it in the macOS test VM before the pin
+     moves: build `crates/backend-rune/examples/mac_flick.rs` at the new pin (`cargo build
+     --release -p kit-backend-rune --example mac_flick`), then `python3
+     tests/conformance/mac_flick.py target/release/examples/mac_flick`; it must PASS. It is the
+     only check of ours that lifts fingers in a real macOS window: the port of 2026-12-21 passed
+     every other gate and stopped every flick on macOS.
+   The rest by hand in the macOS test VM:
    - **Premultiplied surfaces** (`86aa4cdd`): the web view prototype (docs/web-view.md) on a
      page of translucent colour swatches; passes when each swatch matches the browser's own
      drawing of the page within one level in 255. Needs the GPU painter and the Embedded
@@ -249,16 +258,21 @@ Patches added after this base, with the checks their authors named (not reverted
 | Patch (fork commit) | The check | Named by |
 | --- | --- | --- |
 | A soft clip's inset and bands, a clamp that fades its last line (`c1e61dbb`) | behaviour `edge-fade` (`ef.*`), `truncate-fade` (`tf.*.clamp`) | T315 |
-| A lift past an end carries its own share of the speed; only while pulling away (`7a0aeb0b`, `d4eb1a3f`) | conformance `mac-list`: `scroll.edge.lifts` (seen to fail without it), `scroll.edge.lifts.earlier`. At the port (`patched-2026-12-21`): `d3c6b3cc`, `43560130` | T331 |
+| A lift past an end carries its own share of the speed; only while pulling away (`7a0aeb0b`, `d4eb1a3f`) | conformance `mac-list`: `scroll.edge.lifts` (seen to fail without it). At the port (`patched-2026-12-21`): `d3c6b3cc`, `43560130` | T331 |
 | A presence blur can trail the opacity (`fa381538`) | behaviour: `animated-number.trail`, `cross-fade.blur.trail`; `blur-fade.in`, `.out` for the default | T283 |
-| Whether a language's loaded dictionaries accept words (`87c72d6d`) | its proving check is written with its first user, the correction rule (T343); at the port it is `abdd0afa`, applied clean | T343 |
-| A spelling corrector for typed words, and a Backspace that gives the typed word back (`6e15acfd`) | its checks are written with its first user (T343); at the port it is `9f58fe70`, applied clean | T343 |
-| The spelling corrector forgets with its field; an undone correction is not made again (`4aa22e07`) | with its first user (T343); at the port it is `525c3242`, applied clean | T343 |
+| Spelling: whether loaded dictionaries accept a list of words (`87c72d6d`) | behaviour `autocorrect` (`autocorrect.*.corrects`: the rule corrects only with the dictionary's answer); at the port it is `abdd0afa`, applied clean | T343 |
+| Text editing: a spelling corrector for typed words, Backspace gives the word back (`6e15acfd`) | behaviour `autocorrect` (`autocorrect.*`), seen to fail before the pin carried it; at the port it is `9f58fe70`, applied clean | T343 |
+| Text editing: the corrector forgets with its field, an undone correction is not made again (`4aa22e07`) | behaviour `autocorrect.input-undo.not-again-after-undo`, seen to fail before the pin carried it; at the port it is `525c3242`, applied clean | T343 |
 | Fallback fonts loaded before drawing (`922c13dc`) | behaviour `fallback-fonts.first-frame` (51 of 60 starts failed without it, 0 of 60 with it); at the port it is `ceb4dedd`, from the patch written for the split crates | T356 |
 | An instant scroll to the end commits the rows its passes mount at once (`8f5f1541`, written at the port: upstream's head animated them) | conformance `first-frame.entries`, the entry "Desktop: menus in the window and a taskbar (compare)": seen to fail without it at the port (every run of 4 to 8 tries, both architectures in the workflow), and to pass 4 of 4 with it (remote run 20261221-172546-a8ed) | T042 |
 | A finger scroll in surface points, one for one (at today's pin the tag `pin-2026-12-22a`, `8a60ba7f`; at the port `1ae1efae`, the same constant set to one in `rune-window`'s Wayland seat and in `rune-host`'s layer-shell machine): a finger or continuous Wayland scroll moves a view by the points the compositor sent, and the compositor decides how far a finger's travel scrolls (D200). Upstream multiplied it by 12 (a browser's wheel units), about 126 points per millimeter of finger travel on a laptop's trackpad | behaviour `scroll-points`: `scroll.points.1x.finger`, `scroll.points.2x.finger` (12 times the points sent without it); revert: the check failed at the pin before it; at the port, the same factor of 12 was read in both places before `1ae1efae` | T369 |
 | A Wayland scroll at the compositor's time for it (`d86d455f`, tag `pin-2026-12-22c`): a flick's glide the same however late a Wayland app reads its movements | behaviour `flick`: `flick.*.paced-travel`, `.frames`, `.burst`; revert: at the pin before it the part failed, its travels changing from run to run (972 to 4747 points for one flick), and with it every reading of each stroke was within 0.1 point of the others (remote machine) | T404 |
 | A floating configure of a size the window has since left (`de03c1af`, tag `pin-2026-12-22d`): two sizes asked back to back end at the second, not at the compositor's late answer to the first; a size left more than a second ago is no longer set aside | behaviour `window-size`: `window-size.sway.grow-after-shrink` (5 rounds of a shrink and a grow on the renderer's socket); `later-size` for the bound. It gives the agent canvas's fit of a stage (two fits in a row) and any app's own resize under sway. Revert: at the pin before it, 4 and 5 of 5 rounds ended at the shrink under sway (remote machine, three runs); with the patch 5 of 5 grow. The one-second bound is argued: `later-size` passes with and without it, because sway answers every size (which clears the list) and our compositor sends no later configure of that size that a check can ask for | T410 |
+| Two fingers resting on a Wayland touchpad stop a glide (`28df50bc`, tag `pin-2026-12-22f`): a two-finger hold of the pointer-gestures protocol is a touchpad scroll's start with no movement, its end that scroll cancelled, so it reaches the trackpad's catch as a macOS may-begin does | behaviour `hold` (under our compositor): `hold.edge.held`, `hold.two.stops-at-once`, `hold.two.stays`, `hold.one.glides-on`. Revert: at the pin before it 4 of 6 failed (a glide ran on about 340 points after the hold, a return went home under resting fingers); with the patch 6 of 6, four runs in a row (remote machine) | T449 |
+| A scroll physics keeps its own glide where the host would take the platform's momentum (`own-glide.patch`, `17e0db91`, tag `pin-2026-12-22h`): on macOS a flick glides on our physics after the lift | `scroll.mac-flick.glides` (`tests/conformance/mac_flick.py`, in the macOS job): a flick posted through the system with its momentum after the lift must go on by our glide's distance for the launch the window measured from the events it took (v0 T / 4, within 5%), with every momentum event dropped. Revert: at pin-2026-12-22f the list stops at the fingers' 240 pt (glide 0, with the window drawing throughout); with the patch it glides as the formula says, within 4 pt, in the macOS test VM (50 in a row) and on GitHub's macOS runner (run 51040061776; with kit's own glide off, run 51041944181 FAILs with glide 0). Kit's use (`with_own_glide` in `platform.rs`) is the same patch's other half: without it the check fails the same way | T457 |
+| The script fallback asks for sans-serif (`32f51fd9`, tag `pin-2026-12-22e`) | each script drawn in the image's own face for it, at the weight asked | behaviour `image-fonts`: `image-fonts.page.ar`, `.he`, `.th`, `.hi` and `image-fonts.first.*` (DejaVu Sans, FreeSerif, FreeSans without it) | revert, on the remote machine with the image's fonts: the same probe at the pin without the patch (T371's log) |
+| A pill's longer, smoother end (`cb0f6aa1`, tag `pin-2026-12-22i`): `El::pill_end(run, exponent)`, drawn by every copy of the corner's distance | pictures: `pill-ends.*` (`packages/components/test/pill-ends.mjs`): the bar's pills' column heights along their ends against the exact end, within 0.3 pt of it where today's end is 1 to 2 pt away; the liquid scene's pill against the element's within a device pixel. Build: kit uses `El::pill_end` | T347 |
+| One corner radius for every selection highlight (`9944ebd3`, tag `pin-2026-12-22g`): kit sets it to 0, square highlights in fields and in selectable text | behaviour `caret`: `selection-shape.*` (every corner of a selection within one line, over several lines and of two shapes that do not meet over 90% the highlight); revert: at main's pin before it every case failed on its corners alone, 16 of 16 at scale 1 and at scale 2 (remote run 20261222-091241-ab86) | T207 |
 
 ## Worth offering upstream
 
@@ -288,6 +302,8 @@ This is the renderer's part of the running list of patches that their own projec
 | A layer surface or nothing (`ec0203aa`) | yes | an option any shell built on the renderer needs |
 | A view tree painted off screen on the CPU; a scope for a windowless runtime (`e997ebc3`, `51400f37`) | yes, if upstream's head has nothing like it | general for tests and thumbnails |
 | The window's Wayland toplevel (`65c4b770`) | yes | exposes a handle any Wayland protocol on a window needs |
+| Whether loaded dictionaries accept a list of words (`87c72d6d`) | maybe, with the corrector it serves | a small read-only question any correction rule outside the renderer needs; alone it is of little use |
+| A spelling corrector for typed words (`6e15acfd`, `4aa22e07`) | maybe | general (any app with its own autocorrect), but it sets a process-wide hook, which upstream may want per field |
 | Free pan, its edges, one scroll path (`5132c7ee`, `ecae9f02`, `65f15ce8`) | no | AppKit's model of panning |
 | Edge fade that grows with the scroll; the soft clip's inset and bands (`94b58ee9`, `c1e61dbb`) | no | our look |
 | Selection over several lines as one shape (`64c5dbfc`) | no | AppKit's look |
@@ -297,6 +313,9 @@ This is the renderer's part of the running list of patches that their own projec
 | A finger scroll in surface points, one for one (`8a60ba7f`) | yes | `wl_pointer.axis` is in surface points: the factor of 12 makes a trackpad scroll 12 times as far as its compositor sent, in every app on Wayland |
 | A Wayland scroll at the compositor's time for it (`d86d455f`) | yes | `wl_pointer.axis` carries the compositor's time for it; without it a busy app's flick glides by its own frames, not by the hand |
 | A floating configure of a size the window has since left (`de03c1af`) | yes | xdg-shell lets a client choose its floating size; a late answer to a size it left takes its window back under sway |
+| A scroll physics keeps its own glide (`own-glide.patch`) | yes | an app that draws its own glide on macOS cannot have it while the host chooses the platform's momentum for every window |
+| The script fallback asks for sans-serif (`32f51fd9`) | yes | without a family in the query, fontconfig's preferences are ignored: on a system with DejaVu Sans and GNU FreeFont, Hebrew falls back to DejaVu Sans and Thai to FreeSerif where `fc-match sans-serif` names Noto |
+| One corner radius for every selection highlight (`9944ebd3`) | yes | a small general setting, default unchanged; square highlights are a common look |
 
 ## The patches
 
@@ -395,6 +414,33 @@ This is the renderer's part of the running list of patches that their own projec
 - **Upstream**: a fix; worth offering (a Wayland event's time is the protocol's way to give it).
   X11's events carry a time too and keep the moment read; so does Windows.
 - **In the pin since** 2026-12-22: `d86d455f` (tag `pin-2026-12-22c`), on `1ae1efae`.
+
+### Scrolling: two fingers resting on a Wayland touchpad stop a glide
+
+- **What**: `wayland-hold-stops-glide.patch` (this folder; the fork's commit 28df50bc, tag
+  pin-2026-12-22f), written on `de03c1af`, in `rune-window`'s
+  Wayland seat only (`seat/gestures.rs`, `seat/mod.rs`, `seat/pointer.rs`, `state.rs`). With the
+  pointer-gestures manager at version 3, the seat takes a hold object beside its pinch.
+  - A hold that begins with exactly two fingers on one of our windows, while no scroll of the
+    fingers is going, becomes a `MouseWheel` of no movement, phase `Started`, source `Touchpad`:
+    the event a macOS may-begin becomes. Its end, lifted or cancelled, becomes the same with phase
+    `Cancelled`. Both carry the event's own time, as the axis frames do.
+  - When the fingers begin to scroll (the axis frames' own `Started`), the hold is forgotten, so
+    its later end cancels nothing. A closed window and a pointer that goes away end it.
+  - One finger, three or more, a foreign surface: nothing.
+- **Why**: T449. The owner, on the laptop: "when stopping the scroll by bringing my fingers down on
+  the trackpad after a flick, it should stop instantly". The input library reports resting fingers
+  as a hold, which our compositor forwards (D200). Taking it as the start of a touchpad scroll
+  reaches the trackpad's catch, the one place a macOS touch reaches, with nothing new in the host,
+  the runtime or kit (`kit/docs/scrolling.md`, "Fingers that rest").
+- **Tests**: in the framework, behaviour `hold` (`packages/components/test/hold.py`, shard 2,
+  under our compositor). At the pin it fails: a glide ran on 336 points after the hold was sent,
+  and a return past the top went home under resting fingers. With the patch (remote run
+  20261222-080147-66c6): 0.0 points after the hold, the stretch held and home after the lift, and
+  a one-finger hold leaving the flick at 1650.2 of its 1650 points.
+- **Upstream**: a feature on the protocol's terms; worth offering.
+- **In the pin** since 2026-12-22: `28df50bc` (tag `pin-2026-12-22f`), on `32f51fd9` (tag
+  `pin-2026-12-22e`, T371).
 
 ### Scrolling: a gesture across the only scrollable axis moves nothing
 
@@ -1078,7 +1124,10 @@ This is the renderer's part of the running list of patches that their own projec
   hightlights to end of line." Each line's highlight was its own rounded box, so two lines met in
   notches and the right side was ragged (kit/docs/caret.md, "Selection").
 - **Used by**: `kit-backend-rune` (`paint::caret_style`), for every text field; only a field
-  whose selection spans lines (text areas, multi-line fields) changes.
+  whose selection spans lines (text areas, multi-line fields) changes. Since T207's second answer
+  kit's highlights are square (`SelectionStyle::set_corner_radius(0)`, "Text selection: one
+  corner radius for every highlight"), so the outer corners this patch rounds are drawn square;
+  its edge extension and its one box a line are what kit uses.
 - **Defaults**: `selection_one_shape: false`, each line's boxes each rounded, unchanged.
   Selectable text that is not a field (`push_selection`, which joins words flowed as separate
   texts) does not read it.
@@ -1243,11 +1292,11 @@ This is the renderer's part of the running list of patches that their own projec
   to go way farther than macOS." After a flick lifted past an end, ours went a median 9% deeper
   than a native list under real fingers, on 36 of its 37 recorded lifts; one factor on the speed
   term fits its whole returns (T331; kit/docs/scrolling.md, "A lift past an end").
-- **Used by**: `kit-backend-rune`: 0.273 by default, 0.31 on the canvas's switch (`with_lift`).
+- **Used by**: `kit-backend-rune`, through the `APPKIT_NATIVE` preset's 0.273 (the canvas's switch
+  for 0.31 is gone since the owner's choice, 2026-12-22).
 - **Defaults**: only `APPKIT_NATIVE` changes, and only after a lift past an end.
 - **Tests**: none in the renderer. In the framework: `scroll.edge.lifts` (`tests/lib/
-  scroll_edge.py`) fails with the earlier pin and passes with the patch;
-  `scroll.edge.lifts.earlier` holds the switch's other side.
+  scroll_edge.py`) fails with the earlier pin and passes with the patch.
 - **Upstream**: ours.
 - **In the pin** since 2026-12-21: d4eb1a3f (tag pin-2026-12-21h), the outward-only revision, on
   7a0aeb0b (tag pin-2026-12-21g, the first version, which carried `lift_carry` for a lift in either
@@ -1281,6 +1330,64 @@ This is the renderer's part of the running list of patches that their own projec
 - **Upstream**: ours.
 - **In the pin** since 2026-12-21: b928a1ff (tag pin-2026-12-21j), on fa381538 (tag
   pin-2026-12-21i). Written against fa381538; it applied to d4eb1a3f as well.
+
+### Spelling: whether loaded dictionaries accept a list of words
+
+- **What**: `rune::spell::accepted_in(language, words) -> Option<Vec<bool>>`, beside `suggest`
+  (`lib.rs`), and its Linux part (`linux.rs`). On Linux with the `hunspell` feature it reads the
+  dictionaries the checker has already loaded for that language (a tag, `en-US`, or a bare
+  language, `en`, which matches every regional one), learned words included. It never loads or
+  parses a dictionary and takes no lock it would wait for (`try_lock`, `try_read`): `None` when
+  none is loaded, when one is busy, and on every other platform. About 40 lines, additive. The
+  file is `spell-accepted-in.patch`.
+- **Why**: T343. Kit's autocorrect rule (`crates/autocorrect`, D216) is ours and names no
+  dictionary; it asks which of its candidates the user's dictionary accepts. Only the renderer
+  holds the loaded dictionaries.
+- **Used by**: `kit-backend-rune`, for the field's corrections (T343, stage 3).
+- **Ports**: it names neither dictionary crate (`spellbook` here, `rune-hunspell` on
+  `patched-2026-12-21`), and its context is common to both: `git apply --check` passed on
+  b928a1ff and on 43560130.
+- **Tests**: none in the renderer. Its body was type-checked against `spellbook` 0.4.2 in a
+  stand-in with the same types before it was pushed; kit's build compiles it on every platform.
+- **Upstream**: ours, with the corrector it serves.
+- **In the pin** since 2026-12-21: 87c72d6d (tag pin-2026-12-21k), on b928a1ff (tag
+  pin-2026-12-21j). At the port to upstream's head it is `abdd0afa`, applied clean, in every pin
+  since.
+
+### Text editing: a spelling corrector for typed words
+
+- **What**: `rune::edit::set_spelling_corrector(Option<SpellingCorrector>)`, a process-wide hook
+  (`substitutions.rs`). When a word ends (a space, Return or closing punctuation typed right after
+  it; not an apostrophe, and not a quote while smart quotes are on) the edit model asks the
+  corrector with the field's `model_id()` and the word, and puts the answer in as its own undo
+  step, after the text replacements and before the smart dashes. Never in a secure field, with
+  several carets, in code, or while a composition is open; a composition's own text is never
+  asked about, a space committed after it is. Only a run of letters that starts the text or
+  follows a space or opening punctuation is asked. Backspace right after a correction gives the
+  typed word back, keeping what ended it (`input.rs`), and the word is then not corrected again in
+  that place. With no corrector installed nothing changes. About 130 lines. The file is
+  `edit-spelling-corrector.patch`.
+- **Why**: T343. Kit's correcting rule (`crates/autocorrect`, D216) lives outside the renderer;
+  only the edit model sees a word end as it is typed.
+- **Used by**: `kit-backend-rune` (`src/autocorrect.rs`), for fields set to `correct`.
+- **Ports**: its context is common to both tips: `git apply --check` passed on 87c72d6d and on
+  43560130.
+- **Tests**: none in the renderer. Driven before it was pushed by a stand-in program through the
+  edit model's public interface (typing, Undo, Backspace, Return, a secure field, an apostrophe,
+  an input method's commits, smart quotes); in kit, the behaviour part `autocorrect`.
+- **The follow-up** (`edit-spelling-corrector-2.patch`, 4aa22e07): Undo right after a correction
+  counts as giving the word back, as Backspace does; what is remembered about a field (the last
+  correction, the words given back) is forgotten when the model's last copy is dropped, by a
+  `Drop` on its identity; and the lock on what is remembered is never held across a call into a
+  model, since that drop takes it.
+- **Known limits**: the words given back (the last 64) are process-wide and kept by byte offset,
+  so an edit earlier in the text leaves an entry stale (at worst the word is corrected again
+  there; `autocorrect.input-stale` shows it). A quote typed while smart quotes are on ends no
+  word (kit does not turn them on).
+- **Upstream**: maybe; see the table.
+- **In the pin** since 2026-12-21: 6e15acfd (tag pin-2026-12-21l), on 87c72d6d; with the
+  follow-up, 4aa22e07 (tag pin-2026-12-21m). At the port to upstream's head they are `9f58fe70`
+  and `525c3242`, applied clean, in every pin since.
 
 ### Text: fallback fonts loaded before drawing
 
@@ -1361,6 +1468,160 @@ This is the renderer's part of the running list of patches that their own projec
   left long ago. The renderer's own tests are not run.
 - **Upstream**: ours, worth offering (xdg-shell lets a client choose its floating size).
 - **In the pin** since 2026-12-22: de03c1af (tag pin-2026-12-22d), on d86d455f.
+
+### macOS: a scroll physics keeps its own glide
+
+- **What**: `own-glide.patch` (this folder; the fork's commit 17e0db91, tag pin-2026-12-22h, on
+  9944ebd3; written against 28df50bc). `ScrollPhysics::own_glide`
+  (off in every preset; `with_own_glide`): the glide after a trackpad lift is the runtime's own,
+  from the physics, on every platform. The runtime's one reader of the host's choice of the
+  platform's momentum (`ScrollTables::host_trackpad_momentum`) answers no while it is set, so
+  every path that branched on that choice takes the one Linux takes. The host's two writes of the
+  choice (at a window's start, and at each wheel event) are left as upstream has them. Kit sets
+  it for both of its physics (`crates/backend-rune/src/platform.rs`, `scroll_physics`).
+- **Why**: T457. Upstream's f7b14de30 (2026-12-15) brought in host trackpad momentum: on macOS
+  the host turns it on for every window at its start and again at each wheel event. It came to us
+  with the port to upstream's head (1ae1efae, on main with 083ccff0): the runtime then makes no glide after a
+  lift and moves the view 1:1 by AppKit's momentum events. Kit drops those events and glides on
+  its own physics (docs/scrolling.md, "The system's momentum on macOS"), so on the owner's Mac a
+  flick stopped where the fingers left it: after each of 13 lifts the list moved exactly the
+  finger movement not yet drawn, then nothing. With the host's momentum, the stretch at an end
+  was the host's own too (a 10-point dead zone, then a twentieth of the pull), not our physics'.
+- **How it got through**: our earlier patch for the platform's momentum (`78297903`,
+  `system_momentum`, off in our presets) was dropped at the port as unused, and rightly: kit never
+  turned it on. What held our own glide on macOS was kit's code, which drops the momentum, and
+  "the live comparison of step 5", by hand; nothing automatic ran a real macOS window, and the
+  port's gate (pictures, size, memory, the suites on both architectures, all on Linux) never
+  lifted fingers on macOS. At the next port, read the host's macOS scroll path for any new
+  choice it makes over the app's, and run `scroll.mac-flick.glides` before the pin moves.
+- **Tests**: `scroll.mac-flick.glides` (above). The renderer's own tests are not run.
+- **Upstream**: ours, worth offering as an option (upstream's default is unchanged). Upstream's
+  direction is the other way: macOS scrolling as the system's to drive (kit/docs/renderer-upstream/
+  2026-12-21.md, "The system drives macOS scrolling").
+- **In the pin** since 2026-12-22: 17e0db91 (tag pin-2026-12-22h), on 9944ebd3 (pin-2026-12-22g).
+### Text: the script fallback asks for sans-serif
+
+- **What**: `fallback-query-sans-serif.patch` (this folder; the fork's commit 32f51fd9, tag
+  pin-2026-12-22e). The fontconfig query that finds a font for a script none of
+  the loaded fonts covers (`rune-text-fonts`, `system_fonts/fontconfig_ffi.rs`,
+  `fallback_family_files`) adds the family `sans-serif` to its pattern, beside the script's sample
+  characters and the language when one is known. One line, a comment and a changelog entry.
+- **Why**: T371. With no family in the pattern, fontconfig's preferences for sans-serif and its
+  rules keyed on a language never apply, and the first installed face that covers the sample wins.
+  On the image, which carries DejaVu Sans and GNU FreeFont beside Noto, Hebrew and Arabic fell back
+  to DejaVu Sans, Thai to FreeSerif and Devanagari to FreeSans, at every weight, where `fc-match
+  sans-serif` names the Noto face of each. With the patch, each is drawn in its Noto face, at the
+  weight asked.
+- **Cost, accepted**: the fallback is shared by every text in the script, so monospace and serif
+  text in such a script gets the sans-serif face too. Asking for the text's own generic family
+  would mean keying the fallback by it (the cache, the collection's fallback lists), more than
+  this patch should carry.
+- **Tests**: none in the renderer (the query needs the system's fonts). In the framework:
+  behaviour `image-fonts` (`packages/components/test/image_fonts.py`), the font probe on the
+  image's own fonts pulled by digest (`tests/ci/image_fonts.py`). Without the patch its
+  Arabic, Hebrew, Thai and Devanagari lines fail (DejaVu Sans, FreeSerif, FreeSans; remote
+  machine, T371's log); with it, every line of the page passes, same pixels.
+- **Upstream**: ours, worth offering: `fc-match` and browsers ask with a generic family, and
+  without one a system's font preferences are ignored.
+- **In the pin** since 2026-12-22: 32f51fd9 (tag pin-2026-12-22e), on de03c1af.
+
+### Shapes: a pill's longer, smoother end
+
+- **What**: `pill-ends.patch` (this folder; the fork's commit cb0f6aa1, tag pin-2026-12-22i,
+  written against pin-2026-12-22f). `El::pill_end(run, exponent)`: on an element with
+  `continuous_corners` whose radius reaches half its shorter side m, each end of the pill is
+  |x / (run m)|^n + |y / m|^2 = 1 (run 1 to 4, n the exponent, 2 to 8) instead of the superellipse
+  of the half height. The end leaves the long edges with zero curvature and its tip stays round.
+  It is carried as a continuous radius tagged with exponent 2^30 (`rune_paint::pill_end_radius`;
+  11 bits of run and 12 of exponent in the mantissa), so the instance format, its size and every
+  path that does not know it are unchanged: such a radius clamped to half the shorter side reads
+  as today's continuous pill. Every copy of the corner's distance takes it: `clip.wgsl` (the three
+  copies, render core, paint and fx), the light shaders (`common.wgsl`, `glass.wgsl`), the video
+  shader, and the CPU painters (`rune-cpu-boot`, `rune-ref`, `rune-light`'s reference). The
+  element's fill, border, crisp shadow, own rounded clip and an ancestor's clip of its children
+  take the tagged radius (`helpers::continuous_radius`); the occluder cull skips such an element
+  (its end lies inside the circular corners the cull is made of), and the residual-clip shortcut
+  treats it as covering only the same end on the same box. About 200 lines with the unit tests of
+  the tag and the distance (`rune-paint/src/pill_end_tests.rs`, not compiled on our side).
+- **Why**: T347. The owner, in the system overlays round (T344): "I'm not fully satisfied with
+  the shape of the pill though, the rounded corners are still too sharp (nor enough curvature
+  continuity), and they could be a little more elongated." Settled in the round, 2026-12-22:
+  "Let's go with 0.25 for the bigger black pills. Let's keep what we had before for the rest."
+- **Defaults**: an element without `pill_end` draws exactly as before (the tag is never made, and
+  every changed path takes the old branch); a smaller radius than a pill's, a blurred shadow, a
+  focus ring, an outline, a backdrop blur, an effect slot and a system material on such an
+  element keep the plain continuous pill. The flat-layers fallback of the render core reads a
+  tagged clip as the plain continuous pill too.
+- **Used by**: `kit-backend-rune` (`paint.rs`) for the style value `cornerSmoothing`
+  (`corner-smoothing-bar-pill`), with run 1 + s and exponent 2 + 2s.
+- **Shaders left stale**: the patch changes the WGSL of the render core's uber and core modules,
+  the effects, the light passes and the video shader, and regenerates nothing. The generated
+  copies are stale: `rune-render-core/src/uber_wgsl_gen.rs.inc`, `rune-fx/src/wgsl_gen.rs.inc`,
+  `rune-light/src/wgsl_gen.rs.inc` and `rune-media-surface/src/native_surface/wgsl_gen.rs.inc`
+  (the minified copies for the web, and the BLAKE3 sentinels a compiler-free native build
+  checks), and the Metal libraries. The fork's own freshness tests would fail on them; they are not
+  run (the renderer's suite is never compiled). The same modules were already stale on the pin,
+  since the continuous corners (`4c2d607a` at the port) changed them after upstream's last
+  regeneration, so this patch adds no new miss: on macOS those shaders are compiled from their
+  WGSL at run time, as before. A move to a newer upstream regenerates them or drops them.
+- **Tests**: in the framework, `packages/components/test/pill-ends.mjs` (in the picture suite):
+  on "Pill ends (compare)", each pill's column heights along its ends against the exact outline,
+  today's against the superellipse of the half height and the bar's against its end, at 1x and
+  2x, light and dark, within 0.3 pt, where the two outlines differ by 1 to 2 pt; on the liquid
+  overlay's stills, the scene's pill at rest against the element's alone, within a device pixel
+  along the ends. Without the patch kit does not build (`El::pill_end`).
+- **What a port carries**: 26 files, +342 lines. Nine copies of the corner's distance take the
+  tag before the continuous corner: `clip.wgsl` three times (rune-render-core, rune-paint,
+  rune-fx), rune-light's `common.wgsl` and `glass.wgsl`, the native surface's `video.wgsl`,
+  `rune-cpu-boot`'s `shade.rs`, `rune-ref`'s `sdf.rs` and rune-light's `cpu.rs` (the last two
+  WGSL-free copies keep their own decoding). Beside them: the tag and its distance
+  (`rune-paint/src/pill_end.rs`), `pack_clip_radii`, the field on `VisualRare` with its two
+  equality checks and the clip-only test, `El::pill_end`, the four places the paint build negates
+  a continuous radius, the residual-clip shortcut and the occluder cull. A move that adds a copy
+  of the corner's distance must add the tag there too, and a move that regenerates the shaders
+  regenerates these.
+- **Upstream**: ours.
+- **In the pin** since 2026-12-22: cb0f6aa1 (tag pin-2026-12-22i), on 17e0db91. Main's pin moves
+  from e to i with it; i holds e (32f51fd9, the script fallback, above), f (28df50bc, two fingers
+  resting on a touchpad start a touchpad scroll), g (9944ebd3, one corner radius for every
+  selection highlight), h (17e0db91, a scroll physics that keeps its own glide on macOS) and this
+  patch. g and h change nothing until kit sets them; kit sets g from T207 ("Text selection: one
+  corner radius for every highlight").
+
+### Text selection: one corner radius for every highlight
+
+- **What**: `selection-corner-radius.patch` (this folder; the fork's commit 9944ebd3, tag
+  pin-2026-12-22g, written against pin-2026-12-22f, 28df50bc). `SelectionStyle::set_corner_radius(pt)` and `SelectionStyle::corner_radius()`: the
+  corner radius, in points, of every selection highlight the process draws, held in one atomic
+  and read at paint with a relaxed load, no lock. It replaces the 2 pt the renderer wrote in four
+  places: a field's selection (`push_field_selection`, whose one-shape outer corners take it too),
+  selectable text's (`push_selection`, and the positioned text's in `selection/positioned.rs`),
+  and the selection boxes of `Runtime::frame_snapshot` (`paint/build/snapshot/text/field.rs`), so
+  the inspect recording and the pixels agree. Negative or non-finite becomes 0, capped at
+  `CaretStyle::MAX_RADIUS`. A highlight already painted keeps its corners until it repaints, so it
+  is set before the first frame. Search marks (`text_marks::push_mark`) were square already and are
+  untouched. About 30 lines in `el/selection_style.rs`, one line in each of the three others, and a
+  changelog fragment.
+- **Why**: T207. The owner, 2026-12-22, on the selection over several lines drawn as one shape
+  (rounded at its outer ends): "Let's not round text selection." So a highlight has square corners
+  everywhere: within one line and over several, in fields and in selectable text. The radius was a
+  constant; a process-wide setting is the framework's one look, not an element's choice, so it
+  is not a prop and not a field of `CaretStyle` (which our backend sets only on fields).
+- **Used by**: `kit-backend-rune`, `paint::selection_look`, called where a window's `App` is made
+  (`lib.rs`) and where the picture runtime is made (`picture.rs`), with the core's constant
+  `theme::SELECTION_RADIUS` (0, square).
+- **Defaults**: `SelectionStyle::DEFAULT_CORNER_RADIUS`, 2 pt, the drawing before the patch: an
+  app that does not set it sees no difference.
+- **Tests**: none in the renderer (type-checked by building). In the framework: behaviour `caret`,
+  `selection-shape.*` (`packages/components/test/selection_shape.py`), at scale 1 and 2, light and
+  dark: every corner pixel of a selection within one line, of one over several lines (its outer
+  ends and its joins), and of each of two shapes that do not meet is over 90% the highlight's
+  colour. At the pin before it (main's, de03c1af), all 16 cases failed at scale 1 and all 16
+  at scale 2, each on its corners alone (remote run 20261222-091241-ab86).
+- **To drop it**: take `paint::selection_look` out of the backend; the renderer's default is the
+  earlier drawing.
+- **Upstream**: opt-in, default unchanged; a small general setting, worth offering.
+- **In the pin** since 2026-12-22: 9944ebd3 (tag pin-2026-12-22g), on 28df50bc.
 
 ## Open
 

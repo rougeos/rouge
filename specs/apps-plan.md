@@ -1,16 +1,24 @@
 # Apps working plan
 
-Apps owns working versions of the [first-party apps](17-first-party-apps.md). The coordinator watches the `apps` area of the [board](14-task-board.md) and receives local messages as `apps-coordinator`. Kit continues the Settings design round (T372) and Quick Look (T102).
+Apps owns working versions of the [first-party apps](17-first-party-apps.md). The coordinator watches the `apps` area of the [board](14-task-board.md) and receives local messages as `apps-coordinator`. Keep an active wait on the Apps area and the current design thread during review (T487, T525). Kit continues the Settings design round (T372) and Quick Look (T102).
+
+For apps we ship, use `com.rougeos` as the namespace and confirm it with the owner before the first release ([D227](../decisions/D227-app-ids-under-com-rougeos.md)). Files uses `com.rougeos.Files` for both its app ID and its private data directory (T495).
 
 ## Order of work
 
-1. **Agree on the first app (T118).** The recommendation is Files, then Notes. Files can show real folders on the current image. Notes would exercise persistence and give the OS team a small app to package. The owner's choice is open.
-2. **Start the chosen app in `apps/<name>/` (T388, Kit T244).** The [generator](../kit/docs/making-an-app.md) currently expects `kit/apps/`. Kit is moving the workspace and checking creation, focused preview, build and behavior from the new location. The image build must resolve the same packages offline.
-   - **Design for reopening from the first screen (T412).** Review restoration in the reference app (T413), window placement with the desktop (T414), drafts across upgrades (T415) and deriving onboarding from saved answers (T425). Test the first app with real data and more than one window. [Spec 10](10-reactive-data.md#reopening-with-work-intact) covers the app checks. Kit tracks window identity (T423), restoring apps after a restart (T426) and seamless app updates (T112).
-3. **Run it on the development image.** Use the image's framework while the OS team compares delivery options (T245). Verify the app from a clean install, including what happens after closing and reopening it.
-4. **Prove separate delivery for a packaged app.** Most apps get their own signed Flatpak from our registry and share the framework. T245 covers the framework, registry format and trust setup. T288 covers the offline baseline for core Flatpaks and choosing the newer copy. Files and Settings ship directly in the image ([D203](../decisions/D203-how-our-apps-are-built-and-delivered.md)).
-5. **Decide how components contribute to Settings (T398, Q208).** Review the [proposal](18-settings.md) for an account provider delivered separately and a page drawn by Settings. T399 to T401 cover the page, service boundaries and precedents. T403 covers running a Flatpak process inside that flow.
-6. **Propose the shared data design (Q209)** before starting a second app that needs libraries and adapters. The [first proposal](19-adapters.md) covers Mail and the Apple and Google packages (T405, D500, Q500). Trace how a configured account selects protocol adapters (T406) and how a local edit reaches one without delaying [reactive queries](10-reactive-data.md) (T407). Check that the same lifecycle works for other apps, including cloud storage in Files and separate Photos libraries (T408). Allow future first-party services to reuse the signed-in system account (T409).
+1. **Files first (T118, T117).** The owner chose Files on 2026-12-22. Opening a folder and opening a new window should feel instant. The owner deferred the next app choice until after the first Files review.
+2. **Build the first read-only Files window in `apps/files/`.** Kit landed the root workspace and [generator](../kit/docs/making-an-app.md) in T244. Review the existing design with the owner before visual verification.
+   - T483 reads actual directories and keeps a bounded local cache fresh. Measure cold opens, likely subfolders, the first click of a double click and warm opens after closing the last window. Treat pointer prediction as a candidate.
+   - The owner approved [Browse Home](16-files-app.md#first-read-only-window) in T484 on 2026-12-22. Check the real read-only window against a generated Home, including names beginning with a dot, changes on disk and folders first in either sort direction. OS T493 covers standard folder names. Kit T521 and T523 cover filled icons, table contrast, padding and per-row icon color.
+   - T526 checks that two Linux filenames that decode to the same text still have distinct rows and can each be opened and restored. Include this in the first read-only listing.
+   - **Image thumbnails (T524).** After the basic listing, generate thumbnails for visible images without delaying the first rows. Coordinate decoding with Preview and Quick Look.
+   - T485 traces the launch path with no open window. Measure to the first frame containing the correct rows. Kit T486 covers reopening a window in a running app ([D225](../decisions/D225-an-app-may-outlive-its-last-window.md)). Check Linux watcher behavior in T483 independently of the window design.
+   - **Design for reopening from the first screen (T412).** Review restoration in the reference app (T413), window placement with the desktop (T414), drafts across upgrades (T415) and deriving onboarding from saved answers (T425). T495 starts with the Files database. Exercise two window keys opening in reverse order, selection, sorting and the difference between closing a window and quitting. Desktop placement stays with Kit. [Spec 10](10-reactive-data.md#reopening-with-work-intact) covers the app checks. Kit tracks window identity (T423), restoring apps after a restart (T426) and seamless app updates (T112).
+3. **Run it on the development image.** Use the framework shipped in the image (D203). Verify the app from a clean install, including what happens after closing and reopening it.
+4. **Prove separate delivery for a packaged app.** Use the stock Freedesktop Platform we publish, plus one shared framework extension ([D402](../decisions/D402-first-party-apps-shared-framework-own-platform.md)). Test against a local signed repository while OS T245 settles the registry format. For core packages the store installs newer copies into the account. At sign-in keep the image copy when it is at least as new ([D403](../decisions/D403-older-account-copy-deleted-at-sign-in.md), T515). Files and Settings ship directly in the image ([D203](../decisions/D203-how-our-apps-are-built-and-delivered.md)).
+5. **Try native Settings rows from an independently updated test Flatpak (T398, Q208).** The owner selected this [experiment](18-settings.md). T488 examines React across processes. In T489 test a React provider and a host with one switch and a status row, then try an update. T491 checks private pipes and test packaging independently of the UI. OS T494 checked the channel with a shell provider on the x86_64 image. T399 to T401 cover the page, service boundaries and precedents. T403 covers running a Flatpak process inside that flow.
+6. **Propose the shared data design (Q209)** before starting a second app that needs libraries and adapters. The [first proposal](19-adapters.md) covers Mail and the Apple and Google packages (T405, D500). Shared protocol adapters ship as signed Flatpaks with an offline copy in the image ([D503](../decisions/D503-offline-protocol-adapters.md)). Trace how a configured account selects protocol adapters (T406) and how a local edit reaches one without delaying [reactive queries](10-reactive-data.md) (T407). Check that the same lifecycle works for other apps, including cloud storage in Files and separate Photos libraries (T408). Allow future first-party services to reuse the signed-in system account (T409).
+7. **Terminal belongs with the developer experience (T458).** The system terminal is exclusive to development images. The [candidate review](../decisions/D502-terminal-and-development-images.md) keeps the emulator and multiplexing choices open (T459, Q150).
 
 ## Data and implementation language
 
@@ -20,20 +28,24 @@ For the first app that persists user data, demonstrate an upgrade from an earlie
 
 ## Starting points from T387
 
-These are candidate first versions. The [app list](17-first-party-apps.md) holds the full requirements and platform commitments. The Files and Messages [prototypes](../kit/apps/prototypes/) use sample data. The [Tasks app](../kit/apps/tasks/) already watches a real folder and reconciles missed events.
+These are candidate first versions. Only Files has an agreed place in the order. The board numbers identify tasks, without setting priorities. The [app list](17-first-party-apps.md) holds the full requirements and platform commitments. The Files and Messages [prototypes](../kit/apps/prototypes/) use sample data. The [Tasks app](../kit/apps/tasks/) already watches a real folder and reconciles missed events.
 
 | App | First useful result | Dependency or choice |
 | --- | --- | --- |
-| [Files](16-files-app.md) (T117) | Browse Home (`~/user`), show every entry and follow changes without writing files. | Ordinary directory watches work. Measure first-frame opening with no window already open. Cache budget and visibility outside Home remain open (Q206, Q31). |
-| Notes | Edit a note in a local library and reopen it after quitting. | The template keeps titles in memory. Use persistent app storage and plan for multiple libraries. |
-| Settings | Show actual battery state in the approved layout. | Kit's design and controls (T372, T279), OS data (T379). Account and preference scope is open (Q208). |
+| [Files](16-files-app.md) (T117) | Browse Home (`~/user`), show every entry and follow changes without writing files. | The Linux watcher checks pass on generated data. Measure the first visible rows after closing every window. Cache budget and visibility outside Home remain open (Q206, Q31). |
+| Notes (T496) | Edit a note in a local library and reopen it after quitting. | The template keeps titles in memory. Use persistent app storage and plan for multiple libraries. |
+| Onboarding (T497) | Resume an interrupted [setup flow](10-reactive-data.md#onboarding-without-a-step-counter) at the first applicable unanswered question, including a partially edited answer. | Decide the scope before and after sign-in with OS and Kit (Q502). Reuse Settings values for shared choices. |
+| Settings (T498) | Show actual battery state in the approved layout. | Kit's design and controls (T372, T279), OS data (T379). Account and preference scope is open (Q208). |
 | Preview (T103) | Open a local image, then a PDF. | Share rendering with Quick Look (T102). Editing scope is open (Q163). |
-| Messages | Send and receive in one real conversation. | Choose a provider and account access. The prototype simulates replies. |
-| Mail and Calendar | Read an inbox and show today's events from one account. | Accounts, provider access and time zones. Both clients also ship beyond Rouge (D92). |
-| Photos | Browse one local library without changing originals. | Folder access, thumbnails and a path to multiple libraries. |
-| Browser | Open a URL and navigate back. | Kit's Chromium web view on Rouge, macOS and Windows (D69). |
-| Video player | Play and pause a local file. | Media decoding, a video surface and audio output. |
-| Passwords | Save and retrieve a login. | Keychain (Q180) and the owner's rules for agent access (Q210). |
-| App store | Search the catalog and inspect permissions. | OS installation and permission interfaces. Store packaging remains open (Q212). |
+| Messages (T499) | Send and receive in one real conversation. | Choose a provider and account access. The prototype simulates replies. |
+| Mail (T500) | Open an inbox and change a flag while offline. | Account adapters, local transactions and background sync. Additional platforms under D92. |
+| Calendar (T501) | Show today's events for one configured source. | Calendar access and time zones. Additional platforms under D92. |
+| Photos (T502) | Browse one local library without changing originals. | Folder access, thumbnails and a path to multiple libraries. |
+| Browser (T503) | Open a URL and navigate back. | Kit's Chromium web view on Rouge, macOS and Windows (D69). |
+| Video player (T504) | Play and pause a local file. | Media decoding, a video surface and audio output. |
+| Passwords (T505) | Save and retrieve a login. | Keychain (Q180) and the owner's rules for agent access (Q210). |
+| Task Manager (T506) | Show running apps and their CPU and memory use. | Decide which processes to include and what actions to offer (Q503). Coordinate with the desktop’s background activity indicator (D85) and low-memory dialog (D197). |
+| Terminal (T507) | When the developer experience is defined, open a shell in the selected development sandbox. | OS session access, Kit support for grid rendering, keyboard input and composition. The system shell is limited to development images. |
+| App store (T508) | Search the catalog and inspect permissions. | OS installation and permission interfaces. Store packaging remains open (Q212). |
 
 Also in the queue are screen capture with window shadows (T065, compositor support and Q158) and the ChatGPT and Claude desktop clients (T082, distribution and sandbox questions in Q160). Music is open (Q207).

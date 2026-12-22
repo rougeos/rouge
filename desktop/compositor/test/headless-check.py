@@ -2122,10 +2122,31 @@ def server_frames(renderer, target, work):
               f"{name}: the active frame's shadow goes around the bar and the content, 24 points and no further: {reach} (shadow)")
         x, y, wd, ht = w1["x"], w1["y"], w1["width"], w1["height"]
         cut = [at(rows, scale, fx + 1, fy + 1), at(rows, scale, fx + fw - 2, fy + 1), at(rows, scale, x + 1, y + ht - 2), at(rows, scale, x + wd - 2, y + ht - 2)]
-        kept = [at(rows, scale, fx + 1, fy + 12), at(rows, scale, fx + fw - 2, fy + 12), at(rows, scale, x + 1, y + ht - 12), at(rows, scale, x + wd - 2, y + ht - 12)]
+        kept = [at(rows, scale, fx + 1, fy + 16), at(rows, scale, fx + fw - 2, fy + 16), at(rows, scale, x + 1, y + ht - 16), at(rows, scale, x + wd - 2, y + ht - 16)]
         # (What is outside the content's bottom corners may be the window below.)
         check(all(close(c, BACK) for c in cut[:2]) and not any(close(c, C1) for c in cut[2:]) and all(close(c, k) for c, k in zip(kept, (ACTIVE, ACTIVE, C1, C1))),
               f"{name}: the frame's four corners are rounded (the bar's top, the content's bottom): outside {cut}, inside {kept} (corners)")
+        # At the design's window radius (`rounded-window`, 18 points,
+        # kit/design/tokens.md), as a shaped window's, top and bottom alike
+        # (T450: they were 10, and on a large screen beside a window at 18
+        # the bottom ones read as square). In pixels from each corner, at
+        # scale 1: (3, 3) and (1, 8) are outside the continuous corner at 18
+        # and inside it at 10; (6, 6) is inside both; on the top row, (12, 0)
+        # is outside the curve's anti-aliased edge at 18 (the bar's start
+        # and end pieces must be as wide as the corner), (13, 1) inside.
+        def corner(i, j, right, bottom):
+            return at(rows, scale, (fx + fw - 1 - i) if right else (fx + i), (y + ht - 1 - j) if bottom else (fy + j))
+        out_px, in_px = [(3, 3), (1, 8), (8, 1)], [(6, 6)]
+        top = [corner(i, j, rt, False) for rt in (False, True) for i, j in out_px]
+        bottom = [corner(i, j, rt, True) for rt in (False, True) for i, j in out_px]
+        inside = [corner(i, j, rt, b) for b in (False, True) for rt in (False, True) for i, j in in_px]
+        edge = [corner(12, 0, rt, False) for rt in (False, True)]
+        edge_in = [corner(13, 1, rt, False) for rt in (False, True)]
+        check(all(close(c, BACK) for c in top) and not any(close(c, C1) for c in bottom)
+              and all(close(c, k) for c, k in zip(inside, (ACTIVE, ACTIVE, C1, C1)))
+              and not any(close(c, ACTIVE) for c in edge) and all(close(c, ACTIVE) for c in edge_in),
+              f"{name}: the frame's corners are the design's window radius, 18 points, top and bottom: outside {top} {bottom}, "
+              f"inside {inside}, the top row's edge {edge} {edge_in} (corners, T450)")
 
         # Active and inactive follow the focus.
         ask(ctl, {"cmd": "test_click", "x": x2 + 150, "y": y2 + 100})
@@ -2545,6 +2566,598 @@ def shapes(renderer, target, work):
         for pr in probes:
             pr.close()
         stop(comp, log)
+
+
+# T448: the corner radius of a server frame (decorations.rs, FRAME_RADIUS)
+# and of the checks' shaped windows, the one place each is said here; what
+# follows from a radius is computed (corner_cross, corner_reach).
+FRAME_RADIUS = 18
+SHAPE_RADIUS = 10
+
+
+def corner_cross(r):
+    """How far from the rectangle's corner, on each axis, the continuous
+    corner of radius r crosses the diagonal: a superellipse of 1.25 r, of
+    exponent 2^1.5 (corners.rs, `sd_continuous`; a window large enough that
+    its corner is no pill's)."""
+    return 1.25 * r * (1 - 2 ** (-1 / 2 ** 1.5))
+
+
+def corner_reach(r):
+    """How far along an edge, from the rectangle's corner, a corner's
+    diagonal grip reaches (grips.rs, the defaults): the curve's span, 1.25 r,
+    at least 12."""
+    return max(1.25 * r, 12)
+
+
+def corner_grips(renderer, target, work):
+    """T448: a window's grips follow its rounded outline (src/grips.rs). On a
+    shaped window (SHAPE_RADIUS) and on a server frame (FRAME_RADIUS, the
+    values that follow from it computed): a diagonal resize from
+    the notch between the curve and the rectangle's corner, and from beside
+    each corner along each of its two edges; a press past the diagonal's
+    depth inside the curve (`corner_inside` + 1, 7 points) on the corner's
+    diagonal reaches the client; the band and notch of a
+    window behind take no press that falls on the window in front; and the
+    top 4 points of a maximized window's bar are its bar (a drag there takes
+    it out of the zoom), not nothing. Each check names its point."""
+    rt = os.path.join(work, renderer + "-grips")
+    os.mkdir(rt, 0o700)
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    name = renderer
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-grips", env)
+    probes = []
+    # From a radius: a point of the notch (half way to where the curve
+    # crosses the diagonal), one point past the diagonal's depth inside the
+    # curve on the diagonal, and
+    # how far along an edge a point beside the corner is (2 points short of
+    # the diagonal's reach).
+    def notch(r):
+        return corner_cross(r) / 2
+
+    def deep(r):
+        return corner_cross(r) + (GRIPS_DEFAULT["corner_inside"] + 1) / math.sqrt(2)
+
+    def along(r):
+        return corner_reach(r) - 2
+
+    def windows():
+        return ask(ctl, {"cmd": "windows"})["windows"]
+
+    def byid(i):
+        return next(w for w in windows() if w["id"] == i)
+
+    def new(cmds, rgb="3355aa"):
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        before = {w["id"] for w in windows()}
+        pr(f"toplevel 300 200 {rgb}")
+        for c in cmds:
+            pr(c)
+        pr("frame 300")
+        return pr, next(w["id"] for w in windows() if w["id"] not in before)
+
+    def buttons(pr):
+        return int(pr("pointer").split()[3])
+
+    def outline(i):
+        """The outline's rectangle: a server frame's whole frame, else the geometry."""
+        w = byid(i)
+        f = w.get("frame") or w
+        return f["x"], f["y"], f["width"], f["height"]
+
+    def corners_of(x, y, w, h):
+        """Each corner: its point, the way into the window on x and y, its name."""
+        return [((x, y), (1, 1), "top-left"), ((x + w, y), (-1, 1), "top-right"),
+                ((x + w, y + h), (-1, -1), "bottom-right"), ((x, y + h), (1, -1), "bottom-left")]
+
+    def diagonal(pr, i, px, py, sx, sy, what):
+        """A drag of 10 points outward on both axes from (px, py): both sides
+        of the corner move by 10, and the client sees no press."""
+        x0, y0, w0, h0 = outline(i)
+        b0 = buttons(pr)
+        ask(ctl, {"cmd": "test_drag", "x": px, "y": py, "to_x": px - 10 * sx, "to_y": py - 10 * sy})
+        pr("frame 500")
+        time.sleep(0.1)
+        x1, y1, w1, h1 = outline(i)
+        want = (x0 - 10 * (sx > 0), y0 - 10 * (sy > 0), w0 + 10, h0 + 10)
+        check((x1, y1, w1, h1) == want and buttons(pr) == b0,
+              f"{name}: {what} at {px:.2f},{py:.2f}: a diagonal resize, {x0},{y0} {w0}x{h0} to {x1},{y1} {w1}x{h1} (want {want}), "
+              f"{buttons(pr) - b0} button events to the client (T448)")
+
+    try:
+        for kind, r, cmds in (("shaped", SHAPE_RADIUS, [f"shape radius {SHAPE_RADIUS}", "shape commit"]), ("framed", FRAME_RADIUS, ["decoration server", "frame 500"])):
+            pr, i = new(cmds)
+            check(kind != "framed" or byid(i).get("decorated"), f"{name}: the {kind} window has its frame: {byid(i)} (T448)")
+            for k in range(4):
+                x, y, w, h = outline(i)
+                (cx, cy), (sx, sy), corner = corners_of(x, y, w, h)[k]
+                # The notch: inside the rectangle (a far side's last point is
+                # under it), outside the curve.
+                diagonal(pr, i, cx + sx * notch(r), cy + sy * notch(r), sx, sy, f"{kind}, the {corner} notch")
+                x, y, w, h = outline(i)
+                (cx, cy), _, _ = corners_of(x, y, w, h)[k]
+                # Beside the corner, 3 points out of the vertical edge and
+                # `along` along it; then out of the horizontal edge and along it.
+                diagonal(pr, i, cx - sx * 3, cy + sy * along(r), sx, sy, f"{kind}, beside the {corner} corner along its side edge")
+                x, y, w, h = outline(i)
+                (cx, cy), _, _ = corners_of(x, y, w, h)[k]
+                diagonal(pr, i, cx + sx * along(r), cy - sy * 3, sx, sy, f"{kind}, beside the {corner} corner along its {'top' if sy > 0 else 'bottom'} edge")
+            # Past the diagonal's depth inside the curve, on the diagonal of
+            # a corner of the content: the client's (a framed window's top corners are its
+            # bar's, so its bottom ones).
+            x, y, w, h = outline(i)
+            for (cx, cy), (sx, sy), corner in corners_of(x, y, w, h)[(2 if kind == "framed" else 0):]:
+                b0 = buttons(pr)
+                px, py = cx + sx * deep(r), cy + sy * deep(r)
+                ask(ctl, {"cmd": "test_click", "x": px, "y": py})
+                b1 = buttons(pr)
+                check(b1 > b0 and outline(i) == (x, y, w, h),
+                      f"{name}: {kind}, {GRIPS_DEFAULT['corner_inside'] + 1} points inside the {corner} curve on its diagonal ({px:.2f},{py:.2f}): the client's press, {b1 - b0} button events, "
+                      f"no resize: {outline(i)} (T448)")
+            pr.close()
+            probes.remove(pr)
+
+        # A window in front wins over the band and the notch of one behind.
+        pa, a = new([f"shape radius {SHAPE_RADIUS}", "shape commit"], "aa5533")
+        pb, b = new([f"shape radius {SHAPE_RADIUS}", "shape commit"], "33aa55")
+        ax, ay, aw, ah = outline(a)
+        bx, by, bw, bh = outline(b)
+        # B moved (Control and Command held) so that its content covers A's
+        # top-left corner and the band around it; the drag raises it.
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
+        ask(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+        ask(ctl, {"cmd": "test_drag", "x": bx + 150, "y": by + 100, "to_x": bx + 150 + (ax - 60 - bx), "to_y": by + 100 + (ay - 60 - by)})
+        ask(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+        pb("frame 300")
+        bx, by, bw, bh = outline(b)
+        front = [w["id"] for w in windows()]
+        check((bx, by) == (ax - 60, ay - 60), f"{name}: the front window over the corner of the one behind: {bx},{by}, the other at {ax},{ay}, order {front} (T448)")
+        n, l = notch(SHAPE_RADIUS), along(SHAPE_RADIUS)
+        for px, py, what in ((ax + n, ay + n, "notch"), (ax - 3, ay + l, "band beside the corner"), (ax + l, ay - 3, "band above, beside the corner")):
+            ba, bb = buttons(pa), buttons(pb)
+            ask(ctl, {"cmd": "test_drag", "x": px, "y": py, "to_x": px - 10, "to_y": py - 10})
+            pa("frame 300")
+            check(outline(a) == (ax, ay, aw, ah) and outline(b) == (bx, by, bw, bh) and buttons(pb) > bb and buttons(pa) == ba,
+                  f"{name}: the behind window's {what} under the front window ({px},{py}): the front client's press ({buttons(pb) - bb} events), "
+                  f"the behind one unchanged {outline(a)} ({buttons(pa) - ba} events) (T448)")
+        pa.close()
+        pb.close()
+        probes.clear()
+
+        # A maximized window's bar to its edges: a drag from its top 2
+        # points takes it out of the zoom, as from anywhere on the bar.
+        pr, i = new(["decoration server", "frame 500"])
+        pr("maximize")
+        pr("frame 500")
+        m = byid(i)
+        f = m.get("frame") or {}
+        ok = m.get("maximized") and f
+        if ok:
+            ask(ctl, {"cmd": "test_drag", "x": f["x"] + f["width"] // 2, "y": f["y"] + 2, "to_x": f["x"] + f["width"] // 2, "to_y": f["y"] + 102})
+            pr("frame 500")
+            time.sleep(0.2)
+        u = byid(i)
+        check(ok and not u.get("maximized"),
+              f"{name}: a maximized window's bar, 2 points from its top: a drag there takes it out of the zoom, was {m.get('maximized')} {f}, now maximized {u.get('maximized')} (T448)")
+    finally:
+        for pr in probes:
+            pr.close()
+        stop(comp, log)
+
+
+# T448, second round: the grips' values (grips.rs, `Grips::DEFAULT`), as the
+# `grips` command answers them; the checks read them from the compositor and
+# compare with these, so that a change of a default is a change here too.
+GRIPS_DEFAULT = {"out": 4.0, "inside": 3.0, "corner_inside": 6.0, "corner_reach": "curve", "corner_min": 12.0}
+
+
+def grip_edges(g, rect, r, x, y):
+    """grips.rs's rule for a resizable window, as the checks expect it: the
+    edges a point resizes from (xdg-shell's bits), 0 for none (the curve is
+    `sd_continuous`, below, the shader's)."""
+    x0, y0, w, h = rect
+    x1, y1 = x0 + w, y0 + h
+    if not (x0 - g["out"] <= x < x1 + g["out"] and y0 - g["out"] <= y < y1 + g["out"]):
+        return 0
+    hx, hy = w / 2, h / 2
+    r = max(0.0, min(r, hx, hy))
+    d = sd_continuous((x - x0 - hx, y - y0 - hy), (hx, hy), r)
+    in_rect = x0 <= x < x1 and y0 <= y < y1
+    m = min(hx, hy)
+    span = m if r >= m else min(1.25 * r, m)
+    cr = g["corner_reach"]
+    reach = lambda side: max(min(max(1.25 * r, g["corner_min"]) if cr == "curve" else cr, side / 3), span)
+    rx, ry = reach(w), reach(h)
+    e = (4 if x < x0 + rx else 8 if x >= x1 - rx else 0) | (1 if y < y0 + ry else 2 if y >= y1 - ry else 0)
+    corner = e & 12 and e & 3
+    if corner:
+        ok = (-max(g["corner_inside"], g["inside"]) <= d <= g["out"]) or (in_rect and d > 0)
+    else:
+        ok = -g["inside"] <= d <= g["out"]
+    return e if ok else 0
+
+
+def edges_cursor(e):
+    """cursor.rs's `for_edges`."""
+    v, h = e & 3, e & 12
+    if v and h:
+        return "nwse-resize" if bool(e & 1) == bool(e & 4) else "nesw-resize"
+    return "ns-resize" if v else "ew-resize"
+
+
+def kit_controls():
+    """The framework's toolbar metrics, from its sources (T448: the toolbar's
+    end control and the window's lights keep their presses): the window
+    radius, the toolbar inset, and each control size's height and radius."""
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "kit", "packages", "components", "src")
+    ctx = open(os.path.join(root, "window-context.ts")).read()
+    sc = open(os.path.join(root, "scale.ts")).read()
+    num = lambda text, key: float(re.search(re.escape(key) + r"\s*([0-9.]+)", text).group(1))
+    sizes = [(num(m.group(0), "height:"), num(m.group(0), "radius:")) for m in re.finditer(r"(small|regular|large): \{[^}]*\}", sc)]
+    return num(ctx, "export const WINDOW_RADIUS ="), num(ctx, "export const TOOLBAR_INSET ="), sizes
+
+
+def grip_band(renderer, target, work):
+    """T448, second round (docs/proposals/resize-grips.md): the band measured
+    from the visible outline, at 1x, 1.5x, 1.75x and 2x, on a shaped window
+    of radius 18 and of 10 and on a server frame (18). Through `test_motion`
+    (the cursor shown and the frame's edges under the pointer, from the one
+    function that also starts the resize): each edge's band at its inner and
+    outer limits to the half point, 5 points outside no grip, each corner's
+    square sampled across the curve and along each edge to its reach. Then
+    drags: the press resizes where the shape says, inside the window too, and
+    the client gets no press nor release; past the band inside, the client's.
+    The app's side: a leave as the pointer enters the band from inside.
+    Our controls keep their presses: a frame's close button under the
+    corner's diagonal, a shaped window's lights, and the framework's toolbar
+    end control (its place read from the framework's sources). A window in
+    front wins over the inside band of one behind; a maximized window has
+    no grips; a window flush with the screen's edge resizes from its inside
+    band. `set_grips` and `grips`: each value moves its line for every
+    window at once, read back, refused out of range; `show` tints the
+    grips over every window where the rule says, and off takes it away."""
+    rt = os.path.join(work, renderer + "-grip-band")
+    os.mkdir(rt, 0o700)
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    for scale in (1, 1.5, 1.75, 2):
+        at = f"{renderer} at {scale}x"
+        more = ("--no-shell-folders",) + (("--scale", str(scale)) if scale != 1 else ())
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-grip-band{scale}", env, more)
+        probes = []
+        try:
+            g = ask(ctl, {"cmd": "grips"}).get("grips") or {}
+            check({k: g.get(k) for k in GRIPS_DEFAULT} == GRIPS_DEFAULT, f"{at}: grips answers the defaults: {g} (T448)")
+            g = dict(GRIPS_DEFAULT)
+
+            def windows():
+                return ask(ctl, {"cmd": "windows"})["windows"]
+
+            def byid(i):
+                return next(w for w in windows() if w["id"] == i)
+
+            def new(cmds, size="220 150"):
+                pr = Probe(target, cenv)
+                probes.append(pr)
+                before = {w["id"] for w in windows()}
+                pr(f"toplevel {size} 3355aa")
+                for c in cmds:
+                    pr(c)
+                pr("frame 300")
+                return pr, next(w["id"] for w in windows() if w["id"] not in before)
+
+            def outline(i):
+                w = byid(i)
+                f = w.get("frame") or w
+                return f["x"], f["y"], f["width"], f["height"]
+
+            def motion(x, y):
+                return ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
+
+            def counts(pr):
+                """The client's button events and pointer leaves so far."""
+                return int(pr("pointer").split()[3]), int(pr("leaves").split()[1])
+
+            def closes(pr):
+                """The close requests the client has read (`serial` reads the
+                connection for 100 ms; `pings` reads nothing)."""
+                pr("serial")
+                return int(pr("pings").split()[-1])
+
+            def sample(rect, r, points, what, framed=False):
+                """Each point's cursor and edges against the rule (a frame's
+                buttons, hit first, are no grip): the misses, listed."""
+                miss = []
+                for x, y in points:
+                    on_button = framed and any(8 + 20 * k <= x - rect[0] < 22 + 20 * k and 7 <= y - rect[1] < 21 for k in range(3))
+                    want = 0 if on_button else grip_edges(g, rect, r, x, y)
+                    got = motion(x, y)
+                    if got.get("edges") != want or (want and got.get("cursor") != edges_cursor(want)) or (not want and str(got.get("cursor")).endswith("-resize")):
+                        miss.append(f"{x - rect[0]:.2f},{y - rect[1]:.2f}: want {want} got {got.get('edges')} {got.get('cursor')}")
+                check(not miss and len(points) > 0, f"{at}: {what}: {len(points)} points, the shape and the edges as the rule says; misses {miss[:6]} (T448)")
+
+            kinds = (("shaped r 18", 18, ["shape radius 18", "shape commit"]), ("shaped r 10", 10, ["shape radius 10", "shape commit"]),
+                     ("framed", FRAME_RADIUS, ["decoration server", "frame 500"]))
+            for kind, r, cmds in kinds:
+                pr, i = new(cmds)
+                rect = outline(i)
+                x0, y0, w, h = rect
+                x1, y1 = x0 + w, y0 + h
+                # Each edge's middle, at the band's limits to the half point
+                # (0.25 either side), and 5 points out.
+                lim = [-g["out"] - 5 + 4, -g["out"] - 0.25, -g["out"] + 0.25, -0.25, 0.25, g["inside"] - 0.25, g["inside"] + 0.25]
+                mids = [((x0, y0 + h / 2), (1, 0)), ((x1, y0 + h / 2), (-1, 0)), ((x0 + w / 2, y0), (0, 1)), ((x0 + w / 2, y1), (0, -1))]
+                pts = [(ex + dx * k, ey + dy * k) for (ex, ey), (dx, dy) in mids for k in lim]
+                sample(rect, r, pts, f"{kind}, each edge's band from {g['inside']} inside to {g['out']} outside", kind == "framed")
+                far = [(ex - dx * 5, ey - dy * 5) for (ex, ey), (dx, dy) in mids]
+                far_hits = [motion(x, y).get("edges") for x, y in far]
+                check(far_hits == [0, 0, 0, 0], f"{at}: {kind}, 5 points outside each edge's middle is no grip (the owner's \"way outside\"): {far_hits} (T448)")
+                # Each corner's square, across the curve: a grid from `out`
+                # outside the rectangle to the reach in; and along each edge,
+                # 2 points out and 2 in, on both sides of the reach.
+                reach = max(1.25 * r, g["corner_min"])
+                corners = [((x0, y0), (1, 1)), ((x1, y0), (-1, 1)), ((x1, y1), (-1, -1)), ((x0, y1), (1, -1))]
+                n = 9
+                grid = [(cx + sx * (-g["out"] + (a + 0.5) * (reach + g["out"]) / n), cy + sy * (-g["out"] + (b + 0.5) * (reach + g["out"]) / n))
+                        for (cx, cy), (sx, sy) in corners for a in range(n) for b in range(n)]
+                sample(rect, r, grid, f"{kind}, each corner's square across the curve ({n}x{n})", kind == "framed")
+                # On each corner's diagonal, at the diagonal's inner limit and
+                # beyond the curve by `out`.
+                cross = corner_cross(r)
+                diag = []
+                for (cx, cy), (sx, sy) in corners:
+                    for depth in (g["corner_inside"] - 0.25, g["corner_inside"] + 0.25, -g["out"] + 0.25):
+                        k = cross + depth / math.sqrt(2)
+                        diag.append((cx + sx * k, cy + sy * k))
+                    diag.append((cx + sx * 0.01, cy + sy * 0.01))
+                sample(rect, r, diag, f"{kind}, on each corner's diagonal: {g['corner_inside']} inside the curve, the notch's tip", kind == "framed")
+                along = [(cx + sx * d, cy + sy * l) for (cx, cy), (sx, sy) in corners for d in (-2, 2) for l in (reach - 0.5, reach + 0.5)]
+                along += [(cx + sx * l, cy + sy * d) for (cx, cy), (sx, sy) in corners for d in (-2, 2) for l in (reach - 0.5, reach + 0.5)]
+                sample(rect, r, along, f"{kind}, the diagonal's reach along each edge ({reach})", kind == "framed")
+                # The press agrees: a drag from 2 points inside the right edge
+                # resizes it, the client gets no press nor release; one from
+                # 4 points inside the curve on the bottom-right diagonal
+                # resizes both; one 5 points outside the right edge, nothing.
+                motion(x0 + w / 2, y0 + h / 2)
+                b0, _ = counts(pr)
+                ask(ctl, {"cmd": "test_drag", "x": x1 - 2, "y": y0 + h / 2 + 10, "to_x": x1 + 18, "to_y": y0 + h / 2 + 10})
+                pr("frame 500")
+                time.sleep(0.1)
+                r1 = outline(i)
+                b1, _ = counts(pr)
+                check(r1 == (x0, y0, w + 20, h) and b1 == b0,
+                      f"{at}: {kind}, a drag from 2 points inside the right edge resizes it: {rect} to {r1}; {b1 - b0} button events to the client (T448)")
+                x0, y0, w, h = r1
+                k = corner_cross(r) + 4 / math.sqrt(2)
+                px, py = x0 + w - k, y0 + h - k
+                ask(ctl, {"cmd": "test_drag", "x": px, "y": py, "to_x": px + 10, "to_y": py + 10})
+                pr("frame 500")
+                time.sleep(0.1)
+                r2 = outline(i)
+                b2, _ = counts(pr)
+                check(r2 == (x0, y0, w + 10, h + 10) and b2 == b0,
+                      f"{at}: {kind}, a drag from 4 points inside the bottom-right curve resizes diagonally: {r1} to {r2}; {b2 - b0} button events (T448)")
+                x0, y0, w, h = r2
+                ask(ctl, {"cmd": "test_drag", "x": x0 + w + 5, "y": y0 + h / 2, "to_x": x0 + w + 25, "to_y": y0 + h / 2})
+                pr("frame 300")
+                r3 = outline(i)
+                check(r3 == r2, f"{at}: {kind}, a drag from 5 points outside the right edge resizes nothing: {r2} to {r3} (T448)")
+                # Past the band inside: the client's press (not on a frame's
+                # bar: its left side, below the bar).
+                ask(ctl, {"cmd": "test_click", "x": x0 + g["inside"] + 1.5, "y": y0 + h / 2})
+                b4, _ = counts(pr)
+                check(b4 == b2 + 2 and outline(i) == r2, f"{at}: {kind}, {g['inside'] + 1.5} points inside the left edge: the client's press and release ({b4 - b2} events), no resize (T448)")
+                # The app's side: from inside the window into the band, a
+                # leave; a press, a drag and a release there reach it not.
+                motion(x0 + w / 2, y0 + h / 2)
+                e0, l0 = counts(pr)
+                got = motion(x0 + 1, y0 + h / 2)
+                e1, l1 = counts(pr)
+                ask(ctl, {"cmd": "test_button", "x": x0 + 1, "y": y0 + h / 2, "state": "press", "still": True})
+                motion(x0 - 9, y0 + h / 2)
+                ask(ctl, {"cmd": "test_button", "x": x0 - 9, "y": y0 + h / 2, "state": "release", "still": True})
+                pr("frame 500")
+                time.sleep(0.1)
+                e2, l2 = counts(pr)
+                r5 = outline(i)
+                check(l1 == l0 + 1 and got.get("client") is False and got.get("cursor") == "ew-resize" and e2 == e1 and r5[2] == r2[2] + 10,
+                      f"{at}: {kind}, the pointer from the content into the band 1 point inside the left edge: a leave ({l1 - l0}), the client has it not "
+                      f"({got.get('client')}), {got.get('cursor')}; a press, drag and release there: {e2 - e1} button events to the client, the window {r2} to {r5} (T448)")
+                if kind == "framed":
+                    # The close button, where the corner's diagonal reaches
+                    # under it, keeps its press: the window is asked to close.
+                    x0, y0, w, h = outline(i)
+                    bx, by = x0 + 8.5, y0 + 7.5
+                    under = grip_edges(g, (x0, y0, w, h), r, bx, by)
+                    c0 = closes(pr)
+                    ask(ctl, {"cmd": "test_click", "x": bx, "y": by})
+                    ok = wait_for(lambda: closes(pr) == c0 + 1, 3)
+                    check(under != 0 and ok,
+                          f"{at}: the frame's close button at {bx - x0},{by - y0}, in the corner's diagonal ({under}): its press closes ({c0} close requests, then {closes(pr)}) (T448)")
+                pr.close()
+                probes.remove(pr)
+
+            # A shaped window as the framework's app window: its lights (the
+            # compositor's buttons, `shape controls`) and its toolbar's end
+            # control (the client's), at the framework's own places.
+            wr, inset, sizes = kit_controls()
+            check(wr == FRAME_RADIUS and sizes, f"{at}: the framework's window radius {wr} and control sizes {sizes} read from its sources (T448)")
+            for height, cr in sizes:
+                bar = height + 2 * inset
+                pr, i = new(["shape radius %d" % wr, "shape controls %d %d" % (bar / 2 - 6, bar / 2), "shape commit"])
+                x0, y0, w, h = outline(i)
+                # The end control's point nearest the window's outline (its
+                # continuous corner, every point sampled): the client's press.
+                cx0, cy0 = x0 + w - inset - height, y0 + inset
+                best = None
+                for a in range(49):
+                    for b in range(49):
+                        px, py = cx0 + height * a / 48, cy0 + height * b / 48
+                        if sd_continuous((px - cx0 - height / 2, py - cy0 - height / 2), (height / 2, height / 2), cr) > 0:
+                            continue
+                        d = sd_continuous((px - x0 - w / 2, py - y0 - h / 2), (w / 2, h / 2), wr)
+                        if best is None or d > best[0]:
+                            best = (d, px, py)
+                d, px, py = best
+                b0, _ = counts(pr)
+                ask(ctl, {"cmd": "test_click", "x": px, "y": py})
+                b1, _ = counts(pr)
+                clear = -d - max(g["corner_inside"], g["inside"])
+                check(b1 == b0 + 2 and outline(i) == (x0, y0, w, h) and clear > 1,
+                      f"{at}: the framework's toolbar end control ({height} tall), its point nearest the corner {px - x0:.2f},{py - y0:.2f}, "
+                      f"{-d:.2f} inside the outline, {clear:.2f} clear of the diagonal: the client's press ({b1 - b0} events) (T448)")
+                # The first light, at its point nearest the corner: a close.
+                lx, ly = x0 + bar / 2 - 6 + 0.5, y0 + bar / 2 - 7 + 0.5
+                c0 = closes(pr)
+                ask(ctl, {"cmd": "test_click", "x": lx, "y": ly})
+                ok = wait_for(lambda: closes(pr) == c0 + 1, 3)
+                check(ok, f"{at}: a shaped window's first light ({height} tall controls) at {lx - x0},{ly - y0}: its press closes ({c0} close requests, then {closes(pr)}) (T448)")
+                pr.close()
+                probes.remove(pr)
+
+            # A window in front wins over the inside band of one behind.
+            pa, a = new(["shape radius 18", "shape commit"])
+            pb, b = new(["shape radius 18", "shape commit"])
+            ax, ay, aw, ah = outline(a)
+            bx, by, _, _ = outline(b)
+            ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
+            ask(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+            ask(ctl, {"cmd": "test_drag", "x": bx + 110, "y": by + 75, "to_x": bx + 110 + (ax - 60 - bx), "to_y": by + 75 + (ay + 20 - by)})
+            ask(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
+            ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+            pb("frame 300")
+            bx, by, bw, bh = outline(b)
+            px, py = ax + 1.5, ay + 60
+            covered = bx <= px < bx + bw and by <= py < by + bh
+            got = motion(px, py)
+            ba, bb = counts(pa)[0], counts(pb)[0]
+            ask(ctl, {"cmd": "test_drag", "x": px, "y": py, "to_x": px + 10, "to_y": py})
+            pa("frame 300")
+            check(covered and got.get("edges") == 0 and outline(a) == (ax, ay, aw, ah) and counts(pb)[0] > bb and counts(pa)[0] == ba,
+                  f"{at}: the behind window's inside band under the front window ({px},{py}, covered {covered}): {got.get('edges')}, the front client's press, "
+                  f"the behind one unchanged {outline(a)} (T448)")
+            # One value set changes every window at once, and the cursor with
+            # it: `out` 8 makes 7.5 points outside a grip on both windows.
+            pa("frame 100")
+            ax, ay, aw, ah = outline(a)
+            bx, by, bw, bh = outline(b)
+            before = [motion(ax + aw + 7.5, ay + ah / 2).get("edges"), motion(bx + bw + 7.5, by + bh / 2).get("edges")]
+            s = ask(ctl, {"cmd": "set_grips", "out": 8})
+            after = [motion(ax + aw + 7.5, ay + ah / 2), motion(bx + bw + 7.5, by + bh / 2)]
+            check(s.get("ok") and s["grips"]["out"] == 8 and s["grips"]["inside"] == g["inside"] and before == [0, 0]
+                  and [m.get("edges") for m in after] == [8, 8] and all(m.get("cursor") == "ew-resize" for m in after),
+                  f"{at}: set_grips out 8: answered {s.get('grips')}; 7.5 points outside each window's right edge, before {before}, after {[(m.get('edges'), m.get('cursor')) for m in after]} (T448)")
+            g["out"] = 8.0
+            # Each other value moves its line, read back (on the behind
+            # window's right side, which the front one does not cover).
+            mid, ar = ay + ah / 2, ax + aw
+            k = corner_cross(18) + 4 / math.sqrt(2)
+            for req, pt, want, what in (
+                ({"inside": 0}, (ar - 0.5, mid), 0, "inside 0: half a point inside the right edge is the client's"),
+                ({"inside": 6}, (ar - 5.5, mid), 8, "inside 6: 5.5 points inside the right edge resizes"),
+                ({"corner_inside": 2, "inside": 3}, (ar - k, ay + k), 0, "corner_inside 2: 4 points inside the top-right curve is the client's"),
+                ({"corner_inside": 6, "corner_reach": 40}, (ar - 39.5, ay - 1), 9, "corner_reach 40: 39.5 along the top from the right, the diagonal"),
+                ({"corner_reach": "curve"}, (ar - 39.5, ay - 1), 1, "corner_reach curve: 39.5 along the top from the right, the top alone"),
+            ):
+                s = ask(ctl, dict({"cmd": "set_grips"}, **req))
+                back = ask(ctl, {"cmd": "grips"}).get("grips") or {}
+                got = motion(*pt).get("edges")
+                check(s.get("ok") and all(back.get(k) == v for k, v in req.items()) and got == want,
+                      f"{at}: set_grips {req}: read back {back}; {what}: {got} (T448)")
+            for req in ({"out": 16.5}, {"inside": -1}, {"corner_reach": "far"}, {"corner_min": 65}, {"default": True, "out": 3}, {}):
+                before = ask(ctl, {"cmd": "grips"}).get("grips")
+                s = ask(ctl, dict({"cmd": "set_grips"}, **req))
+                check(s.get("ok") is False and s.get("error") and ask(ctl, {"cmd": "grips"}).get("grips") == before,
+                      f"{at}: set_grips {req} is refused, nothing changed: {s.get('error')} (T448)")
+            s = ask(ctl, {"cmd": "set_grips", "default": True})
+            check(s.get("ok") and {k: s["grips"].get(k) for k in GRIPS_DEFAULT} == GRIPS_DEFAULT, f"{at}: set_grips default: the defaults again: {s.get('grips')} (T448)")
+            g = dict(GRIPS_DEFAULT)
+
+            # "show" tints the grips over every window, from the rule, and
+            # off takes it away: pixels of the picture against the one
+            # before, blended with the edge's blue (40%) or the diagonal's
+            # orange (50%), premultiplied (grips_show.rs).
+            def shot():
+                """The screen (`picture` composes the scene as it is now)."""
+                return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+            def px_at(rows, x, y):
+                return pixel(rows, int(math.floor(x * scale)), int(math.floor(y * scale)))
+
+            def tinted(c, tint, a):
+                return tuple(round(t + v * (1 - a / 255)) for t, v in zip(tint, c))
+
+            blue, orange = ((16, 48, 102), 102), ((128, 70, 0), 128)
+            ax, ay, aw, ah = outline(a)
+            bx, by, _, bh = outline(b)
+            ar, ab, mid = ax + aw, ay + ah, ay + ah / 2
+            motion(2, 2)
+            spots = (
+                ((ar + 2, mid), blue, "2 points outside the behind window's right edge"),
+                ((ar + 6, mid), None, "6 points outside it"),
+                ((ar - 2, mid), blue, "2 points inside it"),
+                ((ar - 5, mid), None, "5 points inside it"),
+                ((ar - 1, ab - 1), orange, "its bottom-right notch's tip"),
+                ((ar - 39, ab + 2), blue, "2 points below its bottom edge, 39 from the right"),
+                ((bx - 2, by + bh / 2), blue, "2 points outside the front window's left edge"),
+            )
+            plain = shot()
+            s = ask(ctl, {"cmd": "set_grips", "show": True})
+            shown = shot()
+            back = ask(ctl, {"cmd": "grips"}).get("grips") or {}
+            got = []
+            for (x, y), tint, what in spots:
+                c0, c1 = px_at(plain, x, y), px_at(shown, x, y)
+                want = c0 if tint is None else tinted(c0, *tint)
+                got.append((what, c0, c1, close(c1, want, 3)))
+            check(s.get("ok") and back.get("show") is True and {k: back.get(k) for k in GRIPS_DEFAULT} == GRIPS_DEFAULT and all(x[3] for x in got),
+                  f"{at}: set_grips show: the grips tinted where the rule says, the values unchanged ({back.get('show')}): "
+                  f"{[(w, c0, c1) for w, c0, c1, ok in got if not ok] or len(got)} (T448)")
+            s = ask(ctl, {"cmd": "set_grips", "show": False})
+            gone = shot()
+            back = ask(ctl, {"cmd": "grips"}).get("grips") or {}
+            same = [(w, px_at(plain, x, y), px_at(gone, x, y)) for (x, y), _, w in spots if not close(px_at(plain, x, y), px_at(gone, x, y), 1)]
+            check(s.get("ok") and back.get("show") is False and not same,
+                  f"{at}: set_grips show false: the picture as before ({back.get('show')}): {same or len(spots)} (T448)")
+            pa.close()
+            pb.close()
+            probes.clear()
+
+            # A maximized window has no grips, inside its edges or out.
+            pr, i = new(["decoration server", "frame 500"])
+            pr("maximize")
+            pr("frame 500")
+            m = byid(i)
+            f = m.get("frame") or m
+            hits = [motion(x, y).get("edges") for x, y in ((f["x"] + 1, f["y"] + f["height"] / 2), (f["x"] + f["width"] / 2, f["y"] + f["height"] - 1),
+                                                            (f["x"] + f["width"] - 1, f["y"] + f["height"] / 2), (f["x"] + 1, f["y"] + f["height"] - 1))]
+            check(m.get("maximized") and hits == [0, 0, 0, 0], f"{at}: a maximized window has no grips inside its edges: {hits} (T448)")
+            pr.close()
+            probes.remove(pr)
+
+            # A window flush with the screen's left edge: its band outside is
+            # off the screen; from 1 point inside, a drag resizes it.
+            pr, i = new(["shape radius 18", "shape commit"])
+            x0, y0, w, h = outline(i)
+            ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
+            ask(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+            ask(ctl, {"cmd": "test_drag", "x": x0 + w / 2, "y": y0 + h / 2, "to_x": w / 2, "to_y": y0 + h / 2})
+            ask(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
+            ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+            pr("frame 300")
+            x0, y0, w, h = outline(i)
+            got = motion(1, y0 + h / 2)
+            ask(ctl, {"cmd": "test_drag", "x": 1, "y": y0 + h / 2, "to_x": 21, "to_y": y0 + h / 2})
+            pr("frame 500")
+            time.sleep(0.1)
+            r1 = outline(i)
+            check(x0 == 0 and got.get("edges") == 4 and r1 == (20, y0, w - 20, h),
+                  f"{at}: a window flush with the screen's left edge ({x0}): 1 point inside it {got.get('edges')} {got.get('cursor')}; a drag from there {(x0, y0, w, h)} to {r1} (T448)")
+        finally:
+            for pr in probes:
+                pr.close()
+            stop(comp, log)
 
 
 def shape_review(renderer, target, work):
@@ -6961,10 +7574,26 @@ def cursors(renderer, target, work):
                 move(ex, ey)
                 ok = wait_for(lambda: shows("ew-resize", ex, ey)[0], 3)
                 check(ok, f"{at}: over our frame's left edge: ew-resize: {shows('ew-resize', ex, ey, False)[1]}")
-                cx, cy = f["x"] - 3, f["y"] + f["height"] + 3
+                # (2 out of the left edge and 12 up from the bottom: in the
+                # corner's square, 2.9 points out of the curve.)
+                cx, cy = f["x"] - 2, f["y"] + f["height"] - 12
                 move(cx, cy)
                 ok = wait_for(lambda: shows("nesw-resize", cx, cy)[0], 3)
                 check(ok, f"{at}: over our frame's bottom-left corner: nesw-resize: {shows('nesw-resize', cx, cy, False)[1]}")
+                # T448: the grips follow the rounded outline, and the cursor
+                # with them: the notch, beside a corner along each edge, and
+                # past the corner's reach the plain edge (all from the
+                # frame's radius, FRAME_RADIUS).
+                fw = f["width"]
+                n, l, past = corner_cross(FRAME_RADIUS) / 2, corner_reach(FRAME_RADIUS) - 2.5, corner_reach(FRAME_RADIUS) + 4
+                for px, py, want, what in ((f["x"] + n, f["y"] + n, "nwse-resize", "the top-left notch"),
+                                           (f["x"] + l, f["y"] - 3, "nwse-resize", "beside the top-left corner along the top"),
+                                           (f["x"] + fw - l, f["y"] - 3, "nesw-resize", "beside the top-right corner along the top"),
+                                           (f["x"] - 3, f["y"] + f["height"] - l, "nesw-resize", "beside the bottom-left corner along the left"),
+                                           (f["x"] + past, f["y"] - 3, "ns-resize", "past the top-left corner's reach along the top")):
+                    move(px, py)
+                    ok = wait_for(lambda: shows(want, px, py)[0], 3)
+                    check(ok, f"{at}: over our frame, {what} ({px},{py}): {want}: {shows(want, px, py, False)[1]} (T448)")
             else:
                 check(False, f"{at}: a server frame for the edges' check: {window(ctl)}")
         finally:
@@ -6988,8 +7617,8 @@ def shadow_reach(renderer, target, work):
     """T329: the design's window shadow is accepted, and a shadow refused or
     missing still leaves one. The test painter answers a band reaching
     `--shadow-reach` points (black, clear inside); at scale 1 and 2:
-    - the design's largest reach (104 points, the active window's token in
-      light) is accepted and drawn all the way;
+    - the design's largest reach (59 points, the active window's token, T155)
+      is accepted and drawn all the way;
     - a reach over the compositor's limit is refused (a "could not paint"
       line), and the window has the shadow made in code all the same;
     - with no painter, the shadow made in code; it reaches no further than
@@ -7030,10 +7659,10 @@ def shadow_reach(renderer, target, work):
         return open(log.name, errors="replace").read()
 
     def accepted(what, at, log):
-        ok = wait_for(lambda: close(at(100), BLACK), 5)
-        got = (at(100), at(106))
+        ok = wait_for(lambda: close(at(55), BLACK), 5)
+        got = (at(55), at(61))
         check(ok and close(got[1], BACK) and "could not paint" not in text(log),
-              f"{what}: the design's shadow reach (104 points) is accepted and drawn: 100 points out {got[0]}, 106 out {got[1]} (T329)")
+              f"{what}: the design's shadow reach (59 points) is accepted and drawn: 55 points out {got[0]}, 61 out {got[1]} (T329, T155)")
 
     def made_in_code(why):
         def body(what, at, log):
@@ -7046,7 +7675,7 @@ def shadow_reach(renderer, target, work):
         return body
 
     for scale in (1, 2):
-        case("design", scale, f"{tp} --set a --shadow-reach 104", accepted)
+        case("design", scale, f"{tp} --set a --shadow-reach 59", accepted)
         case("refused", scale, f"{tp} --set a --shadow-reach 140", made_in_code("a shadow refused"))
         case("none", scale, None, made_in_code("no painter"))
 
@@ -8235,13 +8864,22 @@ def scrolling(renderer, target, work):
     """T369 (D200): a finger's scroll reaches the client as the feel makes it,
     and a wheel's or a continuous source's as it came. The feel is read and
     set through the control socket (`scrolling`, `set_scrolling`): by default
-    linear, the points sent; at gain 0.5 and v_half 750, a stroke of 6 units
+    T404's curve (gain 1, v_half 130, top 2.5, v_grow 5000), so a stroke of
+    6 units every 8 ms (750 a second) arrives as 0.8804 of them, one of 2
+    units (250 a second) as 0.6604 and one of 40 (5000 a second) as 1.7057;
+    linear when set so, the points sent; at gain 0.5 and v_half 750, a stroke of 6 units
     every 8 ms (750 a second) gets a quarter of them and one of 2 units every
     8 ms (250 a second) an eighth; with top 2 and v_grow 750 (T404) the
     first grows to 1.5 times and the second to 1.1, a wheel's click
     untouched; values out of bounds are refused and change nothing;
     "default" puts the defaults back. Events carry their own
-    times (`time_us`), so a stroke's speed is exact."""
+    times (`time_us`), so a stroke's speed is exact.
+
+    Then fingers resting on the touchpad (T449, `test_hold`): a client that
+    took a pointer-gestures hold gets its begin with the finger count and
+    its end with the cancelled flag, as the input library gives them (one
+    finger as well as two), while the pointer is over its surface, and
+    nothing while it is elsewhere; a malformed hold is refused."""
     rt = os.path.join(work, renderer + "-scrolling")
     os.mkdir(rt, 0o700)
     name = f"{renderer}: scrolling"
@@ -8269,14 +8907,30 @@ def scrolling(renderer, target, work):
         ask(ctl, {"cmd": "test_motion", "x": w["x"] + 150, "y": w["y"] + 100})
         pr("scrolled-reset")
         feel = ask(ctl, {"cmd": "scrolling"}).get("scrolling", {})
-        check(feel.get("gain") == 1.0 and feel.get("v_half") == 0.0 and feel.get("top") == 1.0
-              and feel.get("default") == {"gain": 1.0, "v_half": 0.0, "top": 1.0, "v_grow": 1300.0},
-              f"{name}: the feel read back, by default linear: {feel}")
+        default = {"gain": 1.0, "v_half": 130.0, "top": 2.5, "v_grow": 5000.0}
+        check(all(feel.get(k) == v for k, v in default.items()) and feel.get("default") == default,
+              f"{name}: the feel read back, by default T404's curve: {feel}")
 
+        # By default, f(N) = N * v / (v + 130) * (1 + 1.5 v² / (v² + 5000²)).
         stroke(6, 10)
         g = got()
-        check(abs(g["v"] - 60) < 0.02 and g["h"] == 0 and g["stops"] == 1 and g["sources"] == "finger",
-              f"{name}: by default a finger's 10 x 6 units arrive as 60 points, then its stop: {g}")
+        check(abs(g["v"] - 60 * 0.88040) < 0.05 and g["h"] == 0 and g["stops"] == 1 and g["sources"] == "finger",
+              f"{name}: by default a finger's 10 x 6 units at 750 a second arrive as 52.82 points, then its stop: {g}")
+        stroke(2, 10)
+        g = got()
+        check(abs(g["v"] - 20 * 0.66036) < 0.05, f"{name}: by default 10 x 2 units at 250 a second are damped to 13.21 points: {g}")
+        stroke(40, 10)
+        g = got()
+        check(abs(g["v"] - 400 * 1.70565) < 0.3, f"{name}: by default 10 x 40 units at 5000 a second grow to 682.26 points: {g}")
+        ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
+        g = got()
+        check(abs(g["v"] - 15) < 0.02 and g["discrete"] == 1, f"{name}: by default a wheel's click is untouched: {g}")
+
+        r = ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
+        check(r.get("ok"), f"{name}: set linear (gain 1, v_half 0, top 1): {r}")
+        stroke(6, 10)
+        g = got()
+        check(abs(g["v"] - 60) < 0.02 and g["stops"] == 1, f"{name}: linear, a finger's 10 x 6 units arrive as 60 points: {g}")
 
         r = ask(ctl, {"cmd": "set_scrolling", "gain": 0.5, "v_half": 750})
         check(r.get("ok") and r["scrolling"]["gain"] == 0.5 and r["scrolling"]["v_half"] == 750,
@@ -8323,21 +8977,255 @@ def scrolling(renderer, target, work):
         r = ask(ctl, {"cmd": "set_scrolling", "v_half": 0})
         check(r.get("ok") and r["scrolling"]["gain"] == 0.5 and r["scrolling"]["v_half"] == 0, f"{name}: v_half alone set, the gain kept: {r}")
         r = ask(ctl, {"cmd": "set_scrolling", "gain": "default"})
-        check(r.get("ok") and r["scrolling"]["gain"] == 1.0 and r["scrolling"]["v_half"] == 0 and r["scrolling"]["top"] == 1,
+        check(r.get("ok") and all(r["scrolling"].get(k) == v for k, v in default.items()),
               f"{name}: \"default\" puts the defaults back: {r}")
         stroke(6, 10)
         g = got()
-        check(abs(g["v"] - 60) < 0.02, f"{name}: and a finger's 60 units arrive as 60 points again: {g}")
+        check(abs(g["v"] - 60 * 0.88040) < 0.05, f"{name}: and a finger's 60 units arrive as 52.82 points again: {g}")
+
+        # Fingers resting on the touchpad (T449).
+        r = pr("hold")
+        check(r == "ok", f"{name}: the pointer-gestures protocol is offered at version 3, with its hold: {r}")
+        hold = lambda **h: ask(ctl, dict({"cmd": "test_hold"}, **h))
+        hold(phase="begin", fingers=2)
+        hold(phase="end", cancelled=False)
+        r = pr("held")
+        check(r == "begins 1 ends 1 cancelled 0 fingers 2 open 0 wrong 0", f"{name}: a two-finger hold's begin and end reach the surface under the pointer: {r}")
+        hold(phase="begin", fingers=1)
+        hold(phase="end", cancelled=True)
+        r = pr("held")
+        check(r == "begins 2 ends 2 cancelled 1 fingers 1 open 0 wrong 0",
+              f"{name}: a one-finger hold, then its cancel, are forwarded as they came (the client decides): {r}")
+        check(w["x"] > 20 and w["y"] > 20, f"{name}: the window leaves room beside it for the pointer: {w}")
+        ask(ctl, {"cmd": "test_motion", "x": 5, "y": 5})
+        hold(phase="begin", fingers=2)
+        hold(phase="end", cancelled=False)
+        r = pr("held")
+        check(r == "begins 2 ends 2 cancelled 1 fingers 1 open 0 wrong 0", f"{name}: no hold reaches a surface the pointer is not over: {r}")
+        for bad in ({"phase": "begin"}, {"phase": "begin", "fingers": 0}, {"phase": "begin", "fingers": 6},
+                    {"phase": "end", "fingers": 2}, {"phase": "begin", "fingers": 2, "cancelled": True}, {"phase": "rest"}):
+            r = hold(**bad)
+            check(r.get("ok") is False and r.get("error"), f"{name}: test_hold {bad} refused: {r}")
     finally:
         pr.close()
+        stop(comp, log)
+
+
+def holds(renderer, target, work):
+    """T449: a touchpad's hold never leaves a client with a begin that has no end, never gives one
+    an end with no begin, and reaches no other client. With `test_hold` (each from one of the
+    check's touchpads, `device`), probes holding a pointer-gestures hold object, each counting what
+    it gets ("open": a begin with no end yet; "wrong": a begin while one is open, or an end with none
+    open). The cases: two begins in a row (the latest wins) and an end with none in progress; a
+    hold whose pointer focus leaves by motion and comes back before the end; one begun over no
+    surface, a window mapped under the pointer before its end; one whose surface a window mapped on
+    top takes; one whose surface is destroyed; one when a move grab and a popup grab start (the
+    cancel read before the touchpad's end); one begun while a client's menu, opened from the
+    keyboard, keeps the pointer's focus on another client; two touchpads' holds overlapping (the
+    latest wins); three and four fingers (not forwarded); a time of 2^64 - 1 microseconds. A pause
+    of the session cannot be made headless: it is unit-checked (scroll.rs)."""
+    rt = os.path.join(work, renderer + "-holds")
+    os.mkdir(rt, 0o700)
+    name = f"{renderer}: holds"
+    comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-holds", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    probes = []
+
+    def probe(*lines):
+        p = Probe(target, cenv)
+        probes.append(p)
+        for l in lines:
+            p(l)
+        return p
+
+    def held(p):
+        r = p("held").split()
+        return {r[i]: int(r[i + 1]) for i in range(0, len(r) - 1, 2)}
+
+    def gained(before, after):
+        return {k: after[k] - before[k] for k in ("begins", "ends", "cancelled")} | {"open": after["open"], "wrong": after["wrong"]}
+
+    def hold(**h):
+        return ask(ctl, dict({"cmd": "test_hold"}, **h))
+
+    def at(x, y):
+        ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
+
+    mid = lambda w: (w["x"] + w["width"] / 2, w["y"] + w["height"] / 2)
+    # The windows by id: the list is in stacking order, not in the order they came.
+    wins = lambda: [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w.get("mapped")]
+    by_id = lambda i: next((w for w in wins() if w["id"] == i), None)
+    newest = lambda old: next((w for w in wins() if w["id"] not in old), None)
+    closed = lambda g: g["open"] == 0 and g["wrong"] == 0
+    nothing = lambda g: g["begins"] == 0 and g["ends"] == 0 and g["wrong"] == 0
+    try:
+        a = probe("toplevel 300 200 3355aa")
+        check(a("hold") == "ok" and a("hold") == "ok", f"{name}: a hold object, asked for twice, is one")
+        wa = window(ctl)
+        a_id = wa["id"]
+        at(*mid(wa))
+
+        h0 = held(a)
+        hold(phase="begin", fingers=2)
+        hold(phase="begin", fingers=2)
+        hold(phase="end")
+        hold(phase="end")
+        g = gained(h0, held(a))
+        check(g == {"begins": 2, "ends": 2, "cancelled": 1, "open": 0, "wrong": 0},
+              f"{name}: two begins in a row, then two ends: the first is cancelled at the second, the second ends, the last end is dropped: {g}")
+
+        h0 = held(a)
+        hold(phase="begin", fingers=2)
+        at(2, 2)
+        g1 = gained(h0, held(a))
+        at(*mid(wa))
+        hold(phase="end")
+        g = gained(h0, held(a))
+        check(g1["begins"] == 1 and g1["ends"] == 1 and g1["cancelled"] == 1 and closed(g) and g["ends"] == 1,
+              f"{name}: the pointer leaves mid-hold: its surface gets a cancel then, and nothing at the end after it is back: {g1} then {g}")
+
+        h0 = held(a)
+        at(2, 2)
+        hold(phase="begin", fingers=2)
+        b = probe("toplevel 800 600 aa5533 maximized", "hold")
+        wb = newest({a_id})
+        hold(phase="end")
+        gb = held(b)
+        g = gained(h0, held(a))
+        check(wb is not None and nothing(g) and nothing(gb),
+              f"{name}: a hold begun over no surface, a window mapped under the pointer before its end: neither gets anything: {g}, the new one {gb}")
+        b.close()
+        probes.remove(b)
+        wait_for(lambda: len(wins()) == 1, 3)
+
+        at(*mid(wa))
+        h0 = held(a)
+        hold(phase="begin", fingers=2)
+        b = probe("toplevel 800 600 aa5533 maximized", "hold")
+        hold(phase="end")
+        gb = held(b)
+        g = gained(h0, held(a))
+        check(g["begins"] == 1 and closed(g) and nothing(gb),
+              f"{name}: a window mapped on top mid-hold: the first gets its end or a cancel, the new one nothing: {g}, the new one {gb}")
+        b.close()
+        probes.remove(b)
+        wait_for(lambda: len(wins()) == 1, 3)
+
+        d = probe("toplevel 200 150 33aa55", "hold")
+        wd = newest({a_id})
+        at(*mid(wd))
+        h0, d0 = held(a), held(d)
+        hold(phase="begin", fingers=2)
+        d("drop-main")
+        gd1 = gained(d0, held(d))
+        hold(phase="end")
+        g, gd = gained(h0, held(a)), gained(d0, held(d))
+        check(gd1 == {"begins": 1, "ends": 1, "cancelled": 1, "open": 0, "wrong": 0} and gd == gd1 and nothing(g),
+              f"{name}: its surface destroyed mid-hold: that client gets a cancel then, nothing at the end, and the window under it nothing: "
+              f"{gd1} then {gd}, under it {g}")
+        d.close()
+        probes.remove(d)
+        wait_for(lambda: len(wins()) == 1, 3)
+
+        for grab in ("move", "popup"):
+            at(*mid(wa))
+            ask(ctl, {"cmd": "test_button", "x": 0, "y": 0, "still": True, "state": "press"})
+            h0 = held(a)
+            hold(phase="begin", fingers=2)
+            if grab == "move":
+                r = a("move-serial " + a("serial").split()[1])
+                # The grab is on: the window follows the pointer.
+                x0 = by_id(a_id)["x"]
+                at(mid(wa)[0] + 30, mid(wa)[1])
+                started = by_id(a_id)["x"] == x0 + 30
+            else:
+                r = a("popup 60 40 22aa22 grab last")
+                started = r == "ok done 0"
+            g1 = gained(h0, held(a))
+            hold(phase="end")
+            g = gained(h0, held(a))
+            if grab == "popup":
+                a("popup-destroy")
+            ask(ctl, {"cmd": "test_button", "x": 0, "y": 0, "still": True, "state": "release"})
+            check(started and g1 == {"begins": 1, "ends": 1, "cancelled": 1, "open": 0, "wrong": 0} and g == g1,
+                  f"{name}: a {grab} grab started mid-hold ({r}, started {started}): the holder gets a cancel as it starts, and nothing at the "
+                  f"touchpad's end: {g1} then {g}")
+            wa = by_id(a_id)
+
+        at(*mid(wa))
+        wait_for(lambda: by_id(a_id) is not None, 3)
+        h0 = held(a)
+        hold(phase="begin", fingers=2, device=0)
+        hold(phase="begin", fingers=2, device=1)
+        hold(phase="end", cancelled=False, device=0)
+        g1 = gained(h0, held(a))
+        hold(phase="end", cancelled=False, device=1)
+        g = gained(h0, held(a))
+        check(g1 == {"begins": 2, "ends": 1, "cancelled": 1, "open": 1, "wrong": 0}
+              and g == {"begins": 2, "ends": 2, "cancelled": 1, "open": 0, "wrong": 0},
+              f"{name}: two touchpads' holds overlapping (A begins, B begins, A ends, B ends): A's is cancelled at B's begin, A's end is dropped, "
+              f"B's ends it: {g1} then {g}")
+
+        # A menu opened from the keyboard while the pointer rests on another client's window.
+        b = probe("toplevel 200 150 aa5533", "hold")
+        wb = newest({a_id})
+        # The keyboard on the first window (a click where the second does not cover it), the pointer then on the second.
+        inside = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]
+        spot = next(((x, y) for x in range(wa["x"] + 5, wa["x"] + wa["width"], 10) for y in range(wa["y"] + 5, wa["y"] + wa["height"], 10)
+                     if not inside(wb, x, y)), None)
+        ask(ctl, {"cmd": "test_click", "x": (spot or mid(wa))[0], "y": (spot or mid(wa))[1]})
+        wa, wb = by_id(a_id), by_id(wb["id"])
+        on_b = next(((x, y) for x in range(wb["x"] + 5, wb["x"] + wb["width"], 10) for y in range(wb["y"] + 5, wb["y"] + wb["height"], 10)
+                     if not inside(wa, x, y)), None)
+        at(*(on_b or mid(wb)))
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        r = a("popup 60 40 22aa22 grab last")
+        h0, b0 = held(a), held(b)
+        hold(phase="begin", fingers=2)
+        hold(phase="end")
+        g, gb = gained(h0, held(a)), gained(b0, held(b))
+        kf = a("kfocus")
+        a("popup-destroy")
+        check(spot is not None and on_b is not None and r == "ok done 0" and nothing(g) and nothing(gb),
+              f"{name}: a menu opened from the keyboard, the pointer resting on another client's window ({on_b}, menu {r}, {kf}): "
+              f"a hold then reaches neither: the menu's client {g}, the other {gb}")
+        # The pointer's focus comes back at its next move (Smithay's, after a grab).
+        at(on_b[0] + 1, on_b[1])
+        h0, b0 = held(a), held(b)
+        hold(phase="begin", fingers=2)
+        hold(phase="end")
+        gb = gained(b0, held(b))
+        check(gb == {"begins": 1, "ends": 1, "cancelled": 0, "open": 0, "wrong": 0},
+              f"{name}: once the menu is gone and the pointer has moved, that window gets its holds again: {gb}")
+        b.close()
+        probes.remove(b)
+        wait_for(lambda: len(wins()) == 1, 3)
+        at(*mid(wa))
+
+        h0 = held(a)
+        hold(phase="begin", fingers=3)
+        hold(phase="end")
+        hold(phase="begin", fingers=4)
+        hold(phase="end", cancelled=True)
+        g = gained(h0, held(a))
+        check(nothing(g) and g["open"] == 0, f"{name}: three and four fingers are not forwarded (the desktop's own, later): {g}")
+
+        h0 = held(a)
+        r1 = hold(phase="begin", fingers=1, time_us=2**64 - 1)
+        r2 = hold(phase="end", time_us=2**64 - 1)
+        g = gained(h0, held(a))
+        check(r1.get("ok") and r2.get("ok") and g["begins"] == 1 and closed(g) and comp.poll() is None,
+              f"{name}: a time of 2^64 - 1 microseconds is taken without harm: {r1} {r2} {g}")
+    finally:
+        for p in probes:
+            p.close()
         stop(comp, log)
 
 
 def touchpad(renderer, target, work):
     """T370 (D200): the touchpads' settings are read and set through the
     control socket (`touchpad`, `set_touchpad`): the defaults read back
-    (tap to click, tap and drag, natural scrolling and disable while typing,
-    all on), one set alone keeps the others, wrong values are refused and
+    (tap to click, natural scrolling and disable while typing on, tap and
+    drag off: T370), one set alone keeps the others, wrong values are refused and
     change nothing, and `default` puts the defaults back. The headless
     backend has no device, so none is listed; what each setting does on a
     device is the unit tests' (touchpad.rs)."""
@@ -8346,14 +9234,17 @@ def touchpad(renderer, target, work):
     name = f"{renderer}: touchpad"
     comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-touchpad")
     names = ("tap_to_click", "tap_and_drag", "natural_scrolling", "disable_while_typing")
-    on = {n: True for n in names}
+    on = dict({n: True for n in names}, tap_and_drag=False)
     try:
         t = ask(ctl, {"cmd": "touchpad"}).get("touchpad", {})
         check(t.get("settings") == on and t.get("default") == on and t.get("devices") == [],
-              f"{name}: the settings read back, all on by default, no device headless: {t}")
-        r = ask(ctl, {"cmd": "set_touchpad", "tap_to_click": False})
+              f"{name}: the settings read back, the defaults (tap and drag off, the rest on), no device headless: {t}")
+        r = ask(ctl, {"cmd": "set_touchpad", "tap_and_drag": True})
+        check(r.get("ok") and r["touchpad"]["settings"] == dict(on, tap_and_drag=True),
+              f"{name}: tap_and_drag set on alone, the others kept: {r}")
+        r = ask(ctl, {"cmd": "set_touchpad", "tap_and_drag": False, "tap_to_click": False})
         check(r.get("ok") and r["touchpad"]["settings"] == dict(on, tap_to_click=False),
-              f"{name}: tap_to_click set off alone, the others kept: {r}")
+              f"{name}: tap_and_drag back off and tap_to_click off: {r}")
         r = ask(ctl, {"cmd": "set_touchpad", "natural_scrolling": False, "disable_while_typing": False})
         check(r.get("ok") and r["touchpad"]["settings"] == dict(on, tap_to_click=False, natural_scrolling=False, disable_while_typing=False),
               f"{name}: two set at once: {r}")
@@ -8364,7 +9255,13 @@ def touchpad(renderer, target, work):
         check(t["settings"] == dict(on, tap_to_click=False, natural_scrolling=False, disable_while_typing=False),
               f"{name}: a refused set changes nothing: {t['settings']}")
         r = ask(ctl, {"cmd": "set_touchpad", "default": True})
-        check(r.get("ok") and r["touchpad"]["settings"] == on, f"{name}: default puts them all back on: {r}")
+        check(r.get("ok") and r["touchpad"]["settings"] == on, f"{name}: default puts the defaults back: {r}")
+        # This compositor runs without the check's test input: a hold (T449) cannot be made through the socket.
+        r = ask(ctl, {"cmd": "test_hold", "phase": "begin", "fingers": 2})
+        check(r.get("ok") is False and r.get("error") == "test input is off", f"{name}: test_hold refused without the test input: {r}")
+        # Nor a raw axis frame (T479's toolkit check).
+        r = ask(ctl, {"cmd": "test_axis", "source": "finger", "dy": 10.0})
+        check(r.get("ok") is False and r.get("error") == "test input is off", f"{name}: test_axis refused without the test input: {r}")
     finally:
         stop(comp, log)
 
@@ -8955,6 +9852,118 @@ def focus_feed(renderer, target, work):
         for ls in listeners.values():
             ls.close()
 
+def touchpad_replay(renderer, target, work):
+    """T478 (D222, stage 1): a touchpad trace replayed into the compositor at
+    its recorded timing, twice, gives the client the same events both times.
+
+    The trace is the synthetic `replay-check` of desktop/touchpad (an invented
+    pad, and the generator's stand-in for the input library's events), made
+    and read back by rouge-touchpad-trace and sent by rouge-touchpad-replay
+    through the test requests. The client is the probe, which writes what it
+    receives in the probe log (desktop/touchpad/docs/probe-log.md, protocol
+    level). The two logs are compared line by line: each event's own time
+    counted from the first, arrival times left out. Then what the log holds:
+    two fingers resting (a hold and its end), two finger scrolls each with
+    its stop (up, then down, each with the hold it cancelled), the pointer
+    moved right and down by the motion's amounts, two clicks (the tap's and
+    the press's); and the pinch, left out by the replay, which counts it.
+
+    Both logs start from the same state: before each replay the pointer is
+    put at the window's middle, and the probe's `log` starts with a
+    roundtrip, so the move there is read before the log begins (on run
+    51072780593 the second log began with that move: the check had started
+    the log before the probe had read it). `log-stop` ends with a roundtrip
+    too, so each log holds every event sent before it.
+
+    Not in the four parts: its tools are built in their own workspace, by the
+    workflow's touchpad job, which runs this step by name (`--only
+    touchpad_replay --touchpad-target DIR`)."""
+    tools = TOUCHPAD_TARGET[0]
+    rt = os.path.join(work, renderer + "-touchpad-replay")
+    os.mkdir(rt, 0o700)
+    name = f"{renderer}: touchpad replay"
+    comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-touchpad-replay", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    pr = Probe(target, cenv)
+    try:
+        trace = os.path.join(rt, "replay-check.jsonl")
+        with open(trace, "w") as f:
+            made = subprocess.run([os.path.join(tools, "rouge-touchpad-trace"), "synth", "replay-check"], stdout=f, timeout=30)
+        read = subprocess.run([os.path.join(tools, "rouge-touchpad-trace"), "check", trace], capture_output=True, text=True, timeout=30)
+        summary = json.loads(read.stdout or "{}")
+        check(made.returncode == 0 and summary.get("ok") and summary.get("invented") and summary.get("lib", 0) > 0,
+              f"{name}: the synthetic trace is made and read back, its pad invented: {summary}")
+        pr("toplevel 600 400 3355aa")
+        check(pr("hold") == "ok", f"{name}: the probe holds a pointer-gestures hold object")
+        w = window(ctl)
+        centre = (w["x"] + 300, w["y"] + 200)
+        runs = []
+        for i in range(2):
+            # The same known state before each replay: the pointer at the
+            # window's middle, and the client has read the move there (`log`
+            # starts with a roundtrip, so nothing sent before it is logged).
+            ask(ctl, {"cmd": "test_motion", "x": centre[0], "y": centre[1]})
+            path = os.path.join(rt, f"probe-{i}.jsonl")
+            check(pr(f"log {path}") == "ok", f"{name}: the probe's log {i + 1} started")
+            seen = pr("pointer")
+            check(seen.endswith(" at 300 200"), f"{name}: before replay {i + 1} the client has the pointer at the window's middle: {seen}")
+            r = subprocess.run([os.path.join(tools, "rouge-touchpad-replay"), trace, "--socket", ctl],
+                               capture_output=True, text=True, timeout=60)
+            pr("log-stop")
+            out = json.loads((r.stdout.strip().splitlines() or ["{}"])[-1])
+            check(r.returncode == 0 and out.get("ok"), f"{name}: replay {i + 1} sent its events: {out} {r.stderr.strip()[:300]}")
+            with open(path) as f:
+                runs.append((out, [json.loads(l) for l in f if l.strip()]))
+            print(f"    NOTE {name}: replay {i + 1} sent {out.get('sent')} requests, the latest {out.get('late_max_us')} us late (not judged)", flush=True)
+
+        heads = [lines[0] if lines else {} for _, lines in runs]
+        check(all(h.get("k") == "probe" and h.get("level") == "protocol" and h.get("v") == 1 for h in heads),
+              f"{name}: each log names its writer and its level: {heads}")
+
+        def events(lines):
+            evs = [dict(e) for e in lines[1:]]
+            t0 = evs[0]["t"] if evs else 0
+            for e in evs:
+                e.pop("arr", None)
+                e["t"] -= t0
+            return evs
+        a, b = events(runs[0][1]), events(runs[1][1])
+        diff = next(((i, x, y) for i, (x, y) in enumerate(zip(a, b)) if x != y), None)
+        check(a == b and len(a) > 20,
+              f"{name}: the two replays gave the client the same {len(a)} and {len(b)} events, times from the first: first difference {diff}")
+
+        holds = [(e["phase"], e.get("fingers"), e.get("cancelled")) for e in a if e["k"] == "hold"]
+        check(holds == [("begin", 2, None), ("end", None, False)] + [("begin", 2, None), ("end", None, True)] * 2,
+              f"{name}: two fingers resting are a hold and its end; each scroll cancels the hold of its touch: {holds}")
+        scrolls = [e for e in a if e["k"] == "scroll"]
+        ends = [i for i, e in enumerate(scrolls) if e["phase"] == "end"]
+        up = sum(e.get("dy", 0) for e in scrolls[:ends[0]]) if ends else 0
+        down = sum(e.get("dy", 0) for e in scrolls[ends[0] + 1:ends[1]]) if len(ends) == 2 else 0
+        check(len(ends) == 2 and all(scrolls[i].get("stop") == ["y"] for i in ends) and all(e["source"] == "finger" for e in scrolls)
+              and up < 0 < down and not any("dx" in e for e in scrolls),
+              f"{name}: two finger scrolls, up ({up:.2f} points) then down ({down:.2f}), each ending in its stop on the vertical axis: "
+              f"{len(scrolls)} scroll lines, ends at {ends}")
+        moves = [e for e in a if e["k"] == "move"]
+        last = (moves[-1]["x"], moves[-1]["y"]) if moves else None
+        check(last is not None and abs(last[0] - 500) < 1 and abs(last[1] - 250) < 1,
+              f"{name}: the motion moved the pointer from the window's middle (300, 200) by its amounts, 200 and 50: at {last}")
+        buttons = [(e["button"], e["state"]) for e in a if e["k"] == "button"]
+        check(buttons == [(0x110, "press"), (0x110, "release")] * 2, f"{name}: the tap's click and the press's: {buttons}")
+        skipped = runs[0][0].get("skipped", {})
+        check(skipped.get("pinch_begin") == 1 and skipped.get("pinch_end") == 1 and skipped.get("pinch_update", 0) > 0
+              and not any(e["k"] == "pinch" for e in a),
+              f"{name}: the pinch is left out, and the replay says so: {skipped}")
+    finally:
+        pr.close()
+        stop(comp, log)
+
+
+# Steps run only when named with --only: their tools are built by a job of
+# their own (the workflow's touchpad job builds desktop/touchpad and runs
+# touchpad_replay), so the four parts do not count or run them.
+ASKED = [touchpad_replay]
+TOUCHPAD_TARGET = [os.path.join("..", "touchpad", "target", "checked")]
+
+
 # Each step's time on a hosted arm64 runner, pixman and gles, in seconds
 # (T365: measured on run 50933242678; the first gles step of each part there
 # paid llvmpipe's first start, and has its earlier time). Only for sharing
@@ -8975,14 +9984,25 @@ STEP_SECONDS = {
     # T377, the readings' checks: pixman 1.2 s, gles 10.2 s on the remote
     # build machine (with the 6,000 subsurfaces of the overlap bound).
     "corners_review": (2, 15),
-    # T369: not yet measured on a runner; 1.5 s and 1.4 s on an arm64 build machine.
-    "scrolling": (2, 2),
+    # T369, T449: not yet measured on a runner; 2.4 s on an arm64 build machine, both renderers.
+    "scrolling": (3, 3),
     # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.
     "touchpad": (1, 1),
+    # T449: not yet measured on a runner; 5.0 s on an arm64 build machine.
+    "holds": (6, 6),
     # T431: not yet measured on a runner.
     "desktop_corners": (8, 10),
     "focus_feed": (8, 8),
     "focus_after_menu": (8, 8),
+    # T448: measured on run 51007547152 (16.5 s pixman, 16.7 s gles).
+    "corner_grips": (17, 17),
+    # T448, second round: 47.9 s pixman, 48.6 s gles on run 51032730457; the
+    # tint's three pictures a scale since, about a second in all.
+    "grip_band": (50, 50),
+    # T478: run by the touchpad job only (ASKED); not yet measured on a
+    # runner: 5.1 s with each renderer on the remote build machine (two
+    # replays of a 2.3 s trace, and a compositor's start).
+    "touchpad_replay": (8, 8),
 }
 DEFAULT_SECONDS = 15
 SHARD_TOTAL = [0]
@@ -9070,10 +10090,13 @@ def main():
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
+    ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, touchpad, desktop_corners, focus_feed, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
+    if a.touchpad_target:
+        TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.only:
-        steps = [f for f in steps if f.__name__ in a.only.split(",")]
+        steps = [f for f in steps + ASKED if f.__name__ in a.only.split(",")]
     renderers = ["pixman", "gles"] if a.renderer == "all" else [a.renderer]
     units = ([] if a.only else [(None, bad_options)]) + [(r, s) for r in renderers for s in steps]
     if a.shard:

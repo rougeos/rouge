@@ -115,6 +115,14 @@ env:
   # the restored entry lacked: a pull costs about 0.8 s an element (387 in
   # 5.1 min, run 50221684577), a save 2.5 to 4 minutes (task T138).
   FDSDK_ALL_RESAVE_MIN: 10
+  # Off while the repository's cache holds 10 GB (it held more until the
+  # organization's plan changed on 2026-12-22, when GitHub evicted 22 GB,
+  # every x86_64 entry among them): the fdsdk-all entry is 4 to 5 GB for
+  # each architecture and saves only downloads from the public cache (about
+  # 10 minutes of an image job), while what it would push out (our own
+  # elements, Node, the kernel, what freedesktop-sdk's cache cannot serve)
+  # costs one to two hours to build again. 'true' when the limit is raised.
+  FDSDK_ALL_SAVE: 'false'
 
 jobs:
   # Which of the jobs below this run has (os/tools/ci-plan, task T327): on
@@ -518,7 +526,8 @@ jobs:
           "$FDSDK_ALL_KEY"|"$FDSDK_ALL_KEY"-run-*) held=yes ;;
           *) held=no ;;
         esac
-        if [ "$held" = no ]; then mode=first
+        if [ "$FDSDK_ALL_SAVE" != true ]; then mode=none
+        elif [ "$held" = no ]; then mode=first
         elif [ "$n" -lt "$FDSDK_ALL_RESAVE_MIN" ]; then mode=none
         elif [ "$GITHUB_REF" = refs/heads/main ]; then mode=resave
         else
@@ -1181,6 +1190,12 @@ jobs:
       run: |
         os/tools/variant-check "${VARIANT}" out/owners-generic-aarch64.json "out/owners-${VARIANT}-aarch64.json" 2>&1 | tee out/variant-check.txt
         sudo os/tools/load-image out/rouge-test-aarch64.oci.tar.zst localhost/rouge-test:unsigned
+        # The variant's image against the register of service users, as the
+        # image job reads the generic ones (os/tools/service-check users): a
+        # variant's own service has its registered number, and every rouge-*
+        # unit it adds is covered by a line of os/files/services/users.
+        # Not a hidden failure: steps run as bash -eo pipefail (defaults.run.shell).
+        sudo podman run --rm -v "$PWD/os:/os:ro" localhost/rouge-test:unsigned python3 -I /os/tools/service-check users / 2>&1 | tee out/variant-users.txt
         # The kernel, against what our user space needs.
         sudo podman run --rm localhost/rouge-test:unsigned sh -c 'cat /usr/lib/modules/*/config' > out/kernel-config.txt
         os/tools/kernel-check out/kernel-config.txt 2>&1 | tee out/kernel-check.txt
@@ -1420,6 +1435,10 @@ jobs:
         python3 -I os/tests/test_machine_secret.py
         # Where a variant's keeper may be (os/tools/variant-check, rule 4).
         python3 -I os/tests/test_variant_check.py
+        # The node_modules the desktop's elements lay out in the build sandbox
+        # from the repository's npm workspace (os/files/kit-launcher/
+        # node-modules.mjs; T257, T244): folders, one trailing /*, refusals.
+        python3 -I os/tests/test_node_modules.py
         for v in $products rouge-test; do
           sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c '/usr/bin/python3 -I -c "import hmac, hashlib" && test -x /usr/libexec/rouge/machine-secret && test -x /usr/libexec/rouge/machine-secret.d/tpm2 && cat /usr/lib/rouge/machine-secret/backends' | tee -a out/image-${{ matrix.arch }}.txt
         done

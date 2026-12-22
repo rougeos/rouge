@@ -235,7 +235,7 @@ machine with stage (ii).
   into a picture of its own at once and releases it, so nothing on screen depends on the painter's
   memory or its life. dmabuf is not needed: the pieces are small and painted rarely.
 - **Bounds.** A piece has a fixed largest size for its kind (a title 2048 by 256 pixels, a shadow
-  512 a side: the design's reach of 104 points at scale 2 around a radius up to 23 points; T329), and the right size for its request. Only so many requests are outstanding at once.
+  512 a side: the design's reach of 59 points at scale 2 around a radius up to 68 points; T329, T155), and the right size for its request. Only so many requests are outstanding at once.
   Late answers are not waited for: the compositor never waits on the painter.
 - **Before the first piece, and with no painter:** the compositor draws a fallback made in code: a
   plain bar in one color, three plain discs for the buttons, no title, square corners and a plain
@@ -339,14 +339,23 @@ the check's `server_frames` step proves it on both renderers).
   pixels). Each window keeps its own copy of each piece it draws. **No title text without the
   painter**: the title has no fallback and the compositor draws no text, which is accepted until
   the real painter exists.
-- **Hit-testing** is the compositor's: windows front to back, a window's surfaces first, then its
-  frame; a press on a frame goes to no client and the pointer over it to no window.
+- **Hit-testing** is the compositor's: windows front to back; in a window, its popups, its buttons,
+  its grips, its surfaces, then the rest of its frame; a press on a frame goes to no client and the
+  pointer over it to no window.
+- **Where a window resizes** (T448, `src/grips.rs`; the README says it with its values, and where
+  each comes from): a band measured from the rounded outline a person sees, 3 points inside it and
+  4 outside along every edge (the bar's top included); each corner's square, over the curve's span
+  (at least 12 points), the diagonal from 6 points inside the curve to 4 past it, and the whole
+  notch. Grips are hit before the client's surface, so a press in the band inside the window
+  resizes and the client gets no press, and a leave. The same rule for a shaped window at its own
+  radius; none while maximized. Every value can be changed on a running session (`set_grips`),
+  and `"show":true` tints the grips over every window while they are tuned.
 - **Not answering**: move, resize and zoom are the compositor's; close on a window marked not
   answering is only logged until Force Quit (stage 5).
 - **Minimize** keeps its button and its piece, and does nothing: what it does before a dock exists
   is the owner's open question. Window shade (in the plan above) is not built either.
-- **Shadow and corners.** For a frame the compositor draws the radius is ours: `FRAME_RADIUS`, 10
-  points (the design's window radius), in `src/decorations.rs`; a painter's set may carry it later.
+- **Shadow and corners.** For a frame the compositor draws the radius is ours: `FRAME_RADIUS`, 18
+  points (the design's window radius, `rounded-window`; 10 until T450), in `src/decorations.rs`; a painter's set may carry it later.
   The shadow goes around bar and content together; the bar's start and end pieces have their top
   corner cut through the corner mask when they are copied for the window, and the content's bottom
   corners are cut as in (ii). Maximized: square, no shadow.

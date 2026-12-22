@@ -9,7 +9,7 @@ import { Copy, STANDARD_COMMANDS, STANDARD_SHORTCUTS } from "../src/standard.ts"
 
 const NewFile = command("file.new", { title: "New" });
 const Back = command("go.back", { title: "Back" });
-const OpenTab = command("view.open-tab", { title: "Open Tab", input: input() });
+const OpenTab = command("view.openTab", { title: "Open Tab", input: input() });
 const Rename = command("file.rename", { title: "Rename" });
 const Unlisted = command("file.unlisted", { title: "Unlisted" });
 
@@ -17,7 +17,7 @@ const KEYMAP = defineShortcuts([...STANDARD_COMMANDS, NewFile, Back, OpenTab, Re
   ...STANDARD_SHORTCUTS,
   "file.new": "Mod+N",
   "go.back": "Mod+[",
-  "view.open-tab": "none",
+  "view.openTab": "none",
   // The same stroke as file.new: only one of them may be able to run where the key is pressed.
   "file.rename": { default: "Mod+N", mac: "Enter" },
 });
@@ -181,8 +181,8 @@ test("a command with an input runs only with it: never without, and a key cannot
   assert.equal(errors.at(-1).kind, "missing-input");
   assert.equal(OpenTab.hasInput, true);
   assert.equal(Back.hasInput, false);
-  assert.throws(() => defineShortcuts([OpenTab], { "view.open-tab": "Mod+T" }), /view\.open-tab takes an input, so a key cannot run it/);
-  assert.throws(() => defineShortcuts([OpenTab], { "view.open-tab": "none" }, { "view.open-tab": "Mod+T" }), /takes an input/);
+  assert.throws(() => defineShortcuts([OpenTab], { "view.openTab": "Mod+T" }), /view\.openTab takes an input, so a key cannot run it/);
+  assert.throws(() => defineShortcuts([OpenTab], { "view.openTab": "none" }, { "view.openTab": "Mod+T" }), /takes an input/);
 });
 
 test("every command used must be in the window's table: a command that is not is reported", () => {
@@ -212,9 +212,9 @@ test("menus: items resolved from the registry; a role stands in only where nothi
   assert.deepEqual([m[3].isRole, m[3].isEnabled, m[3].isChecked], [false, false, true]);
   reg.update(() => ran.push("copy"), on);
   r.register(r.root, OpenTab, (i) => ran.push(i), on);
-  assert.deepEqual([m[1].value, m[1].items[1].value, m[3].value], ["menu:go", "view.open-tab:second-tab", "edit.copy"]);
+  assert.deepEqual([m[1].value, m[1].items[1].value, m[3].value], ["menu:go", "view.openTab:second-tab", "edit.copy"]);
   assert.equal(r.invokeMenuItem(tree, "edit.copy"), true);
-  assert.equal(r.invokeMenuItem(tree, "view.open-tab:second-tab"), true);
+  assert.equal(r.invokeMenuItem(tree, "view.openTab:second-tab"), true);
   assert.equal(r.invokeMenuItem(tree, "menu:go"), false, "a submenu runs nothing");
   assert.deepEqual(ran, ["copy", { tab: 2 }]);
 });
@@ -236,4 +236,182 @@ test("subscribers hear every change, and the snapshot is what the inspect interf
     id: "go.back", title: "Back", shortcuts: ["Mod+["], isEnabled: true, isClaimed: true, isChecked: undefined, handlers: 1, hasConflict: false,
   });
   assert.equal(JSON.parse(JSON.stringify(doc)).commands.length, KEYMAP.commands.size);
+});
+
+/** Runs `fn` as in a release build (`process.env.NODE_ENV` "production", as kit-react build
+ *  defines it), then puts the variable back. */
+function inRelease(fn) {
+  const was = process.env.NODE_ENV;
+  process.env.NODE_ENV = "production";
+  try {
+    return fn();
+  } finally {
+    if (was === undefined) {
+      delete process.env.NODE_ENV;
+    } else {
+      process.env.NODE_ENV = was;
+    }
+  }
+}
+
+/** Two panels side by side, each a focus scope (CommandScope isFocusScope). */
+function panels(r) {
+  const left = r.createScope(r.root, "left");
+  const right = r.createScope(r.root, "right");
+  r.updateScope(left, { isDisabled: false, isModal: false, isFocusScope: true });
+  r.updateScope(right, { isDisabled: false, isModal: false, isFocusScope: true });
+  return { left, right };
+}
+
+test("a conflict found once a commit is done throws in a development build", () => {
+  const { r, errors } = make();
+  const a = r.createScope(r.root, "a");
+  const b = r.createScope(r.root, "b");
+  r.register(a, Back, () => {}, on);
+  r.register(b, Back, () => {}, on);
+  assert.throws(() => r.verify(), /kit: commands: go\.back has 2 enabled handlers at the same depth: a \(depth 1\), b \(depth 1\).*thrown in a development build/);
+  // It is in the inspect document's errors too, before the throw.
+  assert.equal(errors.length, 1);
+  assert.equal(r.snapshot().errors[0].kind, "conflict");
+  // Two in one scope, which a control in it would find, while from outside a deeper handler
+  // elsewhere wins (so a key alone would never show it).
+  const { r: r2 } = make();
+  const c = r2.createScope(r2.root, "c");
+  const deeper = r2.createScope(r2.createScope(r2.root, "d"), "deeper");
+  r2.register(c, NewFile, () => {}, on);
+  r2.register(c, NewFile, () => {}, on);
+  r2.register(deeper, NewFile, () => {}, on);
+  assert.throws(() => r2.verify(), /file\.new has 2 enabled handlers in one scope: c \(depth 1\), c \(depth 1\)/);
+});
+
+test("in a release build the same conflict is logged once while it lasts, runs nothing and is drawn disabled", () => {
+  inRelease(() => {
+    const { r, errors } = make();
+    const a = r.createScope(r.root, "a");
+    const b = r.createScope(r.root, "b");
+    const ran = [];
+    r.register(a, Back, () => ran.push("a"), on);
+    const inB = r.register(b, Back, () => ran.push("b"), on);
+    r.verify();
+    r.verify();
+    assert.equal(errors.length, 1, "reported once, not at every commit");
+    assert.equal(errors[0].kind, "conflict");
+    assert.equal(r.stateOf(Back).isEnabled, false);
+    assert.equal(r.resolveMenu([item(Back)])[0].isEnabled, false);
+    assert.equal(r.key(cmd("[")), false);
+    assert.deepEqual(ran, []);
+    assert.equal(r.snapshot().errors.some((e) => e.kind === "conflict" && e.command === "go.back"), true);
+    // Gone, then back: reported again.
+    inB.update(() => ran.push("b"), off);
+    r.verify();
+    inB.update(() => ran.push("b"), on);
+    r.verify();
+    assert.equal(errors.filter((e) => e.kind === "conflict").length, 3, "once more when it came back (and once more for the key)");
+  });
+});
+
+test("a settled registry with one handler a command does not throw in development", () => {
+  const { r } = make();
+  r.register(r.root, Back, () => {}, on);
+  const pane = r.createScope(r.root, "pane");
+  r.register(pane, Back, () => {}, on);
+  assert.doesNotThrow(() => r.verify(), "different depths: the deeper wins, no conflict");
+});
+
+test("focus scopes: two panels each handle the same command; the one the focus is in runs from outside", () => {
+  const { r, errors } = make();
+  const { left, right } = panels(r);
+  const ran = [];
+  r.register(left, Copy, () => ran.push("left"), on);
+  r.register(right, Copy, () => ran.push("right"), on);
+  // No panel has had the focus: none is in play from outside.
+  assert.equal(r.stateOf(Copy).isEnabled, false);
+  assert.equal(r.key(cmd("c")), false);
+  assert.deepEqual(r.snapshot().focus, []);
+  r.focusWithin(right, true);
+  assert.doesNotThrow(() => r.verify(), "two panels are not a conflict");
+  assert.equal(r.key(cmd("c")), true);
+  assert.equal(r.invokeMenuItem([role("copy")], "edit.copy"), true);
+  assert.deepEqual(ran, ["right", "right"]);
+  assert.deepEqual(r.snapshot().focus, ["right"]);
+  r.focusWithin(right, false);
+  r.focusWithin(left, true);
+  r.key(cmd("c"));
+  assert.deepEqual(ran, ["right", "right", "left"]);
+  // The focus leaves for something in no panel (the toolbar, the menu bar): the last stays current.
+  r.focusWithin(left, false);
+  r.key(cmd("c"));
+  assert.deepEqual(ran, ["right", "right", "left", "left"]);
+  assert.deepEqual(r.snapshot().focus, ["left"]);
+  // From a control in a panel, the focus does not matter: a button in the right panel runs the right's.
+  assert.equal(r.invoke(Copy, undefined, right), true);
+  assert.deepEqual(ran.at(-1), "right");
+  assert.equal(errors.length, 0);
+});
+
+test("focus scopes: two handlers in one focus scope are still a conflict", () => {
+  const { r } = make();
+  const { left } = panels(r);
+  r.register(left, Copy, () => {}, on);
+  r.register(left, Copy, () => {}, on);
+  r.focusWithin(left, true);
+  assert.throws(() => r.verify(), /edit\.copy has 2 enabled handlers/);
+});
+
+test("focus scopes: the menu bar follows the panel that is current", () => {
+  const { r } = make();
+  const { left, right } = panels(r);
+  r.register(left, Copy, () => {}, off);
+  r.register(right, Copy, () => {}, { isEnabled: true, isChecked: true });
+  const menu = [role("copy")];
+  r.focusWithin(left, true);
+  let m = r.resolveMenu(menu);
+  assert.deepEqual([m[0].isEnabled, m[0].isChecked, m[0].isRole], [false, undefined, false], "the left claims Copy, disabled");
+  let heard = 0;
+  r.subscribe(() => heard++);
+  r.focusWithin(left, false);
+  assert.equal(heard, 0, "leaving changes nothing that runs");
+  r.focusWithin(right, true);
+  assert.equal(heard, 1, "another panel current: a change, so the bar draws again");
+  m = r.resolveMenu(menu);
+  assert.deepEqual([m[0].isEnabled, m[0].isChecked], [true, true]);
+  r.focusWithin(right, true);
+  assert.equal(heard, 1, "the same panel again: no change");
+});
+
+test("focus scopes with disabled and modal scopes, nested panels, and a panel that goes away", () => {
+  const { r } = make();
+  const { left, right } = panels(r);
+  const ran = [];
+  r.register(r.root, Copy, () => ran.push("window"), on);
+  r.register(left, Copy, () => ran.push("left"), on);
+  r.register(right, Copy, () => ran.push("right"), on);
+  r.focusWithin(right, true);
+  // The current panel disabled: its sibling is not chosen instead; the window's handler runs.
+  r.updateScope(right, { isDisabled: true, isModal: false, isFocusScope: true });
+  r.key(cmd("c"));
+  assert.deepEqual(ran, ["window"]);
+  r.updateScope(right, { isDisabled: false, isModal: false, isFocusScope: true });
+  // A dialog: only what is inside it, whatever the panels.
+  const dialog = r.createScope(r.root, "dialog");
+  r.updateScope(dialog, { isDisabled: false, isModal: true });
+  assert.equal(r.key(cmd("c")), false);
+  r.detach(dialog);
+  // Panels inside a panel make a group of their own, current inside the current outer one.
+  const inner1 = r.createScope(right, "inner1");
+  const inner2 = r.createScope(right, "inner2");
+  r.updateScope(inner1, { isDisabled: false, isModal: false, isFocusScope: true });
+  r.updateScope(inner2, { isDisabled: false, isModal: false, isFocusScope: true });
+  r.register(inner1, Copy, () => ran.push("inner1"), on);
+  r.register(inner2, Copy, () => ran.push("inner2"), on);
+  r.focusWithin(inner2, true);
+  r.key(cmd("c"));
+  assert.deepEqual(r.snapshot().focus, ["right", "inner2"]);
+  r.focusWithin(left, true);
+  r.key(cmd("c"));
+  assert.deepEqual(ran, ["window", "inner2", "left"], "the outer group's current panel decides first");
+  // The current panel goes away: the one current before it is current again.
+  r.detach(left);
+  r.key(cmd("c"));
+  assert.deepEqual(ran.at(-1), "inner2");
 });

@@ -1,11 +1,11 @@
 ---
 id: T432
 title: Framework: what runs when an app's last window closes
-status: in-progress
+status: done
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:13Z
+updated: 2026-12-22T08:18Z
 ---
 
 ## Goal
@@ -115,3 +115,24 @@ With apps keeping their working state in the database (D501), an app must have o
   - The guard stays in the code.
   - Remote run at d6117a2f: 14 PASS, 0 FAIL; canvas-control passes. Waiting for the coordinator's word to merge main (T244 stage 2 lands first).
 - 2026-12-22T07:13Z Plan from the coordinator (#1607): at 'T432: merge', merge origin/main and origin/kit/t433-burst-check as it then stands (both change reconciler.ts), push with [x86_64], send the run. T433 lands first, then T432 on that run. Waiting on it.
+- 2026-12-22T07:39Z Merged for landing, as planned (#1607, #1620):
+  - origin/main a23c79a5 (T244 stage 2): conflicts in node-host's lib.rs, platform.ts, behaviour.sh, the shards file and changes.md, each resolved by keeping both sides (closing goes in shard 2 beside main's new shell-feed in shard 3).
+  - T433's merged head 82e6710c: reconciler.ts merged cleanly (T433 changes notifyOnNextCommit, T432 the closing event; no overlap). changes.md: both entries kept, T432's first.
+  - Pushed 31259511 with [x86_64]; the macOS job comes with the Rust change, and our compositor is built in every run since T437.
+- 2026-12-22T08:14Z Run for landing: 51002185868 on 31259511 (main a23c79a5 and T433's 82e6710c merged), all 17 jobs green on arm64, x86_64 and macOS.
+  - arm64 behaviour-2: all 14 closing checks pass, our compositor's included; 442 PASS, 0 FAIL, 0 UNJUDGED.
+  - x86_64 behaviour-2: the 12 sway checks pass; closing.ours is UNJUDGED as documented (x86_64 never gets the compositor).
+  - canvas-control.close.socket-gone passes on both (63 and 44 ms).
+  - Sent to the coordinator for landing.
+- 2026-12-22T08:17Z done
+- 2026-12-22T08:18Z Landed by the coordinator as 4cb50a0c, on run 51002185868. Clean-up done:
+  - ~/rouge-test/t432 (15 GB) removed from the macOS test VM, and checked gone.
+  - My rex session t432 there is ended.
+
+## Result
+
+On main as 4cb50a0c (2026-12-22), from kit/t432-last-window 31259511 on run 51002185868: all jobs green on arm64, x86_64 and macOS. The decision is recorded as D219 (379e1122).
+
+Read by the coordinator in behaviour-2: on arm64, 14 closing lines PASS, under sway and under our compositor (closed in 65 ms; the three signals; the 200 ms bound with a handler that never returns, 216 ms; the interface thread hanging, ended by 500 ms; a second signal ends at once). On x86_64, the 12 lines under sway PASS; the two under our compositor are UNJUDGED there as documented (that architecture never gets the compositor in a framework run).
+
+Not covered: macOS at the session's end (T445). The apps coordinator has the entry in kit/docs/changes.md and was told.

@@ -1,11 +1,11 @@
 ---
 id: T433
 title: Main is red some of the time: the animated number's burst check
-status: in-progress
+status: done
 owner: framework agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:12Z
+updated: 2026-12-22T08:17Z
 ---
 
 ## Goal
@@ -66,3 +66,15 @@ A check that fails main some of the time is a fault either way: it hides the nex
 - 2026-12-22T07:12Z Ready on its branch (head 488ad477, run 50991570709 green on both architectures after one retry for the click fault of T440): never-blank passes on both streams, all three repetitions judged, on arm64 and x86_64.
   - Not landed yet: the branch's run judged the new control on the renderer's old pin. Main has moved the pin since, and a timing check is what a pin can move. It lands on a run of the merged tree, after the apps-as-packages move.
   - T349 closes with it: nothing of its queue work is left.
+- 2026-12-22T07:38Z Merged origin/main (a23c79a5, T244 stage 2) into kit/t433-burst-check and added the Note to kit/docs/changes.md. Pushed head 82e6710c, marked [x86_64], for the full run on both architectures. Told t042-rebase the merged head.
+- 2026-12-22T08:17Z done
+
+## Result
+
+On main as 9897aaac (2026-12-22), from kit/t433-burst-check 82e6710c on run 51002092008, green on both architectures.
+
+Read by the coordinator: animated-number.burst.never-blank PASS in behaviour-3 on arm64 and on x86_64, with the burst's other three lines.
+
+The cause was the control's: its queue counted from the commit and not from the frame that showed the roll. It now waits for the notice that the commit is on screen, and a place's rolls are drawn at least 120 ms apart.
+
+Left open on purpose: item 2 asked for 20 of 20 under the load that failed; the landing bar was the stall rule plus one full run, which is met. A frame the screen never shows is T442.
