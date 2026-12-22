@@ -158,7 +158,7 @@ async function settle(sock, s) {
 
 const slug = (s) => s.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase();
 
-export async function snapshot({ folders, out, only, scale = 1, timeout = 20, keep = false }) {
+export async function snapshot({ folders, out, only, scale = 1, timeout = 20, keep = false, onePerFile = false }) {
   // Pictures to compare and measure: only with the framework's fonts, named in the index.
   const problem = fontsProblem("kit-canvas snapshot");
   if (problem) throw new Error(problem);
@@ -193,7 +193,7 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
   const headless = mac ? ["--", "--realtime", "--scale", String(scale)] : [];
   const painter = process.env.RUNE_CPU_FIRST ?? (mac ? undefined : "only");
   app = spawn(process.execPath, [join(KIT, "packages/cli/node/cli.mjs"), "start", "--bundle", bundle, "--size", `${WINDOW[0]}x${WINDOW[1]}`, ...headless], {
-    env: { ...process.env, ...sessionEnv, KIT_INSPECT: sock, KIT_CANVAS_MODE: "snapshot", KIT_CANVAS_ONLY: only ?? "", KIT_TITLE: "Canvas snapshots", ...(painter ? { RUNE_CPU_FIRST: painter } : {}) },
+    env: { ...process.env, ...sessionEnv, KIT_INSPECT: sock, KIT_CANVAS_MODE: "snapshot", KIT_CANVAS_ONLY: only ?? "", KIT_CANVAS_ONE_PER_FILE: onePerFile ? "1" : "", KIT_TITLE: "Canvas snapshots", ...(painter ? { RUNE_CPU_FIRST: painter } : {}) },
     stdio: ["ignore", "ignore", "pipe"],
   });
   let appLog = "";

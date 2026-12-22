@@ -3,7 +3,7 @@
 // renders them to images with no window on screen (kit/apps/canvas/README.md).
 //
 //   kit-canvas [dev] [folder...] [--size WxH]          the canvas window (default folder: kit/)
-//   kit-canvas snapshot [folder...] --out DIR [--only PATTERN] [--scale N] [--timeout S]
+//   kit-canvas snapshot [folder...] --out DIR [--only PATTERN] [--scale N] [--timeout S] [--one-per-file]
 //   kit-canvas list [folder...]                       the entry files found, one per line
 //
 // Environment: KIT_CANVAS_STATE names the file where the selection and the stage settings are
@@ -34,14 +34,14 @@ for (let i = 0; i < argv.length; i++) {
   if (a === "-h" || a === "--help") { usage(0); }
   else if (a.startsWith("--")) {
     const k = a.slice(2);
-    if (["keep"].includes(k)) opts[k] = true;
+    if (["keep", "one-per-file"].includes(k)) opts[k] = true;
     else opts[k] = argv[++i];
   } else folders.push(resolve(a));
 }
 if (folders.length === 0) folders.push(KIT);
 
 function usage(code) {
-  process.stderr.write("usage: kit-canvas [dev] [folder...] [--size WxH]\n       kit-canvas snapshot [folder...] --out DIR [--only PATTERN] [--scale N]\n       kit-canvas list [folder...]\n");
+  process.stderr.write("usage: kit-canvas [dev] [folder...] [--size WxH]\n       kit-canvas snapshot [folder...] --out DIR [--only PATTERN] [--scale N] [--one-per-file]\n       kit-canvas list [folder...]\n");
   process.exit(code);
 }
 
@@ -105,7 +105,7 @@ switch (cmd) {
     const { fontsProblem } = await import("@rouge-kit/cli/fonts");
     const problem = fontsProblem("kit-canvas snapshot");
     if (problem) { process.stderr.write(problem + "\n"); process.exit(1); }
-    const r = await snapshot({ folders, out: resolve(opts.out), only: opts.only, scale: Number(opts.scale ?? 1), timeout: Number(opts.timeout ?? 20), keep: !!opts.keep });
+    const r = await snapshot({ folders, out: resolve(opts.out), only: opts.only, scale: Number(opts.scale ?? 1), timeout: Number(opts.timeout ?? 20), keep: !!opts.keep, onePerFile: !!opts["one-per-file"] });
     process.exit(r.failed ? 1 : 0);
   }
 }
