@@ -37,6 +37,9 @@
 //!                       `output` may name it (there is one); `way`:
 //!                       "exact" or "shrink" (scale.rs); `nudge`: true to
 //!                       move it to the nearest scale the screen divides by
+//!   {"cmd":"cursor_debug","on":true}   the cursor debug mark on or off
+//!                       (cursor.rs, docs/cursors.md "Seeing a miss");
+//!                       answers what it is now
 //!
 //! Test input only (the check's): `test_click`, `test_drag`, `test_key`,
 //! `test_scroll` (a scroll as a device reports it, through scroll.rs),
@@ -108,6 +111,8 @@ enum Request {
         disable_while_typing: Option<bool>,
         default: Option<bool>,
     },
+    /// The cursor debug mark on or off (cursor.rs).
+    CursorDebug { on: bool },
     /// How a finger's travel becomes scroll distance (scroll.rs, `Feel`).
     Scrolling,
     /// Its values set, either or both: `gain`, `v_half`, or "default" for
@@ -627,6 +632,12 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 }
                 Err(e) => json!({"ok": false, "error": e}),
             }
+        }
+        Request::CursorDebug { on } => {
+            state.cursor_mark.on = on;
+            tracing::info!("cursor debug mark {}", if on { "on" } else { "off" });
+            state.schedule_redraw();
+            json!({"ok": true, "cursor_debug": on})
         }
         Request::Scrolling => json!({"ok": true, "scrolling": scrolling_report(state)}),
         Request::SetScrolling { gain, v_half } => {

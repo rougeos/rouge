@@ -379,7 +379,8 @@ shares no build with the renderer.
   shape, and over no client's surface the arrow; a resize grab's edge and a move's arrow; the
   spinner cursors turning at the display's rate from the painter's spinner sheet; at scale 1, 1.5
   and 2, each checked; a client's own surface
-  cursor as it is; and without a painter, the built-in arrow.
+  cursor as it is, unless it is a picture from our cursor theme, which is drawn as our cursor of
+  that kind (T106, D218, `--cursor-theme`); and without a painter, the built-in arrow.
 - **A window handled without its app** (task T120, D202, [docs/window-frames.md](docs/window-frames.md)).
   A window is moved from its frame, and from the drag region its app declared, which the
   compositor handles itself, so both work on a window whose app reads nothing. There is no key
@@ -501,8 +502,8 @@ shares no build with the renderer.
   [docs/cursors.md](docs/cursors.md)); without one, a plain built-in arrow (`src/cursor.rs`) for
   every shape a client names. A client's own cursor surface is drawn instead when it sets one, if
   it is no larger than 256 logical pixels a side, made of at most 32 surfaces, and still alive;
-  otherwise the arrow is drawn. The image has no cursor theme, so a program without cursor-shape
-  draws its toolkit's fallback (task T106).
+  otherwise the arrow is drawn. A picture from our cursor theme is drawn as our cursor of that
+  kind (task T106, docs/cursors.md); the cursor debug mark shows which way each was taken.
 - **The session's side.**
   - When `NOTIFY_SOCKET` is set (a `Type=notify` unit) to an absolute path or an abstract name,
     the compositor first listens on its socket. Then it runs `systemctl --user set-environment
@@ -633,6 +634,26 @@ What a client can and cannot do today:
   it has the focus).
 - A client's cursor surface is drawn only up to 256 logical pixels a side and 32 surfaces; a
   cursor's or a drag icon's tree is never walked past 32 surfaces (to tell them a scale).
+- A cursor that is a picture from our theme (T106, D218; docs/cursors.md, "Pictures from our
+  theme") is drawn as our cursor of that kind: exactly what the client gets by naming the shape
+  through cursor-shape, which every client may do. It is consulted only where the client's own
+  cursor surface is, while the pointer's focus is that client's. It grants nothing and changes no
+  focus, grab, keyboard or pointer position; a client that sends matching pixels on purpose gets
+  our cursor and nothing else. The pixels are read only from a wl_shm ARGB8888 buffer of one of the
+  theme's frame sizes (at most 84x120, checked before anything is read), once a commit, row by row
+  into a buffer made once at start, inside Smithay's guarded access to the pool with the
+  painter's discipline (`painter::pool_read`: bounds from the buffer's own offset, stride and
+  height, checked against the pool; copies only); a pool made smaller under it is read as zeroes
+  and the client is disconnected by Smithay. They are hashed with a key random for each start, so
+  no client can make another picture collide with a frame of ours. dmabuf, other formats, turned
+  buffers and cursors of several surfaces are drawn as sent. Its frame callbacks and buffer
+  releases are the same whether it is recognized or not; what a client can learn is that a
+  picture is one of ours, which the theme on the image says anyway. The theme's files are read
+  once at start, from the image: plain files only, each at most 4 MB, opened once without
+  waiting, with offsets checked and images that do not share bytes; a picture of two kinds or
+  hot spots is no one's. `ROUGE_CURSOR_RECOGNITION=off` turns it off. The cursor debug mark
+  (`ROUGE_CURSOR_DEBUG=on`, or the control socket's `cursor_debug`) is our own drawing, never a
+  client's.
 - Floods. A client that does not read its socket is disconnected: wayland-backend (0.3.17)
   queues at most 4 KiB of events for a client beyond what the kernel's socket buffer holds, and
   drops the client when a message does not fit. Commits to surfaces that are not shown draw
@@ -1046,13 +1067,29 @@ it, and one after does not; a client that keeps within its
 bounds opens fitted at its first frame; a geometry near `i32::MAX` with a server bar is placed
 without overflow; and with a usable area shorter than the bar, a window is placed on the output.
 
-Then our cursors (T312, `cursors`), at 1x and 2x against the test painter's stand-ins (a box in
+Then our cursors (T312, `cursors`), at 1x, 1.5x and 2x against the test painter's stand-ins (a box in
 the name's own color, its hot spot a quarter of the way in, marked by one white pixel): the arrow
 over nothing with its hot spot at the pointer; a shape a client names, a near name, and a name with
 none (the arrow); the arrow again off the client's window; a resize grab's edge and a move's arrow;
 the resize shapes over our frame's left edge and bottom-left corner; the wait cursor centred on the pointer
 and turning, progress with its spinner over its disc, and nothing turning once it is another;
 and with no painter, still a pointer.
+
+Then the pictures of our cursor theme (T106, D218, `cursor_pictures`), at 1x, 1.5x and 2x, with
+the theme in `desktop/cursor-theme` and the probe sending its frames as they are: text, pointer
+and progress from a GTK 3 style commit (24 pixels at buffer scale 1), a Qt or SDL style one (48 at
+buffer scale 2) and an SDL style one through a viewport, each drawn as our stand-in; an older
+name's link the same; a frame of the wait cursor's turn drawn as our spinner, turning at the
+display's rate; and drawn as sent: the text frame with one byte changed, the same with its hot
+spot two points off (one point off is ours, at our hot spot), a custom cursor; a hidden pointer
+stays hidden; a turned buffer is drawn as sent. Recognized or drawn as sent, its frame callbacks
+come at the display's rate and the buffer it replaces is released (the outside reading's finding
+6). A miss is said once when it changes, not each frame. With the cursor debug mark on, a green
+square on a recognized picture, a magenta one on a changed one, and the miss said at info once;
+off, no mark. A cursor whose pool is cut before it is read: the read faults, and the compositor
+lives on. With `ROUGE_CURSOR_RECOGNITION=off` (and the mark switched on at start: magenta), and
+with a theme folder that does not exist, the picture is drawn as sent and the log says so in one
+line.
 
 Then the window shadow's reach (T329, `shadow_reach`), at scale 1 and 2, with the test painter's
 band: the design's reach (104 points) accepted and drawn all the way; a reach over the limit

@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T02:05Z
+updated: 2026-12-22T02:06Z
 ---
 
 ## Goal
@@ -91,3 +91,4 @@ This stage: measure what a finger's travel gives on each system, then give the c
 - 2026-12-22T01:39Z Kit run 50942717880 (debf9f44) is green on both architectures. Waiting on the fix of the compositor check's warm-up (another agent's) before merging main again for the landing run; the coordinator said to change nothing meanwhile.
 - 2026-12-22T02:05Z On main (80e6e928, from 9a4dfdca). Read by the coordinator: the compositor run on that head, green on its four parts; the kit run on the previous head, green on both architectures (only the workflow, its tool and its doc changed under kit's paths since). The play image's pins move to this commit next; the owner settles the feel on the laptop from the control socket's two values.
 - 2026-12-22T02:05Z checked: In the compositor: finger scrolling goes through one mapping (distance from physical travel and speed), with its parameters changeable on a running session by one short command; unit checks of the mapping; a wheel is untouched
+- 2026-12-22T02:06Z Main merged again after the check's warm-up fix: head 9a4dfdca. Desktop run 50948564854 green on all four parts; with kit run 50942717880 (green on both architectures, the same kit tree), the branch is ready for the coordinator to land.
