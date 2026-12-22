@@ -583,6 +583,27 @@ shares no build with the renderer.
   shape is the toplevel's: it is cleared with it. The bounds (a radius above 32, a region of more
   than 64 rectangles, a second shape object, a request after the toplevel is gone) are protocol
   errors, logged in one line.
+- **The material: a blur behind a surface** (task T530, D226's look; `rouge_material_v1` in
+  [protocols/rouge-material-v1.xml](protocols/rouge-material-v1.xml), the requests in
+  `src/material.rs`, the drawing in `src/blur.rs`; the design in
+  [docs/proposals/blur-behind.md](docs/proposals/blur-behind.md)). Offered to every client, it
+  marks up to 16 rectangles of one of its own surfaces (a toplevel, a popup, a layer surface) as
+  the material, pending until the surface's commit. Behind them the compositor draws a blur of
+  what is behind the surface, 30 points of deviation with the saturation raised 2.4 times, cut to
+  the rectangles' corners and to a shaped window's outline; the client draws its own translucent
+  tint over it. The deviation and the saturation are the compositor's: a client asks for no size
+  or strength. The manager's `state` event tells whether the blur is drawn, so that a client can
+  paint the material's opaque form when it is not (`set_material` on the control socket turns it
+  off).
+  - OpenGL ES: a dual filter (down then up by halves, as many levels as the deviation needs),
+    then the saturation, drawn live, also while a window moves.
+  - pixman: the same blur on the CPU. As a move starts, a window's material is chosen live or
+    frozen (its picture moved with it until the move ends, made again in the next frame) from
+    the median of its last blurs against a quarter of a frame (`FREEZE_OVER_MS`, 4 ms). Each
+    grab is a move of its own. A release and a press within the double press's 0.5 s are a zoom
+    by design, so a second move begins only with a slower second press.
+  - A blur is kept and made again only when what is behind it changes where it is read; at rest
+    nothing is drawn.
 - **Where a window resizes** (T448; `src/grips.rs`, one pure function, `grip`, that decides both
   the cursor shown and the resize a press starts; the study, the measurements and the pictures in
   [docs/proposals/resize-grips.md](docs/proposals/resize-grips.md)). For a server-framed window
@@ -936,6 +957,15 @@ What a client can and cannot do today:
     the way and to draw it, and the picture is drawn onto exactly the screen's pixels (the part
     of it the screen shows, which is not a whole number of its pixels in general), not onto the
     output's size in points rounded up.
+- **The material** (T530, `rouge_material_v1`; for the two outside readers, the design's
+  section 8). A client can make the compositor read and blur what is behind its own surfaces, and
+  learns one bit: whether the blur is drawn. Nothing of the pixels behind comes back to it. Its
+  cost is bounded over all clients together: at most 32 blurs a frame (`BLURS_MAX`), at most two
+  outputs' worth of area read and blurred a frame (`AREA_OUTPUTS`), with the blurs put off then
+  served oldest first. The kept pictures hold at most four outputs' worth of pixels
+  (`KEPT_OUTPUTS`); past that, a material is drawn without its blur and asks for no frame until a
+  picture can give way. 16 rectangles a surface and a radius of at most 32 points are checked
+  where they enter, as protocol errors.
 - **The pixman picture's `unsafe`** (`render.rs`, `compose_pixman`). Smithay at our pin has no
   pixman picture that can be both the target of a pass and a texture, so the shrink way keeps its
   pixels as an allocation of its own, reached only through a raw pointer, and makes an image over
@@ -1196,6 +1226,17 @@ shape; the shape destroyed, unshaped at the next commit; a region and a place ou
 clipped and clamped; 10,000 sets before one commit costing one recompute; a radius of 33, a
 region of 65 rectangles and a second shape object each a protocol error; and the frame time with
 six shaped windows, with the same bounds and UNJUDGED rule.
+
+Then the material (task T530, `materials`), on three compositors (scale 1, 2 and 1.5) over a
+background of one colour, so that each picture is known in advance: light, dark and off, each the
+client's tint over the colour with its saturation raised, or not, within 4. The set is pending
+until a commit. A rectangle's own corners are cut; the window's corner band shows no blur past the
+tint (recorded, not judged, on pixman at any scale but 1, T563). A popup's material, and six
+protocol errors (not whole rectangles, 17 of them, a radius of 33 and of -1, a second object, a
+request after the surface is gone). A client gone leaves no picture kept, and a second at rest
+draws no frame and no blur. Eight materials of about an output each are blurred at most twice a
+frame, within the pictures' bound, and then rest. On pixman, a move let go and taken again within
+a frame is judged by its own choice. pixman's one blur at scale 2 is printed, not judged.
 
 Then the outside reviews' round on the shape (`shape_review`, each check naming its point), each
 part on a compositor of its own: `set_controls` and a window geometry at the limits of an int, the
