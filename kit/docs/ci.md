@@ -224,7 +224,9 @@ workflow's own token, not the agents' shared budget). Its lists:
   compiled from. On `main` always. `[debug]` in a commit message asks for it. Every other job
   builds with the release profile, so code compiled only with debug assertions (the renderer's
   verify code, `debug_assert!`, `cfg(debug_assertions)`) is checked nowhere else: a move of the
-  renderer on 2026-12-22 left it uncompilable, unseen for a day.
+  renderer on 2026-12-22 left it uncompilable, unseen for a day. 1m27s a job, the check 43 s
+  with an empty cargo home (run 51070372088, where it failed at that pin as it should): beside the
+  build, so no time to a verdict, about 1.5 runner-minutes a run.
 
 If the comparison cannot be read, or lists 300 files or more, all of them run. The run's summary page
 says which reason applied to each.
