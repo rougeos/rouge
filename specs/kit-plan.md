@@ -113,6 +113,8 @@ Placed on 2026-12-21, in this order after what is already in work:
 
 - **Commands: Messages, the desktop prototype's menus and the Tasks app moved onto the command system (T468), queued 2026-12-22, from T094:** before the menu bar on our desktop is shown for real (T430), since the bar draws an app's menus from its commands; behind the landings in flight.
 
+- **Scrolling with Reduce Motion on (T469), queued 2026-12-22, from T457:** the owner's question first; the change is small either way and goes behind the landings in flight.
+
 ## Waiting
 
 - **Type-ahead across a window opening (T455):** keys typed after the key that opens a window go to that window. The compositor's half of T444; design first, both outside readers. After T444 is on main.
