@@ -1,11 +1,11 @@
 ---
 id: T521
 title: Filled icons in the table content list for Files
-status: queued
+status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:44Z
+updated: 2026-12-22T14:46Z
 parent: T484
 ---
 
@@ -18,3 +18,10 @@ Support the filled variant for a column without changing existing rows or the si
 ## Done when
 
 - [ ] Files can choose a filled glyph in the name column, and existing table columns retain their defaults.
+
+## Log
+
+- 2026-12-22T14:46Z started
+- 2026-12-22T14:46Z Taken by the kit coordinator on the apps' coordinator's request (the owner asked for filled icons in the Files content list in T484's round).
+  - The interface, decided: TableColumn gains isIconFilled (a column's icons drawn as their filled twins; a glyph without one keeps its outline; default as today). The same name Button uses; a column's choice, not a row's.
+  - Given to an agent on kit/t521-table-filled-icon, with a canvas entry and its picture. The Files design branch may use the same name for its preview meanwhile. It lands through kit's checks, one arm64 run, proven on the remote machine first (runners are short today).

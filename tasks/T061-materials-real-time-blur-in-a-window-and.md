@@ -5,8 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T08:43Z
-waiting: the owner
+updated: 2026-12-22T14:46Z
 preview: canvas kit/t061-frost: Materials: frost, choose
 ---
 
@@ -55,6 +54,7 @@ Lean: 1
   - Today: white frost at 80%, no saturation, reads flat. A: macOS's menu as measured, grayer and heavier. B: today's white with macOS's blur and saturation. C: 60% tint, the most see-through.
   - My pick: B for all four. It keeps today's light, clean look, carries the backdrop's color that Today lacks, and the secondary labels stay readable; A reads gray over color, C loses the sidebar's labels over busy spots.
   - your turn: which one, for which surfaces, and any slider changes (or ask for menus and bars split)
+- 2026-12-22T14:46Z owner: This is not enough to decide. I need the windows example too.
 
 ## Done when
 
