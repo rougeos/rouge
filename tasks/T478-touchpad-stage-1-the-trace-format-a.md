@@ -1,11 +1,11 @@
 ---
 id: T478
 title: Touchpad, stage 1: the trace format, a recorder, a replay and a probe app
-status: queued
+status: in-progress
 owner: t271-touchpad
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:10Z
+updated: 2026-12-22T13:12Z
 ---
 
 ## Goal
@@ -25,3 +25,7 @@ Clean room, the owner's word on T271 (2026-12-21): "we'll probably go for our ow
 - [ ] The probe app shows and logs what an app receives for a scroll, a glide, a pointer move, a tap and a pinch: on our desktop as a kit app, and on macOS through public interfaces only; what it logs is one format on both.
 - [ ] A device's name, ids and per-device figures stay out of tracked files; a trace recorded on real hardware is kept untracked until the coordinator has said where such traces may live. Numbers measured on macOS stay out of tracked files until the owner has answered that question.
 - [ ] The desktop workflow runs the new workspace's checks, with their measured time in the check's table; read by the coordinator and on main.
+
+## Log
+
+- 2026-12-22T13:12Z started

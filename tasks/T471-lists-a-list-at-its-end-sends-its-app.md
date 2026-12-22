@@ -5,7 +5,7 @@ status: in-progress
 owner: t042-rebase
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:03Z
+updated: 2026-12-22T13:14Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ Measured by the held-input agent in Messages with its thread at the end: 9,164 R
 
 - [x] The cause confirmed and measured on main first: Range events a second and the process's CPU time over 10 idle seconds, for a list at its end and one in its middle, in Messages and in a small example.
 - [x] Fixed in the library: a list that is not moving sends no Range, at its end or anywhere; an empty range (first past last) is handled on purpose, not by accident.
-- [ ] A check that fails before the fix: an idle list at its end sends no Range event and the app's process uses next to no CPU over a few seconds; in a part and a shard.
+- [x] A check that fails before the fix: an idle list at its end sends no Range event and the app's process uses next to no CPU over a few seconds; in a part and a shard.
 - [ ] Checked by the coordinator and on main; the apps' coordinator told.
 
 ## Log
@@ -72,3 +72,5 @@ Measured by the held-input agent in Messages with its thread at the end: 9,164 R
   - The fix, the commit before the last change of order (remote 20261222-125112-440e): every check passed but range.template.end, which saw nothing because the template list opens at its end. The check now reaches the end from the middle; its rerun on the remote was lost (the machine's queue), so the workflow judges it.
   - Pushed with [x86_64], main merged: d8a76d3a, run 51063511027.
 - 2026-12-22T13:03Z Settled, 13:03Z: the 190 a second (up to 1,228 in one second) belonged to the held-input branch alone. Its hold rebuilt the tree after each answer from the app, and each build sent the list's Range again, which made the hold wait again. main has no such loop. What is main's, and what this task fixes: one Range for each build of the list with an unchanged range, and the empty range past the end. The check rebuilds the tree several times at rest and expects no Range event.
+- 2026-12-22T13:14Z Run 51063511027 on d8a76d3a (main merged): every arm64 job and macOS passed; the part range ran in shard 3, 12 PASS, 32 s. x86_64 running.
+- 2026-12-22T13:14Z checked: A check that fails before the fix: an idle list at its end sends no Range event and the app's process uses next to no CPU over a few seconds; in a part and a shard.
