@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:25Z
+updated: 2026-12-22T09:57Z
 ---
 
 ## Goal
@@ -98,3 +98,13 @@ The renderer update at its gate (T042) changes part of this: it samples letters 
 - 2026-12-22T08:22Z The one renderer patch (the script fallback asks for sans-serif) is on our fork as 32f51fd9, tag pin-2026-12-22e, pushed by the coordinator after reading it: one line in the fontconfig query, a comment and a changelog line.
   - The agent moves the pin on its branch, merges main and runs both architectures; the landing is on that run, with the image-fonts lines and the count of pictures that differ.
 - 2026-12-22T08:25Z Pin moved on kit/t371-fonts to 32f51fd9 (tag pin-2026-12-22e, the sans-serif patch, pushed to the fork by the coordinator), with origin/main merged. Head 48e26867, pushed with [x86_64] for the full run on both architectures.
+- 2026-12-22T09:16Z Run 51010311369 at 48e26867 (pin-2026-12-22e) passed on arm64 and x86_64.
+  - image-fonts: 14 PASS on each architecture. ar, he, th and hi are drawn in Noto Sans Arabic, Hebrew, Thai and Devanagari at 400, 500 and 600; CJK and emoji also pass.
+  - Pictures: 772 of 772 have the same pixels as main's run 51008686063 on both architectures.
+  - Reading the image the first time took 90 s in behaviour-3 (arm64).
+  - Then I merged origin/main again (T440: back-to-back, now in shard 3 beside image-fonts). The new head is 6d814a3e, pushed with [x86_64].
+  - This merge also removes conflict markers that the previous merge had left in changes.md.
+- 2026-12-22T09:57Z Landed on main as 385341ad, from run 51019928810 on 6d814a3e, read by the coordinator on both architectures.
+  - Arabic, Hebrew, Thai and Devanagari are drawn in their Noto Sans face at 400, 500 and 600 (Regular, Medium, Bold), on a page and in a window's first frame; Japanese, Chinese (both), Korean and emoji pass.
+  - The third shard: 567 PASS, no FAIL, nothing UNJUDGED, on arm64 and on x86_64. Pictures: 772 of 772 unchanged against main on arm64, as reported by the agent.
+  - Still to answer before the task closes: where the probe's table at the new pin is kept, and whether a line judges the Han forms with a language set.

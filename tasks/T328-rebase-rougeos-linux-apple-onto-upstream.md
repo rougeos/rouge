@@ -1,11 +1,11 @@
 ---
 id: T328
 title: Rebase rougeos/linux-apple onto upstream aurora-silicon/linux
-status: in-progress
+status: done
 owner: mac-coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-22T08:52Z
+updated: 2026-12-22T08:53Z
 ---
 
 ## Goal
@@ -66,3 +66,8 @@ Tracks the recurring rebase cadence agreed with the owner (same model as rougeos
   - Handed base/variant-apple (40c17018, CI run 50990960880 green) to os-coordinator for merge onto main.
 - 2026-12-22T08:52Z checked: Pass os/tools/kernel-check, CI variant apple (aarch64) build, and bare-metal M1 HIL suite before landing the kernel.bst ref bump
 - 2026-12-22T08:52Z OS coordinator: merged to main. Read before it: the two commits (cleared earlier), the variant's green build (50990960880), and the Mac coordinator's report from the M1: kernel 7.4.0 starts with no failed unit, the machine's area unlocks, the keeper's probe, derive and clear answer at the new numbers and the old number is refused. The merge changes four files of the variant only, which main's own run does not build, so it is pushed with no run
+- 2026-12-22T08:53Z done
+
+## Result
+
+Merged onto main as 4e940980 after green variant-only CI run 50990960880 (113.0 min) and bare-metal M1 Linux 7.4.0 boot + SEP derive/clear verification.

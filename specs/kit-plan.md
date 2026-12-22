@@ -105,6 +105,8 @@ Placed on 2026-12-21, in this order after what is already in work:
 - **X11 apps, before the first release:** one X server per X11 app (T346; owner, answering T277: "One per app.", D196), behind the bar, dock and Settings app; the X server's element is the OS coordinator's.
 - **Queued behind the session's bar, dock and settings:** input methods through the compositor's text-input protocol (T332; the base system keeps the IBus portal off its Flatpak ceiling on that ground).
 
+- **macOS: the first start compiles the shaders at run time (T465), queued 2026-12-22:** 5 to 7 s on a first start with no pipeline cache, measured on the Mac; the renderer's precompiled libraries have been stale since our corner patch. For the week's performance review (the week of 2026-12-28): what regenerating them takes without the renderer's own tests, and what a cold start is with them fresh.
+
 ## Waiting
 
 - **Type-ahead across a window opening (T455):** keys typed after the key that opens a window go to that window. The compositor's half of T444; design first, both outside readers. After T444 is on main.

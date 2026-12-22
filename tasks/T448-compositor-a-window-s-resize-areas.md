@@ -5,8 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:39Z
-blocked: On main (b77a9d70). Waiting on the owner's trial on the laptop, through the Mac coordinator's compositor swap.
+updated: 2026-12-22T09:53Z
 ---
 
 ## Goal
@@ -79,3 +78,34 @@ The values (how far along an edge the diagonal reaches, how far inside the outli
 - 2026-12-22T08:39Z blocked: On main (b77a9d70). Waiting on the owner's trial on the laptop, through the Mac coordinator's compositor swap.
 - 2026-12-22T08:39Z checked: Checked by the coordinator and on main.
 - 2026-12-22T08:39Z Correction: the coordinator ticked 'The owner has tried it on the laptop' by mistake (it meant the item below it) and has unticked it. The owner has not tried it yet.
+- 2026-12-22T09:08Z The owner, 2026-12-22, after trying it on the laptop (relayed by the Mac coordinator):
+  - 'Rounded corner resizing is still not good. The cursor changes way outside the window, and it's hard to find the right place. Look at best practices for this, and what macOS had to change for this when they release 26.'
+  - So the rule landed in b77a9d70 (the grip is everything outside the outline, up to 8 points beyond the rectangle; nothing inside is a grip) is not right. That rule was the coordinator's design.
+  - Next: research first, as asked (what other systems do, what macOS changed with its larger corners), then a proposal, with the band's values changeable on a running session so that the owner can settle them on the laptop without a build for each try.
+- 2026-12-22T09:08Z unblocked: The owner tried it: not good yet. Research and a second design.
+- 2026-12-22T09:10Z The owner tried it on the laptop (relayed by the Mac coordinator, 2026-12-22; the laptop draws at 1.75):
+  - "Rounded corner resizing is still not good. The cursor changes way outside the window, and it's hard to find the right place. Look at best practices for this, and what macOS had to change for this when they release 26."
+  - The coordinator reopened T448 in two stages. Stage 1 is research and a proposal: what macOS 26 changed, measured on the macOS test VM, other systems' values, why the owner's two complaints happen, the values, pictures, and a set_grips control command. It goes to desktop/compositor/docs/proposals/resize-grips.md on branch kit/t448-grips. Stage 2, the build, waits for the coordinator's word.
+  - The macOS test VM runs macOS 27.0.1 (build 26A434); measuring there, under ~/rouge-test/t448, in a session of my own (t448-grips).
+- 2026-12-22T09:35Z Stage 1, macOS measured on the test VM (macOS 27.0.1), a standard window, at scale 1, by pointer shape and by a 6 pt drag at each point:
+  - Its corner is a continuous curve like ours, about 18 pt (fitted from a picture of the window: 22 pt span, as our 1.25 r at r 17.6).
+  - Along an edge: the shape and the drag both from about 3.5 pt outside to 3 pt inside the visible edge. A press past 3 pt inside goes to the app.
+  - Around a corner: one diagonal area, from 2 to 3 pt outside the rectangle to 16 pt in along each edge, cut on the inside at about i + j = 21, so about 7 pt inside the visible curve on the diagonal. Half of it lies inside the window, and a press there resizes; the app does not get it.
+  - Cursor and drag agree at the bottom-right corner; the top-left drag map is spoiled after a resize moved the window (my probe's limit), the shapes there match the bottom-right.
+- 2026-12-22T09:40Z Stage 1 written: desktop/compositor/docs/proposals/resize-grips.md on kit/t448-grips (03f21769), with resize-grips-picture.py, which draws the three rules (main, the proposal, macOS 27 as measured) at 1x and 1.75x under build/t448-grips/.
+  - Why main feels wrong at 1.75: its band runs 0 to 14 px outside the edge, and its corner reaches 32 px from the curve, all of it over the shadow. Nothing on the window's side of the line a hand aims at is a grip.
+  - The pick: out 4, inside 3, corner_inside 6, corner_reach the curve's span (22.5 at r 18). The corner area is 53% inside the window, as macOS's is 43%.
+  - Our own controls are clear by measure: the lights by at least 6 pt, the toolbar's end control by 1.3 pt.
+  - set_grips and grips on the control socket tune every value on a running session.
+  - Waiting on the coordinator's word for stage 2.
+- 2026-12-22T09:40Z blocked: waiting for the coordinator's word on the stage 1 proposal (resize-grips.md)
+- 2026-12-22T09:41Z Stage 1, the research (resize agent; proposal desktop/compositor/docs/proposals/resize-grips.md on kit/t448-grips 03f21769; pictures of main, the proposal and macOS side by side, looked at by the coordinator).
+  - macOS: version 26 kept square corner targets under its larger corners, most of each outside the window; a change to follow the curve came and went in 26.3, and 26.4's notes list it as fixed. Version 27, measured in the test VM: an edge's band runs about 3.5 pt outside to 3 pt inside the visible edge; a corner's area runs along the curve, 43% of it inside the window; a press there resizes and the app gets nothing.
+  - Other systems, from their documentation: bands of 6 to 12 outside the edge, corners as squares or L shapes.
+  - Why main's rule failed the owner, at the laptop's scale: the edge band lies 0 to 14 px outside the edge and the corner reaches 32 px from the curve on the diagonal, all of it over the shadow, with nothing on the window's side of the line a hand aims at.
+  - The second design, approved by the coordinator as the defaults: a band measured from the visible outline, 4 pt outside and 3 inside along an edge; at a corner the band follows the curve, 6 pt inside it to 4 past it, 53% inside the window. A press in the band resizes; the app gets a leave and no press.
+  - Every value is changeable on a running session (set_grips), so the owner settles them on the laptop. A tint that shows the regions follows as a second step.
+- 2026-12-22T09:41Z unblocked: Stage 2 started on the coordinator's word.
+- 2026-12-22T09:41Z started
+- 2026-12-22T09:41Z Stage 2, on the coordinator's word: build the pick as the defaults (out 4, inside 3, corner_inside 6, corner_reach 1.25 r with corner_min 12), with set_grips and grips, checks that fail first against main's rule, then the show tint as a second commit.
+- 2026-12-22T09:53Z Owner's pause (relayed 09:51Z): nothing runs on the Mac from this task. The fail-first unit tests run on the remote build machine (allowed during the pause).

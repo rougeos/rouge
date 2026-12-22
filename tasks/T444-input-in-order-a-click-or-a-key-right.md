@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T09:01Z
+updated: 2026-12-22T09:56Z
 ---
 
 ## Goal
@@ -59,3 +59,54 @@ The first step is a design, not code: what waits for what (presses and keys held
   - First the typing check, as asked: a hold trace in the backend (KIT_HOLD_TRACE) logs, for each key, how long strict order would hold it. Each event sent to the app is followed by a ping, so the app's answer is known as soon as it comes.
   - New behaviour part held-typing: 45 keys at 15 a second into the Tasks app's answer field and into a field whose change handler takes 30 ms, idle and with every core busy.
   - Running on the remote build machine (20261222-090109-e768).
+- 2026-12-22T09:10Z Typing check, first numbers (remote build machine, 18 cores, run 20261222-090839-f310): 45 keys at 15 a second, each pressed for 50 ms, real key input.
+  - Tasks app's answer field, idle: no key and no release held. The app answered each key in 1.9 ms (median), 4.6 ms at worst.
+  - The same with 94% of the cores busy: none held; answers 1.3 ms median, 5.6 ms worst.
+  - A field whose change handler takes 30 ms, idle and loaded: none held; answers 30.4 and 31.2 ms median, 34 ms worst. The next key comes 67 ms later.
+  - All 45 keys reached the field in every case.
+  - So strict order would hold ordinary typing nowhere here. A CI run on 4-core runners, both architectures, is next for the same part.
+- 2026-12-22T09:11Z The typing check, before any patch (the held-input agent, remote run 20261222-090839-f310): ordinary typing would not be held.
+  - 45 keys at 15 a second into the Tasks answer field: 0 keys and 0 releases would wait, idle and with 94% of the cores busy; the app answers a key in about 2 ms, 5.6 ms at worst.
+  - Into a field with a 30 ms change handler: 0 would wait; answers in about 30 ms.
+  - The margin: a key's release waits only if the app takes more than about 50 ms to answer, the next key past about 67 ms.
+  - Next: the same on the 4-core runners, both architectures, then the patch.
+- 2026-12-22T09:16Z The patch is written, not yet built.
+  - Renderer: input-hold.patch under kit/patches/rune/proposed/, on pin-2026-12-22f.
+  - A new module in the host's input folder holds the queue. The host's window event handler gets two calls: one takes an input in, one lets held input go when the loop is about to wait.
+  - Input fed from the hold keeps its arrival time, and a press counts its clicks by it. 6 files, 249 lines.
+  - Backend: busy.rs answers the renderer's question.
+  - An input goes when nothing is outstanding.
+  - Once the window is drawn busy, presses are dropped and keys wait up to 10 s.
+  - Otherwise the input waits, and the app is pinged at once.
+  - KIT_INPUT_HOLD=0 turns the hold off, for measuring without it.
+  - Building on the remote machine against the patched renderer (20261222-091630-c034), in a renderer checkout of this task's own under the slot's build folder. It will be removed when the work there ends.
+- 2026-12-22T09:38Z First runs against the patched renderer, on the remote machine:
+  - The pointer burst that T440 found now passes: 15 of 15 second clicks land, with nothing between the two clicks.
+  - Typing into the Tasks answer field holds no key on an idle machine (45 of 45), the same as before the patch.
+  - Found and fixed on the way:
+  - The inspect interface's idle did not wait for the app's answers or for held input, so checks read the state too early.
+  - A revision refused for a queued commit was retried with no pause.
+  - The hold also waits for earlier input whose handlers the window has queued.
+  - New: part held-drag (a slow slider dragged with the hold and without it), and a key held down against a slow handler in held-typing.
+- 2026-12-22T09:44Z The typing measurement in CI, on 4-core runners (run 51018830849, before the patch, behaviour-2 on both architectures): 0 of 45 keys held in all four cases.
+  - Tasks answer field, idle: the app answers a key in 0.33 ms (median) on arm64 and 0.43 ms on x86_64.
+  - The same with every core busy: 1.25 and 2.3 ms.
+  - The 30 ms field: about 30-31 ms, idle and loaded.
+- 2026-12-22T09:51Z With the patched renderer, on the remote machine (20261222-094833-b610 and the runs before it):
+  - back-to-back: every case passes, pointer and keyboard, at once and against the app taking 150 ms. The three KNOWN cases print FIXED.
+  - Typing into the Tasks answer field: 0 of 45 keys held, idle and with every core busy.
+  - Stall past the busy limit (1.6 s): the keys typed meanwhile land after it, in order ("!abc"). A click made while the window was drawn busy is not delivered.
+  - Key repeat, a key held 1.6 s against a 150 ms handler:
+  - With the hold, 8 repeats reached the field, one per answer, and typing stopped 59 ms after the release.
+  - Without it, the field took all 22 repeats as they came.
+  - wtype's own keymap has keys that never repeat, so the test pointer tool now has a virtual keyboard with a desktop keymap.
+  - A drag on a slider whose handler takes 12 ms a change, 3 drags in each of 2 launches, with and without the hold:
+  - No jump: the largest step between two changes is 16 thousandths of the range in both.
+  - The release takes 37 ms (median) with the hold and 26 ms without. It waits for the one answer outstanding.
+  - Frame intervals: 17.7 ms median in both. The worst is 23.5 ms with the hold and 20.1 ms without.
+- 2026-12-22T09:56Z Scrolling with the hold and without, the 10,000-row list (tests/bench/lists.py, 800x600), 3 launches each, alternating, on the remote machine (20261222-095203-1bba). Frame work in ms, median of each launch:
+  - Wheel: 1.09, 1.78, 1.84 with the hold; 1.85, 1.51, 1.86 without.
+  - Fling: 2.05, 2.24, 2.10 with the hold; 2.20, 2.20, 2.22 without.
+  - Slow scroll: 2.01, 2.45, 2.26 with the hold; 2.48, 2.35, 2.21 without.
+  - No blank frames in any launch. Frames over budget in the fling: 3, 5, 4 with the hold; 6, 4, 6 without.
+  - Not explained: in two of the three fling launches with the hold, one frame's work was 17 and 21 ms. The worst without the hold was 6 ms. The p95 is the same (4.0-4.4 ms). A scroll starts no hold, so this is probably noise on the shared machine, but it is not shown to be.

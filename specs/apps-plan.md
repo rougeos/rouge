@@ -11,6 +11,7 @@ Apps owns working versions of the [first-party apps](17-first-party-apps.md). Th
 4. **Prove separate delivery for a packaged app.** Most apps get their own signed Flatpak from our registry and share the framework. T245 covers the framework, registry format and trust setup. T288 covers the offline baseline for core Flatpaks and choosing the newer copy. Files and Settings ship directly in the image ([D203](../decisions/D203-how-our-apps-are-built-and-delivered.md)).
 5. **Decide how components contribute to Settings (T398, Q208).** Review the [proposal](18-settings.md) for an account provider delivered separately and a page drawn by Settings. T399 to T401 cover the page, service boundaries and precedents. T403 covers running a Flatpak process inside that flow.
 6. **Propose the shared data design (Q209)** before starting a second app that needs libraries and adapters. The [first proposal](19-adapters.md) covers Mail and the Apple and Google packages (T405, D500, Q500). Trace how a configured account selects protocol adapters (T406) and how a local edit reaches one without delaying [reactive queries](10-reactive-data.md) (T407). Check that the same lifecycle works for other apps, including cloud storage in Files and separate Photos libraries (T408). Allow future first-party services to reuse the signed-in system account (T409).
+7. **Terminal belongs with the developer experience (T458).** The system terminal is exclusive to development images. The [candidate review](../decisions/D502-terminal-and-development-images.md) keeps the emulator and multiplexing choices open (T459, Q150).
 
 ## Data and implementation language
 
@@ -26,6 +27,7 @@ These are candidate first versions. The [app list](17-first-party-apps.md) holds
 | --- | --- | --- |
 | [Files](16-files-app.md) (T117) | Browse Home (`~/user`), show every entry and follow changes without writing files. | Ordinary directory watches work. Measure first-frame opening with no window already open. Cache budget and visibility outside Home remain open (Q206, Q31). |
 | Notes | Edit a note in a local library and reopen it after quitting. | The template keeps titles in memory. Use persistent app storage and plan for multiple libraries. |
+| Onboarding (T461) | Resume an interrupted [setup flow](10-reactive-data.md#onboarding-without-a-step-counter) at the first applicable unanswered question, including a partially edited answer. | Decide the scope before and after sign-in with OS and Kit (Q502). Reuse Settings values for shared choices. |
 | Settings | Show actual battery state in the approved layout. | Kit's design and controls (T372, T279), OS data (T379). Account and preference scope is open (Q208). |
 | Preview (T103) | Open a local image, then a PDF. | Share rendering with Quick Look (T102). Editing scope is open (Q163). |
 | Messages | Send and receive in one real conversation. | Choose a provider and account access. The prototype simulates replies. |
@@ -34,6 +36,8 @@ These are candidate first versions. The [app list](17-first-party-apps.md) holds
 | Browser | Open a URL and navigate back. | Kit's Chromium web view on Rouge, macOS and Windows (D69). |
 | Video player | Play and pause a local file. | Media decoding, a video surface and audio output. |
 | Passwords | Save and retrieve a login. | Keychain (Q180) and the owner's rules for agent access (Q210). |
+| Task Manager (T464) | Show running apps and their CPU and memory use. | Decide which processes to include and what actions to offer (Q503). Coordinate with the desktop’s background activity indicator (D85) and low-memory dialog (D197). |
+| Terminal (later) | Open a shell in the selected development sandbox. | OS session access, Kit support for grid rendering, keyboard input and composition. The system shell is limited to development images. |
 | App store | Search the catalog and inspect permissions. | OS installation and permission interfaces. Store packaging remains open (Q212). |
 
 Also in the queue are screen capture with window shadows (T065, compositor support and Q158) and the ChatGPT and Claude desktop clients (T082, distribution and sandbox questions in Q160). Music is open (Q207).

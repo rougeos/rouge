@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T09:00Z
+updated: 2026-12-22T09:31Z
 ---
 
 ## Goal
@@ -80,3 +80,5 @@ What would lift it: a part declares itself (its name, its shard) in a file of it
   - tests/ci/behaviour-shards had come back in the T418 merge (9e65e540) though nothing read it; deleted again.
   - closing.py: its UNJUDGED and FAIL texts, and its docstring, now say what flick.py says (T437: arm64 in the workflow).
   - Docs: a branch run is now 10 jobs (T437's compositor plus a fourth shard), 17 on main.
+- 2026-12-22T09:29Z Pushed 95477a76 [x86_64] after T438's run ended; run 51022557418 in progress.
+- 2026-12-22T09:31Z Merged kit/t438-speed-gauge into kit/t436-parts (coordinator's plan: one landing run for both) as dce716d3 [x86_64]; no conflict. Run 51022860708 is the landing run for T436 and T438; 51022557418 is superseded.

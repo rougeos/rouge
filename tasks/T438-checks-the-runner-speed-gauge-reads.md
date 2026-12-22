@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:54Z
+updated: 2026-12-22T09:31Z
 ---
 
 ## Goal
@@ -85,3 +85,10 @@ What would lift it: a gauge that tracks the checks' real work. Measure several w
   - speed-reference.json holds both references and Panning's morning render.
   - ci.md has the six jobs' table, the rule, and that UNJUDGED prints only for a result that would otherwise have failed.
   - Checked on the remote: runner_speed() gives both ratios and judged_by, and too_slow() names the figure.
+- 2026-12-22T09:29Z Landing run 51015072345 (a09494a3) green on both architectures.
+  - conformance (arm64): steady 5.6 ms, ratio 0.95; cold 11.22 ms, 0.94; judged by steady, 0.95. Panning's ratio to its morning render: 1.03 (assistive round) and 1.03 (switch).
+  - conformance (x86_64): steady 6.52 ms, 1.09; cold 13.65 ms, 1.33; judged by the larger, 1.33. Panning: 1.41 (assistive round) and 1.23 (switch).
+  - Read: on x86_64 the cold ratio is the nearer to Panning's (1.33 against 1.23 to 1.41), the steady one under it (1.09). On arm64 both are within 0.1 of Panning.
+- 2026-12-22T09:30Z The run with both figures (51015072345 on a09494a3, green on both architectures, as reported by the agent): arm64 steady ratio 0.95 against the real render's 1.03; x86_64 steady 1.09 and cold 1.33 against the real render's 1.41 and 1.23, so there the cold figure is the one that follows a slow runner, and the rule (the larger of the two) picked it.
+  - Not landed on that run: main's framework tree moved three times since the branch's base (T433, T432, T440). The branch is merged into T436's, and one run lands both.
+- 2026-12-22T09:31Z Merged into kit/t436-parts as dce716d3; run 51022860708 is T438's landing run, with T436 (main's T432, T433, T440 included).
