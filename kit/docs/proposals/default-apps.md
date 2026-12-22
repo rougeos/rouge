@@ -106,21 +106,25 @@ is the owner's (T572, Q504).
 - **An address of a scheme of ours** (a settings page, an agent's action, a store page) is
   untrusted text to the app that receives it. It acts only with the person.
 
-## A choice for the coordinator
+## How the person's choice is written
 
-**How the person's choice is written.** The OS coordinator's rule is "through GIO's own call,
-never by editing the file". Our apps are not GIO apps: following it means linking GLib's GIO into
-the framework's native module for one call.
-- **A, link GIO for this one call** (`g_app_info_set_as_default_for_type`). The file is written
-  exactly as every reader expects. It costs GLib in every app of ours, or in the one process that
-  writes (Settings), loaded only there.
-- **B, our own writer**, following the specification: one `[Default Applications]` line, every
-  other line kept as it was, the file replaced atomically. Checked by `gio mime` reading it back
-  in a test. It costs a second writer of a shared file, which the OS coordinator's rule exists to
-  avoid.
+The OS coordinator's rule is that the file is written through the platform's own writer, never by
+editing it. The proposal's choice (the kit coordinator, 2026-12-22): the writing process starts
+the platform's own command-line tool for it, by its path, with validated arguments, and never
+through a shell, as the system values for sound are written.
+- The kind is checked against the registered kinds (the MIME database).
+- The app's id is checked against the installed entries that declare that kind.
+- Only Settings and the chooser's "always" do it.
 
-I lean A, loaded only in the process that writes (Settings and the chooser's "always"), since
-only two places write. It is the OS coordinator's rule, and the cost stays out of every other app.
+Which tool depends on what the image has, and that is the OS coordinator's to say: GIO's
+command-line tool (`gio mime`) if it is there, otherwise the freedesktop one (`xdg-mime default`).
+If neither is on the image, this becomes a question for the owner.
+
+Two others were weighed and set aside:
+- Linking GIO into one of our processes. It is under the LGPL, and a dependency that is not MIT
+  is the owner's call each time, which is not asked for when there is a way without it.
+- Our own writer, following the specification. That makes two writers of one file, by two
+  readings of a spec.
 
 ## What it asks of others
 
@@ -130,14 +134,15 @@ only two places write. It is the OS coordinator's rule, and the cost stays out o
   - the image's defaults list and its two lint lines, when two apps declare one kind;
   - the lint refusing the kinds above;
   - trying, on the image, what `OpenURI` does with no backend, and the rule that a Flatpak
-    exports only files named after its id. Both are the OS coordinator's reading, not tried.
+    exports only files named after its id. Both are the OS coordinator's reading, not tried;
+  - which tool writes the person's choice on the image (`gio mime` or `xdg-mime`).
 - **Apps:**
   - Files calls the one entry point and shows its outcomes;
   - Settings' Default Apps, its scope the owner's (T572).
 - **Kit:**
   - the entry point and its outcomes;
   - the chooser, and the portal's chooser backend;
-  - the writer of the person's choice (A or B above);
+  - the writer of the person's choice: the platform's tool, started with checked arguments;
   - `kit.opens` refusing the kinds that run something.
 
 ## Steps, when it is built
