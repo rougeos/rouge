@@ -5,7 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T00:04Z
+updated: 2026-12-22T00:08Z
 ---
 
 ## Goal
@@ -31,3 +31,14 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
 - [ ] The first screens mocked up in the chosen layout: the ones a person meets first and the ones that are ours alone (accounts, backup, updates, display, trackpad and keyboard, appearance)
 - [ ] Icons for the areas: a proposal of the set and its style, drawn where our icon set lacks them
 - [ ] The owner has gone through it in a design round and said what is right; the map proposed to the coordinator as a spec
+
+## Log
+
+- 2026-12-22T00:05Z started
+- 2026-12-22T00:07Z Started on branch kit/t372-settings-design (from main at 568ee781).
+  - Reading the rules (design rounds, component style, app structure, review checklist) and the prototypes; the specs and decisions behind each area are being gathered for the map.
+- 2026-12-22T00:07Z Owner, 2026-12-22, a note for the design:
+  - "I find the macOS settings utterly confusing. We need to really find a way to crack a simpler organization structure and layout that makes it truly easier for people to find what they're looking for. Also: great, fast search."
+  - So macOS's settings are not the model for the organization: the map starts from what a person is looking for, and the structure and the layout are the design problem of this task, with search as a first-class way in. Given to the agent.
+- 2026-12-22T00:08Z Changed course on the owner's note (passed on by the coordinator): the organization and search are the design problem; macOS is the reference to beat, not the model.
+  - Outline sent to the coordinator: a list of 52 things people go to settings for, three candidate structures (ten rooms; flat things; home first) tested against it, and search over an index of every setting.
