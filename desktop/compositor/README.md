@@ -522,9 +522,8 @@ shares no build with the renderer.
     own size, as before).
   - *Input.* The compositor answers every press on a frame itself, and the client sees none: a
     drag on the bar moves the window; a press in the band around its rounded outline, or on the
-    bar's top 4 points, resizes from that edge or corner (below, "Where a window resizes"); a double
-    press on the bar (within
-    0.5 s) zooms it, or back; a button acts on a release inside it, and a release elsewhere does
+    bar's top 4 points, resizes from that edge or corner (below, "Where a window resizes"); a
+    double press on the bar (within 0.5 s) zooms it, or back; a button acts on a release inside it, and a release elsewhere does
     nothing. Close asks the app to close; minimize waits for the dock (D202): it is drawn
     disabled (its inactive piece, on an active window too) and takes no press; zoom maximizes and
     back. The pointer over a frame is the
@@ -552,8 +551,8 @@ shares no build with the renderer.
   they enter, and sums with them are done in 64 bits. The drag region takes the primary button
   alone, with no other held and no grab in progress, and a popup above it wins. The radius drawn
   is bounded by half the window's smaller side; an explicit 0 is square. A shaped window also gets
-  the resize band around its outline, at its own radius (below, "Where a window resizes"). Maximized: no radius or shadow, the buttons and the drag
-  region still work; fullscreen: none of them. A window with a server frame ignores its shape. The
+  the resize band around its outline, at its own radius (below, "Where a window resizes").
+  Maximized: no radius or shadow, the buttons and the drag region still work; fullscreen: none of them. A window with a server frame ignores its shape. The
   shape is the toplevel's: it is cleared with it. The bounds (a radius above 32, a region of more
   than 64 rectangles, a second shape object, a request after the toplevel is gone) are protocol
   errors, logged in one line.
@@ -577,7 +576,7 @@ shares no build with the renderer.
     | Value | Now | Why |
     | --- | --- | --- |
     | The band outside the outline (`EDGE_BAND`) | 8 points | as before T448; macOS's is about 4 |
-    | The diagonal's reach along an edge | `max(1.25 r, 8) + 8` points: 20.5 at r 10, 16 square | 1.25 r is where the curve leaves the edge; macOS's corner target was 19 points before its version 26 |
+    | The diagonal's reach along an edge | `max(1.25 r, 8) + 8` points: 20.5 at r 10, 16 square | 1.25 r is where the curve leaves the edge; macOS's corner target is a square of 19 points, about 15 of them inside |
     | Inside the outline (`INSIDE`) | 0 | macOS takes about 3 points inside an edge and more at a corner; ours would take presses from an app's controls at its edge |
 
 - **What is drawn and hit follows the decoration mode a client committed.** A server frame, the

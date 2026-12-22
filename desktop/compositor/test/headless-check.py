@@ -9140,8 +9140,9 @@ STEP_SECONDS = {
     "desktop_corners": (8, 10),
     "focus_feed": (8, 8),
     "focus_after_menu": (8, 8),
-    # T448: not yet measured on a runner.
-    "corner_grips": (8, 8),
+    # T448: 17.5 s and 17.6 s on the remote build machine, one and a half
+    # times that for a hosted runner; not yet measured on one.
+    "corner_grips": (26, 26),
 }
 DEFAULT_SECONDS = 15
 SHARD_TOTAL = [0]
