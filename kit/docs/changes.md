@@ -32,8 +32,8 @@ Each entry says what changed, and one of:
 - **Note. A removed element's descendants let go of their handlers** (T541). Nothing to change.
   When a part of a screen was removed (a window's content closed, a list's row, a dialog), its
   outermost element was forgotten, but every element inside it stayed reachable with its props:
-  about 2 MB a cycle in a kept app opening and closing a window of 1,000 buttons. Now each is
-  forgotten after the commit that removes it.
+  about 1.7 MB of private memory a cycle in a kept app opening and closing a window of 1,000
+  buttons. Now each is forgotten after the commit that removes it.
   - What an author can see: an event already on its way to an element inside a removed part (a
     press, a key, a scroll that crossed the removal) no longer calls that element's handler, as
     it already did not for the part's outermost element. A ref the app kept to a removed element
