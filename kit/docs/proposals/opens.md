@@ -168,7 +168,12 @@ nothing.
 - **A refusal after the check.** Files opens some folders, not every folder (those under Home).
   The declaration says kinds, and the app may still refuse a path once it has been started. The
   bus's success then still means "taken": the app leaves its view as it was, and the caller is
-  not told. The way back is a reply that waits for the app's handler, bounded in time. It needs a
+  not told. And the window has come forward already: a launch that passes the check is
+  delivered, and delivering it brings the window forward before the app's handler runs. So a
+  folder outside Home, once Files declares folders, raises Files' window for a path Files then
+  declines (the apps coordinator, 2026-12-22). Only the refusal by kind raises nothing. Until the
+  way back exists, this is a documented limit: the app keeps its view, and the raise stands. The way back is a reply that waits for the app's handler, bounded in time, with the window
+  brought forward only once the handler has taken the launch. It needs a
   reply that the bus thread can send later, and whether `rune-dbus` allows that has not been
   read. It is its own task, not part of this one.
 - **Defaults by kind of file:** which app opens a kind by default, and how the person changes it.
