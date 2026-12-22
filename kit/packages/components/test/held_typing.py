@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 sys.path.insert(0, TASKS_TEST)
 from kitapp import RUN, App, centre, find, loadavg, pointer  # noqa: E402
-from key_delay import FIELD, TEXT, TOOL, prepare, select  # noqa: E402
+from key_delay import FIELD, TEXT, TOOL, prepare  # noqa: E402
 
 KEYS = 45
 GAP_MS = 1000 / 15
@@ -86,17 +86,41 @@ def summary(es):
     return out
 
 
-def reveal(a, file):
-    """Scrolls the task list (a virtual list: rows off its view are not in the tree) until the
-    task's row is in the tree, for key_delay.select to press it."""
+def walk(n):
+    yield n
+    for c in n.get("children") or []:
+        yield from walk(c)
+
+
+def select(a, file):
+    """Shows the task in the details pane and puts the keyboard in its answer field. The task list
+    is a virtual list (rows off its view are not in the tree): it is scrolled to the row first."""
     y = 0
     for _ in range(60):
         if find(a.tree(), f"tasks-list-{file}"):
-            return
+            break
         y += 300
         a.inspect.call("scroll", id="tasks-list-list", y=y)
         time.sleep(0.15)
-    raise RuntimeError(f"the task list has no row for {file}")
+    a.action(f"tasks-list-{file}")
+    for _ in range(200):
+        if find(a.tree(), FIELD):
+            break
+        time.sleep(0.05)
+    t = a.tree()
+    if not find(t, FIELD):
+        title = (find(t, "tasks-details-title") or {}).get("label")
+        ids = sorted({n.get("id") for n in walk(t) if (n.get("id") or "").startswith("tasks-details")})[:20]
+        raise RuntimeError(f"no answer field for {file}: the details show {title!r}, ids {ids}")
+    fb = find(t, FIELD)["bounds"]
+    sb = find(t, "tasks-details-scroll")["bounds"]
+    if fb[1] + fb[3] > sb[1] + sb[3]:
+        a.inspect.call("scroll", id="tasks-details-scroll", y=fb[1] - sb[1] - 120)
+        time.sleep(0.5)
+    x, y = centre(a, FIELD)
+    pointer("move", int(x), int(y))
+    pointer("click")
+    time.sleep(0.4)
 
 
 class Load:
@@ -152,7 +176,6 @@ def main():
         pointer("move", int(x), int(y))
         pointer("click")
         time.sleep(0.5)
-        reveal(a, short)
         select(a, short)
         failed += not case(a, "tasks-idle", False, True)
         failed += not case(a, "tasks-loaded", True, False)
