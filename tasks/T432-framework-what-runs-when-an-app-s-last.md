@@ -1,11 +1,11 @@
 ---
 id: T432
 title: Framework: what runs when an app's last window closes
-status: queued
-owner: coordinator
+status: in-progress
+owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:39Z
+updated: 2026-12-22T05:48Z
 ---
 
 ## Goal
@@ -23,3 +23,8 @@ With apps keeping their working state in the database (D501), an app must have o
 - [ ] It is decided and written in the framework's docs what an app may rely on when its last window closes (a last event with a bound on its time, or nothing and writes are always made as they happen), agreed with the apps' coordinator.
 - [ ] The canvas control server leaves no socket file behind when its window closes; a check holds it.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-22T05:48Z assigned: localization agent
+- 2026-12-22T05:48Z started

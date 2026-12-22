@@ -2,10 +2,10 @@
 id: T435
 title: Live queries: a nested transaction that fails leaves nothing, and a bigint parameter
 status: queued
-owner: unassigned
+owner: live-query agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:05Z
+updated: 2026-12-22T05:48Z
 ---
 
 ## Goal
@@ -23,3 +23,7 @@ Neither bites the first app today; both will bite silently when they do.
 - [ ] A nested transaction is a savepoint: one that throws leaves nothing of its own writes when the outer transaction goes on; a test fails on today's code first.
 - [ ] A bigint parameter works in a live query and in its key; a test holds it.
 - [ ] Checked by the coordinator and on main; an entry in the notes for app authors.
+
+## Log
+
+- 2026-12-22T05:48Z assigned: live-query agent
