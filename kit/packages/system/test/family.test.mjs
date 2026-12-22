@@ -30,6 +30,8 @@ writeFileSync(planFile, JSON.stringify({
   writable: { lines: [first("writable"), value("writable", "value", { n: 5 })], then: "wait" },
   refusing: { lines: [first("refusing"), value("refusing", "value", { n: 6 })], then: "wait",
     answer: { result: "refused", detail: "Object '29' not found" } },
+  silent: { lines: [first("silent"), value("silent", "value", { n: 7 })], then: "wait",
+    answer: { result: "unavailable", detail: "the session manager's tool did not answer in 2 s" } },
 }));
 
 const { watch, current, write } = await import("../src/index.ts");
@@ -114,6 +116,14 @@ test("a refusal, in the service's words, and the value unchanged", async () => {
   await until(() => current(s).kind === "value", "a value");
   assert.deepEqual(await write(s, { n: 9 }), { kind: "refused", detail: "Object '29' not found" });
   assert.deepEqual(current(s), { kind: "value", value: { n: 6 } });
+  stop();
+});
+
+test("a tool that did not answer: unavailable, with the helper's words", async () => {
+  const s = source("silent");
+  const stop = watch(s, () => {});
+  await until(() => current(s).kind === "value", "a value");
+  assert.deepEqual(await write(s, { n: 1 }), { kind: "unavailable", detail: "the session manager's tool did not answer in 2 s" });
   stop();
 });
 

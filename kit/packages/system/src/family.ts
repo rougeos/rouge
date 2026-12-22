@@ -19,7 +19,7 @@ import type { Source, SystemValue, WritableSource } from "./sources.ts";
 export type WriteResult =
   | { readonly kind: "done" }
   | { readonly kind: "refused"; readonly detail: string }
-  | { readonly kind: "unavailable" }
+  | { readonly kind: "unavailable"; readonly detail?: string }
   | { readonly kind: "invalid" }
   | { readonly kind: "superseded" };
 
@@ -107,7 +107,9 @@ function onLine(family: Family, line: string): void {
     if (resolve === undefined) return;
     family.pending.delete(o.write);
     const kind = typeof o.result === "string" && RESULTS.has(o.result) ? o.result : "unavailable";
-    resolve(kind === "refused" ? { kind, detail: typeof o.detail === "string" ? o.detail.slice(0, 400) : "" }
+    const detail = typeof o.detail === "string" ? o.detail.slice(0, 400) : undefined;
+    resolve(kind === "refused" ? { kind, detail: detail ?? "" }
+      : kind === "unavailable" && detail !== undefined ? { kind, detail }
       : { kind } as WriteResult);
     return;
   }
