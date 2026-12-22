@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:19Z
+updated: 2026-12-22T18:24Z
 ---
 
 ## Goal
@@ -90,3 +90,6 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - Framework half written on kit/t530-material-app (8e747af0): isWindowMaterial, translucent:, the backend's material.rs, the frame's chrome bg-chrome translucent:bg-material, changes.md and protocol.md entries.
   - Checks: step materials in headless-check.py (light, dark, off at scale 1 and 2, pending, corners, popup, six protocol errors, client gone, idle line, the bound with 8 materials, pixman's one-blur time as a NOTE).
   - Job 20261222-181915-1fa3 submitted: compositor build, clippy, units, the materials step, the look's drag counts, then the renderer with the accessor patch and the window and shell parts.
+- 2026-12-22T18:23Z Pictures with the product's window shadow, at scales 1, 1.5 and 2, light, dark and off, on both painters, are in the agent's worktree (37 pictures). The coordinator looked at three. One flaw, on the cpu painter at 1.5 only: a small light square at each corner of a dark material, from the painter's resampled corner pieces; left out of this work as T563, since the corner is already soft there without the material. Open: the cpu painter's frozen drag at scale 2 drew frames as slowly as the live one (median 17 ms); the agent's next job says whether the move was frozen at all.
+  - Since the first pictures: owed blurs are served oldest first, a material past the bound waits without asking for frames, a picture check step is written, and the app's half exists on its own branch (the prop, the translucent: variant, the frame's chrome).
+- 2026-12-22T18:24Z Job 20261222-181915-1fa3 failed at clippy (-D warnings): eight findings in my code (too many arguments on window_framed, needless borrows of the shaders, a float's precision, two in the request's parsing). Fixed; the materials step now also judges the window's corner band at 1, 2 and 1.5 (recorded, not judged, on pixman at 1.5: T563). Resubmitted as 20261222-182413-1eff.

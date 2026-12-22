@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:18Z
+updated: 2026-12-22T18:23Z
 ---
 
 ## Goal
@@ -79,3 +79,7 @@ What is not known yet and comes first, as a short written design: where each val
 - 2026-12-22T18:18Z Remote job 20261222-180755-0168 (cf65b48e): build passes; headless system_keys passes on both renderers (3.6 s pixman, 3.5 s gles), focus_feed passes too.
   - Unit tests did not compile: three older queue tests built Queue without the new fields. Fixed in 14d641c7.
   - Job 20261222-181829-0b83 runs the unit tests and clippy again.
+- 2026-12-22T18:23Z Step 1, compositor's side: checks pass on the remote.
+  - Job 20261222-181829-0b83 (14d641c7): unit tests 103 passed, clippy clean.
+  - Earlier job: headless system_keys and focus_feed pass on both renderers.
+  - The readers' prompt and diff are prepared in the worktree's gitignored build/t555-review/ and handed to the coordinator, who starts both outside readers.

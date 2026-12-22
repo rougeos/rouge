@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:17Z
+updated: 2026-12-22T18:21Z
 ---
 
 ## Goal
@@ -59,3 +59,9 @@ An app that is kept for hours with no window (Files, by design) should hold what
 - 2026-12-22T18:11Z On the coordinator's word, job 3 is cut to about 35 minutes. On kit/t541-forget it runs the first set (menus, dialogs, cross-fade, animated-number, closing, lifetime, canvas-reload) three rounds at 2 CPUs and three at 4, then lists and windows once at 2 CPUs. The workflow on both architectures is the rest of the proof. It goes in after job 2, which is fourth of five in the line.
 - 2026-12-22T18:16Z A change of plan by the coordinator: the reconciler's fix goes straight to a workflow run on its own branch instead of a 35-minute job on the remote machine, since the workflow has runners free (main's last run: 16 minutes, no job waiting) and the remote line is five deep.
 - 2026-12-22T18:17Z On the coordinator's word, job 3 is dropped and the workflow is the proof for the reconciler's fix. kit/t541-forget has main merged; head 88da4703, with [x86_64-now] in its message, starts the run: every part once on both architectures. Job 2 (the native side) keeps its place in the remote line.
+- 2026-12-22T18:21Z Job 2 (20261222-180841-4ace, with the fix, 80 cycles, 4 CPUs):
+  - forget.test.mjs: 3 of 3 pass.
+  - Private_Dirty after a close: 84.7 MB at the 1st, 93.0 MB from the 5th to the 35th, then 106.9 to 107.1 MB from the 40th to the 80th. JS heap in use flat at about 6.2 MB, the map at 0, the core's tree at 0.
+  - The one step is a single allocation of glibc's own mappings doubling: mmapped bytes go from 14.7 to 28.6 MB between cycles 35 and 40, exactly the step in bytes in use (30.8 to 44.7 MB). In job 1 the same step came between cycles 10 and 20. Nothing grows over the 40 cycles after it. A table grown with the count of windows would have doubled again by then, so it looks bounded. Its owner is not named yet.
+  - malloc_trim after the 80th close: 107.1 to 84.5 MB (-22.6 MB, all from [heap]); glibc then still reports about 43 MB free.
+  - Job 4 (20261222-182104-46b9): 120 cycles, the large mappings named by their first bytes, then ten cycles trimmed at each close, with the trim's time and the next open's.

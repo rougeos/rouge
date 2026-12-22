@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-22T16:59Z
+updated: 2026-12-22T17:48Z
 ---
 
 ## Goal
@@ -66,3 +66,4 @@ Shown live on an M1 MacBook Air on Linux 7.4.0: Wi-Fi, Bluetooth, and the Touch 
   - kernel-check: 7.4.0-rouge-apple, 16 KiB, 7010 options, 0 missing; bootc lint: 17 passed, 1 skipped; seal-variant: 860/860 module deps, 11/11 required storage modules, UKI digest matches.
   - Exact owned files for variants/apple/fwextract.bst (7) and variants/apple/config.bst (11) verified in owners-apple-aarch64.json.
   - Handed to os-coordinator for merge onto main; downloading image-apple-aarch64 for cold-boot bare-metal M1 verification.
+- 2026-12-22T17:48Z Merged onto main as 22ec87f5 by os-coordinator (#2640). Remaining verification before marking done: bare-metal M1 cold-boot check of 51ec6472 (systemd-analyze blame for udev-settle + fwextract, early-boot firmware warnings, automatic Wi-Fi/BT/Touch ID bring-up).
