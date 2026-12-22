@@ -2,12 +2,10 @@
 id: T224
 title: App icons: a set of rich SVG icons for the core apps
 status: in-progress
-owner: app icons agent
+owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T03:42Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T07:28Z
 ---
 
 ## Goal
@@ -42,6 +40,10 @@ If the set is accepted, next: the masters go into the design folder with a palet
 4. Something else (I'll write it)
 
 Lean: 1
+
+## Answer
+
+- 2026-12-22T07:27Z option 3: Some need redrawing (I'll say which); I'm not the biggest fan of the new icons we've added. I think they look too childish and not precise enough. I think the calendar, the days are kind of weird. The messaging app, I think one bubble would be enough. The photos, I don't like the color. The notes, it looks more like a document than a note. Music, it looks childish. Video, I don't know if people still associate the clap. Passwords, I think the lock is too big. Software, I don't think people will understand what that icon is. Terminal, I think it's too big. Agents, this is, this is too basic to amateur. And tasks and calculator, we don't need them for now.
 
 ## Done when
 
@@ -156,3 +158,10 @@ Lean: 1
   - Known and left as they are: Messages, Passwords, Tasks and Browser are the four closest hues and hold apart by their symbols only; Terminal's white prompt on a dark tile is close in idea to macOS's.
   - If the set is accepted, next: the masters go into the design folder with a palette file, the build makes the sizes a launcher reads, and the dock and app grid prototypes use them.
   - (1: Good as a first set, colors as proposed (Terminal dark, Calculator amber): put them in the repository; 2: Good, with other colors (I'll say which of 2b and 3b); 3: Some need redrawing (I'll say which); 4: Something else (I'll write it))
+- 2026-12-22T07:27Z answered: option 3 (Some need redrawing (I'll say which)); I'm not the biggest fan of the new icons we've added. I think they look too childish and not precise enough. I think the calendar, the days are kind of weird. The messaging app, I think one bubble would be enough. The photos, I don't like the color. The notes, it looks more like a document than a note. Music, it looks childish. Video, I don't know if people still associate the clap. Passwords, I think the lock is too big. Software, I don't think people will understand what that icon is. Terminal, I think it's too big. Agents, this is, this is too basic to amateur. And tasks and calculator, we don't need them for now.
+- 2026-12-22T07:28Z The owner's answer, 2026-12-22, option 3 (some need redrawing), in their words:
+  - 'I'm not the biggest fan of the new icons we've added. I think they look too childish and not precise enough.'
+  - 'I think the calendar, the days are kind of weird. The messaging app, I think one bubble would be enough. The photos, I don't like the color. The notes, it looks more like a document than a note. Music, it looks childish. Video, I don't know if people still associate the clap. Passwords, I think the lock is too big. Software, I don't think people will understand what that icon is. Terminal, I think it's too big. Agents, this is, this is too basic to amateur.'
+  - 'And tasks and calculator, we don't need them for now.'
+  - The coordinator's reading, not the owner's words: the four chosen first (Files, Settings, Browser, Mail) stand and are the bar for precision; the ten others are redrawn against them; Tasks and Calculator leave the set for now.
+- 2026-12-22T07:28Z assigned: icons agent
