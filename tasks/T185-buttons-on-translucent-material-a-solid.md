@@ -5,7 +5,8 @@ status: in-progress
 owner: t185-material-buttons
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T16:21Z
+updated: 2026-12-22T16:24Z
+waiting: the owner
 preview: canvas kit/t185-dark-buttons: Buttons on a material: solid and raised (try)
 ---
 
@@ -74,6 +75,19 @@ Lean: 1
 - 2026-12-22T16:05Z agent: I read "the icons ... through their border" as the buttons' edges, as in dark. If you meant the glyphs inside the buttons, tell me and I'll try that instead.
 - 2026-12-22T16:21Z owner: By changing the shade I meant changing the solid shade of the window background so that we can keep on using white buttons.
 - 2026-12-22T16:21Z agent, state: working on it: white buttons, the window's opaque chrome in a few grays
+- 2026-12-22T16:23Z agent, iteration 5: Understood: the buttons stay white, and the window's chrome gets a gray instead.
+  - The rows now show A's white buttons (with the 3D edge) on the chrome as settled in T061 (white), then on #f5f5f5, #ededed and #e5e5e5, and today's buttons on #ededed to compare.
+  - The switch at the top sets the Files windows' chrome the same way; it opens on #ededed. Dark is unchanged: A on #181818.
+  - One thing to look at: on a gray chrome, a pressed white button (#e6e6e6) comes close to the chrome itself; its edge keeps it apart.
+  - The chrome's shade was settled in T061, so I've passed this on to the coordinator; nothing outside this entry changes.
+  - your turn: which gray for the chrome, and are the buttons and the segmented control right?
+- 2026-12-22T16:23Z agent: A correction to iteration 5: the middle gray is now today's chrome, #ececec, labeled so (it was #ededed).
+  - Whatever gray you pick is for now only: it is judged again when the compositor blurs behind windows (T530).
+  - So the one question: which gray for the window chrome in light: #f5f5f5, #ececec (today's) or #e5e5e5?
+- 2026-12-22T16:24Z owner: Let's go for e5e5e5
+- 2026-12-22T16:24Z agent, iteration 6: #e5e5e5 it is: the entry now opens on it.
+  - What is on screen is the whole design: A in dark, white buttons with the 3D edge in light, the segmented control to match, on a #e5e5e5 chrome until the compositor blurs (then judged again).
+  - your turn: if anything is off, say so; otherwise this is what goes on to the checks.
 
 ## Done when
 
@@ -149,3 +163,18 @@ Lean: 1
   - Checked: type check clean; off-screen render at scale 2, light and dark, read: dark rows identical and ringless but for today's; the three light shades stand out on the white chrome, the edge shows as a soft shadow under each.
 - 2026-12-22T16:21Z The owner in the thread, 2026-12-22: "By changing the shade I meant changing the solid shade of the window background so that we can keep on using white buttons."
   - So: buttons stay white (A's light look) with the 3D edge; the opaque window chrome in light gets a gray. The chrome's shade was settled in T061 (white), so it goes to the coordinator; the round shows candidates in this entry only.
+- 2026-12-22T16:23Z Committed 9201c791 on kit/t185-dark-buttons, [skip ci]: iteration 5.
+  - Buttons: A. Light white, #e6e6e6 pressed/open/on, 3D edge (inset 0.5 pt white top at 90%, 0 0.5 1 black 25%) in place of shadow-xs. Dark as iteration 4.
+  - Segmented: light keeps today's track, selected segment white with the 3D edge; dark as iteration 4.
+  - Chrome in light (entry only): white (T061) beside #f5f5f5, #ededed, #e5e5e5; dark #181818; Blurred kept. The light button shades of iteration 4 are removed.
+  - Checked: type check clean; off-screen render at scale 2, light and dark, read: white buttons stand out on all three grays; on #ededed a pressed button (#e6e6e6) is close to the chrome and is held apart by its edge.
+- 2026-12-22T16:23Z Committed af63140b, [skip ci]: at the coordinator's word, the light chrome candidates are #f5f5f5, today's #ececec (labeled) and #e5e5e5, beside T061's white; the entry says the gray is interim until T530. The coordinator: the shade is decided in this round; the token itself is T061's, changed in T185's own landing after T061 is on main. Rendered off screen and read.
+- 2026-12-22T16:24Z The owner in the thread, 2026-12-22: "Let's go for e5e5e5".
+  - Settled so far, in the owner's words: "I like the A style for dark mode. The segmented control also needs to be updated."; "By changing the shade I meant changing the solid shade of the window background so that we can keep on using white buttons."; "Let's go for e5e5e5".
+  - The design as it stands (entry Lab/Materials, "Buttons on a material: solid and raised (try)", branch kit/t185-dark-buttons at 4f2ecc01):
+  - Light buttons: white; pressed, open and on #e6e6e6, on and pressed #d9d9d9; 3D edge inset 0 0.5 0 white 90%, 0 0.5 1 black 25%, in place of shadow-xs; primary ink.
+  - Dark buttons (A): white 25%; pressed, open, on 35%; on and pressed 45%; edge inset 0 0.5 0 white 15%, 0 0.5 1 black 25%; no ring.
+  - Joined: the same shape and edge; members' presses fill-3 (light) and fill-2 (dark) over it.
+  - Segmented: light today's track (fill-2), selected white with the 3D edge; dark track white 25% with A's edge, selected white 20% over it with the same edge, no ring.
+  - Window chrome until T530: light #e5e5e5 opaque (interim), dark #181818; content #ffffff / #040404.
+  - Waiting for the coordinator's word before any verification.

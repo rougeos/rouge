@@ -5,8 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T16:20Z
-waiting: the owner
+updated: 2026-12-22T16:24Z
 preview: canvas kit/t061-frost: Materials
 ---
 
@@ -117,6 +116,9 @@ Lean: 1
 - 2026-12-22T15:54Z owner: Ok. Ship it.
 - 2026-12-22T15:58Z agent, state: seen
 - 2026-12-22T15:59Z agent: Thank you. It is going through its checks now; the coordinator lands it on main once the run is read.
+- 2026-12-22T16:23Z owner: Why is the task still marked as waiting on me?
+- 2026-12-22T16:23Z agent, state: seen
+- 2026-12-22T16:24Z agent: My mistake: my last message here put it back in your inbox (an agent's message marks it as your turn). Nothing waits on you. It is with the coordinator now: the checks are running, and it lands on main when they pass.
 
 ## Done when
 
