@@ -5,7 +5,7 @@ status: in-progress
 owner: app skeleton agent (the prototype windows agent)
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T06:32Z
+updated: 2026-12-22T06:59Z
 blocked: the coordinator: stage 1 is on main; stage 2 (one npm workspace at the repository's root) moves the lock file under every branch in flight and the image's element, so it waits until the renderer update and the play image's pins have landed, and for a time agreed with the base system's coordinator
 ---
 
@@ -278,3 +278,7 @@ Lean: 1
   - New on main: start_failures.py named kit/node_modules/.bin/esbuild. It now uses the root's.
   - Root lock rebuilt: main's kit lock is unchanged since af7d1bf5; 127 packages identical, 18 links.
   - Pushed with [x86_64]; the run and a remote check of template and start-failures were started.
+- 2026-12-22T06:59Z Merged main 7a99f5f9 at 82ceaeda: the shell feed's launcher side, T431. changes.md conflict resolved with both entries kept.
+  - Main's kit lock is unchanged. The root package.json and lock are byte-identical to a fresh rebuild from it.
+  - Nothing new on main names kit/node_modules or kit's lock.
+  - Pushed with [x86_64]: the landing run.

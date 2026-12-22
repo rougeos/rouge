@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:55Z
+updated: 2026-12-22T07:00Z
 ---
 
 ## Goal
@@ -46,3 +46,4 @@ Two things to find out: why a click is declined at that moment (the control bein
 - 2026-12-22T06:55Z The agent's findings, before any change. A person's second click can be lost the same way, but only within the app's answer time to the first: under 10 ms on an idle machine, wider when the app is slow, and typing ahead meets it first (Space then Tab in one burst skipped the group 16 times of 20).
   - What declined the check's click: the control was still disabled when the second click was judged; the app's change that enables it had not arrived. Slower x86_64 runners fall into that gap now and then.
   - The coordinator's ruling: the test's own click waits for the app's answers (fixed here), and the real fault, input handled out of order with the app's answers, is its own task (T444), starting with a design.
+- 2026-12-22T07:00Z Coordinator's word: fix the test path (act waits for the app's answer, a refusal retried for a short bound), keep the reproduction as a check with the real-input cases KNOWN under T444, and the stopped-script FAIL line. Committed the check first, without the fix, to see it fail: part back-to-back (a small test app: a corner that enables a bar, the app answering at once or after 150 ms).
