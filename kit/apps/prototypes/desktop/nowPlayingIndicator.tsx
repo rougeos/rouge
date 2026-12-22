@@ -6,7 +6,11 @@
 // the panel's (the owner, 2026-12-21: "the full expanded state could be on hover, and it would
 // hide the part that's in the bar"); the panel shrinks back into it when the pointer has left. A
 // new track's artwork flips and its text comes in with a blur fade.
-import { useRef, useState, type FC } from "react";
+//
+// In the bar's middle as one system (T194, `center`): the item can be given away to a system
+// change's overlay, fading out and growing toward the overlay's pill as it does into the panel;
+// the panel can be held out, and shows what it is given in place of the position.
+import { useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
 import { native } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Pressable } from "@rouge-kit/components";
@@ -19,6 +23,7 @@ import { NowPlayingMover } from "./nowPlayingMover.tsx";
 import { NowPlayingTitle } from "./nowPlayingTitle.tsx";
 import { useNowPlayingHover } from "./useNowPlayingHover.ts";
 import type { NowPlayingGrow, NowPlayingState, NowPlayingTrack } from "./nowPlaying.ts";
+import type { NowPlayingInCenter } from "./bar-center.ts";
 import { strings } from "./strings.ts";
 
 //
@@ -37,7 +42,7 @@ const ITEM_MAX = 380;
 const AWAY_BLUR = 6;
 
 /** The item's likely size before it is read: a usual title's. */
-const ITEM_GUESS: readonly [number, number] = [236, 22];
+export const NOW_PLAYING_ITEM_GUESS: readonly [number, number] = [236, 22];
 
 //
 // Props.
@@ -59,6 +64,8 @@ interface NowPlayingIndicatorProps {
   readonly change?: { readonly from: NowPlayingTrack; readonly at: number };
   /** A picture of the panel coming out or going back, at a share of it. */
   readonly hold?: { readonly at: number; readonly isReturning: boolean };
+  /** As a part of the bar's middle with the system overlays (T194); absent, as T313 left it. */
+  readonly center?: NowPlayingInCenter;
   readonly testID: string;
   readonly onPrevious: () => void;
   readonly onPlayPause: () => void;
@@ -121,22 +128,35 @@ const Item = tiwi(Pressable)`
 // Component.
 //
 
+/** The box the panel (or an overlay taking the item's place) grows from: a pill around the item,
+ *  the bar's height. */
+export const nowPlayingItemBox = (screenWidth: number, itemWidth: number) => {
+  const w = itemWidth + 2 * NOW_PLAYING_START_PAD;
+  return { x: (screenWidth - w) / 2, y: 0, w, h: BAR };
+};
+
 export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
-  const { state, track, elapsed, screenWidth, isAnimated, rate, grow, change, hold, testID, onPrevious, onPlayPause, onNext } = props;
-  const { isHovered, isGrown, isMoving, isItemShown, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover(grow);
+  const { state, track, elapsed, screenWidth, isAnimated, rate, grow, change, hold, center, testID, onPrevious, onPlayPause, onNext } = props;
+  const away = center?.away;
+  const isAway = away !== undefined;
+  const { isHovered, isGrown, isMoving, isItemShown, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover(grow, isAway, center?.isPanelHeld ?? false);
   const isPlaying = state === "playing";
   const isShown = state !== "none";
   // Whether nothing was playing at some point: from then on the item enters with its fade.
   const [hasBeenHidden, setBeenHidden] = useState(!isShown);
   if (!isShown && !hasBeenHidden) setBeenHidden(true);
-  const isExpanded = isShown && (hold ? !hold.isReturning : isHovered);
+  const isExpanded = isShown && !isAway && (hold ? !hold.isReturning : isHovered);
   const label = isPlaying ? S.playing(track.title, track.artist) : S.paused(track.title, track.artist);
 
   // The item's size, read as the pointer comes over it while it is at rest: the panel grows from
   // its box. Until it is read (and in a picture), a likely size.
   const place = useRef<any>(null);
-  const [size, setSize] = useState<readonly [number, number]>(ITEM_GUESS);
+  const [size, setSize] = useState<readonly [number, number]>(NOW_PLAYING_ITEM_GUESS);
   const onPlaceHover = (isOver: boolean) => {
+    // Away to an overlay, the pointer's arrival does nothing (it leaves as usual).
+    if (isOver && isAway) {
+      return;
+    }
     if (isOver && !isHovered && place.current) {
       const r = native.rect(place.current);
       if (r && r[2] > 0) setSize([r[2], r[3]]);
@@ -144,9 +164,28 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
     onItemHover(isOver);
   };
   // The shape starts as a pill around the item, the bar's height.
-  const fromW = size[0] + 2 * NOW_PLAYING_START_PAD;
-  const from = { x: (screenWidth - fromW) / 2, y: 0, w: fromW, h: BAR };
-  const to = nowPlayingPanelBox(screenWidth);
+  const from = nowPlayingItemBox(screenWidth, size[0]);
+  // Away, the item moves toward the overlay's box, or stays where it is.
+  const to = away ? (away.to ?? from) : nowPlayingPanelBox(screenWidth);
+
+  // As one system: the box an overlay grows from, read as the item goes away and as it comes
+  // back (it is drawn at rest then, faded or not), and whether the panel is out.
+  const onItemBox = center?.onItemBox;
+  useLayoutEffect(() => {
+    if (!onItemBox) {
+      return;
+    }
+    const r = place.current ? native.rect(place.current) : null;
+    const isRead = r !== null && r !== undefined && r[2] > 0;
+    if (isRead) {
+      setSize([r[2], r[3]]);
+    }
+    onItemBox(nowPlayingItemBox(screenWidth, isRead ? r[2] : size[0]));
+  }, [isAway, isShown, track.id, screenWidth]);
+  const onExpandedChange = center?.onExpandedChange;
+  useEffect(() => {
+    onExpandedChange?.(isExpanded);
+  }, [isExpanded]);
 
   // How far it has grown, 0 the item to 1 the panel: live, its end, which its curve moves it to,
   // starting when the shape does; in a picture, the held moment. The item grows with the shape,
@@ -169,8 +208,9 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
           from={from}
           grow={grow}
           isShown={isExpanded}
-          hold={hold}
+          hold={isAway ? undefined : hold}
           screenWidth={screenWidth}
+          footer={center?.panelFooter}
           testID={`${testID}-expanded`}
           onHoverChange={onPanelHover}
           onPrevious={onPrevious}
@@ -186,7 +226,7 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
           <Place ref={place} measure role="none" $enter={hasBeenHidden ? "fade" : "none"} onHoverChange={onPlaceHover}>
             <NowPlayingMover grow={grow} isMoving={isMoving} style={moveStyle}>
               <NowPlayingFade isMoving={isMoving} shown={shown} time={isItemShown ? grow.closing.in : grow.opening.out} blur={grow.hasBlur ? AWAY_BLUR : 0}>
-                <Item label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-item`} onPress={onPress}>
+                <Item label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-item`} onPress={() => (isAway ? undefined : onPress())}>
                   <NowPlayingArtwork track={track} size={16} flip={change} />
                   <NowPlayingTitle track={track} lines="one" maxWidth={ITEM_MAX - 16 - 16 - 8 - 8 - 10} isDim={!isPlaying} change={change} />
                   <NowPlayingLevel track={track} isPlaying={isPlaying} isAnimated={isAnimated} bands={3} height={12} rate={rate} />

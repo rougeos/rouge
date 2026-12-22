@@ -8,7 +8,7 @@
 // over the item's fade in the bar (the owner: "a little more of a crossfade, but with not full
 // cross timing. Maybe like 50% overlap"), from halfway around the notch (a fade to black). Let go,
 // it shrinks back into the item the other way round. A picture can hold a moment of either way.
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 import { NowPlayingGrowth, type NowPlayingBox, type NowPlayingHold } from "./nowPlayingGrowth.tsx";
 import { NOW_PLAYING_PANEL, NowPlayingPanel } from "./nowPlayingPanel.tsx";
 import type { NowPlayingGrow, NowPlayingTrack } from "./nowPlaying.ts";
@@ -43,6 +43,8 @@ interface NowPlayingExpandedProps {
   readonly isShown: boolean;
   readonly hold: NowPlayingHold | undefined;
   readonly screenWidth: number;
+  /** What the panel shows under its head in place of the position (T194); the position if absent. */
+  readonly footer?: ReactNode;
   readonly testID: string;
   readonly onHoverChange: (isOver: boolean) => void;
   readonly onPrevious: () => void;
@@ -63,7 +65,7 @@ export const nowPlayingPanelBox = (screenWidth: number): NowPlayingBox => ({
 });
 
 export const NowPlayingExpanded: FC<NowPlayingExpandedProps> = props => {
-  const { track, isPlaying, elapsed, from, grow, isShown, hold, screenWidth, testID, onHoverChange, onPrevious, onPlayPause, onNext } = props;
+  const { track, isPlaying, elapsed, from, grow, isShown, hold, screenWidth, footer, testID, onHoverChange, onPrevious, onPlayPause, onNext } = props;
 
   return (
     <NowPlayingGrowth
@@ -77,7 +79,7 @@ export const NowPlayingExpanded: FC<NowPlayingExpandedProps> = props => {
       testID={`${testID}-shape`}
       onHoverChange={onHoverChange}
     >
-      <NowPlayingPanel track={track} isPlaying={isPlaying} elapsed={elapsed} testID={`${testID}-panel`} onPrevious={onPrevious} onPlayPause={onPlayPause} onNext={onNext} />
+      <NowPlayingPanel track={track} isPlaying={isPlaying} elapsed={elapsed} footer={footer} testID={`${testID}-panel`} onPrevious={onPrevious} onPlayPause={onPlayPause} onNext={onNext} />
     </NowPlayingGrowth>
   );
 };

@@ -1,0 +1,575 @@
+// The system overlays and the now-playing indicator as one system in the middle of the black bar
+// (T194), for the owner: "Yes for volume and brightness; show me the other four in that form
+// first; Also: we will need to build this as a unified system with the now playing, as they are
+// mutually exclusive." The first entry is the top of two screens, live: the black bar at 1440 pt
+// and a 14-inch laptop's at 1512 pt with its notch, windows under the bar for scale, buttons for
+// what plays and for every change, switches for the two choices put to the owner. The second
+// holds the motions' key moments side by side; the third, every overlay at rest, the changes in
+// place and the panel with a change in it. The values, the tracks and the devices are made up.
+import { useEffect, useRef, useState, type FC } from "react";
+import { entry, isSnapshot, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
+import { fake, Fakes } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import { Button, Column, Row, SegmentedControl } from "@rouge-kit/components";
+import { Desktop } from "./desktop.tsx";
+import { DESKTOP_BAR } from "./desktop.canvas.tsx";
+import { barFrame } from "./screen-corners.ts";
+import { ScreenMask } from "./screenMask.tsx";
+import { BarCenter } from "./barCenter.tsx";
+import { useBarCenter, type BarCenterHolds } from "./useBarCenter.ts";
+import { NOW_PLAYING_TRACKS, type NowPlayingState, type NowPlayingTrack } from "./nowPlaying.ts";
+import type { NowPlayingHold } from "./nowPlayingGrowth.tsx";
+import {
+  BAR_DEVICES,
+  BAR_HOLD_DELAY_MS,
+  BAR_HOLD_REPEAT_MS,
+  BAR_HOLD_STEPS,
+  BAR_SEQUENCE_MS,
+  BAR_STEPS,
+  type BarHandOver,
+  type BarWhilePanel,
+  type SystemChange,
+  type SystemReport,
+} from "./bar-center.ts";
+import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
+import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
+
+//
+// Types.
+//
+
+/** One still: what plays, what the middle holds, and the moment held. */
+interface StillCase {
+  readonly caption: string;
+  readonly playback: NowPlayingState;
+  /** The change in the pill (shown), or none. */
+  readonly change: SystemChange | undefined;
+  /** The change in the panel's lower row, the panel out at rest. */
+  readonly panelChange: SystemChange | undefined;
+  readonly hold: NowPlayingHold;
+  readonly crossFrom: { readonly change: SystemChange; readonly at: number } | undefined;
+  readonly isNotch: boolean;
+  readonly handOver: BarHandOver;
+}
+
+//
+// Constants.
+//
+
+const GROUP = "Prototypes/Desktop";
+const FIXTURE = `${FILES}\n${MESSAGES}`;
+const TITLE = "Desktop: overlays and now playing as one (try)";
+
+/** The two screens, the notch's width, how much of each is shown. */
+const BAR_W = 1440;
+const NOTCH_SCREEN_W = 1512;
+const NOTCH_W = 200;
+const SHOWN_H = 260;
+
+const CELL_W = 300;
+const PANEL_CELL_W = 360;
+const ELAPSED = 72;
+const [SALT] = NOW_PLAYING_TRACKS;
+
+const PLAYBACKS: { value: NowPlayingState; label: string }[] = [
+  { value: "playing", label: "Playing" },
+  { value: "paused", label: "Paused" },
+  { value: "none", label: "Nothing" },
+];
+
+const HAND_OVERS: { value: BarHandOver; label: string }[] = [
+  { value: "becomes", label: "The item becomes the pill" },
+  { value: "aside", label: "The item steps aside" },
+];
+
+const WHILE_PANELS: { value: BarWhilePanel; label: string }[] = [
+  { value: "inPanel", label: "In the panel" },
+  { value: "waits", label: "Waits for the panel" },
+];
+
+const MOTIONS = [
+  { value: "full", label: "Full motion" },
+  { value: "reduced", label: "Reduced motion" },
+];
+
+const PANEL_HOLDS = [
+  { value: "pointer", label: "With the pointer" },
+  { value: "held", label: "Held out" },
+];
+
+const OUTLINES = [
+  { value: "on", label: "Notch outlined" },
+  { value: "off", label: "As it is seen" },
+];
+
+/** What each state of the middle is called in the readout under each screen. */
+const HOLDS: Record<BarCenterHolds, string> = {
+  rest: "nothing",
+  nowPlaying: "the indicator",
+  panel: "the indicator's panel",
+  overlay: "the overlay",
+};
+
+const VOLUME: SystemChange = { kind: "volume", level: 9 / BAR_STEPS, isMuted: false };
+const BRIGHTNESS: SystemChange = { kind: "brightness", level: 12 / BAR_STEPS };
+const CAPS_ON: SystemChange = { kind: "capsLock", isOn: true };
+const MIC_OFF: SystemChange = { kind: "microphone", isMuted: true };
+
+/** The moments of the stills, as shares of the spring's time (0.3 s). */
+const MOMENTS = [0, 0.1, 0.2, 0.3, 0.45, 1];
+
+/** The notes, in three columns under the screens. */
+const NOTES = [
+  [
+    "For the owner (T194): the six overlays in the pill you accepted for volume and brightness, and the overlays and the now-playing indicator as one system. The middle of the bar holds one thing at a time.",
+    "The rules. Nothing plays, nothing changed: empty. Something plays or is paused: the indicator. A system change: the pill takes the middle, stays 1.5 s after the last change (2 s for words) and at least 1 s at rest, then gives the middle back to what holds it by then.",
+    "While the pill shows: another change changes it in place (a new level moves; another kind cross-fades, the standard CrossFade, held). Never two pills. Play, stop or a new track change nothing until the pill goes back, into the indicator if something plays then, into the bar if not. The pointer over the middle does nothing until the pill has gone.",
+  ],
+  [
+    "Hand-over, recommended: the item becomes the pill. The pill grows out of the item's own box as the panel does, the item growing toward it and fading with a blur, the pill's content coming in half over that fade; back, the reverse. It is the motion you accepted for the panel, so the middle reads as one thing changing. Alternative: the item steps aside (fades where it stands) while the pill grows from half its size, as when nothing plays.",
+    "With the panel out (the pointer over the item, or Panel: Held out), recommended: the change shows in the panel's lower row in place of the position, cross-faded, as long as it would have stayed in the pill; the panel stays under the pointer, and closing it ends the change. Alternative: the change waits, then shows in the pill once the panel has gone back.",
+  ],
+  [
+    "Around the notch: the pill rests 8 pt under the bar, centered under the notch (T344). Taking the indicator's place, it grows from the notch with its two sides, the artwork and the level moving into it. A new track's title under the notch waits for the pill to go back, then shows its 3 s.",
+    "Reduced motion: nothing grows or moves. The pill appears at its place, its content fading in over 0.1 s, and fades out over 0.2 s; the item fades where it stands; no blur.",
+    "Kept as accepted: the 0.3 s spring with a bounce of 0.15, the 50% overlap, the start from half the pill's size, the pill's size, place and ends, 1.5 s, 1 s at rest. New, mine: 2 s for words, the panel's lower row, the reduced form, the entry's key repeat (0.4 s, then every 0.1 s) and the 0.4 s of Volume, then Brightness.",
+  ],
+];
+
+//
+// Props.
+//
+
+interface StillProps {
+  readonly still: StillCase;
+  readonly width: number;
+  readonly height: number;
+}
+
+interface ScreenProps {
+  readonly caption: string;
+  readonly screenWidth: number;
+  readonly notchWidth: number | undefined;
+  readonly playback: NowPlayingState;
+  readonly track: NowPlayingTrack;
+  readonly elapsed: number;
+  readonly report: SystemReport | undefined;
+  readonly handOver: BarHandOver;
+  readonly whilePanel: BarWhilePanel;
+  readonly isReduced: boolean;
+  readonly isPanelHeld: boolean;
+  readonly hasOutline: boolean;
+  readonly testID: string;
+  readonly onPrevious: () => void;
+  readonly onPlayPause: () => void;
+  readonly onNext: () => void;
+}
+
+//
+// Style.
+//
+
+const Layout = tiwi(Column)`
+  gap-4
+`;
+
+const Main = tiwi(Column)`
+  gap-3
+`;
+
+const Notes = tiwi(Row)`
+  items-start
+  gap-6
+`;
+
+const NoteColumn = tiwi(Column)`
+  w-[600px]
+  gap-2
+`;
+
+const Note = tiwi.text`
+  w-[600px]
+  text-xs
+  text-tertiary
+  whitespace-normal
+`;
+
+const Controls = tiwi(Row)`
+  flex-wrap
+  items-center
+  gap-2
+`;
+
+const ControlLabel = tiwi.text`
+  w-16
+  text-xs
+  text-secondary
+`;
+
+const ScreenBox = tiwi(Column)`
+  gap-1.5
+`;
+
+const ScreenFrame = tiwi.view`
+  relative
+  overflow-hidden
+`;
+
+const ScreenCaption = tiwi.text`
+  text-xs
+  text-secondary
+`;
+
+const StillsLayout = tiwi(Column)`
+  gap-2.5
+`;
+
+const StillsNote = tiwi.text`
+  w-[1840px]
+  text-xs
+  text-tertiary
+  whitespace-normal
+`;
+
+const Strip = tiwi(Row)`
+  gap-2
+`;
+
+const Caption = tiwi.text`
+  text-xs
+  text-secondary
+`;
+
+const StillBox = tiwi(Column)`
+  gap-1
+`;
+
+const CellCaption = tiwi.text`
+  text-xs
+  text-tertiary
+  whitespace-normal
+`;
+
+// A slice of the desktop at the middle of its top: the black bar and, under it, the top of the
+// rounded area and its wallpaper (the desktop's own gradient, as it falls there).
+const Cell = tiwi.view`
+  relative
+  overflow-hidden
+  bg-black
+`;
+
+const Wallpaper = tiwi.view`
+  absolute
+  bg-linear-to-br
+  from-[#3d4a5c]
+  via-[#5b4a6b]
+  to-[#8a6a52]
+`;
+
+//
+// Component.
+//
+
+const noop = () => {};
+
+const Still: FC<StillProps> = props => {
+  const { still, width, height } = props;
+  const isOverlayShown = still.change !== undefined;
+  const fakes = [
+    fake(useBarCenter, () => ({
+      holds: isOverlayShown ? ("overlay" as const) : still.panelChange ? ("panel" as const) : ("nowPlaying" as const),
+      change: still.change,
+      isOverlayShown,
+      panelChange: still.panelChange,
+      heldChange: undefined,
+    })),
+  ];
+
+  return (
+    <StillBox role="none">
+      <Cell role="none" style={{ w: width, h: height }}>
+        <Wallpaper role="none" style={{ abs: [-(BAR_W - width) / 2, DESKTOP_BAR.h], w: BAR_W, h: 872 }} />
+        <Fakes fakes={fakes}>
+          <BarCenter
+            playback={still.playback}
+            track={SALT}
+            elapsed={ELAPSED}
+            report={undefined}
+            screenWidth={width}
+            notchWidth={still.isNotch ? NOTCH_W : undefined}
+            hasOutline={still.isNotch}
+            handOver={still.handOver}
+            whilePanel="inPanel"
+            isReduced={false}
+            isPanelHeld={false}
+            isAnimated={false}
+            still={{ hold: still.hold, crossFrom: still.crossFrom }}
+            testID="center-still"
+            onHoldsChange={noop}
+            onPrevious={noop}
+            onPlayPause={noop}
+            onNext={noop}
+          />
+        </Fakes>
+      </Cell>
+      <CellCaption style={{ w: width }}>{still.caption}</CellCaption>
+    </StillBox>
+  );
+};
+
+const Screen: FC<ScreenProps> = props => {
+  const { caption, screenWidth, notchWidth, playback, track, elapsed, report, handOver, whilePanel, isReduced, isPanelHeld, hasOutline, testID, onPrevious, onPlayPause, onNext } = props;
+  const [readout, setReadout] = useState("nothing");
+  const onHoldsChange = (holds: BarCenterHolds, change: SystemChange | undefined) =>
+    setReadout(holds === "overlay" && change ? `${HOLDS[holds]} (${change.kind})` : HOLDS[holds]);
+
+  return (
+    <ScreenBox role="none">
+      <ScreenCaption>{`${caption}. The middle holds: ${readout}`}</ScreenCaption>
+      <ScreenFrame role="none" style={{ w: screenWidth, h: SHOWN_H }}>
+        <ScreenMask corner="r16" w={screenWidth} h={notchWidth === undefined ? 900 : 982} shownHeight={SHOWN_H}>
+          <Desktop layout="bar-and-dock" barFrame={barFrame("r16", "black", { ...DESKTOP_BAR, w: screenWidth })} hasDock={false} testID={`${testID}-desktop`} />
+        </ScreenMask>
+        <BarCenter
+          playback={playback}
+          track={track}
+          elapsed={elapsed}
+          report={report}
+          screenWidth={screenWidth}
+          notchWidth={notchWidth}
+          hasOutline={hasOutline}
+          handOver={handOver}
+          whilePanel={whilePanel}
+          isReduced={isReduced}
+          isPanelHeld={isPanelHeld}
+          isAnimated={!isSnapshot()}
+          still={isSnapshot() ? { hold: { at: 1, isReturning: false }, crossFrom: undefined } : undefined}
+          testID={testID}
+          onHoldsChange={onHoldsChange}
+          onPrevious={onPrevious}
+          onPlayPause={onPlayPause}
+          onNext={onNext}
+        />
+      </ScreenFrame>
+    </ScreenBox>
+  );
+};
+
+const Live: FC = () => {
+  const k = useKnobs({
+    playback: knob<NowPlayingState>("playing", ["playing", "paused", "none"]),
+    handOver: knob<BarHandOver>("becomes", ["becomes", "aside"]),
+    whilePanel: knob<BarWhilePanel>("inPanel", ["inPanel", "waits"]),
+    motion: knob<string>("full", ["full", "reduced"]),
+    panel: knob<string>("pointer", ["pointer", "held"]),
+    outline: knob<string>("on", ["on", "off"]),
+  });
+  const [index, setIndex] = useState(0);
+  const [elapsed, setElapsed] = useState(ELAPSED);
+  const track = NOW_PLAYING_TRACKS[index % NOW_PLAYING_TRACKS.length];
+  // What the keys have set, kept between presses; each press is a report. A picture starts with
+  // the volume shown.
+  const levels = useRef({ volume: 9, isMuted: false, brightness: 12, keyboard: 6, isMicMuted: false, isCapsOn: false, device: 0 });
+  const serial = useRef(0);
+  const [report, setReport] = useState<SystemReport | undefined>(isSnapshot() ? { serial: 0, change: VOLUME } : undefined);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const isLive = !isSnapshot();
+  useEffect(() => {
+    if (!isLive || k.playback !== "playing") {
+      return undefined;
+    }
+    const t = setInterval(() => setElapsed(e => (e + 1) % track.length), 1000);
+    return () => clearInterval(t);
+  }, [isLive, k.playback, track.length]);
+
+  const send = (change: SystemChange) => {
+    serial.current += 1;
+    setReport({ serial: serial.current, change });
+  };
+  const clampStep = (n: number) => Math.min(BAR_STEPS, Math.max(0, n));
+  const volumeBy = (by: number) => {
+    const l = levels.current;
+    l.volume = clampStep(l.volume + by);
+    l.isMuted = false;
+    send({ kind: "volume", level: l.volume / BAR_STEPS, isMuted: false });
+  };
+  const brightnessBy = (by: number) => {
+    const l = levels.current;
+    l.brightness = clampStep(l.brightness + by);
+    send({ kind: "brightness", level: l.brightness / BAR_STEPS });
+  };
+  const keyboardBy = (by: number) => {
+    const l = levels.current;
+    l.keyboard = clampStep(l.keyboard + by);
+    send({ kind: "keyboard", level: l.keyboard / BAR_STEPS });
+  };
+  const later = (ms: number, run: () => void) => {
+    timers.current.push(setTimeout(run, ms));
+  };
+  // A held key: a step at once, another after the delay, then one each repeat.
+  const holdVolumeUp = () =>
+    Array.from({ length: BAR_HOLD_STEPS }, (_, i) => (i === 0 ? 0 : BAR_HOLD_DELAY_MS + (i - 1) * BAR_HOLD_REPEAT_MS)).forEach(ms => later(ms, () => volumeBy(1)));
+  const step = (by: number) => {
+    setIndex(i => (i + by + NOW_PLAYING_TRACKS.length) % NOW_PLAYING_TRACKS.length);
+    setElapsed(0);
+  };
+  const playPause = () => setKnobs({ playback: k.playback === "playing" ? "paused" : "playing" });
+
+  return (
+    <Layout>
+      <Main>
+        <Controls>
+          <ControlLabel>Playing</ControlLabel>
+          <SegmentedControl label="Playing" options={PLAYBACKS} value={k.playback} size="small" testID="center-playback" onChange={v => setKnobs({ playback: v })} />
+          <Button size="small" testID="center-previous" onPress={() => step(-1)}>Previous</Button>
+          <Button size="small" testID="center-play" onPress={playPause}>Play or Pause</Button>
+          <Button size="small" testID="center-next" onPress={() => step(1)}>Next</Button>
+          <SegmentedControl label="Panel" options={PANEL_HOLDS} value={k.panel} size="small" testID="center-panel" onChange={v => setKnobs({ panel: v })} />
+        </Controls>
+        <Controls>
+          <ControlLabel>Sound</ControlLabel>
+          <Button size="small" testID="center-volume-down" onPress={() => volumeBy(-1)}>Volume Down</Button>
+          <Button size="small" testID="center-volume-up" onPress={() => volumeBy(1)}>Volume Up</Button>
+          <Button size="small" testID="center-volume-hold" onPress={holdVolumeUp}>Hold Volume Up</Button>
+          <Button size="small" testID="center-mute" onPress={() => {
+            const l = levels.current;
+            l.isMuted = !l.isMuted;
+            send({ kind: "volume", level: l.volume / BAR_STEPS, isMuted: l.isMuted });
+          }}>Mute</Button>
+          <Button size="small" testID="center-microphone" onPress={() => {
+            const l = levels.current;
+            l.isMicMuted = !l.isMicMuted;
+            send({ kind: "microphone", isMuted: l.isMicMuted });
+          }}>Microphone</Button>
+          <Button size="small" testID="center-output" onPress={() => {
+            const l = levels.current;
+            l.device = (l.device + 1) % BAR_DEVICES.length;
+            send({ kind: "output", device: BAR_DEVICES[l.device] });
+          }}>Output</Button>
+        </Controls>
+        <Controls>
+          <ControlLabel>Light, keys</ControlLabel>
+          <Button size="small" testID="center-brightness-down" onPress={() => brightnessBy(-1)}>Brightness Down</Button>
+          <Button size="small" testID="center-brightness-up" onPress={() => brightnessBy(1)}>Brightness Up</Button>
+          <Button size="small" testID="center-keyboard-down" onPress={() => keyboardBy(-1)}>Keyboard Light Down</Button>
+          <Button size="small" testID="center-keyboard-up" onPress={() => keyboardBy(1)}>Keyboard Light Up</Button>
+          <Button size="small" testID="center-caps" onPress={() => {
+            const l = levels.current;
+            l.isCapsOn = !l.isCapsOn;
+            send({ kind: "capsLock", isOn: l.isCapsOn });
+          }}>Caps Lock</Button>
+          <Button size="small" testID="center-sequence" onPress={() => {
+            volumeBy(1);
+            later(BAR_SEQUENCE_MS, () => brightnessBy(1));
+          }}>Volume, then Brightness</Button>
+        </Controls>
+        <Controls>
+          <ControlLabel>Design</ControlLabel>
+          <SegmentedControl label="Hand-over" options={HAND_OVERS} value={k.handOver} size="small" testID="center-hand-over" onChange={v => setKnobs({ handOver: v })} />
+          <SegmentedControl label="While the panel is out" options={WHILE_PANELS} value={k.whilePanel} size="small" testID="center-while-panel" onChange={v => setKnobs({ whilePanel: v })} />
+          <SegmentedControl label="Motion" options={MOTIONS} value={k.motion} size="small" testID="center-motion" onChange={v => setKnobs({ motion: v })} />
+          <SegmentedControl label="Notch" options={OUTLINES} value={k.outline} size="small" testID="center-outline" onChange={v => setKnobs({ outline: v })} />
+        </Controls>
+        <Screen caption="The black bar, 1440 pt" screenWidth={BAR_W} notchWidth={undefined} playback={k.playback} track={track} elapsed={Math.min(elapsed, track.length)} report={report} handOver={k.handOver} whilePanel={k.whilePanel} isReduced={k.motion === "reduced"} isPanelHeld={k.panel === "held"} hasOutline={k.outline === "on"} testID="center-bar" onPrevious={() => step(-1)} onPlayPause={playPause} onNext={() => step(1)} />
+        <Screen caption="A 14-inch laptop's screen with its notch, 1512 pt" screenWidth={NOTCH_SCREEN_W} notchWidth={NOTCH_W} playback={k.playback} track={track} elapsed={Math.min(elapsed, track.length)} report={report} handOver={k.handOver} whilePanel={k.whilePanel} isReduced={k.motion === "reduced"} isPanelHeld={k.panel === "held"} hasOutline={k.outline === "on"} testID="center-notch" onPrevious={() => step(-1)} onPlayPause={playPause} onNext={() => step(1)} />
+      </Main>
+      <Notes role="none">
+        {NOTES.map(column => (
+          <NoteColumn key={column[0]} role="none">
+            {column.map(n => <Note key={n}>{n}</Note>)}
+          </NoteColumn>
+        ))}
+      </Notes>
+    </Layout>
+  );
+};
+
+/** A row of moments of one motion. */
+const moments = (caption: (ms: number) => string, base: Omit<StillCase, "caption" | "hold">, isReturning: boolean): StillCase[] =>
+  MOMENTS.map(at => ({ ...base, caption: caption(Math.round(at * 300)), hold: { at, isReturning } }));
+
+const Stills: FC = () => {
+  const out = { playback: "playing" as const, change: VOLUME, panelChange: undefined, crossFrom: undefined, isNotch: false, handOver: "becomes" as const };
+  const rows: { title: string; cells: StillCase[] }[] = [
+    { title: "Nothing playing, Volume Up: the pill grows from half its size, as you accepted (T344)", cells: moments(ms => `${ms} ms`, { ...out, playback: "none" }, false) },
+    { title: "Playing, Volume Up, recommended: the item becomes the pill (it grows toward it and fades; the pill's content comes in half over that fade)", cells: moments(ms => `${ms} ms`, out, false) },
+    { title: "The pill's time over: it shrinks back into the item, which comes back", cells: moments(ms => `${ms} ms back`, out, true) },
+    { title: "The alternative: the item steps aside (fades where it stands) while the pill grows from half its size", cells: moments(ms => `${ms} ms`, { ...out, handOver: "aside" }, false) },
+    { title: "Around the notch, playing, Volume Up: the notch with its sides becomes the pill, the artwork and the level moving into it", cells: moments(ms => `${ms} ms`, { ...out, isNotch: true }, false) },
+    { title: "Around the notch, the pill going back", cells: moments(ms => `${ms} ms back`, { ...out, isNotch: true }, true) },
+  ];
+
+  return (
+    <StillsLayout>
+      <StillsNote>Key moments of each hand-over, in milliseconds of the 0.3 s spring (it settles a little after), on a slice of the desktop at the middle of the bar. In the bar the item's box is the usual title's; a live item is read as it goes. The notch is outlined to show where it is.</StillsNote>
+      {rows.map(r => (
+        <Column key={r.title} role="none" className="gap-1">
+          <Caption>{r.title}</Caption>
+          <Strip role="none">
+            {r.cells.map(c => <Still key={c.caption} still={c} width={CELL_W} height={104} />)}
+          </Strip>
+        </Column>
+      ))}
+    </StillsLayout>
+  );
+};
+
+const Every: FC = () => {
+  const rest: NowPlayingHold = { at: 1, isReturning: false };
+  const pill = (caption: string, change: SystemChange): StillCase => ({ caption, playback: "none", change, panelChange: undefined, hold: rest, crossFrom: undefined, isNotch: false, handOver: "becomes" });
+  const levels = [
+    pill("Volume, 56%", VOLUME),
+    pill("Volume, muted (the level kept, faint)", { kind: "volume", level: 9 / BAR_STEPS, isMuted: true }),
+    pill("Brightness, 75%", BRIGHTNESS),
+    pill("Keyboard light, 38%", { kind: "keyboard", level: 6 / BAR_STEPS }),
+  ];
+  const states = [
+    pill("Microphone Off", MIC_OFF),
+    pill("Microphone On", { kind: "microphone", isMuted: false }),
+    pill("Caps Lock On", CAPS_ON),
+    pill("Caps Lock Off", { kind: "capsLock", isOn: false }),
+  ];
+  const outputs = BAR_DEVICES.map(d => pill(`Output: ${d.name}`, { kind: "output", device: d }));
+  const crossing = [
+    pill("Volume, at rest", VOLUME),
+    { ...pill("Brightness Up: a third into the cross-fade", BRIGHTNESS), crossFrom: { change: VOLUME, at: 0.33 } },
+    { ...pill("two thirds", BRIGHTNESS), crossFrom: { change: VOLUME, at: 0.66 } },
+    pill("Brightness, at rest: the pill kept its shape", BRIGHTNESS),
+    { ...pill("Caps Lock: halfway from a level to words", CAPS_ON), crossFrom: { change: BRIGHTNESS, at: 0.5 } },
+    pill("Caps Lock On, at rest", CAPS_ON),
+  ];
+  const panel = (caption: string, panelChange: SystemChange | undefined): StillCase => ({ caption, playback: "playing", change: undefined, panelChange, hold: rest, crossFrom: undefined, isNotch: false, handOver: "becomes" });
+  const panels = [
+    panel("The panel out: the position under its head", undefined),
+    panel("Volume Up with the panel out: the level in place of the position", VOLUME),
+    panel("Microphone, with the panel out", MIC_OFF),
+    panel("Output, with the panel out", { kind: "output", device: BAR_DEVICES[3] }),
+  ];
+
+  return (
+    <StillsLayout>
+      <StillsNote>Every overlay at rest, one family: the same pill (232 by 44 pt, 8 pt under the bar), the icon in the same place, then a level or a few words. Then a change while the pill shows (it changes in place with the standard CrossFade, held moments drawn here since a cross-fade cannot be held), and the panel with a change in its lower row.</StillsNote>
+      <Caption>Levels: volume, muted, brightness, the keyboard's light (they stay 1.5 s after the last change)</Caption>
+      <Strip role="none">{levels.map(c => <Still key={c.caption} still={c} width={CELL_W} height={92} />)}</Strip>
+      <Caption>States: the microphone, caps lock (words stay 2 s)</Caption>
+      <Strip role="none">{states.map(c => <Still key={c.caption} still={c} width={CELL_W} height={92} />)}</Strip>
+      <Caption>Where sound now goes: the device's name and its kind's icon, no level (2 s)</Caption>
+      <Strip role="none">{outputs.map(c => <Still key={c.caption} still={c} width={CELL_W} height={92} />)}</Strip>
+      <Caption>A change while the pill shows: in place, never a second pill</Caption>
+      <Strip role="none">{crossing.map(c => <Still key={c.caption} still={c} width={CELL_W} height={92} />)}</Strip>
+      <Caption>A change while the panel is out, recommended: in the panel's lower row, cross-faded, for as long as it would have stayed in the pill</Caption>
+      <Strip role="none">{panels.map(c => <Still key={c.caption} still={c} width={PANEL_CELL_W} height={136} />)}</Strip>
+    </StillsLayout>
+  );
+};
+
+// It plays by itself (the level moves and the time counts), so the first-frame check leaves it out.
+export const BarCenterLive = entry(TITLE, () => <Live />,
+  { group: GROUP, size: [1904, 1000], padding: 24, background: "sunken", db: FIXTURE, now: NOW, moving: true });
+
+export const BarCenterStills = entry("Desktop: overlays and now playing as one, in stills (try)", () => <Stills />,
+  { group: GROUP, size: [1904, 1000], padding: 24, background: "sunken" });
+
+export const BarCenterEvery = entry("Desktop: overlays and now playing as one, every overlay (try)", () => <Every />,
+  { group: GROUP, size: [1904, 900], padding: 24, background: "sunken" });
