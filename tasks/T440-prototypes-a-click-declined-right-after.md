@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:50Z
+updated: 2026-12-22T06:55Z
 ---
 
 ## Goal
@@ -42,3 +42,7 @@ Two things to find out: why a click is declined at that moment (the control bein
   - 10 ms apart: 0 lost idle, 10 of 20 lost with every core busy. 20 to 200 ms apart: 0 lost, idle or busy.
   - The renderer drops a pointer press on a disabled element at the press (pointer down), against the tree it has; the app's answer that enables the bar comes a few milliseconds later, longer on a loaded machine.
   - So the window is the app's answer time to the first click: under 10 ms here when idle, far below a person's two clicks; a person meets it when the app is slow to answer (a heavy render, a slow machine), where a native app would take the second click after the first's handler. The inspect path's refusal on x86_64 is the same window, met by the test's two presses a few milliseconds apart.
+- 2026-12-22T06:54Z Keyboard, same window: Space on the radius 10 segment then Tab in one burst, Tab skipped the just-enabled bar to the Case group 16 times of 20; 20 ms apart and more, 0. Reported both answers to the coordinator; waiting for its word before changing anything beyond the reproduction.
+- 2026-12-22T06:55Z The agent's findings, before any change. A person's second click can be lost the same way, but only within the app's answer time to the first: under 10 ms on an idle machine, wider when the app is slow, and typing ahead meets it first (Space then Tab in one burst skipped the group 16 times of 20).
+  - What declined the check's click: the control was still disabled when the second click was judged; the app's change that enables it had not arrived. Slower x86_64 runners fall into that gap now and then.
+  - The coordinator's ruling: the test's own click waits for the app's answers (fixed here), and the real fault, input handled out of order with the app's answers, is its own task (T444), starting with a design.

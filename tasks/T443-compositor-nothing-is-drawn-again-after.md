@@ -5,7 +5,7 @@ status: in-progress
 owner: resume agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:52Z
+updated: 2026-12-22T06:53Z
 ---
 
 ## Goal
@@ -56,3 +56,5 @@ Why it matters: after closing and opening a lid, or any sleep, a person would se
   - It depends on no driver: every return of the session (a console switch and back, a sleep and wake) blocks the compositor on any machine, the laptop included, until the session is restarted. No resume of ours has ever worked.
   - The fix is on the branch (head 62d9c31e): the lock is released before the reset; a frame on its way when the pause comes is dropped with the pause; the return and its first frame are each said in the log. A rule is written in the file: no call on an output while the manager's lock is held.
   - What cannot be checked without a real display device: the deadlock itself. The check that catches it is a console switch in the image's session test, proposed to the OS coordinator; it should fail on main's build as it stands.
+- 2026-12-22T06:53Z OS coordinator: the cause is found by the desktop's agent from the probe: at the session's return the compositor takes a lock it already holds, on any driver and any machine. The console-switch step for the session test (G7) is briefed to the desktop's image agent: it lands in one commit with the pin that holds the fix, after being seen red once on today's pin; it judges the control socket, the frame counters, and QEMU's picture of the screen itself. Sleep in a VM is left out of the first version. My reading on the lab PC (console switch and a real sleep) follows when that pin is in main's published image
+- 2026-12-22T06:53Z started
