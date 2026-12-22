@@ -1,11 +1,11 @@
 ---
 id: T232
 title: Lock screen: a gold scene with the clock inside it, moving rays, and a zoom through the grains at sign-in
-status: in-progress
+status: done
 owner: scenes agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T06:55Z
+updated: 2026-12-22T00:15Z
 parent: T223
 ---
 
@@ -213,3 +213,11 @@ Tell me what to change in a note, or pick.
   - Ready to land; the scenes agent's work is finished.
 - 2026-12-21T06:46Z On main as d3b4e083, on run 50742178927 read by the coordinator (8 of 8 on a62d346c). The canvas's module is being rebuilt on the Mac from main; the coordinator looks at the live entry from main before the owner is told.
 - 2026-12-21T06:55Z Looked at from main by the coordinator: the live entry rendered off screen from the main checkout at d3b4e083 (build/kit-mac/look-lock): layout D over the scene in the chosen person's color, the bar at the top right, the time lit by the scene. The owner's canvas was reopened on the new module at 06:47Z; the Mac's display has been off since 06:07Z, so its window fills in when the display turns on (the renderer applies what it is sent on the next frame).
+- 2026-12-22T00:15Z done
+
+## Result
+
+Closed as superseded (board review, 2026-12-22).
+The gold lock screen is on main as d3b4e083. The scene takes the chosen person's color, the rays follow the reference, and the time is lit by the scene. Layout D is in place.
+Checked on run 50742178927, and looked at from main by the coordinator.
+The owner's next changes are being made in the design round, T310.

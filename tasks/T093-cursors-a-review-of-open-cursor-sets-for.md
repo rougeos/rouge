@@ -1,11 +1,11 @@
 ---
 id: T093
 title: Cursors: a review of open cursor sets for the owner to pick one
-status: in-progress
+status: done
 owner: cursors agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T23:48Z
+updated: 2026-12-22T00:15Z
 ---
 
 ## Goal
@@ -86,3 +86,11 @@ Which set do we take as the desktop's cursors?
   - Page rebuilt in build/t093-page (87 sprites, 4.3 MB; headless check: no console errors, all files 200). Pushed 2ba2171 to kit/t101.
 - 2026-12-17T23:48Z Coordinator:
   - the page was refreshed for the owner with the Windows reference row (Windows Default scheme, 23 of 36 kinds; the I-beam and crosshair are not files in the scheme's folder and are not shown; the files are a public copy of Windows 10's folder, not checked against a Windows 11 install) and the redrawn hands.
+- 2026-12-22T00:15Z done
+
+## Result
+
+Closed after the board review of 2026-12-22: each item checked against main.
+The review is kit/design/cursors.md. The comparison page's scripts are on main, and the page itself was shared privately.
+The owner took none of the sets and asked for our own, drawn in SVG. That was T101, now done.
+The framework gap found on the way, a cursor style on views, is T100.

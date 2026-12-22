@@ -5,7 +5,7 @@
 // Linux only, and only in a process the shell started as its painter.
 import type { ReactElement, ReactNode } from "react";
 import { batchOf } from "./reconciler.ts";
-import { loadHost } from "./platform.ts";
+import { loadHost, takeShellDisplay } from "./platform.ts";
 
 export type PieceKind = "barStart" | "barMiddle" | "barEnd" | "button" | "shadow" | "cornerMask" | "title" | "cursor" | "spinner";
 
@@ -109,7 +109,7 @@ function serve(set: string, paint: Paint, options: ServeOptions = {}): void {
     } else if (e.kind === "ended") {
       onEnded(e.reason);
     }
-  });
+  }, takeShellDisplay());
 }
 
 /** Names another set while serving: the pieces of `set` are asked for. At most four sets in ten

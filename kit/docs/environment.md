@@ -21,7 +21,7 @@ the backend, whatever the app.
 | `KIT_THREAD` | `packages/cli/node/launch.mjs` | Where a production bundle's JavaScript runs: `worker` (the default, D76) or `interface` (`docs/threads.md`). `kit-react start --interface`, `--worker` and `--single` choose the same way. Dev mode always uses a worker. |
 | `KIT_TITLE` | `launch.mjs` | The window's title. Default `kit`. |
 | `KIT_TITLE_BAR` | `crates/core/src/backend.rs` (`TitleBar::from_env`) | `hidden`: open the window without its title bar, the app drawing its own bar (docs/protocol.md, "The window's title bar"). Default `shown`. `kit-react start` and `dev` set it from `--title-bar`, `launch` from its `titleBar` option. |
-| `KIT_MIN_SIZE` | `crates/core/src/backend.rs` (`min_size_from_env`) | The smallest the window may be made, `WIDTHxHEIGHT` in points. The launcher's own channel to the native module: `kit-react start` and `dev` set it from `kit.minSize` in the app's package.json and clear it when there is none, so an app declares its minimum there and nowhere else (docs/shell-surfaces.md, "The app's id"). Unset: kit's default, 420 by 400, lowered to the window's size on each axis (`window_min_size`). |
+| `KIT_MIN_SIZE` | `crates/core/src/backend.rs` (`min_size_from_env`) | The smallest the window may be made, `WIDTHxHEIGHT` in points. The launcher's own channel to the native module: `kit-react start` and `dev` set it from `kit.minSize` in the app's package.json and clear it when there is none, so an app declares its minimum there and nowhere else; a launcher whose window is not an app's sets it with `launch({ minSize })` (the agent canvas, T410) (docs/shell-surfaces.md, "The app's id"). Unset: kit's default, 420 by 400, lowered to the window's size on each axis (`window_min_size`). |
 | `KIT_APP_ID` | `crates/node-host/src/lib.rs` | The app's id, the window's Wayland app id and the first part of its shell surfaces' names. `kit-react start` and `dev` set it from `kit.id` in the app's package.json, with `.Devel` in dev mode (docs/shell-surfaces.md). |
 | `KIT_SHELL` | `crates/node-host/src/lib.rs` | `1`: the app has no window and draws shell surfaces (docs/shell-surfaces.md); where none can be had it exits with status 69. Set from `"hasWindow": false` in the app's package.json. |
 | `KIT_INSPECT` | `crates/node-host` | Serve the inspect interface on this Unix socket path (`crates/core/src/inspect.rs`). Unset: no socket. |
@@ -71,6 +71,7 @@ Set by `kit-canvas` (`packages/canvas/node`) or the canvas's dev scripts for the
 | `KIT_CANVAS_MODE` | `snapshot` or `agent`; unset, the interactive canvas. |
 | `KIT_CANVAS_FOLDERS` | The folders whose `*.canvas.tsx` files are shown (JSON). |
 | `KIT_CANVAS_ONLY` | In a snapshot run, the entries to render (patterns against "group/title" or id). |
+| `KIT_CANVAS_ONE_PER_FILE` | In a snapshot run, `1`: only the first entry of each file is rendered (`kit-canvas snapshot --one-per-file`); every entry file is still loaded and its errors reported. Set by the snapshot command. |
 | `KIT_CANVAS_STATE` | The file that keeps the canvas's settings between starts. |
 | `KIT_CANVAS_DARK` | `1`: the system is dark (the first value only, before any setting is kept). |
 | `KIT_CANVAS_CONTROL` | `off`: no agent control server (the canvas's own checks). |
@@ -86,12 +87,12 @@ Set by `kit-canvas` (`packages/canvas/node`) or the canvas's dev scripts for the
 | --- | --- | --- |
 | `KIT_NODE` | `tests/lib/kitapp.py`, `apps/canvas/test/*.py` | The `node` to run apps with. Default: `node` on `PATH`. |
 | `KIT_VINPUT` | `tests/lib/session.sh` | The virtual pointer. Default `target/release/vinput`. |
-| `KIT_HOME` | `tests/lib/sync.sh` | The build machine's own copy of `kit/`. |
+| `KIT_HOME` | `tests/lib/sync.sh` | The build machine's own copy of `kit/` (default `~/rouge/kit`); the workspace's root files and `apps/` go in the folder above it. |
 | `KIT_RUN_NOTED` | `tests/lib/kitapp.py` | Set once a run's fonts and machine have been printed, so they are printed once. |
 | `KIT_ONLY` | `packages/components/test/behaviour.py` | The behaviour parts to run (`behaviour.sh --only` sets it). |
 | `KIT_MENU_ROW` | `packages/components/test/app/main.tsx` | The menu row size of the components' test app. |
 | `KIT_KEEP_INSETS` | `tests/lib/scroll_bar.py` | Keep the picture strips the scroll bar inset check measures. |
-| `KIT_MAC_LIST_FLICK` | `tests/conformance/mac_list.py` | The first flick speed tried. Default 3. |
+| `KIT_MAC_LIST_FLICK` | `tests/conformance/mac_list.py` | The first flick tried, in points a move. Default 36. |
 | `KIT_SCROLL_TRACE` | `tests/conformance/scroll_checks.py` | The headless scrolling tool. Default `target/release/examples/scroll_trace`. |
 | `KIT_SWITCH_MIN_FREE_CORES`, `KIT_SWITCH_MAX_WAIT_MS` | `tests/conformance/switch_checks.py` | When a runner counts as too loaded to judge the switch timings (UNJUDGED). Defaults 2 cores, 15 ms. |
 | `KIT_TS_COMPONENTS` | `crates/kit-macros/tests/ts_equality.rs` | The TypeScript side's component styles; without it the test compares nothing. `tests/style-conformance/run.sh` sets it. |

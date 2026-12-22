@@ -426,6 +426,13 @@ pub enum Event {
     /// The window closed.
     #[serde(rename = "closed")]
     Closed,
+    /// The app's process is about to end (docs/app-structure.md, "When the process ends"): the
+    /// app's last moment to finish a write it holds. The process ends when the app answers
+    /// ([`crate::backend::Backend::closing_done`]) or [`crate::backend::CLOSING_BOUND`] after
+    /// this was sent, whichever comes first. Sent once, and never after a crash, a kill, a failed
+    /// start or a power cut.
+    #[serde(rename = "closing")]
+    Closing { reason: ClosingReason },
     /// A modal overlay asks to close: a press outside it, or Escape. The client closes it by
     /// removing it; nothing closes by itself.
     #[serde(rename = "dismiss")]
@@ -494,6 +501,9 @@ pub enum Request {
     Value { name: String },
     /// Test only: stands in for the desktop's colour-scheme signal. `None` follows the system.
     Appearance { dark: Option<bool> },
+    /// The app's language as a BCP 47 tag (D217), for the whole process: the text engine shapes
+    /// and falls back in it (Han's regional forms, a script's own font). `None`: no language.
+    Language { tag: Option<String> },
     /// The backend's own start-up marks, as wall-clock milliseconds by name (measurements).
     Marks,
     /// How fast a flick's glide starts, for the whole process (T080; the default is `native`):
@@ -517,6 +527,7 @@ impl Request {
             "scroll" => Request::Scroll { id },
             "value" => Request::Value { name: v.get("name").and_then(Value::as_str).unwrap_or("").to_string() },
             "appearance" => Request::Appearance { dark: v.get("dark").and_then(Value::as_bool) },
+            "language" => Request::Language { tag: v.get("tag").and_then(Value::as_str).filter(|t| !t.is_empty()).map(str::to_string) },
             "marks" => Request::Marks,
             "drags" => Request::Drags,
             "launch" => {
@@ -530,4 +541,17 @@ impl Request {
             o => return Err(format!("unknown request {o}")),
         })
     }
+}
+
+/// Why the app's process is about to end ([`Event::Closing`]), the same on every platform.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ClosingReason {
+    /// The person closed the app's last window (its close button, the window menu, a shortcut).
+    Closed,
+    /// The app was asked to quit with its windows open: its Quit command, the Dock, its own call.
+    Quit,
+    /// The system ended it: the session ending, an update restarting it, a terminal closed or
+    /// Ctrl-C (a termination, hang-up or interrupt signal).
+    Ended,
 }

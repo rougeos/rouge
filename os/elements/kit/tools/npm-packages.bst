@@ -1,6 +1,6 @@
 # Build tools, never in an image (task T257, stage 2): the npm packages the
 # style compiler and the bundle step load in the build sandbox, each taken
-# as a tarball (a remote source) from npm's registry at the version kit's package-lock.json
+# as a tarball (a remote source) from npm's registry at the version the repository's package-lock.json
 # names (D179: JavaScript text only). React, react-reconciler and scheduler
 # end up inside every app's bundle; tailwindcss, magic-string and its
 # sourcemap-codec are the style compiler's; esbuild's is only its

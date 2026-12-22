@@ -285,7 +285,15 @@ pub struct Props {
     /// What the input does with misspelled words, as asked. Read through
     /// [`Props::effective_spelling`], which keeps a secure input out whatever it is given.
     pub spelling: Spelling,
+    /// The element takes the keyboard focus as it appears (a field, or a focusable element such as
+    /// a list): the first such element a batch creates, when nothing in the window has the focus
+    /// and the batch moves none, never inside an `ignores_autofocus` element.
     pub autofocus: bool,
+    /// An element inside this one, at any depth, that asks for the focus at start
+    /// (`autofocus`) does not take it as it appears (a preview: the canvas's stage). Nothing
+    /// else changes: a press, Tab, a focus the app asks for and a dialog's own focus as it opens
+    /// work as everywhere.
+    pub ignores_autofocus: bool,
     // Motion that is not a style
     /// The spring for this node's layout and paint changes: duration, bounce.
     pub spring: Option<[f32; 2]>,

@@ -120,6 +120,11 @@ rounded-[5px]
 corner-continuous
 corner-continuous rounded-xl
 corner-circular rounded-xl
+corner-smoothing-bar-pill
+corner-continuous rounded-full corner-smoothing-bar-pill
+corner-smoothing-nope
+corner-smoothing-[0.25]
+corner-smoothing-1
 scroll-bar-inset-2
 scroll-bar-inset-y-3
 scroll-bar-inset-x-[10px]

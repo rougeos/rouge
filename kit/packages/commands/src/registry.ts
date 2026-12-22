@@ -5,12 +5,17 @@
 // The rules, each with its test in test/registry.test.mjs:
 // - A scope is active when neither it nor a scope above it is disabled. While a modal scope is
 //   active, only handlers inside the latest modal scope are reachable.
+// - A focus scope (a panel) is in play from outside only while it is the current one of its
+//   group: the focus scopes whose nearest enclosing focus scope (or the window) is the same. The
+//   current one is the one the focus is in, or was last in; none before the focus enters one.
 // - From a control (a button, a menu item inside the interface): start at the control's scope
 //   and walk up to the first scope with an enabled handler.
-// - From outside any scope (a key, the menu bar): the enabled handler in the deepest reachable
-//   scope wins.
+// - From outside any scope (a key, the menu bar): the enabled handler in the deepest scope in
+//   play wins (reachable, and every focus scope above it current).
 // - Two enabled handlers for one command where one is chosen (one scope from a control, one
-//   depth from outside) is an error, reported loudly and never settled by order.
+//   depth from outside) is an error, never settled by order: `verify` finds it once a commit is
+//   done; it throws in a development build, and in a release it is reported once and the command
+//   runs nothing and is drawn disabled (D220).
 // - A key: every stroke that matches the event and whose command has an enabled handler is
 //   collected first; more than one command is an error; otherwise the command runs, and the
 //   key is consumed only if it did.
@@ -41,6 +46,13 @@ export interface CommandState {
 
 export type CommandErrorKind = "conflict" | "key-conflict" | "unknown-command" | "missing-input";
 
+/** Two enabled handlers or more where one is chosen: from outside, at the deepest depth in play;
+ *  from a control, in one scope. */
+export interface CommandConflict {
+  readonly command: string;
+  readonly message: string;
+}
+
 export interface CommandErrorRecord {
   readonly kind: CommandErrorKind;
   readonly command: string | undefined;
@@ -64,6 +76,8 @@ export interface RegistryOptions {
 }
 
 interface Handler {
+  /** Names it in a conflict's key, so that one conflict is reported once while it lasts. */
+  readonly serial: number;
   readonly scope: CommandScopeNode;
   readonly command: string;
   run: (input: any) => void;
@@ -84,6 +98,13 @@ interface Resolution {
 /** How many recent errors the registry keeps for the inspect interface. */
 const KEPT_ERRORS = 20;
 
+/** Whether this is a development build: the one switch the framework has, which a release build
+ *  sets (`kit-react build` defines `process.env.NODE_ENV` as "production"; the style package and
+ *  the reconciler read the same). Read at each call, so that a test can run both. */
+export function isDevelopmentBuild(): boolean {
+  return typeof process !== "undefined" && process.env.NODE_ENV !== "production";
+}
+
 /** A scope: a part of the interface (a window, a pane, a dialog) that handlers are registered in. */
 export class CommandScopeNode {
   readonly parent: CommandScopeNode | undefined;
@@ -91,14 +112,28 @@ export class CommandScopeNode {
   readonly name: string;
   isDisabled = false;
   isModal = false;
+  /** A panel: in play from outside only while it is the current one of its group. */
+  isFocusScope = false;
   isAttached = true;
   /** When it last became modal (the latest active modal scope is the one reachable). */
   modalSince = 0;
+  /** When the focus last entered it (0: never); the latest of its group is the current one. */
+  focusSince = 0;
 
   constructor(parent: CommandScopeNode | undefined, name: string) {
     this.parent = parent;
     this.depth = parent ? parent.depth + 1 : 0;
     this.name = name;
+  }
+
+  /** The focus scopes it is grouped with share this: its nearest enclosing focus scope, or the
+   *  window's scope. */
+  get focusGroup(): CommandScopeNode | undefined {
+    let n = this.parent;
+    while (n && n.parent && !n.isFocusScope) {
+      n = n.parent;
+    }
+    return n;
   }
 
   /** Whether `this` is `s` or inside it. */
@@ -120,6 +155,11 @@ export class CommandRegistry {
   private readonly onError: (e: CommandErrorRecord) => void;
   private readonly handlers = new Map<string, Set<Handler>>();
   private readonly modals = new Set<CommandScopeNode>();
+  private readonly focusScopes = new Set<CommandScopeNode>();
+  /** The conflicts reported, by key, while they last: a conflict is reported once. */
+  private reported = new Set<string>();
+  private serials = 0;
+  private focusCount = 0;
   private readonly listeners = new Set<() => void>();
   private readonly errors: CommandErrorRecord[] = [];
   private modalCount = 0;
@@ -163,8 +203,9 @@ export class CommandRegistry {
     return new CommandScopeNode(parent, name);
   }
 
-  updateScope(s: CommandScopeNode, state: { readonly isDisabled: boolean; readonly isModal: boolean }) {
-    if (s.isDisabled === state.isDisabled && s.isModal === state.isModal) {
+  updateScope(s: CommandScopeNode, state: { readonly isDisabled: boolean; readonly isModal: boolean; readonly isFocusScope?: boolean }) {
+    const isFocusScope = state.isFocusScope ?? false;
+    if (s.isDisabled === state.isDisabled && s.isModal === state.isModal && s.isFocusScope === isFocusScope) {
       return;
     }
     if (state.isModal && !s.isModal) {
@@ -172,8 +213,24 @@ export class CommandRegistry {
     }
     s.isDisabled = state.isDisabled;
     s.isModal = state.isModal;
+    s.isFocusScope = isFocusScope;
     this.syncModal(s);
+    this.syncFocus(s);
     this.changed();
+  }
+
+  /** The focus entered a focus scope (`isWithin`), or left it. Entering makes it the current one
+   *  of its group; leaving changes nothing in what runs: it stays current until the focus enters
+   *  another of its group (the focus on the toolbar, in a menu, on nothing). */
+  focusWithin(s: CommandScopeNode, isWithin: boolean) {
+    if (!isWithin) {
+      return;
+    }
+    const wasCurrent = this.isCurrent(s);
+    s.focusSince = ++this.focusCount;
+    if (!wasCurrent) {
+      this.changed();
+    }
   }
 
   attach(s: CommandScopeNode) {
@@ -185,6 +242,7 @@ export class CommandRegistry {
       s.modalSince = ++this.modalCount;
     }
     this.syncModal(s);
+    this.syncFocus(s);
     this.changed();
   }
 
@@ -194,6 +252,7 @@ export class CommandRegistry {
     }
     s.isAttached = false;
     this.syncModal(s);
+    this.syncFocus(s);
     this.changed();
   }
 
@@ -205,10 +264,18 @@ export class CommandRegistry {
     }
   }
 
+  private syncFocus(s: CommandScopeNode) {
+    if (s.isFocusScope && s.isAttached) {
+      this.focusScopes.add(s);
+    } else {
+      this.focusScopes.delete(s);
+    }
+  }
+
   /** Registers a handler for a command in a scope. Its `remove` takes it away. */
   register(scope: CommandScopeNode, c: Command, run: (input: any) => void, state: HandlerState): Registration {
     this.known(c);
-    const h: Handler = { scope, command: c.id, run, state };
+    const h: Handler = { serial: ++this.serials, scope, command: c.id, run, state };
     const set = this.handlers.get(c.id) ?? new Set();
     this.handlers.set(c.id, set);
     set.add(h);
@@ -263,13 +330,43 @@ export class CommandRegistry {
     return this.isActive(s) && (!top || s.isWithin(top));
   }
 
+  /** Whether a focus scope is the current one of its group: the latest the focus entered among
+   *  those attached (disabled ones included: a disabled panel that has the focus leaves its
+   *  siblings out of play too). */
+  private isCurrent(f: CommandScopeNode): boolean {
+    if (!f.focusSince) {
+      return false;
+    }
+    const group = f.focusGroup;
+    for (const g of this.focusScopes) {
+      if (g !== f && g.focusSince > f.focusSince && g.focusGroup === group) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Whether a scope's handlers count from outside (a key, the menu bar): reachable, and every
+   *  focus scope from it up is the current one of its group. */
+  private isInPlay(s: CommandScopeNode, top = this.topModal()): boolean {
+    if (!this.isReachable(s, top)) {
+      return false;
+    }
+    for (let n: CommandScopeNode | undefined = s; n; n = n.parent) {
+      if (n.isFocusScope && !this.isCurrent(n)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   // ------------------------------------------------------------------ resolution
 
-  /** From outside any scope (a key, the menu bar): the enabled handler in the deepest reachable
-   *  scope; two at that depth are a conflict. */
+  /** From outside any scope (a key, the menu bar): the enabled handler in the deepest scope in
+   *  play; two at that depth are a conflict. */
   private resolveOutside(id: string): Resolution {
     const top = this.topModal();
-    const reachable = [...(this.handlers.get(id) ?? [])].filter((h) => this.isReachable(h.scope, top));
+    const reachable = [...(this.handlers.get(id) ?? [])].filter((h) => this.isInPlay(h.scope, top));
     const enabled = reachable.filter((h) => h.state.isEnabled);
     if (!enabled.length) {
       return { handler: undefined, conflict: undefined, isClaimed: reachable.length > 0 };
@@ -307,7 +404,7 @@ export class CommandRegistry {
 
   private conflictMessage(id: string, hs: readonly Handler[], from: CommandScopeNode | undefined): string {
     const where = hs.map((h) => `${h.scope.name} (depth ${h.scope.depth})`).join(", ");
-    return `${id} has ${hs.length} enabled handlers ${from ? "in one scope" : "at the same depth"}: ${where}. Disable all but one (a scope's isDisabled, or the handler's isEnabled); declaration order does not choose.`;
+    return `${id} has ${hs.length} enabled handlers ${from ? "in one scope" : "at the same depth"}: ${where}. Disable all but one (a scope's isDisabled, or the handler's isEnabled), or put each panel in a focus scope of its own (isFocusScope); declaration order does not choose.`;
   }
 
   // ------------------------------------------------------------------ queries
@@ -321,7 +418,65 @@ export class CommandRegistry {
 
   private claimingHandler(id: string, from: CommandScopeNode | undefined): Handler | undefined {
     const top = this.topModal();
-    return [...(this.handlers.get(id) ?? [])].find((h) => this.isReachable(h.scope, top) && (!from || from.isWithin(h.scope)));
+    return [...(this.handlers.get(id) ?? [])].find((h) => (from ? this.isReachable(h.scope, top) && from.isWithin(h.scope) : this.isInPlay(h.scope, top)));
+  }
+
+  // ------------------------------------------------------------------ conflicts
+
+  /** Every conflict now: two enabled handlers or more for one command at the deepest depth in
+   *  play from outside, or in one reachable scope (as a control there would find them). */
+  conflicts(): CommandConflict[] {
+    return this.conflictSets().map(({ id, hs, from }) => ({ command: id, message: this.conflictMessage(id, hs, from) }));
+  }
+
+  private conflictSets(): { readonly id: string; readonly hs: readonly Handler[]; readonly from: CommandScopeNode | undefined; readonly key: string }[] {
+    const top = this.topModal();
+    const out: { id: string; hs: readonly Handler[]; from: CommandScopeNode | undefined; key: string }[] = [];
+    const keyOf = (id: string, hs: readonly Handler[]) => `${id}:${hs.map((h) => h.serial).sort((a, b) => a - b).join(",")}`;
+    for (const [id, set] of this.handlers) {
+      if (set.size < 2) {
+        continue;
+      }
+      const outside = this.resolveOutside(id).conflict;
+      if (outside) {
+        out.push({ id, hs: outside, from: undefined, key: keyOf(id, outside) });
+      }
+      const byScope = new Map<CommandScopeNode, Handler[]>();
+      for (const h of set) {
+        if (h.state.isEnabled && this.isReachable(h.scope, top)) {
+          byScope.set(h.scope, [...(byScope.get(h.scope) ?? []), h]);
+        }
+      }
+      for (const [scope, hs] of byScope) {
+        const key = keyOf(id, hs);
+        if (hs.length > 1 && !out.some((o) => o.key === key)) {
+          out.push({ id, hs, from: scope, key });
+        }
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Looks for conflicts in the registry as it is now, which must be a settled state: a commit's
+   * effects all done (CommandWindow calls it as it draws, which React does after the commit that
+   * changed the registry). A new conflict is reported (`errors`, the inspect document); in a
+   * development build the first one is then thrown, so the app fails where the mistake is. In a
+   * release nothing is thrown: the command runs nothing and is drawn disabled.
+   */
+  verify(): void {
+    const found = this.conflictSets();
+    const keys = new Set(found.map((f) => f.key));
+    for (const f of found) {
+      if (!this.reported.has(f.key)) {
+        this.report("conflict", f.id, this.conflictMessage(f.id, f.hs, f.from));
+      }
+    }
+    this.reported = keys;
+    const first = found[0];
+    if (first && isDevelopmentBuild()) {
+      throw new Error(`kit: commands: ${this.conflictMessage(first.id, first.hs, first.from)} (thrown in a development build; a release runs nothing and draws the command disabled)`);
+    }
   }
 
   /** The shortcut shown for a command on this window's platform, in the components' notation. */
@@ -420,7 +575,23 @@ export class CommandRegistry {
 
   // ------------------------------------------------------------------ publication
 
-  /** What the window publishes to the core, and the inspect interface reports
+  /** The current focus scopes, outermost first: the current one of the window's group, then the
+   *  current one inside it, and so on. */
+  private focusPath(): string[] {
+    const path: string[] = [];
+    let group: CommandScopeNode = this.root;
+    for (;;) {
+      const at = [...this.focusScopes].find((f) => f.focusGroup === group && this.isCurrent(f));
+      if (!at) {
+        return path;
+      }
+      path.push(at.name);
+      group = at;
+    }
+  }
+
+  /** What the window publishes to the core, and the inspect interface reports, its titles
+   *  written in the current language
    *  (`{"op":"commands"}`; docs/commands.md, "What the inspect interface reports"). */
   snapshot(): CommandsDocument {
     const commands = [...this.keymap.commands.values()].map((c) => {
@@ -428,7 +599,7 @@ export class CommandRegistry {
       const st = this.stateOf(c);
       return {
         id: c.id,
-        title: titleOf(c),
+        title: String(titleOf(c)),
         shortcuts: this.keymap.strokes(c.id, this.platform).map(strokeText),
         isEnabled: st.isEnabled,
         isClaimed: st.isClaimed,
@@ -439,8 +610,9 @@ export class CommandRegistry {
     });
     return {
       platform: this.platform,
+      focus: this.focusPath(),
       commands,
-      menus: this.menus.map((m) => ({ title: m.title, items: this.resolveMenu(m.items) })),
+      menus: this.menus.map((m) => ({ title: String(m.title), items: written(this.resolveMenu(m.items)) })),
       errors: [...this.errors],
     };
   }
@@ -449,6 +621,9 @@ export class CommandRegistry {
 /** The publication: the commands, their state and shortcuts, the menus and recent errors. */
 export interface CommandsDocument {
   readonly platform: Platform;
+  /** The current focus scopes from the window down, by name: the panel keys and the menu bar
+   *  reach (empty before the focus has entered one). */
+  readonly focus: readonly string[];
   readonly commands: readonly {
     readonly id: string;
     readonly title: string;
@@ -466,4 +641,11 @@ export interface CommandsDocument {
 
 function describeKey(e: KeyPress): string {
   return [e.cmd ? "Mod" : "", e.ctrl && !e.cmd ? "Ctrl" : "", e.alt ? "Alt" : "", e.shift ? "Shift" : "", e.key].filter(Boolean).join("+");
+}
+
+/** A drawn menu's items with their titles written as text, for the document. */
+function written(items: readonly ResolvedMenuItem[]): ResolvedMenuItem[] {
+  return items.map((it) => (it.kind === "separator" ? it : it.kind === "submenu"
+    ? { ...it, title: String(it.title), items: written(it.items) }
+    : { ...it, title: String(it.title) }));
 }

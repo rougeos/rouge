@@ -1,0 +1,81 @@
+// What a piece of the shell hands its children (test/shell_feed.py; T430, T431): a bar that, as
+// the app starts and again once it is shown, starts a child with the environment it would give
+// any child, and prints what that child holds on standard error, one line each, prefixed
+// "feed-probe WHEN:": its open descriptors (number and target) and the values of WAYLAND_SOCKET
+// and ROUGE_SHELL_FEED. A child of a piece must hold neither the piece's display connection nor
+// its feed, nor the variables that name them. And the feed as the app gets it: "feed-probe feed:
+// number N" (or "number none"), then "feed-probe feed: line TEXT" for each line read from it.
+import { spawn } from "node:child_process";
+import { Socket } from "node:net";
+import { useEffect, type FC } from "react";
+import { log, render, shellFeed, ShellSurface } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+
+//
+// Constants.
+//
+
+// Lists the shell's own descriptors (what it inherited, and its standard output, a pipe), then
+// the two variables.
+const SCRIPT = [
+  'for f in /proc/$$/fd/*; do printf "fd %s %s\\n" "${f##*/}" "$(readlink "$f")"; done',
+  'printf "env WAYLAND_SOCKET=%s\\n" "${WAYLAND_SOCKET-unset}"',
+  'printf "env ROUGE_SHELL_FEED=%s\\n" "${ROUGE_SHELL_FEED-unset}"',
+].join("; ");
+
+function report(when: string): void {
+  const child = spawn("/bin/sh", ["-c", SCRIPT], { stdio: ["ignore", "pipe", "inherit"] });
+  let out = "";
+  child.stdout.setEncoding("utf8");
+  child.stdout.on("data", (chunk: string) => {
+    out += chunk;
+  });
+  child.on("close", () => {
+    out.split("\n").filter((line) => line !== "").forEach((line) => log(`feed-probe ${when}: ${line}`));
+    log(`feed-probe ${when}: end`);
+  });
+}
+
+report("start");
+
+const feed = shellFeed();
+log(`feed-probe feed: number ${feed ?? "none"}`);
+if (feed !== undefined) {
+  let pending = "";
+  const socket = new Socket({ fd: feed, readable: true, writable: false });
+  socket.setEncoding("utf8");
+  socket.on("data", (chunk: string) => {
+    const lines = (pending + chunk).split("\n");
+    pending = lines.pop() ?? "";
+    lines.forEach((line) => log(`feed-probe feed: line ${line}`));
+  });
+}
+
+//
+// Style.
+//
+
+const Bar = tiwi.view`
+  w-full
+  h-[28px]
+  bg-[#c02040]
+`;
+
+//
+// Component.
+//
+
+const Probe: FC = () => {
+  useEffect(() => {
+    const timer = setTimeout(() => report("shown"), 1500);
+    return () => clearTimeout(timer);
+  }, []);
+
+  return (
+    <ShellSurface name="feed-probe" level="aboveWindows" edge="top" isSpaceReserved thickness={28}>
+      <Bar role="none" />
+    </ShellSurface>
+  );
+};
+
+render(<Probe />);

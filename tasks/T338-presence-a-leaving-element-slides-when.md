@@ -2,10 +2,10 @@
 id: T338
 title: Presence: a leaving element slides when its parent lays out again during its fade
 status: queued
-owner: unassigned agent
+owner: unassigned
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:06Z
+updated: 2026-12-22T04:58Z
 ---
 
 ## Goal
@@ -19,3 +19,7 @@ A leaving element stays where it was on screen while it fades, whatever its pare
 - [ ] Reproduced in a small entry: a centered row losing a child that fades out; and CrossFade with resize instant in a centered parent
 - [ ] The cause and the fix (in the framework's presence handling, or a renderer change through the fork), with a behaviour check that reads the leaving element's place over the frames of its fade
 - [ ] The lock screen's workaround removed if the fix makes it unneeded
+
+## Log
+
+- 2026-12-22T04:58Z assigned: unassigned

@@ -1,0 +1,17 @@
+# Where the elements of the variant apple may install files, checked by
+# os/tools/variant-check within its own outer bound. One pattern a line.
+#
+# Its universal M1-M5 16 KiB kernel, modules, device trees, and relink kit.
+usr/lib/modules/*-rouge-apple/**
+usr/src/rouge-kernel-relink/*-rouge-apple/**
+
+# Variant modprobe, udev, kernel command line additions, and dracut drop-in.
+usr/lib/modprobe.d/50-rouge-apple.conf
+usr/lib/udev/rules.d/70-rouge-apple.rules
+usr/lib/bootc/kargs.d/50-rouge-apple.toml
+usr/lib/dracut/dracut.conf.d/50-rouge-apple.conf
+
+# Apple Silicon SEP machine-secret keeper (os/docs/hardware-variant.md).
+usr/libexec/rouge/variants/apple/machine-secret
+usr/lib/rouge/variants/apple/machine-secret.conf
+usr/share/licenses/rouge-machine-secret-apple/LICENSE

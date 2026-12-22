@@ -15,7 +15,10 @@ ways, the exact way and the shrink way (the macOS way, (b1)), with a switch betw
 time (`--scale-way`, `set_scale`'s `way`), and D208's nudging. Both were read by two outside
 reviewers; what they found is fixed and checked (the README's `scale_review`), among it the shrink
 way's picture now kept between frames with its own damage, and bounded by the renderer's own
-largest texture. What is left for the owner is to compare the two ways on a real screen.
+largest texture. What is left for the owner is to compare the two ways on a real screen. After a change of
+scale, a window fitted to the smaller room goes back to its place and size when the room allows
+(T361, the README's "Display scale"); two windows side by side at a fractional scale can still
+overlap or leave a gap by a pixel, on purpose for now (6.4).
 
 It is written for a reader who has not seen the conversations behind it. Sources were read in
 December 2026. Claims are marked **(D)** when documented by the vendor (release notes, protocol
@@ -359,10 +362,12 @@ and enlarged (clearly blurry).
     Smithay rounds element positions to whole physical pixels. A slice placed from a size
     computed in logical points (`place_slices` divides pixel sizes by the scale and rounds) can
     be a pixel off at 1.5. This needs a test at each offered scale.
-- **Corners.** A window drawn through a viewport (every fractional client) keeps square corners
-  today, until the GLES path clips in a shader (README, "Shadows and rounded corners"). Under
-  (c), (d) and (e), our own apps use a viewport at every fractional scale. So the shader clip
-  becomes necessary, not optional, before fractional scales are offered.
+- **Corners.** A window drawn through a viewport (every fractional client) kept square corners
+  until the GLES path clipped in a shader (README, "Shadows and rounded corners"). Under (c), (d)
+  and (e), our own apps use a viewport at every fractional scale. So the shader clip was
+  necessary, not optional, before fractional scales are offered. It is built (T377): on GLES
+  every window is cut in a shader, whatever its buffer; pixman keeps the mask path and its
+  square corners for such buffers.
 - **Cursors.**
   - *Today.* The built-in arrow is drawn at the ceiling of the output's scale (`cursor::arrow`).
   - *With fractional scales.* The vector cursors of T106 should be rasterized at the exact
@@ -384,7 +389,46 @@ and enlarged (clearly blurry).
   device pixel, so that its content is never resampled by half a pixel. Its point position is
   then the pixel position divided by the scale, which needs `xx_fractional_scale_v2` to tell the
   client exactly. Until then, positions in whole points at 1.5 land on whole pixels only for
-  even points, so the compositor rounds them.
+  even points, so the compositor rounds them. What is built is that rounding; the next part says
+  what it leaves between two windows, and why places in pixels are not built yet.
+
+#### Two windows side by side at a fractional scale (not built on purpose, T361)
+
+What is built: a window's place is a whole number of points. Its content is drawn from that
+place rounded to a pixel (half up), and is as many pixels as the client's buffer. A client that
+draws at the exact scale makes its buffer its width in points times the scale, rounded. The two
+roundings are made apart, so a window's right edge in pixels is not always where its right edge
+in points falls.
+
+A worked example at 1.5:
+
+- Window A is at x = 349 points and 101 points wide. Its left edge is 523.5 pixels, drawn from
+  524. Its buffer is 151.5 pixels rounded, 152. So it covers pixels 524 to 675, and its right
+  edge is pixel 676.
+- Window B is placed at A's right edge in points, x = 450. That is 675 pixels exactly, so B is
+  drawn from 675.
+- Column 675 is drawn by both: B covers A's last column, an overlap of one pixel.
+- B cannot be put at 676 either. A place in whole points lands at 1.5 on a pixel 3k (an even
+  point) or 3k + 2 (an odd point, rounded up), never on 3k + 1, and 676 is 3 × 225 + 1.
+
+At 1.5 every rounding is of a whole or a half, so the mismatch is an overlap, never a gap. At
+1.25 and 1.75 the fractions are quarters, and the two roundings can also fall short of the one
+made on the sum: a gap of one pixel as well as an overlap.
+
+What closing it would take: a window's place held in device pixels at a fractional scale, its
+place in points being those pixels over the scale (a fraction). A drag moves it by pixels, so
+any pixel, 676 included, can be its left edge. Then a window whose left edge is a whole pixel
+has its right edge exactly where its right edge in points rounds to, and a neighbour placed
+there meets it. No protocol change is needed: xdg-shell never tells a toplevel its place, and a
+popup is placed relative to its parent. But every hit test, part of the frame, resize band,
+damage rectangle, popup and pointer position on a surface would then start from that fractional
+place, and Smithay's space holds places in whole points, so the compositor would keep its own
+place in pixels beside it. The cascade, the modes' places and a change of scale would choose
+pixels too.
+
+It is not built on purpose: nothing places two windows edge to edge today (no snapping, no
+tiling, no zoom to half the screen). It waits for the first feature that needs windows to meet,
+and is designed with it.
 
 ### 6.5 Scale changed while running
 
@@ -617,7 +661,7 @@ Under the recommendation, in the order the work would come:
    leave, on a scale change, and on a drag across screens (section 6.2).
 3. **The offered scales** computed per screen under (e1).
 4. **Corners and shadows for viewported surfaces.** The GLES clip in a shader (section 6.3),
-   needed before any fractional scale is offered to our own apps.
+   needed before any fractional scale is offered to our own apps. Built (T377).
 5. **Rounding rules written down and tested at 1, 1.25, 1.5, 1.75 and 2.** A window's origin on
    a whole pixel; frame pieces and content meeting on the same pixel; damage rounded outward.
    The headless checks already take `--scale`; they would run at each offered scale.

@@ -118,5 +118,27 @@ class KeeperName(unittest.TestCase):
         self.assertTrue(any("exactly one line" in x for x in b), b)
 
 
+class ServiceUser(unittest.TestCase):
+    """The user of a variant's own service (BOUND): a sysusers file named
+    after the variant, and only when the variant's own list has it."""
+
+    def bad(self, path, own):
+        return vc.check(NAME, GENERIC, variant({path: f("u x 851 - / -\n")}), OWN + own)[0]
+
+    def test_a_sysusers_file_named_after_the_variant_passes(self):
+        p = f"usr/lib/sysusers.d/rouge-{NAME}-biometrics.conf"
+        self.assertEqual(self.bad(p, [p]), [])
+
+    def test_a_sysusers_file_not_in_the_variants_list_refused(self):
+        b = self.bad(f"usr/lib/sysusers.d/rouge-{NAME}-biometrics.conf", [])
+        self.assertTrue(b, b)
+
+    def test_a_sysusers_file_under_another_name_refused(self):
+        for p in ("usr/lib/sysusers.d/rouge-biometrics.conf", "usr/lib/sysusers.d/basic.conf",
+                  f"usr/lib/sysusers.d/rouge-{NAME}.conf", "usr/lib/sysusers.d/rouge-other-x.conf"):
+            b = self.bad(p, [p])
+            self.assertTrue(any("outside the paths a variant may use" in x for x in b), (p, b))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

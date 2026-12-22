@@ -60,6 +60,11 @@ proposal for stage 3 is to correct only when exactly one language's rule gives a
 | `data/SHA256SUMS` | their hashes, checked by the workflow's unit job | |
 | `tests/data/*.tatoeba.tsv.gz` | 16,000 held-out Tatoeba sentences a language, for the floors; CC BY 2.0 FR (`tests/data/NOTICE`); never shipped | 307,233 and 375,163 bytes |
 
+The lists and the sample are not under the repository's MIT licence: each is under its own
+Creative Commons Attribution licence, with its notice beside it, by the owner's decision
+([D221](../../../decisions/D221-attribution-licensed-data-with-notices.md)). The product is to
+show the notices.
+
 A words file is gzip of UTF-8 text: a header (`kit-autocorrect words 1 front-coded`, then
 `language`, `alphabet`, `source`, `top N`, `known N`, a blank line), the top's `word<TAB>count`
 lines in rank order, then the other known words, sorted, each line one character (`'0'` plus how
@@ -84,10 +89,11 @@ library: `b041c522…45f5` for English and `fcfceec8…6aaf` for German on 2026-
 Where they are found at run time ([src/load.rs](src/load.rs)): the folders of
 `KIT_AUTOCORRECT_DIR` (separated by `:`), then `/usr/share/rouge-kit/autocorrect`. On the image,
 the OS element that builds the native module is to install `data/*.words.gz` and `data/*.never`
-there and `data/NOTICE` beside the other licences (for the OS coordinator, with stage 3). In
-development, `KIT_AUTOCORRECT_DIR` names this `data/` folder; the launcher is to set it when
-unset, as it does the fonts, from stage 3. On macOS the system's own correction is used and these
-files are not read.
+there and `data/NOTICE` beside the other licences (for the OS coordinator). In development,
+`KIT_AUTOCORRECT_DIR` names this `data/` folder; the launcher sets it when unset, as it does the
+fonts (`packages/cli/node/launch.mjs`). On macOS nothing is corrected yet (the system's own
+correction, D216, is not built) and these files are read only by the canvas's stand-in for the
+dictionary (T343, a dev setting).
 
 ## Tests
 

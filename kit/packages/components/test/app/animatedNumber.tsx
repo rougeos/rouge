@@ -21,6 +21,9 @@
 //   bf-plain  64 points square, a plain fade
 // bf-no-blur turns every blur fade here off, digits included (plain fades), for measuring what
 // the blur costs.
+// And, below the buttons, three numbers at rest, each beside the same text as plain text, for
+// their widths (T360): aw-plain (1,204) and aw-plain-text; aw-prefix ($1,204, a prefix) and
+// aw-prefix-text; aw-steady (1,204, steady width) and aw-steady-text (tabular figures).
 import { useState, type FC } from "react";
 import { instantly, render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -133,6 +136,19 @@ const Buttons = tiwi(Row)`
   gap-2
 `;
 
+const Widths = tiwi(Row)`
+  items-center
+  gap-4
+  text-xl
+  text-primary
+`;
+
+const TabularWords = tiwi.text`
+  text-xl
+  text-primary
+  tabular-nums
+`;
+
 //
 // Component.
 //
@@ -190,6 +206,14 @@ const App: FC = () => {
         <Button testID="bf-no-blur" onPress={() => setIsPlain((p) => !p)}>No blur</Button>
         <Button testID="bf-fresh" onPress={() => instantly(() => { setAreFadersShown(true); setFaders((f) => f + 1); })}>Faders at once</Button>
       </Buttons>
+      <Widths>
+        <AnimatedNumber value={1204} locale="en-US" testID="aw-plain" />
+        <Words testID="aw-plain-text">1,204</Words>
+        <AnimatedNumber value={1204} format={{ kind: "number", prefix: "$" }} locale="en-US" testID="aw-prefix" />
+        <Words testID="aw-prefix-text">$1,204</Words>
+        <AnimatedNumber value={1204} locale="en-US" hasSteadyWidth testID="aw-steady" />
+        <TabularWords testID="aw-steady-text">1,204</TabularWords>
+      </Widths>
     </Page>
   );
 };

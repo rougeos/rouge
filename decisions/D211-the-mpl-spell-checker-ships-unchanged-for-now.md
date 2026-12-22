@@ -123,6 +123,28 @@ frames and the first desktop pieces.
 - **Q71 in general:** other MPL-2.0 dependencies (the dev-mode tooling's CSS package; Firefox's
   CSS engine, should it be chosen) are still each the owner's call.
 
+## What changed since (2026-12-22)
+
+This is a note of fact, not a change of the decision.
+
+The renderer update of 2026-12-22 (task T042, on the image since the desktop's pin of that day)
+removed `spellbook` from the build. The renderer's own project replaced it with a spell checker
+of its own, `rune-hunspell`, which it declares MIT. So the framework's module on the image
+compiles in no MPL-2.0 crate any more, the exception this record grants is not in use, and the
+module's build again fails on any MPL-2.0 or GPL-family crate that has no permissive
+alternative.
+
+Two things are not settled by that:
+
+- Whether the new checker is its own work. Its sources cite "parity with `spellbook`" in places,
+  and a comparison with `spellbook`'s source was not made
+  ([the reading of that update](../kit/docs/renderer-upstream/2026-12-21.md)). If it turned out
+  to be a port, the position would be the one this record already accepted: MPL-2.0 code used
+  unchanged, with its source public.
+- The second half of the decision, a spell checker of our own later. It was decided when the
+  engine was a third party's crate under MPL-2.0; whether it is still wanted now that the engine
+  is the renderer's own is the owner's to say, and has been asked.
+
 ## Supersedes and superseded by
 
 Supersedes nothing. Answers Q71 for `spellbook` only.

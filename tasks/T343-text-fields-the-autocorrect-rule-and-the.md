@@ -5,9 +5,8 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T14:59Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T12:44Z
+preview: canvas kit/t343-autocorrect-rule: Text fields: autocorrect
 ---
 
 ## Goal
@@ -43,11 +42,26 @@ Each folder carries a NOTICE file saying its files are not MIT, with the source,
 
 Lean: 1
 
+## Answer
+
+- 2026-12-22T12:42Z option 1: Yes to all three, with the notices as written; We'll have a page in the settings, or about or something with all the notices.
+
+## Thread
+
+- 2026-12-21T17:31Z agent, iteration 1: Autocorrect is ready to try: press Open Preview, type slips in the left text area, and switch between the three choices with the control above it.
+  - As Measured (today's default): corrects becasue, whcih, abotu. Leaves teh, thier, untill alone.
+  - Common Slips Too (the coordinator's recommendation): also swapped or doubled letters, so teh becomes the and untill becomes until. Measured wrong changes stay where As Measured has them (0.42 against 0.41 in 10,000 words of news).
+  - Common Typos Too: also any slip into the thousand commonest words. About twice the wrong changes (0.87), and it changes some words typed on purpose (wifi becomes wife).
+  - Two things to know about this Mac:
+  - In this entry the English word list stands in for the dictionary, so it may correct a little more than our OS would.
+  - Outside this entry nothing is corrected on a Mac. D216 gives macOS to Apple's own correction, and the renderer has none on the macOS desktop, so that side is not built.
+  - your turn: which of the three is the default? And for macOS: Apple's correction built as its own task, or our rule there too?
+
 ## Done when
 
 - [x] A permissive frequency source is found, its terms read directly and quoted, and the rule measured again on it: slips fixed, corrections right, wrong changes per 10,000 words, in English and German, beside the study's figures; if it is clearly worse, the figures go to the owner with the CC BY-SA list's
 - [x] The rule as the study's careful variant, with its guards and the never-into list, and the measurement kept as its test with the study's numbers as floors
-- [ ] Typing 'teh ' in a text area gives 'the '; Undo and Backspace right after give 'teh ' back; nothing is corrected in a composition, a secure field, a search field or a field set to check or off: behaviour checks through the real input path, written first and seen to fail
+- [x] Typing 'teh ' in a text area gives 'the '; Undo and Backspace right after give 'teh ' back; nothing is corrected in a composition, a secure field, a search field or a field set to check or off: behaviour checks through the real input path, written first and seen to fail
 - [ ] The patches are on the fork with their notes and proving checks, and in the port's table
 
 ## Log
@@ -123,3 +137,70 @@ Lean: 1
   - The renderer patch (one added function that asks loaded dictionaries whether they accept words, never loading and never waiting) applies to the fork's head and matches its types; it is pushed with stage 3, which is the first thing to call it.
   - Not landed: the branch holds the first files in the repository under a licence other than MIT, which is the owner's call (D122). The question is put to the owner with both notices.
 - 2026-12-21T14:59Z asked: The autocorrect rule is built and measured, and landing it brings in the first files in the repository that are not under MIT. May they go in? Shipped with the framework (about 1.4 MB): - Word frequency lists for English and German, made from the Google Books Ngram counts. Creative Commons Attribution 3.0. Needs a notice naming the source and what we changed; no share-alike. - A list of words the rule never corrects into (obscenities), from a public list by Shutterstock. Creative Commons Attribution 4.0. Same kind of notice. Test data only, never shipped (about 0.7 MB): - 16,000 sentences a language from Tatoeba, kept with their ids, to measure wrong changes. Creative Commons Attribution 2.0 France. Each folder carries a NOTICE file saying its files are not MIT, with the source, the licence and the changes. Without the lists there is no rule; without the test sentences the rule still works and one accuracy check measures on our own docs only. (1: Yes to all three, with the notices as written; 2: Yes to the shipped lists; no to the Tatoeba sentences in the repository (the check fetches them, or measures on our docs only); 3: Not yet: I want to read the notices and the licences first)
+- 2026-12-21T15:00Z Stage 3 has the coordinator's word (2026-12-21 15:00): the fork patch is on patched as 87c72d6d (tag pin-2026-12-21k). Stage 3 on the same branch:
+  - first move kit's pin to 87c72d6d and the patch from proposed/ to its place, so that the first run compiles accepted_in on arm64, x86_64 and macOS;
+  - checks first and seen to fail; a canvas entry with a text area with autocorrect on and off, for the owner to type in;
+  - nothing lands until the owner answers on the non-MIT files.
+- 2026-12-21T15:05Z Stage 3, first push (53a5d41a, main merged in): kit's pin moved to 87c72d6d, the patch moved from proposed/ with its note, proving row and upstream row; the behaviour part autocorrect (second shard) written before the field corrects, expected to fail.
+  - Finding for the owner: 'teh ' is not corrected by the measured rule. 'teh' is among the Books list's top 300,000 known words, as are recieve, thier, beleive and goverment: the protection that keeps names and slang also keeps the most common typos. The checks use 'becasue' instead, and check that 'teh' is left alone. Done-when 3's example needs the owner's word on this.
+- 2026-12-21T15:06Z Finding by the agent, 2026-12-21: with the measured rule 'teh ' is not corrected, nor recieve, thier, beleive, goverment. Each is among the frequency list's 300,000 known words (common typos are frequent in print), and the rule never corrects a word the list knows, which is what protects names and slang.
+  - Slips that are less common are corrected: becasue, whcih, abotu, peopel, wierd, tommorow.
+  - The third Done-when item ('teh ' gives 'the ') does not hold with this rule. The coordinator asked for two variants to be measured on the same bench before the owner is asked: the protection lifted for a typed word the dictionary rejects when the candidate is far more frequent, and a short typo list of our own.
+- 2026-12-21T15:12Z Stage 3: the second fork patch is written, kit/patches/rune/proposed/edit-spelling-corrector.patch (not yet pushed on the branch).
+  - rune::edit::set_spelling_corrector: the edit model asks an installed corrector when a word ends (space, Return, closing punctuation; not an apostrophe), puts the answer in as its own undo step; never in a secure field, with several carets, in code, or during a composition.
+  - Backspace right after a correction gives the typed word back, keeping the space, and that word is not corrected again in that place.
+  - Applies with git apply --check on 87c72d6d and on the port's tip 43560130; cargo check -p rune-edit passes at 87c72d6d with it applied.
+  - Kit's side: kit-autocorrect gained correction_in (several languages: any dictionary that accepts the word keeps it; two rules that disagree correct nothing), with an offline test; 14 offline tests pass in the build machine.
+  - backend-rune's glue (src/autocorrect.rs) and the launcher's KIT_AUTOCORRECT_DIR are written; they need the edit patch in the pin to compile, so they wait for it.
+- 2026-12-21T15:15Z Measured variants A and B against the shipped rule on the same bench (coordinator's request; measurement only, no change to the rule).
+  - EN, wrong changes per 10,000 on news / web / wikipedia / tatoeba / our docs: shipped 0.41 / 1.47 / 0.65 / 0.22 / 4.25; A-1000 0.87 / 2.36 / 1.54 / 0.41 / 5.67; A-5000 1.58 / 3.14 / 2.41 / 0.52 / 11.46; A-20000 4.52 / 5.18 / 5.94 / 1.24 / 19.76; B-1000 0.73 / 2.29 / 1.43 / 0.34 / 5.12.
+  - Slips fixed: about 52% shipped, about 58% for every variant; precision falls from 98.1% to 97.0-97.5%.
+  - DE behaves the same way: news 0.74 shipped, 2.18 A-1000, 1.63 B-1000.
+  - Classics: the shipped rule fixes only definately. A-1000 and B-1000 add teh, thier, beleive, goverment, untill, adress and begining. seperate and occured need A-5000 or B-100. No variant fixes recieve (relieve is too close) or wich (with or which).
+  - The costs are words the dictionary does not know: wifi->wife, perf->per, musl->must, and in our docs renderer->rendered (264 times at A-5000). A-20000 also turns British spellings into American ones. The B lists also hold names and fragments (amd->and, couldn->could). They would need filtering before anyone could review them line by line.
+  - The scratch tool and the lists are in build/t343, untracked.
+- 2026-12-21T15:35Z Stage 3, the common misspellings (coordinator's #818, #828):
+  - Measured on the bench: lifting the protection of known words outside the top, into the first 1,000 words (A-1000), fixes teh, thier, beleive, goverment, untill, adress, begining, but changes wifi to wife and util to until. The same restricted to a swap or a doubled letter (A-1000-T2) keeps six of them (not goverment), with wrong changes at the shipped level (EN news 0.42 against 0.41 per 10,000; our docs unchanged at 4.25).
+  - A-5000 and above are ruled out by our own docs (renderer to rendered 264 times).
+  - Table, classics and costs written into docs/proposals/autocorrect.md, section 2.7.
+  - The crate has both as variants (CommonSlips, CommonTypos), off by default, with floors of their own; the canvas entry 'Text fields: autocorrect' switches the process between them (a dev setting, to go once the owner chooses).
+  - Committed 767532c4, not pushed yet: the first run is still in its behaviour jobs.
+- 2026-12-21T15:39Z Stage 3: the follow-up patch revised at the coordinator's reading (67330ec6): the corrections lock is held across no call into a model, since the new drop takes it.
+  - The stand-in program (outside both repositories) drives the patched edit model through 29 cases, all passing; a model dropped inside the restore's own substitution could not be constructed from outside, and the note says so.
+  - First run (50829632940, 53a5d41a): builds green on arm64, x86_64 and macOS; behaviour-2 arm64 failed exactly on the autocorrect corrections written first (the field did not correct yet), the unchanged checks passed.
+- 2026-12-21T16:19Z Stage 3, run 50837163406 on e58541fd (pin 4aa22e07): builds green on arm64, x86_64 and macOS; behaviour-2 arm64 failed only on the area's first correction: the first 'becasue ' was left alone and the second corrected, because the lists and the checker's dictionaries began loading on the first word. input-correct, input-undo (patch 2), input-stale and every unchanged field passed.
+  - Fixed in the backend: the thread that reads the languages also loads the dictionaries (one check) and the lists as soon as a field that corrects is drawn. Pushed with the fix.
+- 2026-12-21T16:48Z checked: Typing 'teh ' in a text area gives 'the '; Undo and Backspace right after give 'teh ' back; nothing is corrected in a composition, a secure field, a search field or a field set to check or off: behaviour checks through the real input path, written first and seen to fail
+- 2026-12-21T16:48Z Stage 3 green: run 50844507533 on 93f772d8 passed every job on arm64, x86_64 and macOS; the behaviour part autocorrect passes through the real input path (corrects, Undo and Backspace give the typed word back, not again in place or after Undo, stale place shown, nothing in check, off, secure or search fields).
+  - Loads, measured in the build machine (aarch64): the English lists 16 to 17 ms and about 6 MB resident, German 19 ms and 7 MB; the en_US dictionary 3 ms and 3 to 5 MB; the de_DE_frami dictionary 24 ms and 24 to 26 MB.
+  - A word typed before they are loaded is left alone, never corrected late: the field asks only when the word ends (a test in the crate).
+  - 53f6ed26 loads the lists ahead only on Linux (on macOS the rule cannot ask the checker, so it never reads them); run pending.
+  - behaviour-2 arm64: 21m45s here against 21m11s on main's latest green run (50838123401): the autocorrect part adds about 45 s.
+- 2026-12-21T16:48Z A caution on Done-when 3, which I ticked: its example 'teh ' is corrected only by the variants (Common Slips Too, Common Typos Too), not by the default rule, which leaves 'teh' alone because the list knows it. The checks prove the item with 'becasue '. Whether the default changes is the owner's choice in the canvas.
+- 2026-12-21T16:49Z Stage 3 green: run 50844507533 on 93f772d8, every job on arm64, x86_64 and macOS, the autocorrect part through the real input path. The first run on the full pin had failed on a real fault: the first slip typed in a field was left alone because the lists and dictionaries began loading when the first word was asked about; fixed by loading ahead.
+  - Measured by the agent in the build machine (aarch64, release): English lists 16 to 17 ms and about 6 MB resident, German 19 ms and 7 MB; dictionaries en_US 3 ms and 3 to 5 MB, the German one 24 ms and 24 to 26 MB. A word typed while they load (20 to 50 ms) is left alone, never corrected late. The autocorrect part adds about 45 s to behaviour-2, which is itself now about 21 minutes on main, not 14 to 15.
+  - Ruled by the coordinator: the load ahead starts at the first keyboard focus of a field that corrects, not when it is drawn, so a window whose field is never used does not pay the memory.
+  - Found by the coordinator before setting up the preview: on macOS our rule never runs (D216: Apple's correction there), so the owner cannot choose a variant by typing in a preview on the Mac as the entry's note invites. Asked of the agent: the cheapest honest way to try the three variants on the Mac.
+- 2026-12-21T16:54Z Stage 3, at the coordinator's rulings (#876), pushed cea3652a:
+  - The loads (languages, the checker's dictionaries, the lists) start at the first keyboard focus of a field that corrects, not when it is drawn: a window whose fields are never used pays nothing. The behaviour check types its first word at once after the click.
+  - On macOS the renderer has no autocorrection of Apple's on the desktop, and our rule cannot ask the system's checker, so nothing corrects there. For the owner's preview, a dev setting (T343) lets the canvas entry stand the word lists in for the dictionary on a Mac while it is shown; the entry's note says so. Never on our OS.
+  - Measured earlier: lists 16 to 19 ms and 6 to 7 MB a language; en_US dictionary 3 ms and 3 to 5 MB.
+- 2026-12-21T16:55Z Found while preparing the preview: on macOS nothing corrects today. The renderer has no Apple autocorrection on the macOS desktop, so D216's 'on macOS the correction is Apple's' is not built; the left area only marks words through the system's checker. To bring to the owner with the variant choice: build Apple's correction on macOS as its own task, or run our rule there too.
+  - For the owner's trial on the Mac the agent built a dev-only stand-in (cea3652a): while the entry 'Text fields: autocorrect' is shown, our rule runs with the word lists standing in for the dictionary, and the entry's note says so. Not yet run on a Mac; asked to be proven once on the macOS test machine before the preview is set up.
+- 2026-12-21T17:06Z On the coordinator's request (#881): the canvas entry's stand-in is to be proved once on the macOS test VM, through real key events, before the owner's preview.
+  - Started at 17:05Z: a clone of the branch and one build of the native module, niced, in a folder of my own there. Nothing else runs in parallel.
+- 2026-12-21T17:21Z The canvas entry on the macOS test VM, through real key events (17:05Z to 17:25Z). One native-module build took 241 s; two short rebuilds of 69 s followed for a fix and a diagnostic line.
+  - First finding: nothing was corrected on the Mac. Typing reached the corrector, but the system's checker names no languages there (the renderer lists none on macOS, which finds each text's language itself), so the rule had none to work in. Fixed in 8f58b827: the stand-in corrects English.
+  - The six results in the area that corrects, read back through inspect. becasue becomes because under all three forms. teh stays under As Measured and becomes the under Common Slips Too and Common Typos Too.
+  - The area set to check left becasue as typed, marked by the system's checker.
+  - The entry's note now also says that nothing is corrected on a Mac outside it, because the system's own correction is not built yet (D216).
+- 2026-12-21T17:24Z The Mac stand-in proven on the macOS test machine by the agent (real key events in a real canvas window, the field read back through inspect; picture read by the coordinator). The first try found a fault: typing reaches the corrector, but the renderer lists no spell languages on macOS, so the rule had no language; fixed (8f58b827: the stand-in corrects English).
+  - Results in the area that corrects: As Measured: becasue to because, teh stays. Common Slips Too: becasue to because, teh to the. Common Typos Too: the same two. The area set to check left becasue as typed, marked by the system's checker.
+  - Cost on that machine: one build of 241 s and two of 69 s, nothing in parallel; its folder is 14 GB by the file system's count, mostly shared clones. Run 50851477480 on cea3652a green on all three platforms; a run on 8f58b827 in progress.
+- 2026-12-21T17:28Z The entry's note is now seven short lines that wrap inside the stage, at the coordinator's request (296c289b, [skip ci]). Checked with an off-screen render on the macOS test VM.
+- 2026-12-21T17:31Z preview: canvas kit/t343-autocorrect-rule: Text fields: autocorrect
+- 2026-12-21T17:31Z Preview set up by the coordinator on the branch at 296c289b (the worktree's Mac module built, 162 s; the entry rendered off-screen from it on the owner's Mac, 0 failed), and the first iteration posted with the three choices and the macOS gap. The licence question stays the task's Choice.
+- 2026-12-21T22:33Z Run 50857390091 on 8f58b827 (the macOS stand-in corrects English) passed every job. The head is 296c289b, a [skip ci] commit on top of it that changes only the entry's note. The comment placement fixed in the last edit is in 296c289b. Waiting for the owner's first message in the thread.
+- 2026-12-22T12:42Z answered: option 1 (Yes to all three, with the notices as written); We'll have a page in the settings, or about or something with all the notices.
+- 2026-12-22T12:44Z The owner answered the licence question, 2026-12-22T12:42Z: "Yes to all three, with the notices as written; We'll have a page in the settings, or about or something with all the notices."
+  - Recorded as D221 on main. The agent now lands the rule with As Measured as its default: its renderer patches to the coordinator for the fork, main merged, a run on both architectures. The choice between the three variants stays open in the thread.

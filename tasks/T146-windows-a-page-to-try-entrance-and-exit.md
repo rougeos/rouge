@@ -1,11 +1,11 @@
 ---
 id: T146
 title: Windows: a page to try entrance and exit animations (a subtle 3D arrival, top first)
-status: in-progress
+status: done
 owner: window animation agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:08Z
+updated: 2026-12-22T00:15Z
 ---
 
 ## Goal
@@ -126,3 +126,12 @@ Can you point at the exact transition so it can be matched?
   - one x86_64 job, conformance, failed on the timing check canvas.switch (a late switch to the long lists example, worst 6.19 frames), which reports without failing a run.
   - The page stays open for the owner to try; the label fix is on kit/t146-2 (run 50259759387).
 - 2026-12-18T09:08Z The label fix landed (run 50259759387 read; one line resolved against the renamed switch props). Looked at on the Mac's GPU renderer: 'Close midway' fits its column.
+- 2026-12-22T00:15Z done
+
+## Result
+
+Closed after the board review of 2026-12-22: each item checked against main.
+The window animations page is on main as "Windows: opening and closing (try)": five animations, with controls, slow motion and reduced motion.
+The research and the frame times are in kit/docs/proposals/window-animations.md.
+The owner tried it and asked for more control over the fade (T183, done). T182 kept the blur during the animation.
+The software painter does not draw the tilt yet. That is T156.

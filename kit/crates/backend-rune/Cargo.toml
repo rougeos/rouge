@@ -13,8 +13,16 @@ kit-core.workspace = true
 kit-autocorrect.workspace = true
 rune.workspace = true
 # The renderer's default features that the workspace's `rune` line cannot name (kit/Cargo.toml).
-rune-render.workspace = true
+rune-core.workspace = true
 rune-edit.workspace = true
+rune-gpu.workspace = true
+rune-image.workspace = true
+rune-media-av.workspace = true
+rune-media-surface.workspace = true
+rune-present.workspace = true
+rune-render-core.workspace = true
+rune-render-fx.workspace = true
+rune-text.workspace = true
 rune-transfer.workspace = true
 rune-kit-core.workspace = true
 serde_json.workspace = true
@@ -28,21 +36,27 @@ hunspell = ["rune/hunspell"]
 # RUNE_FRAME_LOG: for measurements only (tests/bench/switch.py).
 frame-profile = ["rune/frame-profile"]
 
+# The signals that end a session, caught once (src/closing.rs), and on Linux memfd for the
+# painter's buffers. In the lock already.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 # The desktop's painter on Linux (src/painter.rs): our compositor's painter protocol, generated
-# from its XML, and memfd for the pieces' buffers. All three are in the lock already (the
-# renderer's windowing uses the first two).
+# from its XML (libc, above, gives memfd for the pieces' buffers). Both are in the lock already
+# (the renderer's windowing uses them).
 [target.'cfg(target_os = "linux")'.dependencies]
 wayland-client = "0.31"
 wayland-scanner = "0.31"
-libc = "0.2"
 # The window's shape on our compositor (src/shape.rs): its protocol names xdg-shell's toplevel,
 # and its objects are made on the window's own connection (libwayland's, as the renderer's
-# windowing has it). Both in the lock already, MIT.
+# windowing has it). Both in the lock already, MIT. `dlopen`: libwayland-client is loaded at run
+# time, as the renderer loads it, so that the module links only libc, libm and libgcc_s (until
+# T042's move the renderer's windowing turned it on for us; upstream's own Wayland code does not).
 wayland-protocols = { version = "0.32", features = ["client"] }
-wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-backend = { version = "0.3", features = ["client_system", "dlopen"] }
 
 # Surfaces on macOS: IOSurface use counts and the optional per-frame copy (src/surface.rs).
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFDictionary", "CFNumber", "CFString"] }
-objc2-metal = { version = "0.3", default-features = false, features = ["std", "MTLDevice", "MTLCommandQueue", "MTLCommandBuffer", "MTLCommandEncoder", "MTLBlitCommandEncoder", "MTLTexture", "MTLResource", "MTLTypes", "MTLPixelFormat", "objc2-io-surface"] }
+objc2-metal = { version = "0.3", default-features = false, features = ["std", "MTLAllocation", "MTLDevice", "MTLCommandQueue", "MTLCommandBuffer", "MTLCommandEncoder", "MTLBlitCommandEncoder", "MTLTexture", "MTLResource", "MTLTypes", "MTLPixelFormat", "objc2-io-surface"] }

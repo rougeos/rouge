@@ -307,6 +307,18 @@ buffer through the mask. A dmabuf window (only offered on a real GPU) keeps squa
 the GLES shader path, which is measured with it on the lab's GPU. Each window has its own copies of
 the slices it draws, so that no two elements of a frame share a buffer.
 
+Since T377 (2026-12-21), on GLES the corners are cut in a shader instead (`src/render.rs`,
+`Rounded`; README, "Shadows and rounded corners"): every window's surfaces, whatever the buffer,
+at the design's continuous corner. The mask path above is pixman's alone; there a buffer it cannot
+read keeps square corners, and the log says so once for the window.
+
+After the two outside readings of T377:
+- In a corner only the surface that is seen is cut (a surface is not drawn there under an opaque
+  one of the same window), and the dark layer is applied in the program there.
+- A change of the cut damages the old and new corner squares, not the output.
+- Pixman refuses a corner that a subsurface reaches.
+- `radius_drawn` is what the last frame drew.
+
 The check's timing, six framed windows at 800x600 drawn in full, 100 frames, on the 10-core build
 machine: pixman 0.5 ms p95 without frames, 1.0 to 1.1 with; GLES on llvmpipe 2.2 and 5.5 to 5.7.
 The check's bounds are 5 ms (pixman) and 16.7 ms (GLES on llvmpipe).
@@ -327,14 +339,23 @@ the check's `server_frames` step proves it on both renderers).
   pixels). Each window keeps its own copy of each piece it draws. **No title text without the
   painter**: the title has no fallback and the compositor draws no text, which is accepted until
   the real painter exists.
-- **Hit-testing** is the compositor's: windows front to back, a window's surfaces first, then its
-  frame; a press on a frame goes to no client and the pointer over it to no window.
+- **Hit-testing** is the compositor's: windows front to back; in a window, its popups, its buttons,
+  its grips, its surfaces, then the rest of its frame; a press on a frame goes to no client and the
+  pointer over it to no window.
+- **Where a window resizes** (T448, `src/grips.rs`; the README says it with its values, and where
+  each comes from): a band measured from the rounded outline a person sees, 3 points inside it and
+  4 outside along every edge (the bar's top included); each corner's square, over the curve's span
+  (at least 12 points), the diagonal from 6 points inside the curve to 4 past it, and the whole
+  notch. Grips are hit before the client's surface, so a press in the band inside the window
+  resizes and the client gets no press, and a leave. The same rule for a shaped window at its own
+  radius; none while maximized. Every value can be changed on a running session (`set_grips`),
+  and `"show":true` tints the grips over every window while they are tuned.
 - **Not answering**: move, resize and zoom are the compositor's; close on a window marked not
   answering is only logged until Force Quit (stage 5).
 - **Minimize** keeps its button and its piece, and does nothing: what it does before a dock exists
   is the owner's open question. Window shade (in the plan above) is not built either.
-- **Shadow and corners.** For a frame the compositor draws the radius is ours: `FRAME_RADIUS`, 10
-  points (the design's window radius), in `src/decorations.rs`; a painter's set may carry it later.
+- **Shadow and corners.** For a frame the compositor draws the radius is ours: `FRAME_RADIUS`, 18
+  points (the design's window radius, `rounded-window`; 10 until T450), in `src/decorations.rs`; a painter's set may carry it later.
   The shadow goes around bar and content together; the bar's start and end pieces have their top
   corner cut through the corner mask when they are copied for the window, and the content's bottom
   corners are cut as in (ii). Maximized: square, no shadow.
@@ -725,4 +746,5 @@ button held, a press on a stuck window moves neither kind (S8).
   global, and a new one replaces the painter. Every shell process is declared by a root-owned file,
   so this stays inside the trusted tier. When the real painter exists, the global is to be offered
   to the piece declared as the painter, and to no other.
-- **GLES corners for dmabuf windows**: the shader path, measured on the lab's GPU (above).
+- **GLES corners for dmabuf windows**: the shader path is built (T377); still to be seen on a
+  real GPU (the laptop, and the image in the GPU virtual machine).

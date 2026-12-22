@@ -9,3 +9,8 @@ build/
 .claude/
 __pycache__/
 *.pyc
+
+# The npm workspace at the root (package.json): its packages, and the build output of the apps
+# under apps/
+node_modules/
+/apps/*/dist/

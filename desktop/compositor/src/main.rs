@@ -4,19 +4,26 @@
 
 mod backend;
 mod control;
+mod corners;
 mod cursor;
 mod decorations;
+mod feed;
 mod frames;
+mod grips;
+mod grips_show;
 mod mode;
 mod grabs;
 mod painter;
 mod pieces;
+mod recognize;
 mod render;
 mod scale;
+mod scroll;
 mod session;
 mod shape;
 mod shell;
 mod state;
+mod touchpad;
 mod udev;
 
 use std::{path::PathBuf, sync::Arc, time::Instant};
@@ -50,24 +57,34 @@ struct Args {
     renderer: RendererChoice,
     socket: Option<String>,
     control: bool,
-    shell: Vec<String>,
+    /// The command lines, and whether each reserves space.
+    shell: Vec<(String, bool)>,
     /// None: the default folders of shell pieces; Some(empty): none.
     shell_folders: Option<Vec<PathBuf>>,
     control_path: Option<PathBuf>,
     device: Option<PathBuf>,
+    /// Our cursor theme, whose pictures are recognized (recognize.rs).
+    cursor_theme: Option<PathBuf>,
 }
 
 fn usage() -> ! {
     eprintln!(
         "usage: rouge-compositor [--headless [--size WxH]] [--scale F|auto] [--physical-size WxH [--internal]]\n\
          \x20                       [--scale-way exact|shrink] [--renderer auto|gles|pixman]\n\
-         \x20                       [--socket NAME] [--control [--control-path PATH]] [--shell CMD]...\n\
+         \x20                       [--socket NAME] [--control [--control-path PATH]]\n\
+         \x20                       [--shell CMD]... [--shell-reserving CMD]...\n\
          \x20                       [--no-shell-folders | --shell-folders DIR[:DIR...]]\n\
-         \x20                       [--drm-device /dev/dri/cardN]\n\
+         \x20                       [--drm-device /dev/dri/cardN] [--cursor-theme DIR]\n\
          Without --headless: the screen, through the seat logind gives the session\n\
          (XDG_SESSION_ID). Under systemd (NOTIFY_SOCKET), WAYLAND_DISPLAY is put in the\n\
-         user manager's environment and then READY=1 is sent. Each --shell command is\n\
-         started as one of the shell's processes, on a connection of its own."
+         user manager's environment and READY=1 is sent once each shell process is in\n\
+         (its first layer surface, or the painter's global; for one that reserves space,\n\
+         a layer surface holding its exclusive zone), at most 2 s from the start.\n\
+         Each --shell command is started as one of the shell's processes, on a\n\
+         connection of its own; --shell-reserving, one that keeps space from windows.\n\
+         --cursor-theme: our cursor theme's folder; a client's cursor that is one of its\n\
+         pictures is drawn as our cursor of that kind ({}=off: never).",
+        recognize::SWITCH
     );
     std::process::exit(2)
 }
@@ -93,6 +110,7 @@ fn parse_args() -> Args {
         shell_folders: None,
         control_path: None,
         device: None,
+        cursor_theme: None,
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -135,11 +153,13 @@ fn parse_args() -> Args {
             }
             "--socket" => a.socket = Some(val()),
             "--control" => a.control = true,
-            "--shell" => a.shell.push(val()),
+            "--shell" => a.shell.push((val(), false)),
+            "--shell-reserving" => a.shell.push((val(), true)),
             "--no-shell-folders" => a.shell_folders = Some(Vec::new()),
             "--shell-folders" => a.shell_folders = Some(val().split(':').filter(|d| !d.is_empty()).map(PathBuf::from).collect()),
             "--control-path" => a.control_path = Some(val().into()),
             "--drm-device" => a.device = Some(val().into()),
+            "--cursor-theme" => a.cursor_theme = Some(val().into()),
             _ => usage(),
         }
     }
@@ -188,6 +208,16 @@ impl From<&str> for Failure {
 
 fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).ok_or("XDG_RUNTIME_DIR is not set")?;
+    // A refusal first, before anything that can take time or block (the
+    // renderer's start, the seat, the socket): a control path outside
+    // XDG_RUNTIME_DIR is refused at once (README, "Security notes"; the
+    // check's bad_options holds this order). `control::listen` checks it
+    // again where it binds.
+    if args.control
+        && let Some(path) = &args.control_path
+    {
+        control::inside_runtime(path, &runtime).map_err(|e| format!("control socket {}: {e}", path.display()))?;
+    }
     let mut event_loop: EventLoop<'static, Comp> = EventLoop::try_new().map_err(|e| e.to_string())?;
     let handle = event_loop.handle();
     session::quit_on_signals(&handle, |state: &mut Comp, sig| {
@@ -312,17 +342,19 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     // goes through the same check as set_scale; what is kept is what is in
     // effect.
     state.max_texture = state.backend.max_texture();
+    state.shader_corners = state.backend.round_program();
     if let Some(why) = state.logical_refusal(state.scale()) {
         tracing::warn!("{why}: 1 instead");
         let _ = state.set_scale(1.0, None);
     }
     state.start_way(args.way);
+    state.pictures = recognize::Pictures::start(args.cursor_theme.as_deref());
     // The shell's pieces: the folders' first (in their order), then --shell.
     state.shell = match &args.shell_folders {
         None => pieces::read(&pieces::DEFAULT_FOLDERS.map(PathBuf::from), true),
         Some(dirs) => pieces::read(dirs, false),
     };
-    state.shell.extend(args.shell.iter().cloned().map(shell::ShellProc::new));
+    state.shell.extend(args.shell.iter().cloned().map(|(cmd, reserves)| shell::ShellProc::new(cmd, reserves)));
     // Test input for the check: headless only, never on the screen.
     state.test_input = args.headless && std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1");
     if state.test_input {
@@ -342,11 +374,11 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     pointer.set_location(if off { (-1.0, -1.0).into() } else { center });
 
     // The contract's order: socket listening, WAYLAND_DISPLAY in the
-    // manager's environment, then READY=1.
-    if let Some(ns) = &notify {
+    // manager's environment, then READY=1. READY=1 waits for the shell's
+    // processes (their exclusive zones), at most to a bound (T351).
+    if let Some(ns) = notify {
         session::export_wayland_display(&socket_name)?;
-        session::notify(ns, &format!("READY=1\nSTATUS=listening on {socket_name}"))
-            .map_err(|e| format!("sd_notify: {e}"))?;
+        shell::wait_ready(&mut state, ns, format!("listening on {socket_name}"), start);
     }
     state.frames.ready_ms = Some(state.ms_since_start());
     println!(
@@ -364,18 +396,25 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
 
     // The first frame: drawn in full before anything is committed.
     state.schedule_redraw();
-    event_loop
-        .run(None, &mut state, |state| {
-            state.pointer_follow();
-            let _ = state.dh.flush_clients();
-        })
-        .map_err(|e| e.to_string())?;
+    // READY=1 could already have failed (no shell process to wait for).
+    let ran = if state.failure.is_some() {
+        Ok(())
+    } else {
+        event_loop
+            .run(None, &mut state, |state| {
+                state.pointer_follow();
+                let _ = state.dh.flush_clients();
+            })
+            .map_err(|e| e.to_string())
+    };
 
     // Leaving: clients are disconnected when the display goes, the seat is
     // released when the session goes, the sockets are removed.
     tracing::info!("stopping");
     shell::stop_all(&mut state);
+    let failure = state.failure.take();
     drop(state);
     drop(event_loop);
-    Ok(())
+    ran?;
+    failure.map_or(Ok(()), |f| Err(f.into()))
 }

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for tools/task. Run: python3 tools/task_test.py (standard library only)."""
 
+import json
 import os
 import re
 import shutil
@@ -1033,6 +1034,485 @@ class TaskToolTest(unittest.TestCase):
         self.assertEqual(owner, [str(i) for i in range(8)])
         self.assertEqual(agent, [str(i) for i in range(8)])
         self.ok("validate")
+
+
+def ago(minutes):
+    """A task file's time, `minutes` ago."""
+    t = time.gmtime(time.time() - minutes * 60)
+    return time.strftime("%Y-%m-%dT%H:%MZ", t)
+
+
+class ListenTest(unittest.TestCase):
+    """listen, inbox and status (T366): the board read without pipes, and a listener that wakes its
+    caller once for each thing, whether or not it was running when the thing happened."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="task-listen-")
+        self.tasks = os.path.join(self.dir, "tasks")
+        os.makedirs(self.tasks)
+        with open(os.path.join(self.tasks, "areas.md"), "w") as f:
+            f.write("# Areas\n\n- kit: Kit; coordinator: kit coordinator\n- os: OS; coordinator: os coordinator\n")
+        self.procs = []
+
+    def tearDown(self):
+        for p in self.procs:
+            if p.poll() is None:
+                p.kill()
+            p.communicate(timeout=5)
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def ok(self, *args, env=None):
+        r = run(self.tasks, *args, env=env)
+        self.assertEqual(r.returncode, 0, f"{args}: {r.stderr}")
+        return r
+
+    def new(self, title, owner="kit agent", area="kit", env=None, *extra):
+        return self.ok("new", title, "--owner", owner, "--area", area, "--goal", "g", *extra, env=env).stdout.split()[0]
+
+    def put(self, num, title, owner="kit agent", status="in-progress", area="kit", log=(), fields="", body=""):
+        """A task file written by hand, with log entries at chosen times."""
+        name = os.path.join(self.tasks, f"T{num:03d}-hand.md")
+        text = (f"---\nid: T{num:03d}\ntitle: {title}\nstatus: {status}\nowner: {owner}\narea: {area}\n"
+                f"created: 2026-12-01\nupdated: {ago(0)}\n{fields}---\n\n## Goal\n\ng\n{body}")
+        if log:
+            text += "\n## Log\n\n" + "".join(f"- {at} {what}\n" for at, what in log)
+        with open(name, "w") as f:
+            f.write(text)
+        return f"T{num:03d}", name
+
+    def read(self, path):
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+
+    def listen(self, *args, timeout="0"):
+        return run(self.tasks, "listen", *args, "--timeout", timeout)
+
+    def lines(self, r):
+        return r.stdout.splitlines()
+
+    def start(self, *args):
+        e = dict(os.environ)
+        e.pop("TASKS_DIR", None)
+        p = subprocess.Popen([sys.executable, TOOL, "--dir", self.tasks, "listen", *args],
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=e)
+        self.procs.append(p)
+        return p
+
+    def finish(self, p, timeout=15):
+        out, err = p.communicate(timeout=timeout)
+        return p.returncode, out, err
+
+    def until(self, cond, timeout=8):
+        end = time.time() + timeout
+        while time.time() < end:
+            if cond():
+                return True
+            time.sleep(0.1)
+        return False
+
+    # ---- what a coordinator is told
+
+    def test_an_owner_created_task_and_the_coordinators_own(self):
+        a = self.new("From the app", owner="unassigned")
+        r = self.listen("--as", "kit-coordinator", "--area", "kit")
+        self.assertEqual(self.lines(r), [f"{a} new: From the app (unassigned, nobody has it yet)"])
+        self.assertIn("first run for 'kit-coordinator'", r.stderr)
+        self.assertEqual(self.lines(self.listen("--as", "kit-coordinator", "--area", "kit")), [])  # told once
+        # the coordinator's own unassigned tasks: --as, or TASK_AS, and its listener is not told
+        b = self.new("Queued by the coordinator", "unassigned", "kit", None, "--as", "kit-coordinator")
+        c = self.new("Also queued", "unassigned", env={"TASK_AS": "Kit-Coordinator"})
+        self.assertEqual(self.lines(self.listen("--as", "kit-coordinator", "--area", "kit")), [])
+        # ... but another listener of the area is: a task someone else created is news to it
+        self.assertEqual([l.split()[0] for l in self.lines(self.listen("--as", "apps-coordinator", "--area", "kit"))], [a, b, c])
+        # assigned, then given back: news again
+        self.ok("assign", a, "--owner", "kit agent")
+        self.assertEqual(self.lines(self.listen("--as", "kit-coordinator", "--area", "kit")), [])
+        self.ok("assign", a, "--owner", "unassigned")
+        self.assertEqual(self.lines(self.listen("--as", "kit-coordinator", "--area", "kit")), [f"{a} new: From the app (unassigned, nobody has it yet)"])
+        # another area's task is not this listener's
+        self.new("An OS one", owner="unassigned", area="os")
+        self.assertEqual(self.lines(self.listen("--as", "kit-coordinator", "--area", "kit")), [])
+        # a name whose only record is a `new --as` still has its first run said
+        d = self.new("Before any listen", "unassigned", "kit", None, "--as", "brand new")
+        r = self.listen("--as", "brand new", "--area", "kit")
+        self.assertNotIn(d, r.stdout)
+        self.assertIn("first run for 'brand new'", r.stderr)
+
+    def test_an_answer_while_nobody_listens_is_told_once_whatever_came_after(self):
+        a = self.new("Rows")
+        self.ok("ask", a, "How tall?", "--option", "24 pt", "--option", "28 pt")
+        self.assertEqual(self.lines(self.listen("--as", "kit-coordinator", "--area", "kit")), [])  # waiting: nothing yet
+        self.ok("answer", a, "--option", "2", "--text", "and check it at 2x")
+        self.ok("log", a, "the agent acted on it")  # watch would have lost the answer here
+        r = self.listen("--as", "kit-coordinator", "--area", "kit")
+        self.assertEqual(self.lines(r), [f"{a} answered: Rows: option 2: 28 pt; and check it at 2x"])
+        self.assertEqual(self.lines(self.listen("--as", "kit-coordinator", "--area", "kit")), [])
+        # the agent on its own task is told too, apart
+        self.assertEqual(self.lines(self.listen("--as", "rows agent", "--task", a)), [])  # first run: already acted on
+        self.ok("ask", a, "And the gap?")
+        self.ok("answer", a, "--text", "8 pt")
+        self.assertEqual(self.lines(self.listen("--as", "rows agent", "--task", a)), [f"{a} answered: Rows: 8 pt"])
+        self.assertEqual(self.lines(self.listen("--as", "kit-coordinator", "--area", "kit")), [f"{a} answered: Rows: 8 pt"])
+        # a first run follows watch's rule: an answer nobody has acted on is told
+        self.ok("log", a, "8 pt it is")
+        b = self.new("Gaps")
+        self.ok("ask", b, "Which?", "--option", "a", "--option", "b")
+        self.ok("answer", b, "--option", "1")
+        r = self.listen("--as", "fresh", "--area", "kit")
+        self.assertEqual(self.lines(r), [f"{b} answered: Gaps: option 1: a"])
+        self.assertRegex(r.stderr, r"first run for 'fresh': 1 task\(s\) in scope taken as already told, 1 reported")
+
+    # A `git pull --rebase` in the main checkout puts the task files back to the pushed state for a
+    # moment (it checks out origin/main, then picks the local commit), writing them in place. A
+    # listener that reads then must not take the older file as news when the newer one comes back
+    # (T366, seen 2026-12-22 at 00:23Z on T042 and T207).
+
+    def test_an_answer_told_is_not_told_again_after_the_file_goes_back_in_time(self):
+        a = self.new("Pin")
+        self.ok("ask", a, "Move the pin?", "--option", "Yes", "--option", "Hold")
+        path = self.ok("path", a).stdout.strip()
+        before_answer = self.read(path)
+        self.ok("answer", a, "--option", "1")
+        self.assertEqual(self.lines(self.listen("--as", "k", "--area", "kit")), [f"{a} answered: Pin: option 1: Yes"])
+        after_answer = self.read(path)
+        with open(path, "w") as f:      # the rebase's checkout: the answer is not there
+            f.write(before_answer)
+        self.assertEqual(self.lines(self.listen("--as", "k", "--area", "kit")), [])
+        with open(path, "w") as f:      # the pick: it is back
+            f.write(after_answer)
+        self.ok("log", a, "moving the pin")
+        self.assertEqual(self.lines(self.listen("--as", "k", "--area", "kit")), [])
+        self.assertEqual(self.lines(self.listen("--as", "k", "--area", "kit")), [])
+
+    def test_an_ask_that_replaces_an_answered_question_does_not_bring_the_old_answer_back(self):
+        a = self.new("Selection")
+        self.ok("ask", a, "Round where?", "--option", "Ends", "--option", "Every line")
+        self.ok("answer", a, "--text", "Round only at first and last line.")
+        self.ok("log", a, "built it")   # acted on long ago
+        self.assertEqual(self.lines(self.listen("--as", "k", "--area", "kit")), [])
+        path = self.ok("path", a).stdout.strip()
+        old = self.read(path)
+        self.ok("ask", a, "Right as it is?", "--option", "Yes", "--option", "Change something")
+        self.assertEqual(self.lines(self.listen("--as", "k", "--area", "kit")), [])
+        asked = self.read(path)
+        with open(path, "w") as f:      # the rebase's checkout: the old question and its answer
+            f.write(old)
+        self.assertEqual(self.lines(self.listen("--as", "k", "--area", "kit")), [])
+        with open(path, "w") as f:
+            f.write(asked)
+        self.assertEqual(self.lines(self.listen("--as", "k", "--area", "kit")), [])
+        self.ok("answer", a, "--option", "1")   # the new answer is news, once
+        self.assertEqual(self.lines(self.listen("--as", "k", "--area", "kit")), [f"{a} answered: Selection: option 1: Yes"])
+        self.assertEqual(self.lines(self.listen("--as", "k", "--area", "kit")), [])
+
+    def test_nothing_is_told_twice_when_files_go_back_in_time(self):
+        # new: assigned since the push; the older file shows it unassigned
+        a = self.new("Given out", owner="unassigned")
+        pa = self.ok("path", a).stdout.strip()
+        unassigned = self.read(pa)
+        self.assertEqual(len(self.lines(self.listen("--as", "k", "--area", "kit"))), 1)
+        self.ok("assign", a, "--owner", "kit agent")
+        # done: marked done since the push
+        b = self.new("Finished")
+        pb = self.ok("path", b).stdout.strip()
+        open_b = self.read(pb)
+        self.assertEqual(self.lines(self.listen("--as", "agent", "--task", b, "--quiet-after", "0")), [])
+        self.ok("done", b, "--by", "coordinator")
+        self.assertEqual(self.lines(self.listen("--as", "agent", "--task", b)), [f"{b} done: Finished"])
+        # quiet: an entry since the push; the older file shows the task silent for hours
+        c, pc = self.put(30, "Working", log=[(ago(300), "started")])
+        silent = self.read(pc)
+        with open(pc, "a") as f:
+            f.write(f"- {ago(1)} built it\n")
+        # unread: the agent's 'seen' since the push; the older file shows the owner's message alone
+        d, pd = self.put(31, "Round", log=[(ago(2), "started")],
+                         body=f"\n## Thread\n\n- {ago(40)} agent, iteration 1: rounder\n- {ago(30)} owner: rounder still\n")
+        alone = self.read(pd)
+        self.ok("thread", "state", d, "seen")
+        k = ["--as", "k", "--area", "kit"]
+        self.assertEqual(self.lines(self.listen(*k)), [])
+        news = {p: self.read(p) for p in (pa, pc, pd)}
+        for p, older in ((pa, unassigned), (pc, silent), (pd, alone)):
+            with open(p, "w") as f:
+                f.write(older)
+        with open(pb, "w") as f:
+            f.write(open_b)
+        self.assertEqual(self.lines(self.listen(*k)), [])
+        self.assertEqual(self.lines(self.listen("--as", "agent", "--task", b)), [])
+        for p, newer in news.items():
+            with open(p, "w") as f:
+                f.write(newer)
+        self.assertEqual(self.lines(self.listen(*k)), [])
+        # a task really given back is news again
+        self.ok("assign", a, "--owner", "unassigned")
+        self.assertEqual(self.lines(self.listen(*k)), [f"{a} new: Given out (unassigned, nobody has it yet)"])
+
+    def test_a_thread_message_for_the_agent_and_unread_for_the_coordinator(self):
+        a = self.new("Lock screen")
+        self.ok("start", a)
+        self.ok("thread", "iteration", a, "the gold is warmer")
+        self.ok("thread", "owner", a, "less saturated\nand the clock lower")
+        path = self.ok("path", a).stdout.strip()
+        before = self.read(path)
+        r = self.listen("--as", "lock agent", "--task", a)
+        self.assertEqual(self.lines(r), [f"{a} thread: owner: less saturated", "  and the clock lower"])
+        self.assertEqual(self.read(path), before)  # the listener writes nothing
+        self.assertEqual(self.lines(self.listen("--as", "lock agent", "--task", a)), [])
+        self.ok("thread", "owner", a, "and a bit bigger")
+        self.assertEqual(self.lines(self.listen("--as", "lock agent", "--task", a)), [f"{a} thread: owner: and a bit bigger"])
+        # the coordinator hears of a thread message only when no agent entry follows it in time
+        b, _ = self.put(50, "Pills", body=f"\n## Thread\n\n- {ago(30)} agent, iteration 1: rounder\n- {ago(20)} owner: rounder still\n",
+                        log=[(ago(31), "started")])
+        r = self.listen("--as", "kit-coordinator", "--area", "kit", "--quiet-after", "0")
+        self.assertEqual(len(self.lines(r)), 1, r.stdout)
+        self.assertRegex(r.stdout, rf"^{b} unread: Pills: the owner wrote in the thread 2[01]m ago and no agent entry has followed\n$")
+        self.assertEqual(self.lines(self.listen("--as", "kit-coordinator", "--area", "kit", "--quiet-after", "0")), [])
+        r = self.listen("--as", "kit-coordinator", "--area", "kit", "--quiet-after", "0", "--unread-after", "30")
+        self.assertEqual(self.lines(r), [])
+
+    def test_a_quiet_agent(self):
+        last = ago(101)
+        a, _ = self.put(10, "Busy", log=[(ago(120), "started"), (last, "built it")])
+        self.put(11, "Fresh", log=[(ago(5), "started")])
+        self.put(12, "Blocked", fields="blocked: a run\n", log=[(ago(300), "blocked: a run")])
+        self.put(13, "The coordinator's", owner="kit coordinator", log=[(ago(300), "started")])
+        self.put(14, "Long gone", log=[(ago(4 * 24 * 60), "started")])  # abandoned: status, not a ring
+        self.put(15, "Queued", status="queued", log=[(ago(300), "created")])
+        self.put(16, "Mac's", owner="mac-coordinator", log=[(ago(300), "started")])
+        self.put(17, "Waiting on the owner", fields="waiting: the owner\n", log=[(ago(300), "asked: x")])
+        r = self.listen("--as", "kit-coordinator", "--area", "kit")
+        self.assertEqual(len(self.lines(r)), 1, r.stdout)
+        self.assertRegex(r.stdout, rf"^{a} quiet: Busy: kit agent, no entry for 1h4[12]m \(last {last}\)\n$")
+        self.assertEqual(self.lines(self.listen("--as", "kit-coordinator", "--area", "kit")), [])  # once a spell
+        self.ok("log", a, "still building")  # a new spell starts: nothing until it is quiet again
+        self.assertEqual(self.lines(self.listen("--as", "kit-coordinator", "--area", "kit")), [])
+        self.assertEqual(self.lines(self.listen("--as", "kit-coordinator", "--area", "kit", "--quiet-after", "0")), [])
+        # a task named with --task: whatever its owner, at its own limit
+        r = self.listen("--as", "os-coordinator", "--task", "T013:200", "--task", "T016:400", "--task", "T011")
+        self.assertEqual([l.split(" ", 2)[:2] for l in self.lines(r)], [["T013", "quiet:"]])
+        r = self.listen("--as", "os-coordinator", "--task", "T011:4")
+        self.assertEqual([l.split(" ", 2)[:2] for l in self.lines(r)], [["T011", "quiet:"]])
+
+    def test_done_is_told_to_the_agent(self):
+        a = self.new("Short one")
+        self.assertEqual(self.lines(self.listen("--as", "agent", "--task", a, "--quiet-after", "0")), [])
+        self.ok("done", a, "--by", "coordinator")
+        self.assertEqual(self.lines(self.listen("--as", "agent", "--task", a)), [f"{a} done: Short one"])
+        self.assertEqual(self.lines(self.listen("--as", "agent", "--task", a)), [])
+
+    def test_json_timeout_and_refusals(self):
+        a = self.new("From the app", owner="unassigned")
+        import json
+        r = self.listen("--as", "k", "--area", "kit", "--json")
+        e = json.loads(r.stdout)
+        self.assertEqual((e["id"], e["kind"], e["title"], e["area"], e["owner"]), (a, "new", "From the app", "kit", "unassigned"))
+        t0 = time.time()
+        r = self.listen("--as", "k", "--area", "kit", timeout="2")
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+        self.assertIn("nothing for 'k' in 2 s", r.stderr)
+        self.assertGreaterEqual(time.time() - t0, 1.5)
+        for bad in (["--as", "k"], ["--area", "kit"], ["--as", "k", "--area", "nope"], ["--as", "k", "--task", "T999"],
+                    ["--as", "k", "--task", "T001:x"]):
+            r = self.listen(*bad)
+            self.assertEqual(r.returncode, 1, bad)
+            self.assertEqual(len(r.stderr.strip().splitlines()), 1, r.stderr)
+
+    # ---- running listeners
+
+    def test_a_running_listener_wakes_and_two_names_each_get_it(self):
+        self.new("Already there", owner="unassigned")
+        for name in ("one", "two"):
+            self.listen("--as", name, "--area", "kit")  # told what is already there
+        p1 = self.start("--as", "one", "--area", "kit")
+        p2 = self.start("--as", "two", "--area", "kit")
+        time.sleep(1.5)
+        self.assertIsNone(p1.poll())
+        self.assertIsNone(p2.poll())
+        who = self.ok("listen", "--who").stdout
+        self.assertRegex(who, r"one  area kit  listening since \S+ \(pid \d+\)")
+        self.assertRegex(who, r"two  area kit  listening since")
+        a = self.new("While they listen", owner="unassigned")
+        for p in (p1, p2):
+            code, out, _ = self.finish(p)
+            self.assertEqual((code, out), (0, f"{a} new: While they listen (unassigned, nobody has it yet)\n"))
+        who = self.ok("listen", "--who").stdout
+        self.assertRegex(who, r"one  area kit  not listening: exited \S+ \(told 1 event\(s\)\)")
+        self.assertEqual(self.lines(self.listen("--as", "one", "--area", "kit")), [])
+
+    def test_a_second_listener_under_one_name_replaces_the_first(self):
+        p1 = self.start("--as", "same", "--area", "kit")
+        time.sleep(1.2)
+        # a check with --timeout 0 replaces nothing
+        self.listen("--as", "same", "--area", "kit")
+        time.sleep(1.5)
+        self.assertIsNone(p1.poll())
+        p2 = self.start("--as", "same", "--area", "kit")
+        code, out, err = self.finish(p1)
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("a newer listener for 'same' replaced this one", err)
+        self.assertIsNone(p2.poll())
+        p2.kill()
+        p2.communicate(timeout=5)
+        self.assertRegex(self.ok("listen", "--who").stdout, r"same  area kit  dead: pid \d+ is gone")
+
+    def test_a_file_caught_half_written(self):
+        p = self.start("--as", "k", "--area", "kit")
+        time.sleep(1.2)
+        half = os.path.join(self.tasks, "T090-half.md")
+        whole = ("---\nid: T090\ntitle: Written in two goes\nstatus: queued\nowner: unassigned\narea: kit\n"
+                 "created: 2026-12-01\nupdated: 2026-12-01T10:00Z\n---\n\n## Goal\n\ng\n")
+        with open(half, "w") as fh:
+            fh.write(whole[:30])
+        time.sleep(1.5)
+        self.assertIsNone(p.poll())
+        with open(half, "w") as fh:
+            fh.write(whole)
+        code, out, err = self.finish(p)
+        self.assertEqual((code, out), (0, "T090 new: Written in two goes (unassigned, nobody has it yet)\n"), err)
+
+    def test_an_event_while_nobody_listens_is_told_at_the_next_run_once(self):
+        self.listen("--as", "k", "--area", "kit")
+        p = self.start("--as", "k", "--area", "kit")
+        time.sleep(1.2)
+        p.terminate()  # the harness stopped it
+        self.finish(p)
+        self.assertRegex(self.ok("listen", "--who").stdout, r"k  area kit  not listening: exited \S+ \(stopped\)")
+        a = self.new("While nobody listens", owner="unassigned")
+        p = self.start("--as", "k", "--area", "kit")
+        code, out, _ = self.finish(p)
+        self.assertEqual((code, out), (0, f"{a} new: While nobody listens (unassigned, nobody has it yet)\n"))
+        p = self.start("--as", "k", "--area", "kit", "--timeout", "2")
+        self.assertEqual(self.finish(p)[:2], (0, ""))
+
+    # ---- the read commands
+
+    def test_inbox_and_status(self):
+        import json
+        a = self.new("Rows")
+        self.ok("ask", a, "How tall?", "--option", "24 pt", "--option", "28 pt", "--lean", "2")
+        self.new("OS question", area="os")
+        b, _ = self.put(20, "All ticked", log=[(ago(10), "started")],
+                        body="\n## Done when\n\n- [x] one\n- [x] two\n")
+        c, _ = self.put(21, "Last open", log=[(ago(130), "started")],
+                        body="\n## Done when\n\n- [x] one\n- [ ] landed on main\n")
+        self.put(22, "Coordinator's", owner="kit coordinator", log=[(ago(5), "started")],
+                 body="\n## Done when\n\n- [ ] one\n- [ ] two\n")
+        rows = json.loads(self.ok("inbox", "--area", "kit", "--json").stdout)
+        self.assertEqual([(r["id"], r["question"], r["options"], r["lean"]) for r in rows], [(a, "How tall?", ["24 pt", "28 pt"], 2)])
+        self.assertEqual(self.ok("inbox", "--area", "os").stdout, "")
+        self.assertRegex(self.ok("inbox").stdout, rf"^{a}  kit  \S+  Rows: How tall\?\n$")
+        self.assertEqual(self.ok("inbox").stdout, self.ok("list", "--waiting").stdout)
+        s = {r["id"]: r for r in json.loads(self.ok("status", "--area", "kit", "--json").stdout)}
+        self.assertEqual(sorted(s), [b, c, "T022"])  # in progress only (Rows is queued)
+        self.assertEqual(s[b]["flags"], ["all checked"])
+        self.assertEqual(s[c]["flags"], ["quiet", "only the last item open"])
+        self.assertEqual(s[c]["items"], {"checked": 1, "total": 2, "open": [2]})
+        self.assertIn(s[c]["minutes_since"], (130, 131))
+        self.assertEqual(s["T022"]["flags"], [])
+        self.ok("start", a)
+        s = {r["id"]: r for r in json.loads(self.ok("status", "--json").stdout)}
+        self.assertEqual((s[a]["turn"], s[a]["flags"]), ("owner", ["blocked", "owner's turn"]))
+        stale = self.ok("status", "--area", "kit", "--stale").stdout.splitlines()
+        self.assertEqual([l.split()[0] for l in stale], [b, c])
+        self.assertRegex(stale[1], r"^T021  kit agent  items 1/2  last entry 2h1[01]m ago  quiet; only the last item open  Last open$")
+        self.assertEqual([r["id"] for r in json.loads(self.ok("status", "--owner", "Kit Coordinator", "--json").stdout)], ["T022"])
+
+
+class DayTest(unittest.TestCase):
+    """day (T447): the facts of a local calendar day for a coordinator's report, the board's UTC
+    stamps converted to the machine's zone (TZ in these tests)."""
+
+    PACIFIC = {"TZ": "America/Los_Angeles"}   # UTC-8 in December: 2026-12-21 is 08:00Z to 08:00Z the next day
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="task-day-")
+        self.tasks = os.path.join(self.dir, "tasks")
+        os.makedirs(self.tasks)
+        with open(os.path.join(self.tasks, "areas.md"), "w") as f:
+            f.write("# Areas\n\n- kit: Kit; coordinator: kit coordinator\n- os: OS; coordinator: os coordinator\n")
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def put(self, num, title, created, updated, status="in-progress", area="kit", fields="", body=""):
+        with open(os.path.join(self.tasks, f"T{num:03d}-day.md"), "w") as f:
+            f.write(f"---\nid: T{num:03d}\ntitle: {title}\nstatus: {status}\nowner: kit agent\narea: {area}\n"
+                    f"created: {created}\nupdated: {updated}\n{fields}---\n\n## Goal\n\ng\n{body}")
+
+    def day(self, *args, env=PACIFIC):
+        r = run(self.tasks, "day", *args, env=env)
+        self.assertEqual(r.returncode, 0, f"{args}: {r.stderr}")
+        return r.stdout
+
+    def board(self):
+        # Created on the local day: its first stamp of the created date is 09:00Z (01:00 there).
+        self.put(1, "Made in the morning", "2026-12-21", "2026-12-21T09:00Z", status="queued")
+        # Created at 05:00Z on the 21st: the 20th there.
+        self.put(2, "Made the evening before", "2026-12-21", "2026-12-21T06:00Z",
+                 body="\n## Log\n\n- 2026-12-21T05:00Z started\n- 2026-12-21T07:59Z the last entry of the 20th there\n")
+        # Created at 03:00Z on the 22nd: still the 21st there. Done that evening, 23:30 there.
+        self.put(3, "Made and done in the evening", "2026-12-22", "2026-12-22T07:30Z", status="done",
+                 body="\n## Log\n\n- 2026-12-22T03:00Z started\n- 2026-12-22T04:10Z measured: 2 pt\n"
+                      "  - at scale 1 and 2\n  - in light and dark\n- 2026-12-22T07:30Z done\n\n"
+                      "## Result\n\nThe bar sits 2 pt inside the edge.\n\nA second paragraph.\n")
+        # Done the next morning there (08:30Z on the 22nd): not done that day.
+        self.put(4, "Done the next day", "2026-12-10", "2026-12-22T08:30Z", status="done",
+                 body="\n## Log\n\n- 2026-12-21T12:00Z a note of the day\n- 2026-12-22T08:30Z done\n\n## Result\n\nLater.\n")
+        # The owner answered and wrote in a thread that day; it waits on the owner again now.
+        self.put(5, "Rows", "2026-12-10", "2026-12-21T20:00Z", status="queued", fields="waiting: the owner\n",
+                 body="\n## Choice\n\nHow tall?\n\n1. 24 pt\n2. 28 pt\n\n## Answer\n\n"
+                      "- 2026-12-20T10:00Z option 1: 24 pt\n- 2026-12-21T18:00Z option 2: 28 pt; and at 2x\n\n"
+                      "## Thread\n\n- 2026-12-21T19:00Z agent, iteration 1: rows at 28 pt\n"
+                      "- 2026-12-21T19:30Z owner: a bit less padding\n  - at the top only\n"
+                      "- 2026-12-21T20:00Z agent, iteration 2: less padding at the top\n")
+        # Another area's task, busy that day.
+        self.put(6, "An OS task", "2026-12-21", "2026-12-21T10:00Z", area="os",
+                 body="\n## Log\n\n- 2026-12-21T10:00Z started\n")
+
+    def test_the_facts_of_a_local_day(self):
+        self.board()
+        f = json.loads(self.day("--area", "kit", "--date", "2026-12-21", "--json"))
+        self.assertEqual((f["day"], f["from"], f["to"]), ("2026-12-21", "2026-12-21T08:00Z", "2026-12-22T08:00Z"))
+        self.assertEqual([r["id"] for r in f["created"]], ["T001", "T003"])
+        self.assertEqual([(r["id"], r["at"], r["result"]) for r in f["done"]],
+                         [("T003", "2026-12-22T07:30Z", "The bar sits 2 pt inside the edge.")])
+        log = {r["id"]: [(e["at"], e["text"], e["more"]) for e in r["entries"]] for r in f["log"]}
+        self.assertEqual(sorted(log), ["T003", "T004"])
+        self.assertEqual(log["T003"], [("2026-12-22T03:00Z", "started", []),
+                                       ("2026-12-22T04:10Z", "measured: 2 pt", ["at scale 1 and 2", "in light and dark"]),
+                                       ("2026-12-22T07:30Z", "done", [])])
+        self.assertEqual(log["T004"], [("2026-12-21T12:00Z", "a note of the day", [])])
+        self.assertEqual([(r["id"], r["text"]) for r in f["answers"]], [("T005", "option 2: 28 pt; and at 2x")])
+        self.assertEqual([(r["id"], r["text"], r["more"]) for r in f["thread"]], [("T005", "a bit less padding", ["at the top only"])])
+        self.assertEqual([r["id"] for r in f["waiting"]], ["T005"])
+        # Every area: the OS task too.
+        f = json.loads(self.day("--date", "2026-12-21", "--json"))
+        self.assertEqual([r["id"] for r in f["created"]], ["T001", "T003", "T006"])
+
+    def test_the_day_is_the_machines(self):
+        self.board()
+        # In Tokyo (UTC+9) the 21st is 2026-12-20T15:00Z to 2026-12-21T15:00Z.
+        f = json.loads(self.day("--area", "kit", "--date", "2026-12-21", "--json", env={"TZ": "Asia/Tokyo"}))
+        self.assertEqual((f["from"], f["to"]), ("2026-12-20T15:00Z", "2026-12-21T15:00Z"))
+        self.assertEqual([r["id"] for r in f["created"]], ["T001", "T002"])
+        self.assertEqual(f["done"], [])
+        self.assertEqual([r["id"] for r in f["log"]], ["T002", "T004"])
+
+    def test_text_times_are_local(self):
+        self.board()
+        out = self.day("--area", "kit", "--date", "2026-12-21")
+        self.assertTrue(out.startswith("2026-12-21 on this machine (UTC-08:00: 2026-12-21T08:00Z to 2026-12-22T08:00Z), area kit\n"), out)
+        self.assertIn("\nDone (1)\n  T003  23:30  Made and done in the evening\n      The bar sits 2 pt inside the edge.\n", out)
+        self.assertIn("    20:10  measured: 2 pt\n           - at scale 1 and 2\n", out)
+        self.assertIn("\nThe owner's answers (1)\n  T005  10:00  Rows: option 2: 28 pt; and at 2x\n", out)
+        self.assertIn("\nWaiting on the owner now (1)\n  T005  since 2026-12-21T20:00Z  Rows: How tall?\n", out)
+
+    def test_refusals(self):
+        for args in (["--date", "2026-02-30"], ["--date", "yesterday"], ["--area", "nope"]):
+            r = run(self.tasks, "day", *args, env=self.PACIFIC)
+            self.assertEqual(r.returncode, 1, args)
+            self.assertEqual(r.stdout, "")
+            self.assertEqual(len(r.stderr.strip().splitlines()), 1, r.stderr)
 
 
 if __name__ == "__main__":

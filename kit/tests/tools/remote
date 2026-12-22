@@ -16,7 +16,7 @@
     kit/tests/tools/remote wait ID                     waits for it to end, printing its output;
                                                        exits with its status
     kit/tests/tools/remote log ID                      its whole output so far
-    kit/tests/tools/remote list                        the newest runs
+    kit/tests/tools/remote list                        the newest runs, the free disk and kit's own use
     kit/tests/tools/remote stop ID                     stops a run
 
 A started run lives on the machine: it goes on when this computer sleeps or this command is killed,
@@ -59,6 +59,9 @@ KR_JOBS=6           # cargo's parallel jobs per kit job
 KR_MEM=6656m        # memory one job's container may use: the slots' sum is what the host has free
 KR_MIN_FREE_GB=15   # no run starts with less free disk
 KR_TARGET_MAX_GB=8  # a slot's target folder is emptied before a run when it has grown past this
+KR_SCRATCH_DAYS=3   # what runs left in a slot (its build/, ...) is removed before a run after this many days unwritten
+KR_SCRATCH_MAX_GB=5 # ... and, oldest first, while it holds more than this
+KR_CARGO_MAX_GB=3   # cargo's home past this: its checkouts and unpacked sources go, before a run that is alone
 [ -f "$R/limits.env" ] && . "$R/limits.env"
 # This script, kept on the machine for the image setup's lock (bash -c gives its own text).
 [ -n "${BASH_EXECUTION_STRING:-}" ] && printf '%s\n' "$BASH_EXECUTION_STRING" >"$R/bin/driver.sh.new.$$" \
@@ -107,11 +110,58 @@ trap 'echo "kit-remote: stopped"; finish 143' TERM INT
 got=$KR_GOT
 echo running >"$run/state"; date -u +%FT%TZ >"$run/started"
 git -C /src checkout -q --detach -f "$KR_SHA" && git -C /src clean -fdq || finish 125
+# Since T244 the npm workspace is the repository's root. A slot keeps ignored files between runs,
+# and a kit/node_modules from a run of an older commit would make npm take kit/ for the workspace.
+if [ -f /src/package.json ]; then rm -rf /src/kit/node_modules; fi
 rm -rf /src/kit/target/target.kr-new
 size=$(du -sk /src/kit/target 2>/dev/null | cut -f1)
 if [ "${size:-0}" -gt $(( KR_TARGET_MAX_GB * 1024 * 1024 )) ]; then
   echo "kit-remote: the target folder holds $(( size / 1024 / 1024 )) GB, over $KR_TARGET_MAX_GB: emptied (a cold build)"
   rm -rf /src/kit/target
+fi
+# What runs leave in the slot (T456): agents' commands write their own folders under build/
+# (cargo output folders, renderer checkouts, pictures), and the framework's build/, its test
+# results and the compositor's target stay too, since a slot keeps its ignored files. An entry
+# where nothing was written for KR_SCRATCH_DAYS days goes; then, the least recently written first,
+# entries go while the rest holds more than KR_SCRATCH_MAX_GB.
+now=$(date +%s); kept=$(mktemp); gone=0 n=0
+drop() { # drop ENTRY KB WRITTEN WHY: removes it, naming it when it is 100 MB or more
+  rm -rf "$1"; gone=$(( gone + $2 )); n=$(( n + 1 ))
+  [ "$2" -lt 102400 ] || echo "kit-remote: removed ${1#/src/} ($(( $2 / 1024 )) MB, last written $(( (now - $3) / 3600 )) h ago): $4"
+}
+for e in /src/build/* /src/kit/build /src/kit/tests/results /src/desktop/compositor/target; do
+  [ -e "$e" ] || continue
+  t=$(find "$e" -printf '%T@\n' 2>/dev/null | awk '$1 > m {m = $1} END {printf "%d\n", m}')
+  k=$(du -sk "$e" 2>/dev/null | cut -f1)
+  if [ $(( now - ${t:-0} )) -gt $(( KR_SCRATCH_DAYS * 86400 )) ]; then drop "$e" "${k:-0}" "${t:-0}" "over $KR_SCRATCH_DAYS days old"
+  else echo "${t:-0} ${k:-0} $e" >>"$kept"; fi
+done
+total=$(awk '{s += $2} END {print s + 0}' "$kept"); sort -n -o "$kept" "$kept"
+while [ "$total" -gt $(( KR_SCRATCH_MAX_GB * 1024 * 1024 )) ] && read -r t k e; do
+  drop "$e" "$k" "$t" "the slot's leftovers were over $KR_SCRATCH_MAX_GB GB"; total=$(( total - k ))
+done <"$kept"
+rm -f "$kept"
+echo "kit-remote: the slot's leftovers (its build/, kit/build, test results, the compositor's target): $(( total / 1024 )) MB kept, $n entries of $(( gone / 1024 )) MB removed"
+# cargo's home is shared by the slots. Its git checkouts (one a renderer commit, about 300 MB) and
+# its unpacked crates are made again from its own database and archives, offline, when a build
+# needs them; past KR_CARGO_MAX_GB they go, but only while no other kit job runs, as a build
+# reads them: this run holds every other slot's lock meanwhile.
+c=$(du -sk /cargo 2>/dev/null | cut -f1)
+if [ "${c:-0}" -gt $(( KR_CARGO_MAX_GB * 1024 * 1024 )) ]; then
+  alone=1; fds=
+  for s in $(seq 1 "$KR_SLOTS"); do
+    [ "$s" = "$got" ] && continue
+    eval "exec $(( 20 + s ))<\"/kr/locks/slot$s.lock\"" 2>/dev/null || { alone=; break; }
+    flock -n $(( 20 + s )) || { alone=; break; }
+    fds="$fds $(( 20 + s ))"
+  done
+  if [ -n "$alone" ]; then
+    rm -rf /cargo/git/checkouts/* /cargo/registry/src/*
+    echo "kit-remote: cargo's home held $(( c / 1024 )) MB, over $KR_CARGO_MAX_GB GB: its checkouts and unpacked crates removed, now $(( $(du -sk /cargo | cut -f1) / 1024 )) MB"
+  else
+    echo "kit-remote: cargo's home holds $(( c / 1024 )) MB, over $KR_CARGO_MAX_GB GB; left for a run that is alone on the machine"
+  fi
+  for f in $fds; do eval "exec $f<&-"; done
 fi
 echo "kit-remote: $KR_BRANCH at ${KR_SHA:0:10}, slot $got, $(nproc) CPUs, $CARGO_BUILD_JOBS cargo jobs"
 t=$(date +%s)
@@ -230,7 +280,8 @@ start)
     "${mounts[@]}" -v "$gitdir:$gitdir" -v "$R/cargo:/cargo" -v "$R/npm:/home/ci/.npm" \
     -v "$R/locks:/kr/locks" -v "$R/runs:/kr/runs" -v "$R/bin:/kr/bin:ro" \
     -e KR_ID="$id" -e KR_SHA="$sha" -e KR_BRANCH="$branch" -e KR_CMD="$command" -e KR_SLOTS="$KR_SLOTS" \
-    -e KR_TARGET_MAX_GB="$KR_TARGET_MAX_GB" -e CARGO_BUILD_JOBS="$KR_JOBS" -e RUSTC_WRAPPER=/kr/bin/rustc-one-big \
+    -e KR_TARGET_MAX_GB="$KR_TARGET_MAX_GB" -e KR_SCRATCH_DAYS="$KR_SCRATCH_DAYS" -e KR_SCRATCH_MAX_GB="$KR_SCRATCH_MAX_GB" \
+    -e KR_CARGO_MAX_GB="$KR_CARGO_MAX_GB" -e CARGO_BUILD_JOBS="$KR_JOBS" -e RUSTC_WRAPPER=/kr/bin/rustc-one-big \
     -e KIT_IN_BOX=1 -e KIT_CI_LOGS=/src/build/ci-logs \
     -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
     "$tag" bash /kr/bin/job.sh >/dev/null || { echo 125 >"$d/exit"; echo "KR-ERROR docker run failed"; exit 1; }
@@ -256,7 +307,16 @@ list)
   for d in $(ls -1t "$R/runs" 2>/dev/null | head -n 20); do
     printf '%-26s %-8s %-30s %s\n' "$d" "$(state "$d" | cut -d' ' -f1)" "$(cat "$R/runs/$d/branch")" "$(cut -c1-60 "$R/runs/$d/command")"
   done
-  echo "free disk: $(free_gb) GB"
+  # kit's own use (T456): its folder (cargo's home, npm's cache, the runs) and each slot, then
+  # its image. du reads them all: a few seconds to half a minute.
+  use="kit's folder $(du -sk "$R" 2>/dev/null | awk '{printf "%.1f", $1 / 1048576}') GB (cargo's home $(du -sk "$R/cargo" 2>/dev/null | awk '{printf "%.1f", $1 / 1048576}'))"
+  for s in $(seq 1 "$KR_SLOTS"); do
+    w=$(slot "$s"); [ -d "$w" ] || continue
+    use="$use, slot $s $(du -sk "$w" 2>/dev/null | awk '{printf "%.1f", $1 / 1048576}') GB (target $(du -sk "$w/kit/target" 2>/dev/null | awk '{printf "%.1f", $1 / 1048576}'))"
+  done
+  img=$(docker image ls kit-remote-env --format '{{.Size}}' 2>/dev/null | head -n 1)
+  echo "free disk: $(free_gb) GB (no run starts under $KR_MIN_FREE_GB)"
+  echo "kit's use: $use, image ${img:-none}"
   ;;
 stop) check_id "$1"; docker stop -t 20 "kr-$1" >/dev/null 2>&1; echo "KR-END 0 $(state "$1")" ;;
 *) echo "KR-ERROR unknown command $cmd"; exit 2 ;;

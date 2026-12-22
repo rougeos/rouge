@@ -1,0 +1,29 @@
+---
+id: T402
+title: A place for a person's secrets (online account tokens): none in the image yet
+status: queued
+owner: coordinator
+area: os
+created: 2026-12-22
+updated: 2026-12-22T03:43Z
+---
+
+## Goal
+
+The image has no keyring or secret service: nowhere for a person's tokens (an online account's, a mail password) to live so that several of their apps and services can read them and nothing else can.
+
+The apps side's proposal on Settings pages (T398, with an online account that populates several apps as its example) is the first thing that asks for one.
+
+Known already: a person's secrets belong inside their encrypted folder, which closes at sign-out; the machine's secret is not for app data (D181); an app in its sandbox reaches the host only through what the permission ceiling allows (D190, D196).
+
+Not started. It waits for T398's proposal to say what is stored and who reads it; then the options (an existing secret service behind the portal, or a small one of ours) go to the owner with what each costs.
+
+## Done when
+
+- [ ] What must be stored and who reads it, from the apps' proposal (T398)
+- [ ] The options with their costs put to the owner, and the choice recorded as a decision
+
+## Log
+
+- 2026-12-22T03:43Z Coordinator: the apps coordinator's first statement of the need (its T398, a proposal for the owner): a per-user reference to a provider sign-in that can be renewed, read only by the account or provider service after the person has signed in; workers get narrow, short-lived access, clients get data and operations and never the secret; removing an account invalidates it locally even offline. No secret in Settings, metadata, logs or app preferences. Storage, authorization and sync scheduling are left to the OS part and the owner
+- 2026-12-22T03:43Z Coordinator: this is the local half of open question Q180 (the synchronized keychain the owner named in D196: what it holds, where it is kept on the machine, who may read). The two are answered together: the store on the machine first, its synchronization as a later layer on the same store

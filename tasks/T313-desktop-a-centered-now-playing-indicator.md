@@ -1,11 +1,11 @@
 ---
 id: T313
 title: Desktop: a centered now-playing indicator in the black bar (prototype)
-status: in-progress
+status: done
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T14:50Z
+updated: 2026-12-21T16:23Z
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -237,10 +237,10 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
 
 ## Done when
 
-- [ ] Two or three candidates in one canvas entry, at rest and in use (a track playing, paused, changing track, nothing playing), in the desktop with the black bar
-- [ ] The first iteration in the owner's inbox with the focused canvas
-- [ ] The owner's remarks answered in the thread; the chosen direction and its values in the log
-- [ ] Only then: checks, a run, landing
+- [x] Two or three candidates in one canvas entry, at rest and in use (a track playing, paused, changing track, nothing playing), in the desktop with the black bar
+- [x] The first iteration in the owner's inbox with the focused canvas
+- [x] The owner's remarks answered in the thread; the chosen direction and its values in the log
+- [x] Only then: checks, a run, landing
 
 ## Log
 
@@ -426,3 +426,15 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - 93a94520 pushed 14:21Z; it replaced the run on 19efeb50.
 - 2026-12-21T14:50Z Run 50820963776 (93a94520) passed, every arm64 job. The picture checks' summary: 0 controls hidden by a declared viewport on the components, 20 on the prototypes (the notch entry's windows under its strip, at scale 1 and 2).
   - main had moved (renderer pin b928a1ff, CrossFade's blur trail, menus); merged it: c4c9d20c, no conflict, type check clean; its run started 14:50Z.
+- 2026-12-21T15:17Z Run 50826647324 on c4c9d20c (main merged, renderer pin b928a1ff) passed, every arm64 job. Ready to land: head c4c9d20c, run 50826647324; reported to the coordinator.
+- 2026-12-21T15:19Z Landed on main as 038c485a (branch head c4c9d20c, run 50826647324 green on every arm64 job; the owner's word in the thread: 'Ok. Let's ship it in the canvas like that. Actual implementation will come later.').
+  - Checked by the coordinator before landing: 28 pictures of the other entries that use the screen mask (the lock screen's square and rounded screen, a menu bar menu open, the twelve notifications-on-black entries, light and dark) rendered off-screen from main and from the branch are byte for byte the same.
+- 2026-12-21T16:23Z checked: Two or three candidates in one canvas entry, at rest and in use (a track playing, paused, changing track, nothing playing), in the desktop with the black bar
+- 2026-12-21T16:23Z checked: The first iteration in the owner's inbox with the focused canvas
+- 2026-12-21T16:23Z checked: The owner's remarks answered in the thread; the chosen direction and its values in the log
+- 2026-12-21T16:23Z checked: Only then: checks, a run, landing
+- 2026-12-21T16:23Z done
+
+## Result
+
+The now-playing item in the black bar, as a prototype in the canvas: one candidate, a panel on hover, the notch's song change. Landed as 038c485a after the owner's word; the real implementation comes later.

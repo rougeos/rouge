@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T02:07Z
+updated: 2026-12-22T07:31Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -22,15 +22,19 @@ drawn by the shell above every window, full screen apps included, and never taki
 
 ## Choice
 
-Which overlay for a system change (volume, brightness, keyboard light, microphone, output device, caps lock)?
-All four are in the canvas under Prototypes / Desktop: 'Desktop: system change overlay (compare)' has a Design switch and a Change switch;
-two more entries show every change over a bright and a dark wallpaper.
-None has an animation; each stays 1.5 s after the last change, and a repeating key moves the level in place.
+The overlay that reuses the now-playing motion is on main since 2026-12-21 (task T344). In your canvas it is under Prototypes: 'Desktop: overlay with the now-playing motion (compare)'; T344's Open Preview shows it alone.
 
-1. B: a pill above the dock (232 by 44 pt), near the keys and clear of the menus and notifications; where GNOME and Windows 11 put theirs. The agent's recommendation.
-2. A: the same pill under the menu bar at its end, below the status items, as current macOS.
-3. C: the classic centered square (200 by 200 pt) with a large icon and 16 segments, as older macOS. The most legible; covers content.
-4. D: a small capsule in the menu bar itself, in place of the status items. Covers nothing; the smallest to read, and needs the bar.
+You said of it then: 'That's pretty good! Let's go with this for now.'
+
+Is that also the answer here: every system overlay (volume, brightness, keyboard light, microphone, output device, caps lock) is that pill, growing out of the bar with the now-playing motion?
+
+If yes, the next step is the real overlay as a piece of the desktop on our compositor, with made-up values first.
+
+1. Yes: that pill for every system overlay; build it as a piece of the desktop
+2. Yes for volume and brightness; show me the other four in that form first
+3. Not yet (I'll write what to change)
+
+Lean: 2
 
 ## Done when
 
@@ -80,3 +84,8 @@ None has an animation; each stays 1.5 s after the last change, and a repeating k
   - 2: A: the same pill under the menu bar at its end, below the status items, as current macOS.;
   - 3: C: the classic centered square (200 by 200 pt) with a large icon and 16 segments, as older macOS. The most legible; covers content.;
   - 4: D: a small capsule in the menu bar itself, in place of the status items. Covers nothing; the smallest to read, and needs the bar.)
+- 2026-12-22T07:29Z answered: I got another agent to work on a version that re-uses the "now playing" animation. Do you know where that code is? Has it been merged to main?
+- 2026-12-22T07:31Z Owner, 2026-12-22, in this task's answer: 'I got another agent to work on a version that re-uses the "now playing" animation. Do you know where that code is? Has it been merged to main?'
+  - Answer: yes, it is on main since 2026-12-21 (commit 1a4bb9a1, task T344). The code is kit/apps/prototypes/desktop/grownOverlay.canvas.tsx with nowPlayingGrowth.tsx beside it; the canvas entries are 'Desktop: overlay with the now-playing motion (compare)' and the same 'in stills'.
+  - The owner's word on it in T344's thread: 'That's pretty good! Let's go with this for now.' The pill's longer, smoother ends asked for in the same message are T347, waiting on the owner.
+- 2026-12-22T07:31Z asked: The overlay that reuses the now-playing motion is on main since 2026-12-21 (task T344). In your canvas it is under Prototypes: 'Desktop: overlay with the now-playing motion (compare)'; T344's Open Preview shows it alone. You said of it then: 'That's pretty good! Let's go with this for now.' Is that also the answer here: every system overlay (volume, brightness, keyboard light, microphone, output device, caps lock) is that pill, growing out of the bar with the now-playing motion? If yes, the next step is the real overlay as a piece of the desktop on our compositor, with made-up values first. (1: Yes: that pill for every system overlay; build it as a piece of the desktop; 2: Yes for volume and brightness; show me the other four in that form first; 3: Not yet (I'll write what to change))

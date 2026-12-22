@@ -9,9 +9,13 @@ source "$KIT/../desktop/dev/gpu-vm/lib.sh"
 CANVAS_STATE=$REPO_ROOT/build/canvas
 mkdir -p "$CANVAS_STATE"
 
-# Where kit/ lives on the guest's own disk. Folders outside kit/ go under $GUEST_KIT/.ext/,
-# inside the tree, so their imports of the framework resolve to kit's node_modules.
-GUEST_KIT=kit/src
+# The repository's npm workspace on the guest's own disk (T244): the root's package.json and lock,
+# kit/ and the repository's apps/, with node_modules at the root, as in a checkout. Other folders
+# go under $GUEST_KIT/.ext/, inside the tree, so their imports of the framework resolve to the
+# root's node_modules. Before T244 the guest held kit/ alone, in ~/kit/src (guest_move_old_copy).
+ROOT=$(cd "$KIT/.." && pwd)
+GUEST_ROOT=rouge
+GUEST_KIT=$GUEST_ROOT/kit
 
 clog() { printf '[canvas] %s\n' "$*" >&2; }
 
@@ -22,18 +26,43 @@ guest_path_for() {
   local abs; abs=$(cd "$1" && pwd)
   case $abs/ in
     "$KIT"/*) local rel=${abs#"$KIT"}; echo "$GUEST_KIT${rel}" ;;
+    "$ROOT"/apps/*) local rel=${abs#"$ROOT"}; echo "$GUEST_ROOT${rel}" ;;
     *) echo "$GUEST_KIT/.ext/$(basename "$abs")-$(printf '%s' "$abs" | shasum | cut -c1-8)" ;;
   esac
 }
 
-# Copy kit/ (sources only) onto the guest's disk. Build output, node_modules and the folders
-# of other trees stay as they are there.
+# The guest's copy before T244 (kit/ alone in ~/kit/src) becomes the workspace's kit/, so that its
+# build (target/) is kept; its node_modules goes, since the packages are now installed at the
+# root. Does nothing once moved; refuses, touching nothing, when both folders exist.
+guest_move_old_copy() {
+  guest_ssh "set -e
+    if [ -d kit/src ] && [ -d $GUEST_KIT ]; then
+      echo 'both ~/kit/src (the copy from before the workspace moved, T244) and ~/$GUEST_KIT exist in the guest: remove one by hand' >&2; exit 1
+    fi
+    if [ -d kit/src ]; then
+      mkdir -p $GUEST_ROOT
+      mv kit/src $GUEST_KIT
+      rm -rf $GUEST_KIT/node_modules
+      rmdir kit 2>/dev/null || true
+      echo '[guest] moved ~/kit/src to ~/$GUEST_KIT' >&2
+    fi"
+}
+
+# Copy the workspace (sources only) onto the guest's disk: the root's package.json and lock, kit/
+# and the repository's apps/. Build output, node_modules and the folders of other trees stay as
+# they are there.
 sync_kit() {
+  guest_move_old_copy || die "the guest's copy could not be moved (above)"
   guest_ssh "mkdir -p $GUEST_KIT"
+  rsync -a "$ROOT/package.json" "$ROOT/package-lock.json" -e "$(ssh_e)" "$GUEST_USER@127.0.0.1:$GUEST_ROOT/"
   rsync -a --delete --exclude node_modules --exclude /target/ --exclude dist/ --exclude /tests/results/ \
     --exclude /tests/run/ --exclude '*.db' --exclude '*.db-*' --exclude /.ext/ \
     --exclude __pycache__ --exclude .vite/ \
     -e "$(ssh_e)" "$KIT/" "$GUEST_USER@127.0.0.1:$GUEST_KIT/"
+  if [[ -d $ROOT/apps ]]; then
+    rsync -a --delete --exclude node_modules --exclude dist/ --exclude __pycache__ \
+      -e "$(ssh_e)" "$ROOT/apps/" "$GUEST_USER@127.0.0.1:$GUEST_ROOT/apps/"
+  fi
 }
 
 # The UTM window's bounds, "left,top,right,bottom" in Mac points (top-left origin), through UTM's

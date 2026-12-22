@@ -7,7 +7,7 @@ import { tiwi } from "@rouge-kit/style";
 import { Column } from "@rouge-kit/components";
 import type { Previewer } from "./preview.ts";
 import { PreviewButton } from "./previewButton.tsx";
-import { strings } from "./strings.ts";
+import { t, Tr } from "@rouge-kit/intl";
 import { Thread } from "./thread.tsx";
 import { latestIteration, threadMoment, type Replier, type ThreadEntry } from "./thread.ts";
 import { ThreadComposer } from "./threadComposer.tsx";
@@ -66,11 +66,11 @@ export const DesignRound: FC<DesignRoundProps> = props => {
   const { tid, raw, preview, thread, isDone, now, offset, testID, onPreview, onReply } = props;
   const moment = threadMoment(thread);
   const look = latestIteration(thread);
-  const momentText = moment === "look" && look !== undefined ? strings.threadLook(look) : moment === "working" ? strings.threadWorking : undefined;
+  const momentText = moment === "look" && look !== undefined ? t`Iteration ${look} is ready to look at` : moment === "working" ? t`The agent is working on it` : undefined;
 
   return (
-    <Box role="group" aria-label={strings.designRound} testID={testID}>
-      <Heading role="heading">{strings.designRound}</Heading>
+    <Box role="group" aria-label={t`Design Round`} testID={testID}>
+      <Heading role="heading"><Tr>Design Round</Tr></Heading>
       {preview !== undefined ? <PreviewButton tid={tid} preview={preview} now={now} testID={`${testID}-preview`} onPreview={onPreview} /> : null}
       {momentText !== undefined ? <Moment role="status" testID={`${testID}-moment`}>{momentText}</Moment> : null}
       {thread.length ? <Thread entries={thread} now={now} offset={offset} testID={`${testID}-thread`} /> : null}

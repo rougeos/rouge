@@ -45,7 +45,7 @@ CLK = os.sysconf("SC_CLK_TCK")
 
 # Painters. "cpu" is the software painter the proof measured with; it is chosen with a variable
 # of the Rune backend's, the one place the tests name a backend detail (docs/backend.md).
-PAINTER_ENV = {"cpu": {"RUNE_CPU_FIRST": "only"}, "shipped": {}}
+PAINTER_ENV = {"cpu": {"RUNE_CPU_FIRST": "only"}, "gpu": {"RUNE_CPU_FIRST": "off"}, "shipped": {}}
 
 
 def check_seat():
