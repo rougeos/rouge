@@ -78,15 +78,17 @@ const CASES: Readonly<Record<Case, State>> = {
 
 // Wi-Fi as a fan: a wedge and two bands on one centre, all on the same angle either side of
 // straight up, as filled shapes on the 24 unit grid. The wedge's corners are rounded at 0.9; each
-// band ends in a half circle, as a stroke's round cap. Its point sits on the filled speaker's
-// bottom edge, 21.31 (owner, 2026-12-22: "The wifi icon is too wide, and still not tall enough.
-// I want the bottom edge to align with the speaker's bottom edge."). Bands 3.6 thick with gaps of
+// band ends in a half circle, as a stroke's round cap. It is centred, top to bottom, on the filled
+// speaker's middle, 12.0 (its body runs from 2.69 to 21.31): the owner first asked for its point on
+// the speaker's bottom edge ("The wifi icon is too wide, and still not tall enough. I want the
+// bottom edge to align with the speaker's bottom edge."), then, once it was shorter, "It's a
+// little too low. Center it vs the sound." Bands 3.6 thick with gaps of
 // 2.4, and a wedge of 5, not much more than a band ("Have the wifi icon be just a little less
 // tall. Take the height from the lower band, which shouldn't be that much taller than the
 // others."; it was 7, reaching 19): so it reaches 16.6 up from its centre. Its half angle is 38
 // degrees, which keeps the width the owner asked for at 33 degrees and a reach of 19 ("Make it a
 // little wider."): 0.8 to 23.2 wide with its round ends.
-const SPEAKER_BOTTOM = 21.311;
+const SPEAKER_MIDDLE = (2.692 + 21.311) / 2;
 const ROUND = 0.9;
 const DEGREES = 38;
 const BAND = 3.6;
@@ -100,9 +102,10 @@ const fan = (): FilledIcon => {
   const half = DEGREES * Math.PI / 180;
   const [sin, cos] = [Math.sin(half), Math.cos(half)];
   const cx = 12;
-  // The rounded point's lowest edge is `ROUND` below the centre of its rounding, which is
-  // `ROUND / sin` above the fan's centre.
-  const cy = SPEAKER_BOTTOM + ROUND / sin - ROUND;
+  // From the top of the outer band, `reach` above the fan's centre, to the rounded point's lowest
+  // edge, `ROUND` below the centre of its rounding, which is `ROUND / sin` above the fan's centre.
+  const reach = WEDGE + 2 * GAP + 2 * BAND;
+  const cy = SPEAKER_MIDDLE + (reach + ROUND / sin - ROUND) / 2;
   const at = (r: number, angle: number) => n(cx + r * Math.sin(angle), cy - r * Math.cos(angle));
   const [band, gap, wedge] = [BAND, GAP, WEDGE];
 
