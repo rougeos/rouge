@@ -689,8 +689,10 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
         if tracing() {
             eprintln!("kit: overlay-window-left wall={:.1}", crate::now_ms());
         }
-        // What a press outside closes, in popups and in the window alike (T560).
+        // What a press outside closes, in popups and in the window alike (T560); and the window
+        // now looks inactive (view.rs kept it active while its popup held the keyboard).
         crate::overlay::window_left(h);
+        h.window_inactive = true;
         changed = true;
     }
     // What the popups' own layouts, and anchors laid out in them, reported meanwhile.

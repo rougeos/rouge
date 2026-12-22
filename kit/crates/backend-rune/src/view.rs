@@ -739,7 +739,12 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
                 overlay::window_left(h);
             }
             h.window_focused = focused;
-            h.window_inactive = !focused;
+            // A window whose menu holds the keyboard still looks active, as on macOS; drawn
+            // inactive, the whole window was drawn again as the menu opened, and again at the
+            // next press (a frame each on a slow painter: T535).
+            if focused || !to_popup {
+                h.window_inactive = !focused;
+            }
             #[cfg(feature = "overlay-surfaces")]
             crate::popups::parent_focus(focused);
         });
