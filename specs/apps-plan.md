@@ -1,0 +1,37 @@
+# Apps working plan
+
+Apps owns working versions of the [first-party apps](17-first-party-apps.md). The coordinator watches the `apps` area of the [board](14-task-board.md) and receives local messages as `apps-coordinator`. Kit continues the Settings design round (T372) and Quick Look (T102).
+
+## Order of work
+
+1. **Agree on the first app (T118).** The recommendation is Files, then Notes. Files can show real folders on the current image. Notes would exercise persistence and give the OS team a small app to package. The owner's choice is open.
+2. **Start the chosen app in `apps/<name>/` (T388, Kit T244).** The [generator](../kit/docs/making-an-app.md) currently expects `kit/apps/`. Kit is moving the workspace and checking creation, focused preview, build and behavior from the new location. The image build must resolve the same packages offline.
+3. **Run it on the development image.** Use the image's framework while the OS team compares delivery options (T245). Verify the app from a clean install, including what happens after closing and reopening it.
+4. **Prove separate delivery for a packaged app.** Most apps get their own signed Flatpak from our registry and share the framework. T245 covers the framework, registry format and trust setup. T288 covers the offline baseline for core Flatpaks and choosing the newer copy. Files and Settings ship directly in the image ([D203](../decisions/D203-how-our-apps-are-built-and-delivered.md)).
+5. **Propose the shared data design (Q209)** before starting a second app that needs libraries and adapters. Cover accounts in Settings, provider adapters, sync and [reactive queries](10-reactive-data.md).
+
+## Data and implementation language
+
+Use JavaScript and TSX when they shorten iteration. Most apps will derive the UI from live SQLite queries in controllers. T391 and T392 cover [what Kit supports and a proposal for migrations](10-reactive-data.md). Kit is following up on dependency tracking (T393), transaction failures (T394) and the first render after a click (T396).
+
+For the first app that persists user data, demonstrate an upgrade from an earlier schema and a clean refusal of newer data. Keep the history usable if an app later moves to Rust. Files and the store are candidates. Neither rewrite has a start date. Take repeated needs to Kit with the app tables and examples that justify them.
+
+## Starting points from T387
+
+These are candidate first versions. The [app list](17-first-party-apps.md) holds the full requirements and platform commitments. The Files and Messages [prototypes](../kit/apps/prototypes/) use sample data. The [Tasks app](../kit/apps/tasks/) already watches a real folder and reconciles missed events.
+
+| App | First useful result | Dependency or choice |
+| --- | --- | --- |
+| [Files](16-files-app.md) (T117) | Browse Home (`~/user`), show every entry and follow changes without writing files. | Ordinary directory watches work. Measure first-frame opening with no window already open. Cache budget and visibility outside Home remain open (Q206, Q31). |
+| Notes | Edit a note in a local library and reopen it after quitting. | The template keeps titles in memory. Use persistent app storage and plan for multiple libraries. |
+| Settings | Show actual battery state in the approved layout. | Kit's design and controls (T372, T279), OS data (T379). Account and preference scope is open (Q208). |
+| Preview (T103) | Open a local image, then a PDF. | Share rendering with Quick Look (T102). Editing scope is open (Q163). |
+| Messages | Send and receive in one real conversation. | Choose a provider and account access. The prototype simulates replies. |
+| Mail and Calendar | Read an inbox and show today's events from one account. | Accounts, provider access and time zones. Both clients also ship beyond Rouge (D92). |
+| Photos | Browse one local library without changing originals. | Folder access, thumbnails and a path to multiple libraries. |
+| Browser | Open a URL and navigate back. | Kit's Chromium web view on Rouge, macOS and Windows (D69). |
+| Video player | Play and pause a local file. | Media decoding, a video surface and audio output. |
+| Passwords | Save and retrieve a login. | Keychain (Q180) and the owner's rules for agent access (Q210). |
+| App store | Search the catalog and inspect permissions. | OS installation and permission interfaces. Store packaging remains open (Q212). |
+
+Also in the queue are screen capture with window shadows (T065, compositor support and Q158) and the ChatGPT and Claude desktop clients (T082, distribution and sandbox questions in Q160). Music is open (Q207).

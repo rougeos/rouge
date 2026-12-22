@@ -530,9 +530,9 @@ const MenuTitle: FC<MenuTitleProps> = props => {
 const MenuTitles: FC<MenuTitlesProps> = props => {
   const { app, menus, commands, testID, defaultOpen, onAction } = props;
   if (commands) {
-    return <CommandMenuBar registry={commands} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m) => <MenuTitle label={m.title} />} />;
+    return <CommandMenuBar registry={commands} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m) => <MenuTitle label={String(m.title)} />} />;
   }
-  return <MenuBar menus={menus} onAction={onAction} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m) => <MenuTitle label={m.title} />} />;
+  return <MenuBar menus={menus} onAction={onAction} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m) => <MenuTitle label={String(m.title)} />} />;
 };
 
 const Status: FC<StatusProps> = props => {

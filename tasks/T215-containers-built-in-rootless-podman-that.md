@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-22T03:04Z
+updated: 2026-12-22T03:08Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -140,3 +140,5 @@ What starts without waiting for you: every account gets its own subordinate ID r
   - Unit tests: 12 of 12 in subid and procs. The 38 that fail in the OrbStack machine fail the same on 62fd3a53 (that machine has users in the account range); unchanged.
   - R4: the files are written before the point of no return (before the first step of the creation), not undone afterwards.
   - Pushed ec922995 to base/containers with [accounts]: run 50959590266.
+- 2026-12-22T03:08Z Merged origin/main again (5b85fe66, T320's CI cuts). Part CT goes in short-1, the shortest accounts job after a build: 21.6 minutes in base run 50953214811 (short-2 22.0, short-3 23.6, O 24.8). CT took 389 s in base run 50943916461, before CT9 was added. With mode full it goes in O, like F4 and SV, and parts=["CT"] still runs it alone.
+  - Pushed ad0c04fe with [accounts]: run 50960151244. That push cancelled run 50959590266 (ec922995) about 20 minutes in.

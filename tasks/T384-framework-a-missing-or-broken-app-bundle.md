@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:20Z
+updated: 2026-12-22T03:31Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ A bundle that cannot be read, or that fails while loading, must end the start wi
 
 ## Done when
 
-- [ ] The cause named: where the start path swallows a missing or unreadable bundle, and whether a bundle that throws while loading is swallowed the same way
-- [ ] A start on a missing bundle, an unreadable one and one that throws at load ends within a second with an error naming the path and a failing exit code; a behaviour check for each, seen to fail first
+- [x] The cause named: where the start path swallows a missing or unreadable bundle, and whether a bundle that throws while loading is swallowed the same way
+- [x] A start on a missing bundle, an unreadable one and one that throws at load ends within a second with an error naming the path and a failing exit code; a behaviour check for each, seen to fail first
 - [ ] Checked by the coordinator and on main
 
 ## Log
@@ -35,3 +35,15 @@ A bundle that cannot be read, or that fails while loading, must end the start wi
   - missing, missing through --app, a folder, a file with no read permission, throws, throws after render, dev missing and dev throws all hung (stopped after 20 s);
   - throws-interface exited 0;
   - a bundle that loads starts (pass).
+- 2026-12-22T03:26Z First fix run (70f23f91): the unreadable cases now pass, but the four throw cases ended in a few hundredths of a second with status 0.
+  - Found: at the renderer's new pin, closing a window ends the process itself with status 0 (its fast exit). Nothing after the drawing loop runs, so the launcher's exit code after host.run is never reached.
+  - So a failed start now writes its line and ends the process with status 1 through a new native function, exitNow (_exit, as the shell's no-surface exit does). It is called from the thread that loaded the app; in the worker model the worker loads the bundle through app-worker.mjs.
+  - Pushed as e6330134; checking on the remote machine.
+- 2026-12-22T03:31Z With the fix (e6330134), on the remote machine, behaviour parts start-failures, template and main: 155 PASS, no FAIL.
+  - missing, missing through --app, a folder and a file with no read permission: status 1 within 0.02 s, with no window opened. The line says 'kit-react start: cannot read the app's bundle PATH: it does not exist' (or 'it is a folder', 'no permission to read it').
+  - Throws at load (worker, interface thread, after the renderer loaded and rendered) and dev throws: status 1 within 0.01 s of the line 'kit-react start|dev: the app's bundle|entry PATH failed to load: <stack>'.
+  - dev missing: status 1 at once, before any window.
+  - A bundle that loads still starts and runs.
+  - Pushed e39c0244 with a real run (the Rust change adds the macOS job).
+- 2026-12-22T03:31Z checked: The cause named: where the start path swallows a missing or unreadable bundle, and whether a bundle that throws while loading is swallowed the same way
+- 2026-12-22T03:31Z checked: A start on a missing bundle, an unreadable one and one that throws at load ends within a second with an error naming the path and a failing exit code; a behaviour check for each, seen to fail first

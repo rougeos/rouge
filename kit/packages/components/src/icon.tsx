@@ -9,6 +9,7 @@
 import { createContext, useContext, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { Icon as IconData, FilledIcon } from "@rouge-kit/icons";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -38,7 +39,7 @@ interface IconCommonProps {
   /** Overrides the containing control's stroke width (grid units). */
   readonly stroke?: number;
   /** Names the icon for assistive technology when it carries meaning alone; otherwise it is hidden. */
-  readonly label?: string;
+  readonly label?: Text;
   readonly className?: string;
   readonly testID?: string;
 }

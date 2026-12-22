@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T02:32Z
+updated: 2026-12-22T03:06Z
 ---
 
 ## Goal
@@ -71,3 +71,4 @@ If 7.4 is stopped by something outside our hands (the Nvidia modules, say), the 
   - Cause: integrity.yml sealed main's image with this run's seal tools, which hold only the 7.4 relink kit; seal-image then skipped the kernel steps silently (no certificate, unsigned modules) and the image could not load its modules
   - Fix pushed: main's image is sealed with the seal tools from its own run's artifact
 - 2026-12-22T02:32Z Full run 50954672245 started on 7daff857
+- 2026-12-22T03:06Z origin/main (ddd5c947, with T320's CI cuts) merged into the branch locally as 4b09498e: no conflict; the trigger line and the U3 sealing kept. Self-tests on the merged tree: lab-tag 0 failed, ci-plan all passed, test_harness 40 OK. Not pushed until run 50954672245 ends.

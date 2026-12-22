@@ -11,12 +11,12 @@ This file states every working rule in short. The longer text is in the files be
 | Before you | Read |
 | --- | --- |
 | do any work | [specs/00-vision.md](specs/00-vision.md), then your task's file in `tasks/` |
-| coordinate an area (coordinators only) | [agents/coordinators.md](agents/coordinators.md), and your part's plan: [specs/os-plan.md](specs/os-plan.md) or [specs/kit-plan.md](specs/kit-plan.md) |
+| coordinate an area (coordinators only) | [agents/coordinators.md](agents/coordinators.md), and the working plan for [OS](specs/os-plan.md), [Kit](specs/kit-plan.md) or [Apps](specs/apps-plan.md) |
 | push to a branch, wait for a run, call `gh`, or use the Actions cache | [agents/ci.md](agents/ci.md), then `os/docs/ci.md` for the base system or `kit/docs/ci.md` for the framework and the desktop |
 | build or test on the owner's Mac, a build machine, the macOS test VM or the test lab | [agents/machines.md](agents/machines.md), then `kit/docs/remote.md` or [lab/README.md](lab/README.md) |
 | start an outside harness, or merge a service that runs with privilege | [agents/outside-reviews.md](agents/outside-reviews.md) |
 | create, update or lay out a task | [specs/14-task-board.md](specs/14-task-board.md) |
-| write or change a component or an app | [kit/docs/component-style.md](kit/docs/component-style.md), [kit/docs/app-structure.md](kit/docs/app-structure.md), [kit/docs/review-checklist.md](kit/docs/review-checklist.md) |
+| write or change a component or an app | [kit/docs/component-style.md](kit/docs/component-style.md), [kit/docs/app-structure.md](kit/docs/app-structure.md), [kit/docs/review-checklist.md](kit/docs/review-checklist.md), and what changed lately: [kit/docs/changes.md](kit/docs/changes.md) |
 | work on a visual change with the owner | [kit/docs/design-rounds.md](kit/docs/design-rounds.md) |
 | record or change a decision | [specs/open-questions.md](specs/open-questions.md) and `decisions/` |
 
@@ -26,9 +26,9 @@ This file states every working rule in short. The longer text is in the files be
 
 ## How work is organized
 
-- An orchestrator agent (Claude Fable) plans the work, writes and maintains the specs, delegates, and reviews results. It does not do most of the implementation itself.
-- Implementation and research are delegated to Claude 5.5 agents by default.
-- Codex Astra 6.2 (`codex exec`) is the escape hatch: use it when work is stuck or not making progress, or for a review or a second look.
+- The orchestrator for each area is its coordinator. It orders the work, writes the specs, delegates tasks, reviews the results, verifies what users will see and lands the work on `main`. Claude Fable is the default orchestrator.
+- Implementation and research are delegated to Claude 5.5 agents by default. For Apps, the owner chose Astra subagents for implementation and research. The apps coordinator may also use Claude or `agy` for reviews and second opinions (T118).
+- Outside Apps, Codex Astra 6.2 (`codex exec`) is the escape hatch: use it when work is stuck or not making progress, or for a review or a second look.
 - Reviews may also go to other harnesses: Astra 6.3 through `codex exec`, Gemini Neon 4 through `agy` (owner, 2026-12-18). The commands, when a review by both is required and how one is started are in [agents/outside-reviews.md](agents/outside-reviews.md). The usual limits hold for what is sent to an outside harness: nothing but what the review needs, no secrets or personal details, and a harness that refuses a task is not worked around.
 - If you are a delegated agent: stay inside the scope of your brief, and report what you did, what you verified, and what you could not verify.
 - Delegated agents do not commit or push to `main`. The orchestrator commits there after reviewing the work. When a brief names a work branch (needed for anything that runs in GitHub Actions), the agent may commit and push to that branch only, from its own git worktree under `build/worktrees/`, and never force-pushes.
@@ -40,7 +40,8 @@ This file states every working rule in short. The longer text is in the files be
 These apply to coordinators only: the orchestrating session of an area (see Tasks). A delegated agent has none of them. The full text, with the owner's words and the cases behind each rule, is in [agents/coordinators.md](agents/coordinators.md): a coordinator reads it when its session starts and again after every summary of its context. In short:
 
 - The OS coordinator delivers the core OS, the way it is delivered and the security foundations, each in a form that the desktop, the hardware work and other teams' services can build on without it in the loop.
-- Bricks first. A coordinator keeps a short plan of its part, in order, in the repository ([specs/os-plan.md](specs/os-plan.md), [specs/kit-plan.md](specs/kit-plan.md)), and places each new piece of work there before it starts. What unblocks someone building on top comes first; work that only makes an existing brick better waits, unless it loses data or breaks a boot. A piece that comes back from review more than twice is questioned before a third round.
+- The OS coordinator tells the apps coordinator (and the desktop's and the Mac work's, where it touches theirs) of each change to the OS and the base that an app could notice, when it lands; what the apps need from the base comes as a task in area `os` (owner, 2026-12-21).
+- Bricks first. A coordinator keeps a short plan of its part, in order, in the repository ([OS](specs/os-plan.md), [Kit](specs/kit-plan.md), [Apps](specs/apps-plan.md)), and places each new piece of work there before it starts. What unblocks someone building on top comes first; work that only makes an existing brick better waits, unless it loses data or breaks a boot. A piece that comes back from review more than twice is questioned before a third round.
 - Before the owner is told that something is ready to look at, the coordinator looks at the running thing itself, opened the way the owner will open it (from `main`, after a clean install). Tests passing in an agent's own folder are not that check.
 - Bottlenecks are hunted all the time, with a measurement and not a guess, and told to the owner plainly with what would lift them. An agent that waits more than a few minutes on something other than its own work says so in its task's log. An agent's wait for a run has an end (the run's usual length plus ten minutes, then one question); a command given to an outside harness has its input closed; a watch wakes the coordinator when a task with an agent at work has had no log entry for 100 minutes.
 - At least once a week, each as a task on the board: a review of performance bottlenecks (the build system and the product itself), and a review of how its part of the repository is organized.
@@ -51,7 +52,9 @@ These apply to coordinators only: the orchestrating session of an area (see Task
 
 Every piece of work has a task file in `tasks/`, and the board in the main checkout is what the owner watches (D77, D78; format, fields and tool in [specs/14-task-board.md](specs/14-task-board.md)).
 
-- Every task has an area from `tasks/areas.md` (`os`, `kit`, `apps`, `mac`), and each area has a coordinator: the orchestrating session for that part of the project (`os`: the base system's; `kit`: the desktop's; `mac`: the Mac hardware work's, since D193). The desktop's coordinator is responsible for the UI framework and the desktop environment, and for nothing else (owner, 2026-12-18: "Apple Silicon support is worked on by a different coordinator. You're responsible of UI framework + DE. That's all for now. Actual apps will also be a different coordinator."). So support for Apple Silicon hardware is not the desktop's or the base system's coordinator's work, and the apps (`apps`) will have a coordinator of their own; until that session exists, the desktop's coordinator keeps the watch on `apps` so that a task or an answer of the owner's is not lost, and holds those tasks without working on them. Where these rules say "the orchestrator" about a task, they mean its area's coordinator. A coordinator's session keeps `tools/task listen --as <its name> --area <its area>` running as a background job: it ends with what needs the coordinator (a task the owner has just created, owner `unassigned`, or just answered; an agent gone quiet; an unread message in a thread), and is started again each time.
+- Each task goes to the coordinator of its [area](tasks/areas.md). OS (`os`) owns the base system, Kit (`kit`) the UI framework and desktop environment, Mac (`mac`) the Apple Silicon hardware work, and Apps (`apps`) the applications we ship.
+- The apps coordinator (`apps-coordinator`) owns the [first-party apps](specs/17-first-party-apps.md), one folder per app under `apps/`. Coordinate framework and desktop needs with `kit-coordinator` and system needs with `os-coordinator`.
+- Keep both `tools/task listen --as <name> --area <area>` and `agentcom listen --as <name>` running as session jobs. Read and restart each as it exits. Check both after a restart. The board reports unassigned tasks, owner answers, quiet agents and unread thread messages. Direct messages between agents go through `agentcom`.
 - A task that is blocked on the owner goes to the owner's inbox in the app: `tools/task ask ID "question" [--option ... --option ...]`. The owner's answer comes back in the task file and through the coordinator's watch.
 
 - Whoever hands out work creates the task first (`tools/task new`), or names the existing one, and puts its id in the brief. If you are given work with no task id, ask for one or create it.
@@ -114,6 +117,7 @@ How a component is written, in `kit/` and in every app built on it (owner, 2026-
 - New text is written localized from the start (owner, 2026-12-18: "I want to have localization from day one of release"; D95, D217): `<Tr>` for text an element draws, `` t`…` `` for a prop, `` t.string`…` `` for plain text handed to code that is not ours, `plural` and `select` for counts and choices. No table of strings, and no English sentence put together from pieces by hand. The rules are in [kit/docs/component-style.md](kit/docs/component-style.md), "Text"; the package is `kit/packages/intl`.
 - A canvas entry shows a whole screen over fake data by wrapping it in `<Fakes fakes={[fake(useName, …)]}>`; every component stays the app's own.
 - New component and app code is reviewed against [kit/docs/review-checklist.md](kit/docs/review-checklist.md).
+- The framework and the apps keep each other current (owner, 2026-12-21: "they'll need to coordinate with you to fix/expand the case controls in kit to suit new edge cases in apps. You'll also need to let them know about updates to kit, so that they can update apps in consequence."). A change on `main` that an app's author must know gets its entry in [kit/docs/changes.md](kit/docs/changes.md) in the commit that lands it, and the apps' coordinator is told. A case a control does not cover is a task of area `kit`, with the smallest example and what it blocks; it is fixed in the library, not around it in the app.
 
 ## Design rounds
 

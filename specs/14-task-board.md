@@ -8,7 +8,7 @@ A folder of task files, one per piece of work, that every agent keeps current, a
 - **Three statuses:** `queued`, `in-progress`, `done` (the owner's three). A task that cannot move says why in `blocked`; that is a field, not a fourth status.
 - **Agents keep the files current** (the rule is in `AGENTS.md`): whoever hands out work creates the task, whoever does the work updates it as they go, and the orchestrator marks it done once the work is checked and on `main`.
 - **The board that everyone sees is the one in the main checkout.** An agent working in its own git worktree has a copy of `tasks/` that nobody watches, so updates go through `tools/task`, which always writes to the main checkout's folder. The orchestrator commits the folder to `main` at natural points (a task created, a task done); between commits the files in the main checkout are simply ahead of git.
-- **The app** is `kit/apps/tasks`, built with our framework: a list of tasks grouped by status and the selected task's details beside it. The list has four groups: first the tasks waiting on the owner (blocked, with `owner: the owner`), then in progress, queued and done. The first group is a way of showing the files, not a fourth status (owner, 2026-12-16: "Yes, 4 groups is fine."). It watches the folder and shows a change as soon as the file is written. It changes one thing itself: the owner's answer to a choice (below), which it writes by running `tools/task answer`, so there is one writer with one set of rules, and it draws nothing of the answer before the file has it (owner, 2026-12-16, on answering from the app: "Yes that will be the next step for the app, but let's get it running first."). Everything else is changed by agents through `tools/task` or by editing the file.
+- **The app** in `kit/apps/tasks` watches the main checkout’s task folder. It shows the selected task beside a list grouped by what waits on the owner, then by status (in progress, queued and done). The inbox uses `waiting: the owner` and also recognizes older blocked tasks with `owner: the owner`. Creating a task, answering a question and replying in a thread all go through `tools/task`. The app shows each change when it reads the file.
 - **The board routes work (D78).** The owner's vision, 2026-12-16: "1. There are multiple areas of work. Each task gets one so that they're routed to the right agent. These can be OS, Kit, Apps, etc. 2. When I create a new task, a coordinator agent for that area of work is notified and picks it up to have an actual agent work on it. 3. When a task is blocked on me, it goes to my "inbox". I can make choices and reply to unblock there." How each part works is in "Areas, coordinators and the inbox" below.
 - The usual limits for a public repository apply to task files: no secrets, personal details or local machine paths. People are named by role ("the owner", "the components agent").
 
@@ -57,7 +57,7 @@ The fields, each on one line as `key: value`, with no quoting, nesting or lists:
 | `title` | yes | A few words, sentence case |
 | `status` | yes | `queued`, `in-progress` or `done` |
 | `owner` | yes | Who is doing it, by role: `kit coordinator`, `components agent`; `unassigned` until a coordinator has given it to someone |
-| `area` | yes | An area's id from `tasks/areas.md`: `os`, `kit`, `apps` |
+| `area` | yes | An area from `tasks/areas.md` (`os`, `kit`, `apps`, `mac`) |
 | `created` | yes | The date, `YYYY-MM-DD` |
 | `updated` | yes | The time of the last change, UTC, `YYYY-MM-DDTHH:MMZ`; `tools/task` sets it |
 | `blocked` | no | Why it cannot move, in a few words; removed when it can |
@@ -130,7 +130,7 @@ Proposed in T295 (not yet a decision): the way a visual change is designed with 
 
 Decided by the owner (D78); the mechanisms were chosen by the orchestrator.
 
-**Areas.** Every task has one area, from the list in `tasks/areas.md`: one line per area with its id, its name and its coordinator. The first areas are `os` (the base system and its image), `kit` (the app framework, its components and its design) and `apps` (the apps built with it, the desktop shell and this board included). The tool refuses an area that is not in the list; adding one is a line in that file. The coordinator of `os` is the session that orchestrates the base system; the coordinator of `kit` and, for now, of `apps` is the session that orchestrates the desktop.
+**Areas.** The app and tool share [the list of areas](../tasks/areas.md). Each line names an area and its coordinator. The tool checks the area against this list. The OS coordinator handles the base system and its image, Kit handles the framework and desktop, Apps handles the apps we ship, and Mac handles Apple Silicon hardware. The apps coordinator took over the Apps watch from Kit in T118.
 
 **A coordinator** is the agent that receives an area's tasks, has an agent do each one, checks the work, lands it and marks the task done. It is what the rules called "the orchestrator", one per area. A coordinator learns of work through `tools/task listen --as kit-coordinator --area kit`, which its session runs as a background job: it waits until a task in the area needs the coordinator (a new task that nobody has been given, a task the owner has just answered, an agent at work that has gone quiet, a message of the owner's in a thread that nobody has read), prints it and exits, and is started again. A task created while no coordinator is listening waits, queued and unassigned, and is printed at the listener's next start. `tools/task watch --area kit` is the older form, which prints and keeps running.
 
@@ -245,7 +245,5 @@ It finds the main checkout (the first entry of `git worktree list`), writes ther
 ## Open
 
 - Starting agents from the coordinator itself. Today an answer or a new task reaches a coordinator only while its session runs a watch, and the coordinator passes it on by hand. The owner's direction (2026-12-16): "I think at some point we'll want to run Claude directly from the coordinator, so that messages can properly be delivered to the right place. But that's okay for now." Not built; how the coordinator runs agents on the owner's machine, and what that costs, is the owner's call when the time comes.
-- The areas beyond the first three, and who coordinates `apps` once apps are more than the first few.
-
 - Whether the board should later hold more than this repository's work (the agent manager of the vision is the long-term home for watching agents; this board is a first, small step toward it and a real app to exercise the framework).
-- Changing a task from the app beyond answering a choice (dragging between statuses, editing): not built.
+- Whether the app should also support editing a task or dragging it between statuses.

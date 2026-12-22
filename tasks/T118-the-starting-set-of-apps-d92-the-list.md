@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-22T03:23Z
+updated: 2026-12-22T03:27Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -74,3 +74,6 @@ Lean: 1
 - 2026-12-22T03:23Z Both delegated checks are in (T387, T388). Kit and the OS team confirmed the handoff. Home in Files means ~/user. The OS reports that ordinary directory watches work there, with no index service.
   - The owner confirmed that some apps also ship on other platforms. D69 names macOS and Windows for the browser. D92 includes Mail and Calendar for a wider release.
   - The next step depends on the owner’s first app choice.
+- 2026-12-22T03:27Z The app plan, ownership and packaging clarification are on main in 528313cf. Checked the 35 local links in changed lines and the board format. AGENTS.md is 29,570 bytes.
+  - Kit has started the workspace move in T244. The OS team has started the signed distribution proposal in T245. The development image can use its own framework while that work continues.
+  - The app choice is still with the owner.

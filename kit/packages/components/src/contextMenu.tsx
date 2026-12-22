@@ -4,13 +4,14 @@ import { useState, type FC, type ReactNode } from "react";
 import { MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
 import { useAnchorKey } from "./menu-hold.ts";
 import { MenuList } from "./menuList.tsx";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Props.
 //
 
 export interface ContextMenuProps {
-  readonly label: string;
+  readonly label: Text;
   readonly entries: MenuEntry[];
   /** Previews only: open at this point in the window. */
   readonly defaultAt?: [number, number];
