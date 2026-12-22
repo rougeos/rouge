@@ -81,6 +81,10 @@ switch (cmd) {
       dev: join(APP, "src/main.tsx"),
       css: join(APP, "src/app.css"),
       size: opts.size ?? "1280x800",
+      // The agent canvas's window is fitted to the stage, which may be smaller than kit's
+      // default minimum (420 by 400): on Linux a window is never made smaller than the minimum it
+      // states (kit/docs/shell-surfaces.md, minSize), so it states the smallest (T410).
+      ...(process.env.KIT_CANVAS_MODE === "agent" ? { minSize: [1, 1] } : {}),
       devOptions: {
         canvasFolders: folders,
         // Fast Refresh for the canvas itself, the framework's components and every shown folder.

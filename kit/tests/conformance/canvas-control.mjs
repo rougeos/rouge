@@ -171,6 +171,20 @@ try {
       { ok: h.ok, build: h.build?.slice(0, 200), before, grown, missed, after: after.ok });
   });
 
+  // The window is fitted to the stage, its margins of 24 included, whatever its size: a stage
+  // smaller than kit's default window minimum (420 by 400), then a larger one (T410).
+  const windowOf = async () => (await inspectClient(rec.inspect).call({ op: "layout" })).window;
+  await attempt("fit.small", async () => {
+    const r = await c.open("Control/Probe");
+    const w = await windowOf();
+    check("fit.small", r.frameSize.join() === "200,100" && w.join() === "248,148", { frame: r.frameSize, window: w });
+  });
+  await attempt("fit.grown", async () => {
+    const r = await c.open("Lab/Fixtures/Demo button");
+    const w = await windowOf();
+    check("fit.grown", w.join() === "528,288", { frame: r.frameSize, window: w });
+  });
+
   await attempt("open", async () => {
     const r = await c.open("Lab/Fixtures/Demo button");
     check("open", r.entry.title === "Demo button" && r.frameSize[0] === 480 && r.frameSize[1] === 240, { entry: r.entry.title, frame: r.frameSize });
