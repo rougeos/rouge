@@ -5,7 +5,9 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T00:09Z
+updated: 2026-12-22T00:33Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -17,6 +19,24 @@ The desktop's look decides the defaults (D62: Inter for the interface, Fira Code
 Two parts:
 - find out how the framework's renderer picks a fallback font on Linux for a script our bundled fonts lack (whether it reads fontconfig at all, and in what order), so that text in every script draws in our apps on our image;
 - and write the fontconfig defaults for the image (the generic families, per-language variants for Han, Arabic, Hebrew and the rest of Noto's coverage, emoji), to hand to the base system's coordinator as a file its element installs.
+
+## Choice
+
+Fonts on the image, one choice of yours: what "system-ui" means for apps of other toolkits (GTK, Qt, a browser).
+
+Our own apps draw in Inter. Other apps ask the system for its interface font.
+
+The base system is installing the font preferences now with option 1, and changes one block if you say otherwise. Not urgent.
+
+Two things come with it either way:
+
+- text with no language draws Han characters in their Simplified Chinese forms; a Japanese, Korean or Traditional Chinese app or page gets its own forms
+- the image has no SemiBold of Noto Sans, and Chinese, Japanese and Korean have only Regular and Bold; more weights are queued on the base system's side
+
+1. Inter first, then Noto Sans: other apps look like ours
+2. Noto Sans throughout: other apps look like other Linux desktops
+
+Lean: 1
 
 ## Done when
 
@@ -57,3 +77,8 @@ Two parts:
   - The file goes into the image as T373 on its board, with a VM test of every generic family and language tag.
   - system-ui ships as proposed, and changes when the owner answers.
   - The missing weights are queued as T374.
+- 2026-12-22T00:33Z Run 50932074116 on kit/t251-fonts head f1657ba0 passed on arm64: build, unit and pictures, conformance, the three behaviour shards and the shard check. x86_64 and macOS were not run, because nothing they cover changed. The probe is in no shard. Ready for the coordinator to land.
+- 2026-12-22T00:33Z The probe is on main (landed from kit/t251-fonts at f1657ba0, kit run 50932074116 green on arm64; in no shard, and landed without a run of its own while the runners are saturated: the next run on main covers it).
+  - The fonts file went to the OS coordinator, who took it as T373 (an element and a VM test), with the missing weights as T374.
+  - What kit apps themselves draw is T371, after the renderer update.
+- 2026-12-22T00:33Z asked: Fonts on the image, one choice of yours: what "system-ui" means for apps of other toolkits (GTK, Qt, a browser). Our own apps draw in Inter. Other apps ask the system for its interface font. The base system is installing the font preferences now with option 1, and changes one block if you say otherwise. Not urgent. Two things come with it either way: - text with no language draws Han characters in their Simplified Chinese forms; a Japanese, Korean or Traditional Chinese app or page gets its own forms - the image has no SemiBold of Noto Sans, and Chinese, Japanese and Korean have only Regular and Bold; more weights are queued on the base system's side (1: Inter first, then Noto Sans: other apps look like ours; 2: Noto Sans throughout: other apps look like other Linux desktops)

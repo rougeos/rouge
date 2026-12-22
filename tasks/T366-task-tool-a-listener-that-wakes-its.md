@@ -5,7 +5,7 @@ status: in-progress
 owner: board tool agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:30Z
+updated: 2026-12-22T00:32Z
 ---
 
 ## Goal
@@ -62,3 +62,4 @@ The aim, on agentcom's model: one command that blocks and exits when there is so
   - Tests written first and seen to fail: the two cases, plus the same shape for new, done, quiet and unread. Fix next: a record that never goes back (answers told kept as a set, the rest as high-water marks).
 - 2026-12-22T00:30Z Fixed and pushed e501adae: the record never goes back (answers told kept by their lines, a spell without an owner by its assigned: unassigned entry, done once; the rest only move forward). Records in the earlier form read as the same facts.
   - Three new tests failed on 68ade039 and pass now; 52 in all pass. The coordinator told, with the cause, and asked to restart its listener.
+- 2026-12-22T00:32Z Used in the coordinator's session on 2026-12-22: it delivered the owner's answer on T042, then repeated two answers already told. Cause found by the agent: the coordinator's own board commit helper pulled main with a rebase, which puts every task file back at an older state for a moment. Two fixes: the listener's record never goes back (head e501adae, 52 tests), and the coordinator's helper no longer rewrites any file under tasks/ (it builds the commit on origin/main with a temporary index and moves HEAD with a mixed reset). The other coordinators are told of the hazard.
