@@ -5,7 +5,9 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:40Z
+updated: 2026-12-22T00:23Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -13,6 +15,21 @@ updated: 2026-12-18T07:40Z
 The owner, 2026-12-18, after seeing the dark shadows of T142: "The new dark mode shadows are better, but the ones on windows are too small. MacOS windows have much bigger shadows when selected.
 
 I'm sure you can find the actual values for the different states. No need to match macOS 100%, but the general feel should be similar."
+
+## Choice
+
+Window shadows, sized against macOS's.
+
+To see: Foundations / Shadows / "Window shadows: macOS's size, before and after".
+
+- Dark is on main: the selected window's shadow reaches 56 pt (macOS 55), down from 88.
+- Light is unchanged. Values fitted the same way are behind the switch "Light window shadow: Proposed".
+
+1. Keep dark, and take the proposed light too
+2. Keep dark, and leave light as it is
+3. Dark needs more work (say what)
+
+Lean: 1
 
 ## Done when
 
@@ -56,3 +73,4 @@ I'm sure you can find the actual values for the different states. No need to mat
   - The entry 'Window shadows: macOS's size, before and after' rendered on the Mac's GPU renderer and looked at in dark: after, the selected window's shadow is denser and tighter than before (it reaches 56 pt where it reached 88), and the window that is not selected has a clearly smaller one.
   - To put to the owner as it is: by measurement macOS's shadow is not larger than ours was, it is darker close to the window, and the step between the two states is larger;
   - and the light values, behind the entry's switch.
+- 2026-12-22T00:23Z asked: Window shadows, sized against macOS's. To see: Foundations / Shadows / "Window shadows: macOS's size, before and after". - Dark is on main: the selected window's shadow reaches 56 pt (macOS 55), down from 88. - Light is unchanged. Values fitted the same way are behind the switch "Light window shadow: Proposed". (1: Keep dark, and take the proposed light too; 2: Keep dark, and leave light as it is; 3: Dark needs more work (say what))

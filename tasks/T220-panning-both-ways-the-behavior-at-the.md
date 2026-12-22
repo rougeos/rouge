@@ -1,11 +1,11 @@
 ---
 id: T220
 title: Panning both ways: the behavior at the edges (stretch and return) is faulty
-status: in-progress
+status: done
 owner: scrolling agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T04:33Z
+updated: 2026-12-22T00:15Z
 parent: T134
 ---
 
@@ -186,3 +186,12 @@ Two things are yours to choose:
   - Ready for the coordinator to land.
 - 2026-12-21T04:33Z Landed on main (signed, 527f969b) from 76c5f642; run 50724637324 read by the coordinator: every job green. The Mac module is being rebuilt at the new pin; the owner's canvas is reopened on it afterwards, recording the sidebar's frames too.
   - The agent ran a format check on the Mac, which made rustup install the pinned toolchain in the home folder (1.4 GB); it removed it at once. The coordinator checked: only the two toolchains that were there before remain. To be told to the owner.
+- 2026-12-22T00:15Z done
+
+## Result
+
+Closed after the board review of 2026-12-22: each item checked against main.
+Two-way panning stretches and returns at its edges as a native Mac view does. One-way and two-way views share one path and one set of values.
+On main as 5a8ecf50 and 527f969b, held by the pan.edge, scroll.same, pan.fits and scroll.lift checks.
+The owner's next remark on the feel at an edge became T331.
+Not fixed, and noted in kit/docs/scrolling.md: a touch during a glide stops later than on macOS.

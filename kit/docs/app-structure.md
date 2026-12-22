@@ -43,7 +43,7 @@ in T287. A reviewer walks [review-checklist.md](review-checklist.md), which poin
 | Watching anything outside the tree (a folder, a socket, the platform) | Watching the tree: focus, hover, scroll, size |
 | A writer or service given by the app's root, passed in as an argument | Choosing a default from the data (the Tasks app opens on the inbox when something waits): that is UI logic over data |
 | | State shared by the parts of one window (a hook of its own, used by more than one component, that calls the controllers; the Tasks window's `useTasks` in `tasks-state.ts`) |
-| | Every word: `strings.ts` now, the localization interface when it lands |
+| | Every word, written localized (`<Tr>`, `` t`…` ``; [component-style.md](component-style.md#text)) |
 
 Two lines that are easy to cross:
 
@@ -93,7 +93,7 @@ The component, `noteList.tsx`, written to [component-style.md](component-style.m
 import { useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, Row } from "@rouge-kit/components";
-import { strings } from "./strings.ts";
+import { Tr } from "@rouge-kit/intl";
 import { useNoteList } from "./useNoteList.ts";
 
 //
@@ -148,11 +148,11 @@ export const NoteList: FC<NoteListProps> = props => {
 
   return (
     <Layout role="list" testID={testID}>
-      {notes.length === 0 ? <Empty>{strings.noNotes}</Empty> : null}
+      {notes.length === 0 ? <Empty><Tr>No Notes</Tr></Empty> : null}
       {notes.map((note) => (
         <NoteRow key={note.id} role="listitem" $selected={note.id === selectedId} testID={`${testID}-${note.id}`} onPress={() => setSelectedId(note.id)}>
           <Title>{note.title}</Title>
-          <Button isDisabled={note.id !== selectedId} onPress={() => remove(note.id)}>{strings.remove}</Button>
+          <Button isDisabled={note.id !== selectedId} onPress={() => remove(note.id)}><Tr>Remove</Tr></Button>
         </NoteRow>
       ))}
     </Layout>
@@ -270,9 +270,10 @@ The pieces, all in `@rouge-kit/react` (`packages/react/src/fakes.tsx`):
 - **Commands** ([commands.md](commands.md)): the declarations, the shortcut table, the menus and
   `useCommandHandler` stay in the component tree, where scopes are; a handler that changes data
   calls the controller's handler, as a button's `onPress` does.
-- **Localization** ([proposals/localization.md](proposals/localization.md), a proposal): because
-  controllers return no words, the move from `strings.ts` to the localization interface changes
-  components only.
+- **Localization** ([proposals/localization.md](proposals/localization.md); D95, D217): because
+  controllers return no words, the words are all in components, written as messages
+  ([component-style.md](component-style.md#text)). The Tasks app was moved from its `strings.ts`
+  to them without a change to a controller (T170).
 
 ## The worked example: the Tasks app
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T14:07Z
+updated: 2026-12-21T23:56Z
 ---
 
 ## Goal
@@ -173,3 +173,4 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
   - then set_scale with way shrink or exact through dev's control socket.
   - Not confirmed: that python3 is on the TEST image at run time, which the request's one-liner uses.
 - 2026-12-21T14:07Z The follow-up is T352: the exact way's seams, the filter chosen for each surface, the bar piece's span, the scale told to a window opened after a switch to the shrink way, and a plain way for the owner to switch scale and way on the play image. The owner's comparison waits for it, so that neither way is judged on a fault.
+- 2026-12-21T23:56Z Seen on real hardware by the Mac coordinator, 2026-12-21, pictures read by the kit coordinator: on an M1 laptop's own panel (2560 by 1600, 227 pixels an inch) the scale picked from the panel's size is 2; rouge-session scale dev 1.5 exact, then shrink, then default: no error in the journal, no seam, text and borders clean in both ways. This is the first run of the filter change on a real display path (the buffers are made again there), which no check covered.

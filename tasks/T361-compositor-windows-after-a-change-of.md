@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T23:28Z
+updated: 2026-12-22T00:29Z
 ---
 
 ## Goal
@@ -19,7 +19,7 @@ Not in this task: where a new window opens (the placement rule itself), and whet
 
 ## Done when
 
-- [ ] A window fitted to a smaller usable area returns to its earlier place and size when the area allows; one the person moved or resized meanwhile stays where they put it: checks written first and seen to fail on both renderers
+- [x] A window fitted to a smaller usable area returns to its earlier place and size when the area allows; one the person moved or resized meanwhile stays where they put it: checks written first and seen to fail on both renderers
 - [ ] At a fractional scale a window's place is a whole number of pixels, so two windows placed side by side meet without a gap or an overlap: a check at 1.25, 1.5 and 1.75, seen to fail first
 - [ ] Seen on the image at 1.5 and back, by the coordinator
 
@@ -39,3 +39,23 @@ Not in this task: where a new window opens (the placement rule itself), and whet
   - At the head, unchanged compositor: 22 of 40 fail, on both renderers (11 each): the untouched window of a bounds-keeping client stays at the corner at the fitted size; a client that ignores its bounds is not fitted at 1.5; a moved window, a window of which only a side fits, a maximized or fullscreen window taken out at 1.5, and a window through a reserving piece that comes and goes or stays, are not back at 1.
   - The checks that a window moved or resized by the person, or resized by its client, stays as it is pass at the head too, as they should: the head never puts a window back.
   - With the change: 40 of 40 pass on both renderers, on the remote machine.
+- 2026-12-21T23:47Z Pushed kit/t361-after-scale at 6c2678d9 (checks at 52d6c9ad, the change on top).
+  - On the remote machine with the change: unit tests 27 passed; clippy clean; scale_after 40 of 40 on both renderers.
+  - A full headless run there finished, but its output was cut by my own filter, so its verdict is not known; the desktop workflow's run is the proof.
+  - Part 2 written up, not built (coordinator, #973): the proposal's 6.4, 'Two windows side by side at a fractional scale', with a worked example at 1.5; the README points there.
+- 2026-12-21T23:56Z Added 2026-12-21 from the first run on real hardware (T351's log): when the usable area shrinks because a reserving surface arrives late, a window that no longer fits and that the person has not touched is fitted again once, by the same mechanism as at a change of scale. A window the person has moved or resized stays where they put it; whether those should move too stays a question for the owner.
+- 2026-12-21T23:59Z Coordinator (#1030), an addition from real hardware: on an Apple Silicon laptop the strip drew its first frame 5.5 s after the start, past T351's 2 s bound, so the first windows were placed against the whole screen and the Demo window's bottom sits behind the strip.
+  - Asked: when the usable area shrinks because a reserving surface arrives (or grows its zone), a window that no longer fits and that the person has not moved or resized is fitted again, once, by the same home and rule; a touched window stays; T351's READY rule unchanged.
+  - It fits the home mechanism as built (told the coordinator, #1037 or so). Checks first, in session_ready (case h).
+- 2026-12-22T00:13Z Desktop run 50928646638 on 6c2678d9 (part 1 and the part 2 write-up): green.
+  - The addition (#1030, #1044): when the usable area changes for another reason than the scale, a window nobody moved that is no longer inside it is placed again once from its home (refit_to_usable).
+  - Check first, session_ready case h, the exact case of #1040: the strip committed with no zone, READY at the bound, four windows opened, then the zone (the probe's new layer-zone). Before the change 4 of 10 fail on both renderers (the too-tall window not fitted, the overhanging one not moved in); after it 10 of 10, with session_ready, scale_after, shell, layer_first, cascade, first_place, modes, scale_review and scale_follow all passing on the remote machine.
+  - Merged main (T365's two-job workflow) and pushed 6e80f3bd.
+- 2026-12-22T00:28Z checked: A window fitted to a smaller usable area returns to its earlier place and size when the area allows; one the person moved or resized meanwhile stays where they put it: checks written first and seen to fail on both renderers
+- 2026-12-22T00:28Z Desktop run 50932885579 on 6e80f3bd (part 1, the late-zone addition, main merged): green, both jobs (pixman, gles), 'PASS: 0 failed' in each; 25 T361 checks passed per renderer (scale_after's 20 and session_ready case h's 5).
+  - Done-when item 1 checked. Item 2 is not built, by the coordinator's ruling (#973): its write-up is in the proposal's 6.4; the item's text still asks for the build and is the coordinator's to change.
+  - Ready to land as one: the branch head 6e80f3bd.
+- 2026-12-22T00:29Z Landed on main as a56036dd, from kit/t361-after-scale at 6e80f3bd, on desktop run 50932885579 (both jobs green; 25 checks of this task a renderer). The coordinator read the compositor's changes: each window keeps a home, is fitted from it at every change, and the home goes when the person moves or resizes it; a usable area that changes for another reason places again, once, a window nobody moved that is no longer inside it.
+  - Part 2 (two windows side by side at a fractional scale) is written up in the display scale proposal, not built, as ruled.
+  - Still to see: the cold start on the laptop, on the next play image.
+- 2026-12-22T00:29Z Landed on main as a56036dd by the coordinator (from 6e80f3bd, run 50932885579). Nothing more from the scale agent until the laptop's cold start is seen.

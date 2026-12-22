@@ -994,6 +994,10 @@ jobs:
       run: python3 -I os/tools/dev-publish self-test
     - name: Self-test of os/tests/dev-start.py
       run: python3 -I os/tests/dev-start.py self-test
+    # rouge-update's decisions (task T262): what bootc adds up, the refusal
+    # said for a person, the order of its steps.
+    - name: Self-test of rouge-update
+      run: python3 -I os/files/update/rouge-update self-test
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"

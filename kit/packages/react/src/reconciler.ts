@@ -401,8 +401,13 @@ function diffWire(prev: Props, next: Props): Props | null {
   return patch;
 }
 
+// A message value (@rouge-kit/intl, D217) is text: it formats itself when made a string. It is
+// known by its shared symbol, so that this package does not import that one.
+const MESSAGE = Symbol.for("rouge-kit.message");
+const isText = (x: unknown) => typeof x === "string" || typeof x === "number" || (typeof x === "object" && x !== null && (x as Record<symbol, unknown>)[MESSAGE] === true && !(x as { elements?: unknown }).elements);
+
 function isTextContent(c: unknown) {
-  return typeof c === "string" || typeof c === "number" || (Array.isArray(c) && c.every((x) => typeof x === "string" || typeof x === "number" || x == null || x === false));
+  return isText(c) || (Array.isArray(c) && c.every((x) => isText(x) || x == null || x === false));
 }
 
 // ------------------------------------------------------------------ controlled inputs

@@ -5,7 +5,9 @@ status: in-progress
 owner: selection agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T03:54Z
+updated: 2026-12-22T00:23Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -18,19 +20,19 @@ Analysis first, options to the owner, then the chosen one built.
 
 ## Choice
 
-Text inputs and text areas now set their text on the font's own line (12 on 15, 13 on 16, 14 on 17, as macOS at the same size), and the caret and the selection are the line box again, so the three are one height.
-It is live in your canvas and in the Tasks app.
-To see it: Components / Text area, 'Text area: line height, before and now' (click a field, Command-A), and any text area (the Tasks new-task Goal).
-Single-line fields kept their heights; text areas got a little shorter (three lines: 68 to 62 pt).
-Two differences from macOS remain and are not built: a selection over several lines has rounded corners on every line (macOS squares the joins), and a selected line's highlight stops at its last character (macOS runs it to the field's edge).
+A selection over several lines is now one shape, as you asked: rounded only at its first and last lines, and every line but the last runs to the edge.
 
-1. Good as it is
-2. Good, and also square the joins and run the highlight to the edge as macOS
-3. The lines in text areas are too tight: go back to the taller line there, single-line fields as now
+To try: Components / Text area / "Text area: selection over several lines".
 
-## Answer
+Two cases to confirm:
 
-- 2026-12-21T02:35Z wrote: Round only at first and last line. Extend hightlights to end of line.
+- one whole line selected with its line break runs to the edge
+- two selections that do not touch are two shapes, each with four rounded corners
+
+1. Right as it is
+2. Change something (say what)
+
+Lean: 1
 
 ## Done when
 
@@ -163,3 +165,4 @@ Two differences from macOS remain and are not built: a selection over several li
 - 2026-12-21T03:54Z Landed on main as 891dfa5a (signed) on run 50721069752: every arm64 job, the macOS compile and five x86_64 jobs green (the sixth x86_64 job still running when read; it does not decide a run).
   - Main's renderer pin is 64c5dbfc. 866 shared pictures unchanged; four new.
   - Not yet in the owner's canvas: the Mac module is rebuilt once, together with the scrolling change (T220), then the three points go to the owner.
+- 2026-12-22T00:23Z asked: A selection over several lines is now one shape, as you asked: rounded only at its first and last lines, and every line but the last runs to the edge. To try: Components / Text area / "Text area: selection over several lines". Two cases to confirm: - one whole line selected with its line break runs to the edge - two selections that do not touch are two shapes, each with four rounded corners (1: Right as it is; 2: Change something (say what))

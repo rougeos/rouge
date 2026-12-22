@@ -2,11 +2,12 @@
 // place: the kinds of target a task file may name, and the one fixed action of each. A task file
 // is public and any agent can write it, so the button never runs a string the file holds: the
 // file names a target of a known kind, and each kind maps to one program with checked arguments,
-// run without a shell. A new kind (a video, a file under build/) is a case here and a label in
-// strings.ts. No JSX: runs under plain Node for the unit tests.
+// run without a shell. A new kind (a video, a file under build/) is a case here and its words in
+// previewButton.tsx. No JSX: runs under plain Node for the unit tests.
 import { execFile, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { t } from "@rouge-kit/intl";
 
 export type PreviewTarget =
   /** The focused canvas: these entries, run from the branch's worktree on this machine. */
@@ -122,12 +123,12 @@ export function previewerFor(root: string): Previewer {
     },
     open: (tid, target) => new Promise((done, fail) => {
       if (!/^T\d+$/.test(tid)) {
-        return fail(new Error(`not a task id: ${tid}`));
+        return fail(new Error(t.string`not a task id: ${tid}`));
       }
       if (target.kind === "page") {
         const url = pageUrl(tid);
         if (!url) {
-          return fail(new Error("the page's address is not on this machine"));
+          return fail(new Error(t.string`the page's address is not on this machine`));
         }
         execFile("open", [url.href], { timeout: 20_000 }, (err) => (err ? fail(new Error(err.message)) : done()));
         return;

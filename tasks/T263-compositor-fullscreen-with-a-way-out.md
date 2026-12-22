@@ -1,11 +1,11 @@
 ---
 id: T263
 title: Compositor: fullscreen with a way out that never depends on the app
-status: in-progress
+status: done
 owner: compositor agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T05:29Z
+updated: 2026-12-22T00:15Z
 ---
 
 ## Goal
@@ -243,3 +243,11 @@ A window the compositor has taken out of fullscreen is out, whatever its client 
   - No fourth outside round, as ruled: the form was changed once after the third reading, and the final diff was read by the coordinator against the three sequences.
   - The lesser findings left are T303.
   - The base system's coordinator has the commit for the image's pin.
+- 2026-12-22T00:15Z done
+
+## Result
+
+Closed after the board review of 2026-12-22: each item checked against main.
+A window can be fullscreen or maximized in our compositor. The compositor's mode is the truth, and one take-out action always leaves fullscreen, whatever the app does.
+Read three times by outside reviewers; the coordinator read the final form.
+On main as 54089050, and the image's compositor element pins it. The lesser findings were T303.

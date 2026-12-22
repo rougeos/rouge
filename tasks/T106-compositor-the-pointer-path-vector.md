@@ -5,9 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T23:29Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T01:01Z
 parent: T101
 ---
 
@@ -41,6 +39,10 @@ Which way?
 
 Lean: 1
 
+## Answer
+
+- 2026-12-21T23:36Z option 2: Real bitmaps, and recognition built right away (crisp at 1.5, spinners at the display's rate; a compositor change that needs both outside reviews)
+
 ## Done when
 
 - [x] A measurement of what X11 programs and the common toolkits send for a themed cursor (exact pixels or rescaled), with Q98 put to the owner.
@@ -69,3 +71,58 @@ Lean: 1
 - 2026-12-21T23:26Z Item 1 was ticked early: its measurement is done, but Q98 is not yet put to the owner. The coordinator puts it (the recommendation is in the report), so read the tick as half true until then.
 - 2026-12-21T23:29Z asked: Cursors for programs that send pixels instead of naming a cursor (older toolkits, GTK3's old cursor names, every X11 program). You proposed a theme of colored squares that the compositor recognizes and replaces with our vector cursor. Measured (GTK3, GTK4, Qt 6 and SDL3 against our compositor at 1, 1.5 and 2): - Current toolkits name their cursor, and already get our vector set. Nothing to do there. - A program that sends pixels shows, on today's image, a tiny blocky two-color arrow (10 by 16 pixels, half size on a 2x screen), because the image has no cursor theme. - Nothing rescales a theme's pictures on the way: they arrive exact. So recognizing them works with real pictures too, and squares are not needed for it. - With squares, any miss (an app container with its own theme copy, a size we did not ship) shows the person a colored square instead of a cursor. Which way? (1: Our real cursors as a bitmap theme on the image (24, 36, 48, 72 px). No compositor change. Recognizing them to draw the vector one is added later, only if the blur at 1.5 or the spinner's rate bothers you; 2: Real bitmaps, and recognition built right away (crisp at 1.5, spinners at the display's rate; a compositor change that needs both outside reviews); 3: Colored squares as first proposed, recognized and replaced)
 - 2026-12-21T23:29Z The compositor agent's measurement and recommendation, read by the coordinator with its pictures (today's case is a 10 by 16 two-colour arrow, blocky at scale 2). Q98 put to the owner with the recommendation: our real cursors as a bitmap theme on the image, recognition later if needed. The theme's files are installed by an image element, the base system's; its coordinator is told when the owner has answered. The three small gaps of the second item are on kit/t106-cursors (11a69472) and land on its desktop run.
+- 2026-12-21T23:36Z answered: option 2 (Real bitmaps, and recognition built right away (crisp at 1.5, spinners at the display's rate; a compositor change that needs both outside reviews))
+- 2026-12-21T23:38Z Owner, 2026-12-21, answering Q98: option 2, 'Real bitmaps, and recognition built right away (crisp at 1.5, spinners at the display's rate; a compositor change that needs both outside reviews)'. Recorded as D218 (main b9a6c486); Q98 is settled. The compositor agent builds the theme from our vector set and the recognition, checks first; both outside readers read the recognition before it merges; the theme's files reach the image through an element of the base system's.
+- 2026-12-21T23:40Z Q98 answered by the owner: D218, the theme and the recognition both built now.
+  - Design sent to the coordinator for its ruling before building:
+  - the theme generated once by one tool from the SVGs and committed;
+  - the compositor builds its table from the installed theme files at start;
+  - recognition is the same as the client naming the shape;
+  - shm only, bounded reads, no allocation.
+- 2026-12-21T23:41Z The compositor agent's design for D218, ruled by the coordinator:
+  - The theme's Xcursor files are generated once from the set's SVGs by one tool and committed (about 2 MB); the compositor keeps no table of its own and hashes the frames of the theme folder it is given at start, so what it recognizes is what ships. A manifest with each source's hash guards against the set changing without the theme.
+  - Recognized means: one shm ARGB cursor surface whose size is one of the theme's, whose logical size and hot spot match the drawing's, and whose pixels hash (keyed at random per process) to a frame of the theme; it is then handled exactly as if the client had named that kind, which every client may already do. No allocation, a bounded read through the guarded pool, nothing granted.
+  - Additions ruled: no failed start for a missing theme; a switch to turn recognition off on a running image; our own hot spot when recognized; what a person sees on each miss written down.
+  - Two pushes: the theme with its check and the image's patch first (it alone replaces the blocky arrow), then the recognition, which waits for both outside readings.
+- 2026-12-21T23:48Z The second item's three gaps are on main (the commit above): the check at scale 1.5 on both renderers, the busy cursor held to 20 frames in half a second at 60 Hz, the README's paragraph. Desktop run 50924955131 on 11a69472 read green by the coordinator, and the diff read (the check only; no compositor source changed).
+- 2026-12-21T23:49Z Push 1 of D218 on kit/t106-recognize (b188f024): our cursor theme, rouge, in desktop/cursor-theme.
+  - The 17 cursors at 24, 36, 48 and 72 px; the busy ones in 16 frames; 72 older and near names as links; 2.7 MB, committed.
+  - Rendered by desktop/cursor-theme/theme.mjs with resvg in a build machine.
+  - Its --check renders nothing and holds the sources and files to the manifest. Seen failing on a changed SVG, a changed file and a stray name; it runs first in the desktop workflow.
+  - Proved with GTK3, Qt6 and SDL3 (cursor-shape hidden, the theme installed as the image would): all three send our frames.
+  - The image patch (the theme's install, default/index.theme, XCURSOR_THEME and XCURSOR_SIZE in environment.d) went to the image agent, with a copy to the OS coordinator.
+- 2026-12-22T00:13Z Push 2 of D218 on kit/t106-recognize (b46ea072, on a merge of main): the compositor recognizes a picture from our theme and draws our cursor of that kind.
+  - --cursor-theme DIR; the table is built at start from the installed files, keyed SipHash; shm ARGB8888 of a frame's size only, copied once a commit inside Smithay's guard.
+  - Exact size in points, hot spot within a point, drawn at our hot spot.
+  - ROUGE_CURSOR_RECOGNITION=off; a missing theme recognizes nothing; each said once in the log. Debug target rouge_compositor::cursor_recognize.
+  - Check cursor_pictures: 34 failures on pixman before recognition was consulted; passes on pixman and gles.
+  - GTK3, Qt6 and SDL3 recognized at 1, 1.5 and 2 in the build machine.
+  - Waits for the two outside readings before it merges.
+- 2026-12-22T00:14Z The theme is on main (the commit above the board's next sync): desktop/cursor-theme, 17 cursors under 89 names at 24, 36, 48 and 72 pixels, 2.7 MB, with its manifest and the check that holds the committed files to their sources. Read by the coordinator: desktop run 50928856956 green on b188f024; the README and how the check works; the check run on the merged tree (PASS, 17 cursors, 89 names). The workflow's conflict with the two-job change was resolved by hand: the theme's check runs in the pixman job only. The OS coordinator's image patch follows through the image agent on the next pin.
+- 2026-12-22T00:35Z Main's desktop run 50930896918 failed in bad_options (a refusal timed out at 10 s); fixed on kit/refuse-first 6a1b2a7b.
+  - The cause read: the control path's check came after the renderer's start, which with no renderer given tries OpenGL ES first.
+  - Timed on the remote machine: 1,100 runs of that invocation, up to 32 at once, all refused in under 100 ms; so the start is slow only sometimes (most likely a cold OpenGL ES start on a loaded runner, not proven).
+  - The fix: the check now runs first in run(), before anything that can block, and again where the socket is bound.
+  - The order is held by a new check line: at debug, the refused start logs nothing but the refusal. It failed on the old order (30 lines before the refusal) and passes on the new.
+  - Clippy clean, 27 unit tests pass, and a valid control path still listens (mode 0600).
+- 2026-12-22T00:37Z Recognition final: kit/t106-recognize 215f35ef (with main merged), desktop run 50933161722 green on pixman and gles.
+  - Sent to the coordinator for the two outside readings; it does not merge before them.
+  - The image agent was told to hold the --cursor-theme session line until the recognition is on main.
+- 2026-12-22T00:39Z The recognition is final on kit/t106-recognize (215f35ef), desktop run 50933161722 green on both jobs. Both outside readings started by the coordinator at 00:39Z, each from an empty folder outside the repository, with the sources inside the prompt and the project's names stripped; the first lines of the first show its working folder is that empty folder and no instructions file was loaded. It merges only after both are read.
+- 2026-12-22T00:45Z Owner, 2026-12-22, in conversation with the coordinator, after having chosen real bitmaps on 2026-12-21: 'I'm actually kind of changing my mind: unless we think there are cases where we wouldn't be able to match, having simple color squares would make it easier to debug when the cursor replacement is not working.'
+  - The coordinator's answer: there are such cases, listed in docs/cursors.md ('Pictures from our theme'): a size we do not ship (a toolkit's own resize, or a viewport at a scale such as 1.25), a frame with any pixel changed (a toolkit that tints or shadows it), a cursor in another buffer kind, the first frames before the painter has drawn ours, the switch that turns recognition off after a fault, and a program that draws the theme's picture inside its own window (a recorder, a remote desktop, a game's software cursor), which the compositor never sees. In each of those a person would be left with a colored square as their cursor.
+  - So the shipped theme stays the real bitmaps, by the owner's own condition, and the wish behind it (a miss must be obvious) is met another way, proposed to the owner: a debug switch on the running compositor that marks every cursor drawn as sent, and every one recognized, so that a miss shows at a glance, with the reason in the log. Being built with the review fixes; the owner can still ask for squares as the shipped theme or as a second theme for development.
+- 2026-12-22T00:46Z Both outside readings are back, each run from an empty folder outside the repository.
+  - The first (correctness; it declined the security reading, which was not pressed): 4 findings, one medium (a recognized busy cursor published without its spinner while the spinner sheet is prepared), three low.
+  - The second (the ways in): 7 findings. It found no way for a client to make the compositor draw something misleading: exact size, whole buffer, normal transform, a hash keyed at each start and our own hot spot each held.
+  - high: the read of client memory has a barrier after the copy but not before it, so the store that arms the protection against a truncated pool could be moved past the copy by the compiler; a truncated pool would then end the compositor. The function is older than this change and guards every read of client memory.
+  - medium: the theme loader would hang on a FIFO or read a device without end; a recognized cursor could stay the client's bitmap if the renderer drops its buffer after import.
+  - low: unchecked offset sums in the Xcursor reader; a crafted theme file that makes the start hash gigabytes; frame callbacks and buffer release for a recognized cursor surface; a debug line written every frame.
+  - All eleven given to the agent: confirmed against the code first, a check seen failing where a check can show it, then the fix, one push. The coordinator merges on that head's run.
+- 2026-12-22T00:46Z Review findings received: the first reader's four (correctness) and the second reader's seven (security), plus the debug mark the owner asked for (a mark on each cursor showing whether it was recognized).
+  - All go in one push: each with a check first, seen failing where a check can show it; then the local suite, the run, and a line per finding to the coordinator.
+  - Done so far: finding 1 (the two parts of the progress cursor published together; the path cannot be reached today, so no check can fail) and finding 2 (an ambiguous picture is refused at load; its unit test failed first).
+- 2026-12-22T01:01Z Review fixes and the debug mark committed on kit/t106-recognize as 972612cb (not pushed yet; the full local suite is running first).
+  - Seen failing first, against the old code: shared pictures, a FIFO in the theme, 1024 entries over one image, frame callbacks of a recognized cursor (0 in 0.5 s), a miss logged every frame (11 lines over ten frames), and the mark.
+  - Pass either way, as expected: the cut pool (the guard already held in this build), the offsets far off (cannot wrap on 64-bit), the buffer transform (the code already refused it; only the docs lacked it), and buffer release (the same in both cases at the pin).
+  - Clippy is clean, 32 unit tests pass, and the cursor steps pass on pixman and gles (247 checks).

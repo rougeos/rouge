@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T22:37Z
+updated: 2026-12-22T00:29Z
 ---
 
 ## Goal
@@ -96,3 +96,13 @@ The coordinator's design: the compositor reports the session ready only when eve
   - A shell piece that reserves space says so (reserves = yes in its piece file; kit's shell-piece --reserves; --shell-reserving for a command line), and READY waits until a layer surface of it holds a non-zero zone, to the 2 s bound, with a warning naming the piece if it never does.
   - Seen failing first at the commit before the fix: the compositor's own check (READY with the whole screen usable, a window's bottom at 580 against a zone from 568) and the framework's check of the real strip under our compositor (4 of 4 failing); 4 of 4 passing after.
   - To watch: if the strip's first frame ever comes later than 2 s, READY goes at the bound and the first windows are placed against the whole screen again. Not yet seen on an image: the next pin move carries it.
+- 2026-12-21T23:56Z Measured on real hardware by the Mac coordinator, 2026-12-21 (an M1 laptop, the play set from the image at c44922df, started cold from a network disk): the strip drew its first frame after 5,499 ms, past the 2,000 ms bound, the compositor logged the WARN naming painter, background and dev-strip, and the Demo window was placed with its bottom edge behind the strip. This is the risk written down when the fix landed. The bound cannot be made long enough for every start; the remedy is to fit again, once, a window that was placed before a reserving piece arrived and that the person has not touched. Given to the scale agent with T361, which builds the same mechanism for a change of scale.
+- 2026-12-22T00:00Z base/kit-pins run 50917466374 (pins 05105312): G7's first-windows line failed on the x86_64 CI VM (software rendering).
+  - Ours sent READY=1 at the 2000 ms bound, the strip (reserves = yes) having no exclusive zone yet; Demo was placed at frame (140,6) 1000x788, bottom 794, against the strip's top at 767.
+  - Everything else in G1 to G7 passed, the T353 typing with no focus included.
+  - Sent to the compositor agent and both coordinators; nothing pushed.
+- 2026-12-22T00:00Z 2026-12-22: the same case failed the image's check in the workflow (base/kit-pins, run 50917466374, one line of G7: the strip's zone came after the 2,000 ms bound on the x86_64 test machine, which draws in software; everything else in G1 to G7 passed). Ruled by the coordinator, with the OS coordinator's agreement: no longer bound; a window placed before a reserving piece's zone arrived is placed again when it does (built on T361's mechanism, landed with it). The play image's pin move waits on that.
+- 2026-12-22T00:01Z G7's first-windows line now waits for ours' 'the usable area is now' line (the strip's zone, bounded 60 s) and for the two windows to stay still 2 s, before reading them (local commit on base/kit-pins, not pushed).
+  - It goes out with the pin move to the re-placement fix, pushed with no job named.
+- 2026-12-22T00:29Z checked: A check, written first and seen to fail: with a shell process that gives its zone late, the session is reported ready only after it; with one that never comes, at the bound
+- 2026-12-22T00:29Z The late panel is handled on main (a56036dd, with T361): the first windows are placed again once when the strip's zone arrives, whatever the delay. The READY rule and its 2 s bound are unchanged. To be seen on the next play image and on the laptop's cold start.
