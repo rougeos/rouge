@@ -1592,6 +1592,9 @@ impl CompositorHandler for Comp {
     }
 
     fn destroyed(&mut self, surface: &WlSurface) {
+        // The focused window's surface going (before its toplevel) is no
+        // focus (feed.rs).
+        self.feed_gone(surface);
         // A subsurface or popup going takes its pixels with it.
         if get_parent(surface).is_some() || self.popups.find_popup(surface).is_some() {
             self.schedule_redraw();
@@ -1634,6 +1637,8 @@ impl Comp {
         if !grabbed {
             self.focus_window(window);
         }
+        // It may have kept the keyboard while unmapped: no focus_changed.
+        self.feed_sync();
         // After its activation's configure: one configure with the fitted
         // size. It stays pending until a configure carrying it is
         // acknowledged (`fit_acked`), so that a configure sent or held back
@@ -1673,6 +1678,9 @@ impl Comp {
             return false;
         }
         self.space.unmap_elem(window);
+        if let Some(t) = window.toplevel() {
+            self.feed_gone(t.wl_surface());
+        }
         self.end_move_resize(window);
         self.mode_unmapped(window);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
@@ -1902,8 +1910,8 @@ impl XdgShellHandler for Comp {
     }
 
     /// The focused window's app id goes to the shell's pieces (feed.rs).
-    fn app_id_changed(&mut self, _surface: ToplevelSurface) {
-        self.feed_update();
+    fn app_id_changed(&mut self, surface: ToplevelSurface) {
+        self.feed_changed(surface.wl_surface());
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
@@ -2059,11 +2067,11 @@ impl XdgShellHandler for Comp {
         self.mode_ask(&surface, crate::mode::Ask::Unfullscreen);
     }
 
-    fn title_changed(&mut self, _surface: ToplevelSurface) {
+    fn title_changed(&mut self, surface: ToplevelSurface) {
         // A server frame's title piece follows it, and so do the shell's
-        // pieces (feed.rs).
+        // pieces (feed.rs), if it has the focus.
         self.schedule_redraw();
-        self.feed_update();
+        self.feed_changed(surface.wl_surface());
     }
 }
 

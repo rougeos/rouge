@@ -248,8 +248,9 @@ shares no build with the renderer.
     a pixel and a half from where OpenGL ES puts them (seen by the check, with or without the
     corners; not traced).
 - **The focused window, for the shell's pieces** (T431; `src/feed.rs`): a menu bar learns which
-  app is in front, its app id and its title, from a descriptor only the pieces get
-  (`ROUGE_SHELL_FEED`, lines of JSON; who can read it and what it says are in "Security notes").
+  app is in front, its app id and its title, from a descriptor only the pieces that ask for it get
+  (`feed = yes`; `ROUGE_SHELL_FEED`, lines of JSON; who can read it and what it says are in
+  "Security notes").
 - **The shell's processes.** The desktop's own pieces (background, menu bar, dock, overlays,
   notifications, the launcher) are separate processes drawing layer-shell surfaces, so that none
   of them can take the compositor down. The compositor starts each one itself: `--shell
@@ -326,6 +327,10 @@ shares no build with the renderer.
       exclusive zone: a menu bar, a dock, the development strip). The session's start waits for
       that space to count (below, "The session's side"). kit writes it with `kit-react
       shell-piece --reserves`; `--shell-reserving CMD` is the same for a command line.
+    - `feed` (optional, `yes` or `no`, default `no`): the piece is handed the focused window's
+      feed (below, "Security notes"). Only a piece that shows the app in front asks (the menu
+      bar); kit writes it from the app's declaration (`readsShellFeed`). A `--shell` command never
+      has it: it has no file to ask in.
     - Anything else (an unknown key, a key twice, a missing `command`, an `order` out of range, a
       program as above that does not pass, a file that cannot be read, a symbolic link, a pipe or
       anything that is not a regular file, a file over 4 KiB, a `.shell` name that is not UTF-8
@@ -662,6 +667,7 @@ shares no build with the renderer.
   | `{"cmd":"scrolling"}` | how a finger's travel becomes scroll distance: `gain`, `v_half` (in libinput's units a second), the `default` of each, and a note on the units |
   | `{"cmd":"set_scrolling","gain":1,"v_half":130}` | either or both set now: `gain` above 0 and at most 10, `v_half` from 0 to 10000 (0: the gain at every speed), or `"gain":"default"` alone for both defaults. Answers as `scrolling`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"desktop_corners"}` | the desktop's rounded corners: `radius` in points (0: off), `corners` (`all` or `top`), the `area` they round (x, y, width, height in points), whether they are `drawn` now (false when off or under a full-screen window), `square_px` (each round corner's square, a side in the output's pixels at its scale, to crop a picture of exactly them), `scale` and `radius_max` |
+  | `{"cmd":"feed"}` | the focused window's feed: `built`, the state lines built so far, and the `pieces` that have one (never a line's text) |
   | `{"cmd":"set_desktop_corners","radius":16,"corners":"top"}` | either or both set now: `radius` a whole number of points from 0 (off) to 64, or `"default"` (off); `corners` `"all"` or `"top"`. Answers as `desktop_corners`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"frames"}` | the frame log: frames drawn since start, empty repaints, page flips, `ready_ms`, `first_frame_ms`, `first_flip_ms`, `first_window_ms`, `first_window_frame_ms`, the last 64 frames as [ms since start, µs to draw], and `sharp`: the last frame's enlarging filter, sharp (true) or smoothed, for the output's pass and the shrink way's picture (null: not drawn or not known), and `damaged_px`: the pixels damaged in the frames drawn since start (headless only; the sum of each frame's damage rectangles) |
 
@@ -689,23 +695,42 @@ What a client can and cannot do today:
   the Wayland socket, is not offered the global at all. Any later privileged global gets the
   same filter (`shell::is_shell`). The command lines come from the compositor's own command line
   (the session's unit), never from a client.
-- **The focused window's feed** (T431, `src/feed.rs`) is given to the shell's pieces only: the
-  processes the compositor itself starts (`--shell`, the shell's folders). Each gets one end of
-  a socket pair as an inherited descriptor, its number in `ROUGE_SHELL_FEED`, beside
-  `WAYLAND_SOCKET`; the compositor keeps the other end. There is no path on disk and no request
-  that gives it: an app connected through the Wayland socket, or any process the compositor did
-  not start as a piece, has no way to get it. Who may read it is decided by how the process was
-  started, never by what a client says it is. It carries lines of JSON: `{"feed":1}` (its
-  version), then the state at the start, then one line a change: `{"focus":{"app_id":…,
-  "title":…}}` for the toplevel the keyboard is on (a title cut at 512 characters, an app id at
-  255), or `{"focus":null}`. A layer surface that takes the keyboard (a piece's own) changes
-  nothing; a popup is not a window. A reader ignores keys it does not know. A piece cannot write
-  to it (its side is shut for writing) and cannot hold the compositor: nothing is written
-  blocking, and what a piece has not read is at most the rest of one line and the latest state
-  (a newer one replaces it). Its limit: a piece runs as the person's user, so another process of
-  the same user that can inspect it (ptrace, its descriptors under `/proc`) could read the feed
-  through it, as it could the piece's display connection. What it tells, the app and title in
-  front, is what a window's own bar shows anyway.
+- **The focused window's feed** (T431, `src/feed.rs`) is given to the shell's pieces that ask for
+  it only: a piece from the shell's folders whose file says `feed = yes`. A piece without it, a
+  `--shell` command and a client never have it. Each gets one end of a socket pair as an
+  inherited descriptor, its number in `ROUGE_SHELL_FEED`, beside `WAYLAND_SOCKET`; the
+  compositor keeps the other end. There is no path on disk and no request that gives it: an app
+  connected through the Wayland socket, or any process the compositor did not start as such a
+  piece, has no way to get it. Who may read it is decided by how the process was started, never
+  by what a client says it is. The piece's launcher (kit's `launch.mjs`) marks the descriptor
+  close-on-exec and removes the variable before any of the piece's code runs, so that an app the
+  piece opens has neither.
+  - It carries lines of JSON: `{"feed":1}` (its version), then the state at the start, then one
+    line a change: `{"focus":{"app_id":…,"title":…}}`, or `{"focus":null}`. The window is the
+    toplevel the keyboard is on; a popup or a subsurface is its window's. A layer surface that
+    takes the keyboard (a piece's own) changes nothing, and a window unmapped or gone is no longer
+    the focus. A reader ignores keys it does not know.
+  - The app id and the title are what a client claims, not an identity: any client can call
+    itself any app. Control characters (C0 and C1), U+2028 and U+2029 and the explicit
+    bidirectional controls (U+202A to U+202E, U+2066 to U+2069) are taken out, then a title is cut
+    at 512 characters and an app id at 255.
+  - The feed reports what a bar shows: two windows with the same app id and title, one after the
+    other, are no line. If a piece ever needs the window's identity, that is a new key.
+  - Its cost is bounded by the compositor: a change of a window without the focus builds nothing,
+    and the focused window's changes are sent from the loop's idle, one line a turn however many
+    came (10,000 titles set in a row build about 160 lines, MEASURE).
+  - A piece cannot write to it (its side is shut for writing) and cannot hold the compositor:
+    nothing is written blocking, and a write never raises SIGPIPE (`send` with `MSG_NOSIGNAL`).
+    The compositor's own queue for a piece is at most the rest of the line being sent (at the
+    start, the version line) and the latest state not yet started; a newer one replaces it, and
+    one the piece was last given is not sent again. The socket's buffer holds what it already
+    took; the first write holds two lines.
+  - A lock screen, when there is one: while it is up, the feed says `{"focus":null}` and sends no
+    title. (There is no lock yet.)
+  - Its limit: a piece runs as the person's user, so another process of the same user that can
+    inspect it (ptrace, its descriptors under `/proc`) could read the feed through it, as it could
+    the piece's display connection. What it tells, the app and title in front, is what a window's
+    own bar shows anyway.
 - Any client can take the keyboard, and with it the clipboard, by opening a window: a new window
   is focused when it maps, so that a window the user just opened comes to the front. Asking with
   xdg-activation tokens instead is a later stage. A window is not focused when it maps while a
@@ -1218,13 +1243,18 @@ the shrink way:
   moved is not a whole frame (`damaged_px`); the scene drawn in full (`bench`) costs at most
   1.2 ms more with them on (MEASURE); a full-screen window is whole, and `drawn` says false.
 
-Then the focused window's feed (T431, `focus_feed`): a piece's feed starts with `{"feed":1}` and
-`{"focus":null}`; an ordinary client has none, and the piece cannot write to its own; a window
-taking the focus, its title changed (escaped as JSON), another window, its close are each a line,
-and a layer surface taking the keyboard is none; a title of 600 characters is cut to 512; with
-2,000 titles of 500 characters set while the piece reads nothing, the control socket answers at
-once, and the piece then reads fewer lines, the last the latest; a piece started again gets a new
-feed from its version line.
+Then the focused window's feed (T431, `focus_feed`): a piece whose file says `feed = yes` has a
+feed that starts with `{"feed":1}` and `{"focus":null}`; a piece without the key, a `--shell`
+piece and an ordinary client have none, and the piece cannot write to its own. A window that takes
+the focus as it opens, its title changed (escaped as JSON), another window, its close are each a
+line, and the same state is never two lines in a row; a popup or a layer surface taking the
+keyboard is none. A window unmapped while a layer surface has the keyboard is no longer the focus,
+and mapped again it is. Control characters, separators and bidirectional controls are taken out,
+and a title of 600 characters is cut to 512. 10,000 titles set by a window without the focus build
+no line (the control socket's `feed` counts them), and by the focused one a line a turn of the loop
+at most (MEASURE). With 2,000 titles of 500 characters set while the piece reads nothing, the
+control socket answers at once, and the piece then reads fewer lines, the last the latest. A piece
+started again gets a new feed from its version line.
 
 Then the lesser findings of the outside readings (T303, `lesser` and `control_file`): a frame
 asked before a maximized window's first commit leaves the bar's room; a maximized window is placed

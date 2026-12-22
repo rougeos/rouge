@@ -44,6 +44,9 @@
 //!   {"cmd":"set_desktop_corners","radius":16,"corners":"top"}  either or
 //!                       both set now: a radius in points (0 or "default":
 //!                       off), "all" or "top"
+//!   {"cmd":"feed"}      the focused window's feed (feed.rs): `built`, the
+//!                       state lines built so far, and the `pieces` that
+//!                       have one
 //!   {"cmd":"cursor_debug","on":true}   the cursor debug mark on or off
 //!                       (cursor.rs, docs/cursors.md "Seeing a miss");
 //!                       answers what it is now
@@ -131,6 +134,9 @@ enum Request {
     /// Either or both set now: `radius` in points (a whole number from 0,
     /// off, to `RADIUS_MAX`, or "default": off), `corners` "all" or "top".
     SetDesktopCorners { radius: Option<Value>, corners: Option<String> },
+    /// The focused window's feed (feed.rs): the state lines built so far and
+    /// the pieces that have one. Never a line's text.
+    Feed,
     /// Test input, refused unless the check turned it on (headless only).
     /// `slow_frame_ms`: the loop then held that long (at most 5000) after
     /// the click, in the same turn, before anything the click made is sent,
@@ -671,6 +677,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::DesktopCorners => json!({"ok": true, "desktop_corners": state.corners_report()}),
+        Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
         Request::SetDesktopCorners { radius, corners } => {
             let max = crate::corners::RADIUS_MAX;
             let radius = match radius {
