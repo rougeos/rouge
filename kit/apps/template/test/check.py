@@ -37,11 +37,10 @@ from behaviour import check, click, key, typed, wait_for, walk, failures  # noqa
 
 
 def start_args():
-    """The `start` script's options after the bundle, as shipped (kitapp's App puts its own
-    `--size` first: it is given the same one)."""
+    """The `start` script's options after the bundle, as shipped. The window's size is the
+    declaration's (`kit.size`), as the shipped start reads it: kitapp's App is given no `--size`."""
     args = shlex.split(json.load(open(os.path.join(APP, "package.json")))["scripts"]["start"])
-    args = args[args.index("--bundle") + 2:]
-    return args, args[args.index("--size") + 1]
+    return args[args.index("--bundle") + 2:]
 
 
 def view_of(pid):
@@ -56,8 +55,8 @@ def view_of(pid):
 
 def main():
     decl = json.load(open(os.path.join(APP, "package.json")))["kit"]
-    args, size = start_args()
-    a = App(bundle=os.path.join(APP, "dist", "app.mjs"), size=size, cwd=APP, args=args)
+    args = start_args()
+    a = App(bundle=os.path.join(APP, "dist", "app.mjs"), size=None, cwd=APP, args=args)
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -67,7 +66,7 @@ def main():
         frame = next((n for n in walk(tree) if n.get("role") == "window"), {})
         tid = frame.get("id") or ""
         v = view_of(a.p.pid)
-        w, h = map(int, size.split("x"))
+        w, h = decl.get("size", [1000, 760])
         check(f"{PART}.opens", v.get("app_id") == decl["id"] and v.get("name") == decl["name"] and frame.get("bounds") == [0, 0, w, h],
               {"app id": v.get("app_id"), "title": v.get("name"), "frame": [tid, frame.get("bounds")]})
 

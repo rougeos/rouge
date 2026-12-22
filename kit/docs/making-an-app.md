@@ -26,7 +26,7 @@ changes only its names (`packages/cli/node/create.mjs`). For `--name "Hello Note
 
 | File | What it is |
 | --- | --- |
-| `package.json` | The app's declaration, its `kit` section: `id` and `name` from the command, `hasWindow`, `minSize`. The scripts `build`, `start` and `dev`, with the window's size and its hidden title bar. |
+| `package.json` | The app's declaration, its `kit` section: `id` and `name` from the command, `hasWindow`, `minSize`, the window's first size (`size`) and its hidden title bar (`titleBar`). The scripts `build`, `start` and `dev`. |
 | `src/main.tsx` | Starts the app: a database, then `render(<HelloNotes isAppWindow testID="helloNotes" />)`. |
 | `src/helloNotes.tsx` | The window, `HelloNotes`, in the three sections of [component-style.md](component-style.md): a field and Add, the notes, Remove. Its words are written localized, in place (`<Tr>`, `` t`…` ``; [component-style.md](component-style.md#text)). |
 | `src/useNotes.ts` | Its controller ([app-structure.md](app-structure.md)): the live query, adding and removing. The only file that names the database. |
@@ -106,7 +106,7 @@ keeps it under the main checkout's `build/kit-mac/`):
   there is a change under `os/`, which the base system's coordinator lands.
 - **By hand, while developing**: copy the app's `package.json` and `dist/app.mjs` to the
   machine, then, as root, `systemd-run -M dev@ --user --collect --slice=app.slice
-  /usr/bin/kit-react start --app <folder> --size 480x560 --title-bar hidden`. The bundle must
+  /usr/bin/kit-react start --app <folder>`: the window's size and title bar come from the app's `package.json`. The bundle must
   be built from the commit the image's framework was built from
   (`/usr/lib/rouge/kit/source-commit`): the bundle and the native module speak one protocol,
   which has no version yet. Not tried with an app made by `create`.
@@ -156,7 +156,7 @@ exist: checks are Python over `kit/tests/lib`, as the template's.
   with its desktop file, metainfo and icons; and the image's elements for the apps that ship in
   it. Until then apps run unsandboxed from the image's framework on the dev image (D203).
 - The rest of the declaration: an icon, a version, the windows and the permissions with their
-  reasons (D204). Today it holds `id`, `name`, `hasWindow`, `hasSurfaces` and `minSize`.
+  reasons (D204). Today it holds `id`, `name`, `hasWindow`, `hasSurfaces`, `minSize`, `size` and `titleBar`.
 - An app's data folder: the template keeps its notes in memory and starts empty each time.
 - A generic opener for an app's window on macOS, and a way to put an app on a running dev image
   without building the image (`--vm`, `--sandboxed` in the proposal).
