@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T16:23Z
+updated: 2026-12-22T18:03Z
 ---
 
 ## Goal
@@ -65,3 +65,4 @@ Not known: what GitHub bills for a GB above 10 on this plan; your earlier budget
   - main's run in flight (51089909796) started before the switch existed, so it saves every entry as before.
   - Left: read the cache after that run (both architectures' entries held), and see a second run warm on x86_64
 - 2026-12-22T16:23Z checked: The owner knows what the limit is, where it is set and what each choice costs
+- 2026-12-22T18:03Z Coordinator: at 18:03Z main's x86_64 image job (run 51089909796) is still in its build step, since 17:16Z; its Node step took 133 minutes (the artifacts freedesktop-sdk's cache cannot serve were built in it first). The x86_64 entries saved so far are listed in this entry's reading of the cache. Two full runs wait for that job's saves before they start (the desktop pin's branch and the versions branch), so that neither is a second cold build

@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:23Z
+updated: 2026-12-22T18:32Z
 ---
 
 ## Goal
@@ -80,3 +80,6 @@ The round's branch carries a two-line fix (the layer may shrink; the words may s
   - The box passes it by 0.95 to 0.97 pt against 1.22 (154.8 pt of travel).
   - The seeded row (box shrink-0) passes it by 160.28 pt against 0.73, so it fails as it must, every round.
   - At rest the ellipsis matches a plain truncated text: 7 of 5600 pixels differ, every round.
+- 2026-12-22T18:25Z Workflow run 51135438241, on the coordinator's word, at ae513af9 ([x86_64-now]): a merge of main, so the lock matches main's. The diff against main is 5 files under kit/: the component, the test app, the check, the README and changes.md.
+- 2026-12-22T18:32Z Its run was cancelled while it waited in the queue (about 20 jobs at once for the whole repository, eight runs waiting). It is checked with three other landings in one run on a combined branch (kit/train-1222a, run 51137026675), which the coordinator reads and lands from.
+- 2026-12-22T18:32Z Coordinator, 18:32Z: run 51135438241 was cancelled. The branch's head ae513af9 rides one run with three other landings, on kit/train-1222a (run 51137026675, both architectures), which the coordinator reads and lands from. Nothing more is pushed to this branch unless the coordinator is told first.

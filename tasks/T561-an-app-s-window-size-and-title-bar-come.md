@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:22Z
+updated: 2026-12-22T18:33Z
 ---
 
 ## Goal
@@ -23,3 +23,19 @@ The fix is in the framework, not in the generated files: an app says its window'
 - [ ] The kit field holds the first size and the title bar; the launcher reads them, and a flag overrides; an unknown or malformed value is refused with a message naming the field
 - [ ] A window opened by a second launch in a kept app, and one opened after a start with no window, has them too, with a check for each way of starting
 - [ ] The generated service files need no window flag; the Files package file and the menu bar's move to the field (told to the apps coordinator, who changes Files); kit/docs/changes.md and app-structure.md say it; landed on a run the coordinator read
+
+## Log
+
+- 2026-12-22T18:23Z Read: the launcher's names are --size WxH and --title-bar shown|hidden (cli.mjs, launch.mjs), and the native module reads KIT_TITLE_BAR (kit_core::backend::TitleBar).
+  - Proposed to the coordinator: kit.size [width, height] and kit.titleBar 'shown' | 'hidden'.
+  - Order: the flag, then the field, then KIT_TITLE_BAR, then kit's default.
+  - Each way of starting is a kit-react start that reads the declaration, the unit's included, so the generated files need no window flag.
+  - Waiting for the coordinator's word on the names before building.
+- 2026-12-22T18:24Z The fields are settled between the agent and the coordinator: kit.size, [width, height] in points like kit.minSize and at least it on each side, and kit.titleBar, shown or hidden; a malformed value is refused naming the field. The order for each value: the flag, then the field, then the environment (the title bar only, as today), then the framework's default (1000 by 760, shown). Every start goes through the launcher, so the generated files carry no window flag. One check for each way of starting.
+- 2026-12-22T18:31Z Built on kit/t561-window-manifest, cd56453d, pushed [skip ci].
+  - kit.size and kit.titleBar are read and checked in declaration.mjs. The launcher takes the flag, then the field, then KIT_TITLE_BAR, then kit's default (windowOf).
+  - Kit's template and the Files and Messages prototypes moved to the fields, with their checks (template/test/check.py, prototypes/test/windows.py) reading kit.size. The Tasks app declares them too.
+  - Checks: the launcher's node tests (fields, order, malformed values, no window flag in the service files); lifetime.sway.declared.{start, flag, windowless, reopen}; lifetime.ours.declared.{start, reopen, flag}; launches.activated.declared-size.
+  - Docs: changes.md (Act), app-structure.md, shell-surfaces.md, protocol.md, environment.md, making-an-app.md.
+  - Remote job 20261222-183123-2b8b submitted.
+- 2026-12-22T18:33Z Built on its branch, its remote job running. The fields, the order (a flag, then the field, then the environment, then the default) and one check for each way of starting are in. The restore of a size the app kept is its own task (T565). The base's play list and Files' own check still pass the flags, which keep working; their coordinators are told.

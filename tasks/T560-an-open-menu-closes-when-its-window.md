@@ -5,7 +5,7 @@ status: in-progress
 owner: resize corners agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:15Z
+updated: 2026-12-22T18:26Z
 ---
 
 ## Goal
@@ -41,3 +41,9 @@ It is fixed in the library, for every overlay that closes on an outside press, a
   - the compositor: a press where there is no window and no piece that takes the keyboard changes no focus, so the window keeps the keyboard and stays active;
   - the library: when a window does lose the focus (another window, a key), nothing closes: the window's focus change only sets the inactive look, and the shared layer of Menu, Popover and Select closes on an outside press, a wheel, a secondary press and Escape, never on the focus leaving.
   - Ruled by the coordinator: both are fixed where they are. A press on the desktop takes the keyboard from the windows and makes them inactive, the window order unchanged; a press on a piece that never takes the keyboard (the bar) is not the desktop. An overlay with an outside dismissal closes when its window goes from focused to not focused; a dialog stays; a window that never had the focus is untouched.
+- 2026-12-22T18:26Z Coordinator's word to go ahead, with conditions (focus order unchanged, bar leaves focus, dismiss only on a change from focused, dialog stays).
+  - Branch kit/t560-menu-focus: 9dd1a56c the checks alone, 5529c9b7 the fix (both [skip ci]).
+  - Compositor: desktop_press in state.rs; a new headless step desktop_press.
+  - Library: overlay::window_left from the root's on_window_focus, only after the window had the focus.
+  - Kit part focus-dismiss (shard 2): test/focus_dismiss.py and test/app/focusDismiss.tsx.
+  - One remote job started (20261222-182622-013c): the checks on main's code, then on the fix, three rounds at 2 CPUs and three at 4, and main, menus, dialogs, menubar once at 2.
