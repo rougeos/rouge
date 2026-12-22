@@ -5,7 +5,7 @@ status: in-progress
 owner: resize corners agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:15Z
+updated: 2026-12-22T19:50Z
 ---
 
 ## Goal
@@ -64,3 +64,14 @@ It is fixed in the library, for every overlay that closes on an outside press, a
   - Compositor unit tests 97 of 97; clippy clean; --locked on every cargo command.
   - The overlay parts (main, menus, dialogs, menubar) at 2 CPUs on 5529c9b7: 198 PASS, 0 FAIL; the library's code is unchanged since.
   - Waiting on the coordinator's word for the workflow run.
+- 2026-12-22T19:16Z The agent's evidence, accepted: on main's code the new checks fail (5 headless lines, 8 in the library's part); on the fix, 113 headless lines pass, and the library's part passes 10 of 10 in six pinned rounds (three at 2 CPUs, three at 4). A second fault found on the way: at our pin the compositor's library reports a focus only when one is set, never when it is unset, so after a press on the desktop the bar's feed kept the last window's name; fixed. Word given for the workflow run, on main merged.
+- 2026-12-22T19:17Z The coordinator accepted the evidence and gave its word for the workflow run, after a merge of main and one more remote check at 2 CPUs.
+  - Merged origin/main (dba28cf0); the README says why desktop_press calls focus_changed (Smithay's pin), overlays.md that the switching-key case is unchecked until that key exists.
+  - Remote job 20261222-191654-5c30: main, menus, dialogs, menubar and focus-dismiss at 2 CPUs on the merged head.
+- 2026-12-22T19:35Z Merged head 1ddd05ab: remote check at 2 CPUs, 208 PASS, 0 FAIL, 0 UNJUDGED (main, menus, dialogs, menubar, focus-dismiss).
+  - The push with [x86_64-now] started no run: the paths filter saw an empty push, since earlier pushes were [skip ci].
+  - Started by hand: kit 51150791385 (x86_64 and macOS asked), desktop 51150798927.
+- 2026-12-22T19:47Z The compositor's workflow run on the merged head failed one line on each painter: a maximized frame's top corners read as an inactive frame's right after a double press on its bar. Every other step passed. Read by the coordinator and sent back whole; the likely cause (a press on a frame's own bar unsetting the focus) is to be checked, and the whole headless check run before the next push.
+- 2026-12-22T19:50Z Desktop run 51150798927 failed one line on each painter, server_frames: "a maximized frame is square, with no shadow" reads the inactive bar (160,168,176) after a double press on the bar.
+  - Remote 20261222-194638-439f: the step fails at the head and passes with state.rs as on main, so the cause is in my change.
+  - Remote 20261222-195031-38a4: traces who calls desktop_press in that step.

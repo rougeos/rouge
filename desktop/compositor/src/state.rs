@@ -274,8 +274,13 @@ pub struct Comp {
     /// (xdg_popup.grab). A client's entries go when the keyboard focus moves
     /// to another client.
     pub recent_input: VecDeque<(Serial, ClientId)>,
-    /// Keys whose press switched the VT: their release is not forwarded.
-    pub vt_keys: std::collections::HashSet<smithay::input::keyboard::Keycode>,
+    /// Where each held key's press went (`KeyFate`), written at every press
+    /// and taken at its release, which goes the same way.
+    pub key_fates: std::collections::HashMap<smithay::input::keyboard::Keycode, KeyFate>,
+    /// The held system key that repeats, and its timer.
+    pub key_repeat: Option<KeyRepeat>,
+    /// The longest a held system key repeats (`key_repeat_start`).
+    pub repeat_limit: std::time::Duration,
     /// The control socket's open connections, and whether a picture is
     /// being sent on one of them.
     pub control_conns: usize,
@@ -395,7 +400,8 @@ impl Comp {
         let mut seat_state = SeatState::new();
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
         // Repeat is the client's job; the seat tells it the delay and rate.
-        seat.add_keyboard(XkbConfig::default(), 600, 25).map_err(|e| format!("keyboard (XKB_DEFAULT_*): {e}"))?;
+        // The system keys kept for the shell repeat at the same (T555).
+        seat.add_keyboard(XkbConfig::default(), REPEAT_DELAY_MS, REPEAT_RATE).map_err(|e| format!("keyboard (XKB_DEFAULT_*): {e}"))?;
         seat.add_pointer();
 
         let _output_global = output.create_global::<Self>(&dh);
@@ -469,7 +475,9 @@ impl Comp {
             kept_presses: Vec::new(),
             activating: None,
             recent_input: VecDeque::new(),
-            vt_keys: Default::default(),
+            key_fates: Default::default(),
+            key_repeat: None,
+            repeat_limit: REPEAT_LIMIT,
             control_conns: 0,
             control_picture_busy: false,
             test_input: false,
@@ -1165,7 +1173,11 @@ impl Comp {
 
     /// A key from the seat (the screen backend, or the check's test input):
     /// to the focused client, except Ctrl+Alt+F1..F12, which are kept and
-    /// answered with the VT to switch to (0 for a kept release).
+    /// answered with the VT to switch to (0 for a kept release), and, while
+    /// a piece of the shell says `keys = system`, the system keys (volume,
+    /// the lights, the media keys: feed.rs), which are kept and sent on that
+    /// piece's feed (answered 0). Caps Lock goes to the client as any key;
+    /// its state after the key goes on the feed.
     pub fn key_input(
         &mut self,
         code: smithay::input::keyboard::Keycode,
@@ -1175,26 +1187,134 @@ impl Comp {
         use smithay::input::keyboard::{FilterResult, keysyms};
         let pressed = state == smithay::backend::input::KeyState::Pressed;
         let kb = self.seat.get_keyboard().unwrap();
-        if pressed && let Some(w) = kb.current_focus().and_then(|f| self.window_of(&f)) {
-            self.ping_window(&w);
-        }
+        let focus = kb.current_focus();
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-        if pressed {
-            self.note_input(serial, kb.current_focus().as_ref());
-        }
-        kb.input::<i32, _>(self, code, state, serial, time, |data, _, keysym| {
-            let sym = keysym.modified_sym().raw();
+        let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, _, keysym| {
             let code = keysym.raw_code();
-            if !pressed && data.vt_keys.remove(&code) {
-                // The release of a key whose press we kept.
-                FilterResult::Intercept(0)
-            } else if pressed && (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
-                data.vt_keys.insert(code);
-                FilterResult::Intercept((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32)
-            } else {
-                FilterResult::Forward
+            if !pressed {
+                // A release goes where its press went (`KeyFate`).
+                return if data.release_is_kept(code) { FilterResult::Intercept(0) } else { FilterResult::Forward };
             }
-        })
+            let sym = keysym.modified_sym().raw();
+            // Who gets a system key is decided by the key's first-level
+            // symbol: no modifier changes it (Shift+Play is XF86AudioPause on
+            // the standard layouts, and still the bar's).
+            let first = keysym.raw_syms().first().map(|s| s.raw());
+            let fate = if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
+                KeyFate::Vt
+            } else if let Some(key) = first.and_then(crate::feed::SystemKey::from_sym)
+                && data.system_keys_kept()
+            {
+                KeyFate::System(key)
+            } else {
+                KeyFate::Forwarded
+            };
+            // Every press writes where it went, over whatever an earlier press
+            // of the code left (a release that never came).
+            data.key_fates.insert(code, fate);
+            if data.key_repeat.as_ref().is_some_and(|r| r.code == code) {
+                data.key_repeat_stop();
+            }
+            match fate {
+                KeyFate::Vt => FilterResult::Intercept((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32),
+                KeyFate::System(key) => {
+                    if data.feed_key(key, false) {
+                        data.key_repeat_start(code, key);
+                    } else {
+                        // No feed took it: no repeat of a press nobody saw.
+                        data.key_repeat_stop();
+                    }
+                    FilterResult::Intercept(0)
+                }
+                KeyFate::Forwarded => FilterResult::Forward,
+            }
+        });
+        // A key that went to the focused client, and only such a key, pings
+        // its window and is remembered for its client: a kept key gives no
+        // client a serial of input to present, nor a ping to time.
+        if pressed && kept.is_none() {
+            if let Some(w) = focus.as_ref().and_then(|f| self.window_of(f)) {
+                self.ping_window(&w);
+            }
+            self.note_input(serial, focus.as_ref());
+        }
+        let caps = kb.modifier_state().caps_lock;
+        self.feed_caps_lock(caps);
+        kept
+    }
+
+    /// The release of `code`: whether its press was kept (a VT key, a system
+    /// key), so that the release is not forwarded either; a system key's
+    /// repeat ends with it. One decision for the ordinary release and for
+    /// the releases made when the session pauses (udev.rs).
+    pub fn release_is_kept(&mut self, code: smithay::input::keyboard::Keycode) -> bool {
+        let repeating = self.key_repeat.as_ref().map(|r| r.code);
+        let (kept, stop) = release_decision(&mut self.key_fates, repeating, code);
+        if stop {
+            self.key_repeat_stop();
+        }
+        kept
+    }
+
+    /// Whether the system keys are kept from clients now: a piece that takes
+    /// them runs with its feed open, or is between two starts (its first
+    /// included). One left stopped, or running with its feed closed, gives
+    /// them back to the focused client.
+    pub fn system_keys_kept(&mut self) -> bool {
+        // One piece has the keys (pieces.rs).
+        let Some(i) = self.shell.iter().position(|p| p.keys) else { return false };
+        let p = &self.shell[i];
+        !p.stopped && (!p.is_running() || self.feed_is_open(i))
+    }
+
+    /// A system key was pressed and told: if it is a level, it steps again
+    /// after the keyboard's delay, then at its rate, while it is held; a press
+    /// of another system key ends the repeat of the one before. It also ends
+    /// when the feed that was told goes, when a keyboard is unplugged, and
+    /// after `repeat_limit` (10 s: a level's whole range is about 4 s of
+    /// repeats), in one line of the log: a release that never comes (a sleep
+    /// with no pause of the session) cannot make it repeat for ever.
+    fn key_repeat_start(&mut self, code: smithay::input::keyboard::Keycode, key: crate::feed::SystemKey) {
+        use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
+        self.key_repeat_stop();
+        if !key.repeats() {
+            return;
+        }
+        let delay = std::time::Duration::from_millis(REPEAT_DELAY_MS as u64);
+        let every = std::time::Duration::from_millis(1000 / REPEAT_RATE as u64);
+        let since = std::time::Instant::now();
+        let t = self.handle.insert_source(Timer::from_duration(delay), move |_, _, state: &mut Comp| {
+            // Ours still (the same press), or it ends.
+            if !state.key_repeat.as_ref().is_some_and(|r| r.code == code && r.since == since)
+                || !matches!(state.key_fates.get(&code), Some(KeyFate::System(_)))
+            {
+                return TimeoutAction::Drop;
+            }
+            // Taken while it runs: what it calls may end it, and this source
+            // is not removed from inside its own callback.
+            let r = state.key_repeat.take();
+            if since.elapsed() > state.repeat_limit {
+                tracing::warn!("a system key held for more than {} s: its repeat ends (its release did not come)", state.repeat_limit.as_secs_f32());
+                return TimeoutAction::Drop;
+            }
+            if !state.feed_key(key, true) {
+                return TimeoutAction::Drop;
+            }
+            state.key_repeat = r;
+            TimeoutAction::ToDuration(every)
+        });
+        match t {
+            Ok(token) => self.key_repeat = Some(KeyRepeat { code, token, since }),
+            Err(e) => tracing::warn!("a held system key cannot repeat: {e}"),
+        }
+    }
+
+    /// The held system key's repeat ends (its release, another system key,
+    /// its feed gone, a keyboard unplugged, the session leaving the VT).
+    pub fn key_repeat_stop(&mut self) {
+        if let Some(r) = self.key_repeat.take() {
+            self.handle.remove(r.token);
+        }
     }
 
     /// A button from the seat: a press focuses the window of the surface
@@ -1487,6 +1607,53 @@ impl Comp {
             self.recent_input.push_back((serial, c.id()));
         }
     }
+}
+
+/// Where a key's press went (T555): forwarded to the focused client, kept as
+/// a VT switch, or kept as a system key for the shell. Written at every press
+/// of the code, over what was there, and taken at its release, so that a
+/// press and its release go the same way whatever changed between them (the
+/// shell piece's state, a keyboard unplugged, a release that never came).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyFate {
+    Forwarded,
+    Vt,
+    System(crate::feed::SystemKey),
+}
+
+/// The release of `code`, decided from where its press went (`fates`, whose
+/// record of it is taken): whether it is kept too (its press was a VT key or
+/// a system key), and whether the repeat of the key repeating (`repeating`)
+/// ends with it. A release with no record (its press came before the
+/// compositor started, or before the session's pause cleared the records)
+/// goes to the client. A pure function, so that the rule the ordinary release
+/// and the pause's releases share is tested alone (below).
+fn release_decision(
+    fates: &mut std::collections::HashMap<smithay::input::keyboard::Keycode, KeyFate>,
+    repeating: Option<smithay::input::keyboard::Keycode>,
+    code: smithay::input::keyboard::Keycode,
+) -> (bool, bool) {
+    match fates.remove(&code) {
+        Some(KeyFate::Vt) => (true, false),
+        Some(KeyFate::System(_)) => (true, repeating == Some(code)),
+        Some(KeyFate::Forwarded) | None => (false, false),
+    }
+}
+
+/// The keyboard's repeat, told to clients, and used for the system keys
+/// kept for the shell (T555): the delay before a held key repeats, in
+/// milliseconds, and the repeats a second.
+pub const REPEAT_DELAY_MS: i32 = 600;
+pub const REPEAT_RATE: i32 = 25;
+/// The longest a held system key repeats, its release not come.
+pub const REPEAT_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// A held system key's repeat: the key, its timer, and when it was pressed
+/// (which press it is).
+pub struct KeyRepeat {
+    pub code: smithay::input::keyboard::Keycode,
+    pub token: RegistrationToken,
+    pub since: std::time::Instant,
 }
 
 /// How long a client has to answer a ping before it is "not answering"
@@ -2384,3 +2551,112 @@ impl OutputHandler for Comp {}
 impl smithay::wayland::pointer_constraints::PointerConstraintsHandler for Comp {}
 
 delegate_dispatch2!(Comp);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::feed::SystemKey;
+    use smithay::input::keyboard::Keycode;
+    use std::collections::HashMap;
+
+    /// A press: its record written over whatever was there, as `key_input`.
+    fn press(fates: &mut HashMap<Keycode, KeyFate>, code: Keycode, fate: KeyFate) {
+        fates.insert(code, fate);
+    }
+
+    #[test]
+    fn a_kept_press_keeps_its_release_once_and_ends_its_repeat() {
+        // T555, the outside readings' item 5: one rule for every release.
+        let (vt, vol, mute, a) = (Keycode::new(67 + 8), Keycode::new(115 + 8), Keycode::new(113 + 8), Keycode::new(30 + 8));
+        let mut fates = HashMap::new();
+        press(&mut fates, vt, KeyFate::Vt);
+        press(&mut fates, vol, KeyFate::System(SystemKey::VolumeUp));
+        press(&mut fates, mute, KeyFate::System(SystemKey::Mute));
+        press(&mut fates, a, KeyFate::Forwarded);
+        // A forwarded key goes to the client.
+        assert_eq!(release_decision(&mut fates, Some(vol), a), (false, false));
+        // A kept VT key: kept, no repeat touched.
+        assert_eq!(release_decision(&mut fates, Some(vol), vt), (true, false));
+        // A system key that is not the one repeating: kept, the repeat goes on.
+        assert_eq!(release_decision(&mut fates, Some(vol), mute), (true, false));
+        // The repeating one: kept, and its repeat ends.
+        assert_eq!(release_decision(&mut fates, Some(vol), vol), (true, true));
+        // Each is forgotten: a second release of the same code, with no
+        // record, is the client's.
+        for code in [vt, vol, mute, a] {
+            assert_eq!(release_decision(&mut fates, None, code), (false, false));
+        }
+        assert!(fates.is_empty());
+    }
+
+    #[test]
+    fn the_pause_releases_keep_what_was_kept_and_forward_the_rest() {
+        // T555, item 5: the releases the session's pause sends for every held
+        // key (udev.rs), through the same rule: a held VT key and a held
+        // system key are not forwarded, an ordinary key is.
+        let (vt, vol, a, b) = (Keycode::new(59 + 8), Keycode::new(225 + 8), Keycode::new(30 + 8), Keycode::new(48 + 8));
+        let mut fates = HashMap::new();
+        press(&mut fates, a, KeyFate::Forwarded);
+        press(&mut fates, vt, KeyFate::Vt);
+        press(&mut fates, vol, KeyFate::System(SystemKey::BrightnessUp));
+        press(&mut fates, b, KeyFate::Forwarded);
+        let held = [a, vt, vol, b];
+        let forwarded: Vec<Keycode> = held.into_iter().filter(|&c| !release_decision(&mut fates, Some(vol), c).0).collect();
+        assert_eq!(forwarded, [a, b]);
+    }
+
+    #[test]
+    fn a_stale_kept_record_does_not_swallow_a_later_forwarded_release() {
+        // T555, the second reading (a): a kept press whose release never came
+        // (its keyboard unplugged, a release lost); the bar then gives the
+        // keys back, and the same key is pressed again and forwarded. Its
+        // release is the client's: the second press wrote over the first.
+        let vol = Keycode::new(115 + 8);
+        let mut fates = HashMap::new();
+        press(&mut fates, vol, KeyFate::System(SystemKey::VolumeUp));
+        press(&mut fates, vol, KeyFate::Forwarded);
+        assert_eq!(release_decision(&mut fates, None, vol), (false, false));
+        assert!(fates.is_empty());
+    }
+
+    #[test]
+    fn a_forwarded_press_keeps_its_release_forwarded_when_the_bar_takes_the_keys_back() {
+        // (b): the press went to the client while no piece had the keys; the
+        // bar starts (or opens its feed) before the release. The release is
+        // the client's, whatever the bar's state now.
+        let vol = Keycode::new(114 + 8);
+        let mut fates = HashMap::new();
+        press(&mut fates, vol, KeyFate::Forwarded);
+        assert_eq!(release_decision(&mut fates, None, vol), (false, false));
+    }
+
+    #[test]
+    fn a_kept_press_keeps_its_release_kept_when_the_bar_stops() {
+        // (c): the press was the bar's; the bar is left stopped before the
+        // release. The release is still kept: the client never had the press.
+        let vol = Keycode::new(115 + 8);
+        let mut fates = HashMap::new();
+        press(&mut fates, vol, KeyFate::System(SystemKey::VolumeUp));
+        assert_eq!(release_decision(&mut fates, Some(vol), vol), (true, true));
+    }
+
+    #[test]
+    fn one_code_has_one_record_whether_its_press_was_a_vt_switch_or_a_system_key() {
+        // (d): a layout that puts a VT switch and a system key on one code.
+        // The press decides (a VT switch first, by its modified symbol), and
+        // its one record is what the release reads: a stale record of the
+        // other kind is written over, never left behind.
+        let code = Keycode::new(68 + 8);
+        let mut fates = HashMap::new();
+        press(&mut fates, code, KeyFate::System(SystemKey::BrightnessDown));
+        press(&mut fates, code, KeyFate::Vt);
+        // Kept, as a VT switch: the repeat of the earlier system press is
+        // not touched by this release (key_input stopped it at the press).
+        assert_eq!(release_decision(&mut fates, Some(code), code), (true, false));
+        assert!(fates.is_empty());
+        press(&mut fates, code, KeyFate::Vt);
+        press(&mut fates, code, KeyFate::System(SystemKey::BrightnessDown));
+        assert_eq!(release_decision(&mut fates, Some(code), code), (true, true));
+        assert!(fates.is_empty());
+    }
+}

@@ -5,7 +5,7 @@ status: done
 owner: Files lifetime agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T19:10Z
+updated: 2026-12-22T19:48Z
 parent: T117
 ---
 
@@ -80,6 +80,8 @@ Measure the first visible rows after a folder changes with no window open. Test 
   - Two watches remained. Private dirty memory grew from 56,324 to 260,868 KiB across 60 closes. Kit T541 has the measurements. Repeat after the fix lands.
 - 2026-12-22T19:07Z done
 - 2026-12-22T19:10Z Repeated the 60-close test at main 6ff612896 using the same native build after the T541 reconciler change. All first draws remained correct. The last worker heap sample fell from 63,076 to 28,132 KiB. Private dirty memory still grew from 59,760 to 253,824 KiB, with two watches. Sent Kit the comparison for its native follow-up.
+- 2026-12-22T19:22Z Kit T541 reproduced the growth with the 1,000-entry Files case at 45.2 MB after one close and 233.5 MB after 60. About 1.9 MB per close remains allocated out of 3.2 MB of growth. Kit is isolating the list in a second app and will send a revision for the same Files check.
+- 2026-12-22T19:48Z Kit is comparing worker heap snapshots at closes 10 and 30 on the generated Files workload after its native change. File an Apps follow-up if the retaining path is in Files.
 
 ## Result
 

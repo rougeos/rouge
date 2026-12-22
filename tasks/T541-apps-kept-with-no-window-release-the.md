@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:15Z
+updated: 2026-12-22T19:48Z
 ---
 
 ## Goal
@@ -105,3 +105,47 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - The core's tree is at 0 after every close. glibc's in-use bytes go from 8.8 to 15.8 MB at close 1, then 16.8 at 60. The release took 0.3 to 1.0 ms each time.
   - What grows is the main heap's dirty pages, 18 to 30 MB, over the first 15 closes, while glibc holds 52 MB free: freed memory on pages that a live allocation still holds, which a trim cannot give back. It stops growing at close 15.
   - Next, the Files case the coordinator asked for: job 9 (run 20261222-191510-1600), 1,000 entries, 60 closes.
+- 2026-12-22T19:22Z The Files case measured with the first native cut and the trim in (1,000 entries, 60 closes): private memory 45.2 MB after the first close, 80.4 at 10, 146.1 at 30, 233.5 at 60. It still climbs 3.2 MB a close, of which 1.9 MB is memory in use; the allocator holds only 10 to 20 MB free throughout and the core's tree is empty after every close. So it is a leak of live native memory, not fragmentation.
+  - The lifetime app with 1,000 plain buttons levels at 55 MB from close 15, so the difference is the template list Files shows its entries in. A first reading of the code: the template list's scratch, keyed by the list's node, is never removed when a list goes.
+  - Ruled: name the holder by counts at two closes (and all of the 3.2 MB, by kind of mapping), show the leak in a kept app with a template list and nothing of Files as a check that fails today, then fix it where the holder is. The second cut waits.
+- 2026-12-22T19:24Z Job 9 (run 20261222-191510-1600): the Files case, 1,000 entries, 60 closes, with cut 1 and the release.
+  - Private memory at closes 1, 10, 30 and 60: 45.2, 80.4, 146.1 and 233.5 MB. glibc's in-use bytes: 14.9, 32.5, 70.4 and 127.0 MB.
+  - So 3.2 MB of private memory a close, 1.9 MB of it in use. glibc holds only 10 to 20 MB free, and the core's tree is at 0: live native memory left by each window.
+  - The lifetime app with 1,000 buttons levels off at 55 MB; Files shows its entries in a template list.
+  - Committed 8e607e27 (the memory op counts the template lists' scratch trees and actions, rows' tables and the shared maps) and cbff16b3 (lifetime app: a 1,000-row template list; check lifetime.sway.list-cycles, private memory at close 30 within a room of close 10, room provisional).
+  - Job 10 (run 20261222-192418-ecd4): both cases, the tables at closes 1, 10 and 30, private memory by mapping at closes 10 and 30, and what grew between them.
+- 2026-12-22T19:29Z Main's run 51144959754 read: the reconciler's fix is in with every job green.
+- 2026-12-22T19:36Z Job 10 (run 20261222-192418-ecd4) names the Files leak: the template lists' scratch trees, never dropped.
+  - Files, 60 closes: the backend keeps one scratch tree per template list ever opened, two per window. At close 60: 120 scratch trees, 24,349 scratch nodes, 2,219 row actions, 120 entries in rows.rs's lists and in each shared scroll, range and rect map. The core's tree is at 0.
+  - By mapping, closes 10 to 30: the main heap +38.2 MB (1.9 MB a close, glibc's in-use growth: the scratch trees); anonymous mappings +19.9 MB (1.0 MB a close, new 256 KB and 1.26 MB maps); the rest +0.3 MB.
+  - The 1.0 MB of anonymous maps is not named. The worker's own heap, as Files' check reports it, grows 0.24 MB a close.
+  - The lifetime app with a 1,000-row template list shows it without Files: 20 rows, 140 scratch nodes a close; heap +18.8 MB from close 10 to 30, anonymous maps flat. lifetime.sway.list-cycles FAILS today: growth 18.7 MB against a room of 8 MB.
+  - Fix committed as 993498bb: the core counts the nodes it deletes, and a batch that deleted any sweeps the tables of ids no longer in the tree (template scratch and actions, rows.rs's lists and busy, the shared scrolls, at_end, ranges, rects, offsets and targets).
+  - Job 11 (run 20261222-193600-812c): the list case five times at 4 CPUs and twice at 2, the buttons case three times, then Files' 60 closes with the tables.
+- 2026-12-22T19:37Z The holder of Files' growth is named by counts: the backend kept a scratch tree for every template list ever opened and never dropped it. After 60 closes: 120 scratch trees, 24,349 nodes, while the app's own tree was empty. That is 1.9 MB of the 3.2 MB a close; 0.24 MB is Files' worker; about 0.75 MB a close is not named yet.
+  - A kept app with a 1,000-row template list and no Files shows it too, and its new check fails on today's code: 18.7 MB of growth over 20 closes against a room of 8 MB.
+  - The fix is written (the backend drops its entries for nodes the tree no longer holds) and its proof job is running. The coordinator asked for the sweep's cost and for the unnamed part to be measured again after it.
+- 2026-12-22T19:40Z Per the coordinator (#2903), the sweep is replaced before measuring it: committed 4f394825 ([skip ci]).
+  - An Op::Remove now reports the nodes it deleted as Effect::Deleted, the subtree's root and every descendant. The backend removes exactly those ids from its tables, so the work grows with the deleted nodes and not with the tables.
+  - A deleted list's scratch tree takes its row actions with it. BindTarget::ALL lists every target, guarded by an exhaustive match, for the bindings keyed by (node, target).
+  - The removal is counted and timed in the backend's stats and in the inspect memory op.
+  - Job 11, which measured the replaced sweep, was stopped before it started.
+  - Job 12 (run 20261222-194039-0751) measures:
+  - the cost with 10,000 live entries (a crate test kept out of the repository);
+  - the list case 5 + 2 runs and the buttons case 3;
+  - Files' 60 closes with tables and mappings;
+  - the demo's React list scrolled, async and sync, with the removal's cost per op.
+- 2026-12-22T19:46Z Job 12 (run 20261222-194039-0751, 4f394825): the list fix holds, and the removal is cheap.
+  - The removal's cost, with 10,000 live entries in each table: a node with no entries, median 0.08 µs; a node with entries, median 0.25 µs (p99 0.38 µs); a 3,000-node close in one op, 233 µs.
+  - Scrolling the demo's React list (rows unmounting): mean 0.17 to 0.33 µs an op of 4 nodes, worst 7.1 µs.
+  - lifetime.sway.list-cycles after the fix: growth 0.38 to 1.36 MB in seven runs, against 18.7 MB before. All PASS; room set at 4 MB.
+  - lifetime.sway.cycles: ten runs give growth 8.1 to 16.1 MB and a first close of 7.7 to 14.0 MB; with the map kept, 26.5 to 27.6 and 23.7 to 24.5 MB. Rooms set at 20 and 18 MB (22215257, ecf46bb0, also in kit/docs/ci.md).
+  - Files, 60 closes, private memory at closes 1, 10, 30 and 60: 43.5, 61.6, 86.6 and 118.1 MB (before: 45.2, 80.4, 146.1 and 233.5). In use flat, 12.8 to 15.5 MB; no scratch tree left.
+  - What remains, about 1.25 MB a close, is in anonymous mappings, mostly new 256 KB maps (a V8 heap page's size). Files' worker heap rises 12.1 to 33.6 MB over 60 closes. Not yet named by object: I've proposed heap snapshots of the worker at closes 10 and 30 to the coordinator.
+- 2026-12-22T19:46Z The fix is measured. A kept app with a 1,000-row list now grows 0.4 to 1.4 MB over 20 closes (18.7 MB before); the backend's tables are empty after every close. Files after 60 closes: 118 MB private (233 before), memory in use flat at 15.5 MB (127 before).
+  - The fix removes exactly the nodes deleted, at 0.08 to 0.25 µs a node; the coordinator read the change whole.
+  - What still grows in Files, about 1.25 MB a close, is the worker's JavaScript heap with its pages; two heap snapshots will name the holder.
+  - Open before the run: the 1,000-button case's bound was loosened after failing, and must be judged where the app has levelled instead.
+- 2026-12-22T19:48Z The coordinator accepted 4f394825 (#2930) and asked for two things before the workflow run. Both are in job 13 (run 20261222-194806-e675).
+  - The buttons case's rooms, argued again: judge where the app levels off, over 60 closes, with ten good runs, three seeded with the node map kept, and three with the reconciler's forget undone.
+  - Files' worker heap: V8 heap snapshots at closes 10 and 30, diffed by constructor and retainer. The snapshot line goes into reopen.ts in the job only, never committed; the apps coordinator is told.

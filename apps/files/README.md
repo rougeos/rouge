@@ -36,10 +36,12 @@ other data files.
 ## Runtime
 
 Run as the signed-in user with the standard Kit Node launcher, native
-module and Wayland session.
+module and Wayland session. The manifest sets the initial size to 980 × 600
+points, the minimum to 680 × 360 and the system title bar to hidden.
+The desktop entry, user unit and manual start all read those defaults.
 
 ```sh
-/usr/bin/kit-react start --app /usr/lib/rouge/apps/files --size 980x600 --title-bar hidden
+/usr/bin/kit-react start --app /usr/lib/rouge/apps/files
 ```
 
 - Read and watch directory listings under `$HOME/user`, including hidden
@@ -48,14 +50,26 @@ module and Wayland session.
 - Create `$HOME/apps/com.rougeos.Files/data` privately (0700). Read and
   write `windows.sqlite` and its WAL and shared-memory sidecars there
   via Node’s SQLite support.
-- No app-specific bus name, bus calls, network access, privileged helper
-  or additional base service. A normal start opens a fresh window. Closing
-  it retires its key and exits. Session end preserves the saved view.
+- Kit owns `com.rougeos.Files` on the session bus for this process. The app
+  needs no extra base service, network connection or privileged helper.
+  Activating an open window leaves its selection intact. Activation
+  without a window opens Home. Files declares no supported MIME types or
+  actions. Until Kit refuses unsupported Open requests, Files treats them
+  as activation and logs only the path count. It ignores the supplied paths.
+- Closing the window retires only its key. The process keeps the watched
+  listing cache alive. Session end preserves any open window’s state.
 
-## Planned activation
+## Session activation
 
-T552 will keep Files and its cache alive without a window. With Kit’s
-T486 launch support, the process will own `com.rougeos.Files` on the
-session bus. T519 covers the generated desktop entry, D-Bus service and
-user unit in `app.slice`, plus the system app list. The current entry
-does not support a windowless start.
+From the prepared `apps/files` directory, generate the three files for
+T519 with `OUT` set to an empty staging directory.
+
+```sh
+node ../../kit/packages/cli/node/cli.mjs service-files --installed /usr/lib/rouge/apps/files --out "$OUT"
+```
+
+Install `applications/com.rougeos.Files.desktop` and
+`dbus-1/services/com.rougeos.Files.service` under `/usr/share`, and
+`systemd/user/app-com.rougeos.Files.service` under `/usr/lib`. The
+user unit starts Files in `app.slice` with `--windowless`. Include the
+ID in the system app list. Install the generated files unchanged.

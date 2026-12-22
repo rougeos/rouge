@@ -5,7 +5,7 @@ status: in-progress
 owner: app-launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:14Z
+updated: 2026-12-22T19:48Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ Their guess, not confirmed: the window's close reaches the reconciler before the
 
 ## Done when
 
-- [ ] The cause is named from a trace, not from the guess
-- [ ] A check in the lifetime part closes the first surface before the first content and starts the app again: a window appears; it fails on main as it is today
-- [ ] The fix, with the kept window state consistent after such a close
+- [x] The cause is named from a trace, not from the guess
+- [x] A check in the lifetime part closes the first surface before the first content and starts the app again: a window appears; it fails on main as it is today
+- [x] The fix, with the kept window state consistent after such a close
 
 ## Log
 
@@ -32,3 +32,38 @@ Their guess, not confirmed: the window's close reaches the reconciler before the
   - Reading kit, the likely path, still to be shown by a trace: the backend sends windowclosed only to a connected app thread (lib.rs, emit, drops an event when no thread has connected); the app thread connects in render().
   - A close before that is lost: the app's first <Window> then counts as open, and an activate does nothing.
   - Branch kit/t569-early-close from main; the check in the lifetime part, with a trace of the window's state, first.
+- 2026-12-22T19:24Z Cause named from a trace: remote run 20261222-191621-dcd8, at 92c3c062 (main, the check and a trace of the window's state, KIT_TRACE_WINDOW; no fix).
+  - The check fails on main, in all 8 lines of two rounds on sway and ours: onClose 0 times, the <Window> still counted rendered, no window after a second start that handed an activate.
+  - Trace, ours: the backend sees the close with connected=false; the app's thread connects 1516 ms later; the app claims its <Window> with windowShown true and never gets windowclosed.
+  - Cause: the backend sends windowclosed only to a connected app thread (lib.rs, emit), and the thread connects in its first render().
+  - Files renders after its first folder is ready, so a close before then is dropped, and its first <Window> counts as open with no window.
+  - Fix written, not pushed (4cd8c44f), told to the kit coordinator first.
+- 2026-12-22T19:24Z checked: The cause is named from a trace, not from the guess
+- 2026-12-22T19:24Z checked: A check in the lifetime part closes the first surface before the first content and starts the app again: a window appears; it fails on main as it is today
+- 2026-12-22T19:25Z checked: The cause is named from a trace, not from the guess
+- 2026-12-22T19:25Z The cause, from a trace on main with the new check failing in all 8 lines: the backend sends a window's close to the app only once the app's thread has connected, which happens at its first render; a close made before that is dropped. Files renders only after its first folder is ready, so a close in that time is lost: the app's first window then counts as open, a later activate changes nothing, and the window's key is never retired.
+  - The fix, accepted in design: the backend holds the close with the launches waiting for the connection, in order; the first window the app mounts is told of it; a show request still waiting from before the close is dropped.
+  - Asked in the check: a second start both before and after the app's first render, a close with no second start, an app that is not kept, and the same by the bus.
+- 2026-12-22T19:31Z Fix pushed on the kit coordinator's word (#2887), with the cases it asked for in the check (e66a0918):
+  - by the launcher and by the bus; a second launch held (before the first render) and after; a close with no second launch (the window key gone); an app that is not kept (it ends, 0, no key).
+  - The fix, in three parts:
+  - backend: windowclosed and closing are held, in order with the launches, until the app's thread connects; a closing waits for that at most 2 s (CONNECT_BOUND), then its own 200 ms;
+  - reconciler: a close with no <Window> claimed goes to the first one mounted (its onClose, once);
+  - a waiting show launch from before a close is dropped at that close.
+  - Remote run 20261222-193131-3d7f: the lifetime part twice, launches and closing, and the lifetime part on main's sources for the lines beside.
+- 2026-12-22T19:40Z Remote run 20261222-193131-3d7f passed at e66a0918.
+  - At the fix, two rounds: lifetime 37 PASS, 0 FAIL each; launches and closing 39 PASS, 0 FAIL; type check OK; react unit tests 12 of 12.
+  - On main's sources with the same checks: all 16 new lines fail (8 on each compositor), the other 21 pass.
+  - Follow-up 7b3bd823, not yet run: the close waits for the app's window key first, so that a key left on main shows; one trace field renamed.
+  - Head and lines sent to the kit coordinator.
+- 2026-12-22T19:40Z checked: The fix, with the kept window state consistent after such a close
+- 2026-12-22T19:41Z The fix passed its remote job with every case the coordinator asked for: eight new lines on each compositor that fail on main and pass at the fix, among them a close and a second start both before the first render (one window, shown at the render) and an app that is not kept, which is now told of its close. The word for the workflow run is given.
+- 2026-12-22T19:42Z Workflow run 51152090826 started at b357b800 (main merged, ecc6c8b1; the lifetime part's 39 s in kit/docs/ci.md). The head was sent to the apps coordinator, for early.py to be tried before the landing.
+- 2026-12-22T19:44Z The apps coordinator's review found two things in the fix, both accepted by the coordinator: a launch that is only an action cleared a close no window had claimed, and a second start before the first render let a close go untold. Ruled: an action that shows nothing leaves the close standing; every close is told once, with no exception. Both get cases by both routes; the run in flight no longer decides the landing.
+- 2026-12-22T19:48Z The two points of the apps coordinator's review (#2925), as the kit coordinator settled them (#2926):
+  - an action held with an early close no longer clears it; an activate held after the close no longer skips its onClose.
+  - Change 2bff8452 (pushed [skip ci], so the run in flight is not cancelled):
+  - launches after an early close are held until the first <Window> has been told (onClose, once) and that render committed, then reach onLaunch in order;
+  - the window is never asked for in between, so nothing flashes: it is mapped once, when a launch shows it.
+  - Checks: held-start and held-bus now assert onClose exactly once and before every launch; new held-echo and held-show, by the launcher's start and the bus's (an action has only the bus's route); a react unit test of the four held orders against a fake host.
+  - Remote job 20261222-194834-5665.
