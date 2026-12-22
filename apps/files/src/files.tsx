@@ -31,6 +31,7 @@ const FAVORITES = new Map([
   ["Documents", fileText],
   ["Downloads", download],
 ]);
+const FAVORITE_NAMES = Array.from(FAVORITES.keys());
 
 //
 // Props.
@@ -71,7 +72,7 @@ export const Files: FC<FilesProps> = props => {
   const [back, setBack] = useState<Visit[]>([]);
   const [forward, setForward] = useState<Visit[]>([]);
   const sort = useMemo<TableSort>(() => ({ column: "name", direction }), [direction]);
-  const { snapshot: home } = useFolder("");
+  const { snapshot: home } = useFolder("", FAVORITE_NAMES);
   const { snapshot, preload, byteTitle } = useFolder(path);
   const name = path.split("/").at(-1) ?? "";
   const title = byteTitle || name || t`Home`;

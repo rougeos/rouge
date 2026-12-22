@@ -401,3 +401,36 @@ test("Linux byte names retain selection and open their own directory after resto
   await waitFor(() => find("Note-\\xFF") === ff);
   assert.deepEqual(chosen(), [ff]);
 });
+
+test("Home hints only the first visible favorite directories after commit", async t => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  t.after(() => { delete globalThis.IS_REACT_ACT_ENVIRONMENT; });
+  const hints = [];
+  let snapshot;
+  let changed;
+  const cache = {
+    get: () => snapshot,
+    subscribe: (_, notify) => { changed = notify; return () => {}; },
+    preload: async path => { hints.push(path); },
+  };
+  function Sidebar() {
+    useFolder("", ["Desktop", "Documents", "Downloads"]);
+    return null;
+  }
+  let root;
+  await act(() => {
+    root = create(createElement(FolderCacheContext.Provider, { value: cache }, createElement(Sidebar)));
+  });
+  assert.deepEqual(hints, []);
+  snapshot = { entries: [
+    { name: "Desktop", kind: "symlink" },
+    { name: "Documents", kind: "directory" },
+    { name: "Projects", kind: "directory" },
+  ] };
+  await act(() => { changed(); });
+  assert.deepEqual(hints, ["Documents"]);
+  snapshot = { entries: [...snapshot.entries, { name: "Downloads", kind: "directory" }] };
+  await act(() => { changed(); });
+  assert.deepEqual(hints, ["Documents"]);
+  await act(() => { root.unmount(); });
+});

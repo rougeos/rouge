@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { controller } from "@rouge-kit/react";
 import { byteLabel, nameBytes } from "./byteNames.ts";
 import type { FolderCache, FolderSnapshot } from "./folderCache.ts";
@@ -11,7 +11,7 @@ export interface FolderController {
 
 export const FolderCacheContext = createContext<Pick<FolderCache, "get" | "subscribe" | "preload"> | undefined>(undefined);
 
-export const useFolder = controller(function useFolder(path: string): FolderController {
+export const useFolder = controller(function useFolder(path: string, favorites?: readonly string[]): FolderController {
   const cache = useContext(FolderCacheContext);
   if (cache === undefined) {
     throw new Error("Files requires a folder cache.");
@@ -24,6 +24,21 @@ export const useFolder = controller(function useFolder(path: string): FolderCont
   useLayoutEffect(() => {
     displayed.current = snapshot === undefined ? undefined : path;
   }, [path, snapshot]);
+  // Hint only the first set of visible favorites after Home commits. A later
+  // filesystem change must not restart a scan of folders the cache evicted.
+  const hinted = useRef(false);
+  useEffect(() => {
+    if (hinted.current || path !== "" || !favorites || !snapshot || snapshot.error) {
+      return;
+    }
+    hinted.current = true;
+    for (const name of favorites) {
+      if (snapshot.entries.some(entry => entry.kind === "directory" && entry.name === name)) {
+        void cache.preload(name);
+      }
+    }
+  }, [cache, path, favorites, snapshot]);
+
   // A restored byte name may have no cached parent. Opening it should
   // never wait for an extra listing solely to disambiguate the title.
   let byteTitle: string | undefined;
