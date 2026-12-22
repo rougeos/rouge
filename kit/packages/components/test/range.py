@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """What a virtual list tells its app about the rows it shows (T471; protocol.md, `range`).
 
-The app (test/app/range.tsx, built by its part) has one list of 600 rows: a TemplateList whose
-rows are taller than its estimate, or a VirtualList. For each, scrolled to its end and to its
-middle:
+The app (test/app/range.tsx, built by its part) has one list of 600 rows, a TemplateList whose
+rows are taller than its estimate or a VirtualList, and a growing field under it with the focus,
+as Messages' thread and field. For each list:
 
-- **at-rest**: while the app commits elsewhere (a counter every 50 ms, as typing gives), the
-  list, which does not move, sends no `range`. Before T471 it sent the same range at every
-  build of its element: one a commit, about 18 a second here.
 - **end**: the range told when the list reaches its end ends at the row count and its first row
-  is not past its last (before, the template list's was [627, 600]).
-- **idle**: with nothing committing, no `range` and next to no CPU over a few seconds.
+  is not past its last (before, the template list's was [627, 600], as Messages' [601, 600]).
+- **at-rest**: while the app commits elsewhere (a counter every 50 ms), the list, at its end and
+  in its middle, sends no `range`. Before T471 it sent the same range at every build of its
+  element: one a commit, about 18 a second here.
+- **typing**: at its end, keys typed in the field (a commit and a run of the view each) send no
+  `range`; Return, which adds a row at the end, sends at most two, none past its last row. This
+  is the state in which Messages sent `[601, 600]` at each run of its view (T471's log).
+- **idle**: after that, nothing committing: no `range`, and next to no CPU over a few seconds.
 
 Range events are read from the lists probe (inspect `lists` with `record`), which notes each one
 the backend sends. Linux, in the shard's session:
@@ -23,7 +26,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from behaviour import check, failures  # noqa: E402
+from behaviour import check, failures, key, typed  # noqa: E402
 from kitapp import App  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "range.mjs")
@@ -80,6 +83,10 @@ def main():
         try:
             a.inspect.call("scroll", id="range-list", y=1e7)
             time.sleep(1.0)
+            got, _ = ranges_over(a, 0.5, lambda: typed("one more thing"))
+            check(f"range.{kind}.typing", got == [], {"keys": 14, "told": len(got), "first": got[:3]})
+            got, _ = ranges_over(a, 1.0, lambda: key("Return"))
+            check(f"range.{kind}.typing.sent", len(got) <= 2 and all(f <= l <= COUNT + 1 for f, l in got), {"told": got})
             rest, pct = ranges_over(a, SECONDS)
             check(f"range.{kind}.idle", rest == [] and pct <= IDLE_CPU_PCT, {"told": len(rest), "cpu-pct": pct, "at-most": IDLE_CPU_PCT})
         finally:
