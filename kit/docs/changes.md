@@ -29,11 +29,419 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. The menu bar, an early version** (T430; `apps/shell-menubar`). Nothing to change.
+  - A new shell piece: a black band 28 pt high along the top of the screen, its height reserved,
+    never taking the keyboard. At its start, the system menu's place (the icon set's asterisk, a
+    placeholder that opens nothing yet) and the focused app's name; at its end, the battery when
+    the machine has one, then the date and time.
+  - The name comes from the compositor's feed (`readsShellFeed`). Our apps are named from a small
+    table in the bar (`focusedAppName.tsx`); any other app is shown by the id its window gave. An
+    app that wants its name there sets the same `kit.id` it already declares; a new app of ours
+    gets its line in that table until the shell reads installed declarations.
+  - `kit/tests/lib/kitapp.py`: `App` takes `pass_fds`, descriptors the app inherits (the bar's
+    check hands it a feed that way). A check that starts an app needs nothing new.
+  - Its check is the behaviour part `menubar` (shard 1).
+
+- **Note. A Sidebar with `scrollFade`: its rows start on the content panel's top line, and its
+  scroll bar ends 2 points inside the panel's lines** (T298; `packages/components/src/sidebar.tsx`,
+  `FADE_TOP_INSET`, `FADE_BAR_INSET`). Nothing to change.
+  - The owner, 2026-12-22: "Let's go for Lines -2 for now." and "Let's do 0 for now."
+  - The list's content inset above its first row is 0 (it was 4), so the first section's title
+    sits 4 points higher. In the unified layout the bar's thumb stops 2 points below the
+    content card's top line and 2 points above its bottom line (it was on the lines), which is
+    10 points above the window's bottom. A Sidebar without `scrollFade` is unchanged.
+
+- **Note. What surrounds an animated size follows only when given the same spring** (T532;
+  docs/protocol.md, "Motion"). A `CrossFade` (with `resize` animated) or an `AnimatedNumber` moves
+  its own size on `spring-settle`, and what is beside it in the same row follows. A box around it
+  (a row centered in a wider box, a wrapper between it and its row) takes its new size and place
+  at once unless the box is given `spring-settle` too: give it that spring where it should follow.
+
+- **New. A table's icon column can draw its icons filled** (T521; `table.tsx`, `TableColumn`).
+  - Set `isIconFilled: true` on the column that has `icon` (the first): its icons are drawn as
+    their filled twins, in the outline's place, size and ink, on a selection too. A glyph with no
+    filled twin keeps its outline. Without it nothing changes. Canvas: "Table: filled icons".
+
+- **Act. Removed: `TableColumn.tone`** (T523; `table.tsx`). Every cell of a table is now in the
+  primary ink (the owner, 2026-12-22, in the Files round: "Let's have the table content text be
+  white, not grey (change base component)."), which reverses the lighter columns of 2026-12-18.
+  - What to do: delete `tone: "secondary"` from your columns; the type checker names each one.
+  - A selected row keeps its ink and a disabled row its dimmed text, as before.
+
+- **New. A table's icons can take a tone by row: `TableColumn.iconTone`** (T523).
+  - `iconTone: (row) => "primary" | "secondary" | "accent"` on the column that has `icon`: the
+    icon's ink at rest, `secondary` by default (today's look). A fixed set, never a free color.
+  - On a selected row: on the accent (with the focus) the icon takes the selection's ink and on
+    the tint the primary ink, as the text does; on a gray fill (the fill look, the accent without
+    the focus, an inactive window) it keeps its own tone, so a selected folder stays in the accent.
+  - Both are opt-in: an app's table keeps outline icons in the secondary ink until its column
+    sets `isIconFilled` and `iconTone` (kit's Files prototype has not, and stays as it was).
+    Canvas: "Table: filled icons".
+
+- **Note. A table's rows have an 8 pt inset above the first and below the last** (T523; the owner,
+  2026-12-22: "The table should have a little bit of y padding (change base component).", then
+  "More y padding.").
+  - It is inside the scrolling content: the rows scroll under the header through it, Home and End
+    and the keyboard's move to the first or the last row show it, and the scroll bar's track keeps
+    its ends. It is not a prop: an app that added its own padding around a table's rows drops it.
+  - Row heights do not change (20, 24 and 28 pt by size). Pictures of tables move down 8 pt.
+
+- **New. A shell piece's inspect tree holds its content, and the requests take a surface** (T543;
+  `crates/backend-rune`, `docs/backend.md`, "The inspect interface"). For the authors of shell
+  pieces and of their checks.
+  - `tree`: each `shellSurface` node now holds the surface's content, as a window's tree does
+    (roles, test ids, labels, states, bounds in the surface's points). A check finds a test id or
+    reads a text in a piece with `find`, instead of reading the display's pixels.
+  - `act`, `idle`, `drawn` and `snapshot` take `"surface"`, the surface's name
+    (`app.inspect.idle(5, surface="menu-bar")` in `kitapp`). Without one they take the one surface
+    shown, and answer an error when none or several are. Name the surface in a piece's checks, so
+    that a second surface in the same app does not break them.
+  - On a surface, `act` sends a press only, as a pointer press at the node; `focus` answers an
+    error. `snapshot` answers an error: a surface's picture is what the display shows there,
+    `kitapp.surface_picture(app, surface, rect, path)`, at the place the check gave the surface.
+
+- **Note. Fix: a live query first read inside a transaction that fails no longer shows the undone
+  write** (T509; `packages/live-query`). Nothing to change in an app's code, and a query may
+  still be created (`useLiveQuery`, `LiveDb.entry`) while a write is open.
+  - What was seen: a query first read inside `transaction`, after a write in it, kept what it
+    read when the transaction threw. Its next read gave rows that were never saved, and a reader
+    that subscribed to it kept them until the next write to its tables. Readers made before the
+    transaction were not affected.
+  - Now such a query is run again as the rollback happens: its next read is what SQLite holds, and
+    a reader subscribed meanwhile is told. A nested transaction that throws does the same for
+    what was read inside it, which then reads the outer one's state.
+  - A query that cannot run after the rollback (it read a table the transaction made) gives its
+    error to its readers. The caller of `transaction` always gets the transaction's own error.
+  - A transaction that commits is unchanged: no extra run, and a query first read inside it shows
+    what was committed. A workaround in an app (reading outside the write first) can stay.
+- **Fix. A flick glides under Reduce Motion** (T469; docs/scrolling.md, "Under Reduce Motion").
+  Nothing to change in an app.
+  - With the system's Reduce Motion on, a list stopped dead where the fingers lifted, and did not
+    stretch past its end. Now it glides, stretches and returns as it does with the setting off.
+    That is on a touchpad, a mouse that scrolls with phases and a touch screen, on Linux and macOS.
+  - The owner, 2026-12-22: "Glide as usual: the glide is the person's own gesture, not an
+    animation we start".
+  - What an app starts still jumps under the setting: a scroll asked by code, a scroll into view,
+    a wheel click's smooth step, a fling asked by code.
+- **Act. CrossFade's `whileChanging` is removed** (T342; D214, refined).
+  - An app that passes it deletes the prop. Nothing else changes.
+  - A change during a cross-fade now always waits for it to end and then goes to the latest:
+    the behaviour the owner chose, and what the default did before.
+  - The owner, 2026-12-22: "Ok yeah the held strategy is good. Ship it."
+  - In this repository, the now-playing prototype's title was the one user; it now uses the
+    control with no prop. There is no `apps/` folder on `main` yet, so no app uses it.
+
+- **New. An app that runs without a window** (T486, D225; docs/app-structure.md, "An app that runs
+  without a window").
+  - Declare `"runsWithoutWindow": true` in the `kit` section of the app's `package.json`. The
+    person's close of its window then closes the window and leaves the process, with everything
+    the app holds (a cache, live queries, watches), so that its next window opens at once.
+  - Render the window's content inside a `<Window onClose={…}>` from `@rouge-kit/react`. Rendered,
+    the window opens; removed, it closes. In `onClose` the person has closed it: remove the
+    `<Window>` (and retire the window, D501). One window at a time for now.
+  - `onClosing` then gets `"quit"` and `"ended"`, never `"closed"`. `kit-react start --windowless`
+    starts the app with no window, and `isWindowlessStart()` says so.
+  - Who: our own system apps (Files first). An app without the field sees no change, and a
+    `<Window>` in it only renders its content.
+  - Not yet: a launch that reaches the running app (opening a folder in it), several windows, a
+    status icon for apps that are not ours. They come as the next steps of
+    `docs/proposals/app-lifetime.md`, section 9.
+
+- **Note. Fix: a virtual list that does not move no longer tells its app its range again** (T471;
+  `crates/backend-rune/src/rows.rs`, `report_range`). Nothing to change.
+  - Before, a `VirtualList` or a `TemplateList` sent `onRange`'s event again at every build of
+    its element, that is at every run of the view: one per commit anywhere in the app, and one
+    per key while typing. Measured on 600 rows with a commit every 50 ms: 18 events a second, all
+    the same range; Messages, sending in its long conversation, `[601, 600]` at each run of its
+    view. The app's commits were not changed by it: no loop. Now the range is sent only when it
+    changes.
+  - At a list's end, the range is the last rows a viewport holds, ending at the row count. Its
+    first row is never past its last: a list whose rows are taller than their estimate told
+    `[627, 600]` before. The range is empty only for an empty list (`0, 0`).
+  - Checked by the behaviour part `range` (`packages/components/test/range.py`).
+
+- **New. A text area corrects a typing slip on Linux** (T343; D216, D221;
+  `crates/autocorrect/README.md`).
+  - By default a `TextArea` corrects (`spelling="correct"`), a `TextInput` only marks misspelled
+    words (`"check"`), and a `SearchField` does nothing (`"off"`). A secure field is always off,
+    whatever it is given.
+  - What correcting does: when a word ends (a space, Return or punctuation), a slip is replaced
+    only when one correction is near certain ("becasue" becomes "because"). Backspace or Undo
+    right after gives back what was typed, and that word is then left alone in that place.
+  - To turn it off in a field: `spelling="check"` to mark only, or `spelling="off"` for nothing.
+    Do so for a field whose text is not prose, even in a text area (code, a list of names or
+    identifiers). The Rust interface takes the same value.
+  - Where: on our OS (and any Linux with the checker's dictionaries). On macOS nothing is
+    corrected yet: the system's own correction is not built. The canvas entry "Text fields:
+    autocorrect" stands a word list in for the dictionary there, as a dev setting.
+  - In the apps today: the Tasks app's text areas (a new task's goal, the thread's message, a
+    choice's text) and the Messages prototype's draft now correct on Linux; nothing changes for
+    them on a Mac. The fields that already set `spelling="off"` are unchanged.
+- **Note. The request `{"op":"lift-return"}` is gone** (T331). It set, for a whole process, how
+  far a list springs on after fingers lift past its end; its earlier, deeper value was a switch in
+  the canvas's "Glide and stretch" entry, which the owner removed (2026-12-22: "The native setting
+  feels right: remove the switch"). A native list's return is now the only one, as it was by
+  default. No app in the repository sent it; one that does gets an "unknown request" answer.
+- **Note. The light window shadow is macOS's size, as the dark one already was** (T155;
+  design/tokens.md, "The window's shadow against macOS's"). Nothing to change.
+  - `shadow-window` in light is one layer, 0 18 41 at 42%: it reaches 51 points below the window
+    instead of 83. `shadow-window-inactive` in light is 0 7 17 at 24%: a little darker and larger
+    than before (18 points instead of 13). Dark is unchanged.
+  - Every light picture with a window in it changes around the window's edge.
+  - The largest window shadow is now 59 points in both appearances, so the compositor asks each
+    window's shadow piece with room for 59 points instead of 104 (`SHADOW_REACH_MAX`).
+- **Note. A text selection's highlight has square corners** (T207; docs/caret.md, "Selection").
+  Nothing to change.
+  - The owner, 2026-12-22: "Let's not round text selection."
+  - Everywhere: within one line and over several lines, in text inputs, text areas and search
+    fields, and in selectable text that is not a field. Over several lines the selection is still
+    one shape, each line it runs past the end of still reaches the text's edge, and the highlight
+    is still as tall as the line.
+  - It is the framework's one look (a constant of the core, `theme::SELECTION_RADIUS`), not a
+    prop or a token: an app's pictures of a selection change at its corners only.
+- **Note. A behaviour part is a file of its own** (T436). A part of
+  `packages/components/test/behaviour.sh` is now a file in `packages/components/test/parts/`,
+  `NNN-NAME.sh`, that declares its name and shard (`part NAME SHARD`), may build its test app
+  (`build`) and says how it runs (`run`). `tests/ci/behaviour-shards` is gone. Two branches that
+  each add a part add a file each and no longer conflict. An app's behaviour check is added the
+  same way ([making-an-app.md](making-an-app.md), "Checked in the workflow"). The parts are now in
+  four shards, one more job a run on each architecture, for about 3 minutes off a run's verdict.
+- **Note. Fix: on macOS a flick glides again after the fingers lift** (T457;
+  `crates/backend-rune/src/platform.rs`, the renderer's patch `own-glide.patch`). Since the
+  renderer's move to upstream's head on 2026-12-21, a list on macOS stopped where the fingers
+  left it. Nothing to change in an app; [scrolling.md](scrolling.md#the-systems-momentum-on-macos)
+  says what is done with the system's momentum.
+- **Note. The app's language reaches the text engine** (T371, D217). The renderer sends it before
+  the first commit and on each change (`onLanguageChange` and `languageTag` in `@rouge-kit/intl`;
+  the protocol's `language` request). Nothing to change: the interface is in English today, so
+  nothing drawn moves. With a language of its own, Han text takes that language's forms.
+- **Note. A script that Inter lacks is drawn in the system's sans-serif face for it** (T371; the
+  renderer's pin `pin-2026-12-22e`). On the image, Arabic, Hebrew, Thai and Devanagari came out in
+  DejaVu Sans, FreeSerif or FreeSans, at the wrong weights; they now come out in their Noto Sans
+  face at the weight asked. Nothing to change. The behaviour part `image-fonts` checks it against
+  the image's own fonts.
+- **Act. A command's id and a menu role are written in camelCase inside a part** (T094, D220;
+  [commands.md](commands.md), "Ids"). The id stays lower case and dotted: `file.new-folder` is now
+  `file.newFolder`, `go.enclosing-folder` is `go.enclosingFolder`, and the standard Select All is
+  `edit.selectAll` (it was `edit.select-all`). What an app's author changes:
+  - every `command("…")` id with a hyphen or an underscore inside a part, and the same id's key
+    in the shortcut table (`defineShortcuts`) and its alternates;
+  - `role("select-all")` becomes `role("selectAll")`; the other roles are one word and do not
+    change;
+  - a check, a test or a tool that names an id: the inspect document's `commands[].id`, a menu
+    item's value (`edit.selectAll`, `go.place:documents`; the title after the colon keeps its
+    hyphens), and a test id built from a value (`…-menu-file.newFolder`).
+
+  The type checker refuses the old spelling where the id is written in the call, and the module
+  throws as it loads, with the spelling to write:
+  `kit: commands: "file.new-folder" is not a command id (D220: lower case and dotted, at least two
+  parts, each starting lower case and holding only letters and digits, camelCase inside a part):
+  write "file.newFolder"`.
+- **Act. Two enabled handlers for one command at one depth throw in a development build** (T094,
+  D220; [commands.md](commands.md), "Resolution"). An app that had such a conflict, which was
+  only logged, now fails in development as soon as the commit that made it is done, with a
+  message naming the command and the scopes. A release build logs it once, runs nothing and
+  draws the command disabled, as before. A panel swapped in one commit, a list re-keyed and a
+  strict-mode double mount are not conflicts. Two panels that each handle one command are not
+  either, once each is a focus scope (below).
+- **New. Focus scopes: two panels of one window, each with its own Delete or Select All** (T094,
+  D220; [commands.md](commands.md), "Focus scopes"). `<CommandScope name="…" isFocusScope
+  className="grow">` makes a panel that keys and the menu bar reach only while the focus is in
+  it, or was in it last; a button or a context menu inside it runs its command whatever the
+  focus. It draws one element (a column) around its children; `className` is that element's one
+  adjustment in its parent's layout. The inspect document's new `focus` names the current panels.
+  The canvas has a page for them, Focus scopes: two lists side by side. Note for the
+  lock file: `@rouge-kit/commands` now depends on `@rouge-kit/style` (one line of
+  `package-lock.json`).
+- **New. A list or a table can take the focus at start: `shouldAutoFocus`** (T094), with a
+  field's rule: as it appears, the first element of the change that asks, only when nothing in
+  the window has the focus, never inside an `ignoresAutoFocus` container (a canvas entry). It is
+  how a window names the panel it starts in. `autoFocus` on a host element is no longer for
+  fields only: any focusable element may ask (docs/protocol.md, `autofocus`).
+- **Note. `Table`'s `shouldAutoFocus` follows that rule now** (T094). It used to take the focus
+  in any case, a canvas entry's included; no app of ours used it.
+- **Note. The inspect interface's `act` acts on what the app has answered** (T440;
+  `crates/backend-rune/src/inspect.rs`, docs/backend.md). Nothing to change.
+  - An `act` now waits, up to 2 s, until the app has answered every event sent before it, then
+    acts. Two acts back to back, the first enabling the second's control, used to be refused at
+    times ("target declined action"); a check no longer needs a wait between them.
+  - A refusal that remains says why, after 200 ms with nothing outstanding or after the 2 s.
+  - Real pointer and keyboard input that comes before the app's answer is still judged against
+    the tree from before it, and lost on a control that answer enables (T444, being designed).
+- **Note. A part of the behaviour suite whose script stops says so** (T440;
+  `packages/components/test/behaviour.sh`). A script that ends on an error or its timeout gets a
+  FAIL line naming it, the error, its line and the last check it printed.
+- **New. `corner-smoothing-bar-pill`: the longer, smoother end of the black pills that grow out
+  of the bar** (T347; [design/tokens.md](../design/tokens.md), "The bar's black pills").
+  - What it does: written beside `rounded-full corner-continuous`, each end of the pill runs 1.25
+    times its half height along the long edge instead of once, its curvature growing from nothing
+    where it leaves the edge; the tip stays round. It applies only while the radius is a pill's.
+  - Where it is used: the overlay's pill and the now-playing pill that grow out of the black bar,
+    and the liquid scene's pill, by the owner's choice (owner, 2026-12-22: "Let's go with 0.25
+    for the bigger black pills. Let's keep what we had before for the rest."). It is not a general
+    recommendation: every other pill (buttons, switches, badges, tracks) keeps `rounded-full`
+    as it is.
+  - The utility takes theme values only (`--corner-smoothing-*` in `design/theme.css`); there is
+    no arbitrary `corner-smoothing-[…]` value, and Rust's `tiwi!` takes the same classes.
+- **Act. A write an app holds is finished in `onClosing`, and nothing else runs as the process
+  ends** (T432; [app-structure.md](app-structure.md#when-the-process-ends)).
+  - What runs: `onClosing(handler)` from `@rouge-kit/react` is called once when the last window
+    closes, when the app quits, and on SIGTERM, SIGHUP or SIGINT, with the reason `"closed"`,
+    `"quit"` or `"ended"`. It returns the function that removes the handler.
+  - When the process ends: once every handler has settled, or 200 ms after the event.
+  - Nothing else runs at the end, on Linux or on macOS: not `process.on("exit")`, not
+    `beforeExit`, and not code after `render`. An app that saved anything there lost it.
+  - What to do: move such a save into a controller's effect with `onClosing` (the template is in
+    app-structure.md), and keep writing as the person works. A crash, a kill or a power cut gives
+    no event.
+  - Signals: before, each of the three killed the app (in the worker model whatever listener it
+    had registered). Now they end it with status 0, after the event. With the interface-thread
+    model, an app's own `process.on` for one of them replaces the framework's catch.
+- **Note. The canvas's control socket goes when the canvas closes** (T432): its socket file and
+  session record are removed in the same event, and `control-closed` is logged with the reason.
+  Before, both were left behind until the next session read them.
+- **Note. `notifyOnNextCommit` answers every caller waiting for the same commit** (T349, T433).
+  Before, only the last caller in a commit was answered and the earlier promises never settled.
+  Nothing to change. `AnimatedNumber` now waits for this notice, so its queue counts from when a
+  roll is on screen and not from the commit. A place's rolls are drawn at least 120 ms apart
+  even on a loaded machine. A frame that the screen never shows (T442) is still not covered.
+
+- **Act. One npm workspace, at the repository's root; our apps in `apps/`** (T244). The
+  repository's `package.json` and its one `package-lock.json` hold the framework's packages and
+  every folder of `apps/` (the pattern `apps/*`); `kit/package.json` and `kit/package-lock.json`
+  are gone, and the packages are installed in the root's `node_modules`. A new app, from the
+  root: `npx kit-react create apps/<name> --id io.rouge.<Name> --name "<Name>"`, then `npm
+  install` at the root, which adds the app's two lines to the lock (commit them with the app).
+  `npm ci`, `npm test` and `npm run typecheck` still work from `kit/`. A checkout or worktree
+  made before this, once, from the repository's root: `rm -rf kit/node_modules && npm ci`
+  (`npm test` fails until then; on the Mac, `kit/apps/canvas/dev/build-mac` does both itself).
+  The rest is in [making-an-app.md](making-an-app.md), "Where an app lives".
+
+- **New. A piece of the desktop can read the compositor's feed** (T431; `readsShellFeed`,
+  `shellFeed()`; [shell-surfaces.md](shell-surfaces.md), "The compositor's feed").
+  - A piece that declares `"readsShellFeed": true` (with `hasWindow` false) gets `feed = yes` in
+    its piece file, and the feed's descriptor from `shellFeed()` in `@rouge-kit/react`: today,
+    which window has the focus.
+  - Every other app gets `undefined`. Do not read `ROUGE_SHELL_FEED` from the environment: the
+    launcher removes it.
+- **Note. A child of a piece no longer inherits the names of the piece's descriptors** (T431).
+  The environment an app's code starts with no longer has `WAYLAND_SOCKET` or
+  `ROUGE_SHELL_FEED`, and both descriptors are close-on-exec. Nothing to change in an app.
+- **Note. A transaction inside another is a savepoint, and a bigint works as a query's parameter**
+  (T435; `packages/live-query`). Nothing to change: no app here nests a transaction or passes a
+  bigint.
+  - A `transaction` called inside another that throws now undoes its own writes, and only them.
+    The outer one may catch the error and commit the rest; a table that only the undone part wrote
+    is not published. Before, the undone part's writes were committed with the rest. An app that
+    caught such an error and counted on those writes being kept would now lose them: none does.
+  - A bigint parameter (`1n`) no longer throws in `useLiveQuery` or `LiveDb.entry`. `1n`, `1` and
+    `"1"` are three queries with the same result; equal bytes (`Uint8Array`) are one query.
+
+- **Note. The framework's checks draw less of the same thing** (T418). The pictures job draws
+  the prototypes (`apps/prototypes`) at scale 2 only; the components, the Tasks app and the
+  examples are still drawn at both scales. The conformance group `clean-install` loads every
+  entry file after a clean `npm ci` and draws the first entry of each, through a new snapshot
+  option, `kit-canvas snapshot --one-per-file`. Two behaviour parts changed shard (`settled` to
+  shard 2, `switch` to shard 3). Nothing changes for an app; a check of a prototype that only
+  scale 1 would show is now seen on the Mac or in the canvas, not in CI.
+- **Note. Two fingers resting on the touchpad stop a glide, on Linux** (T449): our compositor
+  now forwards the input library's hold (fingers down and still, about 40 ms after they land), and
+  the renderer's Wayland seat takes a two-finger hold as a touchpad scroll's start, which catches
+  a glide as a macOS touch does. One finger does not. A list springing back from past an end is
+  held while the fingers rest, as on macOS in our framework. Nothing to change in an app. The pin
+  moved for it (to `28df50bc`, tag `pin-2026-12-22f`, on T371's `32f51fd9`; `kit/Cargo.lock`
+  changed). A new behaviour part, `hold` (shard 2, under our compositor only), checks it.
+- **Note. A flick on Linux can go further than the finger moved** (T404): our compositor's
+  mapping of a finger's travel can now grow with the fingers' speed (`set_scrolling`'s `top` and
+  `v_grow`, desktop/compositor/README.md). Its default is unchanged until the owner has tried it on
+  the hardware. Nothing to change in an app: the app still glides from what it receives.
+- **Note. A flick glides the same however late an app reads it, on Linux** (T404): the renderer
+  now times each Wayland scroll by the compositor's time for it, as it times one on macOS by the
+  event's own time. Before, a busy app read a flick's movements together and its glide changed
+  with the app's frames. The pin moved for it (to `de03c1af`, which holds this fix, `d86d455f`, and
+  T410's; `kit/Cargo.lock` changed); nothing in an app changes.
+- **New. A behaviour check of a flick read late** (`flick`, shard 2,
+  `packages/components/test/flick.py`): three flicks sent under our compositor must each travel
+  their expected distance, and as far when the app reads their movements a frame late, or all at
+  once after the lift, as when it reads them at once.
+
+- **Note. Live queries: a saved write is never reported as failed, and each query follows its own
+  tables** (T394, T393, T396; `packages/live-query`). Nothing to change in an app that names
+  every table its query reads.
+  - `transaction` returns its value once the commit is done. A query that fails when it re-runs
+    after the write keeps its last result, and `useLiveQuery` throws that error to its own
+    component (its error boundary), as at its first run; the other readers draw the write.
+    Before, the caller got an error for an edit that was saved, and a retry saved it twice.
+  - A transaction that could not begin (a locked database) no longer leaves the next one
+    running without a transaction.
+  - Two readers of one SQL with different lists of tables are two queries: each re-runs on its
+    own tables. A query that left out a table it reads may have been kept current by another
+    reader that named it; it is not any more. Readers with the same tables, in any order, still
+    share one query.
+  - A write between a render and its subscription, from this app or another process, is drawn.
+
+- **Act. A shell surface that reserves space declares its thickness** (T390): `thickness`, its
+  size across its edge in points, beside `isSpaceReserved`
+  (`<ShellSurface edge="bottom" isSpaceReserved thickness={33}>`). Its space then reaches the
+  compositor with the surface's first commit, before it has drawn, so the session's first windows
+  are never placed behind it. Without a thickness the surface is not shown, and a line says why.
+  Content taller than the thickness is clipped, and said once. The development strip declares 33.
+  The rules are in [shell-surfaces.md](shell-surfaces.md).
+
+- **Note. A start that cannot load the app ends with one line and status 1** (T384). A bundle that
+  is missing, unreadable or throws while it loads used to leave a process running with no window.
+  It now writes `kit-react start: …` with the bundle's path and exits with status 1 within a
+  second. Closing an app's last window also ends its process at once: code placed after the
+  launcher's call no longer runs, and an app must not keep a write for that moment (T432 decides
+  what an app may rely on there).
+
+- **Note. An app at rest no longer wakes the processor 50 times a second** (T416). The thread
+  that watches for an app that stops answering (`kit-busy`) used to poll every 20 ms in every
+  process of ours, apps and shell pieces alike; it now parks while no script runs on the
+  interface thread and no event waits for the app, and polls only while one does. An idle app
+  went from about 39 wake-ups a second to about none. Nothing changes for an app: the busy state
+  is noticed as fast as before. The inspect request `busy` also answers `watcher`
+  (`parked`, `wakes`), and the conformance group `busy` holds both: a stall that begins while
+  the watchdog is parked, and an idle app's wake-ups.
+
+- **Act. The library's own words are messages, and its text props take `Text`** (T170, second
+  stage; `Text` is `string | Msg` from `@rouge-kit/intl`). What an app changes:
+  - `strings` and `Strings` are gone from `@rouge-kit/components`, and so is the `Sidebar`'s
+    `strings` prop. A library word (Close, Search, No Items…) is a message like any other; an
+    app will change it through its own catalog, when catalogs come (the plan's stage 4).
+  - A text prop of a control (`label`, `title`, `subtitle`, `placeholder`, `emptyText`, any
+    `…Label`) and a command's or a menu's `title` take a message: write `` t`…` ``.
+  - Code that reads such a value back gets a `Text`, not a `string`. To show it as plain text,
+    write `String(value)`; to make an id, a key or a test id from it, write `sourceOf(value)`
+    (from `@rouge-kit/intl`), which gives the English as written, the same in every language.
+  - Key names in shortcuts (Space, Ctrl, Esc…) are messages too; `formatShortcut` gives them in
+    the app's language.
+- **Act. The build reports text that is not a message.** Text drawn by an element, a string
+  child, or a string given to a text prop (the names above, `alt`, `description`, `aria-label`,
+  `aria-description`) outside `<Tr>`, `t`, `plural` or `select`:
+  - an **error** in the component library (`packages/components/src/`);
+  - a **warning** in an app;
+  - nothing in a canvas entry (`*.canvas.tsx`) or a test, nor under `test/`, `tests/`,
+    `entries/` or `examples/`.
+
+  The level is decided in one place, `unwrappedLevel` in `packages/intl/src/transform.mjs`. A
+  local named `t` in a file that imports `t` is also a warning: rename the local. The
+  framework's own sources have none of those (`packages/intl/test/workspace.test.mjs` fails on
+  one).
 - **Note. The renderer moved to a newer upstream** (T042). Nothing in what an app writes changed.
   On Linux a window can now be drawn by the GPU through Vulkan; the inspect interface's `window`
   answer says what drew it (`drawnOn`). Spell checking uses the renderer's own engine.
 - **Note. A finger scroll on Linux moves a list by the distance the finger moved** (T369); it was
   about twelve times too far. Nothing to change in an app.
+- **Note. On Linux a window is never smaller than the minimum it states** (T410;
+  [shell-surfaces.md](shell-surfaces.md), `minSize`). The minimum is `kit.minSize` in the app's
+  package.json; without it, 420 by 400, or the size the window opens at where that is smaller.
+  A size asked below it is given the minimum on that axis, and the app's log says so in one line
+  (`kit: the window was asked to be 528x288 points and was given 528x400, …`). The inspect
+  interface's `resize` now answers the size the window was given. On macOS a size asked is given as asked, below the minimum too: the minimum holds only a person's
+  resize (checked on the macOS test VM, T410).
+  A window cannot change its minimum while it is open; say so to the framework's coordinator if
+  an app needs that (a compact mode, a panel that collapses).
 
 ## 2026-12-21
 

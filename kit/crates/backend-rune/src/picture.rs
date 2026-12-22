@@ -110,6 +110,8 @@ fn paint(spec: Spec, pixels: Option<(u32, u32)>, batch: Batch) -> Result<Picture
             if let Some(f) = FAMILIES.get() {
                 app_spec.families = *f;
             }
+            // Square selection highlights, as a window draws them (paint::selection_look).
+            crate::paint::selection_look();
             let mut rt = App::new(app_spec).presence_opt_in(true).headless_runtime((spec.width, spec.height), Env::new(spec.is_dark(), spec.scale));
             rt.set_renderer_kind(RendererKind::Cpu);
             rt.set_transparent(true);

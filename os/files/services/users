@@ -14,9 +14,15 @@
 # Existing users of ours: none (the account service runs as root; people's
 # accounts are 1000 and up, from the service's records).
 #
-# name             number  service (its element)
-rouge-example      850     services/example/example.bst
-rouge-audio-dsp    851     services/audio-dsp/audio-dsp.bst
+# A hardware variant's own service (os/docs/hardware-variant.md): its user is
+# rouge-<variant>-<service> and its element is the variant's,
+# variants/<variant>/<service>.bst.
+#
+# name                   number  service (its element)
+rouge-example            850     services/example/example.bst
+rouge-apple-biometrics   851     variants/apple/biometrics.bst
+rouge-apple-fwextract    852     variants/apple/fwextract.bst
+rouge-audio-dsp          853     services/audio-dsp/audio-dsp.bst
 
 # Names the base already uses (its own units, programs and folders): no
 # service may take one, or the start of one (rouge-machine would cover
@@ -24,6 +30,7 @@ rouge-audio-dsp    851     services/audio-dsp/audio-dsp.bst
 # with a rouge-* unit that no line here or above covers, so this list
 # cannot fall behind.
 reserved rouge-accounts
+reserved rouge-apple
 reserved rouge-compositor
 reserved rouge-crash-logs
 reserved rouge-dev-apps

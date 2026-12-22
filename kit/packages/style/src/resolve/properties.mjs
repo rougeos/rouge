@@ -389,6 +389,11 @@ export const PROPS = {
   },
   "--ui-group": () => r({ group: true }),
   "--ui-corner": (v) => r({ curve: v.trim() }),
+  // A pill's longer, smoother end (corner-smoothing-*, a theme value).
+  "--ui-corner-smoothing": (v) => {
+    const s = parseFloat(v);
+    return Number.isFinite(s) && s >= 0 ? r({ cornerSmoothing: s }) : no(`corner smoothing ${v.trim()} (a theme value, corner-smoothing-bar-pill)`);
+  },
   "--ui-bar-top": spacing("bar_top"), "--ui-bar-bottom": spacing("bar_bottom"),
   "--ui-bar-start": spacing("bar_start"), "--ui-bar-end": spacing("bar_end"),
   "--ui-bar-edge": spacing("bar_edge"),

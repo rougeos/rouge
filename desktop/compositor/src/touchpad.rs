@@ -25,12 +25,16 @@ impl Settings {
     /// for it:
     /// - Tap to click on: the owner asked for it ("we'll need an option to
     ///   support tap-to-click"); the input library has it off by default.
-    /// - Tap and drag on: with taps on, a tap then a touch that moves drags.
+    /// - Tap and drag off: with it on, every single tap waits for a possible
+    ///   second touch before its click is sent, and the owner found taps
+    ///   late on the laptop; with it off they said "Yeah that's much better"
+    ///   (2026-12-21, relayed by the Mac coordinator). macOS ships with
+    ///   dragging by tap off too. It stays a setting (`set_touchpad`).
     /// - Natural scrolling on: the content follows the fingers, as our apps'
     ///   scrolling was designed for (kit/docs/scrolling.md).
     /// - Disable while typing on: a palm on the pad while typing does not
     ///   move the pointer or click.
-    pub const DEFAULT: Settings = Settings { tap_to_click: true, tap_and_drag: true, natural_scrolling: true, disable_while_typing: true };
+    pub const DEFAULT: Settings = Settings { tap_to_click: true, tap_and_drag: false, natural_scrolling: true, disable_while_typing: true };
 
     pub const NAMES: [&'static str; 4] = ["tap_to_click", "tap_and_drag", "natural_scrolling", "disable_while_typing"];
 
@@ -230,7 +234,8 @@ mod tests {
     #[test]
     fn each_setting_reaches_its_call() {
         let mut p = touchpad();
-        let a = apply(&mut p, &Settings::DEFAULT);
+        let all = Settings { tap_and_drag: true, ..Settings::DEFAULT };
+        let a = apply(&mut p, &all);
         assert_eq!((p.tap, p.drag, p.natural_on, p.dwt_on), (Some(true), Some(true), Some(true), Some(true)));
         assert_eq!(a, Applied { tap_to_click: Some(true), tap_and_drag: Some(true), natural_scrolling: Some(true), disable_while_typing: Some(true) });
 
@@ -248,6 +253,19 @@ mod tests {
             let want = Settings::NAMES.map(|n| Some(n == name && name != "tap_and_drag"));
             assert_eq!(got, want, "{name}");
         }
+    }
+
+    /// T370: by default a tap clicks at once, without tap and drag (its
+    /// wait for a second touch made taps late); the rest on.
+    #[test]
+    fn the_default_taps_to_click_without_tap_and_drag() {
+        let d = Settings::DEFAULT;
+        assert_eq!((d.tap_to_click, d.tap_and_drag, d.natural_scrolling, d.disable_while_typing), (true, false, true, true));
+        let mut p = touchpad();
+        let a = apply(&mut p, &d);
+        assert_eq!((p.tap, p.drag, p.natural_on, p.dwt_on), (Some(true), Some(false), Some(true), Some(true)));
+        // Every call was taken, tap and drag's (told off) too.
+        assert_eq!(a, Applied { tap_to_click: Some(true), tap_and_drag: Some(true), natural_scrolling: Some(true), disable_while_typing: Some(true) });
     }
 
     #[test]
@@ -308,6 +326,8 @@ mod tests {
     fn settings_by_name() {
         let mut s = Settings::DEFAULT;
         for n in Settings::NAMES {
+            assert_eq!(s.get(n), Some(n != "tap_and_drag"));
+            assert!(s.set(n, true));
             assert_eq!(s.get(n), Some(true));
             assert!(s.set(n, false));
             assert_eq!(s.get(n), Some(false));

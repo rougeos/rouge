@@ -90,6 +90,14 @@ from a hash of the text and its context note, whatever the length of the sentenc
 - Code that needs a plain string must ask for one (`t.string`), and such a string does not
   follow a change of language.
 
+## Refined 2026-12-22: an app's name
+
+Stage 1 raised one question this record had not met: is an app's name translated? macOS translates the display names of its own apps and leaves other makers' names as they are.
+
+The owner, answering task T170: "An app's name is a message: our own apps' names can be translated, as macOS does."
+
+So a first-party app writes its name as a message. The other options put to the owner were a name fixed in every language, and deciding app by app later. The owner gave no reason beyond the answer. The rule is in `kit/docs/component-style.md`, "Text".
+
 ## Links
 
 - Refines [D95](D095-localization-from-the-first-release-our-own.md); the goal is

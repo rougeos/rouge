@@ -9,16 +9,16 @@
     kit/tests/tools/ci pictures [BRANCH] DIR    downloads the pictures (arm64) of the newest finished
                                                 run to build/DIR
     kit/tests/tools/ci x86 [BRANCH]             starts a run of the branch as pushed with the x86_64
-                                                jobs too; it replaces the branch's run in progress
+                                                jobs too (after its arm64 tests have passed); it
+                                                replaces the branch's run in progress
     kit/tests/tools/ci macos [BRANCH]           the same with the macOS job
     kit/tests/tools/ci all [BRANCH]             the same with both
-    kit/tests/tools/ci painter [BRANCH]         the same with our compositor built, for the painter's
-                                                check (behaviour-2; T258)
 
 BRANCH defaults to the current branch. Polls no faster than every two minutes (the API's rate
 limit is shared by every agent). x86_64 jobs are reported but do not fail the run. A kit/
 branch's run has the x86_64 jobs only when asked or when the branch changes what differs between
-architectures, and the macOS job only when asked or when it changes Rust or its build
+architectures, and then only after its arm64 tests have passed, unless the head commit holds
+[x86_64-now] (T417); and the macOS job only when asked or when it changes Rust or its build
 (kit/docs/ci.md, "What runs where").
 """
 import json, os, re, subprocess, sys, time
@@ -77,13 +77,27 @@ def fail_lines(job_id):
     return [l for l in out if not (l in seen or seen.add(l))]
 
 
+def plan_x86(job_id):
+    """The plan job's answer for x86_64: ("yes" or "no", its reason), or None when its log cannot
+    be read. The plan prints `x86_64 jobs: yes (...)` or `x86_64 jobs: no (...)` (kit.yml)."""
+    log = gh("api", "--allow-escape-sequences", f"repos/{{owner}}/{{repo}}/actions/jobs/{job_id}/logs", check=False)
+    for line in ANSI.sub("", log).splitlines():
+        m = re.search(r"\bx86_64 jobs: (yes|no) \((.*)\)\s*$", line)
+        if m:
+            return m.group(1), m.group(2)
+    return None
+
+
 def report(run):
     st = state(run)
     print(f"{st}: run {run['databaseId']} on {run['headSha'][:10]} ({run['event']}, {run['createdAt']})\n  {run['url']}")
     jobs = json.loads(gh("run", "view", str(run["databaseId"]), "--json", "jobs"))["jobs"]
-    x86_skipped = any(j["name"] == "build (x86_64)" and j["conclusion"] == "skipped" for j in jobs)
+    # Two x86_64 builds exist (T417): at once (main, or [x86_64-now]) and after the arm64 tests (a
+    # branch). At most one runs, so a skipped x86_64 job says nothing and is not listed.
+    x86_builds = [j for j in jobs if j["name"].startswith("build (x86_64")]
+    x86_skipped = bool(x86_builds) and all(j["conclusion"] == "skipped" for j in x86_builds)
     for j in jobs:
-        if x86_skipped and "x86_64" in j["name"] and j["conclusion"] == "skipped":
+        if "x86_64" in j["name"] and j["conclusion"] == "skipped":
             continue
         res = j["conclusion"] or j["status"]
         took = ""
@@ -100,7 +114,21 @@ def report(run):
     if any(j["name"] == "build (arm64)" and j["conclusion"] == "skipped" for j in jobs):
         print("  nothing built: the branch changes nothing of kit's paths against main (the plan job says so; T375)")
     if x86_skipped:
-        print("  x86_64 not run on this branch (nothing architecture-specific changed; `ci x86` asks for it)")
+        arm_red = any(j["conclusion"] in ("failure", "timed_out") and "(arm64)" in j["name"] and j["name"] != "macos (arm64)" for j in jobs)
+        # While the arm64 tests run, the build after them is not listed yet, and the one at once is
+        # always skipped on a branch: the plan job's own answer says whether x86_64 is to come (T456).
+        after_listed = any(j["name"] == "build (x86_64, after arm64)" for j in jobs)
+        planned = None
+        if run["status"] != "completed" and not after_listed and not arm_red:
+            plan = next((j for j in jobs if j["name"] == "plan" and j["conclusion"] == "success"), None)
+            planned = plan_x86(plan["databaseId"]) if plan else None
+        if planned and planned[0] == "yes":
+            print(f"  x86_64 after arm64: the plan has it ({planned[1]}); it starts once the arm64 tests have passed (T417)")
+        elif planned is None and run["status"] != "completed" and not after_listed and not arm_red:
+            print("  x86_64: not known yet (the plan's answer could not be read); it comes after the arm64 tests if planned")
+        else:
+            print("  x86_64 not run on this branch: " + ("an arm64 test failed, and on a branch x86_64 runs, when planned, only after they pass (T417)"
+                  if arm_red else "nothing architecture-specific changed; `ci x86` asks for it"))
     if any(j["name"] == "macos (arm64)" and j["conclusion"] == "skipped" for j in jobs):
         print("  macos not run on this branch (no Rust or its build changed; `ci macos` asks for it)")
     return st, jobs
@@ -113,7 +141,7 @@ def failed(jobs):
 
 # The jobs that decide a run (x86_64 reports without deciding it). The run's test jobs appear in the
 # list only once their build has ended, so "every listed arm64 job has ended" is not enough: these
-# must all be there and ended. `behaviour (arm64)` ends after the three behaviour shards.
+# must all be there and ended. `behaviour (arm64)` ends after the behaviour shards.
 # Unit and pictures are one job since T152; a run of an older commit has them apart.
 COUNTED = ["build (arm64)", "macos (arm64)", "conformance (arm64)", "behaviour (arm64)",
            ("unit-pictures (arm64)", ("unit (arm64)", "pictures (arm64)"))]
@@ -181,7 +209,9 @@ def main():
         gh("run", "download", str(run["databaseId"]), "--name", "kit-pictures-ARM64", "--dir", dest)
         print(f"pictures of run {run['databaseId']} ({run['headSha'][:10]}) in {dest}")
         return 0
-    kinds = {"x86": ["x86_64"], "macos": ["macos"], "all": ["x86_64", "macos"], "painter": ["painter"]}
+    if cmd == "painter":
+        sys.exit("ci: every run of kit's jobs builds our compositor now (T437); `ci painter` is gone")
+    kinds = {"x86": ["x86_64"], "macos": ["macos"], "all": ["x86_64", "macos"]}
     if cmd in kinds and len(rest) <= 1:
         br = branch_of(rest)
         if not br.startswith("kit/"):

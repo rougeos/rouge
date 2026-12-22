@@ -11,8 +11,17 @@
 // - `hasSurfaces`: with `hasWindow: false`, false for a piece that draws nothing on screen at all
 //   (the desktop's painter, docs/painter.md): the launcher then runs its script with no drawing
 //   loop, so that the connection the shell hands it stays the script's own.
+// - `readsShellFeed`: with `hasWindow: false`, true for a piece that reads the compositor's feed
+//   to the shell's pieces (the focused window, docs/shell-surfaces.md, "The compositor's feed");
+//   `kit-react shell-piece` then writes `feed = yes` in its piece file, and the compositor hands
+//   it the feed. Default false: the development strip, the background and the painter never have it.
 // - `minSize`: `[width, height]` in points, the smallest the app's window may be made; none: kit's
 //   default (420 by 400), lowered to the window's size. Only for an app with a window.
+// - `runsWithoutWindow`: true for an app whose process stays when the person closes its window,
+//   with its state, and that opens and closes its window itself (`<Window>`,
+//   docs/app-structure.md, "An app that runs without a window"; T486). Only for an app with a
+//   window; its JavaScript runs in a worker (the default). Default false: the window's close ends
+//   the process.
 import { readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -60,6 +69,10 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.hasWindow !== undefined && typeof kit.hasWindow !== "boolean") throw new Error(`${file}: kit.hasWindow must be true or false`);
   if (kit.hasSurfaces !== undefined && typeof kit.hasSurfaces !== "boolean") throw new Error(`${file}: kit.hasSurfaces must be true or false`);
   if (kit.hasSurfaces === false && kit.hasWindow !== false) throw new Error(`${file}: kit.hasSurfaces is false only for an app without a window (kit.hasWindow false)`);
+  if (kit.readsShellFeed !== undefined && typeof kit.readsShellFeed !== "boolean") throw new Error(`${file}: kit.readsShellFeed must be true or false`);
+  if (kit.readsShellFeed === true && kit.hasWindow !== false) throw new Error(`${file}: kit.readsShellFeed is only for a piece of the desktop (kit.hasWindow false)`);
+  if (kit.runsWithoutWindow !== undefined && typeof kit.runsWithoutWindow !== "boolean") throw new Error(`${file}: kit.runsWithoutWindow must be true or false`);
+  if (kit.runsWithoutWindow === true && kit.hasWindow === false) throw new Error(`${file}: kit.runsWithoutWindow is for an app with a window (kit.hasWindow is false)`);
   if (kit.minSize !== undefined) {
     const isSide = (v) => Number.isInteger(v) && v >= 1 && v <= MIN_SIZE_CAP;
     if (!Array.isArray(kit.minSize) || kit.minSize.length !== 2 || !kit.minSize.every(isSide)) {
@@ -69,6 +82,7 @@ export function readDeclaration(dir = process.cwd()) {
   }
   return {
     id: kit.id, name: kit.name, hasWindow: kit.hasWindow ?? true, hasSurfaces: kit.hasSurfaces ?? true,
+    readsShellFeed: kit.readsShellFeed ?? false, runsWithoutWindow: kit.runsWithoutWindow ?? false,
     ...(kit.minSize ? { minSize: [kit.minSize[0], kit.minSize[1]] } : {}),
   };
 }
@@ -76,8 +90,9 @@ export function readDeclaration(dir = process.cwd()) {
 /**
  * Sets what the native module reads from the declaration (kit_core::backend::WindowSpec):
  * KIT_APP_ID (with `.Devel` in dev mode), KIT_SHELL for an app without a window, KIT_TITLE
- * from the name when none is set, and KIT_MIN_SIZE from the minimum size (the launcher's own
- * channel to the native module: the declaration is the only place an app states it).
+ * from the name when none is set, KIT_MIN_SIZE from the minimum size and KIT_RUNS_WITHOUT_WINDOW
+ * for an app that runs without one (the launcher's own channel to the native module: the
+ * declaration is the only place an app states it).
  */
 export function applyDeclaration(decl, { dev = false } = {}) {
   if (decl.id) process.env.KIT_APP_ID = dev ? `${decl.id}.Devel` : decl.id;
@@ -85,4 +100,6 @@ export function applyDeclaration(decl, { dev = false } = {}) {
   if (decl.name && process.env.KIT_TITLE === undefined) process.env.KIT_TITLE = decl.name;
   if (decl.minSize) process.env.KIT_MIN_SIZE = `${decl.minSize[0]}x${decl.minSize[1]}`;
   else delete process.env.KIT_MIN_SIZE;
+  if (decl.runsWithoutWindow) process.env.KIT_RUNS_WITHOUT_WINDOW = "1";
+  else delete process.env.KIT_RUNS_WITHOUT_WINDOW;
 }

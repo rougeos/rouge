@@ -13,7 +13,9 @@
 // default limit of 128.
 #![recursion_limit = "256"]
 
+mod autocorrect;
 mod busy;
+mod closing;
 mod drags;
 mod follow;
 mod group_focus;
@@ -64,6 +66,9 @@ use view::Host;
 
 static SINK: Mutex<Option<EventSink>> = Mutex::new(None);
 pub(crate) static HANDLE: OnceLock<Handle> = OnceLock::new();
+/// The smallest size the window states to the platform, in points (run_loop), for the log line
+/// of a resize that was given less than it asked (inspect.rs).
+pub(crate) static MIN_SIZE: OnceLock<(f32, f32)> = OnceLock::new();
 
 /// Where work for the state that holds the tree goes: the app's, or, once a shell surface has
 /// been mounted, the overlay's the tree moved into (shell.rs).
@@ -102,6 +107,11 @@ fn set_start(s: Start) {
     let (m, c) = &START;
     *m.lock().unwrap() = s;
     c.notify_all();
+}
+
+/// An app's thread is connected and has not ended: something will answer an event.
+pub(crate) fn connected() -> bool {
+    SINK.lock().unwrap().is_some() && !busy::gone()
 }
 
 pub(crate) fn emit(e: Event) {
@@ -163,10 +173,13 @@ pub fn with_launch(p: rune::ScrollPhysics, launch: kit_core::backend::GlideLaunc
     platform::with_launch(p, launch)
 }
 
-/// The same physics with a lift past an end returning as `lift` says (examples/scroll_trace.rs).
+
+/// Our scrolling on a window of the renderer's, of any state, as every app's window has it: the
+/// default physics, the wheel, and on macOS the system's momentum dropped (platform.rs), for the
+/// macOS flick check (examples/mac_flick.rs).
 #[doc(hidden)]
-pub fn with_lift(p: rune::ScrollPhysics, lift: kit_core::backend::LiftReturn) -> rune::ScrollPhysics {
-    platform::with_lift(p, lift)
+pub fn with_our_scrolling<S: 'static>(app: rune::App<S>) -> rune::App<S> {
+    platform::scrolling(app, kit_core::backend::ScrollPhysics::default()).on_window_event(platform::on_scroll_event::<S>)
 }
 
 /// Points one mouse-wheel line scrolls in the framework's own scrolling on macOS, shown at once
@@ -246,7 +259,9 @@ fn run_loop(w: WindowSpec) {
     let mut spec = AppSpec::<Host> { poll: Some(view::poll), on_key: Some(view::on_key), ..AppSpec::new(title, (w.width, w.height), Host::default, view::view) };
     // The smallest the window may be made: always kit's (the app's `kit.minSize`, else kit's
     // default lowered to the window's size), never the renderer's own default.
-    spec.min_size = Some(kit_core::backend::window_min_size(w.min_size, (w.width, w.height)));
+    let min_size = kit_core::backend::window_min_size(w.min_size, (w.width, w.height));
+    let _ = MIN_SIZE.set(min_size);
+    spec.min_size = Some(min_size);
     // The fonts of the two roles (kit_core::backend::Fonts), registered before the window opens
     // so the first frame uses them. Monospace text is shaped with ligatures off by the renderer.
     let interface = register_fonts("interface", &w.fonts.interface);
@@ -268,10 +283,27 @@ fn run_loop(w: WindowSpec) {
     // A fallback font that is not cached (a script no loaded font covers) loads before the frame
     // that needs it is drawn: the first frame shows the text in it, never missing-glyph boxes
     // that a later frame corrects (D70; the renderer's patch, patches/rune; T356).
+    // Square selection highlights (paint::selection_look), set before the first frame.
+    paint::selection_look();
     let app = App::new(spec).presence_opt_in(true).fallback_fonts_before_drawing(true).effect_compositor(scene::Scenes::default());
+    // The app's last moment as its process ends (closing.rs, docs/app-structure.md): a close the
+    // person asked for is noted for the reason, and the renderer waits for the app's answer to
+    // `closing` before its fast exit. Its own timeout is a margin past ours, which closing.rs keeps.
+    let app = app
+        .on_close_request(closing::close_requested)
+        .on_quit_cleanup(kit_core::backend::CLOSING_BOUND + Duration::from_millis(100), closing::cleanup);
     // An app of shell surfaces opens no window: its tree waits in the app's state until the
     // first surface is mounted (shell.rs).
     let app = if w.shell { app.windowless() } else { app };
+    // An app that runs without a window keeps its process and its state when its window closes,
+    // and gives back the window's drawing parts until it opens one again (closing.rs; T486). It
+    // starts with none when asked (`kit-react start --windowless`).
+    closing::RUNS_WITHOUT_WINDOW.store(w.runs_without_window, std::sync::atomic::Ordering::Relaxed);
+    let app = match (w.runs_without_window, w.starts_windowless) {
+        (true, true) => app.windowless().release_gpu_when_closed(),
+        (true, false) => app.keep_running().release_gpu_when_closed(),
+        (false, _) => app,
+    };
     // The window's frame first: on Linux it may ask the compositor (shape.rs), which the
     // platform's frame hooks then need to know.
     let app = platform::apply(window::apply(app, w.title_bar, w.shell), w.platform).args(rune_args(&w)).on_frame_encoded(|f: &rune::FrameEncoded| {
@@ -289,10 +321,11 @@ fn run_loop(w: WindowSpec) {
         eprintln!("kit: inspect socket {path}: {e}");
     }
     busy::start_watchdog();
+    closing::catch_signals();
     set_start(Start::Ready);
+    // Does not return once the app has quit: the renderer ends the process itself (its fast exit),
+    // after the app's last moment (closing.rs).
     app.run();
-    busy::closing();
-    emit(Event::Closed);
 }
 
 impl Backend for RuneBackend {
@@ -340,8 +373,8 @@ impl Backend for RuneBackend {
     }
 
     #[cfg(target_os = "linux")]
-    fn painter_serve(&self, set: &str, sink: kit_core::painter::Sink) -> Result<(), String> {
-        painter::serve(set, sink)
+    fn painter_serve(&self, set: &str, display: Option<i32>, sink: kit_core::painter::Sink) -> Result<(), String> {
+        painter::serve(set, display, sink)
     }
 
     #[cfg(target_os = "linux")]
@@ -357,6 +390,10 @@ impl Backend for RuneBackend {
     fn set_sink(&self, sink: EventSink) {
         *SINK.lock().unwrap() = Some(sink);
         busy::connected();
+    }
+
+    fn closing_done(&self) {
+        closing::done();
     }
 
     fn app_gone(&self, why: &str) {
@@ -390,10 +427,12 @@ impl Backend for RuneBackend {
         let seq = batch.seq;
         let b = Arc::new(batch);
         rows::submitted(b.clone());
+        busy::batch_submitted();
         h.update_if(move |host, tx| {
             rows::applying(seq);
             let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
             let changed = host.apply_batch(batch, tx);
+            busy::batch_applied();
             shell::after_batch(host);
             rows::applied(seq);
             present::applied(seq);
@@ -420,6 +459,12 @@ impl Backend for RuneBackend {
             Request::Rect { id } => json!(live::shared().rects.get(&id).map(|l| l.get())),
             Request::Scroll { id } => json!(live::shared().scrolls.get(&id)),
             Request::Value { name } => json!(live::shared().values.get(&name)),
+            Request::Language { tag } => {
+                // Process-wide: every text system drops what it shaped in the old language
+                // before its next layout. A tag the engine cannot read counts as none.
+                rune::text::set_language(tag.as_deref());
+                Value::Null
+            }
             Request::Appearance { dark } => {
                 // Re-runs the view only: dark variants and light-dark tokens resolve there.
                 if let Some(h) = HANDLE.get() {
@@ -440,12 +485,26 @@ impl Backend for RuneBackend {
                 json!(true)
             }
             Request::Drags => drags::report(),
-            Request::Launch { launch } => {
-                platform::set_launch(launch);
+            Request::Window { open } => {
+                if !closing::RUNS_WITHOUT_WINDOW.load(std::sync::atomic::Ordering::Relaxed) {
+                    return Err("only an app that declares kit.runsWithoutWindow opens and closes its window".into());
+                }
+                let h = HANDLE.get().ok_or("not running")?;
+                // Behind the batches sent before it, on the drawing thread: the window's first
+                // frame draws them. The renderer applies the request after this handler.
+                let app = h.app.clone();
+                h.app.update_if(move |_, _| {
+                    if open {
+                        app.open()
+                    } else {
+                        app.close()
+                    }
+                    false
+                });
                 json!(true)
             }
-            Request::LiftReturn { lift } => {
-                platform::set_lift_return(lift);
+            Request::Launch { launch } => {
+                platform::set_launch(launch);
                 json!(true)
             }
             Request::Marks => {

@@ -4,9 +4,14 @@
 
 mod backend;
 mod control;
+mod corners;
 mod cursor;
 mod decorations;
+mod display_props;
+mod feed;
 mod frames;
+mod grips;
+mod grips_show;
 mod mode;
 mod grabs;
 mod painter;

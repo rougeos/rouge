@@ -41,6 +41,14 @@ pub struct WindowSpec {
     /// to the display ([`crate::shell`]). Where none can be had, the process exits with
     /// [`crate::shell::UNAVAILABLE_EXIT`].
     pub shell: bool,
+    /// The app runs without a window (`kit.runsWithoutWindow` in its declaration;
+    /// docs/app-structure.md, "An app that runs without a window"): the person's close of its
+    /// window closes the window and leaves the process ([`crate::protocol::Event::WindowClosed`]),
+    /// and the app opens and closes its window itself ([`crate::protocol::Request::Window`]).
+    pub runs_without_window: bool,
+    /// With `runs_without_window`, the process starts with no window (`kit-react start
+    /// --windowless`): the app opens one when it wants it.
+    pub starts_windowless: bool,
 }
 
 /// The window's title bar (docs/protocol.md, "The window's title bar").
@@ -105,6 +113,13 @@ pub fn min_size_from_env() -> Option<(f32, f32)> {
 /// The smallest a window may be made when its app declares no `minSize`, in points: room for a
 /// sidebar and a content column.
 pub const DEFAULT_MIN_SIZE: (f32, f32) = (420.0, 400.0);
+
+/// How long the app has, from [`crate::protocol::Event::Closing`], to finish a write it holds
+/// before its process ends (docs/app-structure.md, "When the process ends"). A write takes well
+/// under a millisecond and the event's round trip a few; the bound is far above both and below
+/// what a person closing a window, an update or the end of a session would notice. Agreed with
+/// the apps' coordinator (T432): it stands until an app shows a write held longer than 100 ms.
+pub const CLOSING_BOUND: Duration = Duration::from_millis(200);
 
 /// The smallest size a window states to the platform: the app's declared `minSize` when it has
 /// one; else [`DEFAULT_MIN_SIZE`] lowered, on each axis, to the size the window opens at, so a
@@ -195,33 +210,6 @@ impl GlideLaunch {
     }
 }
 
-/// How much of the fingers' speed goes into the return when they lift past an end while still
-/// pulling (a flick at the top of a list): the default is a native list's, fitted on its returns
-/// under the owner's fingers (T331); the earlier value, which pushed the stretch about 9% deeper
-/// after such a flick, stays a switch away in the canvas (kit/docs/scrolling.md, "A lift past an
-/// end"). A process-wide setting.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum LiftReturn {
-    /// As a native list returns: 0.273 of the fingers' speed. The default.
-    #[default]
-    Native,
-    /// As before T331: 0.31, the carry of a glide that reaches an end.
-    Earlier,
-}
-
-impl LiftReturn {
-    pub fn name(self) -> &'static str {
-        match self {
-            LiftReturn::Native => "native",
-            LiftReturn::Earlier => "earlier",
-        }
-    }
-
-    pub fn parse(s: &str) -> Option<LiftReturn> {
-        [LiftReturn::Native, LiftReturn::Earlier].into_iter().find(|l| l.name() == s)
-    }
-}
-
 impl PlatformBehavior {
     /// From the environment: `KIT_PLATFORM_TEXT` and `KIT_PLATFORM_MENUS`, each `own` (the
     /// default) or `platform`, and `KIT_SCROLL_PHYSICS`, `mac-list` (the default) or `renderer`.
@@ -294,6 +282,10 @@ pub trait Backend: Sync {
     /// Closes the window.
     fn quit(&self);
 
+    /// The app has finished what it does on [`crate::protocol::Event::Closing`]: the process may
+    /// end now, before [`CLOSING_BOUND`].
+    fn closing_done(&self) {}
+
     /// Renders a tree off screen, with no window (`crate::picture`, `docs/pictures.md`):
     /// `batch` holds the whole tree's operations, its top-level elements appended to the root.
     /// Returns at once: pictures render one at a time on a thread of the backend's own, and
@@ -307,8 +299,11 @@ pub trait Backend: Sync {
     /// Serves as the desktop's painter (`crate::painter`, `docs/painter.md`) under the set
     /// `set`: connects to the compositor, names the set, and from then on hands each piece asked
     /// for to `sink`, on a thread of the backend's own. Needs no window to be open. An error if
-    /// this process was not started as the shell's painter, or already serves.
-    fn painter_serve(&self, _set: &str, _sink: crate::painter::Sink) -> Result<(), String> {
+    /// this process was not started as the shell's painter, or already serves. `display` is the
+    /// descriptor of the connection the shell handed this process, as the launcher took it from
+    /// the environment (docs/shell-surfaces.md, "What a piece hands its children"); the backend
+    /// then owns it. None: the backend reads `WAYLAND_SOCKET` itself (an older launcher).
+    fn painter_serve(&self, _set: &str, _display: Option<i32>, _sink: crate::painter::Sink) -> Result<(), String> {
         Err("this backend cannot paint for the desktop".into())
     }
 

@@ -9,7 +9,7 @@ StartLimitBurst=5
 
 [Service]
 ExecStart=/usr/libexec/rouge-audio-dsp/rouge-audio-dsp
-# Dedicated fixed-UID system user (UID 851 in os/files/services/users).
+# Dedicated fixed-UID system user (UID 853 in os/files/services/users).
 # No SupplementaryGroups=audio: hardware variants grant group access to only
 # the matched card's control and sense PCM nodes via udev.
 User=rouge-audio-dsp

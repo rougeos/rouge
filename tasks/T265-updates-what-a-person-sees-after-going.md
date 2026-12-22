@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T03:07Z
+updated: 2026-12-22T15:41Z
 ---
 
 ## Goal
@@ -40,8 +40,8 @@ Lean: 1
 ## Done when
 
 - [x] The owner has chosen what a person sees after going back (and after a version that failed to start)
-- [ ] The choice is built into the one update command that people, Settings and the timer use, with a test: update, go back, then every path a person can take ends where the choice says
-- [ ] The guides name no bootc command for an ordinary person
+- [x] The choice is built into the one update command that people, Settings and the timer use, with a test: update, go back, then every path a person can take ends where the choice says
+- [x] The guides name no bootc command for an ordinary person
 
 ## Log
 
@@ -110,3 +110,45 @@ Lean: 1
 - 2026-12-22T02:58Z Base run 50948750014 ([updates] [lint]) green: lint, updates B, MS, I, F, P and the verdict.
   - Commit 60edfa3c (the stop's findings in staged()'s docstring) pushed with no job words: the full run for the merge.
 - 2026-12-22T03:07Z Merged origin/main (ddd5c947, T320's CI cuts) into base/update-back: f64dc8b8, no conflict; rouge-update, lab-tag and ci-plan self-tests pass locally. Pushed with no job words: full run 50960196688 (replaces 50958722484).
+- 2026-12-22T03:57Z Full run 50960196688 on f64dc8b8 (main merged in), no job words: success in 47.5 min. Every job green: images (x86_64, products, aarch64), lint on both, accounts, integrity and integrity-product, updates F, MS, I, P and B, and every verdict.
+  - Stage A is done on base/update-back, ready for review and merge. Stage B has not been started.
+- 2026-12-22T03:59Z Coordinator: stage A's report read. Its last full run (50960196688, on f64dc8b8, which holds main) passed every job, with the new part B1 to B6.
+  - Both outside readings of the command are started (the command without its self-test, the unit and the timer; eight questions: the four rules over the state table, the record under power cuts and a missing mount, the order of record and updater, noticing, two runs at once, signals, input, messages).
+  - My own read of the diff is next; the agent's choices where D185 is open (the record plain on the machine's subvolume, one version set aside at a time, staging by digest, 'back' allowed with an update staged) are mine to confirm or put to the owner
+- 2026-12-22T04:08Z Coordinator: both outside readings of stage A are back and agree with my own read on the main points; a fix round is with the agent (ten rulings, one full run after).
+  - The ones that matter: a record of a newer schema must be read (going back from a version with a newer record is the feature's own case);
+  - the version set aside is closed only when a later version runs, and 'back' refuses to lead onto it;
+  - a change of name only records and closes nothing;
+  - an attempt at an update does not erase the last change that happened;
+  - the record is written before the updater's rollback;
+  - 'status' reads and nothing else (no lock held, no write).
+  - Kept against one reader's advice: an unreadable record does not stop automatic updates, because the version set aside is always the one kept and the kept version is never taken by itself.
+  - Declined: pinning on local transports, refusing on malformed updater output, sequences of rollbacks queued and cancelled by hand, a reason field (nothing can know it before the fallback at start-up exists)
+- 2026-12-22T04:08Z Review round on stage A: rulings R1 to R10 from the coordinator. Each check written first and seen failing on f64dc8b8, then the fix.
+- 2026-12-22T04:15Z Found while writing the review's checks: the self-test's total lost the T265 checks' failures (an augmented assignment read the count before they ran), so a failing T265 check printed FAILED but the lint job still passed. Fixed; the total now counts them.
+- 2026-12-22T04:22Z Review round: checks for R1-R10 written first in the self-test; on stage A's code 37 of 49 failed (list in the report). Fixes in: all pass, self-test 0 failed. B5 changed: later version published as an index of two architectures; record closed only after it runs.
+- 2026-12-22T04:25Z Review fixes committed and origin/main merged; self-tests pass (rouge-update, lab-tag, ci-plan). 4 base runs in progress: waiting 10 minutes before the full-run push (T424 rule).
+- 2026-12-22T04:37Z Per the coordinator: main not merged for the fix round. Selective run [updates] [lint] on 6af3fd08: run 50973603258. The full run waits for main's kernel images (run 50971688714) and the spacing check.
+- 2026-12-22T05:18Z Selective run 50973603258 on 6af3fd08: success (lint x86_64, updates F MS I B P). B1-B6 pass; B5 now serves the later version as an index of two architectures, the updater reports the platform manifest, the version left stays set aside and kept with back not offered until the restart, then closes as later.
+- 2026-12-22T05:18Z Full-run push waits: main's run 50971688714 still builds both kernel images (Linux 7.4); checking every 10 minutes.
+- 2026-12-22T05:19Z Coordinator: the fix round (6af3fd08) is read against the ten rulings: each is in, with its check (37 of the 49 new checks failed on the stage as it was). The record survives a newer schema; a name-only change records nothing; the version set aside stays so until a later one runs, and back refuses to lead onto it; the record is written before the updater's rollback and written back if it fails; status takes no lock and writes nothing. Its selective run is green (50973603258: lint, updates F MS I B P). One full run is left, after main's kernel is cached; then the merge, with the decision record's refinements, spec 31 and the notice of status --json to the apps coordinator
+- 2026-12-22T05:40Z Merged origin/main (with Linux 7.4) for the full run; self-tests pass (rouge-update, lab-tag, ci-plan). Push waits for the containers run 50978105121 to end (or 05:56Z).
+- 2026-12-22T05:53Z Containers run ended 05:53Z; full run pushed on 70f2f5c8 (merge of main): run 50985010089.
+- 2026-12-22T06:46Z Full run 50985010089 on 70f2f5c8: success, 52.3 min, every job green; B1-B6 pass. Ready for the coordinator.
+- 2026-12-22T06:50Z checked: The choice is built into the one update command that people, Settings and the timer use, with a test: update, go back, then every path a person can take ends where the choice says
+- 2026-12-22T06:50Z checked: The guides name no bootc command for an ordinary person
+- 2026-12-22T06:50Z Coordinator: the full run on the fix round is read (50985010089 on 70f2f5c8: every job green, 52.3 min; B1 to B6 pass in the job's own log). The first stage is merged to main.
+  - The guide's ordinary sections name only rouge-update; bootc's commands are in one section headed for developers of the OS, each with the command of ours to use instead.
+  - Recorded with the merge: D185 has a section on what is built and what the coordinator chose while building it; Q172 (a) is answered by it.
+  - Left on this task, the second stage: nothing before the owner's answers on the report (Q129) and the error signature (Q172 b). Settings' warning is the apps' work, from status --json
+- 2026-12-22T08:30Z Coordinator: no agent is at work here. The first stage is on main (8b889f27); its run there (50994435055) started late because it queued behind the run before it, and is in progress; I read it when it ends, then try back and --again on the lab PC. The second stage (the report, the error signature) does not start before the owner's answers (Q129, Q172 b)
+- 2026-12-22T08:33Z Coordinator: main's run on the merge (50994435055 on 8b889f27) failed, and not in the update command: every updates job passed, B1 to B6 included; the one failure is G7 in the graphics job, 'a double-click selects one Japanese word': the test clicked before the new window had a place (listed with no position yet), a race of the test's own, seen once before on the resume branch and fixed there (it waits for a placed window). That fix is on main since bc56c706, so the next run (51011698480) covers this merge and the resume fix together. Not run again: the image of 8b889f27 is simply never published, the next one is
+- 2026-12-22T09:54Z Coordinator: main's run with the rollback commands is read (51011698480 on bc56c706: every job green, B1 to B6 pass) and the lab PC runs that image (update staged in 5.7 s, one restart, no failed unit). 'rouge-update status' there: runs 1e6751c3, kept to go back to 0f4a8d37, follows rouge-dev:latest, nothing set aside.
+  - 'back' and '--again' are not tried on the lab PC yet, on purpose: the kept version predates the commands, so '--again' could not be run from it. Tried when the next published image arrives and both versions hold them
+- 2026-12-22T11:34Z Coordinator: not stalled. The lab PC's try of 'back' and '--again' waits for main's run on 2d1085a0 (51037532333, in progress): its image is the first that gives the machine two versions that both hold the commands. Stage B of this task waits on the owner (Q129, Q172 b)
+- 2026-12-22T12:41Z Coordinator: going back and forward again tried on the lab PC (the real machine, RTX 5080), from main's published images, three restarts, no failed unit at any of them.
+  - 'rouge-update back' said which version it returns to and that the one it leaves is set aside; after the restart the machine ran the earlier version.
+  - A plain 'rouge-update' then installed nothing and said why in two lines, naming '--again'. That is the owner's first rule seen on hardware: the version gone back from is not installed again by itself.
+  - 'rouge-update --again' brought it back with nothing downloaded; after the restart the machine ran it, nothing set aside.
+  - Two things a person would trip on, both for later stages: every version reads '0.1', so only the digest tells them apart (the version scheme, T325), and after '--again' the status line says 'the version kept to go back to' for a version one is going forward to
+- 2026-12-22T15:41Z Coordinator: nothing runs on this task now. Stage A is on main and was tried on the lab PC. Stage B (the going-back rules that need an order between versions, Q129 and Q172 b, and the status wording after --again) waits for T325 to merge: that branch changes the same command (versions shown, the same-files rule) and adds the helper that orders versions, which stage B builds on. T325's run is on its last job

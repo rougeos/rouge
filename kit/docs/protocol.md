@@ -76,6 +76,37 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   of its own moves its size and place on the curve of the box it is in, or else of the first of
   its siblings that asks, so a dot pushed by a growing spacer travels with it instead of jumping
   to where it ends up. Its paint still lands at once.
+- **Following a size that animates** (T532). That exception goes no further: an element takes a
+  curve from the box it is in or from a sibling, never from deeper inside. So when a child's size
+  moves on a spring (a `CrossFade`, an `AnimatedNumber`), what is beside it in the same row
+  follows, but a box around it, sized by its content, takes its new size and place at once, and
+  so does everything outside that box. The author says what follows: the box around is given the
+  same spring, and what is in it then follows that box.
+
+  ```tsx
+  // A row centered in a box of fixed width. This one jumps: it takes its new width and place
+  // at once, and the two words with it.
+  const Jumps = tiwi(Row)`items-center gap-2`;
+  // This one follows: the row and the words move on the text's curve.
+  const Follows = tiwi(Row)`items-center gap-2 spring-settle`;
+
+  <Follows><Words>by</Words><CrossFade>{title}</CrossFade><Words>now</Words></Follows>
+  ```
+
+  Measured on that example (`packages/components/test/cross_fade.py`, `cross-fade.follow.*`):
+  with the spring, the row and both words are, in every frame, at the share of their way that the
+  text's box has grown (within 0.01); without it, the row and the word before jump the whole way
+  in the first frame, and the word after jumps back by its way and then slides. A box between the
+  text and its row is the same case: given the spring, what is after it follows.
+
+  Not done, and why: an ancestor following a descendant's size on its own. Stated from the style
+  alone, the rule needed a definition per axis of "sized by its content", a case for stretched
+  children, a limit on which curves start and a pass both ways, and it still moved things nobody
+  asked to move (a column of toasts, a box holding a spring that moves only by transforms).
+  Stated after layout ("a box follows the child whose frame changed in this commit") it is one
+  sentence, but only the renderer has both frames, after it lays out, so it would be a patch on
+  our fork carried through each rebase. The next renderer move (T385) reads whether upstream grows
+  such a thing.
 - **Entering and leaving.** An element with an `enter` style plays it when it is added in an
   animated batch; one with an `exit` style plays it when it is removed, and is drawn until it
   ends. Both run on the element's motion curve if it has one, otherwise on the design's dialog
@@ -198,8 +229,8 @@ Props are defined by what they mean, not by any renderer's types.
 | `text` | A `text` node's own text (instead of `raw` children). A `text` with children is a paragraph: its content is its children in order (`raw` text, `text` runs, `icon`s), and it carries no `text` of its own. A run takes only text styles (size, weight, colour, italic, monospace, letter spacing, ligatures, tabular digits, underline), a pressed colour and a keyboard focus ring; the core ignores the rest, with a warning on standard error naming the property and the element. A run with the press bit in `ev` is a link: a Tab stop, pressed by the pointer, Return or Space (`press` with the run's id). An icon in a paragraph is one em of its run, centred on its capitals, in its run's colour. |
 | `slot` | A run's name for its place in a message: an arrangement the core gives the paragraph (localization) fills this run with its words by this name (`kit_core::paragraph`). |
 | `value`, `placeholder`, `secure`, `multiline` | An input's initial text and configuration. |
-| `autofocus` | An input that takes the keyboard focus as it appears. It is the first such input that a batch creates, and only when nothing in the window has the focus and the batch moves none. It never takes it this way inside an `ignores_autofocus` node. In a modal, it is the control the modal focuses as it opens. |
-| `ignores_autofocus` | An input inside this node, at any depth, that has `autofocus` does not take the focus as it appears; this is for a preview, such as the canvas's stage. Nothing else changes: a press, Tab, a focus the app asks for, and a modal's own focus as it opens work as everywhere. |
+| `autofocus` | An element that takes the keyboard focus as it appears: an input, or a focusable element such as a list (T094). It is the first such element that a batch creates, and only when nothing in the window has the focus and the batch moves none. It never takes it this way inside an `ignores_autofocus` node. On an input in a modal, it is the control the modal focuses as it opens. |
+| `ignores_autofocus` | An element inside this node, at any depth, that has `autofocus` does not take the focus as it appears; this is for a preview, such as the canvas's stage. Nothing else changes: a press, Tab, a focus the app asks for, and a modal's own focus as it opens work as everywhere. |
 | `spelling` | What an input does with misspelled words, with the platform's spell checker: `check` marks them; `correct` also corrects a typing slip when the correction is near certain (D216), and until that rule exists marks exactly as `check` does; absent (or `off`) does nothing. Never anything in a `secure` input, whatever it is given (its text is not handed to a checker). |
 | `return_submits` | A multi-line input where Return submits and Shift+Return or Option+Return starts a new line (a compose field); without it Return starts a line and Command+Return submits. |
 | `spring` | `[duration, bounce]`: in an animated batch, move this node's layout and paint changes on this spring ("Motion"). |
@@ -355,7 +386,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `focuswithin` | `id`, `on`: the focus entered the node or a descendant (true), or left the subtree (false): it moved elsewhere in the window, or the focused descendant was removed; a move between two descendants sends nothing, nor does the window losing the keyboard (the focus stays where it is in the window, as for `focus`). With the focuswithin bit only; the node does not become focusable |
 | `scroll` | `id`, `x`, `y` (with the scroll bit only) |
 | `keydown` | `id`, `key`, `shift`, `cmd`, `alt`, `ctrl`: a key named in the node's `keys` |
-| `range` | `id`, `first`, `last` (exclusive): the rows a `vlist` shows; the client renders children with `index` props for them |
+| `range` | `id`, `first`, `last` (exclusive): the rows a `vlist` shows; the client renders children with `index` props for them. Sent when they change, never again for the same rows; `first <= last <= count`, at the end the last rows a viewport holds, and empty only for an empty list (T471) |
 | `rows` | `id`, `first`, `last` (exclusive), `req`: a frame is waiting for these rows of a `vlist`; the client renders them ahead of other work and marks the batch that brings them `answers: req` ([lists.md](lists.md)) |
 | `row` | `id`, `key`, `action`, and `shift`, `cmd`, `alt`, `count` as for `press`: the handler numbered `action` in a `tlist`'s template fired for the record `key` |
 | `key` | `key`, `shift`, `cmd`, `alt`, `ctrl`: a key no focused element used (a window-level shortcut); `key` is the character typed (lower case with a command modifier held) or a named key, as for `keydown` |
@@ -371,6 +402,8 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `error` | `message` |
 | `ping` | `seq`: answer with `pong(seq)` on reaching it. Worker model only, and only while events wait for the app (docs/threads.md, "Busy state") |
 | `closed` | |
+| `windowclosed` | The person closed the window of an app that runs without one (`kit.runsWithoutWindow`; docs/app-structure.md, "An app that runs without a window"): the window is gone and the process goes on, with no `closing`. Never sent to any other app |
+| `closing` | `reason` (`closed`, `quit`, `ended`): the process is about to end; answer with `closingDone()` when the app's handlers have settled, or it ends at the bound (200 ms; docs/app-structure.md, "When the process ends") |
 
 ### Merged events
 
@@ -405,10 +438,11 @@ The host does not merge: a client in another language receives every event.
 | `{"op":"scroll","id":N}` | The offset `[x, y]` of a list, a template list, or a scroll view that reports its scrolling (`onScroll` or `scrollValue`): `[0, 0]` from its first build, before any scroll. `null` for any other node (`native.scroll`). |
 | `{"op":"value","name":S}` | A published value (`scroll_value`, `drag`), or `null`. |
 | `{"op":"appearance","dark":true\|false\|null}` | Test only: overrides the light or dark appearance (`null` follows the system). Stands in for the desktop's colour-scheme signal. |
+| `{"op":"language","tag":S\|null}` | The app's language as a BCP 47 tag, for the whole process (D217): the text engine shapes and falls back in it (which regional forms Han takes, which font a script falls back to). The renderer sends it before the first commit and on each change of language (`@rouge-kit/intl`). Returns `null`. |
 | `{"op":"marks"}` | Start-up marks from the backend, as wall-clock milliseconds, for measurements. |
 | `{"op":"launch","launch":"native"\|"chosen"}` | How fast a flick's glide starts, for the whole process: `native` (the default) or the launch first chosen (docs/scrolling.md). Used by the canvas's scrolling entry. |
-| `{"op":"lift-return","lift":"native"\|"earlier"}` | How much of the fingers' speed a lift past an end carries into the spring back, for the whole process: `native` (the default) or the earlier, deeper one (docs/scrolling.md, "A lift past an end"). Used by the canvas's scrolling entry. |
 | `{"op":"drags"}` | The delay of the recent drags (below, "Drag delay"); `native.drags()`. |
+| `{"op":"window","open":true\|false}` | An app that runs without a window opens or closes it, after the batches sent before the request are applied, so that the window's first frame draws them; the React client sends it as its `<Window>` is rendered or removed. Returns `true`; an error for any other app. |
 
 ### Drag delay
 

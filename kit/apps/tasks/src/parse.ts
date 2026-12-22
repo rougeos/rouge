@@ -66,10 +66,10 @@ export function isTaskFileName(name: string): boolean {
 export function dateSeconds(s: string): number | null {
   const m = DATE_RE.exec(s);
   if (!m) return null;
-  const t = Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!);
-  const d = new Date(t);
+  const ms = Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!);
+  const d = new Date(ms);
   if (d.getUTCFullYear() !== +m[1]! || d.getUTCMonth() !== +m[2]! - 1 || d.getUTCDate() !== +m[3]!) return null;
-  return t / 1000;
+  return ms / 1000;
 }
 
 /** Seconds since the epoch for `YYYY-MM-DDTHH:MMZ`, or null if it is not a real time. */

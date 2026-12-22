@@ -5,7 +5,7 @@ A Wayland scroll from fingers (`wl_pointer.axis`, source finger or continuous) i
 points, the protocol's unit, which other toolkits take one for one; our compositor decides how far
 a finger's travel goes (D200) and the app adds nothing. Under our compositor, headless with its
 test input, at scale 1 and 2: the plain list of test/app/lists.tsx is scrolled by finger amounts
-sent through the control socket's `test_scroll` (slowly, the fingers resting before they lift,
+sent through the control socket's `test_scroll`, with the compositor's mapping set linear (slowly, the fingers resting before they lift,
 so that no glide follows), and the list's rows must have moved by exactly the sum sent. A wheel
 click is sent too, and the distance it moves the list is checked against today's (the renderer's
 Linux line, 120 points), so that a change to the finger's path cannot move the wheel's unseen.
@@ -13,7 +13,7 @@ Linux line, 120 points), so that a change to the finger's path cannot move the w
 The scroll's place is read from the app's inspect tree (a row's bounds) once the window is idle.
 
 The compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
-target/compositor/rouge-compositor; without one an UNJUDGED line, except on main, where a missing
+target/compositor/rouge-compositor; without one an UNJUDGED line, except on arm64 in the workflow, where a missing
 one is a FAIL. Linux:
 
     python3 packages/components/test/scroll_points.py     # after building test/app/lists.tsx
@@ -124,6 +124,11 @@ def run(scale, work):
         if not w or not lst:
             check(f"scroll.points.{scale}x.ready", False, {"window": w, "list": bool(lst)})
             return
+        # The compositor's mapping set linear, the units sent as points (its default, T404's curve,
+        # scales a finger's movements by their speed): this check is about the app adding nothing.
+        r = ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
+        if not r.get("ok"):
+            raise RuntimeError(f"set_scrolling: {r}")
         x, y, lw, lh = lst["bounds"]
         ask(ctl, {"cmd": "test_motion", "x": w["x"] + x + lw / 2, "y": w["y"] + y + lh / 2 + 1})
         ask(ctl, {"cmd": "test_motion", "x": w["x"] + x + lw / 2, "y": w["y"] + y + lh / 2})
@@ -159,9 +164,9 @@ def main():
     if not os.access(COMPOSITOR, os.X_OK):
         where = os.path.relpath(COMPOSITOR, KIT)
         if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
-            check("scroll.points.compositor", False, f"no compositor at {where}, and this run must have one (main)")
+            check("scroll.points.compositor", False, f"no compositor at {where}, and this run must have one (arm64 in the workflow)")
             return len(failures)
-        print(f"UNJUDGED scroll-points: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the workflow's compositor job builds it on main and on runs that touch the painter, or with `ci painter`)")
+        print(f"UNJUDGED scroll-points: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the kit workflow builds it with every run of kit's jobs, T437)")
         return 0
     if not os.path.exists(BUNDLE):
         check("scroll.points.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (behaviour.sh builds it)")

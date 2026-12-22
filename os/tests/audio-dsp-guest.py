@@ -24,7 +24,7 @@ import time
 BIN = "/usr/libexec/rouge-audio-dsp/rouge-audio-dsp"
 UNIT = "rouge-audio-dsp.service"
 USER = "rouge-audio-dsp"
-UID = 851
+UID = 853
 NOLOGIN = ("", "-", "/usr/bin/nologin", "/usr/sbin/nologin", "/sbin/nologin", "/bin/false", "/usr/bin/false")
 
 
@@ -173,7 +173,7 @@ def make_synthetic_profile(
 
 
 def check_ad1(V):
-    # /etc/passwd entry: UID/GID 851, no home, nologin shell.
+    # /etc/passwd entry: UID/GID 853, no home, nologin shell.
     try:
         pw_lines = open("/etc/passwd", encoding="utf-8").read().splitlines()
         pw_hits = [l.split(":") for l in pw_lines if l.startswith(f"{USER}:")]
@@ -189,7 +189,7 @@ def check_ad1(V):
     except OSError as e:
         V.note("AD1", "passwd", False, e)
 
-    # /etc/group entry: GID 851, no members, and USER is in no other group in /etc/group.
+    # /etc/group entry: GID 853, no members, and USER is in no other group in /etc/group.
     try:
         gr_lines = open("/etc/group", encoding="utf-8").read().splitlines()
         gr_hits = [l.split(":") for l in gr_lines if l.startswith(f"{USER}:")]

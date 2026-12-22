@@ -6,9 +6,10 @@
 #
 # The painter defaults to gl (kit/docs/linux-vm.md). The VM's display is in UTM's Retina mode
 # (one guest pixel per Mac pixel) and follows the UTM window's size; the scale defaults to 2 then.
-# Scrolling is natural unless --no-natural-scroll. Folders to show default to kit/. Steps: start
-# the VM if it is not running (and remember that this script started it), copy kit/ and the
-# folders onto the guest's own disk, build what is stale there (the renderer through the shared
+# Scrolling is natural unless --no-natural-scroll. Folders to show default to kit/ and the
+# repository's apps/. Steps: start the VM if it is not running (and remember that this script
+# started it), copy the workspace (the root's package files, kit/, apps/) and the folders onto the
+# guest's own disk (not run since T244 moved the workspace to the root; kit/apps/canvas/README.md), build what is stale there (the renderer through the shared
 # build lock), start a compositor on the VM's display with the canvas full screen, then keep
 # copying edits made here into the guest (dev/sync-watch.mjs), so the canvas reloads them.
 # `stop` undoes all of it. Logs: build/canvas/ on this machine, ~/.kit-canvas/ in the guest.
@@ -34,7 +35,11 @@ while (( $# )); do
     *) [[ -d $1 ]] || die "not a folder: $1"; folders+=("$(cd "$1" && pwd)"); shift ;;
   esac
 done
-(( ${#folders[@]} )) || folders=("$KIT")
+# By default the framework's entries, and those of the repository's apps (apps/, beside kit/).
+if (( ! ${#folders[@]} )); then
+  folders=("$KIT")
+  [[ -d $ROOT/apps ]] && folders+=("$ROOT/apps")
+fi
 # In UTM's Retina mode a guest pixel is a Mac pixel, so the interface needs scale 2.
 if [[ $scale == auto ]] && [[ $(vm_native_resolution) == true ]]; then scale=2; fi
 
@@ -57,15 +62,16 @@ case $(vm_status) in
 esac
 wake_display
 
-clog "copying kit/ to the guest"
+clog "copying the workspace (the root's package files, kit/ and apps/) to the guest"
 sync_kit
 guest_folders=()
 maps=("$KIT=$GUEST_KIT")
+[[ -d $ROOT/apps ]] && maps+=("$ROOT/apps=$GUEST_ROOT/apps")
 for f in "${folders[@]}"; do
   g=$(guest_path_for "$f")
   guest_folders+=("$g")
   case $f/ in
-    "$KIT"/*) ;;
+    "$KIT"/*|"$ROOT"/apps/*) ;;
     *) clog "copying $f to the guest"; sync_ext "$f"; maps+=("$f=$g") ;;
   esac
 done

@@ -33,7 +33,7 @@ Every profile **must** declare a `kernel_guard` object with `kind = "alsa_volume
 
 ## Threat List (`os/docs/service.md`)
 
-- **Service user and device permissions**: dedicated fixed-UID system user `rouge-audio-dsp` (UID/GID `851`, registered in `os/files/services/users`), `NoNewPrivileges=yes`, `CapabilityBoundingSet=` (empty), `AmbientCapabilities=` (empty), `UMask=0077`, `LimitCORE=0`.
+- **Service user and device permissions**: dedicated fixed-UID system user `rouge-audio-dsp` (UID/GID `853`, registered in `os/files/services/users`), `NoNewPrivileges=yes`, `CapabilityBoundingSet=` (empty), `AmbientCapabilities=` (empty), `UMask=0077`, `LimitCORE=0`.
   - The generic unit grants **no** `SupplementaryGroups=audio` membership, so the service cannot open microphones or unrelated capture devices.
   - `DevicePolicy=closed` with `DeviceAllow=char-alsa rw` allows the ALSA character device class at the cgroup layer; hardware variants grant the `rouge-audio-dsp` group DAC access to only the matched card's control and sense PCM nodes via udev.
 - **Who can reach it**: no listening socket and no network or socket families (`PrivateNetwork=yes`, `IPAddressDeny=any`, `RestrictAddressFamilies=none`, `PrivateIPC=yes` isolating SysV IPC, `RemoveIPC=yes`, `KeyringMode=private`). No external process can send RPCs to it.

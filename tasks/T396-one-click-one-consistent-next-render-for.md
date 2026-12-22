@@ -1,11 +1,11 @@
 ---
 id: T396
 title: One click, one consistent next render for live SQLite queries
-status: in-progress
+status: done
 owner: live-query agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:46Z
+updated: 2026-12-22T05:05Z
 parent: T391
 ---
 
@@ -21,9 +21,9 @@ A small check can mount two controllers reading the same ordered list and anothe
 
 ## Done when
 
-- [ ] The click publishes once after the commit. Both lists and the count reflect both inserts on the next render. No stale or mixed result is presented while waiting for a later refresh.
-- [ ] The two identical mounted reads issue one initial query and one rerun for the commit. Count actual SQL reads separately from React render counts.
-- [ ] Rollback exposes no changes. A new reader mounted across a commit sees the current result, and unrelated writes leave the list alone.
+- [x] The click publishes once after the commit. Both lists and the count reflect both inserts on the next render. No stale or mixed result is presented while waiting for a later refresh.
+- [x] The two identical mounted reads issue one initial query and one rerun for the commit. Count actual SQL reads separately from React render counts.
+- [x] Rollback exposes no changes. A new reader mounted across a commit sees the current result, and unrelated writes leave the list alone.
 
 ## Log
 
@@ -45,3 +45,22 @@ A small check can mount two controllers reading the same ordered list and anothe
   - Not taken as is: the reference keeps a failed refresh's last result and only logs it; ours gives the error to that query's readers (T394).
 - 2026-12-22T03:46Z Unit tests of the acceptance (react-test-renderer, Profiler for commits): on main's code they pass. One publish for the click, one commit of the window with both rows in both lists and the count, one render of each reader, 2 query runs at mount and 2 for the commit; rollback and an unrelated write render nothing.
   - What main lacks is found by tests around it: an entry made by a render that never subscribes is kept and re-run forever, and a late subscription to an entry dropped meanwhile is never refreshed. Both fail on main.
+- 2026-12-22T03:55Z Behaviour check live-query (packages/live-query/test/one_render.py, part live-query in shard 3) on the remote machine: 4 PASS (one-frame, one-render, rollback, unrelated), the part 14 s with the suite's builds.
+  - The first frame read is the first frame drawn after the click, from the frame recorder (KIT_WATCH_DRAWN with the inspect request lists): frame 1 of 4, already the whole new state; no frame mixed. Nothing was missing from the inspect interface for this.
+- 2026-12-22T03:55Z checked: The click publishes once after the commit. Both lists and the count reflect both inserts on the next render. No stale or mixed result is presented while waiting for a later refresh.
+- 2026-12-22T03:55Z checked: The two identical mounted reads issue one initial query and one rerun for the commit. Count actual SQL reads separately from React render counts.
+- 2026-12-22T03:55Z checked: Rollback exposes no changes. A new reader mounted across a commit sees the current result, and unrelated writes leave the list alone.
+- 2026-12-22T04:23Z Measured the write cost for D501's load (tests/bench/live_writes.mjs, remote machine, WAL database on disk, 10 writes a second):
+  - a 2 KB draft written into one row with a list of 300 rows live: the whole transaction (commit, notice, re-run) median 0.21 ms, p95 0.35 ms; 1 query re-run a write (the draft's; the list is not re-run, as T393's key keeps each query on its own tables). With 1000 rows: median 0.05 ms.
+  - an edit of one row of the list re-runs the list: median 0.88 ms, p95 1.31 ms at 300 rows; 0.70 ms and 1.66 ms at 1000.
+  - the commit alone, measured on a second database, is within the noise of these (0.1 to 0.5 ms). The React render and the frame are not in it.
+- 2026-12-22T04:40Z Run 50970907845 of the kit workflow on 28ac4130: green on every arm64 job (x86_64 and macOS not needed by the change). In it: live-query's 17 unit tests in npm test, and the live-query part's 4 PASS in behaviour-3. The branch's head 679fae77 adds only the bench script, [skip ci]. Done on my side; for the coordinator to read and land.
+- 2026-12-22T04:43Z Proposal, not built (the coordinator: the render's side is the app's to measure when a real draft field exists):
+  - a helper in the package for coalesced writes: the last value wins inside one tick, flushed on a bound (a time or a count) and on SIGTERM, which gives a program 5 seconds at sign-out.
+  - the measurement says the database does not need it (0.05 to 0.9 ms a write); it would save renders, about 30 lines.
+- 2026-12-22T05:04Z Run 50974460153 of the kit workflow on 613aabf6 (main merged at that time): green on every arm64 job. Shard jobs: behaviour-1 12m32s, -2 10m52s, -3 10m49s. For the coordinator to land.
+- 2026-12-22T05:05Z done
+
+## Result
+
+One write is one frame: the first frame after a click shows the whole new state in every list that reads it, held by a check that reads every drawn frame. Two faults beside it are fixed (an entry from a render that never subscribes was re-run on every write for good; a subscription that came after its entry was dropped was never refreshed). A draft written ten times a second costs 0.05 to 0.9 ms a write with a list live, so the database needs no coalescing; a helper to save renders is proposed in the log, not built. On main at 2744505b.

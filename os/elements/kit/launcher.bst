@@ -27,7 +27,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 16fe7d764885de7e9744d425e0d22bac701ae343
+  ref: 3f53d06bd88c494c2a858263d21f9c9ec8807160
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -70,7 +70,9 @@ config:
       exit 1
     fi
     echo "launcher and module both at commit $h"
-  - node os-launcher/node-modules.mjs kit "%{kitbuild}/node_modules"
+  # The npm workspace is the repository's root (T244): its package.json
+  # lists the framework's packages and apps by folder, and apps/* (none yet).
+  - node os-launcher/node-modules.mjs . "%{kitbuild}/node_modules"
   # The launcher: kit's command line in one file. The build and dev commands
   # (build.mjs, and dev-worker.mjs, which launch.mjs names only by path) stay
   # out; on the image /usr/bin/kit-react runs `start` alone.

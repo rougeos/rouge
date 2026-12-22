@@ -41,16 +41,36 @@
 // table's (`bind`), which the table sets in the commit that carries the new width
 // (`native.setValue`); the core lays the built rows out again in that frame, header and rows
 // together.
+//
+// Filled icons (owner, 2026-12-22, T484: "Let's try with filled icons in the full content list
+// maybe?"; T521): a column with `isIconFilled` draws its icons as their filled twins, in the 16 pt
+// box and the ink the outline takes, as `Icon` draws a filled glyph; a glyph with no twin keeps
+// its outline. One choice for the column, a constant of the row's template. Its tone is chosen
+// by row (`iconTone`; owner, the same round: "The folders should be a different colors than the
+// files."): primary, secondary (the default) or the accent, from a fixed set, never a free color.
+// On a selected row: on the accent (with the focus) the icon takes the selection's ink, as the
+// text; on the tint the primary ink, as the text; on a gray fill (the fill look, the accent
+// without the focus, any look in an inactive window) it keeps its own tone, as a gray selection
+// changes no ink (test/table-icon-ink.mjs holds the three).
+//
+// Every cell's text is in the primary ink (owner, 2026-12-22, T484, T523: "Let's have the table
+// content text be white, not grey (change base component)."), which ends the lighter columns the
+// owner asked for on 2026-12-18 (T191). The rows have an inset above the first and below the last
+// (owner, the same round: "The table should have a little bit of y padding (change base
+// component).", then "More y padding."): 8 pt, inside the scrolling content, so the rows still
+// scroll under the header; it is the rows' padding, unbanded, and the scroll bar's track keeps its
+// ends (written, as the inset would move them otherwise). The keyboard's move to the first or the
+// last row shows the list's start or end, the inset with it, and End scrolls to the end with it.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronUp } from "@rouge-kit/icons";
 import { native, TemplateList, type AdjustEvent, type HostNode, type KeyDownEvent, type TrackEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
-import { ROW_INKS, rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
+import { rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
 import { useInWindowCard } from "./window-context.ts";
 import { t, type Text } from "@rouge-kit/intl";
@@ -74,6 +94,13 @@ export interface TableColumn<T> {
   readonly isSortable?: boolean;
   /** An icon before the cell's text (the first column only: a file's or a folder's icon). */
   readonly icon?: (row: T) => IconData;
+  /** The column's icons are drawn as their filled twins, in the same place, size and ink as the
+   *  outline; a glyph that has no filled twin keeps its outline. Default: the outline. */
+  readonly isIconFilled?: boolean;
+  /** The ink of a row's icon at rest: `secondary` (the default), `primary`, or `accent` (a
+   *  folder beside documents). Selected: on the accent the selection's ink, on the tint the
+   *  primary ink, on a gray fill (no focus, or the fill look) its own tone. */
+  readonly iconTone?: (row: T) => "primary" | "secondary" | "accent";
   /** The separator at the column's end can be dragged to change its width (`onColumnResize`).
    *  Needs `width`, which the app then keeps: the table stores nothing. Not the last column,
    *  which has no separator at its end. */
@@ -82,10 +109,6 @@ export interface TableColumn<T> {
   readonly minWidth?: number;
   /** The widest a drag makes it. Default: as wide as the table leaves room for. */
   readonly maxWidth?: number;
-  /** The ink of its cells' text: `primary` (the default), or `secondary` for a column that
-   *  supports the others (a file's date, size and kind beside its name). On a selected row the
-   *  secondary ink follows the selection: the accent's ink on the accent, primary on the tint. */
-  readonly tone?: "primary" | "secondary";
 }
 
 export type SortDirection = "ascending" | "descending";
@@ -96,8 +119,14 @@ export interface TableSort {
 }
 
 const CELLS = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"] as const;
-const TONES = ["rest", "contrast", "primary", "off"] as const;
-type Tone = (typeof TONES)[number];
+// An icon's ink: its tone at rest and on the neutral selection, the accent's ink over its tone on
+// a selection in the accent, primary over it on the tint (its tone again in an inactive window).
+const GLYPH_INKS = [
+  "secondary", "primary", "accent",
+  "contrast-secondary", "contrast-primary", "contrast-accent",
+  "tint-secondary", "tint-primary", "tint-accent",
+] as const;
+type GlyphInk = (typeof GLYPH_INKS)[number];
 const SELS = ["rest", "off", "f1", "ft", "fm", "fb", "a1", "at", "am", "ab", "t1", "tt", "tm", "tb"] as const;
 type Sel = (typeof SELS)[number];
 
@@ -110,12 +139,9 @@ interface Rec {
   /** The cursor's row, when it draws the table's focus ring (not on a selection in the accent). */
   isCursor: boolean;
   band: "even" | "odd";
-  /** The first column's icon, and the ink it takes on a selection drawn in the accent. */
+  /** The first column's icon, and its ink: its tone, or the selection's. */
   g0: IconData | null;
-  ink: RowInk;
-  /** The ink of a secondary column's text: its own at rest, the row's ink on a selection, a
-   *  disabled row's tertiary. */
-  tone: Tone;
+  gi: GlyphInk;
   c0: string; c1: string; c2: string; c3: string; c4: string; c5: string; c6: string; c7: string;
 }
 
@@ -130,9 +156,16 @@ const EDGE = 10;
 // Around a title, what a column cannot do without: its start padding, the sort mark with its
 // margin, the space at its end and the separator (8 + 4 + 16 + 3 + 1; a number's 8 + 16 + 4 + 7 + 1).
 const TITLE_CHROME = { text: 32, numeric: 36 } as const;
+// The rows' inset above the first and below the last, in points: the Scroller's `py-2`, which
+// must say the same.
+const ROW_INSET = 8;
 
 function widthStyle(c: TableColumn<unknown>, extra = 0) {
   return c.width != null ? { w: c.width + extra, shrink: 0 } : { w: 0, grow: c.flex ?? 1, min_w: 0 };
+}
+
+function glyphInk(tone: "primary" | "secondary" | "accent", ink: RowInk): GlyphInk {
+  return ink === "none" ? tone : `${ink === "contrast" ? "contrast" : "tint"}-${tone}`;
 }
 
 let tableCount = 0;
@@ -174,10 +207,18 @@ export interface TableProps<T> {
    *  table fills its area edge to edge (a window's content card), the area's edge its own. */
   readonly isFramed?: boolean;
   /** When its rows fit, a drag still stretches the table and springs it back (`bounce-always-y` on
-   *  its rows). Off by default: a table with nothing to scroll does not move. */
+   *  its rows). Off by default: a table with nothing to scroll does not move, and a bouncing one
+   *  takes a trackpad scroll its page could use (T523, measured: a short table set in a 500 pt
+   *  page, two fingers over it toward the end; with this on the table stretched 21 pt and the page
+   *  did not move, without it the page scrolled 120 pt; a mouse wheel scrolls the page either
+   *  way). */
   readonly shouldBounce?: boolean;
-  /** Take the focus when the table appears. */
+  /** The table takes the keyboard focus as it appears, as a field's `shouldAutoFocus` does: in
+   *  the window's first frame or mounted later, the first element that asks, only when nothing in
+   *  the window has the focus, never inside an `ignoresAutoFocus` container (a canvas entry). The
+   *  panel a window starts in (docs/commands.md, "Focus scopes"). */
   readonly shouldAutoFocus?: boolean;
+
   /** Keep this row in view: the table is built showing it (its first frame is already there),
    *  and is moved to it, in the same frame, whenever the value changes (a row the app just added
    *  or came back to). Centred unless it is already in view. */
@@ -379,15 +420,24 @@ const Empty = tiwi.text`
   text-tertiary
 `;
 
-// In a window's card or framed, the scroll bar keeps clear of the rounded corners at the list's
-// bottom (`isRounded`, below).
+// The rows' inset (ROW_INSET), a content inset: the rows scroll through it, under the header. The
+// scroll bar's ends are written, so the inset does not move them: from the header's line, and to
+// the list's bottom, or clear of the rounded corners there in a window's card or framed
+// (`isRounded`, below).
 const Scroller = tiwi(TemplateList<Rec>)`
   grow
   min-h-0
   w-full
+  py-2
 
   ${{
-    rounded: "scroll-bar-inset-b-[4.5px]",
+    bar: {
+      square: "scroll-bar-inset-y-0",
+      rounded: `
+        scroll-bar-inset-t-0
+        scroll-bar-inset-b-[4.5px]
+      `,
+    },
     bounce: "bounce-always-y",
   }}
 `;
@@ -539,18 +589,32 @@ const CellIcon = tiwi.view`
   items-center
   justify-center
   me-1
-  text-secondary
 
   ${{
     ink: {
-      none: "",
-      contrast: `
+      secondary: "text-secondary",
+      primary: "text-primary",
+      accent: "text-accent",
+      "contrast-secondary": `
         text-accent-ink
         inactive:text-secondary
       `,
-      primary: `
+      "contrast-primary": `
+        text-accent-ink
+        inactive:text-primary
+      `,
+      "contrast-accent": `
+        text-accent-ink
+        inactive:text-accent
+      `,
+      "tint-secondary": `
         text-primary
         inactive:text-secondary
+      `,
+      "tint-primary": "text-primary",
+      "tint-accent": `
+        text-primary
+        inactive:text-accent
       `,
     },
   }}
@@ -568,55 +632,6 @@ const CellNumber = tiwi.text`
   truncate
   text-end
   tabular-nums
-`;
-
-// A secondary column's text (`tone: "secondary"`; owner, T191: "the columns other than icon and
-// name should be slightly lighter color"): secondary ink at rest and on the neutral selection
-// (fill-3 keeps it readable, as on the sidebar); the accent's ink on the accent and primary on
-// the tint, as the row's icon (selection-look.ts, RowInk), each going back to secondary in an
-// inactive window, where the selection turns gray; tertiary in a disabled row, as its name.
-const CellTextSecondary = tiwi.text`
-  grow
-  min-w-0
-  truncate
-
-  ${{
-    tone: {
-      rest: "text-secondary",
-      contrast: `
-        text-accent-ink
-        inactive:text-secondary
-      `,
-      primary: `
-        text-primary
-        inactive:text-secondary
-      `,
-      off: "text-tertiary",
-    },
-  }}
-`;
-
-const CellNumberSecondary = tiwi.text`
-  grow
-  min-w-0
-  truncate
-  text-end
-  tabular-nums
-
-  ${{
-    tone: {
-      rest: "text-secondary",
-      contrast: `
-        text-accent-ink
-        inactive:text-secondary
-      `,
-      primary: `
-        text-primary
-        inactive:text-secondary
-      `,
-      off: "text-tertiary",
-    },
-  }}
 `;
 
 //
@@ -646,7 +661,7 @@ export function Table<T>(props: TableProps<T>) {
   const byKey = useMemo(() => new Map(rows.map((r) => [rowKey(r), r])), [rows, rowKey]);
   const first = cols[0];
   const s = useSelectable({
-    order, disabled, rowHeight, mode: selectionMode, selected, defaultSelected, onSelectionChange,
+    order, disabled, rowHeight, inset: ROW_INSET, mode: selectionMode, selected, defaultSelected, onSelectionChange,
     text: (k) => (first && byKey.has(k) ? first.value(byKey.get(k)) : ""),
   });
   const isPreview = useFocusPreview();
@@ -654,6 +669,9 @@ export function Table<T>(props: TableProps<T>) {
   const look = useSelectionLook(ownLook, "list");
   const family = selectionFamily(look, isFocused);
   const iconOf = cols[0]?.icon;
+  const toneOf = cols[0]?.iconTone;
+  // The same for every row: a constant of the template's icon, not a field of the records.
+  const isIconFilled = !!cols[0]?.isIconFilled;
 
   // The template's handlers are captured once: they reach the current props through this.
   const open = useRef(onOpen);
@@ -664,11 +682,6 @@ export function Table<T>(props: TableProps<T>) {
     }
     s.onKey(e);
   };
-  useEffect(() => {
-    if (shouldAutoFocus && s.wrapRef.current) {
-      native.focus(s.wrapRef.current);
-    }
-  }, []);
   // The row to show: given to the list when it is built (`initialScroll`, before its first frame),
   // and sent with the commit that changes it afterwards (a layout effect's op travels in the same
   // batch), so no frame shows the list elsewhere first.
@@ -708,8 +721,7 @@ export function Table<T>(props: TableProps<T>) {
       }
       const c = cols.map((col) => col.value(row));
       const rec: Rec = {
-        key, isSelected: isOn, sel, isCursor, band, g0: iconOf ? iconOf(row as never) : null, ink: isOn ? rowInk(family) : "none",
-        tone: sel === "off" ? "off" : isOn ? ({ none: "rest", contrast: "contrast", primary: "primary" } as const)[rowInk(family)] : "rest",
+        key, isSelected: isOn, sel, isCursor, band, g0: iconOf ? iconOf(row as never) : null, gi: glyphInk(toneOf ? toneOf(row as never) : "secondary", isOn ? rowInk(family) : "none"),
         c0: c[0] ?? "", c1: c[1] ?? "", c2: c[2] ?? "", c3: c[3] ?? "", c4: c[4] ?? "", c5: c[5] ?? "", c6: c[6] ?? "", c7: c[7] ?? "",
       };
       next.set(key, { row, sig, rec });
@@ -747,8 +759,8 @@ export function Table<T>(props: TableProps<T>) {
     if (c.minWidth != null) {
       return c.minWidth;
     }
-    const t = titles.current.get(c.id);
-    const r = t ? native.rect(t) : undefined;
+    const title = titles.current.get(c.id);
+    const r = title ? native.rect(title) : undefined;
     return Math.ceil((r?.[2] ?? 0) + (c.isNumeric ? TITLE_CHROME.numeric : TITLE_CHROME.text));
   };
   // A column's widest: its own, and what the table leaves once every other column has its width
@@ -821,6 +833,7 @@ export function Table<T>(props: TableProps<T>) {
       aria-multiselectable={selectionMode === "multiple"}
       testID={testID}
       focusable
+      autoFocus={shouldAutoFocus}
       forceState={forced.forceState}
       keys={SELECTABLE_KEYS}
       onKeyDown={onKey}
@@ -897,7 +910,7 @@ export function Table<T>(props: TableProps<T>) {
             rowHeight={rowHeight}
             listRef={s.listRef}
             initialScroll={shown !== undefined ? { row: shown } : undefined}
-            $rounded={isRounded}
+            $bar={isRounded ? "rounded" : "square"}
             $bounce={shouldBounce}
             testID={`${testID}-list`}
             row={(r) => (
@@ -922,13 +935,10 @@ export function Table<T>(props: TableProps<T>) {
                       <Cursor role="none" $cur={r.isCursor} />
                       {cols.map((c, i) => {
                         const T = c.isNumeric ? CellNumber : CellText;
-                        const Soft = c.isNumeric ? CellNumberSecondary : CellTextSecondary;
                         return (
                           <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>
-                            {i === 0 && iconOf ? <CellIcon role="none" $ink={r.ink.is(...ROW_INKS)}><Glyph glyph={r.g0} stroke={1.75} /></CellIcon> : undefined}
-                            {c.tone === "secondary"
-                              ? <Soft style={lower} $tone={r.tone.is(...TONES)}>{(r as any)[CELLS[i]!]}</Soft>
-                              : <T style={lower}>{(r as any)[CELLS[i]!]}</T>}
+                            {i === 0 && iconOf ? <CellIcon role="none" $ink={r.gi.is(...GLYPH_INKS)}><Glyph glyph={r.g0} filled={isIconFilled} stroke={1.75} /></CellIcon> : undefined}
+                            <T style={lower}>{(r as any)[CELLS[i]!]}</T>
                           </Cell>
                         );
                       })}

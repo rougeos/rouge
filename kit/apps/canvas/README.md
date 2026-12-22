@@ -12,7 +12,7 @@ snapshot` renders each one to images in light and dark.
 ## Open it (on the Mac)
 
 ```sh
-kit/apps/canvas/dev/open                    # shows every entry under kit/
+kit/apps/canvas/dev/open                    # shows every entry under kit/ and apps/
 kit/apps/canvas/dev/open ~/code/my-app/src  # or the entries under these folders (kit/ is still copied)
 kit/apps/canvas/dev/stop                    # stops the canvas, and the VM if `open` started it
 ```
@@ -20,10 +20,14 @@ kit/apps/canvas/dev/stop                    # stops the canvas, and the VM if `o
 `open` uses the UTM VM of `desktop/dev/gpu-vm/` (create it once with the scripts there). It:
 
 1. starts the VM if it is not running, and puts the UTM window back to its last size (or fills the main display);
-2. copies `kit/` and the folders you name onto the guest's own disk (the shared folder is about 100 times slower);
+2. copies the workspace (the repository's `package.json` and lock, `kit/` and `apps/`) and the folders you name onto the guest's own disk, under `~/rouge` (the shared folder is about 100 times slower);
 3. builds what is stale there (`npm ci` when the lock file changed, the fonts, the native module);
 4. starts sway on the VM's display with the canvas full screen, natural scrolling, and the display following the UTM window (below);
 5. keeps copying every file you save on the Mac into the guest (`dev/sync-watch.mjs`, one SSH connection), so the canvas reloads it.
+
+Not run since the workspace moved to the repository's root (T244, 2026-12-22): the guest's copy
+moved from `~/kit/src` to `~/rouge/kit`, which `open` does once by itself, keeping the build
+(`dev/lib.sh`, `guest_move_old_copy`; it refuses, touching nothing, when both folders exist).
 
 The first run builds the native module, which takes about 6 minutes. After that `open` takes 3 to 90 s, depending on what changed. Use the canvas in the UTM window: the pointer and keyboard go to it.
 
@@ -322,7 +326,7 @@ The entry "Scrolling / Glide and stretch" shows our scrolling, the one every scr
 
 The entry's "Launch" switch sets how fast a flick's glide starts, for the whole window: "as a native list" (the default, the owner's choice in T080: fitted on recordings of a native list under a real trackpad) or "as first chosen (longer)" (what was felt when list D was chosen), with which the same flick carries about 2.5 times as far. `kit-canvas knobs launch=chosen` sets it from a tool; opening another entry puts the default back.
 
-Its "Lift past an edge" switch sets how far a list springs on after fingers lift while it is stretched past an end, for the whole window: "as a native list" (the default since T331: fitted on a native list's returns under a real trackpad) or "as before (deeper)", whose return after the same flick goes about 9% deeper. `kit-canvas knobs lift=earlier` sets it from a tool; opening another entry puts the default back (kit/docs/scrolling.md, "A lift past an end").
+A flick lifted past an end springs back as a native list does (T331: fitted on a native list's returns under a real trackpad). Its earlier, deeper return had a switch here, "Lift past an edge", until the owner chose the native one (2026-12-22: "The native setting feels right: remove the switch").
 
 `kit/apps/canvas/dev/open-appkit-ref` opens a native AppKit list in a small window of its own, the size of the long list, to scroll beside it; it records its events and frames to `build/scroll/appkit-ref-*.jsonl`.
 

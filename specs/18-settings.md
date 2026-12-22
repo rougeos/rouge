@@ -6,7 +6,9 @@
 
 [Settings ships in the image](03-app-model.md) and has no privileges of its own (D203). The user adds an online account once and can use it in [several apps](17-first-party-apps.md) (D92). The [local account service](26-account-service.md) signs the person into the machine. That is a different responsibility.
 
-Everything below is proposed.
+[D500](../decisions/D500-account-providers-and-protocol-adapters.md) adds a distinction between an account package and a reusable protocol adapter. Apple and Google each have an account package. Users can add several accounts from one provider where supported. Our own future services use the signed-in system account without a second setup. Mail reaches the protocol components selected for its accounts. See [how an account connects to several apps](19-adapters.md).
+
+The owner chose a trial with native Kit rows and a separately updated test Flatpak on 2026-12-22 (T398). The production interface, placement of ordinary app preferences and service design are still proposals.
 
 ## Who owns the page
 
@@ -17,7 +19,7 @@ Keep one Settings app responsible for the window, navigation, search, accessibil
 | A machine setting such as Wi-Fi, updates or local users | The component ships a Kit page in the image. Settings assembles these pages at build time. | The relevant [OS service](../os/docs/service.md) checks the caller and applies the change. |
 | A personal integration such as an online account | An approved first-party Flatpak supplies the page through a sandboxed process. Settings draws its controls with Kit. | A service for the signed-in person manages the account. The desktop and OS mediate access to shared resources. |
 
-Ship the personal integration as an ordinary app Flatpak with two entry points. One runs only while the page is open. The other handles opted-in background work under the session supervisor. Closing Settings ends the first and leaves the second alone.
+Ship the personal integration as an ordinary app Flatpak with two entry points. One runs only while the page is open. The other handles provider-specific work under the session supervisor. It can connect an account to separately delivered protocol adapters. Closing Settings ends the first and leaves the second alone.
 
 For example, an update to an Apple account provider could add a Calendar selection list, fix a sync problem and change a troubleshooting flow in one release. It could use any control and operation the installed system already supports. A new control type, new privileged operation or driver would still require support in the image.
 
@@ -61,12 +63,28 @@ Installation alone starts nothing at sign-in. Start workers only for enabled fea
 
 An alternative is for the provider to draw its own pixels. Wayland's [xdg-foreign](https://wayland.app/protocols/xdg-foreign-unstable-v2) establishes parent relationships between top-level windows. It does not put a window inside a scrolling Settings page. Kit has a [surface API](../kit/crates/core/src/surface.rs) and a [web view prototype](../kit/docs/web-view.md). A Flatpak surface would need a transport for frames, input, focus, text composition, scaling and accessibility. Native rows avoid that work and keep keyboard navigation and search consistent. Their cost is maintaining a versioned set of controls.
 
+## Reusing React across processes
+
+The [React renderer](../kit/packages/react/src/reconciler.ts) already batches changes at a commit. A provider can keep its React root mounted across clicks and use hooks, keyed children and batching (T488). The [current messages](../kit/crates/core/src/protocol.rs) address a whole window, including focus and commands. Some controls, such as [Select](../kit/packages/components/src/select.tsx), also query geometry synchronously. Forwarding all of this would couple provider releases to Kit internals and make a stalled provider harder to isolate.
+
+For the trial, keep the renderer inside the provider. Send one bounded, versioned group of values per commit over private pipes. Return the requested change with the row identity and the revision the user saw. Settings keeps the actual controls, geometry, accessibility and keyboard focus. Give the provider the session locale on open. A refused change restores the last confirmed value and supplies a reason in the same update.
+
+T489 used Kit's test host to observe one React root inside a signed test Flatpak. On Fedora arm64 with Flatpak 1.18.6 and Node 24, a synthetic Mail switch and status traveled over ordinary pipes. T491 exercised install, a signed update, rollback and removal. The host held a pipe open across the update and discarded a reply from the old deployment.
+
+In a second arm64 test, one native Kit window stayed open through four stages. Installing the signed package added Mail. Updating it added Calendar to the page and test search results. Rollback removed Calendar. Uninstall cleared the page, search results and corresponding accessibility entries. The host discarded search hits from earlier deployments, including after rollback.
+
+A separate native switch test used a synthetic child process. Keyboard focus and the same accessible Mail control survived confirmation, refusal and a timeout. On a timeout the switch showed the requested value as pending, then returned to its confirmed value.
+
+The installer drove each transition explicitly. The trial leaves automatic deployment notifications, authenticating the running provider, and navigation in the actual Settings app open. Calendar was a label in the test host. A working Calendar control and a screen reader session remain to be tested.
+
+On the x86_64 development image (T494), a shell peer completed 1,000 exchanges with the patched Flatpak. Pipe closure reported termination immediately. The instance list could lag for seconds. This test did not run React on the image.
+
 ## Smallest experiment
 
-Use one signed test Flatpak with fake data and no optional permissions. The [guest tests](../os/tests/flatpak-guest.py) cover launching a command and updating a package. The two-way page protocol and version checks still need a trial.
+Use one signed test Flatpak with fake data and no optional permissions. The [guest tests](../os/tests/flatpak-guest.py) cover launching a command and updating a package. Test the page inside Settings with a version change while it is open.
 
 1. Find Mail with the provider stopped. Open the account page, change one switch and verify pending, confirmation and refusal with a keyboard and a screen reader.
 2. Install a second version that adds Calendar with Settings open. Confirm the old process loses its session. Search for the new row and reopen it without restarting Settings or changing the OS.
 3. Try a timeout, a crash, an oversized reply, an incompatible protocol, removal and rollback. Check that the rest of Settings still works, stale events do nothing and the user can stop the integration.
 
-**Owner choice.** Start with the native rows experiment, or require a fully custom embedded view in the first trial. The placement of ordinary app preferences (Q208) and the architecture for adapters (Q209) remain open either way.
+Use the results to judge whether the row vocabulary is sufficient. Placement of ordinary app preferences (Q208) and the architecture for adapters (Q209) remain open.

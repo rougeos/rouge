@@ -3,8 +3,11 @@
 import Reconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, ContinuousEventPriority, NoEventPriority } from "react-reconciler/constants.js";
 import { createContext, type ReactNode } from "react";
+// intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
+import { currentLanguage, languageTag, onLanguageChange } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { ScrollPlace } from "./elements.ts";
+import { runClosing } from "./closing.ts";
 
 type Props = Record<string, any>;
 type Op = unknown[];
@@ -58,6 +61,10 @@ interface ThreadWindow {
   stats: typeof statsInit;
   /** The window closed: this thread is ending because it should. */
   windowClosed: boolean;
+  /** An app that runs without a window (window.tsx): the `<Window>` elements mounted, and
+   *  whether the backend has the window open. */
+  windows: Set<WindowClaim>;
+  windowShown: boolean;
   connected: boolean;
   dispatch?: (json: string) => void;
   mounted?: Mounted;
@@ -67,7 +74,7 @@ const thread: ThreadWindow = ((globalThis as any).__kitWindow ??= {});
 // Filled field by field: a later version of this module may find the object an earlier one made.
 for (const [k, v] of Object.entries({
   nextId: 1, seq: 0, shared: {}, nextBytes: 1, notifyNext: false, presentedWaiters: new Map(), commitListeners: new Set(),
-  stats: {}, windowClosed: false, connected: false,
+  stats: {}, windowClosed: false, connected: false, windows: new Set(), windowShown: process.env.KIT_WINDOWLESS !== "1",
 } satisfies Omit<ThreadWindow, "stats"> & { stats: object })) if (!(k in thread)) (thread as any)[k] = v;
 for (const [k, v] of Object.entries(statsInit)) if (!(k in thread.stats)) (thread.stats as any)[k] = v;
 
@@ -82,13 +89,21 @@ export const stats = thread.stats;
 const presentedWaiters = thread.presentedWaiters;
 const commitListeners = thread.commitListeners;
 
-/** Ask for a `presented` callback for the next commit (for measurements). */
+/**
+ * Ask for a `presented` callback for the next commit: for measurements, and for a control that
+ * times what it does from what is on screen (the animated number's queue). Several callers may ask
+ * for the same commit; each is answered.
+ */
 export function notifyOnNextCommit(): Promise<{ seq: number; ms: number }> {
   thread.notifyNext = true;
   return new Promise((resolve) => {
     const off = (s: number) => {
       commitListeners.delete(off);
-      presentedWaiters.set(s, (ms) => resolve({ seq: s, ms }));
+      const before = presentedWaiters.get(s);
+      presentedWaiters.set(s, (ms) => {
+        before?.(ms);
+        resolve({ seq: s, ms });
+      });
     };
     commitListeners.add(off);
   });
@@ -188,6 +203,7 @@ function flush(force = false) {
     // be kept for the next batch (an `instantly` commit that changed nothing made the next motion
     // jump, T291).
     pendingAnimate = undefined;
+    syncWindow();
     return;
   }
   const seq = ++thread.seq;
@@ -240,7 +256,60 @@ function flush(force = false) {
   stats.lastBridgeMs = dt;
   if (process.env.KIT_DEBUG) log(`[commit ${seq}] ${ops.length} ops, ${batch.length} bytes`);
   ops = [];
+  syncWindow();
   for (const cb of [...commitListeners]) cb(seq);
+}
+
+// ------------------------------------------------------------------ the window
+// An app that runs without a window (kit.runsWithoutWindow; docs/app-structure.md, "An app that
+// runs without a window") has its window open while a `<Window>` it renders is open (window.tsx).
+// The backend is told after the batch that mounts or removes the window's content, so the
+// window's first frame draws it. Any other app's window is its process's: a `<Window>` there only
+// renders its content.
+
+/** A mounted `<Window>`: open until the person closes it; `closed` tells it they did. */
+export interface WindowClaim {
+  isOpen: boolean;
+  readonly closed: () => void;
+}
+const keepsProcess = process.env.KIT_RUNS_WITHOUT_WINDOW === "1";
+let saidSecond = false;
+
+/** A `<Window>` is mounted: its claim, or undefined when another is (one window, for now). */
+export function claimWindow(closed: () => void): WindowClaim | undefined {
+  if (thread.windows.size > 0) {
+    if (!saidSecond) log("[react] a second <Window> is not drawn: an app has one window for now (docs/app-structure.md)");
+    saidSecond = true;
+    return undefined;
+  }
+  const claim = { isOpen: true, closed };
+  thread.windows.add(claim);
+  scheduleFlush();
+  return claim;
+}
+
+/** A `<Window>` is removed: its window closes. */
+export function releaseWindow(claim: WindowClaim) {
+  thread.windows.delete(claim);
+  scheduleFlush();
+}
+
+function syncWindow() {
+  if (!keepsProcess) return;
+  const isWanted = [...thread.windows].some((c) => c.isOpen);
+  if (isWanted === thread.windowShown) return;
+  thread.windowShown = isWanted;
+  host.request(JSON.stringify({ op: "window", open: isWanted }));
+}
+
+/** The person closed the window (`windowclosed`): the window is gone, the process stays. */
+function windowClosedByPerson() {
+  thread.windowShown = false;
+  for (const c of [...thread.windows]) {
+    if (!c.isOpen) continue;
+    c.isOpen = false;
+    c.closed();
+  }
 }
 
 // ------------------------------------------------------------------ props -> wire
@@ -313,8 +382,8 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.multiline) w.multiline = true;
     if (p.returnSubmits) w.return_submits = true;
     if (p.spelling === "check" || p.spelling === "correct") w.spelling = p.spelling;
-    if (p.autoFocus) w.autofocus = true;
   }
+  if (p.autoFocus) w.autofocus = true;
   if (type === "icon") {
     if (p.glyph) {
       if (share && isSharing && typeof p.glyph === "object") w.gls = glyphId(p.glyph);
@@ -508,6 +577,12 @@ function handle(m: any, traced = false) {
   // Every event sent before this one has been handled (docs/threads.md, "Busy state").
   if (m.t === "ping") return host.pong?.(m.seq);
   if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
+  if (m.t === "windowclosed") return windowClosedByPerson();
+  // The process is about to end (closing.ts): the app's handlers, then the answer that ends it.
+  if (m.t === "closing") {
+    thread.windowClosed = true;
+    return runClosing(m.reason, () => host.closingDone?.());
+  }
   if (m.t === "error") {
     log("[react] host error:", m.message);
     if (OUT_OF_STEP.test(m.message ?? "")) outOfStep(m.message);
@@ -831,6 +906,11 @@ export function render(element: ReactNode) {
     reportThreadEnd();
     // Events go to the load of this module that holds the window (the thread's, above).
     host.connect((json) => thread.dispatch?.(json));
+    // The text engine draws in the app's language (D217): Han's regional forms and the font a
+    // script falls back to follow it. Sent before the first commit, and again on each change.
+    const sendLanguage = () => host.request(JSON.stringify({ op: "language", tag: languageTag(currentLanguage()) }));
+    sendLanguage();
+    onLanguageChange(sendLanguage);
     // Report when React's first tree is on screen (launch time comes from the launcher).
     const launched = Number(process.env.KIT_LAUNCHED_AT ?? 0);
     notifyOnNextCommit().then(({ ms }) => {

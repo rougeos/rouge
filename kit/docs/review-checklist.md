@@ -89,23 +89,29 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 
 ## Commands
 
-55. A command's id is lower case, dotted, of two parts or more, with a title. [commands](commands.md#what-a-developer-writes-tsx)
+55. A command's id is lower case and dotted, of two parts or more, camelCase inside a part (`file.newFolder`), with a title; a role is camelCase too (the type checker and `command()` refuse another spelling). [commands](commands.md#ids)
 56. Every command has a shortcut entry, `"none"` for one with an input. [commands](commands.md#what-a-developer-writes-tsx)
 57. A command that cannot run is drawn disabled, never hidden. [commands](commands.md#resolution)
 58. A control of the app's own reads a command through `useCommand`. [commands](commands.md#controls-and-menus)
+59. Panels of one window that each handle the same command (Delete, Select All, Copy) are each a focus scope (`CommandScope isFocusScope`), and the window gives the panel it starts in the focus at start (`shouldAutoFocus`); no two enabled handlers for one command at one depth. [commands](commands.md#focus-scopes)
 
 ## Canvas entries
 
-59. Every component has entries for each variant, size and state, in light and dark, in a `*.canvas.tsx` beside it. [components README](../packages/components/README.md)
-60. An entry is in the first top-level group that fits, as `Group/Subgroup`; a component's subgroup is named after it; fixtures for checks are in Lab and `hidden`. [canvas](../apps/canvas/README.md#where-an-entry-goes)
-61. Titles are in sentence case; "(compare)" only while the owner's question is open. [canvas](../apps/canvas/README.md#where-an-entry-goes)
-62. What moves on purpose is declared in `moving`; the entry's first frame is its settled picture. [canvas](../apps/canvas/README.md#write-an-entry), [spec 13](../../specs/13-app-framework.md#1-what-is-decided)
-63. A state its data can reach is shown over a fixture database; a fake is for what it cannot (`<Fakes>`). [app-structure](app-structure.md#how-fakes-are-supplied)
-64. Fake data is made up: roles, not names. [app-structure](app-structure.md#how-fakes-are-supplied)
+60. Every component has entries for each variant, size and state, in light and dark, in a `*.canvas.tsx` beside it. [components README](../packages/components/README.md)
+61. An entry is in the first top-level group that fits, as `Group/Subgroup`; a component's subgroup is named after it; fixtures for checks are in Lab and `hidden`. [canvas](../apps/canvas/README.md#where-an-entry-goes)
+62. Titles are in sentence case; "(compare)" only while the owner's question is open. [canvas](../apps/canvas/README.md#where-an-entry-goes)
+63. What moves on purpose is declared in `moving`; the entry's first frame is its settled picture. [canvas](../apps/canvas/README.md#write-an-entry), [spec 13](../../specs/13-app-framework.md#1-what-is-decided)
+64. A state its data can reach is shown over a fixture database; a fake is for what it cannot (`<Fakes>`). [app-structure](app-structure.md#how-fakes-are-supplied)
+65. Fake data is made up: roles, not names. [app-structure](app-structure.md#how-fakes-are-supplied)
 
 ## For the apps
 
-65. A change that someone writing an app must act on, or would want to use (a prop, a control's behavior, the template, the commands, the lock file), has its entry in the same commit. [changes](changes.md)
+66. A change that someone writing an app must act on, or would want to use (a prop, a control's behavior, the template, the commands, the lock file), has its entry in the same commit. [changes](changes.md)
+
+## Shell pieces
+
+67. A piece reads the compositor's feed only if it declares `readsShellFeed`, and only through `shellFeed()`, never from the environment. [shell-surfaces](shell-surfaces.md#the-compositors-feed)
+68. A piece that runs in the main thread (`KIT_THREAD=interface`, `--single`) starts no program before its surface is shown. [shell-surfaces](shell-surfaces.md#what-a-piece-hands-its-children)
 
 ## What the checks cover
 

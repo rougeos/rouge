@@ -202,7 +202,7 @@ export const TextInput: FC<TextInputProps> = props => {
   // With a clear button the field's text is known here, so the button can hide when it is empty.
   const [own, setOwn] = useState(defaultValue ?? "");
   const text = value ?? own;
-  const change = (t: string) => { if (value === undefined) { setOwn(t); } onChange?.(t); };
+  const change = (next: string) => { if (value === undefined) { setOwn(next); } onChange?.(next); };
   const trailing = isClearable && !trailingGiven && text !== "" && !isDisabled ? (
     <Clear role="button" aria-label={clearLabel ?? t`Clear`} focusable={false} onPress={() => change("")} style={{ w: m.height - 4, h: m.height - 4 }} testID={testID && `${testID}-clear`}>
       <ClearDisc style={{ w: m.icon, h: m.icon }}><Icon icon={x} size={8} stroke={3} /></ClearDisc>

@@ -46,6 +46,8 @@ The run's first job, `plan`, decides (`os/tools/ci-plan`, its self-test first) a
 
 A selective run is a way to iterate, not a verdict: **the last run before a merge is a full one** (no word, or `[all]`), on the head commit that is merged.
 
+One exception, since 2026-12-22 (asked by the desktop coordinator after a one-file fix to a session test cost a second full run of 50 minutes): **a fix to a test's own code after a full run that was red on that test only.** When the full run on the branch failed in one test group and nowhere else, and the commit after it changes nothing but that test's code under `os/tests/` (the OS coordinator reads the diff: no helper another group calls, no element, no file of the image), the fix is pushed with that group's word (`[integrity:graphics]` for the G tests) and the merge is made on the two runs together: the full one for everything else, the selective one for the fixed test. Such a run builds no new image (every element comes from the cache) and runs 4 jobs where a full run has about 38; measured on two branches of 2026-12-21, 29 and 39 minutes against 50 to 76. `main`'s own run after the merge is full and is what moves the tags, so a mistake in this judgment costs a red run on `main`, never a published image.
+
 ## The x86_64 product images, in a job of their own
 
 On x86_64 the image job composes the TEST image and the sealing tools only; the job `image-products-x86_64` composes the product images (`rouge`, and with our kernel `rouge-nvidia`), and uploads them under the same artifact names as before (`image-product-x86_64`, `image-nvidia-x86_64`, task T320). So the tests that boot only the TEST image start sooner: in branch run 50928416078 the image job took 13.4 minutes, and the products job's build 8.6 (the two images one after the other, 3:04 and 3:40, and their layers).
@@ -77,6 +79,29 @@ gh workflow run accounts.yml --ref base/<name> -f run-id=<a base run that built 
 
 Commit the fix with `[skip ci]` so that the push starts no base run. `parts` is a JSON list of the full test's jobs (`O` holds the ordinary tests and the parts of the services tested with it; `CDE`, `P-kill-1` and the others are the stress test's). One job takes 20 to 40 minutes against about 45 for a base run, and uses one runner instead of twenty. It holds only while nothing that goes into the image has changed since that base run; the proof before a merge is still one green base run on the head commit. First used on 2026-12-18 (run 50325519871, after a branch had spent three base runs on faults in its test script).
 
+## The accounts jobs after a build
+
+After a base run's build, `accounts.yml` runs five jobs side by side, each booting its own machines; the run's accounts verdict waits for the longest. A new part goes in the shortest, or in a job of its own when it would make that job the longest.
+
+| Job | Parts | Measured |
+| --- | --- | --- |
+| `O` | O, FP | 24.4 min (base run 50960151244) |
+| `short-1` | P-power, A, F4 (with `--short`) | 21.6 min (base run 50953214811) |
+| `short-2` | B-power, F, B-frontend | 22.7 min (base run 50960151244) |
+| `short-3` | P-kill, CDE, B-restart, SV | 24.6 min (base run 50960151244) |
+| `CT` | CT, the containers (task T215) | the part alone: 414 s, two boots included (base run 50960151244, when it ran in short-1 and made that job 32.1 min) |
+
+With `mode=full`, `O` also runs F4, SV and CT. `parts=["CT"]` runs the containers alone. The verdict requires a result for each of CT1 to CT9 whenever CT ran, since CT writes no stress line.
+
+## The integrity graphics job
+
+The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for G1, G3 and G6, and G7 (the play set of the dev/TEST image, the desktop's gate). A new step in G7 says what it adds here.
+
+| Job, or step | Measured |
+| --- | --- |
+| `integrity graphics (x86_64)` | 16.3 min (base run 51002066856) |
+| G7's console switch (T443): a switch to the text console and back, read by ours' control socket, its picture, the scanout and its journal | 13 s, of which 5 s are the switch's own waits (base run 51002066856); 41 s when ours does not come back, its reads timing out (base run 50995311478) |
+
 ## By hand, with a lab image
 
 The lab job (sealing with the lab keys, the lab disk and the `rouge-lab` package) runs on `main`, or when `base.yml` is started by hand with `lab-disk`:
@@ -107,8 +132,11 @@ Each image job restores, then saves when needed, these entries (`ARCH` is `x86_6
 | Family | Key | Holds | Saved |
 | --- | --- | --- | --- |
 | Our elements | `own-ARCH-KERNEL-ACCOUNTS-<hash of os/>` | the artifacts of `os/tools/own-elements`, about 0.4 GB | when the key missed; the two newest per ref are kept |
-| Our kernel | `own-ARCH-kernel-<hash of what builds it>` | the kernel and its relink kit, about 0.1 GB | when the key missed |
+| Our kernel | `own-ARCH-kernel-<hash of what builds it>` (`kernel.yml` saves in the same family under a name of its own, `KERNEL_YML_KEY` in `os/tools/ci-keys`) | the kernel and its relink kit (`own-elements ... kernel`), about 0.1 GB | when the key missed |
 | Node | `own-ARCH-node-<hash of what builds it>` | `rouge/nodejs.bst` ([node.md](node.md)), about 0.04 GB stored (140 to 180 MB on disk) | when the key missed, and Node is in the local cache |
+| The framework's native module | `own-ARCH-kit-<hash of what builds it>` | `kit/node-host.bst` (`own-elements ... kit`) | when the key missed, and the module is in the local cache |
+| The framework's build tools | `own-ARCH-kitbuild-<hash of what builds them>` | `kit/tools/*.bst` (`own-elements ... kitbuild`), needed only to build | when the key missed, and they are in the local cache |
+| A hardware variant's kernel | `own-aarch64-vkernel-NAME-<hash of what builds it>` | the variant's kernel and relink kit (`own-elements ... kernel NAME`) | by the variant job only (`base.yml` run by hand with `variant`), when the key missed |
 | freedesktop-sdk's missing artifacts | `fdsdk-ARCH-<pin>-run-<run>-<attempt>` | what the public cache lists but cannot serve, built here; cumulative, about 2.9 GB | when a run built any freedesktop-sdk element |
 | Every freedesktop-sdk artifact used | `fdsdk-all-ARCH-<pin>-run-<run>-<attempt>` (the first, plain `fdsdk-all-ARCH-<pin>`) | every other freedesktop-sdk artifact the build used, about 3.75 GB | when nothing for this pin was restored; and on `main` again when a run pulled at least `FDSDK_ALL_RESAVE_MIN` (10) elements the entry lacked |
 
@@ -116,7 +144,23 @@ Each image job restores, then saves when needed, these entries (`ARCH` is `x86_6
 
 Every save is checked (`os/tools/gh-cache check`): a refused save shows as a "Cache not saved" warning and in the job's `cache-ARCH.txt`. After the saves, each image job prunes the older entries of each family on its own ref (`gh-cache prune`), and on `main` the `cache housekeeping` job deletes the entries of merged and deleted branches and closed pull requests, and superseded ones (`gh-cache sweep`; on a branch it only lists what it would delete). Nothing younger than two hours is deleted. Each image job records the cache's size (`gh-cache usage`). The first 10 GB of the repository's cache are free; the limit is 50 GB (AGENTS.md).
 
+**The cache's limit, and the day it fell to 10 GB (2026-12-22, task T538).** The limit reads 50 GB since 16:22 UTC that day, when the owner raised the enterprise's to 100 GB; `FDSDK_ALL_SAVE` is `'true'` again. What follows is what happened and what holds whenever the limit reads 10 GB: read it (`gh api repos/rougeos/rouge/actions/cache/storage-limit`) before blaming a cold build on anything else. That day the repository's cache limit read 10 GB (`gh api repos/rougeos/rouge/actions/cache/storage-limit`); it held 32.7 GB in 35 entries at 12:38 UTC that day (the housekeeping job of run 51059433370), and at 16:08 UTC, after the organization moved under an enterprise account at about 13:25, 10.8 GB in 9 entries: GitHub evicts in order of last read, oldest first, and every x86_64 entry of `main` went. GitHub's documentation: the default is 10 GB a repository; more needs a payment method and a limit set in the cache settings; an enterprise's setting is the most its organizations may set, and an organization's the most its repositories may. Whether joining an enterprise resets an organization's limit is not stated there; the timing says it did. A cold x86_64 image job then ran for more than two hours where a warm one takes 34 minutes (Node alone is about 85 minutes from source). So, whenever the limit is 10 GB:
+
+- `FDSDK_ALL_SAVE` in `base.yml` is set to `'false'`: the `fdsdk-all` entries (4 to 5 GB for each architecture) are not saved. They save only downloads from the public cache: 5.1 minutes for 387 artifacts when measured (T138), so about 10 for the 780 a build uses now; everything else in the table costs far more to lose.
+- What must fit: our elements, the kernel, Node, the framework's module and tools, and `fdsdk` (what the public cache cannot serve), for both architectures: about 8.5 GB, which leaves little for anything else. A branch's own copies push `main`'s out, so a merged branch's entries are deleted at once, not at the next housekeeping.
+- A workflow that wants cache room says so to the OS coordinator first, as before; the room is counted against the limit.
+
 The `fdsdk-all` decision is printed in every run (step "Decide whether to save freedesktop-sdk's artifacts again", and `fdsdk_all_save=` in `cache-ARCH.txt`): `first`, `resave`, or `none`; on a branch that pulled enough to justify a save, a notice says what a run on `main` would do.
+
+## A test job's time limit
+
+A test job is ended at about three times its longest measured part: accounts 75 minutes (longest part 24), updates 100 (34), integrity 90 (28). The limits were 355, 240 and 180, from when each was one long job.
+
+Why: on 2026-12-22 the containers part of the accounts tests, which takes 7 minutes, ran for 46 on `main` until GitHub lost the runner. It left no log, and with the old limit a runner that stayed up would have held the run for six hours.
+
+When a part grows past a third of its limit, the limit moves with it, in the same commit, with the new measurement here.
+
+A job that fails with "the hosted runner lost communication" has no log to read. It is run again once by itself (`gh run rerun RUN --failed`). If the same part is lost a second time, it is a fault of the test (memory or a hang) and gets a task.
 
 ## Fetch failures
 

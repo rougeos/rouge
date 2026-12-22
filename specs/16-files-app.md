@@ -1,6 +1,6 @@
 # 16. The Files app
 
-The file manager of the desktop. It does not exist yet beyond a prototype (`kit/apps/prototypes/files`, used to prove the app framework); this file holds what the owner has required of it, for when it is built.
+The owner chose Files as the first app in T118 on 2026-12-22. The first read-only window in `apps/files/` starts from the [prototype](../kit/apps/prototypes/files/). T117 tracks delivery.
 
 ## Decided
 
@@ -11,12 +11,45 @@ The file manager of the desktop. It does not exist yet beyond a prototype (`kit/
 
 Decided elsewhere and binding here: the file manager shows a user's `user` folder as Home (`04-state-model.md`); a selected file can be seen at once without opening an app (Quick Look, D168, task T102); earlier versions of a file or folder are shown from snapshots and backups (`09-agent-safety-snapshots.md`, `20-backup.md`).
 
+## First read-only window
+
+The owner approved **Browse Home**, iteration 4 of T484, for the first version on 2026-12-22. The canvas uses a sample directory. The app reads the actual Home folder and follows its changes.
+
+- The 980 × 600 pt window opens with a 200 pt sidebar. Favorites starts with Home, Desktop, Documents and Downloads. The contents of Home still include every entry, including Pictures and Music when present.
+- Back, Forward and search accompany the folder name and item count. The table shows Name and Kind. Sorting by Name keeps folders before files in both directions.
+- Both columns use the primary text color. Folders use filled accent icons and files use neutral icons. Sidebar icons keep their outlines.
+- Files uses 26 pt rows. The table has 8 pt of padding above and below the rows inside the scrolling area. In Files, even a short list bounces at the edges.
+
+## Cache trial
+
+The owner put speed first for both opening a folder and opening a new window. These are the experiments for T117. Files will keep its own process alive after the last window closes ([D225](../decisions/D225-an-app-may-outlive-its-last-window.md)). The cache budget remains open.
+
+- **Browse Home (T484).** Show every entry in `~/user`, including dotfiles. Open ordinary subdirectories and follow changes without writing files. Use a made-up Home in the design preview. Keep any question about exposing `apps` or `config` separate (Q31).
+- **Read ahead (T483).** Keep Home and recent listings, and start reading a directory on the first click of a double click. A warm lookup returns the current snapshot synchronously. Prioritize visible folders. Avoid speculative traversal of links. Test a pointer-based hint only if it improves readiness enough to justify the extra work.
+- **Keep listings current.** Start watching before listing, and read again if the directory changes while a read is in progress. Exercise moved parents, failed watches and changes after the last reader leaves. The trial starts with three concurrent reads, 16 watches and 20,000 retained entries. Keep large visible listings complete, including during the handoff to the first window. Measure memory, idle activity and missed predictions before choosing limits.
+- **Reopen (T485, Kit T486).** Adopt the Kit lifetime interface when it lands. Measure memory and activity while idle, and how long a new window takes to draw from the retained cache.
+
+Measure from activation or the open action to presentation of the first frame containing the right entries. Record startup, directory access and drawing separately. Compare cold, predicted and warm opens at the median and 95th percentile. Close every window, modify the fixture, then ask for a new window. Check its first visible rows against the changed directory. A render callback alone cannot establish that the right rows were visible.
+
+### Image thumbnails on the roadmap
+
+The owner requested image thumbnails in the Files list on 2026-12-22 (T484, T524). Start with an ordinary file icon so the directory can open immediately. Prioritize visible images. Replacing a file or navigating to another folder must prevent an older result from appearing on the wrong row. The decoder, cache budget and sharing with Quick Look are open.
+
+### Window state
+
+Files uses the app ID `com.rougeos.Files` and stores its SQLite database in `~/apps/com.rougeos.Files/data/` (T495). Confirm the namespace before the first release as agreed in [D227](../decisions/D227-app-ids-under-com-rougeos.md).
+
+Keep a window's Home-relative folder, selected names and sort direction in its own SQLite row (T495). The listing comes from the directory. A missing item stays out of the visible selection. Keep the saved folder identity when a location is unavailable. A newly created window gets an opaque key. Only an explicit close retires it. Keep it on quit or a session restart, following [D501](10-reactive-data.md#what-belongs-to-the-app-and-the-desktop).
+
+The app can take a specific key to restore a window. The current launcher supplies no key. Kit T423 and T426 cover the desktop handoff and placement. A second launch must never take another window's saved state based on its position in a list.
+
 ## The owner's leaning, not decided
 
 - A containerized app's home goes inside that app's own data folder ("For flatpak apps, I think we'll put their home inside the folder mounted in their own app data or something"), so that what an app writes to its home is not among the user's files. It is the app model's to settle (Q205, with the OS coordinator).
 
 ## Open
 
+- **Cloud storage (Q209).** The owner included Files in the [adapter discussion](19-adapters.md) on 2026-12-21. How other apps open a cloud item, offline access and the scope of backups remain open.
 - **Q205:** what "nothing hidden" means for programs that write dot-files to a home, in and out of containers, and whether it covers the other places files are shown.
 - **Q206:** the folder cache: heuristics, budget, what is cached, where it lives and what keeps it with no window open (within D86; D85 does not apply to our own system apps), and how "instant" is measured.
 - **Q31** (the OS coordinator's): whether `apps` and `config` show in the file manager. D90 bears on it: nothing is hidden where the Files app shows a folder.

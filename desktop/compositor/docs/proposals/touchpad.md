@@ -18,7 +18,21 @@ that reads the touchpad's raw contacts, in stages, with the alternatives laid ou
 owner can confirm or change the lean. Section 12 holds the recommendation and section 13 the
 questions for the owner.
 
-**Status: proposal, 2026-12-22.** Nothing here is built or decided beyond D200.
+**Status: decided, 2026-12-22 ([D222](../../../../decisions/D222-the-touchpad-is-read-by-our-own-library.md)).**
+The owner chose option (c) with every stage, kept six of the eight leans of section 13 and changed
+two: the scroll distance that differs between toolkits is to be solved, not accepted (solutions are
+looked for in stage 2 and put to the owner before stage 3), and tap to click is on by default. The
+owner's answer:
+
+> Go, with changes to the leans (say which); Go with all the stages. Also: we need solutions for
+> the scroll distance differing per toolkit. Also: Tap to click on by default.
+
+Section 13 marks each question with what was decided. Stage 1 is task T478, stage 2 task T479.
+The rest of the text is the design as proposed, brought up to that answer.
+
+**Open: numbers measured on macOS.** Whether curves and thresholds measured on macOS through its
+public interfaces (section 9.2) may be recorded as numbers in this public repository is not
+decided: the owner has not said. Until they have, such numbers stay out of tracked files.
 
 **Clean room.** Every value and rule in our pipeline comes from public documentation and from
 behavior observed from outside (what an app receives for a measured stroke). Nothing is taken from
@@ -48,7 +62,8 @@ as such. Nothing was tried on a running system for this document.
   timing, gesture thresholds or force of our own, and its stop at a touch comes tens of
   milliseconds late. **(b)** is complete and active, but C++, BSD-3-Clause (not MIT, D122) and
   tuned for other pads. **(c)** is the most work and the only one with no ceiling.
-- **Lean: (c), in stages**, as the owner leans. A crate of our own, `desktop/touchpad/`, a pure
+- **Chosen: (c), in stages** (the owner, 2026-12-22, D222; it was the owner's lean and the
+  design's). A crate of our own, `desktop/touchpad/`, a pure
   function of device frames and time, tested by replaying recorded traces; the compositor reads
   the device and hands the library's events to apps.
 - **One reader per touchpad**: inside the session a touchpad is the stock library's or ours,
@@ -59,7 +74,8 @@ as such. Nothing was tried on a running system for this document.
   does not. Lean: the compositor sends its glide as finger movement and holds the stop back until
   after it, so that their launch is zero. It departs from one sentence of the protocol, leaves the
   edges to each toolkit, and is tried in a stage of its own before anything is built on it.
-  Separately, the toolkits multiply a scroll by 1 to 12, so even one glide is not one distance.
+  Separately, the toolkits multiply a scroll by 1 to 12, so even one glide is not one distance;
+  that is to be solved, not accepted (D222), and the solutions are looked for in stage 2.
 - **Our apps**: macOS's split. The compositor decides whether a lift glides, its launch and its
   end (a touch stops it at once); the framework draws the curve and the edges, from the same
   functions, through a small protocol of ours that needs no privilege. macOS keeps its own path.
@@ -659,7 +675,8 @@ Two findings that are not about the glide, and that matter as much:
 - **The same protocol point scrolls 1 to 12 points depending on the toolkit**, and in GTK 3 on the
   size of the page. So even with one glide, a stroke moves a GTK 4 list two and a half times as far
   as a Qt Quick list. The compositor sends what the protocol defines (points, as pointer motion);
-  the toolkits multiply on their own.
+  the toolkits multiply on their own. The owner asked for this to be solved (D222); the ways are
+  tried in stage 2 (7.4).
 - **Ending a scroll later delays what toolkits do at its end**: GTK's edge glow and its release,
   Qt Quick's return inside its bounds, Firefox's snap-back, the fading of scroll bars.
 
@@ -704,7 +721,10 @@ library's documentation warns **(P)**), when any pointer moves, and when the sur
   return it at the stop, Chromium stops dead. None of them bounces as a native Mac list does. Only
   our apps do (7.5).
 - **The distance per point still differs by toolkit** (7.2). The glide is one, its length on
-  screen is not.
+  screen is not. This is not accepted (D222): stage 2 (T479) measures each toolkit's factor and
+  tries the ways of making them agree (a correction per client by its toolkit, the high-resolution
+  scroll values, a setting the toolkit reads, a patch we would carry), and the owner chooses
+  before stage 3.
 - **A swipe that snaps** (libadwaita's back gesture and carousels) gets no flick: it follows the
   glide, then snaps to the nearest page.
 
@@ -819,8 +839,8 @@ the device (T369, T370); the last column is the stage from which our pipeline gi
 | Scroll speed | the measured default (T369, section 9) | yes (T369's mapping) | 5 |
 | Glide after the fingers lift | on | from stage 3 (the compositor's glide, on the stock library's events) | 5 |
 | Tracking speed | the measured default | yes (the library's speed) | 5 |
-| Tap to click | off (the owner's call, question 6) | yes | 5 |
-| Tap and drag | on when tap to click is on | yes | 5 |
+| Tap to click | on (the owner, D222; on `main` since T370) | yes | 5 |
+| Tap and drag | off (T370: with it on, every tap waited for a second touch, and the owner found taps late) | yes | 5 |
 | Drag lock (a tap-drag survives a short lift) | off | yes | 5 |
 | Secondary click: two fingers, or the bottom-right or bottom-left corner | two fingers | yes (click method) | 5 |
 | Three-finger drag | off | depends on the library's version (section 2.1) | 5 |
@@ -837,7 +857,7 @@ the device (T369, T370); the last column is the stage from which our pipeline gi
 **Reduced motion and the glide.** The glide is not an animation the system plays; it is the
 content continuing under the person's own flick, and it stops at a touch. So the reduced-motion
 setting does not turn it off (lean). A person who wants no glide gets its own switch, above. This
-is the owner's to confirm (question 7).
+was confirmed by the owner (D222, question 7).
 
 **Per device or for all touchpads.** One set for all of a user's touchpads, as macOS has one set for
 all trackpads, and a separate set for mice (lean). The settings that need hardware (click strength,
@@ -963,8 +983,9 @@ gestures, the thresholds within 20%; for palms, no situation macOS passes and ou
 owner, trying both in turn several times, says ours is as good or better (a blind trial is not
 possible on one laptop that restarts to change systems). Numbers alone are not a claim.
 
-The results are recorded as numbers in the repository (curves, thresholds, pass counts). The raw
-recordings of a person's hands stay untracked.
+Whether the results may be recorded as numbers in this public repository (curves, thresholds,
+pass counts measured on macOS) is open: the owner has not said, and until they have, such numbers
+stay out of tracked files. The raw recordings of a person's hands stay untracked in any case.
 
 ## 10. Stages
 
@@ -975,9 +996,9 @@ reading of contacts comes when it can take a device whole.
 
 | Stage | What is built | What a person gets | Unblocks | Still on the stock library |
 |---|---|---|---|---|
-| 0, the interim (T369, T370; in work) | The compositor's scroll mapping and touchpad settings over the stock library | Scrolling at a sane distance; tap to click | Measurements on the hardware; settings to carry over | Everything |
-| 1, recorder, replay and probe | `desktop/touchpad/` with its trace format and replay; the recorder as a development tool; the probe app on macOS and ours (9.2) | Nothing changes | Traces for every later stage; the first measurements against macOS (scroll distance, pointer) | Everything |
-| 2, the toolkit experiment | A test only: real GTK, Qt, Chromium and Firefox windows under our headless compositor, fed a glide as finger deltas (7.4) | Nothing changes | Knowing, toolkit by toolkit, whether section 7's lean holds, before anything is built on it | Everything |
+| 0, the interim (T369, T370, T404; done) | The compositor's scroll mapping, with its curve as the default, and touchpad settings over the stock library (tap to click on, tap and drag off) | Scrolling at a sane distance; tap to click | Measurements on the hardware; settings to carry over | Everything |
+| 1, recorder, replay and probe (T478) | `desktop/touchpad/` with its trace format and replay; the recorder as a development tool; the probe app on macOS and ours (9.2) | Nothing changes | Traces for every later stage; the first measurements against macOS (scroll distance, pointer) | Everything |
+| 2, the toolkit experiment (T479) | A test only: real GTK, Qt, Chromium and Firefox windows under our headless compositor, fed a glide as finger deltas (7.4); each toolkit's scroll distance measured, and the ways of making them agree tried | Nothing changes | Knowing, toolkit by toolkit, whether section 7's lean holds, and which way makes the distance agree (the owner's choice), before anything is built on it | Everything |
 | 3, one glide for every app | The compositor's glide engine (below): the lift rule, the launch, the curve, the stop at a touch, the stop withheld from toolkits as stage 2 found right; pinch and swipe passed on | One glide in every app of every toolkit, stopped at a touch; the glide setting | Stage 4; the glide's measurement against macOS | Reading every touchpad (the engine takes its events) |
 | 4, our apps' protocol | Our scroll protocol (7.5); the framework's Linux path takes the lift, the launch and the glide's end from it | In our apps, the glide stops at the touch as on macOS, and our apps glide as the others do | — | As stage 3 |
 | 5, one touchpad read by us | The device registry and per-device choice (6.1); the library's stages 1 to 9 (6.3): contacts, palm and thumb, clicks, taps, drags, pointer and its acceleration, scroll; a first pinch and swipe, so that what stage 3 passes on for that touchpad does not regress; disable while typing, the lid; the stock library on its path backend for every other device; the in-session recorder | Our tracking, clicking, tapping and palm rejection on that touchpad; the settings of 8.1 from our code | Stage 6; measurement of pointer acceleration and taps against macOS | Every other device; on that touchpad, nothing |
@@ -1091,6 +1112,10 @@ file). What the design assumes of it is only the generic list above.
 
 ## 12. Recommendation
 
+**Chosen by the owner on 2026-12-22 (D222), with every stage.** Of the leans below, the one on
+other toolkits' scroll distance was changed (to be solved, section 7.4 and stage 2) and tap to
+click is on by default; the rest stand. The recommendation as it was written:
+
 **Option (c), our own library from raw contacts, built in the stages of section 10.** It is the
 owner's lean, and the reading confirms it: the stock library cannot give us the contacts, so
 everything the owner named in D200 beyond the scroll curve and the glide (palm and thumb
@@ -1112,11 +1137,14 @@ What makes (c) safe to start:
 
 For our own apps, macOS's split: the compositor decides, the framework draws. For other toolkits,
 the compositor's glide with the stop held back, if stage 2 holds; otherwise the fallbacks of 7.4,
-toolkit by toolkit.
+toolkit by toolkit. For the scroll distance that differs between toolkits, the solutions stage 2
+finds, as the owner asked.
 
 ## 13. The questions for the owner
 
-Each with options; the lean first.
+Each with options; the lean first. Answered by the owner on 2026-12-22 (D222): "Go, with changes
+to the leans (say which); Go with all the stages. Also: we need solutions for the scroll distance
+differing per toolkit. Also: Tap to click on by default." What that decided is under each.
 
 **1. How the touchpad pipeline is built.**
 - (c) Our own library from raw contacts, in stages, with a per-device fallback to the stock
@@ -1125,9 +1153,13 @@ Each with options; the lean first.
   or force rules of our own.
 - (b) The ChromeOS gestures library, linked in.
 
+**Decided** (the owner, 2026-12-22, D222): (c), with every stage.
+
 **2. The ChromeOS gestures library (BSD-3-Clause; this repository is MIT only, D122).**
 - Read for ideas, never linked or copied (lean).
 - Allowed as a dependency, with its notice shipped.
+
+**Decided** (the owner, 2026-12-22, D222): the lean stands: read for ideas, never linked or copied.
 
 **3. Other apps' glide.**
 - The compositor's glide for every app, sent as finger movement with the stop held back, if the
@@ -1135,25 +1167,40 @@ Each with options; the lean first.
 - Leave every other toolkit's glide alone, as on any Linux desktop: one feel for our apps only.
 - The compositor's glide even where it needs a list of apps by name.
 
+**Decided** (the owner, 2026-12-22, D222): the lean stands, subject to the experiment of stage 2 (T479).
+
 **4. Our own apps' glide.**
 - The compositor decides whether and how fast a lift glides and when it stops; the framework
   draws it and its edges (lean; macOS's split).
 - The framework keeps deciding by itself; the compositor only sends the touch.
 - The framework takes the compositor's glide as movement, like other apps (no bounce at an end).
 
+**Decided** (the owner, 2026-12-22, D222): the lean stands: the compositor decides, the framework draws.
+
 **5. Scroll distance in other toolkits** (the same movement scrolls a Qt list 1 point and a GTK 4
 list 2.5, a browser up to 12).
 - Accepted for apps we do not ship; fixed in those we do (our browser) (lean).
 - Corrected by the compositor per toolkit, from a list of apps.
 
+**Decided** (the owner, 2026-12-22, D222): **changed.** Not accepted: "we need solutions for the
+scroll distance differing per toolkit." Solutions are looked for in stage 2 (T479) and put to the
+owner before stage 3.
+
 **6. Tap to click by default.**
 - Off, as on macOS; one switch in Settings (lean).
 - On.
+
+**Decided** (the owner, 2026-12-22, D222): **changed: on by default** (on `main` already since T370).
 
 **7. The glide and reduced motion.**
 - The glide stays with reduced motion on; it has its own switch (lean).
 - Reduced motion turns the glide off.
 
+**Decided** (the owner, 2026-12-22, D222): the lean stands: the glide stays, with its own switch.
+
 **8. Touchpad settings: one set or per device.**
 - One set for all touchpads, the mouse its own (lean; as macOS).
 - Per device from the start.
+
+**Decided** (the owner, 2026-12-22, D222): the lean stands: one set for all touchpads, the mouse
+its own.

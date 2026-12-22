@@ -275,6 +275,178 @@ The pieces, all in `@rouge-kit/react` (`packages/react/src/fakes.tsx`):
   ([component-style.md](component-style.md#text)). The Tasks app was moved from its `strings.ts`
   to them without a change to a controller (T170).
 
+## When the process ends
+
+**An app that is correct only because it gets this event is not correct.** It writes as the
+person works ([D501](../../specs/10-reactive-data.md#reopening-with-work-intact)): a crash, a
+kill, a power cut or a failed start end the process with nothing of the app run. What the
+framework gives is a short last moment to finish a write the app holds on purpose, such as a
+draft saved a few hundred milliseconds after the last key, so that the last keys are not lost
+when the person closes the window right after typing them.
+
+`onClosing(handler)`, from `@rouge-kit/react`, runs the handler once as the app's process is
+about to end, with why, and returns a function that removes it. It is called in a controller's
+effect, so that a component that goes away takes its handler with it:
+
+- **Several handlers may be registered.** All are called; the process ends when all have
+  settled (a handler may return a promise) or **200 ms** after the event, whichever comes first,
+  whatever the app is doing then. A handler that throws or rejects is named in one line of the
+  app's log and does not stop the others. A handler that is still running at the bound is not
+  told: the process ends. The framework's log says so in one line. (With the app on the drawing
+  thread, `KIT_THREAD=interface`, a handler that never returns holds the thread that would end
+  the process; it is ended 300 ms after the bound instead.)
+- **The reason is one of three:** `"closed"` (the person closed the app's last window: its close
+  button, the window menu, a shortcut), `"quit"` (the app was asked to quit with its window open:
+  its Quit command, the Dock, the app's own call) and `"ended"` (the system ended it: a
+  termination, hang-up or interrupt signal, as at the end of a session, an update restarting it,
+  a terminal closed or Ctrl-C). D501 tells the first from the other two: an explicit close
+  retires the window from the open set, a quit or a restart keeps it.
+- **The event is the process's, not a window's.** An app has one window per process today. When
+  it has several, closing one of them while others stay open gives nothing from this: that is the
+  window's own close, for the window's component to handle. An app that runs without a window
+  (below) never gets `"closed"`: its window's close does not end its process.
+- **The bound is one constant,** `CLOSING_BOUND` in `crates/core/src/backend.rs`, agreed with the
+  apps' coordinator (T432). It stands until an app shows a write it must hold longer than 100 ms.
+
+Which exits give the event:
+
+| The process ends because | The event |
+| --- | --- |
+| the person closed the last window | `"closed"` |
+| the app was asked to quit with its window open (Quit, the Dock, its own call) | `"quit"` |
+| SIGTERM, SIGHUP or SIGINT (a session ending on Linux, an update, a closed terminal, Ctrl-C) | `"ended"`; a second signal of the three while the app waits ends it at once. |
+| SIGHUP to an app started with it ignored (`nohup`) | `"ended"` all the same: the runtime (Node) sets an inherited ignored signal back to its default as it starts, before the framework's code runs, so a hang-up ends the app as it did before, now with the event |
+| a crash, SIGKILL, a power cut | none |
+| a failed start (T384's exit, `start-failure.mjs`): nothing of the app ran | none |
+| the bound itself, or a second signal | none (it is the end of the event) |
+| on macOS, logging out, restarting or shutting down | none today: the renderer skips its last step on a session end (T432; not verified on the test machine, and to be done as a task of its own) |
+
+With the interface-thread model (`KIT_THREAD=interface`, [threads.md](threads.md)) the app's own
+`process.on("SIGTERM")` (or SIGINT, SIGHUP) replaces the framework's catch of that signal: an app
+that wants the event on a signal registers no listener of its own for it.
+
+The template: a draft that is saved 300 ms after the last change, and at once as the process
+ends, `useDraft.ts`. The text being typed is the composer's own state; it starts from `saved`
+and calls `change` on each edit:
+
+```ts
+// A message's draft, saved as the person types: the composer's controller
+// (kit/docs/app-structure.md, "When the process ends").
+import { useEffect, useRef } from "react";
+import { getDb, useLiveQuery } from "@rouge-kit/live-query";
+import { controller, onClosing } from "@rouge-kit/react";
+
+// How long after the last change the draft is written.
+const SAVE_MS = 300;
+
+export interface DraftController {
+  readonly saved: string;
+  readonly change: (text: string) => void;
+}
+
+export const useDraft = controller(function useDraft(threadId: number): DraftController {
+  const [row] = useLiveQuery<{ draft: string }>("SELECT draft FROM threads WHERE id = ?", [threadId], ["threads"]);
+  const held = useRef<string | undefined>(undefined);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const save = () => {
+    clearTimeout(timer.current);
+    if (held.current === undefined) return;
+    getDb().run("UPDATE threads SET draft = ? WHERE id = ?", [held.current, threadId], ["threads"]);
+    held.current = undefined;
+  };
+  // The held draft is written when the composer goes away, and as the process ends.
+  useEffect(() => {
+    const off = onClosing(save);
+    return () => {
+      off();
+      save();
+    };
+  }, [threadId]);
+  const change = (text: string) => {
+    held.current = text;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(save, SAVE_MS);
+  };
+  return { saved: row?.draft ?? "", change };
+});
+```
+
+A fake of this controller (`fake(useDraft, …)`) registers nothing: a canvas entry has no
+process of its own to end. The check that holds the event is `closing` in the behaviour suite
+(`packages/components/test/closing.py`): a write held for 30 ms is on disk after a close and
+after each of the three signals, a handler that never settles and one that never returns are
+ended at the bound, and a second signal ends the process at once.
+
+## An app that runs without a window
+
+An app may keep its process, and all it holds, when the person closes its window, so that its next
+window opens at once (T486, D225; the design is
+[proposals/app-lifetime.md](proposals/app-lifetime.md)). Files does, for its folder cache. An app
+says so in its declaration, the `kit` section of its `package.json`:
+
+```json
+"kit": { "id": "io.rouge.Files", "name": "Files", "runsWithoutWindow": true }
+```
+
+Who may: today, our own system apps. An app of anyone else will run without a window only while
+it shows a status icon (D173, answer 5; T108), which is not built yet. An app without the field
+sees no change at all.
+
+What changes for an app that declares it:
+
+- **Its window follows its `<Window>`.** The app renders its window's content inside a `<Window>`
+  from `@rouge-kit/react`. Rendered, the window opens; removed, it closes. One at a time for now:
+  a second is not drawn, and a line in the log says so.
+- **The person's close leaves the process.** The window goes, its content is taken down, and the
+  `<Window>`'s `onClose` is called. The app removes the `<Window>` there, and forgets the window if
+  it keeps windows: a close the person asks for retires it (D501). Until the `<Window>` is removed
+  and rendered again, it draws nothing.
+- **What the app keeps is its own.** A cache, a live query, a watch held above the `<Window>`
+  stays. What is inside it is mounted again from the app's state when the window opens again.
+- **`onClosing`** gets `"quit"` (its Quit command, its own call, with or without a window) and
+  `"ended"` (a signal: the session's end, a stop of its unit), never `"closed"`.
+- **A start with no window:** `kit-react start --windowless` starts it with none (at sign-in, or by
+  the session's bus, which is the next step). `isWindowlessStart()` says so, so that the first
+  render leaves the `<Window>` out.
+- **Its JavaScript runs in a worker** (the default, [threads.md](threads.md)): the interface
+  thread runs Node's loop through the window's state, which the app gives up while it has none.
+  The launcher refuses the other models for it.
+- **Its memory with no window.** The window's drawing parts are given back when it closes. On
+  Linux the launcher starts itself once again as it starts (the same process, `execve`) with the
+  allocator's pools set to two (`MALLOC_ARENA_MAX=2`), unless the environment sets them already:
+  without it the pools of the process's threads held most of what a kept process held (T486's
+  figures, in the proposal, section 2).
+
+Not yet: a second launch that reaches the running app (opening a folder in it), the bus name and
+the session's files, a status icon for apps that are not ours, several windows. Those are the next
+steps of [proposals/app-lifetime.md](proposals/app-lifetime.md), section 9.
+
+The template: the app's root holds its window's state and renders the window from it.
+
+```tsx
+// The app's root: its window, when it has one (kit/docs/app-structure.md, "An app that runs
+// without a window").
+import { useState, type FC } from "react";
+import { isWindowlessStart, Window } from "@rouge-kit/react";
+import { Browser } from "./browser.tsx";
+
+export const App: FC = () => {
+  const [isOpen, setOpen] = useState(!isWindowlessStart());
+
+  if (!isOpen) return null;
+
+  return (
+    <Window onClose={() => setOpen(false)}>
+      <Browser />
+    </Window>
+  );
+};
+```
+
+The state of an app with windows to restore lives in the database, not in `useState` (D501): the
+controller that holds the open windows retires one in `onClose`. The check is `lifetime` in the
+behaviour suite (`packages/components/test/lifetime.py`).
+
 ## The worked example: the Tasks app
 
 The whole app was converted in T287 (it is one window and a dialog):

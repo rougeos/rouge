@@ -11,7 +11,9 @@
 //!   `momentumPhase` into the ordinary began/moved/ended phase, and with its own momentum on the
 //!   renderer takes the momentum's "began" for a new touch, which stops its own coast and lets
 //!   macOS's momentum pan the view 1:1 instead (read from the renderer's source; see
-//!   kit/apps/canvas/README.md, "On the Mac");
+//!   kit/apps/canvas/README.md, "On the Mac"). Its macOS host also chooses the system's
+//!   momentum over its own glide unless the physics has its own (`own_glide`, set in
+//!   `scroll_physics` below; T457);
 //! - text: the renderer's own rasteriser with the weights it uses on Linux
 //!   (`FontSmoothing::WindfoilChromium`), not its reproduction of CoreText's smoothing;
 //! - menus: menus the renderer would open by itself (a text field's context menu) are routed to
@@ -20,7 +22,7 @@
 //! The window's frame (an ordinary titled window, or one without its title bar that the app asked
 //! for) is window.rs's.
 
-use kit_core::backend::{Behavior, GlideLaunch, LiftReturn, PlatformBehavior, ScrollPhysics};
+use kit_core::backend::{Behavior, GlideLaunch, PlatformBehavior, ScrollPhysics};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rune::{App, FontSmoothing, PopupMenuRequest, Tx, WindowEvent};
@@ -32,17 +34,7 @@ use crate::scroll_record;
 use crate::view::Host;
 
 pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
-    rune::set_scroll_physics(scroll_physics(p.scroll_physics));
-    MAC_LIST.store(p.scroll_physics == ScrollPhysics::MacList, Ordering::Relaxed);
-    app = app.trackpad_momentum(true);
-    if cfg!(target_os = "macos") && p.scroll_physics == ScrollPhysics::MacList {
-        // On macOS a mouse-wheel line is AppKit's: 10 points, shown at once (measured against
-        // an NSScrollView fed the same notches: 10 pt per line, no easing); the system has
-        // already scaled the line count by its wheel acceleration. Elsewhere a notch arrives
-        // unaccelerated, so the renderer's own wheel stays (120 points a line on Linux, eased)
-        // until the wheel is designed with our compositor.
-        app = app.wheel_line(MAC_WHEEL_LINE).wheel_glide(false);
-    }
+    app = scrolling(app, p.scroll_physics);
     // Our scrolling on macOS (the system's momentum is dropped), and the scroll recorder
     // (scroll_record.rs), both see each scroll event here.
     if cfg!(target_os = "macos") || scroll_record::enabled() || crate::rows::watches_drawn() {
@@ -69,12 +61,30 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
     app
 }
 
+/// Our scrolling's physics and wheel on a window of the renderer's, of any state: every app's
+/// window (`apply`), and the macOS flick check's (examples/mac_flick.rs), which adds
+/// `on_scroll_event` as `apply` does on macOS.
+pub(crate) fn scrolling<S: 'static>(mut app: App<S>, physics: ScrollPhysics) -> App<S> {
+    rune::set_scroll_physics(scroll_physics(physics));
+    MAC_LIST.store(physics == ScrollPhysics::MacList, Ordering::Relaxed);
+    app = app.trackpad_momentum(true);
+    if cfg!(target_os = "macos") && physics == ScrollPhysics::MacList {
+        // On macOS a mouse-wheel line is AppKit's: 10 points, shown at once (measured against
+        // an NSScrollView fed the same notches: 10 pt per line, no easing); the system has
+        // already scaled the line count by its wheel acceleration. Elsewhere a notch arrives
+        // unaccelerated, so the renderer's own wheel stays (120 points a line on Linux, eased)
+        // until the wheel is designed with our compositor.
+        app = app.wheel_line(MAC_WHEEL_LINE).wheel_glide(false);
+    }
+    app
+}
+
 /// No drawn menus yet: dismiss, as the renderer does on Linux, where it has no native menus.
 fn dismiss_menu(_: &mut Host, _: PopupMenuRequest, tx: &mut Tx) {
     tx.resolve_popup_menu(None);
 }
 
-fn on_scroll_event(_: &mut Host, ev: &WindowEvent, tx: &mut Tx) -> bool {
+pub(crate) fn on_scroll_event<S>(_: &mut S, ev: &WindowEvent, tx: &mut Tx) -> bool {
     #[cfg(target_os = "macos")]
     let os_momentum = os_momentum(ev);
     #[cfg(not(target_os = "macos"))]
@@ -192,16 +202,23 @@ pub(crate) mod macos {
     }
 }
 
-/// The renderer's physics for the framework's setting, with the default launch and lift.
+/// The renderer's physics for the framework's setting, with the default launch. A lift past an end
+/// carries the preset's 0.273 of the fingers' speed into the return, a native list's (T331).
+/// The glide after a lift is the physics' own on every platform (`with_own_glide`): on macOS the
+/// renderer's host would otherwise leave it to the system's momentum, which `on_scroll_event`
+/// drops, and a flick would stop where the fingers left it (T457). Under the system's Reduce
+/// Motion the motion a person's own gesture gives (the stretch, the glide, the return, a settle
+/// onto a snap point) runs as usual (`with_glide_under_reduced_motion`; the owner, 2026-12-22:
+/// "Glide as usual: the glide is the person's own gesture, not an animation we start"; T469).
 pub(crate) fn scroll_physics(p: ScrollPhysics) -> rune::ScrollPhysics {
-    match p {
-        ScrollPhysics::MacList => with_lift(with_launch(rune::ScrollPhysics::APPKIT_NATIVE, GlideLaunch::default()), LiftReturn::default()),
+    let physics = match p {
+        ScrollPhysics::MacList => with_launch(rune::ScrollPhysics::APPKIT_NATIVE, GlideLaunch::default()),
         ScrollPhysics::Renderer => rune::ScrollPhysics::RUNE,
-    }
+    };
+    physics.with_own_glide(true).with_glide_under_reduced_motion(true)
 }
 
-/// Whether the window scrolls with a native list's physics, whose launch `set_launch` and lift
-/// `set_lift_return` change.
+/// Whether the window scrolls with a native list's physics, whose launch `set_launch` changes.
 static MAC_LIST: AtomicBool = AtomicBool::new(false);
 
 /// A native list's physics with a flick's glide launched as `launch` says: an exponential
@@ -226,30 +243,6 @@ pub(crate) fn with_launch(mut p: rune::ScrollPhysics, launch: GlideLaunch) -> ru
 pub(crate) fn set_launch(launch: GlideLaunch) {
     if MAC_LIST.load(Ordering::Relaxed) {
         rune::set_scroll_physics(with_launch(rune::scroll_physics(), launch));
-    }
-}
-
-/// A native list's physics with fingers that lift past an end carrying into the return what
-/// `lift` says:
-/// - 0.273 of their speed (`Native`, the default since T331): fitted on a native list's returns
-///   under the owner's fingers, 37 lifts past its top at 1,100 to 20,000 points per second, whole
-///   returns within a median 1.2 points (kit/docs/scrolling.md, "A lift past an end");
-/// - 0.31 (`Earlier`): the carry of a glide that reaches an end, which a lift used until then; it
-///   pushed the stretch after a flick at an end about 9% deeper than a native list's. Kept as the
-///   canvas's switch.
-pub(crate) fn with_lift(mut p: rune::ScrollPhysics, lift: LiftReturn) -> rune::ScrollPhysics {
-    p.lift_carry = match lift {
-        LiftReturn::Native => 0.273,
-        LiftReturn::Earlier => 0.31,
-    };
-    p
-}
-
-/// Sets how much of the fingers' speed a lift past an end carries into the return, for the whole
-/// process (`Request::LiftReturn`); nothing changes under the renderer's own physics.
-pub(crate) fn set_lift_return(lift: LiftReturn) {
-    if MAC_LIST.load(Ordering::Relaxed) {
-        rune::set_scroll_physics(with_lift(rune::scroll_physics(), lift));
     }
 }
 

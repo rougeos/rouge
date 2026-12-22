@@ -2,11 +2,12 @@
 
 The apps we ship use the [app framework](13-app-framework.md). This list (D92) sets out what they need from the framework. The apps coordinator keeps the [working plan](apps-plan.md) and tracks the order of work in T118.
 
-## Decided (D92, owner, 2026-12-17)
+## Decided (D92 and later additions)
 
 | App | What the owner asked for | Also decided elsewhere |
 | --- | --- | --- |
 | Files | "File explorer. Quick look. Preview, etc." | Nothing hidden (D90); a folder opens instantly (D91); `16-files-app.md`. Quick Look and Preview: D168, tasks T102, T103. |
+| Onboarding | Guide the user through setup. After a restart, resume from saved answers and unfinished input ([D501](../decisions/D501-restoring-work-in-apps.md)). | Added on 2026-12-22 (T461). The screens and timing relative to sign-in remain open (Q502). |
 | Settings | Settings, with an accounts section: "An accounts section makes it possible to add accounts that populate multiple apps (Apple ID will be one, Google will be another)." | The backup service is integrated in Settings, as simple as Time Machine (D100, `20-backup.md`). |
 | Web browser | "Based on the Chromium webview. With a choice of Arc style layout of Chrome style layout." | Built on the framework's Chromium web view, for this OS, macOS and Windows (D69). |
 | Mail and Calendar | "With an adapter model so that we can then support many providers, including IMAP/JMAP, iCloud, Gmail, etc." | |
@@ -15,22 +16,31 @@ The apps we ship use the [app framework](13-app-framework.md). This list (D92) s
 | Notes | "Same: ability to have multiple libraries with different adapters." | |
 | Video player | "Video player for local files. Inspired by INAA." | Media and DRM in the browser are a separate matter (D145). |
 | Passwords manager | "Simple passwords manager. With agent transparent access." | Our own password manager and an autofill API (D148). |
+| Task Manager (working title) | A task manager, added by the owner on 2026-12-22 (T464). | The proposed first view shows running apps and their resource use. The scope is open (Q503). The existing Tasks app is the project board. |
+| Terminal | Only development images may offer a system terminal. In the product, Terminal opens into development sandboxes. | Planned with the developer experience ([D502](../decisions/D502-terminal-and-development-images.md)). libghostty and built-in multiplexing like Rex are candidates (Q150). |
 | App store | Added by the owner on 2026-12-18: "Other app to add to the list: app store." | Apps are Flatpaks (D21) and the catalog includes all of Flathub (D124); the app model (`03-app-model.md`), its permissions and updates are the OS coordinator's, and the store is the app that shows them. |
 
 Across the apps:
 
 - **Adapters.** The apps that hold data from outside services reach them through adapters, so that providers and backends can be added.
 - **Reactive data (D41, D209).** Most apps read saved state through live SQLite queries in controller hooks. Apps outside JavaScript need comparable schema and migration tooling. [Spec 10](10-reactive-data.md) separates current support from proposals.
+- **Resume the user's work ([D501](../decisions/D501-restoring-work-in-apps.md)).** Design each app for reopening with the same windows, layout and unfinished work. Derive progress from facts already saved. [Spec 10](10-reactive-data.md#reopening-with-work-intact) gives examples and checks.
+- **Sidebar scrolling.** In every app, sidebar contents fade at the top and bottom edges of the scrolling area (owner, 2026-12-22, T298). Kit's shared `Sidebar` is responsible for the effect. Files uses it for Favorites.
 - **One architecture, ideally.** "Ideally we re-use a single arch for a lot of these apps": libraries, adapters and sync designed once (Q209).
 - **Accounts once, in Settings.** An account added in Settings populates the apps that can use it.
 - **Our own services.** "We will offer our own services for email/calendar/files/notes sync, with a self-hosted server option" (with D149, D150).
 - **Other platforms.** "Some of these we'll release for other platforms too. Including the browser and Mail/Calendar clients."
 - **The list adds to what was said before** (owner: "in addition to others I've mentioned before, like the backup service integrated in settings"): Quick Look and Preview (D168), dictation (D146), the emoji picker (D147), screenshots and screen capture (D161), the agent manager, and the Tasks app that exists today.
 
-## How they are built and delivered (D203, owner, 2026-12-21)
+## Account packages and protocol adapters (D500, owner, 2026-12-21)
+
+Apple and Google each have a provider package, with multiple accounts per provider wherever possible. Our own future adapters use the signed-in system account without adding another account. Mail communicates with reusable OS protocol adapters according to the configured accounts. [D500](../decisions/D500-account-providers-and-protocol-adapters.md) records the direction. The [adapter proposal](19-adapters.md) also covers Messages, Calendar, Notes, Photos, cloud storage in Files and potentially Music. Shared protocols ship as signed Flatpaks with an offline copy in the image ([D503](../decisions/D503-offline-protocol-adapters.md)).
+
+## How they are built and delivered (D203 and D402)
 
 - Each first-party app has its own folder under `apps/` at the repository root. The owner confirmed the layout and distribution in T118.
-- On Rouge, most apps ship individually as signed Flatpaks from our registry. They depend on the shared, signed framework Flatpak. The OS team owns the registry format and signing setup (T245).
+- On Rouge, most apps ship individually as signed Flatpaks from our registry. Each manifest declares the stock Freedesktop Platform and one shared framework extension ([D402](../decisions/D402-first-party-apps-shared-framework-own-platform.md)). We publish the platform too, so a core installation or update can work without Flathub.
+- First-party releases carry two signatures for key rotation. The registry format remains open in OS T245. Use local signed repositories in delivery trials until it is settled.
 - Files, Settings and the desktop's own pieces ship directly in the OS image. JavaScript and TSX can shorten iteration. The owner named Files and the store as candidates for a later Rust rewrite to avoid shipping Node outside Flatpak. This leaves store packaging and the timing of any rewrite open ([D203](../decisions/D203-how-our-apps-are-built-and-delivered.md)).
 - For core Flatpaks, [D191](../decisions/D191-core-apps-start-in-the-image-as-flatpaks.md) sets the direction. An offline copy ships in the image. An account can receive a newer version from the registry between OS releases. T288 covers how to select the newer copy and whether the store can use this arrangement.
 

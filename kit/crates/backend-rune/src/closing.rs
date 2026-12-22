@@ -1,0 +1,189 @@
+//! The app's last moment as its process ends (docs/app-structure.md, "When the process ends";
+//! [`kit_core::protocol::Event::Closing`]).
+//!
+//! The renderer ends the process itself once its last window has closed or it has quit (its fast
+//! exit: nothing after the drawing loop runs). Before that it runs a quit-cleanup hook and waits
+//! for its token, at most a timeout: this is the hook. It tells the app's thread `closing` with
+//! why, and the process ends when the app answers ([`done`]) or [`CLOSING_BOUND`] after, whichever
+//! comes first; a late app is named in one line of its log.
+//!
+//! A termination, hang-up or interrupt signal (the session ending, an update restarting the app,
+//! a terminal closed, Ctrl-C) asks the renderer to quit the same way, reason `ended`. Each signal
+//! is caught once: a second one ends the process at once, as it would have without us.
+
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
+
+use kit_core::backend::CLOSING_BOUND;
+use kit_core::protocol::{ClosingReason, Event};
+use rune::{CloseResponse, QuitCleanup, Tx};
+
+use crate::host::Host;
+
+/// How long past the bound the process may still take to end before it is ended from the bound's
+/// thread: the renderer's own last steps, about 190 ms on macOS (measured on the test machine,
+/// T432) and a few milliseconds on Linux.
+const HELD_MARGIN: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// The renderer's token while the app has not answered, and when `closing` was sent.
+static PENDING: Mutex<Option<(QuitCleanup, Instant)>> = Mutex::new(None);
+/// The person asked a window to close (its close button, the window menu, a shortcut).
+static CLOSE_ASKED: AtomicBool = AtomicBool::new(false);
+/// A signal asked the app to end.
+static ENDED: AtomicBool = AtomicBool::new(false);
+
+/// The app runs without a window (`kit.runsWithoutWindow`; [`kit_core::backend::WindowSpec`]):
+/// set once, before the drawing loop starts.
+pub(crate) static RUNS_WITHOUT_WINDOW: AtomicBool = AtomicBool::new(false);
+
+/// The renderer's hook for a close the person asked for. For an app that runs without a window,
+/// the window closes and the process goes on: the app is told (`windowclosed`), and no `closing`
+/// comes (docs/app-structure.md, "An app that runs without a window"). For any other: noted, and
+/// made a quit. Such an app has one window, so its close ends the process either way; as a quit
+/// the window is hidden for the wait rather than gone, and with it the way to run the app's
+/// JavaScript on the interface thread (node-host's here.rs posts each run of Node's loop through
+/// the window's state).
+///
+/// When an app can have several windows, this must change: only the close of its last window
+/// becomes a quit (and notes the reason `closed`); the close of any other returns
+/// `CloseResponse::Close` and gives no `closing` (docs/app-structure.md, "When the process ends":
+/// the event is the process's, not a window's). Posting Node's runs through a window that is still
+/// open, not through the one closing, keeps the interface thread's handlers running meanwhile.
+pub(crate) fn close_requested(_: &mut Host, tx: &mut Tx) -> CloseResponse {
+    if RUNS_WITHOUT_WINDOW.load(Ordering::Relaxed) {
+        crate::emit(Event::WindowClosed);
+        return CloseResponse::Close;
+    }
+    CLOSE_ASKED.store(true, Ordering::Relaxed);
+    tx.quit();
+    CloseResponse::Defer
+}
+
+/// The renderer's quit-cleanup hook: the process is about to end.
+pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
+    let reason = if ENDED.load(Ordering::Relaxed) {
+        ClosingReason::Ended
+    } else if CLOSE_ASKED.load(Ordering::Relaxed) {
+        ClosingReason::Closed
+    } else {
+        ClosingReason::Quit
+    };
+    if !crate::connected() {
+        // No app thread to answer (it has not connected, or it has ended): nothing to wait for.
+        drop(token);
+        return;
+    }
+    crate::busy::closing();
+    *PENDING.lock().unwrap() = Some((token, Instant::now()));
+    // The bound is ours to keep whatever the renderer's own timeout does: the token goes back at
+    // the bound, which ends the wait, and the app's lateness is said once. With the app on the
+    // interface thread, a handler that never returns holds the very thread that would end the
+    // process: so a moment later, if the process is still here, it is ended from this one (with
+    // `_exit`, as the renderer's own fast exit does).
+    let _ = std::thread::Builder::new().name("kit-closing".into()).spawn(|| {
+        std::thread::sleep(CLOSING_BOUND);
+        if let Some((token, sent)) = PENDING.lock().unwrap().take() {
+            eprintln!(
+                "kit: the app did not finish closing within {} ms (its onClosing handlers had not settled {} ms after `closing`), so the process ends now",
+                CLOSING_BOUND.as_millis(),
+                sent.elapsed().as_millis()
+            );
+            drop(token);
+        }
+        std::thread::sleep(HELD_MARGIN);
+        // SAFETY: `_exit` takes any status and does not return; nothing is torn down under the
+        // threads still running.
+        unsafe { libc::_exit(0) }
+    });
+    // After the bound's thread is started: on the interface thread the app's handlers run inside
+    // this call.
+    crate::emit(Event::Closing { reason });
+}
+
+/// The app has finished closing: the wait ends, and with it the process.
+pub(crate) fn done() {
+    if let Some((token, _)) = PENDING.lock().unwrap().take() {
+        token.finish();
+    }
+}
+
+/// Catches the termination, hang-up and interrupt signals once each, for the life of the
+/// process, and turns them into a quit (reason `ended`); one the process was started with
+/// ignored is left ignored. Called once, when the drawing loop starts.
+#[cfg(unix)]
+pub(crate) fn catch_signals() {
+    use std::sync::Once;
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let mut fds = [0 as libc::c_int; 2];
+        // SAFETY: `fds` holds two descriptors for `pipe` to fill.
+        if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
+            eprintln!("kit: cannot watch for the end of the session: {}", std::io::Error::last_os_error());
+            return;
+        }
+        SIGNAL_PIPE.store(fds[1], Ordering::Relaxed);
+        let read = fds[0];
+        let _ = std::thread::Builder::new().name("kit-signals".into()).spawn(move || {
+            let mut sig = [0u8; 1];
+            loop {
+                // SAFETY: reads at most one byte into `sig`.
+                let n = unsafe { libc::read(read, sig.as_mut_ptr().cast(), 1) };
+                if n == 1 {
+                    ENDED.store(true, Ordering::Relaxed);
+                    match crate::HANDLE.get() {
+                        Some(h) => h.quit(),
+                        // No window yet to quit: end as the signal would have.
+                        // SAFETY: re-raises a signal whose handler is back to the default.
+                        None => unsafe {
+                            libc::raise(sig[0] as libc::c_int);
+                        },
+                    }
+                } else if n < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                    continue;
+                } else {
+                    return;
+                }
+            }
+        });
+        for sig in [libc::SIGTERM, libc::SIGHUP, libc::SIGINT] {
+            // SAFETY: the first call only reads the current action into `old`; `on_signal` only
+            // calls functions that are safe in a signal handler.
+            unsafe {
+                // A signal the process was started with ignored stays ignored (`nohup`, a shell's
+                // background job), where the runtime has kept it so. Node does not: it sets an
+                // inherited ignored signal back to its default as it starts, before this runs
+                // (seen with Node 26 on Linux, T432; test/closing.py, `ignored`), so under Node a
+                // hang-up ends a `nohup` app, with the event, as it ended it before without one.
+                let mut old: libc::sigaction = std::mem::zeroed();
+                if libc::sigaction(sig, std::ptr::null(), &mut old) == 0 && old.sa_sigaction == libc::SIG_IGN {
+                    continue;
+                }
+                let mut action: libc::sigaction = std::mem::zeroed();
+                action.sa_sigaction = on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t;
+                action.sa_flags = libc::SA_RESTART;
+                libc::sigemptyset(&mut action.sa_mask);
+                libc::sigaction(sig, &action, std::ptr::null_mut());
+            }
+        }
+    });
+}
+
+#[cfg(not(unix))]
+pub(crate) fn catch_signals() {}
+
+/// The pipe's writing end, for the handler.
+#[cfg(unix)]
+static SIGNAL_PIPE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+
+/// The signal handler: the signal's number to the pipe, and the next one of its kind gets the
+/// default action (it ends the process at once).
+#[cfg(unix)]
+extern "C" fn on_signal(sig: libc::c_int) {
+    // SAFETY: `write` and `signal` are async-signal-safe; one byte from a live local.
+    unsafe {
+        libc::signal(sig, libc::SIG_DFL);
+        let b = sig as u8;
+        libc::write(SIGNAL_PIPE.load(Ordering::Relaxed), (&b as *const u8).cast(), 1);
+    }
+}

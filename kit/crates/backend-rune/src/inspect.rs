@@ -53,6 +53,80 @@ impl RuneInspector {
         }
         Ok(v.get("result").cloned().unwrap_or(Value::Null))
     }
+
+    /// The renderer's parameters that address what a request takes: `{}` (its window) in an
+    /// app with a window, `{"window": <the overlay's name>}` in an app of shell surfaces.
+    fn target(&self, surface: Option<&str>) -> Result<Value, String> {
+        Ok(match overlay_for(surface)? {
+            Some(o) => json!({"window": o}),
+            None => json!({}),
+        })
+    }
+
+    /// A shell surface's idle. The renderer's own `wait` takes windows only; for a window it
+    /// answers on the first turn of its loop that is idle with a frame presented. Here each read
+    /// asks first whether the app has answered every event and every batch it sent is applied
+    /// (busy.rs), then the overlay's idle and presented frame in the renderer's `windows` answer,
+    /// and no picture is loading; reads are `IDLE_READ` apart, and two in a row must say idle with
+    /// the same frame.
+    ///
+    /// Which condition closes which gap: a batch counts as outstanding until the overlay's loop
+    /// has applied it (`busy::batch_applied` runs inside the update that marks the overlay
+    /// changed), and that is asked before the overlay's state, so a batch applied before the
+    /// read has already made the overlay busy when its state is read; one read covers the app's
+    /// batches. The second read guards something narrower: a frame the overlay is about to draw
+    /// for a reason that is not a batch of the app's (the renderer's own wakes: a timer, a
+    /// picture arriving, a press's own look), read in the instant before its loop takes the
+    /// wake. `IDLE_READ` is a frame at 60 Hz, and an unchanged frame count says nothing was drawn
+    /// between the two reads. With KIT_SHELL_TRACE each read is said on standard error.
+    fn wait_overlay_idle(&self, overlay: &str, timeout_s: f64) -> Result<(), String> {
+        const IDLE_READ: Duration = Duration::from_millis(16);
+        let end = Instant::now() + Duration::from_secs_f64(timeout_s);
+        let mut before: Option<u64> = None;
+        let mut last = Value::Null;
+        while Instant::now() < end {
+            let outstanding = crate::busy::outstanding();
+            let r = self.call("windows", Value::Null, Duration::from_secs(5))?;
+            let me = r
+                .get("windows")
+                .and_then(Value::as_array)
+                .and_then(|a| a.iter().find(|w| w.get("key").and_then(Value::as_str) == Some(overlay)).cloned())
+                .ok_or_else(|| format!("the renderer has no overlay {overlay}"))?;
+            let frame = me.get("frame").and_then(Value::as_u64).unwrap_or(0);
+            let loading = crate::image::loading();
+            let said = me.get("idle").and_then(Value::as_bool).unwrap_or(false);
+            let idle = said && frame > 0 && outstanding == (0, 0) && !loading;
+            crate::shell::trace_at(&format!("idle read: overlay idle {said}, frame {frame}, outstanding {outstanding:?}, loading {loading}"));
+            if idle && before == Some(frame) {
+                return Ok(());
+            }
+            before = idle.then_some(frame);
+            last = me;
+            std::thread::sleep(IDLE_READ);
+        }
+        Err(format!("shell surface not idle after {timeout_s} s: {last}"))
+    }
+}
+
+/// The overlay a request addresses (T543): in an app with a window, none (the window; naming a
+/// surface is an error). In an app of shell surfaces, the surface named, or without a name the
+/// one surface asked to be shown, and an error when none or several are.
+fn overlay_for(surface: Option<&str>) -> Result<Option<&'static str>, String> {
+    if !crate::shell::active() {
+        return match surface {
+            Some(n) => Err(format!("surface {n:?}: this app has a window, not shell surfaces")),
+            None => Ok(None),
+        };
+    }
+    let all = crate::shell::addressed();
+    let declared: Vec<(&str, bool)> = all.iter().map(|a| (a.name.as_str(), a.overlay.is_some())).collect();
+    Ok(kit_core::inspect::surface_for(surface, &declared)?.and_then(|i| all[i].overlay))
+}
+
+/// The content of a tree the renderer dumped: the children of its accessibility root.
+fn content_of(r: &Value) -> Result<Vec<InspectNode>, String> {
+    let acc = r.get("tree").and_then(|t| t.get("accessibility")).ok_or("no accessibility tree")?;
+    Ok(convert(acc).children)
 }
 
 /// Rune's role names are AccessKit's in kebab case; ours are ARIA's.
@@ -115,32 +189,105 @@ fn convert(v: &Value) -> InspectNode {
 impl Inspector for RuneInspector {
     fn tree(&self) -> Result<InspectNode, String> {
         // An app of shell surfaces has no window for the renderer to describe (shell.rs).
+        // Each surface's content is the renderer's tree of its overlay, asked by the overlay's
+        // name; a surface still opening may not be known to the renderer yet, and holds nothing.
         if crate::shell::active() {
-            return Ok(crate::shell::inspect_tree());
+            return crate::shell::inspect_tree(|overlay, shown| match self.call("tree", json!({"window": overlay}), Duration::from_secs(20)) {
+                Ok(r) => content_of(&r),
+                Err(_) if !shown => Ok(vec![]),
+                Err(e) => Err(format!("shell surface {overlay}: {e}")),
+            });
         }
         let r = self.call("tree", json!({}), Duration::from_secs(20))?;
         let acc = r.get("tree").and_then(|t| t.get("accessibility")).ok_or("no accessibility tree")?;
         Ok(convert(acc))
     }
 
-    fn act(&self, id: &str, action: Action) -> Result<(), String> {
+    fn act(&self, id: &str, action: Action, surface: Option<&str>) -> Result<(), String> {
+        let overlay = overlay_for(surface)?;
         let a = match action {
             Action::Press => "click",
             Action::Focus => "focus",
         };
+        // An act names the node as it is once the app has answered every event sent before it,
+        // as a person sees it before aiming (T440). The renderer only queues a press and hands
+        // it to the app; until the app's answer is applied its tree is the one from before, and
+        // a press on a control that answer enables is refused: two acts back to back, the first
+        // enabling the second's control, failed that way. So the act first waits, up to
+        // `ANSWER_WAIT`, until the app has answered every event (busy.rs: its pong) and every
+        // batch it sent is applied, and acts anyway when that runs out.
+        //
+        // A refusal is then retried while an answer is outstanding, and for `REFUSED_FOR` after
+        // none is (a commit can follow the pong that answered its event), within `ANSWER_WAIT`.
+        // That is sound because a refusal changes nothing: the renderer checks the node before it
+        // queues anything. A refusal that outlasts both is the answer, with what was waited for.
+        const ANSWER_WAIT: Duration = Duration::from_secs(2);
+        const REFUSED_FOR: Duration = Duration::from_millis(200);
+        let start = Instant::now();
+        let waited = || {
+            let mut o = crate::busy::outstanding();
+            let mut asked: Option<Instant> = None;
+            while o != (0, 0) && start.elapsed() < ANSWER_WAIT {
+                // The app is asked itself, so that the wait is the app's answer time (a few ms),
+                // not the watchdog's pace: a check's presses in a row keep their own pace.
+                if o.0 > 0 && asked.is_none_or(|t| t.elapsed() >= Duration::from_millis(50)) {
+                    crate::busy::ask();
+                    asked = Some(Instant::now());
+                }
+                std::thread::sleep(Duration::from_millis(2));
+                o = crate::busy::outstanding();
+            }
+            o
+        };
+        let mut o = waited();
+        // A shell surface: the renderer's `action` takes windows only, so a press is a pointer
+        // press at the node, through the renderer's own input path (its hit test, as a person's
+        // press goes); nothing else is sent that way, and no other action is pretended.
+        if let Some(overlay) = overlay {
+            if action != Action::Press {
+                return Err(format!(
+                    "act {a:?} on a shell surface: the renderer takes actions on windows only, and on a surface only a press is sent, as a pointer press"
+                ));
+            }
+            self.call("input", json!({"window": overlay, "events": [{"type": "click", "key": id}]}), Duration::from_secs(20))?;
+            return Ok(());
+        }
+        let mut answered_at = (o == (0, 0)).then(Instant::now);
         // Rune acts on a node of a given tree revision; ours acts by id on the current tree. When
         // the tree changes between reading the revision and acting (an animation, a commit),
         // Rune refuses the stale revision and we try again with the new one.
-        let mut last = String::new();
-        for _ in 0..20 {
+        let mut stale = 0;
+        loop {
             let rev = self.call("tree", json!({}), Duration::from_secs(20))?.get("revision").cloned().unwrap_or(json!(0));
-            match self.call("action", json!({"revision": rev, "key": id, "action": a}), Duration::from_secs(20)) {
+            let e = match self.call("action", json!({"revision": rev, "key": id, "action": a}), Duration::from_secs(20)) {
                 Ok(_) => return Ok(()),
-                Err(e) if e.contains("stale tree revision") => last = e,
-                Err(e) => return Err(e),
+                Err(e) => e,
+            };
+            if e.contains("stale tree revision") {
+                stale += 1;
+                if stale >= 20 {
+                    return Err(e);
+                }
+                continue;
+            }
+            if !e.contains("declined action") {
+                return Err(e);
+            }
+            let quiet = answered_at.map(|t| t.elapsed()).unwrap_or_default();
+            if start.elapsed() >= ANSWER_WAIT || (o == (0, 0) && quiet >= REFUSED_FOR) {
+                return Err(match o {
+                    (0, 0) => format!("{e} (still refused {} ms after the app had answered every earlier event)", quiet.as_millis()),
+                    (ev, b) => format!("{e} (the app had not answered after {} ms: {ev} events unanswered, {b} batches not applied)", start.elapsed().as_millis()),
+                });
+            }
+            std::thread::sleep(Duration::from_millis(10));
+            o = waited();
+            if o == (0, 0) {
+                answered_at.get_or_insert_with(Instant::now);
+            } else {
+                answered_at = None;
             }
         }
-        Err(last)
     }
 
     fn appearance(&self, dark: Option<bool>) -> Result<(), String> {
@@ -190,7 +337,14 @@ impl Inspector for RuneInspector {
         Ok(())
     }
 
-    fn snapshot(&self, path: &str, area: Option<[f32; 4]>) -> Result<(), String> {
+    fn snapshot(&self, path: &str, area: Option<[f32; 4]>, surface: Option<&str>) -> Result<(), String> {
+        // The renderer draws no overlay to a picture of its own: a shell surface's picture is
+        // what the display shows there (kitapp.surface_picture, docs/backend.md; T543).
+        if let Some(o) = overlay_for(surface)? {
+            return Err(format!(
+                "snapshot of shell surface {o}: the app draws no picture of a shell surface; take what the display shows there (kitapp.surface_picture)"
+            ));
+        }
         // Rune writes snapshots only under the working or temporary directory; ours take any
         // path, so render to a temporary file and move it.
         static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -207,7 +361,10 @@ impl Inspector for RuneInspector {
         r
     }
 
-    fn wait_idle(&self, timeout_s: f64) -> Result<(), String> {
+    fn wait_idle(&self, timeout_s: f64, surface: Option<&str>) -> Result<(), String> {
+        if let Some(o) = overlay_for(surface)? {
+            return self.wait_overlay_idle(o, timeout_s);
+        }
         // Idle includes pictures: none still loading (decoded off the frame's path, so the
         // renderer's own idle does not see them), then the frames their arrival asked for.
         let end = std::time::Instant::now() + Duration::from_secs_f64(timeout_s);
@@ -223,11 +380,11 @@ impl Inspector for RuneInspector {
         Ok(())
     }
 
-    fn drawn(&self, ids: &[String]) -> Result<Vec<Option<Drawn>>, String> {
+    fn drawn(&self, ids: &[String], surface: Option<&str>) -> Result<Vec<Option<Drawn>>, String> {
         // Rune's tree dump lists every drawn element with its presented rectangle, the target
         // when it differs, and its opacity, scale and fill as drawn this frame. One dump answers
         // every id, so they come from the same frame.
-        let r = self.call("tree", json!({}), Duration::from_secs(20))?;
+        let r = self.call("tree", self.target(surface)?, Duration::from_secs(20))?;
         let els = r.get("tree").and_then(|t| t.get("elements")).and_then(Value::as_array).ok_or("no element list")?;
         Ok(ids
             .iter()
@@ -248,7 +405,7 @@ impl Inspector for RuneInspector {
         // content of a scrolled area is drawn at its scroll offset, and a hidden scroll bar keeps
         // a target of nothing. One that draws nothing (invisible, or of no size) is left out; an
         // entrance that starts invisible is seen in the frames after.
-        let r = self.call("tree", json!({}), Duration::from_secs(20))?;
+        let r = self.call("tree", self.target(None)?, Duration::from_secs(20))?;
         let els = r.get("tree").and_then(|t| t.get("elements")).and_then(Value::as_array).ok_or("no element list")?;
         Ok(Value::Array(
             els.iter()
@@ -297,13 +454,23 @@ impl Inspector for RuneInspector {
     // core's state reached on the drawing thread through the app handle.
 
     fn layout(&self) -> Result<Layout, String> {
-        let r = self.call("tree", json!({}), Duration::from_secs(20))?;
+        let r = self.call("tree", self.target(None)?, Duration::from_secs(20))?;
         let t = r.get("tree").ok_or("no tree")?;
         Ok(convert_layout(t))
     }
 
-    fn resize(&self, width: f32, height: f32) -> Result<(), String> {
-        self.call("window.resize", json!({"width": width, "height": height}), Duration::from_secs(10)).map(|_| ())
+    fn resize(&self, width: f32, height: f32) -> Result<(f32, f32), String> {
+        let r = self.call("window.resize", json!({"width": width, "height": height}), Duration::from_secs(10))?;
+        let side = |k: &str, asked: f32| r.get(k).and_then(Value::as_f64).map_or(asked, |v| v as f32);
+        let given = (side("width", width), side("height", height));
+        // A size below the window's stated minimum is given the minimum (on Wayland the renderer
+        // clamps it: xdg-shell lets a compositor treat a smaller window as a protocol error).
+        // Said once in the app's log, so that a caller waiting for the size it asked sees why.
+        if (given.0 - width).abs() >= 0.5 || (given.1 - height).abs() >= 0.5 {
+            let min = crate::MIN_SIZE.get().map_or(String::new(), |m| format!(", its minimum size {}x{}", m.0, m.1));
+            eprintln!("kit: the window was asked to be {width}x{height} points and was given {}x{}{min} (kit.minSize; kit/docs/shell-surfaces.md)", given.0, given.1);
+        }
+        Ok(given)
     }
 
     fn read_core(&self, f: ReadFn) -> Result<Value, String> {

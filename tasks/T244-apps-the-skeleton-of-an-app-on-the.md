@@ -5,7 +5,7 @@ status: in-progress
 owner: app skeleton agent (the prototype windows agent)
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T03:38Z
+updated: 2026-12-22T07:37Z
 blocked: the coordinator: stage 1 is on main; stage 2 (one npm workspace at the repository's root) moves the lock file under every branch in flight and the image's element, so it waits until the renderer update and the play image's pins have landed, and for a time agreed with the base system's coordinator
 ---
 
@@ -76,7 +76,7 @@ Lean: 1
 - [x] A proposal read by the coordinator: where an app lives (in this repository or its own), its layout and declaration (id, name, icon, windows), the commands to create, run, check and build it;
   - how it runs while developing on macOS and inside our OS image;
   - and packaging for our OS: the options (the framework and Node as a Flatpak runtime or extension shared by our apps, bundled in each app, or provided by the host image to first-party apps), each with size, start time, update story and what it needs from the base system, measured where possible.
-- [ ] The owner's choices put to the owner through the inbox, with a recommendation.
+- [x] The owner's choices put to the owner through the inbox, with a recommendation.
 - [ ] Built after the choices: a template app and a command that creates one, a doc for the apps' coordinator, and one existing app (the Tasks app) moved onto it as the proof;
   - checked by the coordinator and on main.
 
@@ -248,3 +248,51 @@ Lean: 1
   - typecheck passes. lock-check: 18 workspace packages. The CLI's tests: 15 pass, 1 of them new (an app in apps/).
   - npm run from kit/ takes the repository's root as its prefix. No apps/ folder is left behind.
   - Sent t257-image the list for the image's elements: the root argument in play, launcher and painter; the resolver expanding apps/*; the lock's new path in npm-packages.bst's comment, with unchanged refs.
+- 2026-12-22T04:00Z Merged main (localization stage 2, a18bebed) at a257e880. The root lock was made again from main's kit lock: 127 external packages, versions, URLs and integrity identical; npm regenerates it byte-identical.
+  - Remote machine, branch against main (6476e257):
+  - the same 9 bundles are byte-identical; the launcher differs only by the two CLI files this change edits
+  - canvas snapshot of apps/prototypes and apps/tasks: 133 entries; index digest identical (83a68085…), including each entry's light and dark picture hash
+  - the entry files the canvas finds by default are identical (56)
+  - typecheck passes; npm test exit 0 (lock-check 18; every workspace's tests pass)
+  - part template: 10 PASS, with hello-notes created under apps/
+  - clean-install: PASS clean-install.sibling (the install adds exactly the app's two lock lines, linked) and PASS clean-install (294 entries, 0 failed, the sibling's 3)
+  - no apps/ left behind
+  - Pushed dda95cdd without [skip ci]: kit workflow run started.
+- 2026-12-22T04:20Z Run 50968171461 on dda95cdd passed, every job on both architectures plus macOS and the compositor. kit.yml changed, so the plan started x86_64, macOS and the painter.
+  - conformance, arm64 and x86_64: PASS clean-install.sibling (the install adds exactly the app's two lines to the lock, and the app is linked); PASS clean-install (294 entries, 0 failed, the sibling's 3 among them).
+  - behaviour-3: template 5 PASS, and hello-notes 5 PASS, created under the root's apps/ and built, started and read there.
+  - unit: lock-check 18 workspace packages.
+  - Still to do before landing: merge main once kit/t299-demo-ja lands, regenerate the root lock from main's kit lock, repeat the comparison of resolved versions, then the landing run.
+- 2026-12-22T04:22Z Merged main at b9ea10f8 (af7d1bf5: the demo's Japanese field, localization warnings).
+  - The root lock was made again from main's kit lock: 127 external packages identical, 18 links under kit/. npm rewrites it byte-identical.
+  - changes.md: the conflict is resolved with both entries kept.
+  - intl's new workspace test still reads kit's apps/ and packages/ and passes (1). The root's apps/ is left out on purpose, with a comment: those apps and their warnings are the apps' coordinator's.
+  - Remote machine, branch against main af7d1bf5: the 9 app bundles are byte-identical; the launcher differs only by the two CLI files edited here. Typecheck passes.
+  - Landing run pushed.
+- 2026-12-22T04:40Z Landing run 50971205207 on b9ea10f8: every arm64 job, macOS and the compositor passed; x86_64 all passed but behaviour-3.
+  - The x86_64 failure is animated-number.burst.never-blank (least ink 0.071). The same check failed on main's own run 50969466874 at f9c2630b, on arm64 (least ink 0.069). It is not from this change, and x86_64 reports without failing the run.
+  - Stage 2 is ready for the coordinator's reading. Landing waits for the image run on the current pin.
+- 2026-12-22T06:31Z The image merge the second stage waited for is on main (4afb77d8). The workspace's agent is told to go: merge main, rebuild the root lock, one run on the exact head.
+- 2026-12-22T06:32Z Go from the coordinator. Merged main 848ce611 at 91952357, which brings the image's pins, the new behaviour parts and --one-per-file.
+  - Conflicts resolved: changes.md (both entries kept); canvas cli.mjs's usage line; dev-worker.mjs (the start-failure catch kept around the /@fs import); tsconfig (live-query's test app and ../apps/*/src); clean-install (one-per-file, and the sibling must have its entry drawn).
+  - New on main: start_failures.py named kit/node_modules/.bin/esbuild. It now uses the root's.
+  - Root lock rebuilt: main's kit lock is unchanged since af7d1bf5; 127 packages identical, 18 links.
+  - Pushed with [x86_64]; the run and a remote check of template and start-failures were started.
+- 2026-12-22T06:59Z Merged main 7a99f5f9 at 82ceaeda: the shell feed's launcher side, T431. changes.md conflict resolved with both entries kept.
+  - Main's kit lock is unchanged. The root package.json and lock are byte-identical to a fresh rebuild from it.
+  - Nothing new on main names kit/node_modules or kit's lock.
+  - Pushed with [x86_64]: the landing run.
+- 2026-12-22T07:35Z Landing run 50995502529 on 82ceaeda passed: every job on arm64 and x86_64, plus macOS and the compositor, with no FAIL line in the logs read.
+  - behaviour-3, both architectures: template 5 PASS, hello-notes 5 PASS (made under the root's apps/).
+  - conformance, both architectures: clean-install.sibling PASS (exactly the app's two lock lines, linked); clean-install PASS (57 entry files one-per-file, 0 failed, the sibling's drawn).
+  - unit, both architectures: lock-check 18.
+  - Ready for the coordinator to land.
+- 2026-12-22T07:37Z Stage 2 is on main as a23c79a5, from head 82ceaeda on run 50995502529, read by the coordinator: every job green on arm64, x86_64 and macOS; the clean-install check installs a sibling app and draws its entry; the template and a newly created app under apps/ each pass their five checks.
+  - One npm workspace at the repository's root now holds the framework's packages and every app under apps/.
+  - Every checkout and worktree needs one fresh install after it merges main; all agents and the three other coordinators are told.
+  - On the owner's Mac the canvas and the Tasks app keep running on what they loaded; they are reinstalled and restarted by the coordinator when the owner is not in the middle of answering in the Tasks app.
+- 2026-12-22T07:37Z checked: The owner's choices put to the owner through the inbox, with a recommendation.
+- 2026-12-22T07:37Z Stage 2 is on main as a23c79a5, landed by the coordinator from head 82ceaeda on run 50995502529.
+  - Checked item 2: the owner was asked through the inbox on 2026-12-19, with a recommendation, and answered (D203, D204).
+  - Item 3 is not yet true: the Tasks app has not moved onto the template's shape under apps/ as the proof.
+  - Also left, never run: the GPU VM canvas path (the one-time move of the guest's copy to ~/rouge/kit), and the image built from the root workspace, which comes at the pin after next.
