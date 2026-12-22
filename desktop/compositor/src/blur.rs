@@ -1324,7 +1324,6 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
             // either is a new picture.
             let same = entry.tex.is_some() && entry.scale == scale && entry.at.size == p.at.size;
             let moving = same && entry.at.loc != p.at.loc;
-            }
             // The choice is made once, as a move starts, and holds until it
             // ends: the box stops moving and no grab holds it.
             // A new grab is a new move: an earlier one's choice goes, even
