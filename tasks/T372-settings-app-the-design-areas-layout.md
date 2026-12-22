@@ -5,7 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:42Z
+updated: 2026-12-22T12:44Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
 ---
@@ -93,3 +93,5 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
 - 2026-12-22T06:53Z From the OS coordinator, 2026-12-22, for the Updates screen when it is designed: the update command now reports everything Settings needs after a person went back to the previous version (what is running, staged and kept, which version was set aside and why, whether going back or installing again is possible). The fields are in os/docs/install.md, section 7. The owner's rule for it (D185): the version set aside is still shown as a possible update, with a big warning about what happened and no prompt to update. Not built yet: a way for an app to ask for these actions without being root.
 - 2026-12-22T07:36Z For the Language screen, from the fonts work (T371): Chinese characters are drawn in a regional form chosen from a language. An app's own language decides it today; a person with an English interface who reads Japanese needs a list of preferred languages in Settings for the right forms.
 - 2026-12-22T07:42Z For the Trackpad screen: 'Tap and drag' is a switch that is off by default (T370: with it on, every tap waits for a possible second touch, and the owner found the click late).
+- 2026-12-22T12:44Z Owner, 2026-12-22, answering T343 on the data under attribution licences (D221): "We'll have a page in the settings, or about or something with all the notices."
+  - So the Settings design owes a place for a notices page: every NOTICE of data and code we ship that is not under our own licence, readable in the product. Where it lives (Settings, or an About screen) is the owner's to choose in the design round; it is owed before a release.
