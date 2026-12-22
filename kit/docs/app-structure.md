@@ -307,6 +307,12 @@ effect, so that a component that goes away takes its handler with it:
   (below) never gets `"closed"`: its window's close does not end its process.
 - **The bound is one constant,** `CLOSING_BOUND` in `crates/core/src/backend.rs`, agreed with the
   apps' coordinator (T432). It stands until an app shows a write it must hold longer than 100 ms.
+- **A close before the app's first render** (T569). The app's thread connects to the framework in
+  its first `render()`, which an app may hold while it prepares its data. A close, a quit or a
+  signal before then is held, and the event comes as the app renders, its window hidden
+  meanwhile; the bound starts then. An app that has not rendered 2 s after the close
+  (`CONNECT_BOUND`, `crates/backend-rune/src/closing.rs`) is not told: the process ends, said in
+  one line of its log.
 
 Which exits give the event:
 
@@ -419,6 +425,23 @@ What changes for an app that declares it:
   `<Window>`'s `onClose` is called. The app removes the `<Window>` there, and forgets the window if
   it keeps windows: a close the person asks for retires it (D501). Until the `<Window>` is removed
   and rendered again, it draws nothing.
+- **A close before the app has drawn.** The window a start opens may be closed before the app has
+  rendered its `<Window>` (a slow first render, a database read first). The close is held until
+  the app's first render, and the first `<Window>` the app then mounts is that window: its
+  `onClose` is called just after it mounts, once, as at any close. A launch that came before the
+  close and still waits for the app's first `onLaunch` handler, and asked to show it (the start's
+  own), is dropped: the close stands over it. A launch after the close, held with it (a second
+  start, an action), waits until that `onClose` has run and its render committed (even for an
+  `onLaunch` handler registered before the first render committed, as Files registers its own),
+  then reaches
+  the app's `onLaunch` in order: one that shows the app opens the window as after any close, one
+  window however the two came, and an action that shows nothing leaves it closed (T569).
+- **The start's window waits for the first `<Window>`.** At a visible start, the window the start
+  opened stays as it is until the app mounts its first `<Window>`: a render of nothing before it
+  (while the app reads its data) neither hides it nor gives away a close the person makes
+  meanwhile, which that `<Window>` is told. An app that wants no window for a start says so with a
+  `<Window isShown={false}>`, which hides it once, and shows it when `isShown` turns true; a
+  windowless start opens none and asks for none.
 - **What the app keeps is its own.** A cache, a live query, a watch held above the `<Window>`
   stays. What is inside it is mounted again from the app's state when the window opens again.
 - **`onClosing`** gets `"quit"` (its Quit command, its own call, with or without a window) and
@@ -433,7 +456,18 @@ What changes for an app that declares it:
   Linux the launcher starts itself once again as it starts (the same process, `execve`) with the
   allocator's pools set to two (`MALLOC_ARENA_MAX=2`), unless the environment sets them already:
   without it the pools of the process's threads held most of what a kept process held (T486's
-  figures, in the proposal, section 2).
+  figures, in the proposal, section 2). And 50 ms after the window's tree is released, the
+  framework asks the worker's JavaScript heap for one collection that gives its pages back (V8's
+  last resort), unless a launch, a window or the process's end comes first (T541;
+  `packages/react/src/release.ts`): Files held 40 to 43 MB at rest after 60 closes with it, flat,
+  115 to 123 MB without. Its price: a pause of about 8 ms with no window open, and none measured
+  on the next open: Files' command-line open was 2.3 to 3.9 ms faster at the median after a
+  collection than with none, and one that comes soon after a close, and so holds it, was within
+  2.5 ms of none at the median and 0.7 ms at the 95th percentile (ten interleaved rounds at 2 and
+  4 CPUs). A full collection was tried: it keeps the young generation's high-water size
+  (74 to 85 MB of heap pages at rest after hard use, against 8 MB). It gives back
+  what is dead, not what the app holds: a cache kept in the worker across the close costs its size
+  for as long as the app is kept, so keep there only what makes the next window fast.
 
 - **What a program it starts inherits.** `MALLOC_ARENA_MAX=2` and the `KIT_` variables
   (`KIT_APP_ID`, `KIT_RUNS_WITHOUT_WINDOW`, `KIT_WINDOWLESS`), as any app's child inherits

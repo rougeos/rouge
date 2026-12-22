@@ -9,6 +9,10 @@ process for now), from test/app/shell.tsx:
   clipped and said once, the window staying where it was; a bar that reserves space and declares no
   thickness is not shown, and says why (T390);
 - a surface over everything with pointer="none": a press on it reaches the window under it;
+- a top surface taller than the space it reserves (reservedThickness), taking the pointer by
+  regions: a tiled window starts at the reserved 28 points, not at the surface's 300; a press on
+  the window under the surface's transparent part reaches the window, a press on its strip that
+  `takesPointer` is the surface's, and what it draws without `takesPointer` is still drawn (T555);
 - a panel with keyboard="whileShown": typed keys go to it, and once it is unmounted they go to the
   window again;
 - the window's app id (KIT_APP_ID) read back from the compositor;
@@ -350,6 +354,50 @@ def overlay_check(w):
         log_tail(s)
 
 
+def regions_check(w):
+    s = shell("regions", 11)
+    try:
+        shown_surface(s)
+        sway("[pid=%d]" % w.p.pid, "floating", "disable")
+        r = window_y_once_moved(w, 28)
+        check("shell.regions-reserve-the-reserved-thickness", r["y"] == 28, {"window": r})
+        n = lambda label: int((label or "pressed -1").split()[-1])
+        label = lambda a, id: find(a.tree(), id).get("label")
+        # The window's button, under the surface's transparent part.
+        x0, y0 = centre(w, "sh-press")
+        before = label(w, "sh-press")
+        pointer("move", int(x0), int(y0) + 1)
+        pointer("move", int(x0), int(y0))
+        time.sleep(0.3)
+        pointer("click")
+        time.sleep(0.5)
+        after = label(w, "sh-press")
+        check("shell.regions-pass-presses-elsewhere", y0 < 300 and n(after) == n(before) + 1,
+              {"at": [x0, y0], "before": before, "after": after})
+        # The strip that takes the pointer (the surface's own place: the top left of the display).
+        bar = find(s.tree(), "sr-bar")["bounds"]
+        bx, by = bar[0] + bar[2] / 2, bar[1] + bar[3] / 2
+        sb, wb = label(s, "sr-bar"), label(w, "sh-press")
+        pointer("move", int(bx), int(by) + 1)
+        pointer("move", int(bx), int(by))
+        time.sleep(0.3)
+        pointer("click")
+        time.sleep(0.5)
+        sa, wa = label(s, "sr-bar"), label(w, "sh-press")
+        check("shell.regions-take-presses-on-marked-elements", n(sa) == n(sb) + 1 and n(wa) == n(wb),
+              {"at": [bx, by], "strip": [sb, sa], "window": [wb, wa]})
+        # The box it draws without takesPointer, over the window: the window's (if it covers it).
+        free = find(s.tree(), "sr-free")["bounds"]
+        fx, fy = free[0] + free[2] / 2, free[1] + free[3] / 2
+        drawn = near(colour_at(int(fx), int(fy)), (0x20, 0x40, 0xc0))
+        check("shell.regions-draw-where-they-do-not-take-the-pointer", drawn and fy > 28, {"box": free, "drawn": drawn})
+    finally:
+        sway("[pid=%d]" % w.p.pid, "floating", "enable")
+        s.stop()
+        log_tail(s)
+        time.sleep(0.3)
+
+
 def unavailable_check(w):
     """The desktop's background started where no shell surface can be had (no Wayland display),
     as an app is really started (`kit-react start`, its app in a worker), many times over: each
@@ -408,7 +456,7 @@ def main():
     w = window()
     try:
         app_id_check(w)
-        for f in (background_check, background_app_check, background_wallpaper_check, bar_check, bar_undeclared_check, overlay_check, panel_check,
+        for f in (background_check, background_app_check, background_wallpaper_check, bar_check, bar_undeclared_check, overlay_check, regions_check, panel_check,
                   delayed_check, unavailable_check):
             try:
                 f(w)

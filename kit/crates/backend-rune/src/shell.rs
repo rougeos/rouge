@@ -222,6 +222,9 @@ fn input(p: Pointer) -> OverlayInput {
     match p {
         Pointer::All => OverlayInput::All,
         Pointer::None => OverlayInput::None,
+        // The renderer sets the layer surface's input region from the elements marked as hit
+        // areas (view.rs, `takes_pointer`), committed with the frame.
+        Pointer::Regions => OverlayInput::Regions,
     }
 }
 
