@@ -104,25 +104,30 @@ def run(root):
         initial = usage(pid, home)
         check("files-lifetime.windowless", messages()[0].get("ready") == len(names)
               and window_rect(pid) is None and opened(root) == saved and initial["home"], initial)
-        durations = []
+        durations = {"warm": [], "racing": []}
         seen_keys = set()
         counts = []
         first_wrong = []
+        first_rows = {"empty": 0, "previous": 0, "correct": 0}
         idle = []
-        for i in range(ROUNDS + 1):
+        for i in range(2 * ROUNDS + 1):
             marker = f".revision-{i}"
             app.inspect.call("lists", record=True)
-            if i:
+            racing = i % 2 == 1
+            if racing:
+                (root / f"rename-{i}").touch()
+            elif i:
                 (home / f".revision-{i-1}").rename(home / marker)
             else:
                 (home / marker).touch()
             wait(lambda: messages()[-1].get("marker") == marker and window_rect(pid))
             event = messages()[-1]
+            wait(lambda: rows(app)[:1] == [marker])
             app.inspect.idle(5)
             trace = app.inspect.call("lists", record=False)
             actual = rows(app)
             expected = [marker, *names]
-            assert event["count"] == len(expected), event
+            assert event["count"] == len(expected) and event["ready"] != racing, event
             assert len(actual) >= 16 and actual == expected[:len(actual)], actual[:24]
             # Compare every visible row to the generated order and to the
             # settled viewport. No empty or obsolete frame may precede it.
@@ -138,6 +143,9 @@ def run(root):
 
             drawn = [visible(f) for f in trace["drawn"]]
             assert drawn, "no frames recorded"
+            if racing:
+                first = drawn[0]
+                first_rows["empty" if not first else "correct" if first[0][1] == marker else "previous"] += 1
             settled = drawn[-1]
             counts.append(len(settled))
             if (len(settled) < 16 or [r[1] for r in settled] != expected[:len(settled)]
@@ -149,22 +157,23 @@ def run(root):
             assert key not in seen_keys and not path and selected == "[]"
             seen_keys.add(key)
             if i:
-                durations.append(event["ms"])
-            if i == ROUNDS:
+                durations["racing" if racing else "warm"].append(event["ms"])
+            if i == 2 * ROUNDS:
                 break
             sway_close(pid)
             wait(lambda: window_rect(pid) is None and opened(root) == saved)
             time.sleep(.2)
             idle.append(usage(pid, home))
 
-        check("files-lifetime.first-rows", not first_wrong, {"rows": counts, "wrong": first_wrong[:3]})
-        check("files-lifetime.last-close", all(m["home"] for m in idle) and len(seen_keys) == ROUNDS + 1,
+        check("files-lifetime.first-rows", not first_wrong, {"visible_counts": sorted(set(counts)), "racing": first_rows, "wrong": first_wrong[:2]})
+        check("files-lifetime.last-close", all(m["home"] for m in idle) and len(seen_keys) == 2 * ROUNDS + 1,
               {"keys": len(seen_keys), "first_idle_KiB": idle[0], "last_idle_KiB": idle[-1]})
-        check("files-lifetime.in-process", min(durations) >= 0, {
-            "n": len(durations), "first_window_ms": round(messages()[1]["ms"], 2),
-            "worker_heap_KiB_after_first_and_last_close": [m["heapUsed"] // 1024 for m in (messages()[2], event)],
-            "median_ms": round(median(durations), 2),
-            "p95_ms": round(sorted(durations)[math.ceil(.95 * len(durations)) - 1], 2)})
+        for case, times in durations.items():
+            check(f"files-lifetime.in-process-{case}", min(times) >= 0, {
+                "n": len(times), "first_window_ms": round(messages()[1]["ms"], 2),
+                "worker_heap_KiB_after_first_and_last_close": [m["heapUsed"] // 1024 for m in (messages()[2], event)],
+                "median_ms": round(median(times), 2),
+                "p95_ms": round(sorted(times)[math.ceil(.95 * len(times)) - 1], 2)})
         click(app, "files-table-" + marker)
         wait(lambda: json.loads(opened(root)[-1][2]) == [marker])
         (root / "quit").touch()

@@ -1,6 +1,6 @@
 // Test entry only. T486 step 1 has no second-launch handler. Wait for each
-// generated marker to reach the real idle cache, then ask Files itself to open.
-import { appendFileSync, existsSync } from "node:fs";
+// marker to reach the idle cache or rename it synchronously before opening.
+import { appendFileSync, existsSync, renameSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
@@ -21,17 +21,23 @@ note({ ready: session.cache.get("")?.entries.length });
 openings: for (let i = 0; ; i++) {
   const marker = ".revision-" + i;
   while (!session.cache.get("")?.entries.some(entry => entry.name === marker)) {
+    if (existsSync(join(root, "rename-" + i))) {
+      // An immediate open races the watch callback in the same JS turn.
+      renameSync(join(root, "user", ".revision-" + (i - 1)), join(root, "user", marker));
+      break;
+    }
     if (existsSync(join(root, "quit"))) {
       createRequire(import.meta.url)(process.env.KIT_ADDON ?? "").quit();
       break openings;
     }
     await setTimeout(20);
   }
-  const count = session.cache.get("")?.entries.length;
+  const before = session.cache.get("");
+  const ready = before?.entries.some(entry => entry.name === marker);
   const { heapUsed } = process.memoryUsage();
   const start = performance.timeOrigin + performance.now();
   const presented = notifyOnNextCommit();
   await session.open();
   const { ms } = await presented;
-  note({ marker, count, heapUsed, ms: ms - start });
+  note({ marker, ready, count: before?.entries.length, heapUsed, ms: ms - start });
 }
