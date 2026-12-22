@@ -330,6 +330,27 @@ impl Inspector for RuneInspector {
         Ok(crate::busy::report())
     }
 
+    fn memory(&self, trim: bool) -> Result<Value, String> {
+        // The tree is the interface thread's: asked there, which runs with no window too.
+        let h = crate::HANDLE.get().ok_or("not running")?;
+        let (send, recv) = std::sync::mpsc::channel();
+        h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
+            let mut c = s.tree.counts();
+            c["editors"] = json!(s.editors.len());
+            c["template"] = crate::template::counts();
+            c["rows"] = crate::rows::counts();
+            let sh = crate::live::shared();
+            c["shared"] = json!({ "values": sh.values.len(), "targets": sh.targets.len(), "offsets": sh.offsets.len(), "rects": sh.rects.len(),
+                "scrolls": sh.scrolls.len(), "at_end": sh.at_end.len(), "ranges": sh.ranges.len() });
+            let _ = send.send(c);
+            false
+        });
+        let tree = recv.recv_timeout(Duration::from_secs(10)).map_err(|_| "the interface thread did not answer in 10 s")?;
+        let st = *crate::STATS.lock().unwrap();
+        let forget = json!({ "times": st.forgets, "nodes": st.forgot_nodes, "us": st.forget_us, "max_us": st.max_forget_us });
+        Ok(json!({ "tree": tree, "malloc": malloc(trim), "forget": forget }))
+    }
+
     fn drags(&self) -> Result<Value, String> {
         Ok(crate::drags::report())
     }
@@ -582,4 +603,25 @@ fn drawn_of(e: &Value) -> Drawn {
         exiting: flag("exiting"),
         following: None,
     }
+}
+
+/// glibc's allocator: the bytes in use (its arenas' and its own mappings') against those it holds
+/// free, so a growth of private memory can be told from memory still in use (T541).
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn malloc(trim: bool) -> Value {
+    let t = Instant::now();
+    if trim {
+        // SAFETY: malloc_trim gives free pages back to the system; it frees nothing in use.
+        unsafe { libc::malloc_trim(0) };
+    }
+    let trim_ms = trim.then(|| t.elapsed().as_secs_f64() * 1000.0);
+    // SAFETY: mallinfo2 reads the allocator's counters; it takes no argument and has no effect.
+    let m = unsafe { libc::mallinfo2() };
+    json!({ "in_use": m.uordblks + m.hblkhd, "free_held": m.fordblks, "arena": m.arena, "mmapped": m.hblkhd, "releasable": m.keepcost, "trim_ms": trim_ms,
+            "last_release_ms": *crate::closing::LAST_RELEASE_MS.lock().unwrap() })
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+fn malloc(_trim: bool) -> Value {
+    Value::Null
 }

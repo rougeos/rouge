@@ -5,7 +5,7 @@ status: in-progress
 owner: resize corners agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:59Z
+updated: 2026-12-22T20:10Z
 ---
 
 ## Goal
@@ -78,3 +78,8 @@ It is fixed in the library, for every overlay that closes on an outside press, a
 - 2026-12-22T19:59Z Merged origin/main again (the system keys, T555) as 0a9f504c, not pushed. Only conflict: the headless check's step list and times; kept both. desktop_press measured 2.1 s on each painter.
   - The trace job (20261222-195031-38a4) failed on the broken remote slot 2 (exit 125), not on the check. Waiting for the coordinator's word that the machine is repaired.
   - Kit run 51150791385: every arm64 job green; x86_64 in progress.
+- 2026-12-22T20:10Z Cause of the server_frames failure found, by a trace of desktop_press's callers on the remote (20261222-200534-aa21): one call, at (356, 210), with the window zoomed at (0, 28) but still 340x220.
+  - A bar drag 0.4 s before the double press set the double press's clock, so the double press's FIRST press zoomed; the zoom moved the window before its app drew the new size, and the second press fell on the desktop where the bar had been.
+  - Fix at the cause (2e44ecee): a press on the bar that became a move is no first press of a double press. server_frames now checks the first press does not zoom and the frame stays active through the drag.
+  - Merged main again (0a9f504c, the system keys). The whole headless check, both painters, runs on the remote: 20261222-201012-951b.
+- 2026-12-22T20:10Z The failed compositor run's cause is found: a drag on a window's bar followed within half a second by a press was taken as a double press, so the window zoomed and the next press landed on the desktop. That fault was there before this task; this task's change made it visible (a press on the desktop now takes the focus from the window). Fixed where it is: a press that turned into a move is not the first press of a double press. The check now holds that exact case. The whole headless check is running on the remote before a new workflow run.

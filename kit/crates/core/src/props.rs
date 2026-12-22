@@ -49,6 +49,16 @@ pub enum BindTarget {
     Unknown,
 }
 
+impl BindTarget {
+    /// Every target, for a table keyed by (node, target) to remove a node's entries.
+    pub const ALL: [BindTarget; 9] = [Self::Opacity, Self::X, Self::Y, Self::Scale, Self::Rotate, Self::Blur, Self::W, Self::H, Self::Unknown];
+}
+
+// A target added to the enum fails here until it is in `ALL`.
+const _: fn(BindTarget) = |t| match t {
+    BindTarget::Opacity | BindTarget::X | BindTarget::Y | BindTarget::Scale | BindTarget::Rotate | BindTarget::Blur | BindTarget::W | BindTarget::H | BindTarget::Unknown => {}
+};
+
 /// A binding from a named shared value (a scroll offset or a drag) to one property, evaluated
 /// on the drawing thread every frame the source moves: no rebuild and no event to the interface.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
