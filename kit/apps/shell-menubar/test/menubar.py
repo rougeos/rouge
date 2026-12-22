@@ -15,9 +15,12 @@ window, test/app/shell.tsx in the components' tests):
 
 What a shell app's surfaces hold is not in the inspect interface's tree (it lists the surfaces
 only: crates/backend-rune/src/shell.rs, inspect_tree), so these read the display's pixels, not
-the texts: the name's and the clock's words are not checked here, only that they follow the feed
-and the zone. The battery is not checked: the machines that run this have none, and its absence
-cannot be told from pixels without knowing where the clock's ink starts.
+the texts. What these do not check: the name's words (only that its ink is as wide as the font
+makes "Tasks" and "org.example.Other", and gone with no focus), the clock's words (only that they
+follow the zone), and the battery (the machines that run this have none, and its absence cannot be
+told from pixels without knowing where the clock's ink starts). T543 gives the inspect tree a
+shell surface's content; these pixel checks are then replaced by checks of the texts and the
+battery's label.
 
 The bar's bundle is apps/shell-menubar/dist/app.mjs, or MENUBAR_BUNDLE (a build of the bar with
 another keyboard mode, to show that the keyboard's check fails when it should). Linux, in the
@@ -41,6 +44,18 @@ BAR = os.path.join(KIT, "apps", "shell-menubar")
 BUNDLE = os.environ.get("MENUBAR_BUNDLE") or os.path.join(BAR, "dist", "app.mjs")
 HEIGHT = 28
 ZONE = "Asia/Kolkata"
+
+# The name's ink, in pixels at the session's scale of 1, from the font's own measure: the bar's
+# name is Inter at 13 (text-xs) and 600 (font-semibold), and the sum of the words' advances at
+# that weight (hmtx with its HVAR deltas, kit/fonts/files/InterVariable.ttf) is 37.9 for "Tasks"
+# and 118.8 for "org.example.Other". The ink is narrower than the advances by the first glyph's
+# left bearing and the last one's right bearing (under a pixel each), the pairs' kerning ("Ta"
+# the most, about half a pixel) and the antialiased edge columns that `ink` does not count
+# (one each side): 8 below the advances covers those with room; 2 above covers hinting's
+# rounding. Weight 400 instead of 600 gives 36.6 and 114.6: these bounds tell the name's size
+# and the word shown, not its weight.
+TASKS_INK = (30, 40)
+OTHER_INK = (111, 121)
 
 
 def ink(x0, x1, y=0):
@@ -121,13 +136,13 @@ def main():
         field = find(w.tree(), "sh-field").get("value") or ""
         check("menubar.never-takes-the-keyboard", "abc" in field and "xyz" in field, {"field": field})
 
-        # "Tasks" in 12 pt semibold is about 30 pt wide, "org.example.Other" about 100.
-        first = name_span_once(ow, lambda x: 15 <= x <= 60)
+        first = name_span_once(ow, lambda x: TASKS_INK[0] <= x <= TASKS_INK[1])
         send(ours, {"focus": {"app_id": "org.example.Other", "title": "Untitled"}})
-        other = name_span_once(ow, lambda x: x >= first + 40)
+        other = name_span_once(ow, lambda x: OTHER_INK[0] <= x <= OTHER_INK[1])
         send(ours, {"focus": None})
         none = name_span_once(ow, lambda x: x == 0)
-        check("menubar.name-follows-the-feed", 15 <= first <= 60 and other >= first + 40 and none == 0,
+        check("menubar.name-follows-the-feed",
+              TASKS_INK[0] <= first <= TASKS_INK[1] and OTHER_INK[0] <= other <= OTHER_INK[1] and none == 0,
               {"io.rouge.Tasks": first, "org.example.Other": other, "no focus": none})
 
         # A second bar in UTC, which the compositor puts under the first; both clocks read in the
