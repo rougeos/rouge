@@ -5,7 +5,7 @@ status: in-progress
 owner: commands agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T07:36Z
+updated: 2026-12-22T07:42Z
 ---
 
 ## Goal
@@ -170,3 +170,7 @@ Three choices are yours; the options here are the recommended set and the main a
   - Work from here, with a new agent: ids to camelCase parts everywhere; the throw in development; focus-following scopes; then the remaining prototypes and the Tasks app moved onto the system.
 - 2026-12-22T07:35Z assigned: commands agent
 - 2026-12-22T07:36Z started
+- 2026-12-22T07:42Z Commands agent started on the owner's answer, branch kit/t094-choices from origin/main (f85cb906).
+  - Found: the framework tells a development build from a release by process.env.NODE_ENV ("production" in kit-react build and the snapshots; the reconciler and the style package read it). The throw uses that switch.
+  - Found: the core already sends 'focus within this node' (the onFocusWithin prop, T203), so focus scopes need nothing in the core or the renderer.
+  - Found: the several hundred hyphenated names in the Python checks are check names (files.commands-mod-up-in-sidebar), not command ids; three checks name ids. The top-level apps/ folder does not exist on main yet, so no app there names an id.

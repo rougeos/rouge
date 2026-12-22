@@ -5,7 +5,7 @@ status: in-progress
 owner: reports agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:38Z
+updated: 2026-12-22T07:40Z
 ---
 
 ## Goal
@@ -29,3 +29,7 @@ The section is a visual change, so it is designed with the owner first in the fo
 - [ ] After the owner's word: the section reads the main checkout's reports/ folder and follows changes to it as the task list does; a task id in a report opens that task; checks written and seen to fail first; the workflow green on the exact head.
 - [ ] A helper of the task tool gives a coordinator the day's facts for its area from the board (tasks created and done, the day's log entries), as the raw material of a report.
 - [ ] Checked by the coordinator and on main; the owner's Tasks app restarted on it.
+
+## Log
+
+- 2026-12-22T07:40Z started: reports agent: reading the Tasks app; design round to follow on branch kit/t447-reports

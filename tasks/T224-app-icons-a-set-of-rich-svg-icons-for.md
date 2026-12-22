@@ -5,7 +5,7 @@ status: in-progress
 owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T07:33Z
+updated: 2026-12-22T07:40Z
 ---
 
 ## Goal
@@ -169,3 +169,6 @@ Lean: 1
 - 2026-12-22T07:33Z Round 4 started (redraw of ten, after the owner's answer).
   - Rendered the sixteen at 256, 64, 32 and 16 on light and dark (resvg 0.50) and measured each symbol's extent and white area against the first four.
   - Next: the rules the first four keep and the twelve break, written into the style file; then candidates for the ten.
+- 2026-12-22T07:40Z Step 1 done: eight rules that Files, Settings, Browser and Mail keep and the twelve broke, written under 'Precision' in kit/design/app-icons.md on kit/t224 (47f7a4eb, with origin/main merged).
+  - One object, one outline; detail by cut and slab, never by ink; sized on keylines by mass; one weight; big corners outside, tight inside; front view at real proportions; a current, literal object; at most three levels of detail.
+  - Candidates for the ten are being drawn by script on exact geometry (circles, arcs, filleted polygons), in the first four's construction.
