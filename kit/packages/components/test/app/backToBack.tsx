@@ -11,9 +11,10 @@
 // mode it stalls the app for 1.6 s, once, as it passes the middle; its readout gives the
 // changes of the last drag, the largest step between two, in thousandths of its range, and its
 // value. The stall box makes the app work for 900 ms, under the busy limit; the tap box counts
-// single presses and the second presses of double presses (test/held_typing.py, `double`).
+// single presses and the second presses of double presses (test/held_typing.py, `double`); the
+// views box shows how many times the window's view has been built (held-wait-sleeps).
 import { useRef, useState, type FC } from "react";
-import { render, type PressEvent } from "@rouge-kit/react";
+import { native, render, type PressEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { SegmentedControl, Slider, TextInput } from "../../src/index.ts";
 
@@ -128,6 +129,9 @@ const App: FC = () => {
   const onTap = (e: PressEvent) => setTaps(t => e.count === 2 ? { ...t, doubles: t.doubles + 1 } : { ...t, singles: t.singles + 1 });
   const tapsOut = `b2b-taps=${taps.singles} ${taps.doubles}`;
   const onSlideEnd = () => setSlide(s => ({ ...s, isEnded: true }));
+  const [views, setViews] = useState(-1);
+  const onViews = () => setViews(native.stats().views ?? -1);
+  const viewsOut = `b2b-views=${views}`;
   const readout = `b2b-slide=${slide.changes} ${slide.step} ${Math.round(slide.value * 1000)}`;
   return (
     <Page>
@@ -140,6 +144,8 @@ const App: FC = () => {
       <Box testID="b2b-stall" role="button" aria-label="Stall" onPress={onStall} />
       <Box testID="b2b-tap" role="button" aria-label="Tap" onPress={onTap} />
       <Readout testID="b2b-taps" role="status" aria-label={tapsOut}>{tapsOut}</Readout>
+      <Box testID="b2b-views-box" role="button" aria-label="Views" onPress={onViews} />
+      <Readout testID="b2b-views" role="status" aria-label={viewsOut}>{viewsOut}</Readout>
     </Page>
   );
 };

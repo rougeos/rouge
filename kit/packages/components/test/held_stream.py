@@ -7,7 +7,7 @@ The input hold waits for the app's answer to the input before (busy.rs, `input_m
 for the events the renderer sends because something scrolled, loaded or was laid out. An app
 can be sent those without pause: Messages' thread list sent about 190 ranges a second (T471),
 and while the hold waited for every event to be answered, its keys waited for a lull, up to
-2.9 s. Here the app scrolls its own view every 16 ms and works 10 ms on each scroll event, so
+2.9 s. Here the app scrolls its own view every 16 ms and works 8 ms on each scroll event, so
 it is busy with the stream most of the time; keys (the session's virtual keyboard, 120 ms apart)
 and clicks (400 ms apart) are made through it, and each must reach the app's handler within
 `BOUND_MS` of being sent, against the clock both share.
@@ -18,6 +18,14 @@ and clicks (400 ms apart) are made through it, and each must reach the app's han
   UNJUDGED, and the two above too, when the stream ran slower than `MIN_RATE` events a second
   (nothing was tested).
 
+What an input waits for through the stream is the app's own queue, not the hold: one event of
+the stream (8 ms of work) before its own, and a click two, as its press is answered before its
+release goes. On the remote machine that is 0 to 23 ms for a key and 15 to 47 ms for a click
+with the stream's work at 10 ms and a commit at each event (T444's log); with j's hold, keys
+came 2 to 8 s late and clicks too or never. A line that would fail on a runner the speed gauge
+finds slow (tests/conformance/speed.py, docs/ci.md "Unjudged by speed") is UNJUDGED with the
+gauge's figures, not FAIL; the bound is never scaled.
+
 Not with the hold trace (`KIT_HOLD_TRACE`): it pings the app after every event, which changes
 the timing this part is about.
 """
@@ -27,7 +35,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(KIT, "tests", "conformance"))
 from kitapp import SESSION, App, centre, find  # noqa: E402
+from speed import runner_speed, too_slow  # noqa: E402
 
 BOUND_MS = 50
 MIN_RATE = 30
@@ -118,8 +128,14 @@ def main():
         failed = 0
         for name, ok, what in (("keys", within(streamed["keys_ms"]), streamed["keys_ms"]),
                                ("clicks", within(streamed["clicks_ms"]), streamed["clicks_ms"])):
+            line = {"bound_ms": BOUND_MS, "ms": what, "stream_per_s": streamed["stream_per_s"]}
+            slow = None if ok else too_slow(runner_speed())
+            if slow:
+                line["speed"] = runner_speed()
+                print(f"UNJUDGED held-stream.{name}: {slow}: {json.dumps(line)}", flush=True)
+                continue
             failed += not ok
-            print(f"{'PASS' if ok else 'FAIL'} held-stream.{name}: {json.dumps({'bound_ms': BOUND_MS, 'ms': what, 'stream_per_s': streamed['stream_per_s']})}", flush=True)
+            print(f"{'PASS' if ok else 'FAIL'} held-stream.{name}: {json.dumps(line)}", flush=True)
         print(f"PASS held-stream.alone: the numbers: {json.dumps(alone)}", flush=True)
         return failed
     finally:

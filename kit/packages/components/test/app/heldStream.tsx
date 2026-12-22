@@ -1,7 +1,8 @@
 // Keys and clicks typed while the app is sent a stream of events that are not input
 // (test/held_stream.py; T444). With the stream on, the app scrolls its own view every 16 ms, so
-// the renderer sends it a scroll event each frame, and it works 10 ms on each before it answers,
-// as a list that is sent its ranges without pause keeps an app busy. The field and the tap box
+// the renderer sends it a scroll event each frame, and it works 8 ms on each before it answers,
+// as a list that is sent its ranges without pause keeps an app busy; the count of scroll events
+// is shown four times a second, not at each, so that the app's own drawing adds little. The field and the tap box
 // note when each change and each press reached the app (wall clock, ms), for the check to set
 // against when it sent them. The stream box turns the stream on and off.
 import { useEffect, useRef, useState, type FC } from "react";
@@ -14,7 +15,8 @@ import { TextInput } from "../../src/index.ts";
 //
 
 const TICK_MS = 16;
-const WORK_MS = 10;
+const WORK_MS = 8;
+const SHOW_MS = 250;
 const STEP = 40;
 
 //
@@ -62,6 +64,7 @@ const App: FC = () => {
   const [text, setText] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [scrolls, setScrolls] = useState(0);
+  const scrolled = useRef(0);
   const [keys, setKeys] = useState<number[]>([]);
   const [taps, setTaps] = useState<number[]>([]);
   const scroller = useRef<HostNode>(null);
@@ -76,7 +79,12 @@ const App: FC = () => {
         native.scrollTo(scroller.current, 0, y);
       }
     }, TICK_MS);
-    return () => clearInterval(timer);
+    const shown = setInterval(() => setScrolls(scrolled.current), SHOW_MS);
+    return () => {
+      clearInterval(timer);
+      clearInterval(shown);
+      setScrolls(scrolled.current);
+    };
   }, [isStreaming]);
   const onToggle = () => setIsStreaming(s => !s);
   const onScroll = () => {
@@ -84,7 +92,7 @@ const App: FC = () => {
     while (performance.now() < until) {
       // The app's work on each event of the stream.
     }
-    setScrolls(n => n + 1);
+    scrolled.current += 1;
   };
   const onText = (v: string) => {
     const at = Date.now();

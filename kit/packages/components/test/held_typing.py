@@ -24,7 +24,10 @@ and how long after that the app had answered everything sent before it.
   made 120 ms apart a double click. Clicks are counted by when they were made, not when fed.
 - `held-wait-sleeps`: a click held through that stall: the app's threads but the one running the
   stalled handler run at most 60 ms of CPU over 500 ms of the wait, so the loop sleeps until the
-  answer. (Where the handler runs on the loop's own thread, a spin cannot show here.)
+  answer, and the window's view is built at most 6 times over it, counted from the backend's
+  stats (the tap's answer and the count's own press among them): a wake that rebuilt the tree
+  at each turn would be hundreds. (Where the handler runs on the loop's own thread, a spin
+  cannot show here.)
 - `stall`: "!" stalls the app for 1.6 s, past the busy limit (1 s): the keys typed meanwhile are
   kept and land after it, in order, and a click made while the window is drawn busy is not
   (the busy layer takes it, as before the hold).
@@ -62,6 +65,9 @@ REPEAT_STOP_MS = 450
 # The CPU time of the app's threads but its busiest (the one running the stalled handler) over
 # 500 ms of a held wait, at most: a loop that spins would take most of the 500.
 WAIT_CPU_MS = 60
+# The view's builds over that wait, the count's own and the tap's answer included, at most: a
+# rebuild at each turn of the loop would be hundreds.
+WAIT_VIEWS = 6
 
 
 def now():
@@ -314,7 +320,14 @@ def double_case():
         seen["presses_held"] = held
         ok = all((v["singles"], v["doubles"]) == v["want"] for k, v in seen.items() if k != "presses_held") and held >= 4
         print("{} held-typing.double: {}".format("PASS" if ok else "FAIL", json.dumps(seen)), flush=True)
-        # A click held through the stall: the window's thread sleeps while it waits.
+        # A click held through the stall: the window's thread sleeps while it waits, and the view
+        # is built once or twice in it (the tap's answer, the count's own), not once a turn.
+        def views():
+            b.action("b2b-views-box")
+            b.inspect.idle(5)
+            label = (find(b.tree(), "b2b-views") or {}).get("label") or "b2b-views=-1"
+            return int(label[len("b2b-views="):])
+        v0 = views()
         send(f"move {int(sx)} {int(sy)}\nclick\n")
         time.sleep(0.05)
         send(f"move {int(tx)} {int(ty)}\nclick\n")
@@ -323,11 +336,13 @@ def double_case():
         time.sleep(0.5)
         c1 = thread_cpu_ms(b.p.pid)
         b.inspect.idle(5)
+        built = views() - v0
         spent = {t: round(c1[t][1] - c0[t][1], 1) for t in c1 if t in c0 and c1[t][1] - c0[t][1] >= 1}
         busiest = max(spent, key=spent.get, default=None)
         rest = round(sum(v for t, v in spent.items() if t != busiest), 1)
-        seen2 = {"others_ms": rest, "bound_ms": WAIT_CPU_MS, "threads_ms": {f"{c1[t][0]}:{t}": v for t, v in spent.items()}}
-        ok2 = rest <= WAIT_CPU_MS
+        seen2 = {"others_ms": rest, "bound_ms": WAIT_CPU_MS, "views_built": built, "views_bound": WAIT_VIEWS,
+                 "threads_ms": {f"{c1[t][0]}:{t}": v for t, v in spent.items()}}
+        ok2 = rest <= WAIT_CPU_MS and 0 <= built <= WAIT_VIEWS
         print("{} held-typing.held-wait-sleeps: {}".format("PASS" if ok2 else "FAIL", json.dumps(seen2)), flush=True)
         return ok and ok2
     finally:

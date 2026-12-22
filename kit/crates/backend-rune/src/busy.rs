@@ -137,8 +137,11 @@ pub fn pong(seq: u64) {
         end();
         redraw();
     } else if held_input() && input_outstanding() == (0, 0) {
-        // Input waits in the renderer for this answer: the loop goes on with it.
-        redraw();
+        // Input waits in the renderer for this answer: the loop goes on with it. A turn of the
+        // loop, not a rebuild: the answer's own batch rebuilds the tree when it is applied, and
+        // the renderer feeds the input once that is done. A rebuild here would make every list
+        // on screen report its range again, an event that a held input then waited for.
+        wake_loop();
     }
     settle_held();
 }
@@ -414,6 +417,13 @@ fn show() {
 fn redraw() {
     if let Some(h) = crate::HANDLE.get() {
         h.update_if(|_, _| true);
+    }
+}
+
+/// A turn of the interface thread's loop, the view not run again.
+fn wake_loop() {
+    if let Some(h) = crate::HANDLE.get() {
+        h.update_if(|_, _| false);
     }
 }
 
