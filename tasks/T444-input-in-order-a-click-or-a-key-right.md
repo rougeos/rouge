@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T10:59Z
+updated: 2026-12-22T11:13Z
 ---
 
 ## Goal
@@ -167,3 +167,13 @@ The first step is a design, not code: what waits for what (presses and keys held
   - held-typing.ime-composition PASS: a composition, a key while it shows, then its commit read abéc sent at once against the slow answers, the same as spaced out.
   - The compositor binary in that run was one already built in the slot, not built from this branch. The next run builds its own.
   - The branch has main merged, as of ce926884. The held parts are part files 450-480, all in shard 2.
+- 2026-12-22T11:02Z After the coordinator read the patch (branch d4533023):
+  - A release is kept past the 256-input cap.
+  - The loop is now woken at the 100 ms rebuild wait's end: a deadline in the turn's end. Before, nothing guaranteed a wake.
+  - set_input_hold is set on Linux only (target_os = linux).
+  - The patch is regenerated on i: 317 lines added in 8 files, 29 of them in upstream's files.
+  - Next: the coordinator pushes it to the fork as tag j; then the pin moves on this branch for a CI run with x86_64.
+- 2026-12-22T11:13Z Second review fix (branch a0147d9b):
+  - The let-go moment now belongs to its head only. It is cleared when the head is told to wait again, and when a head is dropped or its window is gone. So the new wake deadline cannot be one already past: a spinning loop.
+  - New check held-typing.held-wait-sleeps: the window's thread may run at most 25 ms of CPU over 500 ms of a held click.
+  - Remote run of the final patch started, with a probe that makes the deadline spin.

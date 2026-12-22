@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T09:51Z
+updated: 2026-12-22T11:10Z
 waiting: the owner
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
@@ -274,3 +274,4 @@ Lean: 1
 - 2026-12-22T08:14Z The owner's remark for the coordinator (standardizing padding and margins) is now T454, with its own agent: an audit and a proposal first.
 - 2026-12-22T08:15Z Iteration 4 (80b8acc4), answering the owner's 08:12Z remarks: busy tile edge kept on every state so nothing moves; notice text 11/13/13 pt with 4 and 2 pt between; close control replaces the time and unread dot; actions over the last two lines with the edge fade; regular Notification Settings button. tsc passed; light and dark pictures looked at.
 - 2026-12-22T09:51Z Paused local work at the owner's request (relayed by the coordinator, 09:51Z): nothing of mine was running on the Mac; no snapshot or type-check until the coordinator says to resume. Iteration 4 (80b8acc4) is posted and waits for the owner in the thread.
+- 2026-12-22T11:10Z Pause lifted (coordinator, 11:10Z). Iteration 4 (80b8acc4) still waits for the owner in the thread; nothing to resume locally.

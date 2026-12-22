@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T10:58Z
+updated: 2026-12-22T11:16Z
 ---
 
 ## Goal
@@ -80,3 +80,7 @@ Find which change did it (the renderer's move to upstream's head, T042, and the 
   - Under Reduce Motion the renderer stops a trackpad scroll dead at the lift, by design, so no glide is right there; the system's momentum arrived and was dropped as it should.
   - The runner also merges the posted movements (all 240 pt in one event in one attempt) and draws on the CPU, with no GPU.
   - Now (e657fd5a): the job tries to turn Reduce Motion off first, and the check says UNJUDGED at once when it is still on. The fork's gate step 5 runs it in the macOS test VM, where it is off.
+- 2026-12-22T11:16Z The check runs on GitHub's hosted macOS runner, judged, both ways:
+  - Run 51040061776 (e657fd5a, the job turning Reduce Motion off first): PASS, glide 1,535.4 pt against a want of 1,535.4 for the launch the window measured (5,517 pt/s); 31 momentum events, all dropped.
+  - Run 51041944181 (c302eb45, a temporary commit with kit's own glide off): FAIL, glide 0, the list stopped at the fingers' 240 pt.
+  - The temporary commit is reverted in 564cb5ed.
