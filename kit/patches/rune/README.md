@@ -63,6 +63,15 @@ Proposed now, beside the two above:
   made look for it. Its check: the spike's `os.surface.keys`, `hover` and `press`
   (`packages/components/test/overlay_surfaces.py`): with the patch off, every handler in the
   popup panics on a state mismatch.
+- `popup-cpu-frames.patch` (T535, P0; applied after `popup-parent-state.patch`): a popup opens
+  where the window is drawn by the CPU painter. The popup host refuses to open on Wayland
+  without a live GPU, and the framework's checks run on the CPU painter, so no popup could open
+  there. On Linux with no GPU, a popup's surface is painted on the CPU into `wl_shm` buffers, the
+  window's own kind (`platform::cpu_frames::wayland::Frames`): its runtime is set to the CPU
+  renderer, its scene painted whole each frame (degraded where only a GPU draws it exactly), and
+  its first buffer committed with the configure's ack, as the GPU surface does. With a GPU
+  nothing changes. Its check: the spike on the CPU painter (`OS_PAINTER=cpu`), where with the
+  patch off `os.surface.bound` reports no native popups and every popup step fails.
 
 ## Moving to a newer upstream
 

@@ -20,6 +20,11 @@ What it reports, for each path:
 - `os.<path>.desktop`: a press on the desktop outside the window closes it;
 - `os.<path>.longer`: rows added while it is open: it grows to show them;
 - `os.<path>.closing`: the window closed with the menu open: the app ends cleanly;
+
+Whether a popup's menu is open is read from the backend's trace (KIT_OVERLAY_TRACE: opened, then
+not closed or dismissed since), never from the inspect tree: the window keeps a copy of the menu
+to measure it, which takes no input and so is not in the tree. Read from the tree, every "it
+closed" step of the popup path passed whatever the menu did (T535, 2026-12-22).
 - MEASURE lines: from the press to the menu's first frame (TRIES tries), and the app's resident
   memory before and with the menu open.
 
