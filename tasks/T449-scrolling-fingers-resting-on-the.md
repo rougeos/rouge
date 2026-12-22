@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T09:08Z
+updated: 2026-12-22T12:18Z
 blocked: Waiting for T371 to land on main; then merge main into kit/t449-hold and push for the landing run.
 ---
 
@@ -113,3 +113,7 @@ Wanted: fingers resting on the trackpad stop a glide at once on our desktop, thr
   - The compositor side is settled; no third outside round. It lands with the renderer's side after T371.
 - 2026-12-22T08:59Z Merged main into kit/t449-hold early (T448, T450, T432 and others), commit pushed with [skip ci]. Conflicts in the check's step list, behaviour.sh and the shard list; both sides were kept. On the arm64 build machine after the merge: clippy clean, unit tests 87 of 87, and the holds, scrolling, touchpad and corner_grips steps pass on both renderers. Still waiting for T371 on main.
 - 2026-12-22T09:08Z The owner, 2026-12-22, on the laptop (relayed by the Mac coordinator): 'Stop gesture still not working.' Expected: this task's change is not on the laptop yet; it lands after T371 and needs a desktop pin, since the framework's half is in it.
+- 2026-12-22T12:18Z Main merged at bd766ff2 (398c8a77): the renderer's pin i (it carries f), the behaviour parts as files (hold is parts/296-hold.sh, shard 2), and T448's grip band beside holds in the headless check.
+  - Every pointer grab in the merged compositor still cancels a hold first: all six set_grab sites. Main's grips.rs changes start no grab of their own (a resize still starts in state.rs).
+  - Desktop run 51051853757: green on all four parts; holds 0 failed on both renderers.
+  - Kit run 51051853780: arm64 all green; shard 2 ran hold, 6 of 6 PASS. x86_64 is running.

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T12:04Z
+updated: 2026-12-22T12:20Z
 ---
 
 ## Goal
@@ -146,3 +146,6 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
   - Unit check the_default_is_t404s_curve: 12 of 12 scroll tests pass on the build machine.
   - The headless scrolling step now checks the default as f(N): 60 units at 750 a second arrive as 52.81 points, 20 at 250 as 13.20, 400 at 5000 as 682.23, and a wheel's click is untouched. Then it sets linear explicitly for the older checks. PASS on both renderers.
   - The scroll-points check sets linear itself (it checks that the app adds nothing). The flick check's expected travels move with the default, on purpose; new numbers come from this branch's kit run.
+- 2026-12-22T12:20Z The default's first kit run (51052829267): only the flick check moved, as designed: paced travels 4,569.8, 3,178.1 and 842.9 pt against the linear 2,099, 1,650 and 679. Its frames and burst comparisons still pass.
+  - Scroll-points PASS at 1x and 2x with linear set. Desktop run 51052829619 green.
+  - The new numbers are in flick.py (b46bd1c3); the next run judges them.

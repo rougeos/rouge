@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T12:17Z
+updated: 2026-12-22T12:30Z
 blocked: Waiting for the coordinator's word on the narrower verdict (wait only for the answer to events that came of input).
 ---
 
@@ -212,3 +212,15 @@ The first step is a design, not code: what waits for what (presses and keys held
   - Decided by the coordinator: the hold waits only for the app's answer to the events that came of input; streams do not count. A check first, which fails on today's code: keys and clicks typed through a stream must arrive within 50 ms. The narrower rule (pointer presses and Tab only) is dropped: it would not have fixed this.
   - Found on the way, true on main: a list at its end sends its app the same Range event about 190 times a second (T471).
   - Main's lost first click (run 51043655057): by the agent's reading the check's own timing, a read racing the app's 150 ms answer; one probe run is to prove it.
+- 2026-12-22T12:18Z started
+- 2026-12-22T12:18Z The coordinator's word: the hold will wait only for the app's answer to the events that came of input (the streams do not count).
+  - Order:
+  - first a stream check, seen to fail on j as it is;
+  - then the prototypes parts on the remote machine without the trace;
+  - then the landing run.
+  - The Range loop is T471, another agent's. A probe on main's tree for the first_lost line.
+- 2026-12-22T12:30Z New part held-stream (shard 2), commit 54fe7f67:
+  - The app scrolls its own view every 16 ms and works 12 ms on each scroll event.
+  - Keys and clicks are made through that stream; each must reach the app within 50 ms.
+  - With j's verdict, on remote run 20261222-122405-1da0: FAIL. Not one of 10 keys or 10 clicks reached the app during the phase (stream at 45 events a second). With the stream off, all arrived within 0 to 24 ms.
+  - The fix is 82398a89: the verdict, act and idle wait only for the answer to the last input (busy.rs, input_made). The run with it is in progress.
