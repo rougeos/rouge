@@ -2,6 +2,8 @@
 // may make it speak. A warning printed at every start of an app (a local named `t` in a file that
 // imports `t`) is read by nobody after the first day, so it is a failure here (T170).
 // Text outside a message in an app is the one warning left to the apps' own work (unwrappedLevel).
+// The sources are kit's (its apps/ and packages/). The repository's own apps/, beside kit/ (T244),
+// is not read on purpose: those apps and their warnings are the apps' coordinator's.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";

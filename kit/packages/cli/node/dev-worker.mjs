@@ -35,10 +35,12 @@ globalThis.__RefreshRuntime = RefreshRuntime;
 const { createServer, createServerModuleRunner, transformWithOxc } = await import("vite");
 const { styleCompiler } = await import("@rouge-kit/style/plugins");
 
-// The workspace root (kit/), so the app and the packages are both under Vite's root.
+// The framework's folder (kit/), so its apps and packages are under Vite's root. An app outside
+// it (an app of the repository's apps/) is loaded through Vite's /@fs/, and its folder watched.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const entry = workerData.entry;
 const appDir = dirname(entry);
+const isOutside = !entry.startsWith(root + "/");
 const JSX_SOURCE = "@rouge-kit/react";
 // Options for hosts built on dev mode (the canvas, kit/packages/canvas):
 // - refreshDirs: folders whose .tsx modules get React Fast Refresh (default: the app's folder);
@@ -145,7 +147,7 @@ const server = await createServer({
   plugins: [...extraPlugins, styleCompiler({ css: workerData.css }), reactRefreshForRunner()],
   ssr: { external: ["react", "react-reconciler", "react-refresh", "clsx"], noExternal: [/^@rouge-kit\//] },
 });
-for (const d of workerData.watch ?? []) server.watcher.add(resolve(d));
+for (const d of [...(workerData.watch ?? []), ...(isOutside ? [appDir] : [])]) server.watcher.add(resolve(d));
 // A file replaced by a rename (as editors and file copiers save) can arrive as `add`.
 // Only saves that can update the app are timed: a module the app has loaded, a stylesheet (the
 // style compiler reads them), or a new file the host picks up itself (`bubble`: the canvas's
@@ -182,7 +184,7 @@ out({ event: "dev-ready", ms: Date.now() - workerData.launchedAt });
 // there is no app for a save to update, and the window would stay blank.
 try {
   kit = await runner.import(JSX_SOURCE);
-  await runner.import("/" + entry.replace(root + "/", ""));
+  await runner.import(isOutside ? "/@fs" + entry : "/" + entry.replace(root + "/", ""));
 } catch (e) {
   failStart(createRequire(import.meta.url)(process.env.KIT_ADDON), "dev", `the app's entry ${entry} failed to load`, e);
 }

@@ -17,7 +17,7 @@ The window asks for a frame taller than what the strip leaves (as the image's fi
 did): placed against the whole screen it would reach behind the strip.
 
 The compositor's binary as painter.py finds it (KIT_COMPOSITOR, or target/compositor/
-rouge-compositor); without one the part prints UNJUDGED, except on main, where a missing one is a
+rouge-compositor); without one the part prints UNJUDGED, except on arm64 in the workflow, where a missing one is a
 FAIL.
 
 Linux:
@@ -209,11 +209,11 @@ def run(renderer, work):
 def main():
     if not os.access(COMPOSITOR, os.X_OK):
         where = os.path.relpath(COMPOSITOR, KIT)
-        # As painter.py: on main the workflow always builds it and leaves `required` beside it.
+        # As painter.py: on arm64 the workflow always builds it and leaves `required` beside it.
         if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
-            check("session-start.compositor", False, f"no compositor at {where}, and this run must have one (main)")
+            check("session-start.compositor", False, f"no compositor at {where}, and this run must have one (arm64 in the workflow)")
             return len(failures)
-        print(f"UNJUDGED session-start: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the workflow's compositor job builds it on main and on runs that touch the painter, or with `ci painter`)")
+        print(f"UNJUDGED session-start: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the kit workflow builds it with every run of kit's jobs, T437)")
         return 0
     work = tempfile.mkdtemp(prefix="kit-session-")
     try:

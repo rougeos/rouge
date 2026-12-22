@@ -36,35 +36,61 @@ def t_canvas():
 
 
 def t_clean_install():
-    """A clean install loads every entry: a copy of the workspace without node_modules, `npm ci`
-    from the lock file, then a canvas snapshot of all of kit/ with no entry file failing to load
-    and no entry failing. (The lock file once did not know two workspace packages: a clean
-    install did not link them and every component entry failed to load, silently.) Every entry
-    file is loaded, and the first entry of each is drawn (`--one-per-file`, T418): the pictures
-    job draws them all, and drawing all 291 here in light and dark took 118 to 158 s of the job
-    that most often ends a run last."""
+    """A clean install loads every entry: a copy of the workspace (the repository's package.json,
+    its lock, kit/ and apps/) without node_modules, `npm ci` from the lock file, then a canvas
+    snapshot of kit/ and apps/ with no entry file failing to load and no entry failing. (The lock
+    file once did not know two workspace packages: a clean install did not link them and every
+    component entry failed to load, silently.) Every entry file is loaded, and the first entry of
+    each is drawn (`--one-per-file`, T418): the pictures job draws them all, and drawing all 291
+    here in light and dark took 118 to 158 s of the job that most often ends a run last. In the
+    copy, an app is first created under apps/ (`kit-react create`) and installed (`npm install`),
+    as an app of ours is: the install adds exactly its two lines to the lock, and its entry file
+    loads and is drawn with the rest (T244)."""
     import shutil
     kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    top = os.path.dirname(kit)
     work = os.path.join(RESULTS, "clean-install")
-    copy = os.path.join(work, "kit")
+    copy = os.path.join(work, "rouge")
     shutil.rmtree(work, ignore_errors=True)
     skip = {"node_modules", "target", "build", "results", "run", "dist", ".git"}  # run: live sockets
-    shutil.copytree(kit, copy, symlinks=True, ignore=lambda d, names: [n for n in names if n in skip])
-    os.symlink(os.path.join(kit, "target"), os.path.join(copy, "target"))  # the native module, built
+    os.makedirs(copy)
+    for f in ("package.json", "package-lock.json"):
+        shutil.copy(os.path.join(top, f), copy)
+    for d in ("kit", "apps"):
+        if os.path.isdir(os.path.join(top, d)):
+            shutil.copytree(os.path.join(top, d), os.path.join(copy, d), symlinks=True, ignore=lambda _, names: [n for n in names if n in skip])
+    os.symlink(os.path.join(kit, "target"), os.path.join(copy, "kit", "target"))  # the native module, built
     t = time.time()
     p = subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=copy, capture_output=True, text=True, timeout=300)
     ci_s = round(time.time() - t, 1)
     if p.returncode != 0:
         check("clean-install", False, {"step": "npm ci", "exit": p.returncode, "stderr": p.stderr[-600:]})
         return
+    cli = os.path.join(copy, "kit", "packages", "cli", "node", "cli.mjs")
+    sibling = os.path.join(copy, "apps", "clean-install-sibling")
+    before = json.load(open(os.path.join(copy, "package-lock.json")))["packages"]
+    t = time.time()
+    p = subprocess.run([NODE, cli, "create", sibling, "--id", "io.rouge.CleanInstallSibling", "--name", "Clean Install Sibling"], cwd=copy, capture_output=True, text=True, timeout=60)
+    if p.returncode == 0:
+        p = subprocess.run(["npm", "install", "--no-audit", "--no-fund"], cwd=copy, capture_output=True, text=True, timeout=300)
+    install_s = round(time.time() - t, 1)
+    after = json.load(open(os.path.join(copy, "package-lock.json")))["packages"]
+    added = sorted(set(after) - set(before))
+    changed = sorted(k for k in before if after.get(k) != before[k])
+    linked = os.path.realpath(os.path.join(copy, "node_modules", "@rouge-apps", "clean-install-sibling")) == os.path.realpath(sibling)
+    check("clean-install.sibling", p.returncode == 0 and added == ["apps/clean-install-sibling", "node_modules/@rouge-apps/clean-install-sibling"]
+          and not changed and linked,
+          {"exit": p.returncode, "install_s": install_s, "added": added, "changed": changed[:5], "linked": linked,
+           "stderr": "" if p.returncode == 0 else p.stderr[-600:]})
     out = os.path.join(work, "out")
     t = time.time()
-    p = subprocess.run([NODE, os.path.join(copy, "packages", "canvas", "node", "cli.mjs"), "snapshot", copy, "--out", out, "--scale", "1", "--one-per-file"],
-                       cwd=copy, capture_output=True, text=True, timeout=420)
+    p = subprocess.run([NODE, os.path.join(copy, "kit", "packages", "canvas", "node", "cli.mjs"), "snapshot", os.path.join(copy, "kit"), os.path.join(copy, "apps"),
+                        "--out", out, "--scale", "1", "--one-per-file"], cwd=os.path.join(copy, "kit"), capture_output=True, text=True, timeout=420)
     idx = json.load(open(os.path.join(out, "index.json"))) if os.path.exists(os.path.join(out, "index.json")) else {}
-    check("clean-install", p.returncode == 0 and idx.get("entries", 0) >= 20 and not idx.get("fileErrors") and idx.get("failed") == 0,
+    siblings = [r["title"] for r in idx.get("results", []) if r.get("group") == "Apps/Clean Install Sibling" and r.get("file", "").startswith("clean-install-sibling/")]
+    check("clean-install", p.returncode == 0 and idx.get("entries", 0) >= 20 and not idx.get("fileErrors") and idx.get("failed") == 0 and len(siblings) >= 1,
           {"npm_ci_s": ci_s, "snapshot_s": round(time.time() - t, 1), "entries": idx.get("entries"), "failed": idx.get("failed"),
-           "fileErrors": idx.get("fileErrors"), "stderr": "" if p.returncode == 0 else p.stderr[-600:]})
+           "sibling_entries": len(siblings), "fileErrors": idx.get("fileErrors"), "stderr": "" if p.returncode == 0 else p.stderr[-600:]})
     shutil.rmtree(work, ignore_errors=True)
 
 

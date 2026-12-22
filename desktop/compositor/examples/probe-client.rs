@@ -61,6 +61,7 @@
 //!   popup-told                                   "fractional F": the fractional scale (120ths) last
 //!                                                told to the popup (0: none, or no such object)
 //!   popup-destroy                                destroy it
+//!   submenu W H RRGGBB grab SERIAL               a popup of the popup, with a grab: "ok done D"
 //!   popup-done                                   "done D configures C": popup_done and the popup's
 //!                                                configures seen since the start
 //!   popup-reposition N                           N xdg_popup.reposition requests: "configures C", the
@@ -413,6 +414,8 @@ fn main() {
     // More windows of the same connection (`extra`), kept mapped.
     let mut extras: Vec<Win> = Vec::new();
     let mut popup: Option<Popup> = None;
+    // A popup of `popup` (`submenu`).
+    let mut submenu: Option<Popup> = None;
     // Drags started (`drag`): their sources and devices, kept alive.
     let mut drags = Vec::new();
     let mut layers: std::collections::HashMap<String, (WlSurface, ZwlrLayerSurfaceV1)> = Default::default();
@@ -1050,6 +1053,33 @@ fn main() {
                     format!("ok done {}", cx.state.popup_done - done_before)
                 }
             }
+            ["submenu", w, h, rgb, "grab", serial] => {
+                cx.roundtrip();
+                let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let done_before = cx.state.popup_done;
+                let parent = &popup.as_ref().expect("a popup first").xdg;
+                let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
+                pos.set_size(w, h);
+                pos.set_anchor_rect(5, 5, 1, 1);
+                let surface = cx.compositor.create_surface(&cx.qh, ());
+                let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
+                let p = xdg.get_popup(Some(parent), &pos, &cx.qh, ());
+                let serial = if *serial == "last" { cx.state.input_serial } else { serial.parse().unwrap() };
+                p.grab(cx.state.seat.as_ref().unwrap(), serial);
+                surface.commit();
+                cx.state.popup_configured = false;
+                while !cx.state.popup_configured {
+                    cx.dispatch_for(Duration::from_millis(50));
+                }
+                let buf = cx.buffer(w, h, rgb);
+                surface.attach(Some(&buf), 0, 0);
+                surface.damage_buffer(0, 0, w, h);
+                surface.commit();
+                cx.roundtrip();
+                submenu = Some(Popup { surface, xdg, popup: p, fractional: None });
+                cx.dispatch_for(Duration::from_millis(300));
+                format!("ok done {}", cx.state.popup_done - done_before)
+            }
             ["popup-reposition", n] => {
                 let n: u32 = n.parse().unwrap();
                 let before = cx.state.popup_configures;
@@ -1096,6 +1126,12 @@ fn main() {
                 format!("done {} configures {}", cx.state.popup_done, cx.state.popup_configures)
             }
             ["popup-destroy"] => {
+                // Its submenu first, as the protocol asks.
+                if let Some(p) = submenu.take() {
+                    p.popup.destroy();
+                    p.xdg.destroy();
+                    p.surface.destroy();
+                }
                 if let Some(p) = popup.take() {
                     p.popup.destroy();
                     p.xdg.destroy();

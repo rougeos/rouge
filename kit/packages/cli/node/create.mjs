@@ -14,17 +14,19 @@
 // - the paths that climb to the framework's folder (tsconfig.json's `extends`, app.css's design
 //   tokens) are made right for the new folder's depth.
 //
-// The app must be inside the framework's folder (kit/) for now: that is where its packages are
-// installed. The repository's own apps/ folder joins the same workspace in a later change
-// (kit/docs/making-an-app.md, "Where an app lives").
+// An app of ours is a folder of the repository's apps/ (apps/<name>): every folder there is a
+// package of the npm workspace at the repository's root (its pattern apps/*), so it is linked and
+// in the lock after `npm install` at the root. A folder inside the framework's (kit/) is allowed
+// too, for the framework's own checks; anywhere else, the framework's packages are not found.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { appIdProblem, readDeclaration } from "./declaration.mjs";
 
-/** The framework's folder (kit/) and the template app in it. */
+/** The framework's folder (kit/), the template app in it, and the repository's apps/. */
 export const KIT = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), "../../.."));
 export const TEMPLATE = join(KIT, "apps", "template");
+export const APPS = join(dirname(KIT), "apps");
 
 /** What is not copied: what a build or an install makes. */
 const SKIPPED = new Set(["dist", "node_modules"]);
@@ -76,14 +78,16 @@ function templateIdentifiers() {
 
 /**
  * Makes a new app in `folder` from the template; returns the folder. Throws, with a one-line
- * reason, when the folder exists or is outside kit/, or the id or the name is not one.
+ * reason, when the folder exists, is neither a folder of apps/ nor inside kit/, or the id or the
+ * name is not one.
  */
 export function createApp({ folder, id, name }) {
   if (!folder) throw new Error("name the folder to create: kit-react create <folder> --id <id> --name <Name>");
   if (existsSync(folder)) throw new Error(`${folder} exists: an app is created in a new folder`);
   const dir = realFolder(resolve(folder));
-  if (!dir.startsWith(KIT + sep) || dir === TEMPLATE || dir.startsWith(TEMPLATE + sep)) {
-    throw new Error(`${folder} is not inside the framework's folder (${KIT}), where an app's packages are found for now (kit/docs/making-an-app.md)`);
+  const inApps = dirname(dir) === APPS;
+  if ((!inApps && !dir.startsWith(KIT + sep)) || dir === TEMPLATE || dir.startsWith(TEMPLATE + sep)) {
+    throw new Error(`${folder} is not a folder of the repository's apps/ (${APPS}/<name>), where an app's packages are found (kit/docs/making-an-app.md)`);
   }
   const idProblem = appIdProblem(id);
   if (idProblem) throw new Error(`--id ${JSON.stringify(id ?? "")} is not an application id: ${idProblem}`);

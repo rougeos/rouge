@@ -644,6 +644,14 @@ impl Comp {
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();
         if let Some(l) = self.exclusive_layer() {
+            // A menu's grab would keep the keyboard from it: the menu goes
+            // first, as at the take-out (T441).
+            if kb.with_grab(|_, g| g.is::<smithay::desktop::PopupKeyboardGrab<Comp>>()).unwrap_or(false)
+                && let Some((client, root)) = self.client_grab.as_ref().and_then(|g| Some((g.client.clone(), g.popup_root.clone()?)))
+            {
+                let windows: Vec<Window> = self.window_for_surface(&root).into_iter().collect();
+                self.release_input(&windows, Some(&client));
+            }
             self.focus_layer(&l);
         } else if let Some(f) = focus
             && self.window_for_surface(&f).is_none()
@@ -1695,19 +1703,54 @@ impl Comp {
         true
     }
 
-    /// If `gone` had the keyboard, it goes to the top window left.
+    /// If `gone` had the keyboard (its own surface, one of its menus or
+    /// subsurfaces, or a surface already dead), it goes on (T441): a menu's
+    /// grab of it ends first (a grab keeps the keyboard otherwise), then
+    /// `keyboard_to_top`.
     fn focus_after_loss(&mut self, gone: &Window) {
-        let kb = self.seat.get_keyboard().unwrap();
-        let had = kb.current_focus().is_some_and(|f| gone.toplevel().is_some_and(|t| t.wl_surface() == &f))
-            || kb.current_focus().is_some_and(|f| !f.alive());
-        if !had {
+        if !self.keyboard_on(gone) {
             return;
         }
-        if let Some(next) = self.space.elements().last().cloned() {
+        let kb = self.seat.get_keyboard().unwrap();
+        if kb.is_grabbed()
+            && let Some(tl) = gone.toplevel().filter(|t| t.wl_surface().alive())
+            && let Some(c) = tl.wl_surface().client()
+        {
+            self.release_input(std::slice::from_ref(gone), Some(&c.id()));
+        }
+        self.keyboard_to_top();
+    }
+
+    /// Whether the keyboard is on `gone`: its toplevel's surface, or a menu
+    /// or subsurface of it, or on a surface that is dead.
+    fn keyboard_on(&self, gone: &Window) -> bool {
+        let Some(tl) = gone.toplevel() else { return false };
+        let Some(f) = self.seat.get_keyboard().and_then(|k| k.current_focus()) else { return false };
+        if !f.alive() {
+            return true;
+        }
+        let mut root = f;
+        while let Some(parent) = get_parent(&root) {
+            root = parent;
+        }
+        if let Some(p) = self.popups.find_popup(&root)
+            && let Ok(r) = find_popup_root_surface(&p)
+        {
+            root = r;
+        }
+        &root == tl.wl_surface()
+    }
+
+    /// The keyboard to where it goes when what had it went: an exclusive
+    /// layer surface, else the window on top, else nothing.
+    pub fn keyboard_to_top(&mut self) {
+        if let Some(l) = self.exclusive_layer() {
+            self.focus_layer(&l);
+        } else if let Some(next) = self.space.elements().last().cloned() {
             self.focus_window(&next);
         } else {
-            let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-            kb.set_focus(self, Option::<WlSurface>::None, serial);
+            let kb = self.seat.get_keyboard().unwrap();
+            kb.set_focus(self, Option::<WlSurface>::None, smithay::utils::SERIAL_COUNTER.next_serial());
         }
     }
 
@@ -1924,8 +1967,11 @@ impl XdgShellHandler for Comp {
         crate::shape::forget(surface.wl_surface());
         crate::mode::owed_forget(surface.wl_surface());
         grabs::resize_forget(surface.wl_surface());
+        // Found before it leaves `unmapped`: a window unmapped when it goes
+        // may hold the keyboard too (T441).
+        let window = self.window_for_surface(surface.wl_surface());
         self.unmapped.retain(|w| w.toplevel().is_some_and(|t| t != &surface));
-        let Some(window) = self.window_for_surface(surface.wl_surface()) else { return };
+        let Some(window) = window else { return };
         self.space.unmap_elem(&window);
         self.end_move_resize(&window);
         self.focus_after_loss(&window);

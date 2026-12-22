@@ -358,8 +358,8 @@ impl Backend for RuneBackend {
     }
 
     #[cfg(target_os = "linux")]
-    fn painter_serve(&self, set: &str, sink: kit_core::painter::Sink) -> Result<(), String> {
-        painter::serve(set, sink)
+    fn painter_serve(&self, set: &str, display: Option<i32>, sink: kit_core::painter::Sink) -> Result<(), String> {
+        painter::serve(set, display, sink)
     }
 
     #[cfg(target_os = "linux")]

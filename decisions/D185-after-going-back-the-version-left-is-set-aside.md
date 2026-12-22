@@ -16,7 +16,7 @@ specs:
 
 After a machine goes back to its previous version, it never updates by itself to the version it left. Settings still offers that version, with a plain warning about what happened and without prompting. What went wrong is reported, with the exact version. When a later version is published, automatic updates resume, and the last version known to work is kept as the one to go back to. The owner added a further step that is not yet firm: the failure gets a signature, and the machine updates by itself only to a version that says it fixes that signature.
 
-**Status:** decided on 2026-12-21 by the owner, answering task T265. Not built. The error signature is recorded as the owner's direction, with its open points in [Q172](../specs/open-questions.md).
+**Status:** decided on 2026-12-21 by the owner, answering task T265. Rules 1 and 4 are built into the update command and checked in every build since 2026-12-22 (below, "What is built"); Settings' side of rule 2 and the report of rule 3 are not. The error signature is recorded as the owner's direction, with its open points in [Q172](../specs/open-questions.md).
 
 ## The decision, in the owner's words
 
@@ -57,6 +57,21 @@ The orchestrator's reading and observations; where a point is open it is marked.
 - **A machine that falls back by itself.** The decision's "rollback" covers a person choosing to go back. Whether the system also goes back by itself when a new version fails to start is planned and not built for our way of storing images (the updater has no boot counting there; [specs/21-boot-integrity.md](../specs/21-boot-integrity.md)). When it exists, these rules apply to it the same way.
 - **The report (rule 3)** is the first concrete use of the reporting system that the project already decided to have ([D138](D138-telemetry-and-error-reporting.md)). What is collected, whether it is on by default or asked for, and how personal data is kept out are open there (Q129) and are not decided by this record. When a person goes back by choice and nothing failed, there may be nothing that "went wrong" to send unless they are asked.
 - **The error signature** is the owner's "might", so it is a direction, not yet a rule. As stated it changes rule 4: automatic updates resume only with a version whose list of fixes includes the signature that this machine reported, not with any later version. Open (Q172): how a signature is made so that the same failure gives the same signature on every machine and carries nothing personal; what the signature is when a person went back by choice; who writes a version's list of fixes and how it is read before the version is downloaded; and what bounds the wait, since a machine whose signature no version ever claims would otherwise stay behind for good, security fixes included.
+
+## What is built
+
+On 2026-12-22 (task T265, the first of two stages), in the one update command that people, the timer and later Settings use, `rouge-update`. The orchestrator chose these points while building it; none was put to the owner as a question, and each can be changed.
+
+- **The record (Q172 a).** The version left, when, how and by whom is written to a file on the machine's own subvolume, the one place that lasts across restarts and updates and is the same for every version on the disk. A factory reset empties it. It is written whole, before the change it records, and put back if the change fails.
+- **Rule 1.** The automatic form skips the version set aside, with one line in the journal. A run by hand does not install it either: it says this computer went back from it and when, and names the one command that installs it anyway.
+- **Rule 2, the part that is not Settings.** That command exists (`rouge-update --again`; instant while the version is still on the disk), and `rouge-update status --json` gives a program what it needs to show the warning: the version set aside, since when, how, and whether it can be installed again or gone back to.
+- **Rule 4.** A later version is taken as usual, by hand or automatically, and the version that worked becomes the way back.
+- **A version stays set aside until a later one runs,** not merely until a later one is staged: between the two it is still the version kept on the disk, and going back would lead onto it. So going back is refused there, with the reason.
+- **Going back made another way** (the updater's own command, or one day the machine itself) is noticed by the next run and treated the same; how it went back is then recorded as not known.
+- **A record that cannot be read never stops updates.** It is kept aside and a new one started; the machine then remembers nothing set aside, and says so.
+- **Versions carry no order yet.** They are told apart by digest, so "later" means "not one of these". The version numbers of [D194](D194-versions-follow-the-reference-apps-scheme.md) would give an order; nothing uses them here yet.
+
+Checked in every build by six tests in a virtual machine (an update, back, then each path a person can take; a later version published; the updater's own rollback noticed), and read by two outside harnesses before it merged. Not built: Settings' warning (the apps' work), the report (rule 3, waits on Q129), the error signature (Q172 b), and "known good" beyond "the version this machine went back to".
 
 ## What it costs
 

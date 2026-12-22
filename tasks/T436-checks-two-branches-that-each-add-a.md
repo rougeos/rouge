@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:17Z
+updated: 2026-12-22T06:52Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ What would lift it: a part declares itself (its name, its shard) in a file of it
 
 ## Done when
 
-- [ ] Adding a behaviour part touches no line that another new part touches; shown by merging two branches that each add one.
+- [x] Adding a behaviour part touches no line that another new part touches; shown by merging two branches that each add one.
 - [ ] The shard check still holds that every part is in exactly one shard, and the three shards' measured times are unchanged.
 - [ ] Checked by the coordinator and on main; kit/docs/ci.md says how a part is added.
 
@@ -61,3 +61,16 @@ What would lift it: a part declares itself (its name, its shard) in a file of it
   - Sums: 492, 469, 480 and 520 s, plus about 25 s of builds and session each.
   - ci.md has the table of every part's time.
   - Pushed at 06:17:40; its run is the exact-head check on both architectures.
+- 2026-12-22T06:32Z Run 50988846119 on 96a89310 [x86_64], the exact head: arm64 all green. Push at 06:17:40, last arm64 result at 06:32:12: 14.5 min.
+  - build 3m15s.
+  - Shards 8m36s, 8m49s, 8m59s and 9m36s (12m32s, 10m59s and 10m43s with three).
+  - unit-pictures 9m32s, conformance 10m54s. Conformance now ends the run, so the shards are no longer the bound.
+  - Shard guard PASS.
+  - build (x86_64, after arm64) started at 06:32:15, as T417 does. Its result is still to come.
+- 2026-12-22T06:51Z Run 50988846119 on 96a89310: green on both architectures.
+  - arm64: the last result came 14.5 min after the push. Shards 8m36s, 8m49s, 8m59s and 9m36s. Conformance 10m54s is now the longest job.
+  - x86_64 ran after arm64 (T417): build 06:32:15 to 06:38:04, tests to 06:49:31. Shards 9m29s, 8m28s, 9m19s and 9m37s, conformance 11m25s, unit-pictures 9m57s.
+  - Item 2 as written ('the three shards' times unchanged') was for T436 alone. The fourth shard, which the coordinator asked for in T436, changes them by design. The shard check holds: 49 parts in 4 shards, each in one, guard PASS.
+- 2026-12-22T06:51Z checked: Adding a behaviour part touches no line that another new part touches; shown by merging two branches that each add one.
+- 2026-12-22T06:52Z Ready on its branch (head 96a89310, run 50988846119 green on both architectures): with four shards the last arm64 result comes 14.5 minutes after a push, the shards between 8m36s and 9m36s.
+  - Held by the coordinator to land last of the branches in flight: three of them add a behaviour part and have their runs in progress, so landing this first would cost each of them a merge and a run; landing it last costs one merge here.

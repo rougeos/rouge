@@ -325,7 +325,11 @@ def main():
     for mode in ("first", "later", "taken", "scoped"):
         case(Sway(), mode)
     if not os.access(COMPOSITOR, os.X_OK):
-        print(f"UNJUDGED focus-at-start.ours: no compositor binary at {COMPOSITOR}", flush=True)
+        # As painter.py: on arm64 the workflow always builds it and leaves `required` beside it.
+        if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
+            check("focus-at-start.ours.compositor", False, f"no compositor at {os.path.relpath(COMPOSITOR, KIT)}, and this run must have one (arm64 in the workflow)")
+        else:
+            print(f"UNJUDGED focus-at-start.ours: no compositor binary at {COMPOSITOR}", flush=True)
     else:
         for mode in ("first", "later", "taken", "scoped"):
             ours = Ours()

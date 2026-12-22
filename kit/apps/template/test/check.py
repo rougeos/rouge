@@ -22,12 +22,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.dirname(HERE)
 # The checks' names start with the app's folder's name.
 PART = os.path.basename(APP)
-# The framework's folder: the nearest one above the app that holds the test library.
-KIT = APP
-while not os.path.exists(os.path.join(KIT, "tests", "lib", "kitapp.py")):
-    if os.path.dirname(KIT) == KIT:
-        sys.exit("check.py: the app is not inside the framework's folder (kit/)")
-    KIT = os.path.dirname(KIT)
+# The framework's folder (kit/), which holds the test library: the nearest folder above the app
+# that is it (an app inside kit/) or has it as kit/ (an app of the repository's apps/, beside it).
+KIT, at = None, APP
+while KIT is None:
+    KIT = next((k for k in (at, os.path.join(at, "kit")) if os.path.exists(os.path.join(k, "tests", "lib", "kitapp.py"))), None)
+    if KIT is None and os.path.dirname(at) == at:
+        sys.exit("check.py: no framework folder (kit/) above the app")
+    at = os.path.dirname(at)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, find  # noqa: E402
