@@ -1,11 +1,11 @@
 ---
 id: T170
 title: Localization, stage 1: write localized (the package, the transform, the Tasks app)
-status: queued
-owner: queued
+status: in-progress
+owner: localization build agent (the checks agent)
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:35Z
+updated: 2026-12-21T23:56Z
 parent: T165
 ---
 
@@ -15,8 +15,39 @@ Stage 1 of the localization build plan (kit/docs/proposals/localization.md, sect
 
 ## Done when
 
-- [ ] The package @rouge-kit/intl: Tr, t, t.string, Plural, Select, Ordinal, the message value's type, a first useLocale
-- [ ] The transform in the build plugin's pass: ids, the message, named values, the build errors (a value that is not a name, a shadowed t), proven on the list of cases taken from the existing library's own
+- [x] The package @rouge-kit/intl: Tr, t, t.string, Plural, Select, Ordinal, the message value's type, a first useLocale
+- [x] The transform in the build plugin's pass: ids, the message, named values, the build errors (a value that is not a name, a shadowed t), proven on the list of cases taken from the existing library's own
 - [ ] The reconciler and our text props accept a message value; an English run time; a pseudo-language made from the English
 - [ ] The Tasks app converted: its strings table and its hand-made English plurals gone, its checks and pictures unchanged, and a pseudo-language run of its entries with every visible text bracketed
 - [ ] AGENTS.md and kit/docs/component-style.md say that new text is written localized; the workflow run read by the coordinator; landed on main
+
+## Log
+
+- 2026-12-21T23:30Z assigned: localization build agent (the checks agent)
+- 2026-12-21T23:30Z started
+- 2026-12-21T23:30Z Unblocked by the owner's four choices (D217, 2026-12-21). Started; branch kit/t170-intl.
+- 2026-12-21T23:33Z Picked up from the coordinator's brief.
+  - Read: D217, the proposal's sections 3, 6 and 9, kit/docs/component-style.md, the style build pass (packages/style/src/transform.mjs, plugins.mjs), and the reconciler's text and label paths.
+  - Worktree on kit/t170-intl, from main eeda391a.
+  - Stage 1 of the coordinator's order is next: the package @rouge-kit/intl with unit tests, and the MF2 subset written as a list.
+- 2026-12-21T23:41Z Step 1 done: the package @rouge-kit/intl (kit/packages/intl), commits 897a4bce and a8c9e988 on kit/t170-intl, [skip ci].
+  - Exports: Tr, t, t.string, Plural, Select, Ordinal and their function forms (plural, select, ordinal); the message value (Msg, msg, isMsg, the Text type); useLocale; the pseudo-language (KIT_LANG=pseudo-long).
+  - The MF2 subset: our own parser, canonical writer and formatter. The package's README lists what is supported and what is not; each unsupported feature is an error that names it.
+  - A message value is text with String(), and a React child as an iterable: its text, or the text with the elements of its markup around their words. The reconciler will know it by a shared symbol, without importing the package.
+  - Verified on the remote machine: 14 unit tests pass; tsc over kit is clean; npm's lock file regenerated there matches the one committed; lock-check passes.
+  - Next: step 2, the transform in the build plugin's pass, with its table of cases written first.
+- 2026-12-21T23:41Z checked: The package @rouge-kit/intl: Tr, t, t.string, Plural, Select, Ordinal, the message value's type, a first useLocale
+- 2026-12-21T23:48Z Step 2 done: the transform (kit/packages/intl/src/transform.mjs), run in the style compiler's pass on its parse (packages/style/src/transform.mjs).
+  - Its table of 31 cases was committed first (a777f4c9), before the transform (079c3f28).
+  - The cases cover: text and React's JSX whitespace; values named by their expression; elements as markup named after their component (link, link2); Plural, Ordinal and Select lifted into one .match, several multiplied out; ids, contexts and notes; t, t.string and the function forms; an alias; and the build errors (a value that is not a name, two values of one name, a view in a sentence, a non-string context, a missing other, a shadowed t found by resolving the binding).
+  - The id is base64url(sha256(message + U+001F + context)), first 8 characters, pinned by a check against node:crypto.
+  - Remote machine: 45 intl tests pass (14 package, 31 transform); the style package's tests pass; tsc is clean; the regenerated lock file matches.
+- 2026-12-21T23:48Z checked: The transform in the build plugin's pass: ids, the message, named values, the build errors (a value that is not a name, a shadowed t), proven on the list of cases taken from the existing library's own
+- 2026-12-21T23:56Z Step 3 on kit/t170-intl (150326db, 03bf7266):
+  - the reconciler takes a message value as text; host props aria-label and placeholder take one (HostText in @rouge-kit/react), and the library's text props the Tasks app uses are typed Text (string or message);
+  - template rows (data the core draws) are made text with String() for now: formatting in the core is a later stage;
+  - tsc clean on the remote machine.
+  - Step 4, first pass: the Tasks app converted (tasksToolbar, taskList, details, choice, designRound, thread, threadComposer, previewButton, newTaskDialog, markdown, tasks-state, format.ts, the canvas file), and the canvas's thread panel; apps/tasks/src/strings.ts removed with its hand-made English plurals.
+  - format.ts: every word and order is a message; month and day names stay messages until the core formats dates.
+  - Remote: tsc clean, lock unchanged, the app's 45 unit tests pass (controllers render through the transform).
+  - A pseudo check added to the app's behaviour checks (pseudo.every-text-bracketed); its first run is going on the remote machine.

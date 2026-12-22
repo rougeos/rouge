@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T22:36Z
+updated: 2026-12-21T23:55Z
 ---
 
 ## Goal
@@ -209,3 +209,15 @@ D155 already says a system update that needs more than the reserve gets it when 
   - rouge-update waits without an end after it has killed the updater.
   - Rulings in build/update-room/review-3/rulings.md (local): these four fixed, each check first; six points accepted as they are; three to T265 and T354. Then one full run and the merge; no further outside reading
 - 2026-12-21T22:36Z Round 3 (R1 to R4): merged origin/main into base/update-room; checks written first. Before the fixes, on the build machine: r1_the_grow_back_is_at_most_what_the_shrink_took FAILED (grows back 520 MiB for a 100 MiB shrink); r2_a_shrink_stopped_or_out_of_time_is_busy_not_nothing FAILED (a stopped shrink reads as To(size), gave nothing); r3_a_third_pass_that_took_nothing_is_not_exhausted FAILED (exhausted: true after a third pass that gave nothing).
+- 2026-12-21T22:47Z Round 3 fixes written, each check seen to fail first (above) and now to pass:
+  - R1: r1_the_grow_back_is_at_most_what_the_shrink_took, failed before (520 MiB grown back for a 100 MiB shrink), passes after (grow_back takes a third argument, what the shrink took). The root test h3 (a write during a shrink) also asserts the folder is not above its size before; it passed before too, as its shrink took more than the write.
+  - R2: r2_a_shrink_stopped_or_out_of_time_is_busy_not_nothing, failed before, passes after (shrink_was_cut, read in take_back_shrink, used by hold_room and the sign-in's need pass; shrink_open unchanged).
+  - R3: r3_a_third_pass_that_took_nothing_is_not_exhausted, failed before (exhausted: true), passes after (NoRoom).
+  - R4: self-test 'U1: a program that survives SIGKILL is waited for 10 s at most, then said' failed before (no end_child), passes after; the stand-in is a process object that never ends (a real child that survives SIGKILL cannot be made in a test), the waits cut to a moment.
+  - Checks: space/own/folder unit tests 42 passed; space::root 29 passed on a real kernel; rouge-update self-test 0 failed on Linux; test_harness 32 OK.
+- 2026-12-21T22:48Z Round 3 pushed: base/update-room at ed10a166, run 50918034405 (a full run, no job named); waiting up to 75 minutes. build/mac-vm-room deleted (no qemu used it).
+- 2026-12-21T23:33Z Coordinator: the agent on the smaller model was stopped while it waited (the owner lifted the model limit); round 3 stands as pushed (ed10a166, run 50918034405). The coordinator waits for the run and reads the difference for R1 to R4 itself
+- 2026-12-21T23:55Z Coordinator: round 3 (ed10a166) read for R1 to R4, each as ruled, with its check
+  - R1 the grow-back after a shrink is capped at what the shrink took; R2 a shrink stopped or out of its time is Busy for the take-back, at both places that take back; R3 the third pass is 'exhausted' only if it took something; R4 the wait after SIGKILL ends after 10 s and says so
+  - the full run on it is green, every job, 65.9 minutes (50918034405)
+  - merged to main with: the passage in spec 31, the refinement in D155, the updater's space check in os/docs/upstream.md as an observation, the plan's line; the VM tool's fix for two makes of one run rides along

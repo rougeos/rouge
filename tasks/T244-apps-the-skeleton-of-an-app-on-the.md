@@ -2,10 +2,10 @@
 id: T244
 title: Apps: the skeleton of an app on the framework, and how it is packaged for our OS (proposal first)
 status: in-progress
-owner: app skeleton agent
+owner: app skeleton agent (the prototype windows agent)
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T03:31Z
+updated: 2026-12-21T23:49Z
 ---
 
 ## Goal
@@ -194,3 +194,28 @@ Lean: 1
 - 2026-12-21T03:31Z D203 (how our apps are built and delivered) and D204 (a reason beside each permission) are on main, with specs 03, 13 and 17, both indexes, the proposal's status notes and one line in the plan;
   - read by the coordinator (the record's statement, the owner's words, the reasons labeled as the proposal's, what is not decided). Open: Q212, the store's delivery, with the base system's T288.
   - Still to do on this task: the skeleton itself (a template, the command, the test package, Tasks moved to apps/).
+- 2026-12-21T23:30Z checked: A proposal read by the coordinator: where an app lives (in this repository or its own), its layout and declaration (id, name, icon, windows), the commands to create, run, check and build it;
+- 2026-12-21T23:30Z assigned: app skeleton agent (the prototype windows agent)
+- 2026-12-21T23:30Z The owner's choices are made (D203, D204; Q212 stays open and does not block the build). The build starts 2026-12-21: the template app, the command that creates one and the doc for the apps' coordinator first, on kit/t244-skeleton; the Tasks app's move onto it is a second stage, landed on its own between other work, because it moves a folder that branches in flight and the workflow's paths depend on.
+- 2026-12-21T23:30Z started
+- 2026-12-21T23:31Z Stage 1 started on kit/t244-skeleton from main (eeda391a). Proposed to the coordinator before building:
+  - template at kit/apps/template (the note list of app-structure.md made whole);
+  - command kit-react create <folder> --id --name;
+  - a top-level apps/ needs the root workspace first (stage 2's change), so create works under kit's workspace until then;
+  - check as a Python behaviour part; doc kit/docs/making-an-app.md.
+  - Waiting for the ruling.
+- 2026-12-21T23:32Z The agent's plan for stage 1, ruled by the coordinator: the template is a real app in kit's workspace (kit/apps/template), so the workflow builds and checks it and it cannot drift; the command is kit-react create FOLDER --id ID --name NAME; an app in the top-level apps folder cannot find the framework's packages until the repository has one workspace at its root, which moves kit's lock file, the workflow's install step and the prepared image's inputs, so that move is stage 2, scheduled with the OS coordinator; the template's check is a behaviour part; the doc is kit/docs/making-an-app.md.
+- 2026-12-21T23:32Z The coordinator's ruling: build all five as proposed. No workspace move in stage 1; the doc lists what the move touches.
+  - Also: the template's canvas entries in a group of their own; create's output checked by building and starting it; the doc opens with the five commands.
+- 2026-12-21T23:43Z On the remote machine at 16dcf5ec: the template's check passes (5 of 5: opens with its id and name, empty, Return adds, Add adds newest first, Remove removes the selected).
+  - An app made by kit-react create (Hello Notes, io.rouge.HelloNotes), built by its own npm run build and started by its start script, passes its own copy of the check (5 of 5).
+  - The CLI's unit tests pass (14, 3 of them new for create); typecheck passes.
+- 2026-12-21T23:49Z Stage 1 built on kit/t244-skeleton (head a523ca95):
+  - kit/apps/template: the template app (Notes in one window, useNotes controller, three canvas entries under Apps/Template, test/check.py).
+  - kit-react create FOLDER --id ID --name NAME (packages/cli/node/create.mjs, test/create.test.mjs).
+  - The behaviour part template (packages/cli/test/template.sh, shard 3): the template's check, then an app made by create, built by its own npm run build, started and checked by its own copy of the check.
+  - kit/docs/making-an-app.md: opens with the five commands; where apps live and what the move to the top-level apps/ touches (for stage 2); macOS, our OS, the workflow; decided, open, missing.
+  - A canvas group Apps for our apps (the canvas README's table).
+  - Remote machine: typecheck, the CLI's tests (14), the structure checks (13), the part (10 PASS), the doc's five commands (create, build, dev drew its first frame, check 5 PASS).
+  - A negative check: with the controller's insert broken, the part fails (return-adds and add-adds FAIL).
+  - Workflow started by hand on the branch.
