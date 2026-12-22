@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T11:16Z
+updated: 2026-12-22T11:17Z
 ---
 
 ## Goal
@@ -84,3 +84,8 @@ Find which change did it (the renderer's move to upstream's head, T042, and the 
   - Run 51040061776 (e657fd5a, the job turning Reduce Motion off first): PASS, glide 1,535.4 pt against a want of 1,535.4 for the launch the window measured (5,517 pt/s); 31 momentum events, all dropped.
   - Run 51041944181 (c302eb45, a temporary commit with kit's own glide off): FAIL, glide 0, the list stopped at the fingers' 240 pt.
   - The temporary commit is reverted in 564cb5ed.
+- 2026-12-22T11:17Z The agent's answers to the three conditions, 11:16Z (its report; the landing run is still to be read by the coordinator):
+  - The three early runs that did not glide fell inside another session's pointer checks on the shared test VM; since then 100 and more patched runs glided, and the check now waits for its condition and retries when another program moves the pointer. 50 passes in a row, worst error 0.4 pt.
+  - The hosted macOS runner can judge it: PASS with the fix (glide 1,535.4 against a want of 1,535.4), FAIL with kit's own glide turned off (glide 0). One vacuous pass was found on the way and closed.
+  - The owner's 13 lifts replayed through a real window: 250 to 1,650 pt past the fingers with the fix, 0 for every lift at the port's pin without it.
+  - Found on the way: with Reduce Motion on, a list stops dead at the lift (T469, the owner's question).
