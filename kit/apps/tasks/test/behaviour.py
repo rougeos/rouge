@@ -847,6 +847,93 @@ def empty_checks(folder):
         a.stop()
 
 
+PSEUDO = re.compile(r"⟦[^⟦⟧]*⟧")
+
+
+def library_defaults():
+    """The component library's own English words (packages/components/src/strings.ts), which
+    are made localized in the next stage of the plan (kit/docs/proposals/localization.md,
+    section 9.2): until then the pseudo-language leaves them as they are. `{name}` stands for
+    any text. Empty once that table is gone."""
+    path = os.path.join(KIT, "packages", "components", "src", "strings.ts")
+    if not os.path.exists(path):
+        return []
+    words = re.findall(r'^\s+\w+: "([^"]*)",', open(path).read(), re.M)
+    return [re.compile("^" + re.escape(w).replace(re.escape("{name}"), ".*") + "$") for w in words]
+
+
+def unbracketed(text, corpus, defaults):
+    """What of a drawn or announced text is neither a message (bracketed by the pseudo-language)
+    nor the folder's own data (found in its files), nor a number."""
+    if any(d.match(text) for d in defaults):
+        return []
+    while True:
+        rest = PSEUDO.sub("\0", text)
+        if rest == text:
+            break
+        text = rest
+    out = []
+    for piece in re.split(r"\0| · |, ", text):
+        piece = " ".join(piece.split()).strip(" ,·:;()")
+        if any(c.isalpha() for c in piece) and piece not in corpus and not any(d.match(piece) for d in defaults):
+            out.append(piece)
+    return out
+
+
+def pseudo_checks(folder):
+    """The pseudo-language (KIT_LANG=pseudo-long; @rouge-kit/intl): every word the app writes is
+    a message, so every text it draws or announces is bracketed, accented and longer; what is not
+    is the folder's own (titles, owners, the files' text). A text written outside a message shows
+    here, in the app's English."""
+    # The files' names and text, with the lines joined as a paragraph is drawn, and again as
+    # the Markdown is drawn: a link as its text and its address, no marks of emphasis or code.
+    files = [f for f in os.listdir(folder) if f.endswith(".md")]
+    text = " ".join(" ".join(open(os.path.join(folder, f)).read().split()) for f in files)
+    drawn = re.sub(r"\[([^\]]*)\]\(([^)]*)\)", r"\1 (\2)", text)
+    drawn = re.sub(r"\*\*|__|`|(?<!\w)[*_]|[*_](?!\w)", "", drawn)
+    corpus = "\n".join([*files, text, drawn])
+    defaults = library_defaults()
+    a = open_app(folder, 6, {"KIT_LANG": "pseudo-long"})
+    seen, bracketed, bad = set(), 0, {}
+
+    def read(where):
+        nonlocal bracketed
+        # The root is the window, named by the session, not by the app.
+        for n in walk(a.tree())[1:]:
+            for k in ("label", "placeholder"):
+                v = n.get(k)
+                if not isinstance(v, str) or not v or (k, v) in seen:
+                    continue
+                seen.add((k, v))
+                bracketed += "⟦" in v
+                miss = unbracketed(v, corpus, defaults)
+                if miss:
+                    bad.setdefault(where, []).append([n.get("id"), k, v, miss])
+
+    try:
+        read("inbox")  # a question waiting, its form
+        show(a, "all")
+        read("all")  # the groups and their counts, the first task
+        for tid in ("T015", "T007", "T005"):  # a file that cannot be read, an answered choice, a log
+            click(a, f"tasks-list-{file_of(folder, tid)}")
+            time.sleep(0.3)
+            read(tid)
+        show(a, "area:os")
+        click(a, "tasks-new")
+        for _ in range(100):
+            if node(a, "tasks-new-task"):
+                break
+            time.sleep(0.02)
+        read("new task")
+        for where, texts in bad.items():
+            for id, k, v, miss in texts[:20]:
+                print(f"  not bracketed ({where}, {id}, {k}): {miss}", flush=True)
+        check("pseudo.every-text-bracketed", not bad and bracketed >= 40,
+              {"bracketed": bracketed, "not bracketed": {w: v[:8] for w, v in bad.items()}})
+    finally:
+        a.stop()
+
+
 def main():
     work = tempfile.mkdtemp(prefix="tasks-behaviour-")
     try:
@@ -871,6 +958,9 @@ def main():
         c = os.path.join(work, "empty")
         os.makedirs(c)
         empty_checks(c)
+        p = os.path.join(work, "pseudo")
+        shutil.copytree(FIXTURE, p)
+        pseudo_checks(p)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     print(f"{len(failures)} failures", flush=True)

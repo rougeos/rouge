@@ -1,11 +1,11 @@
 ---
 id: T275
 title: The first click on a window that is not active: does it act, or only bring the window forward?
-status: in-progress
+status: done
 owner: first-click research agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:04Z
+updated: 2026-12-22T00:15Z
 ---
 
 ## Goal
@@ -178,3 +178,14 @@ Lean: 1
 - 2026-12-21T10:04Z Desktop run 50773497790 on 2863b332 passed: 897 checks, 0 failed, on pixman and GLES. The GLES frame times were 5.9 and 7.4 ms at p95, so the local failures were load. One timing was UNJUDGED (loaded runner), which is not a pass. All of the first_click checks passed on both renderers.
   - Ready for the coordinator to read and land. Not done in C1: C2 (close and minimize behind), C4 (Command), and the checks with one GTK app and one Chromium-based app in an image, which section 11 lists after C1.
 - 2026-12-21T10:04Z C1 landed on main, bac858f4 (branch head 2863b332; desktop run 50773497790 success, 897 checks on both renderers; the coordinator read the change in state.rs). The compositor now delivers the press on an inactive window to its app before activating it: at the release the window comes forward; at once for a menu, a move or a resize; not for a drag. Next: the framework's part (a text field and a destructive button read 'the window was inactive at this press' and only bring the window forward), then C2, C4 and the check with a GTK and a Chromium-based app on the image.
+- 2026-12-22T00:15Z done
+
+## Result
+
+Closed after the board review of 2026-12-22: each item checked against main.
+D213 records the choice: the first click acts, as on macOS today. C1 is on main (bac858f4) and was checked by hand on the image.
+Not built yet, and each needs a task:
+  - the framework's mark, text and destructive buttons (F1 to F3)
+  - close and minimize behind (C2)
+  - Command (C4)
+  - the web view (A1)

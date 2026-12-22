@@ -136,7 +136,7 @@ def t_scroll_record():
             b = n["bounds"]
             pointer("move", int(o["x"] + b[0] + b[2] / 2), int(o["y"] + b[1] + b[3] / 2))
             time.sleep(0.3)
-            pointer("swipe", 20, 6, 8)
+            pointer("swipe", 240, 6, 8)
             time.sleep(2.0)
         time.sleep(0.5)
         lines = [json.loads(l) for l in open(rec)] if os.path.exists(rec) else []
@@ -454,7 +454,7 @@ def t_sidebar():
             compositor = int(open(os.path.join(os.environ.get("SESS_STATE", ""), "sway.pid")).read())
         except (OSError, ValueError):
             compositor = None
-        for px in (20, -20):
+        for px in (240, -240):
             t0 = time.time()
             cpu0 = group_cpu(p.pid)
             comp0 = sum(group_cpu(compositor).values()) if compositor else 0

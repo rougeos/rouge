@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T22:35Z
+updated: 2026-12-22T01:42Z
 ---
 
 ## Goal
@@ -17,6 +17,43 @@ On that day the fork's 19 commits sat on an upstream commit of 2026-12-15 and up
 The first rebase, following kit/patches/rune/README.md: a new dated branch of the fork with our patches on upstream's head, each patch fixed or dropped with a note, the pin moved, the full suites on Linux and the canvas on macOS.
 
 It starts once the renderer changes in flight have landed (the sidebar batch, the glide, T040), so that nothing is rebased twice. The next one is due a week after this one lands.
+
+## Choice
+
+The renderer update is ready behind its gate (D215). Do we move our pin to it?
+
+What it is: our patches ported onto the renderer's upstream head of 2026-12-21, one week and 2,563 commits after our base. In that week upstream replaced almost every outside library it stood on (windowing, GPU, text, layout, accessibility, image and font reading) with code of its own.
+
+What the gate measured, the port against main's pin:
+
+- Suites: all green on arm64, x86_64 and macOS, three full runs, the last on main as of this evening (run 50922943450, 18 jobs).
+- Our own patches: 29 behaviors proven by revert; 25 pass by name, 2 are patches upstream made unnecessary, 2 are picture checks that pass.
+- Pictures (962): 930 identical or within anti-aliasing noise; 32 real differences in 9 entries, each looked at. Hebrew is no longer drawn bold beside regular Latin. The animated number's difference was a fault of ours, fixed on main (T360); it is now identical in layout at both pins.
+- Size: the native module is 7.7% smaller on arm64 (37.9 MB against 41.0), smaller on x86_64 and macOS too.
+- Memory: the Tasks app at rest 169 MB against 177. First frame the same (about 50 ms).
+- Build: the cold build's peak memory about halves (3.25 GB against 5.93 on the build machine), and it is faster.
+- VoiceOver on the macOS test machine: every caption says at least what it says today; three are more exact. Over AT-SPI on Linux a screen reader gets more (text in fields, tables by row and column).
+- The canvas on your Mac, off-screen: all 205 entries render at both pins.
+
+The reading of upstream's direction (621 lines, kit/docs/renderer-upstream/2026-12-21.md on the branch kit/t042-rebase) concludes: follow with care.
+
+- For: the interface we build on held through the whole rewrite (all 99 names we use), the structure is going where a system framework wants (smaller crates, features that cut subsystems), and the fixes for our own targets land there fast.
+- Care: the foundations are a week old, written by agents at hundreds of commits a day, with no fuzzing, and the font, image and SVG readers take untrusted input. Upstream tests neither arm64 Linux nor a Wayland session: we are its Linux tester. Following now costs a port each time, not a rebase.
+- A hard fork at our base would have to carry roughly 300 to 600 fixes a week by hand: work we do not have the hands for today.
+- Of the five things that would reopen the fork question, none fired this week. One point is not checked: whether two of upstream's new crates (its spell checker and its font shaper) carry code ported from other projects without their notice. Checking means comparing with those projects' sources.
+
+If you say yes: I merge main into the port once more, land it on a green run, move the pin, tell the base system's coordinator a day ahead for the image, and rebuild your canvas. The next move is in two to four weeks, as D215 says.
+
+1. Yes, move the pin to the port
+2. Yes, and first check the provenance of the two crates (about a day)
+3. Hold: stay on today's pin and look again at the next reading
+4. Stop following: bring me a plan for a hard fork
+
+Lean: 1
+
+## Answer
+
+- 2026-12-22T00:13Z option 1: Yes, move the pin to the port
 
 ## Done when
 
@@ -321,3 +358,102 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - Pictures looked at by the coordinator from crops: Hebrew text is drawn at regular weight at the port where main draws it bold beside regular Latin (an improvement); the animated number entries have the steady-width column 5 to 9 pt closer to the plain one, and the whole row a few points left: not explained yet, and it is a component designed with the owner, so its cause is found before any reference moves.
   - The 29 proven-by-revert rows: 25 pass by name, 2 are dropped patches, 2 are picture checks inside the green pictures job.
   - Remaining before the gate is put to the owner: the cause of the animated number difference; main merged; VoiceOver on the macOS test machine at both pins; the coordinator's own start on the Mac.
+- 2026-12-21T22:41Z Port (t042-port), 23:05. The animated number's narrower box is explained and proven.
+  - Cause: AnimatedNumber always renders an empty prefix and an empty suffix text element (number-cells.ts).
+  - The old renderer laid out an empty text element one space wide: 5.0 pt at 18 pt, so about 10 pt per number with neither prefix nor suffix.
+  - Upstream's head lays it out at zero width.
+  - Proven on the remote with a probe app at both pins: an empty text element is 5.0 pt wide at main and 0.0 at the port. Plain text '1,204' is 45.7 pt at both, and the port's AnimatedNumber is 45.7, the same as the text.
+  - Merged main (eb7e7904, three behaviour shards) into kit/t042-rebase as 791de493 and pushed with x86_64, macos and painter asked for.
+- 2026-12-21T22:42Z The animated number difference, explained by the port agent and proven with a probe at both pins: the component always emits a prefix and a suffix cell, an empty text element is one space wide at main's pin (5.0 pt at 18 pt) and has no width at upstream's head. So main's number carries 5 pt of blank on each side: 1,204 at 18 pt is 55.6 wide at main and 45.7 at the port, which is the plain text's width exactly. A value change behaves the same at both pins. The port is right by the font's metrics. Fixed on main on its own as a new task, so the look changes where the owner sees it; then the port shows no difference for these entries.
+  - One part not explained: with steady width the port is 0.3 pt wider than main after the 10 pt is taken off (a guess of the agent's, not proven: the tabular comma).
+- 2026-12-21T22:56Z Port (t042-port): run 50916046953 on 791de493 (main merged, three shards) PASSED. Every job is green on arm64, x86_64 and macOS, painter included.
+- 2026-12-21T22:56Z The port's run on the merged tree (791de493, main with the three shards): 50916046953, 18 jobs, all green, verified by the coordinator. The VoiceOver comparison at both pins is given to the port agent to run on the macOS test machine; the coordinator is building the port's Mac module for an off-screen look at the canvas at the new pin.
+- 2026-12-21T22:57Z Port (t042-port), 23:00. Starting the VoiceOver check on the macOS test VM, at both pins, as the coordinator asked.
+  - The animated number's empty cells are being fixed on main as T360.
+- 2026-12-21T23:01Z Port (t042-port), 23:10. Setting up the VoiceOver check on the macOS test VM.
+  - The VM is unlocked, and VoiceOver is off.
+  - The accessibility and screen-capture permissions are already granted to the tools from the earlier spike; nothing new was asked for.
+  - Two checkouts: main at 9c9e3d48 (pin 922c13dc, the old pin) and kit/t042-rebase (the new pin).
+  - Building each native module and the demo's bundle, niced, one at a time; the old one is building now.
+  - Driver: vmt from the macOS VM test spike's sources, plus one command to find VoiceOver's caption window.
+- 2026-12-21T23:09Z The coordinator's own look at the port on the owner's Mac, off-screen (the port's Mac module built in 144 s at 3.0 GB peak): 88 component entries and 117 prototype entries render at both pins with none failing; 87 ms an entry against 76 at main for the components, 308 against 334 for the prototypes.
+  - Component pictures, pixel by pixel, 176: 106 identical, 59 within 8 levels, 11 beyond. Of those: the animated number's four (explained, T360); inline runs (fallback glyph edges); the submenu's shortcut glyphs (20 pixels, not visible at view size).
+  - One real difference that the workflow cannot see, because macOS only compiles there: in the entry "Text fields: spelling" on macOS, the misspelled words are marked at main (mispelled, teh) and not marked at the port, in the off-screen render. Either the marks arrive later at the port than the render waits, or spelling marks are lost on macOS at the port. Given to the port agent to settle in a real window on the macOS test machine.
+- 2026-12-21T23:11Z Prototype pictures on the Mac, pixel by pixel, 234: 44 identical, 167 within 8 levels, 23 beyond, looked at by the coordinator from crops. The Messages search entry sits about one pixel higher in its thread at the port (same rows and text); the now-playing entries differ in a blur cross-fade caught at a slightly different moment (a picture of motion, not a difference of the port); the rest are a few pixels at one edge of the compare frames. Nothing there for the gate.
+- 2026-12-21T23:13Z T360 landed on main (a626c3c8): the animated number is as wide as its text on main now, so its entries should show no difference at the port after main is merged. Other empty text elements in the components, from the framework agent's reading: a Select's label with nothing chosen (its trigger is 0.28 em wider at main when it has no set width) and a table cell with no value (matters only for a column sized by its content). Both get narrower at the port; neither showed in the picture comparison.
+- 2026-12-21T23:14Z Port (t042-port), 23:20. The VoiceOver check is running on the macOS test VM.
+  - VoiceOver is on, and the caption panel is captured after each step.
+  - Sequences: on basics, the whole screen walked, then the + button, the count and the Name field; on tasks, a walk, a task's checkbox activated through VoiceOver, and the new-task field; on the 10,000-row list, the first 20 rows, then rows 40 and 60.
+  - The old pin's three screens are done; the new pin's are running.
+  - Merged main (a626c3c8, T360; T356's backend line) into kit/t042-rebase as 669deb60.
+  - The port keeps its own pin, 8f5f1541, which carries 922c13dc as ceb4dedd.
+  - Pushed with x86_64, macos and painter asked for.
+- 2026-12-21T23:30Z Port (t042-port), 23:35. VoiceOver check on the macOS test VM, kit's demo, at both pins: nothing is less at the new pin.
+  - Basics, tasks and the 10,000-row list: every caption is identical, except three where the new pin is more exact.
+  - Typing into an empty field no longer says 'selection replaced'.
+  - Extending a selection by a letter says 'h, selected'.
+  - A task's checkbox now toggles through VoiceOver at both pins (it did not on 2026-12-15).
+  - The AX trees are identical but for one field's selected range, which the new pin reports.
+  - Spelling on macOS at the port: marks are drawn on the VM in a real window, in the offscreen host and in kit-canvas snapshot (13 runs), identical to the old pin. The loss seen on the owner's Mac is not reproduced.
+  - Candidate causes: upstream's new main-thread guard on the system spell checker, or a reply later than the picture.
+  - Right-click suggestions: none at either pin, as the entry's note says.
+  - VoiceOver was turned off afterwards and the session ended.
+- 2026-12-21T23:32Z Gate, the two macOS items (the port agent on the macOS test VM, then the coordinator on the owner's Mac):
+  - VoiceOver, the demo's three screens walked at both pins in one session, captions compared one by one: every caption at the port says at least what main's pin says. Three differ, each more exact at the port (typing into an empty field no longer announces a replaced selection; extending a selection speaks the selected letter). The accessibility trees read from another process are identical in role, id, title, value and frame (49, 50 and 128 elements), but for one field that now reports its selected range. Not covered: a slider, and the canvas's components.
+  - Spelling marks: not lost. On the test VM both pins mark both words in a real window, in the off-screen host and in the canvas's snapshot, alone and in the whole folder. On the owner's Mac the coordinator ran the entry's snapshot three times at the port (669deb60's module) and once at main: marks in all, and the four pictures identical in pixels. So the port's missing marks in the coordinator's first whole-folder run were timing: the system's spell service answers after the picture when it is cold, and a snapshot's idle does not wait for that answer. That holds at main's pin too; it is a property of the picture tool, noted for the picture comparison, not a fault of the port.
+  - A right-click on a marked word offers no suggestions at either pin, as the entry's note says.
+- 2026-12-21T23:34Z Port branch 669deb60 (main with T360 merged): run 50922943450 passed, all 18 jobs, x86_64, macOS and the painter's job included.
+  - The test VM's folder of this work is deleted (20 GB), at the coordinator's request.
+  - The animated-number pictures wait for main's first finished run with T360 (50924181045).
+- 2026-12-22T00:00Z Animated number after T360: port 669deb60 against main 8d27c111, arm64 pictures of the three entries (12 pictures).
+  - Trees identical byte for byte: every box has the same place and size at both pins.
+  - Pixels differ only by anti-aliasing, at most 2 of 255, the same noise as unchanged controls show between the pins.
+  - So the extra space is gone at both pins and the entries agree in substance.
+- 2026-12-22T00:03Z asked: The renderer update is ready behind its gate (D215). Do we move our pin to it? What it is: our patches ported onto the renderer's upstream head of 2026-12-21, one week and 2,563 commits after our base. In that week upstream replaced almost every outside library it stood on (windowing, GPU, text, layout, accessibility, image and font reading) with code of its own. What the gate measured, the port against main's pin: - Suites: all green on arm64, x86_64 and macOS, three full runs, the last on main as of this evening (run 50922943450, 18 jobs). - Our own patches: 29 behaviors proven by revert; 25 pass by name, 2 are patches upstream made unnecessary, 2 are picture checks that pass. - Pictures (962): 930 identical or within anti-aliasing noise; 32 real differences in 9 entries, each looked at. Hebrew is no longer drawn bold beside regular Latin. The animated number's difference was a fault of ours, fixed on main (T360); it is now identical in layout at both pins. - Size: the native module is 7.7% smaller on arm64 (37.9 MB against 41.0), smaller on x86_64 and macOS too. - Memory: the Tasks app at rest 169 MB against 177. First frame the same (about 50 ms). - Build: the cold build's peak memory about halves (3.25 GB against 5.93 on the build machine), and it is faster. - VoiceOver on the macOS test machine: every caption says at least what it says today; three are more exact. Over AT-SPI on Linux a screen reader gets more (text in fields, tables by row and column). - The canvas on your Mac, off-screen: all 205 entries render at both pins. The reading of upstream's direction (621 lines, kit/docs/renderer-upstream/2026-12-21.md on the branch kit/t042-rebase) concludes: follow with care. - For: the interface we build on held through the whole rewrite (all 99 names we use), the structure is going where a system framework wants (smaller crates, features that cut subsystems), and the fixes for our own targets land there fast. - Care: the foundations are a week old, written by agents at hundreds of commits a day, with no fuzzing, and the font, image and SVG readers take untrusted input. Upstream tests neither arm64 Linux nor a Wayland session: we are its Linux tester. Following now costs a port each time, not a rebase. - A hard fork at our base would have to carry roughly 300 to 600 fixes a week by hand: work we do not have the hands for today. - Of the five things that would reopen the fork question, none fired this week. One point is not checked: whether two of upstream's new crates (its spell checker and its font shaper) carry code ported from other projects without their notice. Checking means comparing with those projects' sources. If you say yes: I merge main into the port once more, land it on a green run, move the pin, tell the base system's coordinator a day ahead for the image, and rebuild your canvas. The next move is in two to four weeks, as D215 says. (1: Yes, move the pin to the port; 2: Yes, and first check the provenance of the two crates (about a day); 3: Hold: stay on today's pin and look again at the next reading; 4: Stop following: bring me a plan for a hard fork)
+- 2026-12-22T00:03Z The gate's evidence is complete (the last item: the animated number's pictures against main's run 50924181045, identical in layout). The result and the reading are put to the owner as this task's question, as asked ('You can bring the results in a blocked task so that it's in my inbox.'). Nothing of the port reaches main until the answer.
+- 2026-12-22T00:13Z answered: option 1 (Yes, move the pin to the port)
+- 2026-12-22T00:14Z The owner's answer, 2026-12-22 00:13Z: option 1, 'Yes, move the pin to the port'. This is the first move under D215's gate.
+  - The order, set by the coordinator so that the image the owner is playing with is not held up: the two fixes that image waits on (first windows placed again when a late panel arrives; the finger scroll's factor of 12 at today's pin) land first and the image takes the main commit just before the port; then the port lands, and the image moves to it as its own step with the OS coordinator.
+  - Meanwhile the port agent merges main, makes the finger scroll fix at the port as well, and runs the full suites again on both architectures and macOS.
+- 2026-12-22T00:18Z Owner's gate answered: the pin moves to the port. Work on the coordinator's five items (#1069):
+  - main 93092952 merged into kit/t042-rebase (be06b05d), no conflicts.
+  - T369's finger-scroll fix ported: fork 1ae1efae on patched-2026-12-21, the factor set to 1 in rune-window's Wayland seat and in the layer-shell machine.
+  - T369's branch (check scroll-points) merged into kit/t042-rebase; the pin moved to 1ae1efae: c162f9a4, full run with x86_64, macOS and painter asked.
+  - A probe without the fix (kit/t042-check-fixes 48a8d8e8) runs to see scroll-points fail at the port.
+- 2026-12-22T00:22Z How the fork's patched branch moves, ruled by the coordinator on the port agent's two options: patched takes the port's tree by a merge that keeps the port's tree exactly (first parent the port, second the old line), pushed as a fast-forward, no force; the pin stays the port's commit and gets its pin- tag; the old line stays reachable by its tags. The next rebase starts from patched's first parent. The coordinator makes both pushes at the landing.
+- 2026-12-22T00:24Z Port branch after the gate: 47e99a4c, run 50934254766 asking for x86_64, macOS and painter.
+  - Found while reading the port's module: it linked libwayland-client (main's links only libc, libm, libgcc_s). On main the renderer's winit had turned on wayland-backend's dlopen for kit's own Wayland client; upstream's own Wayland code does not. Fixed in kit-backend-rune (wayland-backend's dlopen feature).
+  - The fork's patched follows the move by a merge that keeps the port's tree (the coordinator chose this); README steps 1 and 8 written, tried in a local clone (the diff against 1ae1efae is empty, the push is a fast-forward), eb4c0646.
+  - The probe run without the scroll fix was cancelled (the organization was at its job limit): the README row says the factor of 12 was read in both places at the port, and T369 saw its check fail at the old pin.
+  - The waits here are on runners: 34 jobs were queued at 00:22.
+- 2026-12-22T00:53Z Run 50934254766 on 47e99a4c failed.
+  - Cargo.lock: wayland-sys takes once_cell with dlopen. Fixed in 067d7899, not pushed yet.
+  - Conformance on both architectures: scroll-bar.shrinks-past-an-end.bar-long and bounce.always(.lists). Their two-finger drags of 80 points were 960 with the factor of 12; at one for one the stretch stays under their thresholds. These are T369's checks to adjust (main fails the same way with the old-pin fix). Asked the coordinator and T369's agent.
+  - Everything else passed, scroll-points included, on both architectures, macOS and the compositor job.
+  - The module links only libc, libm and libgcc_s again (read from the run's arm64 module).
+  - Item 5 sent to the base system's coordinator: crates 482 to 280 in the lock, 293 to 115 compiled; spellbook (MPL) gone, the renderer's own MIT engine; run-time libraries, what each one's absence does and the check that covers it.
+- 2026-12-22T00:54Z From the port agent's notes for the image's element: at the port an app's GPU path on Linux is Vulkan only (the EGL libraries are no longer loaded); without a Vulkan loader and driver a window stays on the CPU painter, quietly. Argued from the code, not observed, and no check of ours exercises it (the suites paint on the CPU).
+  - The coordinator's gate for the image's move, added: a reading on the image that a window with the GPU allowed was drawn by the GPU, in the GPU virtual machine, before the element moves; and the Mac variant's answer on whether its graphics stack gives apps a Vulkan driver. Asked of both coordinators.
+  - Also noted for the owner at the landing: the spelling engine at the port is the renderer's own (MIT), no longer the MPL-2.0 crate of D211; upstream describes it as an engine of its own design that matches the other's behaviour in places.
+- 2026-12-22T00:54Z The Mac hardware coordinator answered the Vulkan question: yes, its variant's image carries the Vulkan loader, a hardware driver and the software one, and it was tried on the laptop. So no hold for that variant; the gate that remains for the image's move is the reading that the GPU drew a window, in the image's graphics run.
+- 2026-12-22T00:55Z OS coordinator: for the image's step. The port agent's answers on the image's risks: ICU is looked up as libicuuc.so.85 down to .58 with versioned symbols (the image has .78: in range); a failed GPU hand-over prints a line and a diagnostic, and the positive reading (the adapter's name and the shader of the first GPU frame) exists in the renderer but is not exposed by the framework yet; under a software Vulkan driver the window stays on the CPU painter at idle by design, so the check must turn CPU-first off. Read on the lab PC's image (x86_64): every library loaded by name is present, with ICD files for lavapipe, virtio, Intel, Radeon, nouveau and Nvidia
+- 2026-12-22T01:05Z Two checks added for the image's graphics run, both passing on the remote machine (arm64, lavapipe):
+  - drawn-on: the inspect's window report says what draws the window (gpu, gpu-software, cpu, pending; the adapter; why the GPU was given up), and the log says it on each change. With the GPU asked for it read gpu-software on llvmpipe; on the software painter it read cpu.
+  - word-breaks: a double-click on a Japanese word replaces the whole word found by ICU (東京), not one ideograph.
+  - The renderer tries libicuuc .85 down to .58 with versioned symbols, so the image's ICU 78 is found; no patch needed.
+- 2026-12-22T01:05Z On the port's branch (0731e2e8), while it waits for the scroll branch: a real reading of what draws a window (the inspect's window report says gpu, a software GPU, or cpu, with the adapter's name and the reason when the GPU was given up, and one log line when it changes), with a behaviour check that read a software GPU under the workflow container's own Vulkan driver on the build machine; and a check that a double-click selects a whole Japanese word, which passed there. The system's ICU version on the image is inside what the renderer tries, so no patch.
+- 2026-12-22T01:12Z T369's finger checks merged (e15381ce, every swipe distance multiplied by 12, no threshold moved). Head 84cb2b66; run 50938291659 started.
+- 2026-12-22T01:12Z Correction: the head is 89af0985 and the run is 50942158369 (the ids in the entry before were wrong).
+- 2026-12-22T01:17Z Merged kit/t369-scroll-distance debf9f44 (which brings main 3716956c, localization included) into kit/t042-rebase: c461c8f7, pushed [skip ci] for the remote checks.
+  - Conflicts only in the parts list and shard 3: both kept (scroll-points, template, drawn-on, word-breaks).
+  - kit/Cargo.toml and Cargo.lock unchanged by the merge: the port's pin stays.
+  - Remote run 20261222-011708-3c69: build, typecheck and npm test (the localization package's tests included) at the port.
+- 2026-12-22T01:20Z Remote run 20261222-011708-3c69 at c461c8f7 passed: build, tsc, npm test (localization 45/45), Cargo.lock unchanged.
+  - Workflow run 50943624123 started by dispatch on c461c8f7 with x86_64, macOS and the painter's job, at the coordinator's word; it replaces 50942158369.
+- 2026-12-22T01:40Z Run 50943624123 (c461c8f7) failed in two places, everything else green (build, macOS, compositor, conformance, unit-pictures, behaviour-2, both architectures):
+  - tasks.title-bar-window-reported compares the whole window report and does not know the new drawnOn field. Fixed in 866ebeeb: that check leaves drawnOn to its own part.
+  - drawn-on.gpu: no first frame within 20 s on the GPU forced onto lavapipe, on both architectures; the log said gpu-software. On the remote machine it came at once. 866ebeeb waits up to 90 s and measures the time; remote run 20261222-014017-8943 tries it on four processors.
+- 2026-12-22T01:42Z drawn-on.gpu, first frame with the GPU forced onto lavapipe (the coordinator asked for the number):
+  - Workflow run 50943624123: more than 20 s on both architectures (the part's start and its traceback are 20.1 s apart); nothing in the app's log but the drawn-on line.
+  - Remote machine, same container: 1.0 s on 18 processors with 1.1 s of processor time; 0.9 s on four (taskset) with 1.0 s, then 0.1 s with Mesa's cache warm.
+  - So the processor count does not explain the runners' 20 s. e8aeb576 prints the app's processor time second by second beside the wait; run 50947067333 (dispatch, x86_64 + macOS + painter, on e8aeb576) will say whether it is work or a wait.

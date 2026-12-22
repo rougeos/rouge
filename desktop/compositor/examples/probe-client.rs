@@ -28,6 +28,8 @@
 //!   extra N W H RRGGBB [newbind]                 N more windows on this connection, mapped (newbind:
 //!                                                on a second xdg_wm_base); answers "extras N"
 //!   toplevel ... bounds                          its first size within the configure's bounds, if no size
+//!   toplevel ... within                          at each `frame` with no size configured, shrunk into the
+//!                                                last bounds (as a toolkit that keeps within them)
 //!   popup-at X Y W H RRGGBB [grab SERIAL]        `popup` moved by (X, Y) (xdg_positioner.set_offset)
 //!   move-serial N                                xdg_toplevel.move with that serial
 //!   kfocus                                       where the keyboard is: "kfocus main|other|none"
@@ -39,6 +41,7 @@
 //!   drop-main                                    destroy the window and its xdg_wm_base (the
 //!                                                `extra ... newbind` windows stay)
 //!   nopong on|off                                stop (or go on) answering pings, even while reading
+//!   pong-delay MS                                answer each ping MS after it came (0: at once)
 //!   input-empty                                  an empty input region on the toplevel's surface
 //!   noack on|off                                 stop (or go on) acknowledging configures
 //!   ack-last                                     acknowledge the last configure once: the configures that follow
@@ -75,6 +78,10 @@
 //!                                                the order they came ("-": none)
 //!   pointer                                      "enter E buttons B at X Y" seen so far (X Y: the last
 //!                                                enter or motion, surface-local)
+//!   scrolled                                     "axis H V stops S discrete DH DV sources A,B": the
+//!                                                scroll received since the start or the last
+//!                                                scrolled-reset (axis values summed; "-": no source)
+//!   scrolled-reset                               the scroll received forgotten; "ok"
 //!   configures                                   "configures N": the toplevel's configures seen in all
 //!   serial                                       "serial N": the last button or key event's serial
 //!                                                (`popup ... grab last` uses it)
@@ -88,6 +95,7 @@
 //!   layer-first MS D N                           wait until D frame callbacks and N feedbacks have come in
 //!                                                all: "done D presented P discarded X after A B" (A, B: ms
 //!                                                from the last layer commit to the last of each, or -1)
+//!   layer-zone NAME N                            its exclusive zone set to N, committed
 //!   layer-destroy NAME                           destroy it
 //!   keys                                         "keys K enter E": key presses and keyboard enters seen
 //!   pings                                        "pings N closes C": pings and close requests seen
@@ -228,6 +236,12 @@ struct State {
     enter_serial: u32,
     /// Where the pointer last entered or moved, surface-local.
     pointer_at: (f64, f64),
+    /// The scroll received (T369): the axis values summed, horizontal and
+    /// vertical; the stops; the wheel's discrete steps summed; the sources.
+    axis: [f64; 2],
+    axis_stops: u32,
+    axis_discrete: [i32; 2],
+    axis_sources: Vec<String>,
     pings: u32,
     closes: u32,
     presented: u32,
@@ -274,10 +288,15 @@ struct State {
     drag: Option<(WlDataSource, WlDataDevice, WlDataDeviceManager)>,
     /// Do not answer pings (`nopong on`), even while reading.
     nopong: bool,
+    /// Answer a ping this long after it came (`pong-delay`).
+    pong_delay: Duration,
     /// The last xdg_toplevel.configure_bounds, and whether a new window
     /// takes it (`toplevel ... bounds`).
     bounds: Option<(i32, i32)>,
     use_bounds: bool,
+    /// Kept within the bounds at each `frame` (`toplevel ... within`), as a
+    /// toolkit that shrinks its window into the room it is told it has.
+    within: bool,
     /// The order of the events that tell an app about a press and its
     /// window's activation (`order`): kenter, kleave, press, release,
     /// active, inactive (the toplevel's activated state changing). At most
@@ -406,6 +425,7 @@ fn main() {
                 });
                 let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None, draw, fractional };
                 cx.state.use_bounds = flags.contains(&"bounds");
+                cx.state.within = flags.contains(&"within");
                 cx.state.bounds = None;
                 // A server frame asked for before the first commit.
                 if flags.contains(&"server") {
@@ -864,6 +884,10 @@ fn main() {
                 cx.state.nopong = *on == "on";
                 "ok".into()
             }
+            ["pong-delay", ms] => {
+                cx.state.pong_delay = Duration::from_millis(ms.parse().unwrap());
+                "ok".into()
+            }
             ["move"] => {
                 win.as_ref().unwrap().toplevel._move(cx.state.seat.as_ref().unwrap(), cx.state.input_serial);
                 cx.roundtrip();
@@ -901,10 +925,20 @@ fn main() {
                 let wn = win.as_mut().unwrap();
                 let before = cx.state.done;
                 wn.surface.frame(&cx.qh, ());
-                // Drawn again at the size of the last configure, if it changed.
+                // Drawn again at the size of the last configure, if it
+                // changed; with `within` and no size, shrunk into the bounds.
                 let (cw, ch) = cx.state.size;
-                if cw > 0 && ch > 0 && (cw, ch) != (wn.w, wn.h) {
-                    (wn.w, wn.h) = (cw, ch);
+                let to = if cw > 0 && ch > 0 {
+                    Some((cw, ch))
+                } else if cx.state.within {
+                    cx.state.bounds.filter(|(w, h)| *w > 0 && *h > 0).map(|(bw, bh)| (wn.w.min(bw), wn.h.min(bh)))
+                } else {
+                    None
+                };
+                if let Some(to) = to
+                    && to != (wn.w, wn.h)
+                {
+                    (wn.w, wn.h) = to;
                     cx.draw(wn);
                 }
                 wn.surface.damage_buffer(0, 0, 1, 1);
@@ -923,6 +957,23 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 let (x, y) = cx.state.pointer_at;
                 format!("enter {} buttons {} at {} {}", cx.state.enters, cx.state.buttons, x.round(), y.round())
+            }
+            ["scrolled"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let st = &cx.state;
+                format!(
+                    "axis {} {} stops {} discrete {} {} sources {}",
+                    st.axis[0], st.axis[1], st.axis_stops, st.axis_discrete[0], st.axis_discrete[1],
+                    if st.axis_sources.is_empty() { "-".to_string() } else { st.axis_sources.join(",") }
+                )
+            }
+            ["scrolled-reset"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                cx.state.axis = [0.0; 2];
+                cx.state.axis_stops = 0;
+                cx.state.axis_discrete = [0; 2];
+                cx.state.axis_sources.clear();
+                "ok".into()
             }
             ["scale-told"] => {
                 cx.dispatch_for(Duration::from_millis(50));
@@ -1237,6 +1288,13 @@ fn main() {
                     _ => "-1".into(),
                 };
                 format!("done {} presented {} discarded {} after {} {}", st.done, st.presented, st.discarded, after(st.done_at), after(st.feedback_at))
+            }
+            ["layer-zone", name, n] => {
+                let (s, l) = &layers[*name];
+                l.set_exclusive_zone(n.parse().unwrap());
+                s.commit();
+                cx.roundtrip();
+                "ok".into()
             }
             ["layer-destroy", name] => {
                 if let Some((s, l)) = layers.remove(*name) {
@@ -1624,6 +1682,19 @@ impl Dispatch<WlPointer, ()> for State {
                 }
             }
             wl_pointer::Event::Motion { surface_x, surface_y, .. } => st.pointer_at = (surface_x, surface_y),
+            wl_pointer::Event::Axis { axis: WEnum::Value(a), value, .. } => {
+                st.axis[usize::from(a == wl_pointer::Axis::VerticalScroll)] += value;
+            }
+            wl_pointer::Event::AxisStop { .. } => st.axis_stops += 1,
+            wl_pointer::Event::AxisDiscrete { axis: WEnum::Value(a), discrete } => {
+                st.axis_discrete[usize::from(a == wl_pointer::Axis::VerticalScroll)] += discrete;
+            }
+            wl_pointer::Event::AxisSource { axis_source: WEnum::Value(src) } => {
+                let name = format!("{src:?}").to_lowercase();
+                if st.axis_sources.last() != Some(&name) {
+                    st.axis_sources.push(name);
+                }
+            }
             _ => {}
         }
     }
@@ -1654,6 +1725,7 @@ impl Dispatch<XdgWmBase, ()> for State {
         if let xdg_wm_base::Event::Ping { serial } = ev {
             st.pings += 1;
             if !st.nopong {
+                std::thread::sleep(st.pong_delay);
                 wm.pong(serial);
             }
         }

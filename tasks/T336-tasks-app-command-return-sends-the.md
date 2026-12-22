@@ -1,11 +1,11 @@
 ---
 id: T336
 title: Tasks app: Command-Return sends the answer
-status: in-progress
+status: done
 owner: tasks app agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:40Z
+updated: 2026-12-21T23:29Z
 ---
 
 ## Goal
@@ -58,3 +58,8 @@ In the Tasks app, Command-Return sends the answer of the task that is open: from
 - 2026-12-21T12:25Z Landed on main (3752b9ee): run 50794617362 read by the coordinator (every arm64 job green; x86_64 green but its second behaviour shard, still running, which decides no run) and the app's code read. Left: the owner's Tasks app restarted on it (after the main checkout's module is rebuilt on the new renderer pin, and only when no answer is being written), and the key tried on macOS.
 - 2026-12-21T12:40Z The owner's Tasks app is restarted on main (72ac54e4) at 12:42Z, after reading its tree for unsent text (none) and with the owner away from the Mac for 13 minutes; its tree shows the Send button's tooltip. The display is off, so the window fills in when it turns on. Left: the key tried by the owner on macOS.
 - 2026-12-21T12:40Z checked: Landed, and the owner's Tasks app restarted on it when they are not in the middle of an answer
+- 2026-12-21T23:29Z done
+
+## Result
+
+On main and in the owner's Tasks app since 2026-12-21 12:42Z. Left for the owner: trying the key.

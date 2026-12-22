@@ -11,6 +11,7 @@ import { PressableContext, usePressable } from "./usePressable.ts";
 import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 import { useInToolbar } from "./toolbar-context.ts";
 import { useControlled } from "./useControlled.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -19,7 +20,7 @@ import { useControlled } from "./useControlled.ts";
 export interface SegmentOption<V extends string> {
   readonly value: V;
   /** The text, or the accessible name of an icon segment. */
-  readonly label: string;
+  readonly label: Text;
   readonly icon?: IconData;
   /** Show only the icon (the label names it). */
   readonly isIconOnly?: boolean;
@@ -29,7 +30,7 @@ export interface SegmentOption<V extends string> {
 }
 
 export interface SegmentedControlProps<V extends string> {
-  readonly label: string;
+  readonly label: Text;
   readonly options: SegmentOption<V>[];
   readonly value?: V;
   readonly defaultValue?: V;

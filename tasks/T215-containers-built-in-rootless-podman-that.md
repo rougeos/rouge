@@ -1,11 +1,13 @@
 ---
 id: T215
 title: Containers built in: rootless Podman that real images run on, tested in every build
-status: queued
+status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-19T09:41Z
+updated: 2026-12-21T23:27Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -30,6 +32,36 @@ To design with the owner before building:
 - where images come from and which are trusted,
 - and how container storage is counted against the space set aside for a user's folder.
 
+## Choice
+
+Containers are the next brick, and the task starts with your choices. Seven points, each with my lean. Answer point by point, or take the leans.
+
+C1. Who they are for first.
+Lean: dev environments. Other teams' services stay OS services (brick 5), and agents' environments come later on the same ground.
+
+C2. What a person touches, since the main system has no terminal.
+Lean: the desktop's terminal opens straight into an environment. Each account gets one default environment, made the first time a terminal is opened; more can be added.
+
+C3. Docker's tools.
+Lean: yes. Podman's per-user API socket is on, so docker, compose and editors' dev containers work against it unchanged. It is also the clean answer for editors from Flathub that ask for host commands today.
+
+C4. The graphics card inside a container.
+Lean: yes, Nvidia included, through the standard device description (CDI) that the image generates at start. Asked for per container, never given by default.
+
+C5. System-wide containers, or per person only.
+Lean: per person only for now. Nothing of the system runs in a container.
+
+C6. Where images come from.
+Lean: any registry a person names, as with Docker. A short name (ubuntu, node) resolves to Docker Hub, because every guide assumes it. No trust list of ours for now.
+
+C7. Storage.
+Lean: inside the person's folder, as today, so it counts against that person's space with no rule of its own. Deleting the account deletes its images.
+
+What starts without waiting for you: every account gets its own subordinate ID ranges (without them most real images fail), and a container part in every build's VM tests.
+
+1. Take all seven leans
+2. I answer point by point
+
 ## Done when
 
 - [ ] The owner's choices on the points above recorded as a decision
@@ -42,3 +74,5 @@ To design with the owner before building:
 
 - 2026-12-19T09:41Z From the services brick (T213): the caller check classes a process of a person's rootless container as that person when the service's socket is shared into the container (subordinate IDs are refused).
   - Whether containers get a class of their own in the rule, as a restriction, is decided here with the containers design
+- 2026-12-21T23:27Z asked: Containers are the next brick, and the task starts with your choices. Seven points, each with my lean. Answer point by point, or take the leans. C1. Who they are for first. Lean: dev environments. Other teams' services stay OS services (brick 5), and agents' environments come later on the same ground. C2. What a person touches, since the main system has no terminal. Lean: the desktop's terminal opens straight into an environment. Each account gets one default environment, made the first time a terminal is opened; more can be added. C3. Docker's tools. Lean: yes. Podman's per-user API socket is on, so docker, compose and editors' dev containers work against it unchanged. It is also the clean answer for editors from Flathub that ask for host commands today. C4. The graphics card inside a container. Lean: yes, Nvidia included, through the standard device description (CDI) that the image generates at start. Asked for per container, never given by default. C5. System-wide containers, or per person only. Lean: per person only for now. Nothing of the system runs in a container. C6. Where images come from. Lean: any registry a person names, as with Docker. A short name (ubuntu, node) resolves to Docker Hub, because every guide assumes it. No trust list of ours for now. C7. Storage. Lean: inside the person's folder, as today, so it counts against that person's space with no rule of its own. Deleting the account deletes its images. What starts without waiting for you: every account gets its own subordinate ID ranges (without them most real images fail), and a container part in every build's VM tests. (1: Take all seven leans; 2: I answer point by point)
+- 2026-12-21T23:27Z started

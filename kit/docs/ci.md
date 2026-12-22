@@ -93,6 +93,11 @@ loaded by others (the older guards, `others_cores` and the wait for a core, foll
 at a normal ratio on an unloaded machine it is `FAIL`. The assistive variant and the first-visit
 lines are REPORT lines and carry the ratio beside their figures.
 
+- **One entry has a budget of its own.** Panning, a stress fixture whose size is the fixture's,
+  not the framework's (about 1,700 elements, half of every switch to it React's render), took up
+  to 6.9 frames on a judged runner with nothing wrong; it is held to 8 frames on both visits, its
+  figures printed as `own_budgets` in the line, and every other entry keeps 6 (T356;
+  `OWN_BUDGET_FRAMES` in `tests/conformance/switch_checks.py`).
 - **UNJUDGED is not a pass.** It is a result that would have failed, on a machine too slow or too
   loaded to say whether the code did; the figures are in the line, and nobody judged them.
   The limit is never scaled by the ratio: a scaled limit would hide what a slow machine did.
@@ -123,8 +128,22 @@ lines are REPORT lines and carry the ratio beside their figures.
 | Run | arm64 | macOS | x86_64 |
 | --- | --- | --- | --- |
 | push to `main` | always | always | always; the coordinator reads it as before |
-| push to a `kit/` branch | always | when the branch changes, against `main`, a file of the macOS list below, or the head commit's message holds `[macos]` | when the branch changes a file of the x86_64 list below, or the head commit's message holds `[x86_64]` |
+| push to a `kit/` branch | when the branch changes, against `main`, a file of the workflow's own paths, or its head commit holds one of the words below (otherwise nothing runs: below) | when the branch changes, against `main`, a file of the macOS list below, or the head commit's message holds `[macos]` | when the branch changes a file of the x86_64 list below, or the head commit's message holds `[x86_64]` |
 | started by hand (`ci x86`, `ci macos`, `ci all`, or the Actions page with the boxes ticked) | always | when ticked | when ticked |
+
+A run on a branch that changes nothing of kit against `main` builds and checks nothing (T375). A
+push's path filter reads the files of the push, and a merge of `main` into a branch brings
+`main`'s files: on 2026-12-22 at 00:21 UTC, with the organization at its limit of 60 jobs and 34
+more waiting, three of the desktop's runs in flight tested nothing their branch had changed (the
+kit run of two compositor-only branches that had merged `main`, 8 jobs each, and the desktop run
+of a framework-only one). So `plan` first compares the branch with `main` (three dots: from the
+merge base, the same call as for the lists below) against the workflow's own paths (`on.push.paths`,
+which its `kit()` repeats in the same order); when nothing there changed, and the run was not
+started by hand, and the head commit holds none of `[x86_64]`, `[macos]` or `[painter]`, it says
+so in one line and every other job is skipped: the run is green in a few seconds, and `ci status`
+says "nothing built". When the comparison cannot be read, or 300 files or more changed, it runs.
+The desktop workflow (`desktop.yml`) has the same first job for its own paths. `main` is
+unchanged: a push there runs what its files touch.
 
 Why: on 2026-12-18 at 06:27 UTC eight kit runs were in flight at once (three running, five
 queued, `main`'s among them) beside two OS runs, about 130 jobs against the organization's limit
@@ -256,6 +275,7 @@ seconds either way; x86_64 gives the same order):
 | `shell-appearance`, `painter`, `shape`, `min-size`, `shell` | 13, 12, 11, 11, 10 | 3, 2, 2, 3, 3 |
 | `prototype-windows`, `blur`, `inline-text`, `truncate-fade`, `edge-fade` | 8, 8, 4, 4, 2 | 3 |
 | `assistive`, `images`, `pictures`, `dialogs`, `spelling`, `patches` | 1 or 2 each | 3, except `patches` (2) |
+| `template` (the template app, then an app made from it by `kit-react create`, built and checked; T244, added after the measure) | about 15 on the remote machine | 3 |
 
 The parts that use our compositor (`painter`, `shape`, `patches`, `focus-at-start`) stay in
 shard 2, the one job that fetches it, so it is fetched once. Shard 2 then holds about 590 s of

@@ -1,11 +1,13 @@
 ---
 id: T251
 title: Fonts on our image: fallback in kit apps for every script, and the fontconfig defaults the image ships
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-19T08:20Z
+updated: 2026-12-22T00:33Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -18,6 +20,24 @@ Two parts:
 - find out how the framework's renderer picks a fallback font on Linux for a script our bundled fonts lack (whether it reads fontconfig at all, and in what order), so that text in every script draws in our apps on our image;
 - and write the fontconfig defaults for the image (the generic families, per-language variants for Han, Arabic, Hebrew and the rest of Noto's coverage, emoji), to hand to the base system's coordinator as a file its element installs.
 
+## Choice
+
+Fonts on the image, one choice of yours: what "system-ui" means for apps of other toolkits (GTK, Qt, a browser).
+
+Our own apps draw in Inter. Other apps ask the system for its interface font.
+
+The base system is installing the font preferences now with option 1, and changes one block if you say otherwise. Not urgent.
+
+Two things come with it either way:
+
+- text with no language draws Han characters in their Simplified Chinese forms; a Japanese, Korean or Traditional Chinese app or page gets its own forms
+- the image has no SemiBold of Noto Sans, and Chinese, Japanese and Korean have only Regular and Bold; more weights are queued on the base system's side
+
+1. Inter first, then Noto Sans: other apps look like ours
+2. Noto Sans throughout: other apps look like other Linux desktops
+
+Lean: 1
+
 ## Done when
 
 - [ ] Written down with evidence: how a kit app picks fallback fonts on Linux today, and a picture from our image of a line in Japanese, Simplified and Traditional Chinese, Korean, Arabic, Hebrew, Thai, Devanagari and emoji drawn by a kit app, each in the intended font.
@@ -28,3 +48,37 @@ Two parts:
 ## Log
 
 - 2026-12-19T08:20Z assigned: kit coordinator
+- 2026-12-21T23:14Z assigned: framework agent
+- 2026-12-21T23:14Z started
+- 2026-12-21T23:19Z Started on kit/t251-fonts (from main 65bcf9e1). Reading the renderer at main's pin 922c13dc, and fontique 0.12.0 under it. - How a kit app finds a fallback on Linux: rune-text asks fontique's fontconfig backend, in process (libfontconfig dlopened, fontconfig's own cache). It runs no fc-match and walks no font folder. - For a script it lacks, the pattern is the script's sample characters as a charset, plus the language when one is known, through FcConfigSubstitute then FcFontMatch. FcDefaultSubstitute is not called. The answer is the first family fontconfig names; the renderer takes up to two families and loads every face of each. - Kit sets no language, so Han text with no kana or Hangul is treated as zh-CN, and kana as ja, Hangul as ko. - Hebrew, Arabic, Devanagari, Bengali and Thai each go through that script lookup; CJK through its own; emoji through fontconfig's emoji family; anything else through the per-character lookup after the symbol families. - Face choice: CSS matching (parley), so text asking for more than 500 takes the next heavier face first. The nearest-weight correction exists only on Windows at this pin. - T356's option changes when, not what: the same lookup runs in the frame instead of on a background thread. - On the dev image (the image agent's reading, fontconfig 2.18.4): sans-serif is DejaVu Sans; :lang=he and :lang=ar are DejaVu Sans; :lang=th is FreeSerif; ja, zh-cn, zh-tw, zh-hk and ko all give Noto Sans CJK KR. - freedesktop-sdk installs Noto's hinted TTFs without the Semi*, Extra* and Condensed files: Noto Sans Hebrew has Thin, Light, Regular, Medium, Bold and Black, and no SemiBold. DejaVu Sans has Book and Bold. - Next: a probe that names the face of each line from pictures, renderer-independent, so that it can be re-run at the port's pin.
+- 2026-12-21T23:33Z The probe is on kit/t251-fonts (c2791299): kit/tests/tools/font-probe/ and packages/components/test/app/fontProbe.tsx. - It draws one line a script at 400, 500 and 600, then draws the app again with each candidate face (renamed, alone) as the interface font; a line's face is the one whose pixels are the same. - It reruns at any pin in one command: kit/tests/tools/remote run BRANCH -- 'crates/node-host/build-addon.sh >/dev/null && tests/tools/font-probe/run.sh'. In the kit box (Fedora fonts, main's pin 922c13dc), 21 of 27 lines named, every one by identical pixels: - Japanese, Simplified and Traditional Chinese, Korean: Noto Sans CJK, Regular at 400, Medium at 500, Bold at 600. - Arabic and Hebrew: DejaVu Sans Book at 400 and 500, DejaVu Sans Bold at 600. Intended: Noto Sans Arabic and Noto Sans Hebrew. This is the bold Hebrew of T042: a 600 request in a family with only 400 and 700 takes 700. - Thai and Devanagari: boxes; the box has no font for them. - Emoji: Noto Color Emoji. - Han with no language is drawn in none of the Japanese, Traditional or Korean forms (the same characters beside kana, bopomofo, Hangul): Simplified forms, the renderer's zh-CN rule. The CJK faces tie because the language picks the forms (locl), not the face. Next: the same probe on main's dev image, by the image agent in its kit VM.
+- 2026-12-21T23:49Z The bold Hebrew of T042, named (box fonts, the probe with --only he,ar at both pins). - At main's pin, when Hebrew or Arabic is the first fallback an app loads, every weight is drawn in Noto Sans Hebrew Bold (same pixels), and Arabic in Noto Sans Arabic Bold: 400 text comes out bold. - Why, as far as read: the script route takes fontconfig's first two families (DejaVu Sans, then Noto Sans Hebrew) and at most 16 files of them. fontconfig sorts a family's files with no weight asked (FcDefaultSubstitute is not called): DejaVu Sans's 9, then Noto Sans Hebrew's Black, Bold and five Condensed faces. Noto's Regular is cut, so the normal-width faces left are Black and Bold, and a 400 request takes the next heavier, Bold. - When the symbol families are loaded first (any emoji or symbol on the page, as on the probe's whole page), the same text is DejaVu Sans Book at 400 and 500 and Bold at 600. - At the port's pin (kit/t042-rebase) the same lines alone are DejaVu Sans Book at 400 and 500, Bold at 600: what T042 saw as regular. - On the image this cut should not happen: freedesktop-sdk's Noto Sans Hebrew has 6 files, none condensed. The image run will say. The probe page now fits a laptop's screen (1000x440). The first image run stopped on a snapshot outside the 1280x800 screen. A new archive went to the image agent for two runs, whole and --only he,ar.
+- 2026-12-21T23:53Z The probe on main's dev image (583fd0dd, aarch64), run by the image agent in its kit VM: 27 of 27 lines named, all but one by identical pixels. Picture and report kept untracked in the main checkout, build/t257/font-probe-run2-out/. - Japanese, Simplified and Traditional Chinese, Korean: Noto Sans CJK, Regular at 400 and 500 (the image has only the Regular and Bold collections), Bold at 600. Intended family, yes. - Arabic and Hebrew: DejaVu Sans Book at 400 and 500, Bold at 600. Intended: Noto Sans Arabic, Noto Sans Hebrew. - Thai: FreeSerif, a serif face. Intended: Noto Sans Thai. - Devanagari: FreeSans. Intended: Noto Sans Devanagari. - Emoji: Noto Color Emoji, as intended. - Han with no language: Simplified forms, the Traditional line included. With Hebrew and Arabic alone on the page (--only he,ar): Hebrew is FreeSerif at every weight; Arabic is not named (nearest DejaVu Sans Book at 400). Correction to the previous entry, read with queries.py (fontconfig asked as the renderer asks): the script route asks with fontique's sample of the script, which for Hebrew is its cantillation marks and for Arabic its number signs, not letters. In the box that answer is Noto Sans Hebrew alone (not DejaVu Sans first), and its first 16 files lack Regular. Asked the image agent for queries.py's answers on the image and a third run.
+- 2026-12-21T23:56Z Part 2 draft, not agreed yet: a fontconfig file, 50-rouge-fonts.conf, kept untracked in the main checkout's build/t251/ until the coordinator has read it. Nothing under os/. - Generic families: sans-serif and system-ui Noto Sans, serif Noto Serif, monospace Noto Sans Mono, emoji Noto Color Emoji; then Noto Sans Arabic, Hebrew, Thai and Devanagari in sans-serif (Noto Naskh Arabic and Noto Serif Hebrew, Thai, Devanagari in serif). - Han by language: ja, ko, zh-cn and zh-sg, zh-tw, zh-hk and zh-mo prepend their own Noto CJK variant; with no language known, Simplified Chinese comes last (the open choice for the owner). - Numbered 50: after 49-sansserif.conf, which gives the renderer's family-less queries sans-serif, and before 60-latin.conf. In the box (Fedora fonts, through a copy of /etc/fonts and FONTCONFIG_FILE): fc-match gives Noto Sans for sans-serif and system-ui, Noto Color Emoji for emoji, and the variant of each CJK language. The box has no serif, mono, Thai or Devanagari Noto, so those wait for the image. Asked the image agent to try it on the VM the same way, with fc-match, queries.py and the whole probe. The probe app is in the kit's typecheck (tsc -p . lists it); it passes.
+- 2026-12-21T23:57Z The draft file tried on main's dev image by the image agent (a copy of /etc/fonts with it added, through FONTCONFIG_FILE; nothing on the image changed). Output kept untracked in build/t257/font-probe-run4-conf/.
+  - fc-match now gives the intended family for everything asked: sans-serif and system-ui Noto Sans, serif Noto Serif, monospace Noto Sans Mono, emoji Noto Color Emoji, ja, zh-cn, zh-tw, zh-hk and ko their own Noto Sans CJK, he, ar, th and hi their Noto Sans.
+  - The renderer's own queries (queries.py): CJK now each its own variant, Arabic Noto Sans Arabic. Hebrew stays FreeSerif, Thai FreeSerif, Devanagari FreeSans: its query is the script's sample characters, and fontconfig ranks coverage of the charset above the family, so no preference reaches them.
+  - What a kit app draws does not change: Arabic and Hebrew DejaVu Sans (the renderer's symbol families, DejaVu Sans first, are consulted before the script's own fallback), Thai FreeSerif, Devanagari FreeSans. CJK and emoji were already the intended families.
+  - So the file is right for the system and for fc-match, but for kit apps at main's pin the renderer's lookup has to change too. The port samples letters for Arabic and Hebrew and calls FcDefaultSubstitute; whether it then follows the file can only be seen with the port on the image's fonts.
+  - Findings and the proposal sent to the coordinator.
+- 2026-12-22T00:03Z Part 1 read by the coordinator (the agent's report and the image agent's four runs on the dev image). Ruled:
+  - The defaults file is agreed in substance; system-ui becomes Inter first (the owner's to confirm), then it goes to the OS coordinator as a proposal for the base's element.
+  - That our apps do not follow the system's font preferences at all is its own task, T371, after the renderer update.
+  - The missing weights in the image's Noto go to the OS coordinator as a question.
+  - Chinese forms with no language known: the app's locale is the language (D217), Simplified as the floor; not asked of the owner.
+- 2026-12-22T00:09Z Rulings from the coordinator applied to the draft (build/t251/50-rouge-fonts.conf, untracked).
+  - system-ui: Inter, then Noto Sans, marked open (the coordinator has put it to the owner). Inter is not in a folder fontconfig reads on the dev image, so it gives Noto Sans until it is.
+  - Chinese tags: fontconfig's lang matching did not cover them. Before, zh-hans, zh-hant and zh-hant-tw got no variant; with compare=contains, zh and zh-hant went to HK; zh-Hant as an app passes it (BCP 47 case) stayed Simplified.
+  - Now one rule per tag, compared whole, in both cases, with binding=same. The first draft let the Simplified floor beat Japanese when a pattern named sans-serif strongly; fixed.
+  - Checked in the kit box: every tag gives its variant, by fc-match and by the renderer's own query.
+  - Sent to the OS coordinator as a proposal for the base's element, with the image agent's tables and the question of the missing weights (no SemiBold in the image's Noto, CJK only Regular and Bold). The kit coordinator is copied.
+  - Merged main into kit/t251-fonts and pushed with a real run, for landing the probe: head f1657ba0, run 50932074116.
+- 2026-12-22T00:09Z The OS coordinator took the proposal.
+  - The file goes into the image as T373 on its board, with a VM test of every generic family and language tag.
+  - system-ui ships as proposed, and changes when the owner answers.
+  - The missing weights are queued as T374.
+- 2026-12-22T00:33Z Run 50932074116 on kit/t251-fonts head f1657ba0 passed on arm64: build, unit and pictures, conformance, the three behaviour shards and the shard check. x86_64 and macOS were not run, because nothing they cover changed. The probe is in no shard. Ready for the coordinator to land.
+- 2026-12-22T00:33Z The probe is on main (landed from kit/t251-fonts at f1657ba0, kit run 50932074116 green on arm64; in no shard, and landed without a run of its own while the runners are saturated: the next run on main covers it).
+  - The fonts file went to the OS coordinator, who took it as T373 (an element and a VM test), with the missing weights as T374.
+  - What kit apps themselves draw is T371, after the renderer update.
+- 2026-12-22T00:33Z asked: Fonts on the image, one choice of yours: what "system-ui" means for apps of other toolkits (GTK, Qt, a browser). Our own apps draw in Inter. Other apps ask the system for its interface font. The base system is installing the font preferences now with option 1, and changes one block if you say otherwise. Not urgent. Two things come with it either way: - text with no language draws Han characters in their Simplified Chinese forms; a Japanese, Korean or Traditional Chinese app or page gets its own forms - the image has no SemiBold of Noto Sans, and Chinese, Japanese and Korean have only Regular and Bold; more weights are queued on the base system's side (1: Inter first, then Noto Sans: other apps look like ours; 2: Noto Sans throughout: other apps look like other Linux desktops)

@@ -110,6 +110,10 @@ pub struct WinData {
     /// fresh start would put it.
     pub placed_size: Option<Size<i32, Logical>>,
     pub touched: bool,
+    /// Where it goes back to after a change of scale fitted it (scale.rs,
+    /// T361): kept until the person moves or resizes it or its client takes
+    /// a size of its own.
+    pub home: Option<crate::scale::Home>,
 }
 
 /// Whether nobody has moved or resized a window since the compositor
@@ -143,10 +147,13 @@ fn resized_by_client(w: &Window, d: &WinData) -> bool {
         && d.placed_size.is_some_and(|s| s != crate::shape::geometry(w).size)
 }
 
-/// The person moved or resized a window (grabs.rs).
+/// The person moved or resized a window (grabs.rs): where they put it is
+/// its place from now on, and no change of scale puts it back (T361).
 pub fn touch(w: &Window) {
     if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
-        d.borrow_mut().touched = true;
+        let mut d = d.borrow_mut();
+        d.touched = true;
+        d.home = None;
     }
 }
 
@@ -266,6 +273,10 @@ pub struct Comp {
     pub test_input: bool,
     /// A test-only fault in starting a shell process (shell.rs, `fault`).
     pub test_fault: Option<String>,
+    /// How a finger's travel becomes scroll distance (scroll.rs), and the
+    /// finger's recent movements it is measured from.
+    pub scroll_feel: crate::scroll::Feel,
+    pub scroll_speed: crate::scroll::Speed,
     /// Each client's last ping, and whether it answers (T120), by its
     /// connection: one record however many xdg_wm_base it binds, and none
     /// for a client gone.
@@ -427,6 +438,8 @@ impl Comp {
             control_picture_busy: false,
             test_input: false,
             test_fault: None,
+            scroll_feel: crate::scroll::Feel::DEFAULT,
+            scroll_speed: Default::default(),
             pings: Default::default(),
             ping_delay: PING_DELAY,
             focus_return: None,
@@ -578,14 +591,29 @@ impl Comp {
     /// After a layer surface changed (committed, or went): the windows'
     /// usable area, and who has the keyboard.
     pub fn layers_changed(&mut self) {
+        self.layers_changed_with(true);
+    }
+
+    /// `layers_changed`; with `refit`, a window nobody moved that is no
+    /// longer inside a usable area that changed is placed again from its
+    /// home (scale.rs, `refit_to_usable`). A change of scale places its
+    /// windows itself and passes false.
+    pub fn layers_changed_with(&mut self, refit: bool) {
         self.note_layer_zones();
         let u = self.usable_rect();
-        if self.usable_logged != Some(u) {
+        let before = self.usable_logged;
+        if before != Some(u) {
             self.usable_logged = Some(u);
             tracing::info!("the usable area is now {},{} {}x{} (the layer surfaces' exclusive zones)", u.loc.x, u.loc.y, u.size.w, u.size.h);
         }
         // Maximized windows fill what is left.
         self.mode_refit();
+        if refit
+            && let Some(before) = before
+            && before != u
+        {
+            self.refit_to_usable(before);
+        }
         // The keyboard: an exclusive layer surface takes it; when the layer
         // surface that has it can no longer take it, it goes back.
         let kb = self.seat.get_keyboard().unwrap();
@@ -677,7 +705,7 @@ impl Comp {
     /// A new window's bar height (a server frame's), 0 without one.
     /// The bar it has, or has just been given (decorations.rs places a
     /// window again when it is asked, before its client commits it).
-    fn bar_of(window: &Window) -> i32 {
+    pub(crate) fn bar_of(window: &Window) -> i32 {
         if window.toplevel().is_some_and(|t| crate::decorations::decorated(t) || crate::decorations::frame_asked(t)) {
             crate::decorations::BAR
         } else {
@@ -690,9 +718,13 @@ impl Comp {
     /// kept, one that does not the area's less `FIT_MARGIN` at each end
     /// (the bar counted in the height).
     fn first_fit(&self, window: &Window) -> Option<Size<i32, Logical>> {
+        self.fit_size(crate::shape::geometry(window).size, Self::bar_of(window))
+    }
+
+    /// The size a window of `size` with a bar of `bar` points is fitted to
+    /// in the place area (`first_fit`'s rule), None when it fits.
+    pub(crate) fn fit_size(&self, size: Size<i32, Logical>, bar: i32) -> Option<Size<i32, Logical>> {
         let out = self.place_area();
-        let size = crate::shape::geometry(window).size;
-        let bar = Self::bar_of(window);
         let fits_w = size.w <= out.size.w;
         let fits_h = size.h.saturating_add(bar) <= out.size.h;
         if fits_w && fits_h {
@@ -756,10 +788,23 @@ impl Comp {
     /// area's top left if it does not (`place`). Its size placed is kept
     /// (the fitted size, when it will be asked for one).
     fn place_at(&mut self, window: &Window, step: Option<i32>) -> Point<i32, Logical> {
+        self.place_at_sized(window, step, crate::shape::geometry(window).size)
+    }
+
+    /// A window nobody moved, placed again after a change of scale from its
+    /// home's size (T361): at its step if that size fits, at the area's top
+    /// left with the fitted size if it does not. Its step is kept, so that
+    /// it goes back to it when the room allows again.
+    pub(crate) fn place_home(&mut self, window: &Window, size: Size<i32, Logical>) -> Point<i32, Logical> {
+        let step = window.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().step);
+        self.place_at_sized(window, step, size)
+    }
+
+    /// `place_at` for a window of `size` (the one it has, or its home's).
+    fn place_at_sized(&mut self, window: &Window, step: Option<i32>, size: Size<i32, Logical>) -> Point<i32, Logical> {
         let out = self.place_area();
-        let size = crate::shape::geometry(window).size;
         let bar = Self::bar_of(window);
-        let fit = self.first_fit(window);
+        let fit = self.fit_size(size, bar);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             d.borrow_mut().placed_size = Some(fit.unwrap_or(size));
         }
@@ -861,6 +906,45 @@ impl Comp {
         Ok(())
     }
 
+    /// What a popup grab is judged on, for the log (T357): the serial and
+    /// whose input it was, where the keyboard and the pointer are, their
+    /// grabs, and the popup's window. Written only when the debug lines of
+    /// `rouge_compositor::popup_grab` are on (`ROUGE_COMPOSITOR_LOG`).
+    fn popup_grab_report(&self, surface: &PopupSurface, serial: Serial) -> String {
+        let who = |s: Option<WlSurface>| match s {
+            None => "none".to_string(),
+            Some(s) => match (s.client(), self.window_for_surface(&s)) {
+                (Some(c), Some(w)) => format!("{:?} (window {})", c.id(), win_id(&w)),
+                (Some(c), None) => format!("{:?} (not a window)", c.id()),
+                (None, _) => "a dead surface".to_string(),
+            },
+        };
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let pointer = self.seat.get_pointer().unwrap();
+        let client = surface.wl_surface().client().map(|c| c.id());
+        let serial_of = self.recent_input.iter().find(|(s, _)| *s == serial).map(|(_, c)| format!("{c:?}"));
+        let root = find_popup_root_surface(&PopupKind::Xdg(surface.clone())).ok();
+        let window = root.as_ref().and_then(|r| self.window_for_surface(r));
+        format!(
+            "serial {:?} (input of {}; {} remembered), client {:?} (answering {}), keyboard {} (grabbed {}), pointer {} (grabbed {}), window {}",
+            serial,
+            serial_of.as_deref().unwrap_or("no client remembered"),
+            self.recent_input.len(),
+            client,
+            client.as_ref().is_none_or(|c| !self.client_stuck(c)),
+            who(keyboard.current_focus()),
+            keyboard.is_grabbed(),
+            who(pointer.current_focus()),
+            pointer.is_grabbed(),
+            window.map_or("none (not mapped, or a layer surface's)".to_string(), |w| format!(
+                "{} mapped {} mode {:?}",
+                win_id(&w),
+                self.space.elements().any(|e| e == &w),
+                crate::mode::mode_of(&w)
+            )),
+        )
+    }
+
     /// Ping the client of a window the person acts on, at most once a
     /// second; no pong within `ping_delay` marks it not answering.
     ///
@@ -894,6 +978,13 @@ impl Comp {
         if shell.send_ping(serial).is_err() {
             return;
         }
+        // Sent now, not at the end of this turn of the loop: the frame drawn
+        // after the press that caused it (an idle callback, before the
+        // turn's flush) can take longer than the delay, which would count
+        // against the client (T357: CI's GLES runs marked an answering
+        // client and lost its menu). Its pong, read before an expired
+        // timer is (calloop), then counts.
+        let _ = self.dh.flush_clients();
         p.shell = shell;
         p.pending = Some(serial);
         p.last = Some(now);
@@ -1550,6 +1641,7 @@ impl Comp {
             let mut d = d.borrow_mut();
             d.frame.stuck_ended();
             d.fit = None;
+            d.home = None;
         }
         if self.space.element_location(window).is_none() {
             return false;
@@ -1779,7 +1871,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), fit: None, placed_size: None, touched: false }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), fit: None, placed_size: None, touched: false, home: None }));
         self.unmapped.push(window);
     }
 
@@ -1813,6 +1905,7 @@ impl XdgShellHandler for Comp {
         let _ = self.popups.track_popup(PopupKind::Xdg(surface.clone()));
         // A client not answering gets no new popup: dismissed at once.
         if stuck {
+            tracing::info!("popup dismissed as it is made: its client is not answering");
             surface.send_popup_done();
         }
     }
@@ -1834,22 +1927,28 @@ impl XdgShellHandler for Comp {
         // Every check before any focus or grab is set; a refused grab
         // dismisses the popup (xdg_popup.grab: popup_done).
         use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab};
-        match self.popup_grab_allowed(&surface, &seat, serial) {
-            Ok(()) => {}
-            Err(why) => {
-                tracing::info!("popup grab refused: {why}");
-                surface.send_popup_done();
-                return;
-            }
+        let allowed = self.popup_grab_allowed(&surface, &seat, serial);
+        if tracing::enabled!(target: "rouge_compositor::popup_grab", tracing::Level::DEBUG) {
+            let verdict = allowed.map_or_else(|why| format!("refused ({why})"), |()| "granted".to_string());
+            tracing::debug!(target: "rouge_compositor::popup_grab", "popup grab {verdict}: {}", self.popup_grab_report(&surface, serial));
+        }
+        if let Err(why) = allowed {
+            tracing::info!("popup grab refused: {why}");
+            surface.send_popup_done();
+            return;
         }
         let Some(seat) = Seat::<Self>::from_resource(&seat) else { return };
         // A menu opened by the first click: its window comes forward first.
         self.activate_for(serial);
         let kind = PopupKind::Xdg(surface.clone());
         let Ok(root) = find_popup_root_surface(&kind) else { return };
-        let Ok(grab) = self.popups.grab_popup(root.clone(), kind, &seat, serial) else {
-            surface.send_popup_done();
-            return;
+        let grab = match self.popups.grab_popup(root.clone(), kind, &seat, serial) {
+            Ok(g) => g,
+            Err(e) => {
+                tracing::info!("popup grab refused by the popup manager: {e:?}");
+                surface.send_popup_done();
+                return;
+            }
         };
         if let Some(keyboard) = seat.get_keyboard() {
             keyboard.set_focus(self, grab.current_grab(), serial);

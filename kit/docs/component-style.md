@@ -156,6 +156,25 @@ export const SwitchRow: FC<SwitchRowProps> = props => {
 - A component that wraps another one names its own props and maps them; it does not re-export
   the wrapped component's props.
 
+## Text
+
+New text is written localized (D95, D217; how, in
+[`packages/intl/README.md`](../packages/intl/README.md)).
+
+- **Text an element draws** is written in it as `<Tr>…</Tr>`. **Text given as a prop**
+  (`label`, `title`, `placeholder`, `aria-label`) is `` t`…` ``. **Plain text needed at once**
+  (a row of a template list, an error's message, a part of a longer text) is `` t.string`…` ``.
+- **No table of strings, and no English put together by hand.** A count is
+  `plural(n, { one: "# task", other: "# tasks" })`, a choice of words `select(kind, { … })`,
+  never `n === 1 ? … : …` or a sentence joined from pieces: the whole sentence is one message.
+- **A value inside a message has a name**: a plain identifier or a field (`{task.owner}`).
+  Anything computed is given a name first (`const line = i + 1`); the build stops on it with
+  that advice otherwise.
+- **A prop that takes text is typed `Text`** (from `@rouge-kit/intl`: a string or a message),
+  never `string`; a component hands it on as it is.
+- The component library's own words are still in `strings.ts` until the plan's second stage
+  (`kit/docs/proposals/localization.md`, section 9.2).
+
 ## Files and parts
 
 - **One component a file; the file is named after it,** in lower camel case: `switch.tsx`

@@ -23,6 +23,23 @@ shares no build with the renderer.
   - Input comes from libinput: keyboard, pointer and scroll. Key repeat is the client's job; the
     seat tells clients the delay and rate (600 ms, 25 a second). Ctrl+Alt+F1 to F12 switch virtual
     terminals through logind.
+  - Scrolling (D200, T369; `src/scroll.rs`): every scroll goes through one function, and a
+    client is sent `wl_pointer.axis` in surface points. A finger's movement on a trackpad is
+    multiplied by `gain * v / (v + v_half)`, where `v` is the fingers' speed over the last 40 ms,
+    in libinput's units a second (a trackpad reports about 10.5 of them a millimeter of travel, at
+    every speed). The default is linear, gain 1 and `v_half` 0: the points libinput gives. A
+    wheel's clicks, a continuous source and the stop at the end of a finger scroll are sent as
+    they come. Change the two values on a running session through the control socket
+    (`set_scrolling`, below; the control socket must be on, as in the test image's session), for
+    example `gain 1, v_half 130` to damp slow strokes:
+
+    ```sh
+    python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(sys.argv[2].encode()+b"\n"); print(s.makefile().readline())' \
+      "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control" '{"cmd":"set_scrolling","gain":1,"v_half":130}'
+    ```
+
+    The values last until the compositor stops. They are not settled: the owner settles them by
+    trial on the hardware (T369).
   - `--headless` is an output with no screen, drawn into a buffer of its own, paced at 60 Hz. It
     is for checks.
 - **Drawing.** OpenGL ES through EGL on a GPU. When the only EGL device is a software one (a VM),
@@ -94,8 +111,10 @@ shares no build with the renderer.
       points, and the window is the same picture wherever it sits (T352). A subsurface is placed by
       Smithay's own rule (its offset and its size rounded apart), which can leave its far edge a
       pixel off a part of the frame at a fractional scale. Two
-      windows side by side may overlap by a pixel at 1.5 (never a gap); placing windows on whole
-      pixels would close that, and needs the client to be told a place in fractions of a point.
+      windows side by side may overlap by a pixel at 1.5 (never a gap), and overlap or leave a gap
+      of a pixel at 1.25 and 1.75: a window's place is in whole points. Places held in device
+      pixels would close that; they are not built on purpose until a feature places windows edge
+      to edge (the proposal's 6.4, with a worked example).
     - *Shrink* (the macOS way, the proposal's (b1)): every surface is told the next whole number
       above the scale (2 for any scale between 1 and 2), the scene is composed at that number into a
       picture of its own (an OpenGL ES texture, or a pixman image over memory kept by the
@@ -131,13 +150,36 @@ shares no build with the renderer.
     a move or resize held by the pointer ends, and popups are dismissed (each would otherwise be
     configured again at every change); the output's scale; every surface told its scale, before
     any configure; the cursor; layer surfaces laid out again; toplevels' bounds, then maximized and
-    fullscreen windows fitted again (one configure each); the other windows placed again where a
-    fresh start would place them (if nobody has moved or resized them since they were placed,
-    the person or the client; else kept at the same fraction of the room around them, a window
-    that overhung an edge keeping its offset), all kept in reach; the pointer kept on the same
-    device pixel (inside the output's far edges); the output drawn again in full. A client's last
-    buffer is shown at its own scale until it draws a new one, so nothing goes blank. The cascade
-    keeps each window inside the usable area while it fits, at a fresh start too.
+    fullscreen windows fitted again (one configure each); the other windows placed again from
+    their homes (next item), all kept in reach; the pointer kept on the same device pixel (inside
+    the output's far edges); the output drawn again in full. A client's last buffer is shown at
+    its own scale until it draws a new one, so nothing goes blank. The cascade keeps each window
+    inside the usable area while it fits, at a fresh start too.
+  - **Windows after a change** (T361). A window's *home* is the place and size it had before a
+    change first fitted it, with the usable area it was in; a maximized or fullscreen window's
+    home is its saved place, not the output. At each change a window is fitted from its home, not
+    from what the last change left: each side keeps the home's length if that fits the place
+    area, else it is the area's less 8 points at each end (a new window's rule, T299), and the
+    compositor asks the window for that size when it is not the one it has (in the change's one
+    configure, with the bounds). It is placed where a fresh start would place a window of the
+    home's size if nobody has moved or resized it since it was placed (its step in the cascade is
+    kept while it does not fit, so that it goes back to it); else at the home's place, at the same
+    fraction of the room around it (a window that overhung an edge keeps its offset). So a window
+    fitted at 1.5 is back at its place and size at 1, and of a window of which only one side
+    fits, that side is back. A window taken out of a mode goes to its home fitted the same way.
+    The home goes when the person moves or resizes the window (where they put it is its place from
+    then on), when it is unmapped, and when its client takes a size of its own: once the size asked
+    is acknowledged, a size that is not, on each side, between the one asked and the one it had
+    (a client that cannot shrink as far still counts as following). A usable area that changes
+    for another reason (a reserving piece of the shell that comes or goes) leaves the homes as they
+    are; when it changes, a window nobody has moved or resized that is no longer inside it (its
+    bar included) is placed again, once, by the same rule: the cascade from its home's size if
+    that fits (moved in, its size kept, no configure), else the fitted size at the area's top left
+    (one configure). That is what brings the first windows above a strip whose zone comes after
+    READY was sent at the bound (seen on a laptop's cold start, the strip's first frame at 5.5 s).
+    A window the person moved stays where they put it, even behind the strip (whether it should
+    move too is the owner's question), and a window still inside gets nothing. Nothing moves back
+    when a zone shrinks or goes.
 - **The hand-over from the start-up picture** ([spec 35](../../specs/35-early-picture.md)
   section 3). The DRM device is opened without resetting its connectors
   (`DrmDevice::new(fd, false)`). The connector keeps the CRTC already driving it. Nothing is
@@ -322,7 +364,9 @@ shares no build with the renderer.
 - **The pointer's cursors** (task T312, D83, [docs/cursors.md](docs/cursors.md)): our set, drawn by
   the painter at the output's scale and asked by name, placed by its hot spot; a shape a client
   names, or a near one of ours (the table there), or the arrow; over our frame's edges their resize
-  shape, and over no client's surface the arrow; a resize grab's edge and a move's arrow; the spinner cursors turning from the painter's spinner sheet; a client's own surface
+  shape, and over no client's surface the arrow; a resize grab's edge and a move's arrow; the
+  spinner cursors turning at the display's rate from the painter's spinner sheet; at scale 1, 1.5
+  and 2, each checked; a client's own surface
   cursor as it is; and without a painter, the built-in arrow.
 - **A window handled without its app** (task T120, D202, [docs/window-frames.md](docs/window-frames.md)).
   A window is moved from its frame, and from the drag region its app declared, which the
@@ -441,11 +485,12 @@ shares no build with the renderer.
   presentation feedback is `presented` in the frame that first shows its commit, `discarded` when a
   later commit replaces it first or a flip is lost; a commit without damage, or one under other
   windows, draws nothing, so its feedback waits for the next frame drawn or the next commit.
-- **The pointer.** A plain built-in arrow (`src/cursor.rs`), drawn for every shape a client names
-  through cursor-shape. A client's own cursor surface is drawn instead when it sets one, if it is
-  no larger than 256 logical pixels a side, made of at most 32 surfaces, and still alive; otherwise
-  the arrow is drawn. The
-  image has no cursor theme; the vector cursors are task T106.
+- **The pointer.** Our vector set when there is a painter (above, and
+  [docs/cursors.md](docs/cursors.md)); without one, a plain built-in arrow (`src/cursor.rs`) for
+  every shape a client names. A client's own cursor surface is drawn instead when it sets one, if
+  it is no larger than 256 logical pixels a side, made of at most 32 surfaces, and still alive;
+  otherwise the arrow is drawn. The image has no cursor theme, so a program without cursor-shape
+  draws its toolkit's fallback (task T106).
 - **The session's side.**
   - When `NOTIFY_SOCKET` is set (a `Type=notify` unit) to an absolute path or an abstract name,
     the compositor first listens on its socket. Then it runs `systemctl --user set-environment
@@ -455,7 +500,9 @@ shares no build with the renderer.
     `src/shell.rs`), whichever comes first (task T351). Why: `READY=1` is what lets
     `graphical-session.target` start, and with it the units that open the session's first
     windows. A window is placed against the layer surfaces' exclusive zones as they are when it
-    first commits, and is not moved afterwards. When `READY=1` was sent as soon as the socket
+    first commits; if a zone comes later (past the bound, as on a laptop's cold start), a window
+    nobody has moved that is then no longer inside the usable area is placed again once (the
+    display scale part, "Windows after a change", T361). When `READY=1` was sent as soon as the socket
     listened, the play image's first two windows were placed before the strip had its zone and
     sat partly behind it.
   - When a shell process is in:
@@ -513,19 +560,22 @@ shares no build with the renderer.
   not be on in the product in this form: reading the screen there needs a broker that asks the
   user. It speaks JSON lines, one request and one answer a line, and only reads: nothing in this
   stage injects input or changes the desktop, except `set_scale` (the display's scale, until there
-  is a setting for it; the framework's checks use it too). Any process of the user can so make
+  is a setting for it; the framework's checks use it too) and `set_scrolling` (how far a finger's
+  travel scrolls, the same). Any process of the user can so make
   the compositor lay out and draw everything again as often as it asks: that is accepted, as it
   is the same user, the socket is mode 0600, and the product session never passes `--control`
-  (the test image's session does). The check's `test_click` and `test_key`
-  answer only on the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`.
+  (the test image's session does). The check's `test_click`, `test_key`, `test_motion` and
+  `test_scroll` answer only on the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`.
 
   | Request | Answer |
   | --- | --- |
   | `{"cmd":"info"}` | pid, Wayland socket, backend and renderer, output (name, size, refresh, scale), whether dmabuf is offered, `grabs` (whether the pointer and the keyboard are grabbed) |
   | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused, `untouched` (nobody has moved or resized it since it was placed: a change of scale places it again) |
   | `{"cmd":"picture"}` | a header line `{"ok":true,"width":W,"height":H,"bytes":N}`, then the output as a PNG of N bytes; the client writes it where it wants |
-  | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `way_note` (why the way in force is not the one asked, when it is not), `size` in pixels, `logical` size in points, `pointer` (where it is, in points), `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
+  | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `way_note` (why the way in force is not the one asked, when it is not), `size` in pixels, `logical` size in points, `usable` (the area windows are placed in, the reserving pieces left out: x, y, width, height in points), `pointer` (where it is, in points), `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
   | `{"cmd":"set_scale","scale":1.5,"way":"shrink","nudge":true}` | the output's scale changed now: a number from 0.25 to 8 (kept in 120ths), or `"default"`; `way` (optional) `exact` or `shrink`, and alone it switches the way at the same scale; `nudge` (optional) moves the scale to the nearest the screen divides by (an output with no size is refused); `output` may name the output (there is one). Answers `scale` and the output as `scale` does; anything else is refused with `ok: false` and changes nothing |
+  | `{"cmd":"scrolling"}` | how a finger's travel becomes scroll distance: `gain`, `v_half` (in libinput's units a second), the `default` of each, and a note on the units |
+  | `{"cmd":"set_scrolling","gain":1,"v_half":130}` | either or both set now: `gain` above 0 and at most 10, `v_half` from 0 to 10000 (0: the gain at every speed), or `"gain":"default"` alone for both defaults. Answers as `scrolling`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"frames"}` | the frame log: frames drawn since start, empty repaints, page flips, `ready_ms`, `first_frame_ms`, `first_flip_ms`, `first_window_ms`, `first_window_frame_ms`, the last 64 frames as [ms since start, µs to draw], and `sharp`: the last frame's enlarging filter, sharp (true) or smoothed, for the output's pass and the shrink way's picture (null: not drawn or not known) |
 
   On the screen, the picture is the scene drawn again in full with the screen's renderer into a
@@ -763,6 +813,12 @@ cargo build --profile checked --bins --examples
 python3 -I test/headless-check.py --target target/checked   # both renderers; --renderer pixman|gles for one
 ```
 
+`--only STEP,...` runs some steps; `--shard K/N` runs the K-th of N parts of the (renderer, step)
+pairs, shared out by each step's measured time (`STEP_SECONDS` in the script; every pair is in
+exactly one part). Each step prints its time, with its fixed sleeps, its polling pauses and the
+pictures it decoded, and the check ends with the steps sorted by time and the steps a failure came
+from.
+
 `checked` is the release profile with overflow checks on, so that arithmetic that would wrap in
 the product panics in the check instead.
 
@@ -810,7 +866,11 @@ the check's and `systemctl` a stand-in on `PATH` that writes down what it is ask
 that gives its bottom zone at 0.4 s holds `READY=1` until then, and a tall window opened at
 `READY=1` lies above the zone; one that never makes a surface holds it to the bound (2 s), not
 less and not much more, with a warning naming it; with no shell process, with only a painter, and
-with one left stopped (it exits 69), `READY=1` comes at once.
+with one left stopped (it exits 69), `READY=1` comes at once. And a strip whose zone comes after
+`READY=1` was sent at the bound (T361, case h): of four windows opened at `READY=1`, the one too tall
+for the room left is fitted with one configure, the one that only overhangs the zone is moved in at
+its size with none, the one the person moved over the zone's place stays, and the one inside gets
+nothing.
 
 Then a window handled without its app (task T120, stage 1), with a ping delay of 0.6 s
 (`ROUGE_COMPOSITOR_TEST_PING_MS`, test input only): a press pings the client, which answers; ten
@@ -989,6 +1049,14 @@ painter, that shadow, reaching no further than its own 16 points. The control so
 (`kit/packages/components/test/painter.py`) asks the real painter for every window shadow of the
 design's tokens that way.
 
+Then scrolling (T369, `scrolling`), with the probe summing the `wl_pointer.axis` it receives and
+the control socket's `test_scroll` (test input only; each event may carry its own time,
+`time_us`, so a stroke's speed is exact): the feel read back, linear by default, where a finger's
+60 units arrive as 60 points and then its stop; at gain 0.5 and `v_half` 750, a stroke at 750
+units a second gets a quarter and one at 250 an eighth; a wheel's click (15 points, one step) and
+a continuous source arrive as they came; values out of bounds refused, changing nothing; `v_half`
+set alone keeps the gain; and `"default"` puts the defaults back.
+
 Then the lesser findings of the outside readings (T303, `lesser` and `control_file`): a frame
 asked before a maximized window's first commit leaves the bar's room; a maximized window is placed
 by the frame it has committed; one configure for a decoration request; a configure held back is not
@@ -1076,11 +1144,33 @@ opaque fullscreen window; a viewport's sampled part decides its enlargement (60x
 client's cursor decides only where it is drawn; in the shrink way a cursor surface is told the
 screen's scale; a fullscreen window's backdrop reaches the last row and column (1366x768 at
 1.25, 1440x900 at 1.75); a popup on its window's edge meets the content at 1.25 and 1.5. Then
+windows after a change (`scale_after`, T361), on 1280x800: a window nobody moved, larger than the
+room at 1.5, of a client that keeps within its bounds and of one that does not, fitted at 1.5 and
+back at its place and size at 1; a moved window the same; one moved, resized by the person or
+resized by its client while fitted keeps that size and is not put back; 900x700 at 1.25 keeps its
+width and fits its height, fits at 1.5, is as it was at 1.25 again, and is home at 1; a maximized
+or fullscreen window taken out at 1.5 is fitted and is home at 1, and one taken out at 1 is home;
+a reserving piece added at 1.5 and gone leaves the home, and one that stays gives the window its
+size back in the room left. Then
 `scale_cost` prints, without judging it,
 the time of a whole frame at 2560x1600 and 3840x2160, 1.5 nudged, each way (MEASURE lines).
 
 `.github/workflows/desktop.yml` runs the `checked` build, the unit tests (`cargo test --profile
 checked --bins`: today the rule on owners and modes of the pieces' folders), `cargo clippy -D
 warnings` and this check on
-arm64 on pushes to `main` and `kit/` branches that touch this folder. The toolchain is
-`rust-toolchain.toml`'s, the same as `kit/`'s.
+arm64 on pushes to `main` and `kit/` branches that touch this folder; on a branch, a first job of
+a few seconds ends the run when the branch changes nothing of the workflow's paths against `main`
+(a merge of `main` brings other parts' files into a push; T375). The toolchain is
+`rust-toolchain.toml`'s, the same as `kit/`'s. It is four jobs side by side, each building for
+itself and running one part of the check (`--shard K/N`, the job's place in the matrix); the unit
+tests, clippy and the cursor theme's check run in the first. A green run gives its verdict in about
+7 minutes when runners are free (T365; it was 23 with both renderers one after the other in one
+job). A new step's time is printed by the check: add it to `STEP_SECONDS` so that the parts stay
+even. Before a part's first step on a renderer, the check starts the compositor once on it, draws
+a window and then a background over the whole output, and takes a picture of each (it checks
+nothing): llvmpipe's first start takes seconds, and the first frame of a buffer that covers the
+whole output compiles a variant of its own (about 68 ms on a runner, against the 50 ms that
+`layer_first` allows; T380), so a step that came first would otherwise pay them in its own
+timings. Each step then starts from a copy of Mesa's shader cache as that warm-up left it, and
+from nothing an earlier step compiled: the order of the steps, which the parts change whenever a
+step is added or weighed again, cannot change a step's timings.

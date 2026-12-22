@@ -46,6 +46,7 @@ import {
 } from "./window-context.ts";
 import { WindowControl } from "./windowControl.tsx";
 import { WindowTitle } from "./windowTitle.tsx";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Constants.
@@ -60,7 +61,7 @@ const APP_BAR_START = 12;
 //
 
 export interface WindowFrameProps {
-  readonly title: string;
+  readonly title: Text;
   /** The window has focus. Default: true. */
   readonly isActive?: boolean;
   /** The frame is the app's own window, filling it (see the top of this file): no drawn edge,
