@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:31Z
+updated: 2026-12-22T21:36Z
 ---
 
 ## Goal
@@ -150,3 +150,4 @@ Two parts, the first small:
   - Reader two: the start by the bus. A first call whose body does not decode, or whose paths take long to judge, lets a timer start the app with a window; a valid call close behind a refused one is answered success and dropped as the process exits; refused calls to a stopped app spend the unit's start limit. Also: the glob order differs from the database's rule (archive.tar.Z), a test variable for the database's folder is honored in a shipped process, --app is not held to the names' rule, and options that take a value are read in four places four ways.
   - Ruled by the coordinator: once a call has come only its outcome decides, never a timer; no caller is answered success for a launch not delivered; after a refusal the process stays as a quiet door for a stated time, so refusals cannot spend the start limit. A link's kind from the name given, and the swap between check and open, stay as designed and are written as limits.
   - The start-by-the-bus part goes back to reader two once after the revision.
+- 2026-12-22T21:36Z The start by the bus, the design agreed before it is built: a guard notes a refusal on every way out of a call that has come, and no timer decides; the judging of paths runs on its own thread with a bound of 10 s (a disk that has spun down must get its folder; a mount that never answers is refused, under the bus's own 25 s), at most four stuck; after a refusal the start stays a quiet door for 30 s from the last call, takes a valid call as its first launch, and at the end still judges what was routed to it before its name was released. Two starts from refusals are at least 30 s apart, so they cannot spend a start limit of three a minute; a test reads both constants.
