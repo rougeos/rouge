@@ -5,7 +5,9 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T00:45Z
+updated: 2026-12-22T00:46Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -29,49 +31,29 @@ To propose, with trials in a VM at our Flatpak version:
 
 ## Choice
 
-Where do our core apps live?
+The first trial is done, and your direction holds: core apps as Flatpaks inside the image work at our Flatpak version.
 
-Researched (build/core-apps/decision.md: five forms compared on ten questions, and what iOS, macOS, Android, ChromeOS, Windows and nine Linux systems do).
+What it showed:
+- A new account with no network has the apps at once, and nobody can remove or change the image's copies.
+- The image grows by about 50 MiB, not 1.4 GB, if the apps' runtime is built from the same freedesktop-sdk release as the base (99.8 % of its files are then already in the image). The installer grows by an estimated 20 to 50 MiB.
+- An app update goes into the account; removing it brings the image's copy back, data kept.
+- An OS update and a rollback: apps follow the image both ways.
 
-Already decided and not reopened: the desktop's pieces, Settings and Files are in the image (D203).
+The one thing that does not come by itself is 'the newer copy runs'. Flatpak always runs the account's copy when there is one, even an older one, and does the same for the runtime under an app. Two ways to make your rule true:
 
-The choice is for the store and for the other apps of ours (browser, Mail and Calendar, Messages, Photos, Notes, video player, passwords).
+(1) A sweep at sign-in: an account's copy that is not newer than the image's is set aside (its data kept), and the store installs only into the account and only something newer. No change to Flatpak. An OS update takes a restart and a sign-in, so the sweep always runs before an app can start.
 
-What decides it:
+(2) A change to Flatpak itself: it picks the newest copy at every start. Nothing to sweep, but it is a fourth patch of ours that changes what Flatpak means, to carry against every release.
 
-(1) An app in the image is not sandboxed, so by D203's own condition it must not handle content from outside in its own process;
-that rules out the browser, Mail, Messages, Photos and the video player unless we build a sandbox for them.
-So 'the iOS way for everything' really fits only apps like the store.
+Not tried yet: a real update between two built images, Nvidia, and the store's permission (the second trial).
 
-(2) An app in the image gets a fix only with an OS release and a restart (about 62 MiB to download for one small change, measured);
-a browser needs security fixes within days.
+Which way?
 
-(3) A store cannot be usefully sandboxed anyway, because it must install code, and it is the way back for everything else: in the image it cannot be removed or broken by its own update, and it adds a third of a megabyte.
-
-(4) Your idea of copying from the current user: as read in Flatpak's source and not yet run, an install from a local copy checks neither the publisher's signature nor the content, so it is unsafe as it stands;
-a copy kept by the system plus a checking step of ours gives the same result, and it is what Windows does (a staged copy each new account installs from).
-
-(5) Everyone who installed core apps from the network at first start reported failures and moved them onto the installer (Bluefin, elementary, Aeon, Vanilla);
-your installer idea is where they landed, though they install for the whole machine and we would be the first to do it per account.
-
-(6) Read-only Flatpaks inside the image (Android's form) would add about 0.5 GB to every image, half the free-space margin updates have left on a small disk, and put Flatpaks in OS updates, which you turned down.
-
-My lean is the first option: nothing needs to be 'not removable' except the store, which brings anything else back.
-
-The rule for a future app: in the image only if a person cannot use or repair the machine offline without it, it handles no outside content itself, and it can wait for OS releases.
-
-Which one?
-
-1. The mix: the store in the image beside Settings and Files; every other core app an ordinary Flatpak installed into each account at first sign-in, from the network or, offline, from a copy the installer leaves on the disk (built second)
-2. All Flatpaks, the store too, updated on their own; Settings can reinstall the store from the kept copy or the network
-3. The iOS way for all core apps: in the image as plain programs, with a sandbox of our own to build for the ones that handle outside content
-4. Read-only Flatpaks inside the image (Android's form), a newer copy per account taking over
+1. The sweep at sign-in, with the store's rule
+2. Change Flatpak to pick the newest at every start
+3. Hold: I want to see the second trial first
 
 Lean: 1
-
-## Answer
-
-- 2026-12-21T04:50Z wrote: Maybe we start as part of the image at first, on launch it picks the most recent (either from the flatpak store, or from the update), this way we can guarantee a baseline version after an OS update. It also simplifies new user creation (uses the flatpak version by default, until it gets out of band updates). We might need to increase the size of the default partition for more flexibility. The last remaining decision remains whether the store is a flatpak or not. Advantage is out of band updates without a restart, downside is that it will need more permissions. If it's easy to give a given flatpak (signed) more permissions, then I'd lean towards that.
 
 ## Done when
 
@@ -181,3 +163,4 @@ Lean: 1
   - H: Flatpak reads no overrides from the installation they concern; the ceiling applies to both copies alike.
   - Surprise: an image app runs on the account's copy of the runtime when the account has one: precedence is per piece (app, runtime, each extension), the account's first.
   - Report (gitignored): build/core-apps-trial/report.md. Finished; VM stopped.
+- 2026-12-22T00:46Z asked: The first trial is done, and your direction holds: core apps as Flatpaks inside the image work at our Flatpak version. What it showed: - A new account with no network has the apps at once, and nobody can remove or change the image's copies. - The image grows by about 50 MiB, not 1.4 GB, if the apps' runtime is built from the same freedesktop-sdk release as the base (99.8 % of its files are then already in the image). The installer grows by an estimated 20 to 50 MiB. - An app update goes into the account; removing it brings the image's copy back, data kept. - An OS update and a rollback: apps follow the image both ways. The one thing that does not come by itself is 'the newer copy runs'. Flatpak always runs the account's copy when there is one, even an older one, and does the same for the runtime under an app. Two ways to make your rule true: (1) A sweep at sign-in: an account's copy that is not newer than the image's is set aside (its data kept), and the store installs only into the account and only something newer. No change to Flatpak. An OS update takes a restart and a sign-in, so the sweep always runs before an app can start. (2) A change to Flatpak itself: it picks the newest copy at every start. Nothing to sweep, but it is a fourth patch of ours that changes what Flatpak means, to carry against every release. Not tried yet: a real update between two built images, Nvidia, and the store's permission (the second trial). Which way? (1: The sweep at sign-in, with the store's rule; 2: Change Flatpak to pick the newest at every start; 3: Hold: I want to see the second trial first)
