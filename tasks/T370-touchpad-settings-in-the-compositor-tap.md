@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T00:42Z
+updated: 2026-12-22T01:39Z
 ---
 
 ## Goal
@@ -34,3 +34,4 @@ Part of T271 (D200: the compositor owns trackpad feel).
   - The control socket's touchpad (read back, with what each setting did on each touchpad) and set_touchpad (any of the four, or default).
   - Checked on a build machine: 5 unit checks of the mapping from settings to the library's calls (against a stand-in device), clippy clean, the headless check's touchpad step passes.
   - Proposed defaults, the owner's to settle: tap to click on (the owner asked for it; the library has it off); tap and drag, natural scrolling and disable while typing on, as the library already had them on the laptop's touchpad.
+- 2026-12-22T01:39Z Merged the scroll branch's head (debf9f44, which brings main) into kit/t370-touchpad-settings: 062e9166, local, not pushed (it would meet the same check split fault as the scroll branch until that is fixed on main). Build, 41 unit tests, clippy and the headless touchpad and scrolling steps pass on a build machine.

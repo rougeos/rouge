@@ -1,11 +1,11 @@
 ---
 id: T375
 title: CI: a merge of main into a branch starts the other workflow's run for nothing
-status: in-progress
+status: done
 owner: desktop checks agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T01:33Z
+updated: 2026-12-22T01:41Z
 ---
 
 ## Goal
@@ -23,10 +23,10 @@ The coordinator cancelled the three by hand after checking each branch's differe
 
 ## Done when
 
-- [ ] On a kit/<name> branch, the kit workflow runs its jobs only when the branch differs from main under the kit workflow's paths, and the desktop workflow only when it differs under the desktop's; main is unchanged
+- [x] On a kit/<name> branch, the kit workflow runs its jobs only when the branch differs from main under the kit workflow's paths, and the desktop workflow only when it differs under the desktop's; main is unchanged
 - [x] Shown on a branch that merges main and changes only the other part: the run ends in seconds with nothing built, and says why
-- [ ] A branch that does change the part still gets its full run, and the words in square brackets still add jobs
-- [ ] The OS coordinator is told before the workflow files change; kit/docs/ci.md and AGENTS.md say it
+- [x] A branch that does change the part still gets its full run, and the words in square brackets still add jobs
+- [x] The OS coordinator is told before the workflow files change; kit/docs/ci.md and AGENTS.md say it
 
 ## Log
 
@@ -55,3 +55,21 @@ The coordinator cancelled the three by hand after checking each branch's differe
 - 2026-12-22T01:33Z The re-run of part 1 failed the same way: gles layer_first at 68 ms again, this time after a 3.5 s warm-up. So it is not chance: with scale_after weighed, the parts put gles layer_first first among part 1's gles steps, and there it fails every time. In the green runs it came after another gles step.
   - scale_after's weight is left out again (bc3bfa78), which brings back main's parts; the push starts only a desktop run.
   - The weight goes back in with the layer_first fix, on its own branch.
+- 2026-12-22T01:40Z The branch's own runs, at its head bc3bfa78 (kit.yml as at 743ecc16): green.
+  - kit 50943450840: every job ran and passed, x86_64 and macOS included, because the branch changes kit.yml (19 min).
+  - desktop 50945715651: plan said yes, four parts green (6.6 min).
+  - So a branch that changes a part still gets its full run.
+- 2026-12-22T01:40Z checked: On a kit/<name> branch, the kit workflow runs its jobs only when the branch differs from main under the kit workflow's paths, and the desktop workflow only when it differs under the desktop's; main is unchanged
+- 2026-12-22T01:40Z checked: A branch that does change the part still gets its full run, and the words in square brackets still add jobs
+- 2026-12-22T01:41Z checked: The OS coordinator is told before the workflow files change; kit/docs/ci.md and AGENTS.md say it
+- 2026-12-22T01:41Z done
+
+## Result
+
+On main (e182ebcf, from bc3bfa78).
+
+On a branch, each of the two workflows now starts with a job of a few seconds that compares the branch with main and ends the run when nothing under that workflow's paths changed.
+
+Measured on scratch branches: a compositor-only branch that merged a kit change, 17 seconds with nothing built where a full kit run started before; the reverse, 8 seconds.
+
+Main is unchanged. If the comparison cannot be read, the run goes ahead.
