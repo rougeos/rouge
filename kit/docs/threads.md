@@ -143,7 +143,8 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
     which no pointer produces, used to show only the result. The settled checks now click as a
     person does, sampled through, and first set the scene so that the press has no state of its
     own (the row already selected, the focus already on the list); every sample is still the
-    picture before or the settled one, in that order (`tests/lib/frames.py`, `click`;
+    picture before or the settled one, in that order, but for the clicked control's pressed look
+    inside its own bounds before the settled picture (`tests/lib/frames.py`, `click`;
     `settled.seeded.*`). The hold makes no result later: on 2 CPUs a folder opened
     34 and 46 ms (medians) after a double click's last release with it, 49 and 47 ms without;
     after a fast double click, 49 and 48 ms with it, 44 and 49 ms without (T444's log).
