@@ -12,6 +12,8 @@ import { BAR, CANDIDATES, POPUP, material, type Candidate } from "./material.ts"
 export type FrostLook = "today" | "a" | "b" | "c";
 export type FrostCandidate = Exclude<FrostLook, "today">;
 export type FrostSurface = "menu" | "toolbar" | "sidebar" | "menuBar";
+/** What the round shows: the four surfaces, or the desktop with its windows. */
+export type FrostView = "surfaces" | "windows";
 
 /** A material's values: its tint's color and opacity (light and dark), its blur and the
  *  backdrop's saturation. */

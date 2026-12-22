@@ -4,17 +4,21 @@
 // materials or a candidate. Three sliders tune the selected candidate (its tint's opacity, its blur
 // and the backdrop's saturation); each candidate keeps its own tuning when the switch moves, and
 // Reset gives it back its values from material.ts. Light and dark are the canvas's appearance.
+// "Windows" shows the Materials desktop instead (materialsDesktop.tsx): two windows that move by
+// their title bars, their frames in the candidate (today's windows are opaque), the menu bar and
+// the dock in it too, under the same switch and sliders.
 import { useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { t, Tr } from "@rouge-kit/intl";
+import { t, Tr, type Text } from "@rouge-kit/intl";
 import { Button, Column, Row, SegmentedControl } from "@rouge-kit/components";
-import { FROST_LOOKS, FROST_PHRASES, FROST_START, frostPaint, frostValues, type FrostLook, type FrostTunings, type FrostValues } from "./frost-round.ts";
+import { FROST_LOOKS, FROST_PHRASES, FROST_START, frostPaint, frostValues, type FrostLook, type FrostTunings, type FrostView, type FrostValues } from "./frost-round.ts";
 import { FrostSlider } from "./frostSlider.tsx";
 import { FrostScene } from "./frostScene.tsx";
 import { FrostMenu } from "./frostMenu.tsx";
 import { FrostToolbar } from "./frostToolbar.tsx";
 import { FrostSidebar } from "./frostSidebar.tsx";
 import { FrostMenuBar } from "./frostMenuBar.tsx";
+import { MaterialsDesktop } from "./materialsDesktop.tsx";
 
 //
 // Constants.
@@ -23,12 +27,18 @@ import { FrostMenuBar } from "./frostMenuBar.tsx";
 const TINT_MIN = 0.3, TINT_MAX = 1;
 const clamp = (v: number) => Math.min(TINT_MAX, Math.max(TINT_MIN, v));
 
+const VIEWS: { value: FrostView; label: Text }[] = [
+  { value: "surfaces", label: t`Surfaces` },
+  { value: "windows", label: t`Windows` },
+];
+
 //
 // Props.
 //
 
 interface FrostRoundProps {
   readonly defaultLook: FrostLook;
+  readonly defaultView: FrostView;
 }
 
 //
@@ -37,6 +47,7 @@ interface FrostRoundProps {
 
 const Layout = tiwi(Column)`
   gap-5
+  w-[1200px]
 `;
 
 const Controls = tiwi(Row)`
@@ -45,6 +56,7 @@ const Controls = tiwi(Row)`
 `;
 
 const Phrase = tiwi.text`
+  grow
   text-[13px]
   text-secondary
 `;
@@ -64,8 +76,9 @@ const Scenes = tiwi(Row)`
 //
 
 export const FrostRound: FC<FrostRoundProps> = props => {
-  const { defaultLook } = props;
+  const { defaultLook, defaultView } = props;
   const [look, setLook] = useState(defaultLook);
+  const [view, setView] = useState(defaultView);
   const [tunings, setTunings] = useState<FrostTunings>(FROST_START);
 
   const candidate = look === "today" ? undefined : look;
@@ -90,6 +103,7 @@ export const FrostRound: FC<FrostRoundProps> = props => {
       <Controls>
         <SegmentedControl label={t`Material`} options={FROST_LOOKS} value={look} testID="frost-look" onChange={setLook} />
         <Phrase testID="frost-phrase">{FROST_PHRASES[look]}</Phrase>
+        <SegmentedControl label={t`Show`} options={VIEWS} value={view} testID="frost-view" onChange={setView} />
       </Controls>
       <Tuners>
         <FrostSlider label={t`Tint`} reading={t`${tintLight}% (dark ${tintDark}%)`} value={current.tint.l} min={TINT_MIN} max={TINT_MAX} step={0.01}
@@ -102,20 +116,24 @@ export const FrostRound: FC<FrostRoundProps> = props => {
           <Tr>Reset</Tr>
         </Button>
       </Tuners>
-      <Scenes style={{ w: 1184 }}>
-        <FrostScene title={t`A popup menu over a picture`} testID="frost-scene-menu">
-          <FrostMenu paint={frostPaint(look, tunings, "menu")} />
-        </FrostScene>
-        <FrostScene title={t`A toolbar over scrolling content`} testID="frost-scene-toolbar">
-          <FrostToolbar paint={frostPaint(look, tunings, "toolbar")} />
-        </FrostScene>
-        <FrostScene title={t`A sidebar over content`} testID="frost-scene-sidebar">
-          <FrostSidebar paint={frostPaint(look, tunings, "sidebar")} />
-        </FrostScene>
-        <FrostScene title={t`The desktop's menu bar and dock`} testID="frost-scene-menubar">
-          <FrostMenuBar paint={frostPaint(look, tunings, "menuBar")} />
-        </FrostScene>
-      </Scenes>
+      {view === "windows" ? (
+        <MaterialsDesktop bar={frostPaint(look, tunings, "menuBar")} hasPlainChrome={isToday} windowPaint={frostPaint(look, tunings, "menuBar")} shouldHideSwitches />
+      ) : (
+        <Scenes>
+          <FrostScene title={t`A popup menu over a picture`} testID="frost-scene-menu">
+            <FrostMenu paint={frostPaint(look, tunings, "menu")} />
+          </FrostScene>
+          <FrostScene title={t`A toolbar over scrolling content`} testID="frost-scene-toolbar">
+            <FrostToolbar paint={frostPaint(look, tunings, "toolbar")} />
+          </FrostScene>
+          <FrostScene title={t`A sidebar over content`} testID="frost-scene-sidebar">
+            <FrostSidebar paint={frostPaint(look, tunings, "sidebar")} />
+          </FrostScene>
+          <FrostScene title={t`The desktop's menu bar and dock`} testID="frost-scene-menubar">
+            <FrostMenuBar paint={frostPaint(look, tunings, "menuBar")} />
+          </FrostScene>
+        </Scenes>
+      )}
     </Layout>
   );
 };
