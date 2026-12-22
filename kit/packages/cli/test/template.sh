@@ -21,7 +21,7 @@ made=$apps/hello-notes
 had_apps=; [ -d "$apps" ] && had_apps=1
 remove_made() { rm -rf "$made"; [ -n "$had_apps" ] || rmdir "$apps" 2>/dev/null; }
 trap remove_made EXIT
-node "$kit/packages/cli/node/cli.mjs" create "$made" --id io.rouge.HelloNotes --name "Hello Notes" || exit 1
+node "$kit/packages/cli/node/cli.mjs" create "$made" --id com.rougeos.HelloNotes --name "Hello Notes" || exit 1
 cd "$made"
 timeout 120 npm run --silent build || exit 1
 timeout 120 python3 test/check.py || failed=$((failed + $?))

@@ -8,7 +8,7 @@
 // "The compositor's feed"). It carries JSON lines: `{"feed":1}` first (the feed's version), then
 // the current state at once and one line at each change:
 //
-// - `{"focus":{"app_id":"io.rouge.Tasks","title":"Tasks"}}` or `{"focus":null}` (T431). The line
+// - `{"focus":{"app_id":"com.rougeos.Tasks","title":"Tasks"}}` or `{"focus":null}` (T431). The line
 //   names the focused toplevel window, never a surface of the shell; a popup changes nothing; a
 //   dialog is a window of its own and is named with the app id it set. A slow reader is not
 //   blocked: only the latest state waits for it.
@@ -41,7 +41,7 @@ import { log, shellFeed } from "@rouge-kit/react";
 //
 
 export interface FocusedApp {
-  /** The window's app id, as its client set it (ours are reverse-DNS: `io.rouge.Tasks`). */
+  /** The window's app id, as its client set it (ours are reverse-DNS: `com.rougeos.Tasks`). */
   readonly appId: string;
   /** The window's title; empty when it has none. */
   readonly title: string;

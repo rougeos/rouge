@@ -37,7 +37,7 @@ const walk = (dir) => {
 };
 
 test("a new app is the template with its own id, name, files and canvas group", async () => {
-  const dir = createApp({ folder: join(ROOT, "hello-notes"), id: "io.rouge.HelloNotes", name: "Hello Notes" });
+  const dir = createApp({ folder: join(ROOT, "hello-notes"), id: "com.rougeos.HelloNotes", name: "Hello Notes" });
   const made = walk(dir);
   assert.deepEqual(made, walk(TEMPLATE).map((f) => f.replace(/\btemplate\b/g, "helloNotes")).sort());
   assert.ok(made.includes(join("src", "helloNotes.tsx")) && made.includes(join("src", "helloNotes.canvas.tsx")));
@@ -45,7 +45,7 @@ test("a new app is the template with its own id, name, files and canvas group", 
   const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
   const tpl = JSON.parse(readFileSync(join(TEMPLATE, "package.json"), "utf8"));
   assert.equal(pkg.name, "@rouge-apps/hello-notes");
-  assert.deepEqual(pkg.kit, { ...tpl.kit, id: "io.rouge.HelloNotes", name: "Hello Notes" });
+  assert.deepEqual(pkg.kit, { ...tpl.kit, id: "com.rougeos.HelloNotes", name: "Hello Notes" });
   assert.deepEqual(pkg.scripts, tpl.scripts);
   assert.deepEqual(pkg.dependencies, tpl.dependencies);
 
@@ -71,7 +71,7 @@ test("a new app is the template with its own id, name, files and canvas group", 
 });
 
 test("an app in the repository's apps/ climbs to kit/ from there, and bundles", async () => {
-  const dir = createApp({ folder: SIBLING, id: "io.rouge.Sibling", name: "Sibling" });
+  const dir = createApp({ folder: SIBLING, id: "com.rougeos.Sibling", name: "Sibling" });
   assert.equal(dir, SIBLING);
   assert.equal(JSON.parse(readFileSync(join(dir, "tsconfig.json"), "utf8")).extends, "../../kit/tsconfig.json");
   const theme = readFileSync(join(dir, "src", "app.css"), "utf8").match(/@import "([^"]*design\/theme\.css)"/)[1];
@@ -83,11 +83,11 @@ test("an app in the repository's apps/ climbs to kit/ from there, and bundles", 
 
 test("the command line creates an app and says what to type next", () => {
   const folder = join(ROOT, "notes");
-  const r = spawnSync(process.execPath, [join(KIT, "packages", "cli", "node", "cli.mjs"), "create", folder, "--id", "io.rouge.Notes", "--name", "Notes"], { encoding: "utf8" });
+  const r = spawnSync(process.execPath, [join(KIT, "packages", "cli", "node", "cli.mjs"), "create", folder, "--id", "com.rougeos.Notes", "--name", "Notes"], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /Created Notes \(io\.rouge\.Notes\)/);
   assert.equal(JSON.parse(readFileSync(join(folder, "package.json"), "utf8")).kit.name, "Notes");
-  const again = spawnSync(process.execPath, [join(KIT, "packages", "cli", "node", "cli.mjs"), "create", folder, "--id", "io.rouge.Notes", "--name", "Notes"], { encoding: "utf8" });
+  const again = spawnSync(process.execPath, [join(KIT, "packages", "cli", "node", "cli.mjs"), "create", folder, "--id", "com.rougeos.Notes", "--name", "Notes"], { encoding: "utf8" });
   assert.equal(again.status, 1);
   assert.match(again.stderr, /^kit-react create: .* exists/);
 });
@@ -95,19 +95,19 @@ test("the command line creates an app and says what to type next", () => {
 test("what is refused, each with its reason", () => {
   const at = (name) => join(ROOT, name);
   const refused = [
-    [{ folder: undefined, id: "io.rouge.A", name: "A" }, /name the folder/],
-    [{ folder: ROOT, id: "io.rouge.A", name: "A" }, /exists/],
-    [{ folder: join(dirname(KIT), "outside-kit-app"), id: "io.rouge.A", name: "A" }, /not a folder of the repository's apps\//],
-    [{ folder: join(APPS, "group", "inner"), id: "io.rouge.A", name: "A" }, /not a folder of the repository's apps\//],
-    [{ folder: join(TEMPLATE, "inner"), id: "io.rouge.A", name: "A" }, /not a folder of the repository's apps\//],
+    [{ folder: undefined, id: "com.rougeos.A", name: "A" }, /name the folder/],
+    [{ folder: ROOT, id: "com.rougeos.A", name: "A" }, /exists/],
+    [{ folder: join(dirname(KIT), "outside-kit-app"), id: "com.rougeos.A", name: "A" }, /not a folder of the repository's apps\//],
+    [{ folder: join(APPS, "group", "inner"), id: "com.rougeos.A", name: "A" }, /not a folder of the repository's apps\//],
+    [{ folder: join(TEMPLATE, "inner"), id: "com.rougeos.A", name: "A" }, /not a folder of the repository's apps\//],
     [{ folder: at("a"), id: "notes", name: "Notes" }, /not an application id: it has fewer than three/],
     [{ folder: at("b"), id: undefined, name: "Notes" }, /not an application id/],
-    [{ folder: at("c"), id: "io.rouge.Notes", name: "" }, /not an app's name/],
-    [{ folder: at("d"), id: "io.rouge.Notes", name: "2 Notes" }, /not an app's name/],
-    [{ folder: at("e"), id: "io.rouge.Notes", name: "Notes!" }, /not an app's name/],
-    [{ folder: at("f"), id: "io.rouge.Notes", name: "Notes  App" }, /not an app's name/],
-    [{ folder: at("g"), id: "io.rouge.Button", name: "Button" }, /already uses/],
-    [{ folder: at("h"), id: "io.rouge.WindowFrame", name: "Window Frame" }, /already uses/],
+    [{ folder: at("c"), id: "com.rougeos.Notes", name: "" }, /not an app's name/],
+    [{ folder: at("d"), id: "com.rougeos.Notes", name: "2 Notes" }, /not an app's name/],
+    [{ folder: at("e"), id: "com.rougeos.Notes", name: "Notes!" }, /not an app's name/],
+    [{ folder: at("f"), id: "com.rougeos.Notes", name: "Notes  App" }, /not an app's name/],
+    [{ folder: at("g"), id: "com.rougeos.Button", name: "Button" }, /already uses/],
+    [{ folder: at("h"), id: "com.rougeos.WindowFrame", name: "Window Frame" }, /already uses/],
   ];
   for (const [args, why] of refused) {
     assert.throws(() => createApp(args), why, JSON.stringify(args));

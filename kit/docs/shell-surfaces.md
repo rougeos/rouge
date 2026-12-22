@@ -52,7 +52,7 @@ export const Launcher: FC<LauncherProps> = props => {
 
 | Prop | Values | What it does |
 |---|---|---|
-| `name` | a string, unique in the app | What the surface is (`background`, `menu-bar`): for the compositor's rules, the inspect interface and the tests. The display server knows it as the app's id and this name (`io.rouge.Dock.dock`). |
+| `name` | a string, unique in the app | What the surface is (`background`, `menu-bar`): for the compositor's rules, the inspect interface and the tests. The display server knows it as the app's id and this name (`com.rougeos.Dock.dock`). |
 | `level` | `background`, `belowWindows`, `aboveWindows`, `aboveAll` | What it sits between: under everything; above the background and under the windows; above the windows and under a full-screen window; above everything. |
 | `edge` | `top`, `bottom`, `left`, `right`; none | The edge it is attached to. None: it fills the display. |
 | `align` | `stretch` (default), `start`, `center`, `end` | Along its edge: the edge's whole length, or its content's length at the start, center or end. |
@@ -245,7 +245,7 @@ Declared once, in the `kit` section of the app's `package.json`:
 ```json
 {
   "name": "@rouge-apps/dock",
-  "kit": { "id": "io.rouge.Dock", "name": "Dock", "hasWindow": false }
+  "kit": { "id": "com.rougeos.Dock", "name": "Dock", "hasWindow": false }
 }
 ```
 
@@ -253,7 +253,7 @@ Declared once, in the `kit` section of the app's `package.json`:
   window to its desktop file. `kit-react build` refuses an id Flatpak would refuse (at most 255
   characters; at least three elements separated by dots; each of letters, digits, `_` and `-`, not
   empty and not starting with a digit; `-` only in the last element). Our own apps' ids are under
-  one namespace, `io.rouge`, written in one place (`APP_ID_NAMESPACE` in
+  one namespace, `com.rougeos`, written in one place (`APP_ID_NAMESPACE` in
   `packages/cli/node/declaration.mjs`); an id outside it is said in a warning, not refused.
 - **How it reaches the window**: `kit-react start` and `dev` read the declaration and give the id
   to the native module (`KIT_APP_ID`), which gives it to the renderer before anything opens: it is
