@@ -46,8 +46,12 @@ it while the saved choice stays the same. So two cases are written out, each wit
 - **An explicitly chosen app is removed while another is installed.** The saved choice stays in
   the person's file: its line stays after the app is removed (OS coordinator, seen on the
   image). That GIO then skips it is the OS coordinator's reading, not tried yet: the image had no
-  cache, so no app was listed for any kind. The next open asks before another app is used, and a
-  reinstall brings the choice back. That reinstall is a check of the desktop's suite.
+  cache, so no app was listed for any kind. A saved choice whose app is unavailable comes before
+  the image's list and the only candidate: the next open shows the chooser before any other app
+  is used, even when only one is left. Choosing there once keeps the saved choice; "always"
+  replaces it. A reinstall brings the choice back. The lookup's skipping, the reinstall and the
+  other installed app are not yet tried on the image; the reinstall is a check of the desktop's
+  suite (apps coordinator).
 
 An `[Added Associations]` line is never taken as proof that an app can open a kind. `gio mime`
 writes one beside each default it sets, and it stays after the default moves on (OS
@@ -124,12 +128,16 @@ act, through this entry point or the portal (apps and OS coordinators).
 
 ## Settings
 
-T372's catalog has Default Apps with Web Browser, Mail and PDF Documents. Those stay easy to find.
+T372's catalog, today's prototype, has Default Apps with Web Browser, Mail and PDF Documents;
+which of them stay in Settings waits on Q504 (one of T572's options leaves PDF to Files only).
+The common entries stay easy to find.
 The apps coordinator proposes, behind them, a searchable list by kind (common names and
 extensions), each with its current app; a reset to the system's choice comes with the way back
 above, not in the first build. Links (web, mail) are
 told apart from local files: they are `x-scheme-handler/…` kinds in the same file, shown in their
-own group. Settings, Files and the desktop read the same effective choice, and each reads it
+own group. A handler for a scheme is valid only when an installed entry declares that scheme; the
+schemes are checked on their own, apart from the MIME database of local files (apps
+coordinator). Settings, Files and the desktop read the same effective choice, and each reads it
 again after a change made elsewhere. How far this page goes is the owner's (T572, Q504).
 
 ## What must never be reachable this way
