@@ -3,6 +3,7 @@
 // component, menus) and written in the platform's own notation by `formatShortcut` (⇧⌘K on
 // macOS, Ctrl+Shift+K elsewhere). Mod is Command on macOS and Ctrl elsewhere. It moved here from
 // the component library (T094), which imports it, so that the table and the hints read one text.
+import { t, type Msg, type Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -38,23 +39,24 @@ export interface Stroke {
 // Constants.
 //
 
-/** Key names written as words, where the platform writes them so (D75: one place to translate). */
-export const KEY_WORDS: Record<string, string> = {
-  Space: "Space",
-  Ctrl: "Ctrl",
-  Alt: "Alt",
-  Shift: "Shift",
-  Super: "Super",
-  Esc: "Esc",
-  Enter: "Enter",
-  Backspace: "Backspace",
-  Delete: "Delete",
-  Tab: "Tab",
-  Home: "Home",
-  End: "End",
-  PageUp: "Page Up",
-  PageDown: "Page Down",
-  Insert: "Insert",
+/** Key names written as words, where the platform writes them so: messages, with the context
+ *  "key" (D75, D95). */
+export const KEY_WORDS: Record<string, Msg> = {
+  Space: t({ context: "key" })`Space`,
+  Ctrl: t({ context: "key" })`Ctrl`,
+  Alt: t({ context: "key" })`Alt`,
+  Shift: t({ context: "key" })`Shift`,
+  Super: t({ context: "key" })`Super`,
+  Esc: t({ context: "key" })`Esc`,
+  Enter: t({ context: "key" })`Enter`,
+  Backspace: t({ context: "key" })`Backspace`,
+  Delete: t({ context: "key" })`Delete`,
+  Tab: t({ context: "key" })`Tab`,
+  Home: t({ context: "key" })`Home`,
+  End: t({ context: "key" })`End`,
+  PageUp: t({ context: "key" })`Page Up`,
+  PageDown: t({ context: "key" })`Page Down`,
+  Insert: t({ context: "key" })`Insert`,
 };
 
 const MODIFIERS: Record<string, Modifier> = { Mod: "mod", Shift: "shift", Alt: "alt", Ctrl: "ctrl", Meta: "meta" };
@@ -72,8 +74,8 @@ const NAMES: Record<string, string> = Object.fromEntries(Object.entries(KEYS).fi
 
 // Symbols are the same in every language; key names written as words come from KEY_WORDS.
 const K = KEY_WORDS;
-const MAC: Record<string, string> = { Ctrl: "⌃", Alt: "⌥", Shift: "⇧", Mod: "⌘", Meta: "⌘", Enter: "↩", Escape: "⎋", Backspace: "⌫", Delete: "⌦", Tab: "⇥", Up: "↑", Down: "↓", Left: "←", Right: "→", Space: K.Space! };
-const OTHER: Record<string, string> = { Ctrl: K.Ctrl!, Mod: K.Ctrl!, Alt: K.Alt!, Shift: K.Shift!, Meta: K.Super!, Escape: K.Esc!, Space: K.Space!, Enter: K.Enter!, Backspace: K.Backspace!, Delete: K.Delete!, Tab: K.Tab!, Up: "↑", Down: "↓", Left: "←", Right: "→" };
+const MAC: Record<string, Text> = { Ctrl: "⌃", Alt: "⌥", Shift: "⇧", Mod: "⌘", Meta: "⌘", Enter: "↩", Escape: "⎋", Backspace: "⌫", Delete: "⌦", Tab: "⇥", Up: "↑", Down: "↓", Left: "←", Right: "→", Space: K.Space! };
+const OTHER: Record<string, Text> = { Ctrl: K.Ctrl!, Mod: K.Ctrl!, Alt: K.Alt!, Shift: K.Shift!, Meta: K.Super!, Escape: K.Esc!, Space: K.Space!, Enter: K.Enter!, Backspace: K.Backspace!, Delete: K.Delete!, Tab: K.Tab!, Up: "↑", Down: "↓", Left: "←", Right: "→" };
 
 /** The platform the app runs on. */
 export function currentPlatform(): Platform {
@@ -126,7 +128,7 @@ export function shortcutKeys(shortcut: string, platform: Platform = currentPlatf
     const mods = s.modifiers.map((m) => (platform === "other" && m === "mod" ? "ctrl" : m));
     const names = ORDER.filter((m) => mods.includes(m)).map((m) => MODIFIER_NAMES[m]);
     const key = NAMES[s.key] ?? s.key;
-    const word = (k: string) => (platform === "mac" ? MAC[k] : OTHER[k]) ?? K[k] ?? (k.length === 1 ? k.toUpperCase() : k);
+    const word = (k: string) => String((platform === "mac" ? MAC[k] : OTHER[k]) ?? K[k] ?? (k.length === 1 ? k.toUpperCase() : k));
     return [...names.map(word), word(key)];
   });
 }

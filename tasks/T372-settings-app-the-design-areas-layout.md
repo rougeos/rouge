@@ -5,7 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T01:19Z
+updated: 2026-12-22T03:24Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
 ---
@@ -85,3 +85,7 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - Two new canvas entries; the map's battery entry lists the data each part needs from the base system.
   - Charts drawn from views (no chart component in the framework); noted for T279.
   - Checked: type-check clean; both entries rendered off-screen in light and dark and read.
+- 2026-12-22T03:24Z No word from the owner in the thread since iteration 1 (about 3 hours; iterations 1 to 3 posted). Listening on the task with tools/task listen.
+  - The new rule on localized text applies to the prototype's words (now in a local strings table); asked the coordinator whether to convert now or after the owner's choice.
+- 2026-12-22T03:24Z The prototype keeps its words in a local table of strings, from before the localization package was on main. Ruled by the coordinator: it is converted to the localized form once the owner has chosen the organization, as the first step of verification, not in the middle of the round (it touches every file the owner is looking at, with nothing they would see change). Screens added during the round are written localized from the start.
+- 2026-12-22T03:24Z Coordinator: the text is converted to localized form (Tr, t, no strings table) once the owner has chosen the organization, as the first step of verification. New screens added in the round are written localized from the start.

@@ -1,11 +1,11 @@
 ---
 id: T042
 title: Rebase the renderer fork on upstream (first weekly rebase)
-status: in-progress
+status: done
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T03:11Z
+updated: 2026-12-22T03:20Z
 ---
 
 ## Goal
@@ -57,10 +57,10 @@ Lean: 1
 
 ## Done when
 
-- [ ] A dated branch of the fork with our patches on upstream's head; patches upstream made unnecessary dropped, each with a note.
-- [ ] The pin moved; full suites pass on Linux; the canvas checked on the owner's Mac.
-- [ ] The patch notes' upstream base updated; the next weekly rebase created as a task.
-- [ ] Checked by the coordinator and on main.
+- [x] A dated branch of the fork with our patches on upstream's head; patches upstream made unnecessary dropped, each with a note.
+- [x] The pin moved; full suites pass on Linux; the canvas checked on the owner's Mac.
+- [x] The patch notes' upstream base updated; the next weekly rebase created as a task.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -493,3 +493,30 @@ Lean: 1
   - A landing detail: the landing script's scan for attribution lines matched the words 'regenerated without' in the patch notes; a false match, the pattern now matches whole words only.
   - Next: the Mac module rebuilt and the owner's canvas and Tasks app reopened on it; localization stage 2 merges and lands; the image's next pin carries the element changes, gated on what drew a window in the image's own graphics run; the next rebase is a task in two to four weeks.
   - For the owner: spell checking at this pin uses the renderer's own engine (MIT), no longer the MPL-2.0 crate that D211 allowed.
+- 2026-12-22T03:20Z The Mac side, looked at by the coordinator: the native module rebuilt at the new pin (2m29s), the owner's canvas and Tasks app reopened on it. Both windows report that the GPU drew them (the Mac's own GPU), the canvas loaded its 291 entries from 56 files, and the Tasks app shows the board. This is the first reading of the ported renderer on a real GPU; on Linux that reading still waits for the image's next pin.
+- 2026-12-22T03:20Z checked: A dated branch of the fork with our patches on upstream's head; patches upstream made unnecessary dropped, each with a note.
+- 2026-12-22T03:20Z checked: The pin moved; full suites pass on Linux; the canvas checked on the owner's Mac.
+- 2026-12-22T03:20Z checked: The patch notes' upstream base updated; the next weekly rebase created as a task.
+- 2026-12-22T03:20Z checked: Checked by the coordinator and on main.
+- 2026-12-22T03:20Z done
+
+## Result
+
+On main since 2026-12-22 (083ccff0): the renderer's pin is our patches ported onto upstream's head of 2026-12-21 (fork tag pin-2026-12-22b).
+
+What was read by the coordinator before landing: the final run, green on every job on arm64 and x86_64, with the macOS compile and the painter's check against our compositor.
+
+What was looked at after: the Mac module rebuilt at the new pin, the owner's canvas and Tasks app reopened on it (both windows drawn by the Mac's GPU, 291 canvas entries loaded), and an entry rendered off screen and viewed (text, fonts, code colors and a field all as before).
+
+What came with it:
+- a table of what proves each patch we carry;
+- three new checks: a window forced onto the GPU path is seen to present, three entries drawn by the GPU path match the CPU path within 1 of 255, and word breaks;
+- the written reading of upstream's direction (kit/docs/renderer-upstream/2026-12-21.md).
+
+Not verified, and where it will be:
+- the GPU path on a real GPU on Linux: the checks run it on software Vulkan only. The image's next pin is gated on what drew a window in the image's own graphics run, then on the lab machine (the OS coordinator).
+- the image's elements at the new pin (T299, the image agent).
+
+Follow-ups: the next move is T385 (due 2027-01-04 to 2027-01-18); an app started on a missing bundle shows a blank window (T384, found here).
+
+For the owner: spell checking now uses the renderer's own engine (MIT), no longer the MPL-2.0 crate that D211 allowed.

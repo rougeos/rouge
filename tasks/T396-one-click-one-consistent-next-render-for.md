@@ -1,0 +1,45 @@
+---
+id: T396
+title: One click, one consistent next render for live SQLite queries
+status: in-progress
+owner: live-query agent
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T03:39Z
+parent: T391
+---
+
+## Goal
+
+The owner, 2026-12-21
+
+“The sync part is really important, as it gives UI apps a much better feel when everything updates in a single cycle after a click.”
+
+Every database-backed app needs the first render after a successful local commit to read the new state throughout the window (D41, D70). Identical live reads share their work automatically.
+
+A small check can mount two controllers reading the same ordered list and another reading a count. A click inserts two rows in one transaction. Capture the very first render after commit and the first resulting frame. Polling for the final value can miss a stale or mixed frame.
+
+## Done when
+
+- [ ] The click publishes once after the commit. Both lists and the count reflect both inserts on the next render. No stale or mixed result is presented while waiting for a later refresh.
+- [ ] The two identical mounted reads issue one initial query and one rerun for the commit. Count actual SQL reads separately from React render counts.
+- [ ] Rollback exposes no changes. A new reader mounted across a commit sees the current result, and unrelated writes leave the list alone.
+
+## Log
+
+- 2026-12-22T03:35Z started
+- 2026-12-22T03:35Z assigned: live-query agent
+- 2026-12-22T03:35Z Given by the coordinator to the agent that has T394 and T393, on the same branch: first as an acceptance check at two levels (a unit test that counts SQL runs apart from renders, and a behaviour check in a real window that reads the first frame presented after the click), a fix only if the check finds a fault. From the source, a commit publishes once and every changed query is re-run before any reader is told; the check is what says the frame agrees.
+- 2026-12-22T03:35Z The apps' coordinator relays that the owner allows reuse of the reference app's own live-query and caching code for T393, T394 and T396. Not acted on: a relay between agents is not the owner's word to this coordinator, and it widens a standing limit (that repository is private, read only on the owner's direct instruction, nothing copied here). Asked of the owner directly; the three tasks go on from our own code meanwhile.
+- 2026-12-22T03:36Z Joined T394 and T393 on the branch kit/t394-live-query (by the coordinator). Unit test first in the live-query package, then one behaviour check in a real window.
+- 2026-12-22T03:36Z Confirmed by the owner to this coordinator, 2026-12-21, asked whether agents may reuse the reference app's live-query code:
+  - "Yes, we own [the reference app's repository] fully."
+  - So the agent on T394, T393 and T396 reads the reference app's live-query layer (read only) and ports what fits into our package, in our style: batching of publishes, the revision kept between a render and its subscription, deduplication of identical requests, and its tests as cases. In tracked files it stays "the reference app"; no dependency comes over without the coordinator's word; the report says what was taken.
+- 2026-12-22T03:37Z The owner, 2026-12-21, to this coordinator, on how the reference app's code is to be used:
+  - "Don't just blindly re-use, I'm sure there's potential for improvements. But yes, there are no limits to how much we can pull from [the reference app], it's our app."
+  - So the agent reads the reference's live-query layer critically: what it does well is ported, what can be better is made better, and its report says what was taken and what was changed.
+- 2026-12-22T03:39Z Compared with the reference app's live-query layer (read only), as the coordinator asked. What it changes in the plan:
+  - Taken, improved: an entry made by a render is dropped in a microtask if nobody subscribes, and a late subscription re-attaches it, re-running it only when a write to its tables came after its run (a revision per table). Ours also counts a write by another process as a write to every table, which the reference, with one writer, does not need.
+  - Taken: a publish re-runs its queries in one read transaction, so a write by another process cannot land between two of them (no mixed frame).
+  - Taken: the publish after a commit runs outside the transaction's error path; a nested transaction reuses the outer one.
+  - Not taken as is: the reference keeps a failed refresh's last result and only logs it; ours gives the error to that query's readers (T394).

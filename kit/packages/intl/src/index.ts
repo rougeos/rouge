@@ -6,7 +6,7 @@ export { Plural, type PluralProps } from "./plural.ts";
 export { Ordinal } from "./ordinal.ts";
 export { Select } from "./select.ts";
 export { t, plural, ordinal, select, type MessageOptions, type PluralForms, type SelectForms } from "./t.ts";
-export { Msg, msg, isMsg, MESSAGE, type Text } from "./msg.ts";
+export { Msg, msg, isMsg, MESSAGE, sourceOf, type Text } from "./msg.ts";
 export { useLocale, type Locale } from "./useLocale.ts";
 export { currentLanguage, setLanguage, type Language } from "./language.ts";
 export { parseMessage, writeMessage, formatMessage, MessageSyntaxError, type Message, type FormattedPart } from "./messageFormat.ts";

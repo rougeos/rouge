@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:09Z
+updated: 2026-12-22T03:38Z
 ---
 
 ## Goal
@@ -124,3 +124,7 @@ It is the look of every window on the first machine the owner tries.
   - The compositor bounds the number of subsurfaces a client may have nowhere; the README's paragraph on floods now says so, with this measurement.
 - 2026-12-22T03:09Z The bound's check, judged only on an unloaded machine (UNJUDGED otherwise, as the frame time checks): 5.79 ms over the corner against 4.28 in the middle, PASS. Over four runs the middle median was 4.23 to 4.32 ms; the corner 17.34 before the bound, 5.50 and 5.79 after.
   - corners_review measured with it: gles 10.2 s, pixman 1.2 s (table: 15 and 2). With four parts, gles corners_review falls in part 3, pixman in part 1 (parts of 291 to 292 s).
+- 2026-12-22T03:38Z Merged main at c4222a49 (T382) cleanly. Whole check on the merged tree, remote machine: OpenGL ES and pixman PASS 0 failed; 48 unit tests pass; clippy found one manual multiple-of in the probe, fixed, then clean.
+  - The overlap bound on that tree: 5.52 ms over the corner against 4.48 in the middle (free cores 17.9 and 18.0, waited 2% and 4%).
+  - In four parts both corners_review steps fall in part 2 (parts of 294 to 295 s).
+  - Pushed kit/t377-gles-corners at 00c0e653, once, no job named: desktop run 50964836774 in progress.

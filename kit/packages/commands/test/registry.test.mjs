@@ -202,10 +202,10 @@ test("menus: items resolved from the registry; a role stands in only where nothi
     role("copy"),
   ];
   let m = r.resolveMenu(tree);
-  assert.deepEqual(m[0], { kind: "command", value: "file.new", id: "file.new", title: "New", shortcut: "Mod+N", isEnabled: false, isChecked: undefined, isRole: false });
-  assert.equal(m[1].items[1].title, "Second Tab");
+  assert.deepEqual({ ...m[0], title: String(m[0].title) }, { kind: "command", value: "file.new", id: "file.new", title: "New", shortcut: "Mod+N", isEnabled: false, isChecked: undefined, isRole: false });
+  assert.equal(String(m[1].items[1].title), "Second Tab");
   assert.equal(m[1].items[1].shortcut, undefined, "an item with its own input does not show the command's stroke");
-  assert.deepEqual([m[3].isRole, m[3].isEnabled, m[3].title, m[3].shortcut], [true, false, "Copy", "Mod+C"]);
+  assert.deepEqual([m[3].isRole, m[3].isEnabled, String(m[3].title), m[3].shortcut], [true, false, "Copy", "Mod+C"]);
   // A disabled handler still claims its command: the role no longer stands in.
   const reg = r.register(r.root, Copy, () => ran.push("copy"), { isEnabled: false, isChecked: true });
   m = r.resolveMenu(tree);

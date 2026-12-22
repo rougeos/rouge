@@ -13,8 +13,8 @@ import { check, copy } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { useEffect, useMemo, useRef, useState, type FC } from "react";
 import { Button } from "./button.tsx";
-import { strings } from "./strings.ts";
 import { drawnRuns, tokenize, type SyntaxLanguage, type TokenKind, type TokenLines } from "./syntax.ts";
+import { Tr, type Text } from "@rouge-kit/intl";
 
 //
 // Constants.
@@ -54,7 +54,7 @@ export interface CodeViewProps {
   readonly language: SyntaxLanguage;
   /** The header's name for the code ("TSX", "Rust"); without it, and without `badge` and
    *  `onCopy`, there is no header. */
-  readonly title?: string;
+  readonly title?: Text;
   /** A short word in a capsule after the title ("Proposed"). */
   readonly badge?: string;
   /** One line under the header, in secondary ink. */
@@ -62,7 +62,7 @@ export interface CodeViewProps {
   /** Numbers in a column before the lines. Off by default. */
   readonly hasLineNumbers?: boolean;
   /** The accessible name; default: the title. */
-  readonly label?: string;
+  readonly label?: Text;
   readonly testID?: string;
   /** Puts the text on the clipboard; true (or a promise of true) once it is there. With it, the
    *  header shows a Copy button that reads "Copied" for 1.5 s after a copy that succeeded. */
@@ -213,7 +213,7 @@ export const CodeView: FC<CodeViewProps> = props => {
           <Spacer />
           {onCopy ? (
             <Button variant="light" isBare size="small" icon={isCopied ? check : copy} onPress={press} testID={testID && `${testID}-copy`}>
-              {isCopied ? strings.copied : strings.copy}
+              {isCopied ? <Tr>Copied</Tr> : <Tr>Copy</Tr>}
             </Button>
           ) : undefined}
         </Header>
