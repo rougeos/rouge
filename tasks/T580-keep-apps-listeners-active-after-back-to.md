@@ -1,7 +1,7 @@
 ---
 id: T580
 title: Keep Apps listeners active after back-to-back deliveries
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-22
@@ -31,3 +31,12 @@ Verify that separate task and agentcom subscriptions resume after closely spaced
 - 2026-12-22T22:02Z The independent watch now checks incoming message IDs every five seconds, including when the primary has already restarted. It repeats a continuing outage alert after 15 seconds and once more a minute later.
   - Both the primary and this conversation received a real Kit update and the two IDs of a final test batch. The backup skipped an outgoing health check. Eight test messages in all reached the live mailbox. Both channels were listening again with nothing pending.
 - 2026-12-22T22:02Z checked: Record what recovered and how to check both subscriptions after an interruption.
+- 2026-12-22T22:02Z done
+
+## Result
+
+The coordinator runs the mailbox and board waits separately. An independent watch forwards incoming message IDs and checks the registrations. The recovery instructions are on main in 25c57616a.
+
+Eight live mailbox probes arrived. Both isolated board listeners saw all six changes once, including a reply made while the primary was stopped. A real Kit message and the last test batch also reached this conversation through the backup.
+
+The independent watch needs a running session. T525 covers waking an idle conversation.
