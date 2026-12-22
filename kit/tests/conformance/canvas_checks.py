@@ -55,7 +55,7 @@ def t_clean_install():
         shutil.copy(os.path.join(top, f), copy)
     for d in ("kit", "apps"):
         if os.path.isdir(os.path.join(top, d)):
-            shutil.copytree(os.path.join(top, d), os.path.join(copy, d), symlinks=True, ignore=lambda d, names: [n for n in names if n in skip])
+            shutil.copytree(os.path.join(top, d), os.path.join(copy, d), symlinks=True, ignore=lambda _, names: [n for n in names if n in skip])
     os.symlink(os.path.join(kit, "target"), os.path.join(copy, "kit", "target"))  # the native module, built
     t = time.time()
     p = subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=copy, capture_output=True, text=True, timeout=300)
