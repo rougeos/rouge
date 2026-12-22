@@ -139,9 +139,11 @@ pub(crate) fn catch_signals() {
             // SAFETY: the first call only reads the current action into `old`; `on_signal` only
             // calls functions that are safe in a signal handler.
             unsafe {
-                // A signal the process was started with ignored stays ignored: an app started
-                // under `nohup` keeps running at the hang-up, and a shell's background job keeps
-                // ignoring Ctrl-C.
+                // A signal the process was started with ignored stays ignored (`nohup`, a shell's
+                // background job), where the runtime has kept it so. Node does not: it sets an
+                // inherited ignored signal back to its default as it starts, before this runs
+                // (seen with Node 26 on Linux, T432; test/closing.py, `ignored`), so under Node a
+                // hang-up ends a `nohup` app, with the event, as it ended it before without one.
                 let mut old: libc::sigaction = std::mem::zeroed();
                 if libc::sigaction(sig, std::ptr::null(), &mut old) == 0 && old.sa_sigaction == libc::SIG_IGN {
                     continue;
