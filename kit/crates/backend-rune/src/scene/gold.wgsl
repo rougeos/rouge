@@ -60,7 +60,8 @@ struct U {
     // of the shape against what is behind it; w: how much the shape blurs at the end of the move,
     // in points.
     enter: vec4f,
-    // The ground's color, linear.
+    // The ground's color, linear; w: over how deep a band a flake near the lens fades as the camera
+    // passes it (0: at once).
     ground: vec4f,
     // The flare's color, linear.
     flare: vec4f,
@@ -347,9 +348,15 @@ fn vs_gold(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     // ones grow, blur and pass by the edges; those it reaches are gone.
     let e = u.enter.x;
     let ease = select(e * e * (3.0 - 2.0 * e), e, u.field.y > 0.5);
+    let rest = p.z;
     p.z -= u.enter.y * 1.8 * ease;
     if (p.z < 0.2) {
         keep = 0.0;
+    } else if (u.ground.w > 0.0 && e > 0.0) {
+        // Fading over a band in front of the lens instead (T310: locking, the flakes the camera
+        // leaves behind came back all at once at the end): full again by the flake's own depth at
+        // rest, so that nothing changes when the move ends.
+        keep *= smoothstep(0.2, max(min(0.2 + u.ground.w, rest), 0.201), p.z);
     }
     p.z = max(p.z, 0.2);
 

@@ -422,6 +422,7 @@ fn fill_uniform(u: &mut [f32; 64], p: &Params, progress: Option<f32>, quarter: [
     u[47] = p.time_blur;
     u[38] = p.corner_radius;
     u[36] = p.streak;
+    u[51] = p.lens_fade;
     // The progress is already on the interface's curve: the shader takes it as it is.
     u[37] = if p.enter_curve.is_some() { 1.0 } else { 0.0 };
     u[48..51].copy_from_slice(&pal.ground);
@@ -542,6 +543,12 @@ mod tests {
         assert_eq!((b[37], b[38]), (1.0, 16.0));
         let differ: Vec<usize> = (0..64).filter(|&i| a[i] != b[i]).collect();
         assert_eq!(differ, vec![37, 38]);
+        // The fade at the lens (locking): ground.w, apart from the ground's color.
+        let faded = Params::read(super::super::Kind::Gold, Some(&m(&[("lensFade", 0.6)])));
+        let mut c = [0.0; 64];
+        fill_uniform(&mut c, &faded, Some(0.5), [10, 10], None);
+        assert_eq!((a[51], c[51]), (0.0, 0.6));
+        assert_eq!((0..64).filter(|&i| a[i] != c[i]).collect::<Vec<_>>(), vec![51]);
     }
 
     #[test]

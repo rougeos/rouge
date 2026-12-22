@@ -98,6 +98,10 @@ struct Params {
     /// Gold only: how much a flake streaks as the camera passes it (`streak`, 1 as designed, 0 none;
     /// T310: "The flake get distorted during the animation. Could we not?").
     streak: f32,
+    /// Gold only: over how deep a band, in scene units, a flake near the lens fades out as the
+    /// camera reaches it and back in as the camera leaves it (`lensFade`; 0: it is gone or back at
+    /// once). The lock screen gives it when locking, where the flakes come back at the end (T310).
+    lens_fade: f32,
     /// Gold only: how much the shape (the clock's time) blurs, in points, at the end of the move
     /// (`timeBlur`; T310: the time blurs with the rest of the interface).
     time_blur: f32,
@@ -161,6 +165,7 @@ impl Params {
             time_blur: get("timeBlur", 0.0).clamp(0.0, 24.0),
             corner_radius: get("cornerRadius", 0.0).clamp(0.0, 64.0),
             streak: get("streak", 1.0).clamp(0.0, 2.0),
+            lens_fade: get("lensFade", 0.0).clamp(0.0, 3.0),
             enter_curve: match (p.and_then(|m| m.get("enterX1")), p.and_then(|m| m.get("enterY1")), p.and_then(|m| m.get("enterX2")), p.and_then(|m| m.get("enterY2"))) {
                 (Some(&x1), Some(&y1), Some(&x2), Some(&y2)) if [x1, y1, x2, y2].iter().all(|v| v.is_finite()) => Some([x1.clamp(0.0, 1.0), y1, x2.clamp(0.0, 1.0), y2]),
                 _ => None,

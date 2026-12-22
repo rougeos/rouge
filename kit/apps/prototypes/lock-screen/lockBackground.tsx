@@ -64,6 +64,8 @@ interface LockBackgroundProps {
   readonly curve?: readonly [number, number, number, number];
   /** How much a flake streaks as the camera passes it (T310). */
   readonly streak?: number;
+  /** The gold: over how deep a band a flake near the lens fades as the camera passes it (T310). */
+  readonly lensFade?: number;
   readonly enterAt?: number;
   /** The gold: how long a change of color takes, in seconds (T310). */
   readonly colorLength?: number;
@@ -109,7 +111,7 @@ const Veil = tiwi.view`
 //
 
 export const LockBackground: FC<LockBackgroundProps> = props => {
-  const { kind, person, w, h, color, speed, density, isFrozen, time, isLean, focus, brightness, rays, light, shine, shapeOf, isEntering, enterLength, travel, enterAt, isReversed, curve, streak, colorLength, cornerRadius } = props;
+  const { kind, person, w, h, color, speed, density, isFrozen, time, isLean, focus, brightness, rays, light, shine, shapeOf, isEntering, enterLength, travel, enterAt, isReversed, curve, streak, lensFade, colorLength, cornerRadius } = props;
 
   return (
     <>
@@ -122,7 +124,7 @@ export const LockBackground: FC<LockBackgroundProps> = props => {
       {kind === "bands" ? <BandsBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} isLean={isLean} /> : null}
       {kind === "dunes" ? <DunesBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} /> : null}
       {kind === "dust" ? <DustBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} time={time} focus={focus} brightness={brightness} /> : null}
-      {kind === "gold" ? <GoldBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} time={time} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={shapeOf} layer={shapeOf ? "behind" : undefined} isEntering={isEntering} enterLength={enterLength} travel={travel} enterAt={enterAt} isReversed={isReversed} curve={curve} streak={streak} cornerRadius={cornerRadius} colorLength={colorLength} /> : null}
+      {kind === "gold" ? <GoldBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} time={time} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={shapeOf} layer={shapeOf ? "behind" : undefined} isEntering={isEntering} enterLength={enterLength} travel={travel} enterAt={enterAt} isReversed={isReversed} curve={curve} streak={streak} lensFade={lensFade} cornerRadius={cornerRadius} colorLength={colorLength} /> : null}
       {isOwnWallpaper(kind) && person ? (
         <Fill role="none" style={{ abs: [0, 0], w, h }}>
           {/* Another person chosen: their wallpaper crosses in (T310). */}

@@ -111,6 +111,10 @@ const SIGN_IN_LENGTH: Record<string, number> = { "0.8 s": 0.8, "0.9 s": 0.9, "1 
 const TRAVEL: Record<string, number> = { "0.4": 0.4, "1": 1, "1.6": 1.6, "2.4": 2.4, "3.2": 3.2 };
 /** T310: "The flake get distorted during the animation. Could we not?" */
 const STREAKS: Record<string, number> = { "keep their shape": 0, "streak (before)": 1 };
+/** T310, 16:19Z, of locking: "the end is too brutal". As the camera goes back, the flakes it had
+ *  passed came back all at once, large, near the lens, at the end of the move: they fade in now,
+ *  over this band of depth (the scene's units). */
+const LENS_FADES: Record<string, number> = { "fade in": 0.6, "fade in slowly": 1.2, "all at once (before)": 0 };
 /** T310: "the animation curve feels wrong. I want something much smoother." (11:37Z), then "The
  *  start should be SMOOTH and the end as well. Like a very soft landing." (11:57Z). The lock
  *  screen, the desktop, the blur and the flight through the flakes all take the one curve, played
@@ -365,6 +369,7 @@ const Live: FC = () => {
   const [person, setPerson] = useState<LockUser>(USERS[0]!);
   const [travelName, setTravelName] = useState("1.6");
   const [streakName, setStreakName] = useState("keep their shape");
+  const [lensFadeName, setLensFadeName] = useState("fade in slowly");
   const k = useKnobs({
     color: knob<string>("person", Object.keys(COLORS)),
     speed: knob<string>("normal", Object.keys(SPEEDS)),
@@ -469,7 +474,7 @@ const Live: FC = () => {
       sessionPlace={sessionPlace}
       minutes={minutes}
       machine={machine}
-      leaving={phase === "leaving" ? { length, travel: TRAVEL[travelName] ?? 1.6, streak: STREAKS[streakName] ?? 0, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, curve, at: holdAt, isReduced: k.reduceMotion } : phase === "locking" ? { length, travel: TRAVEL[travelName] ?? 1.6, streak: STREAKS[streakName] ?? 0, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, curve, isReduced: k.reduceMotion, isArriving: true } : undefined}
+      leaving={phase === "leaving" ? { length, travel: TRAVEL[travelName] ?? 1.6, streak: STREAKS[streakName] ?? 0, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, curve, at: holdAt, isReduced: k.reduceMotion } : phase === "locking" ? { length, travel: TRAVEL[travelName] ?? 1.6, streak: STREAKS[streakName] ?? 0, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, curve, isReduced: k.reduceMotion, isArriving: true, lensFade: LENS_FADES[lensFadeName] ?? 0 } : undefined}
     />
   );
   const corner = k.corners === 16 ? "r16" : k.corners === 22 ? "r22" : "square";
@@ -531,6 +536,10 @@ const Live: FC = () => {
         <Control>
           <ControlLabel>Flakes during the move</ControlLabel>
           <SegmentedControl label="Flakes during the move" options={Object.keys(STREAKS).map(t => ({ value: t, label: t }))} value={streakName} size="small" testID="lock-streak" onChange={setStreakName} />
+        </Control>
+        <Control>
+          <ControlLabel>Flakes at the end of locking</ControlLabel>
+          <SegmentedControl label="Flakes at the end of locking" options={Object.keys(LENS_FADES).map(t => ({ value: t, label: t }))} value={lensFadeName} size="small" testID="lock-lens-fade" onChange={setLensFadeName} />
         </Control>
         {phase === "locked" || phase === "locking" ? null : <Button testID="lock-sign-out" onPress={lockAgain}>Lock again</Button>}
         {NOTES.map(n => <Note key={n}>{n}</Note>)}

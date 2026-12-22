@@ -91,6 +91,7 @@ It takes the dust's numbers (`red`, `green`, `blue` default 0.86, 0.67, 0.38; `d
 | `enterAt` | absent | The move held at this point of it, 0 to 1 (previews, the canvas's "hold at"). |
 | `enterReverse` | 0 | 1: the move runs backward, from the end to the camera at rest (locking, T310). |
 | `enterX1`, `enterY1`, `enterX2`, `enterY2` | absent | The move's curve, a CSS `cubic-bezier`, so that the flight follows the interface's own move exactly (T310); all four or none. Without them, a smoothstep. |
+| `lensFade` | 0 | Over how deep a band in front of the lens, in scene units, a flake fades as the camera reaches it or leaves it, instead of going or coming back at once; full again by its own depth at rest, so the end of the move changes nothing. The lock screen gives 0.6 when locking, where the camera goes back and the flakes it had passed come back near the lens at the end (T310). |
 | `streak` | 1 | How much a near flake streaks outward as the camera passes it: 1 as first designed, 0 none (the flake keeps its shape and only grows), 2 at most. |
 | `timeBlur` | 0 | How much the shape blurs at the end of the move, in points, so that it blurs with the interface around it (the interface's own blur does not reach the scene's drawing of it). |
 | `cornerRadius` | 0 | The screen's corner radius in points: the scene rounds its own corners (the renderer clips a scene to its element's rectangle only, so a rounded screen around it would show it in the corners). |
