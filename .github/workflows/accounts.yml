@@ -128,8 +128,9 @@ jobs:
           short-3) args=(--parts P-kill,CDE,B-restart --short) ;;
           # The ordinary path, then the Flatpak tests (F1 to F3, F5 to F7,
           # spec 03), then F4, the one with the network (a real Flathub
-          # install, UNJUDGED when the network or Flathub is the cause).
-          O) args=(--parts O,FP,F4,SV) ;;
+          # install, UNJUDGED when the network or Flathub is the cause), the
+          # service skeleton, and the containers (CT1 to CT8, T215).
+          O) args=(--parts O,FP,F4,SV,CT) ;;
           *) args=(--parts "${{ matrix.part }}") ;;
         esac
         sudo env PATH="$PATH" python3 os/tests/accounts.py --disk out/test.raw --keys "$RUNNER_TEMP/keys" \
@@ -185,7 +186,7 @@ jobs:
         [ "${{ inputs.mode }}" = full ] && want="A B-power B-restart B-frontend C D E F P-power-1 P-power-2 P-power-3 P-kill-1 P-kill-2"
         # Only some parts asked for: those (CDE reports as C, D and E).
         if [ -n '${{ inputs.parts }}' ]; then
-          want=$(echo '${{ inputs.parts }}' | tr -d '[]" ' | tr ',' ' ' | sed 's/\bCDE\b/C D E/; s/\bO\b//')
+          want=$(echo '${{ inputs.parts }}' | tr -d '[]" ' | tr ',' ' ' | sed 's/\bCDE\b/C D E/; s/\bO\b//; s/\bCT\b//')
         fi
         missing=""
         for p in $want; do grep -q "^$p " out/stress-results.txt || missing="$missing $p"; done

@@ -13,7 +13,8 @@ machine area's key comes from it).
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py), SV (the
-service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
+service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), CT (containers: CT1 to CT8,
+os/tests/containers-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
 B-restart is what B-homed was with homed: the account service restarted
@@ -1411,6 +1412,83 @@ def part_sv():
     b.poweroff()
 
 
+# --- Containers (task T215) --------------------------------------------------------
+
+CG = os.path.join(HERE, "containers-guest.py")
+CT_BEFORE = ["CT1", "CT2", "CT3", "CT5", "CT6", "CT7"]
+CT_AFTER = ["CT4", "CT8"]
+CT_TITLES = {
+    "CT1": ("Each account has its own subordinate IDs", "/etc/subuid and /etc/subgid, root's and 0644, give each of "
+            "two signed-in accounts exactly one range of 65536 IDs, of the fixed rule (0x70000000 + (ID - 1000) x "
+            "65536); podman unshare's uid_map and gid_map are the account's own ID and that range; newuidmap and "
+            "newgidmap carry cap_setuid and cap_setgid"),
+    "CT2": ("A container with several users inside, made and run with no network", "an image imported from the "
+            "image's own programs and built (a RUN step gives files to 1000:1000 and 2000:3000) as the account; "
+            "inside, it runs as 1000 and the three files have their three owners; a chown at run time works; from "
+            "the host the layer's file is the range's ID 1999:2999 and the running container's process 999:999"),
+    "CT3": ("Ranges overlap nothing, and an account can take no other's", "no two ranges overlap; none touches the "
+            "system's IDs, nspawn's or nsresourced's container ranges, the foreign range or 2^31 and above; "
+            "newuidmap maps an account's own range (the control) and refuses another's and one ID more than its own; "
+            "the account cannot write /etc/subuid"),
+    "CT4": ("The same ranges after a restart", "the account signs in again; its lines, the third account's and its "
+            "maps in podman unshare are the same; the image built before still runs and its files keep their IDs, "
+            "inside and from the host"),
+    "CT5": ("Storage inside the account's folder only", "Podman's storage is config/xdg/data/containers/storage, its "
+            "run root in /run/user/UID; the folder's root is still apps, config, user; no file of the account's ID or "
+            "range on any disk outside /home (what is in /tmp, /var/tmp and /dev/shm is recorded)"),
+    "CT6": ("Sign-out with containers running leaves none behind", "two containers up (one whose process 1 runs as a "
+            "user inside and ignores SIGTERM, one as root inside); the sign-out succeeds, no process of the account's "
+            "ID or range is left, the folder is closed"),
+    "CT7": ("An account with container storage is wiped, and its range given to no one this boot", "with an image "
+            "and a running container, the wipe succeeds and leaves no process of its ID or range; its lines leave "
+            "both files; an account created after gets neither its ID nor its range"),
+    "CT8": ("The service's own operations on a folder holding subordinate IDs' files", "a sign-out (its shrink) and a "
+            "sign-in (its space steps) succeed; the layer's file keeps its IDs; the image still runs"),
+}
+
+
+def part_ct():
+    """CT1 to CT8: rootless Podman as signed-in accounts, with their
+    subordinate IDs (task T215). The guest has no outside network (QEMU's
+    restrict=on): the image is made in the guest from its own programs.
+    os/tests/containers-guest.py does the checks; the machine starts again
+    between its two phases."""
+    t0 = time.time()
+    b = Box("CT")
+    b.netdev = ",restrict=on"
+    pw = {u: f"{u}-ct-{random.getrandbits(48):012x}" for u in ("ct1", "ct2", "ct3")}
+    phase = "CT-before"
+    try:
+        b.boot()
+        b.run("mkdir -p /run/ct && chmod 755 /run/ct", check=True)
+        b.push(CG, "/run/ct/cg.py")
+        rc, out = b.run(f"python3 -I /run/ct/cg.py before ct1 '{pw['ct1']}' ct2 '{pw['ct2']}' ct3 '{pw['ct3']}' "
+                        f"2>/run/ct/cg.err", timeout=1800)
+        res, carry = sv_take(out, CT_BEFORE, phase)
+        for tid, passed, evidence in res:
+            record(tid, *CT_TITLES[tid], passed, evidence)
+        phase = "CT-after"
+        b.poweroff()
+        b.boot()
+        b.run("mkdir -p /run/ct && chmod 755 /run/ct", check=True)
+        b.push(CG, "/run/ct/cg.py")
+        b.push(None, "/run/ct/carry.json", json.dumps(carry).encode())
+        rc, out = b.run(f"python3 -I /run/ct/cg.py after ct1 '{pw['ct1']}' ct3 /run/ct/carry.json "
+                        f"2>/run/ct/cg.err", timeout=900)
+        res, _ = sv_take(out, CT_AFTER, phase)
+        for tid, passed, evidence in res:
+            record(tid, *CT_TITLES[tid], passed, evidence)
+    except Exception:  # noqa: BLE001
+        err = ""
+        if b.v:
+            _, err = b.run("tail -c 3000 /run/ct/cg.err", timeout=60)
+        record(phase, f"Containers, {phase[3:]} (harness error)", "-", "error", traceback.format_exc() + "\n" + err)
+        b.poweroff()
+        return
+    record("CT-time", "Part CT's cost", "recorded", True, f"{time.time() - t0:.0f} s, two boots included")
+    b.poweroff()
+
+
 FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 
@@ -1842,7 +1920,7 @@ def kv_lines(text):
     return out
 
 
-PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
+PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
          "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f,
          "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
 for _j in (1, 2, 3):
@@ -1888,8 +1966,8 @@ def main():
         try:
             PARTS[part]()
         except Exception:
-            record(f"S-{part}" if part not in ("O", "FP", "F4", "SV") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
-            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP", "F4", "SV") else None
+            record(f"S-{part}" if part not in ("O", "FP", "F4", "SV", "CT") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
+            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP", "F4", "SV", "CT") else None
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.
         subprocess.run(["pkill", "-f", f"{A.work}/"], check=False)
