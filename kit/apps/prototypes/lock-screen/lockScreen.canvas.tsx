@@ -514,7 +514,7 @@ const Live: FC = () => {
         ) : null}
         <Control>
           <ControlLabel>The time over the gold</ControlLabel>
-          <SegmentedControl label="The time over the gold" options={TIMES} value={timeName} size="small" testID="lock-time" onChange={setTimeName} />
+          <SegmentedControl label="The time over the gold" options={TIMES} value={timeName} size="small" testID="lock-time-choice" onChange={setTimeName} />
         </Control>
         <Control>
           <ControlLabel>Sign-in length</ControlLabel>
