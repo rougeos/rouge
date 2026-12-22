@@ -259,6 +259,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A finger scroll in surface points, one for one (at today's pin the tag `pin-2026-12-22a`, `8a60ba7f`; at the port `1ae1efae`, the same constant set to one in `rune-window`'s Wayland seat and in `rune-host`'s layer-shell machine): a finger or continuous Wayland scroll moves a view by the points the compositor sent, and the compositor decides how far a finger's travel scrolls (D200). Upstream multiplied it by 12 (a browser's wheel units), about 126 points per millimeter of finger travel on a laptop's trackpad | behaviour `scroll-points`: `scroll.points.1x.finger`, `scroll.points.2x.finger` (12 times the points sent without it); revert: the check failed at the pin before it; at the port, the same factor of 12 was read in both places before `1ae1efae` | T369 |
 | A Wayland scroll at the compositor's time for it (`d86d455f`, tag `pin-2026-12-22c`): a flick's glide the same however late a Wayland app reads its movements | behaviour `flick`: `flick.*.paced-travel`, `.frames`, `.burst`; revert: at the pin before it the part failed, its travels changing from run to run (972 to 4747 points for one flick), and with it every reading of each stroke was within 0.1 point of the others (remote machine) | T404 |
 | A floating configure of a size the window has since left (`de03c1af`, tag `pin-2026-12-22d`): two sizes asked back to back end at the second, not at the compositor's late answer to the first; a size left more than a second ago is no longer set aside | behaviour `window-size`: `window-size.sway.grow-after-shrink` (5 rounds of a shrink and a grow on the renderer's socket); `later-size` for the bound. It gives the agent canvas's fit of a stage (two fits in a row) and any app's own resize under sway. Revert: at the pin before it, 4 and 5 of 5 rounds ended at the shrink under sway (remote machine, three runs); with the patch 5 of 5 grow. The one-second bound is argued: `later-size` passes with and without it, because sway answers every size (which clears the list) and our compositor sends no later configure of that size that a check can ask for | T410 |
+| Two fingers resting on a Wayland touchpad stop a glide (`28df50bc`, tag `pin-2026-12-22f`): a two-finger hold of the pointer-gestures protocol is a touchpad scroll's start with no movement, its end that scroll cancelled, so it reaches the trackpad's catch as a macOS may-begin does | behaviour `hold` (under our compositor): `hold.edge.held`, `hold.two.stops-at-once`, `hold.two.stays`, `hold.one.glides-on`. Revert: at the pin before it 4 of 6 failed (a glide ran on about 340 points after the hold, a return went home under resting fingers); with the patch 6 of 6, four runs in a row (remote machine) | T449 |
 
 ## Worth offering upstream
 
@@ -395,6 +396,33 @@ This is the renderer's part of the running list of patches that their own projec
 - **Upstream**: a fix; worth offering (a Wayland event's time is the protocol's way to give it).
   X11's events carry a time too and keep the moment read; so does Windows.
 - **In the pin since** 2026-12-22: `d86d455f` (tag `pin-2026-12-22c`), on `1ae1efae`.
+
+### Scrolling: two fingers resting on a Wayland touchpad stop a glide
+
+- **What**: `wayland-hold-stops-glide.patch` (this folder; the fork's commit 28df50bc, tag
+  pin-2026-12-22f), written on `de03c1af`, in `rune-window`'s
+  Wayland seat only (`seat/gestures.rs`, `seat/mod.rs`, `seat/pointer.rs`, `state.rs`). With the
+  pointer-gestures manager at version 3, the seat takes a hold object beside its pinch.
+  - A hold that begins with exactly two fingers on one of our windows, while no scroll of the
+    fingers is going, becomes a `MouseWheel` of no movement, phase `Started`, source `Touchpad`:
+    the event a macOS may-begin becomes. Its end, lifted or cancelled, becomes the same with phase
+    `Cancelled`. Both carry the event's own time, as the axis frames do.
+  - When the fingers begin to scroll (the axis frames' own `Started`), the hold is forgotten, so
+    its later end cancels nothing. A closed window and a pointer that goes away end it.
+  - One finger, three or more, a foreign surface: nothing.
+- **Why**: T449. The owner, on the laptop: "when stopping the scroll by bringing my fingers down on
+  the trackpad after a flick, it should stop instantly". The input library reports resting fingers
+  as a hold, which our compositor forwards (D200). Taking it as the start of a touchpad scroll
+  reaches the trackpad's catch, the one place a macOS touch reaches, with nothing new in the host,
+  the runtime or kit (`kit/docs/scrolling.md`, "Fingers that rest").
+- **Tests**: in the framework, behaviour `hold` (`packages/components/test/hold.py`, shard 2,
+  under our compositor). At the pin it fails: a glide ran on 336 points after the hold was sent,
+  and a return past the top went home under resting fingers. With the patch (remote run
+  20261222-080147-66c6): 0.0 points after the hold, the stretch held and home after the lift, and
+  a one-finger hold leaving the flick at 1650.2 of its 1650 points.
+- **Upstream**: a feature on the protocol's terms; worth offering.
+- **In the pin** since 2026-12-22: `28df50bc` (tag `pin-2026-12-22f`), on `32f51fd9` (tag
+  `pin-2026-12-22e`, T371).
 
 ### Scrolling: a gesture across the only scrollable axis moves nothing
 
