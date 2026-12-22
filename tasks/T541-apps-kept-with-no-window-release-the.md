@@ -74,3 +74,5 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - The next open after a trim: median 54.0 ms, against 56.3 ms for the ten opens before without one. No cost seen.
   - This job forced no garbage collection, so its private memory (96 MB at cycle 1, 188 to 213 MB later, falling at each major collection) is not comparable with job 2's; its malloc figures are (in use 30.2 to 46.4 MB, 41 MB held free).
 - 2026-12-22T18:32Z Its run was cancelled while it waited in the queue (about 20 jobs at once for the whole repository, eight runs waiting). It is checked with three other landings in one run on a combined branch (kit/train-1222a, run 51137026675), which the coordinator reads and lands from.
+- 2026-12-22T18:32Z The workflow proof of the reconciler fix moved to the coordinator's train kit/train-1222a (run 51137026675), which carries kit/t541-forget at 88da4703. The coordinator cancelled the branch's own run and reads the train's run itself.
+  - A run on kit/t541-release-tree was started by my merge push ff478268, which lacked [skip ci]. The coordinator cancelled it, and every push there now carries [skip ci].

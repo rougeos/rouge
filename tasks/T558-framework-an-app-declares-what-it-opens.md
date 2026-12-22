@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:26Z
+updated: 2026-12-22T18:33Z
 ---
 
 ## Goal
@@ -49,3 +49,9 @@ Two parts, the first small:
   - The deferred reply is named as open, not built. The change goes to both outside readers before it merges.
   - Next: the proposal's section, then T561's build first.
 - 2026-12-22T18:26Z The base's answers, from the OS coordinator, tried on its test machine: the image has the MIME database, so a file's kind can be read from its name. The desktop entries' MIME cache is missing from the image, and standard callers see an app's kinds only through it; the OS coordinator filed that as T564. Our own launcher reads the declarations itself and does not depend on that cache.
+- 2026-12-22T18:33Z The proposal is written: kit/docs/proposals/opens.md on kit/t558-opens (f0352552, [skip ci]), indexed in kit/docs/README.md.
+  - It names the code of ours that runs before a refusal: Node, the launcher's modules, the native module and the bus connection. The app's bundle is not evaluated.
+  - A kept app started with no call stays a windowless start, as at sign-in.
+  - The bound for a start by the bus is to be measured before step 4.
+  - Open: the refusal after the check (a deferred reply), and defaults by kind of file.
+  - Building after T561.

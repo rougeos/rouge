@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:31Z
+updated: 2026-12-22T18:33Z
 ---
 
 ## Goal
@@ -38,3 +38,4 @@ The fix is in the framework, not in the generated files: an app says its window'
   - Checks: the launcher's node tests (fields, order, malformed values, no window flag in the service files); lifetime.sway.declared.{start, flag, windowless, reopen}; lifetime.ours.declared.{start, reopen, flag}; launches.activated.declared-size.
   - Docs: changes.md (Act), app-structure.md, shell-surfaces.md, protocol.md, environment.md, making-an-app.md.
   - Remote job 20261222-183123-2b8b submitted.
+- 2026-12-22T18:33Z Built on its branch, its remote job running. The fields, the order (a flag, then the field, then the environment, then the default) and one check for each way of starting are in. The restore of a size the app kept is its own task (T565). The base's play list and Files' own check still pass the flags, which keep working; their coordinators are told.
