@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:24Z
+updated: 2026-12-22T18:45Z
 ---
 
 ## Goal
@@ -93,3 +93,11 @@ This task is the compositor's part and the framework's request for it (Q96): how
 - 2026-12-22T18:23Z Pictures with the product's window shadow, at scales 1, 1.5 and 2, light, dark and off, on both painters, are in the agent's worktree (37 pictures). The coordinator looked at three. One flaw, on the cpu painter at 1.5 only: a small light square at each corner of a dark material, from the painter's resampled corner pieces; left out of this work as T563, since the corner is already soft there without the material. Open: the cpu painter's frozen drag at scale 2 drew frames as slowly as the live one (median 17 ms); the agent's next job says whether the move was frozen at all.
   - Since the first pictures: owed blurs are served oldest first, a material past the bound waits without asking for frames, a picture check step is written, and the app's half exists on its own branch (the prop, the translucent: variant, the frame's chrome).
 - 2026-12-22T18:24Z Job 20261222-181915-1fa3 failed at clippy (-D warnings): eight findings in my code (too many arguments on window_framed, needless borrows of the shaders, a float's precision, two in the request's parsing). Fixed; the materials step now also judges the window's corner band at 1, 2 and 1.5 (recorded, not judged, on pixman at 1.5: T563). Resubmitted as 20261222-182413-1eff.
+- 2026-12-22T18:31Z Job 20261222-182413-1eff stopped after a clean clippy: an empty grep ended the script under the machine's pipefail (my script's fault, not the code's). Resubmitted as 20261222-183113-577e.
+- 2026-12-22T18:45Z Job 20261222-183113-577e: clippy clean, 4 unit tests pass, the materials step 86 passes and 3 fails, the patched renderer and the backend's material.rs build.
+  - Fail 1, both painters: the popup check sampled outside the popup (the probe centres a popup on its anchor). Fixed in the check.
+  - Fail 2, pixman at scale 2: the corner band shows the bare blur. With the material off, the window's own corner is blocks of 2 pixels there: the painter's corner pieces are resampled, the cause T563 names. Now recorded, not judged, at any scale but 1 on pixman.
+  - The step's measured time: 14.3 s pixman, 14.8 s gles (STEP_SECONDS 21, 22).
+  - The frozen drag at pixman scale 2 blurred on all 24 frames (0 at scale 1; the auto drag after it at scale 2 froze with 0 blurs). The move rule's choice is not applied there. A temporary log now names why.
+  - The components' build failed: translucent:bg-material was unknown to Tailwind. translucent: is now declared in utilities.css beside inactive:.
+  - Resubmitted as 20261222-184533-1051.

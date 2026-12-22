@@ -5,7 +5,7 @@ status: in-progress
 owner: resize corners agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:26Z
+updated: 2026-12-22T18:51Z
 ---
 
 ## Goal
@@ -47,3 +47,11 @@ It is fixed in the library, for every overlay that closes on an outside press, a
   - Library: overlay::window_left from the root's on_window_focus, only after the window had the focus.
   - Kit part focus-dismiss (shard 2): test/focus_dismiss.py and test/app/focusDismiss.tsx.
   - One remote job started (20261222-182622-013c): the checks on main's code, then on the fix, three rounds at 2 CPUs and three at 4, and main, menus, dialogs, menubar once at 2.
+- 2026-12-22T18:41Z First remote job (20261222-182622-013c), read.
+  - The overlay parts on the fix at 2 CPUs (main, menus, dialogs, menubar): 198 PASS, 0 FAIL, 0 UNJUDGED, 278 s.
+  - Compositor unit tests 97 of 97; clippy clean.
+  - Headless desktop_press on main's code: 5 FAIL (no keyboard leave, no deactivation, feed unchanged). On the fix: all pass but the feed line.
+  - Found: Smithay at our pin calls focus_changed only when a focus is set, never when it is unset, so the feed kept the last window. Fixed in 78173e0d.
+  - The kit check focus-dismiss was not steady: it read the tree before the app had answered. Made to wait for each node in 3591ad2d; a short job checks it (20261222-184118-1012).
+- 2026-12-22T18:51Z Waiting on the remote machine's line: the short job (20261222-184118-1012) has been queued about 12 minutes, first in line behind two running kit jobs.
+  - Meanwhile: docs/overlays.md states the focus-loss rule (9496672e).

@@ -14,7 +14,10 @@ with its next piece of work, and reads the result when it is ready. The workflow
    Markdown under `kit/` (docs, READMEs, `AGENTS.md`) or the canvas README's pictures starts none,
    so it needs no `[skip ci]`; the Tasks app's fixtures (`apps/tasks/fixture/*.md`) are test data
    and do start one. A new push cancels the run in progress on the same branch (never on
-   `main`).
+   `main`). A merge of `main` into your branch does change files under `kit/`, so pushed
+   as the head with git's own message it starts a run nobody asked for: give the merge commit
+   `[skip ci]` in its message unless a run is wanted (three such runs were cancelled on
+   2026-12-22, while eight runs waited for a runner).
 2. Read the result whenever it suits you, from the worktree:
 
    ```sh

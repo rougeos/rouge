@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:30Z
+updated: 2026-12-22T18:49Z
 ---
 
 ## Goal
@@ -94,3 +94,22 @@ What is not known yet and comes first, as a short written design: where each val
   - To fix before it merges, each with a check: a kept key no longer records an input serial for the focused client (confirmed by the coordinator in the code); a keyed piece that is left stopped no longer keeps the keys, so they go to the focused window again instead of nowhere, brightness included; no repeat for a press that reached no connection, and a repeat ends with its connection; a system key is recognized by its first-level symbol, so Shift with the play key does not hand it to the app; at a session pause, kept VT keys' releases are not forwarded and Caps Lock is read again; a repeat ends when a keyboard is removed and after 10 s at most; a check for a held system key across a change of focus.
   - Dismissed with its reason: two keyboards holding the same key (the dispatcher already passes only the first press and the last release). Kept as designed and written down: key lines go before a pending state; the developer's folders option, never filled from anything a user's process can write.
   - The fixed diff goes once more to the reader that gave the security reading, for the four items that change what a client can get.
+- 2026-12-22T18:36Z Outside readings, the coordinator's eight items, on kit/t555-caps-lock (2cbfb3ba, [skip ci]):
+  - 1: a kept key records no serial of input (note_input only when forwarded);
+  - 2: keys kept only while the keyed piece runs with its feed open or is between starts; given back in one log line when left stopped or when its feed closes while it lives (it lives on without a feed, not restarted);
+  - 3: no repeat for a press no open feed took; the repeat ends with the feed;
+  - 4: ownership by the key's first-level symbol (Shift+Play stays the bar's);
+  - 5: the pause path shares the release rule (kept VT keys too), Caps Lock read after;
+  - 6: repeat ends on keyboard unplug and after 10 s, one log line;
+  - 7: headless check of the held keys in keyboard enters (result pending);
+  - 8: comments; the plain state line built only when a reader needs it.
+  - README: the rulings not changed, stated.
+  - Checks: a headless case for 1, 2, 3, 4, 6 and 7, each failing without its fix; 5 and the unplug are the screen backend's and not headless. The remote job waits for the framework job to end (one at a time).
+- 2026-12-22T18:40Z Framework job 20261222-182945-1ed4 (4f07b36a) passes:
+  - addon build, kit-core tests (72 and more), CLI tests, typecheck;
+  - shell regions: window at 28 under a 300-point surface, press under the transparent part reaches the window, press on the takesPointer strip is the surface's;
+  - menubar behaviour all pass.
+  - Compositor job 20261222-184043-0337 (2cbfb3ba) running.
+- 2026-12-22T18:49Z Compositor job on 2cbfb3ba: build, 103 unit tests and the headless steps passed on both renderers, readings 1, 2, 3, 4, 6 and 7 included.
+  - Clippy refused one line of the probe (chunks_exact): fixed in 16d5ec13, with the system keys step's measured time (13.7 s, 13.8 s).
+  - Main merged (2ccbfeac); one job on that head is running: build, unit tests, clippy and the headless steps the keys touch, popup grabs included.

@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:26Z
+updated: 2026-12-22T18:58Z
 ---
 
 ## Goal
@@ -49,3 +49,18 @@ Two parts, the first small:
   - The deferred reply is named as open, not built. The change goes to both outside readers before it merges.
   - Next: the proposal's section, then T561's build first.
 - 2026-12-22T18:26Z The base's answers, from the OS coordinator, tried on its test machine: the image has the MIME database, so a file's kind can be read from its name. The desktop entries' MIME cache is missing from the image, and standard callers see an app's kinds only through it; the OS coordinator filed that as T564. Our own launcher reads the declarations itself and does not depend on that cache.
+- 2026-12-22T18:33Z The proposal is written: kit/docs/proposals/opens.md on kit/t558-opens (f0352552, [skip ci]), indexed in kit/docs/README.md.
+  - It names the code of ours that runs before a refusal: Node, the launcher's modules, the native module and the bus connection. The app's bundle is not evaluated.
+  - A kept app started with no call stays a windowless start, as at sign-in.
+  - The bound for a start by the bus is to be measured before step 4.
+  - Open: the refusal after the check (a deferred reply), and defaults by kind of file.
+  - Building after T561.
+- 2026-12-22T18:38Z From the apps coordinator: Files' reopen check expects today's temporary behaviour (an undeclared folder is delivered and ignored) and will fail once the launcher refuses first. Its update lands with this task, in the same commit, written here and read by the apps coordinator before the landing.
+- 2026-12-22T18:38Z From the apps coordinator (#2798): apps/files/test/reopen.py, lines 130–140, expects today's delivery of an open to Files.
+  - T558's branch must change it with the refusal: a named refusal, no Files callback, the same view, while Files declares nothing.
+  - Files' own declaration stays the apps' task.
+- 2026-12-22T18:57Z From the apps side's review: the launcher's --open folded a path's components before the filesystem saw it (a folder reached through a link and '..' could become another folder), while the bus path keeps it as written. Ruled: paths are passed as written by both routes, with a check through a link; an empty value is refused by name; a name that is not valid UTF-8 is carried whole or refused by name, never cut; and a refused open does not bring the app's window forward.
+- 2026-12-22T18:58Z The proposal took the review of the apps side (#2819, #2822) and the coordinator's rulings (#2821, #2825); head ab5c6509, then the last.
+  - The launcher's --open paths as the bus's: verbatim, nothing folded. This is a fault on main since step 2, with its own check.
+  - Empty and missing values are refused. A name holding U+FFFD is refused, as a known limit of the command line.
+  - A refusal by kind raises nothing. A refusal by the app after the check still raises the window: a documented limit until the way back.
