@@ -515,14 +515,15 @@ def run(work, surfaces, offsets):
         # Another app's window clicked while the menu is open: the menu closes (T560 in the
         # window; on the popup path, the popup's grab). The keyboard moved by the display server
         # alone cannot be checked here: our compositor keeps it on a popup while its grab lasts.
-        other = App(bundle=BUNDLE, size="640x480", n=1, painter=PAINTER, cwd=KIT,
+        # Wide and low: the display server centres it over ours, and it shows past ours on both sides.
+        other = App(bundle=BUNDLE, size="900x100", n=1, painter=PAINTER, cwd=KIT,
                     env={"XDG_RUNTIME_DIR": runtime_of(ctl), "WAYLAND_DISPLAY": os.path.basename(ctl)[:-len(".control")]})
         try:
             other.wait_first_frame(30)
             ow = wait_for(lambda: next((x for x in ask(ctl, {"cmd": "windows"}).get("windows", []) if x.get("mapped") and x["id"] != w["id"]), None), 10)
             ask(ctl, {"cmd": "test_focus", "id": w["id"]})
             settle(a)
-            # A point of the other window outside ours (it is the larger, so one of its edges shows).
+            # A point of the other window outside ours.
             spot = None
             if ow:
                 for px, py in ((ow["x"] + 12, ow["y"] + 12), (ow["x"] + ow["width"] - 12, ow["y"] + ow["height"] - 12),
@@ -542,11 +543,16 @@ def run(work, surfaces, offsets):
                 # Its window, now truly inactive (the other app's has the keyboard), clicked: it is
                 # drawn active again (a focus event draws when the look changes).
                 was = wait_for(lambda: a.inspect.call("window").get("inactive") is True, 3)
-                t = find(a.tree(), "edge-context")["bounds"]
-                click(ctl, w["x"] + t[0] + t[2] / 2, w["y"] + t[1] + t[3] / 2)
-                now = wait_for(lambda: a.inspect.call("window").get("inactive") is False, 3)
-                settle(a)
-                check(f"os.{path}.reactivated", bool(was) and bool(now), {"inactive before": bool(was), "active after": bool(now)})
+                # A press on ours where the other does not lie: between the select and the menu's
+                # button, at the bottom, where there is no control.
+                mine = (w["x"] + w["width"] / 2, w["y"] + w["height"] - 12)
+                if ow["x"] <= mine[0] <= ow["x"] + ow["width"] and ow["y"] <= mine[1] <= ow["y"] + ow["height"]:
+                    print(f"UNJUDGED os.{path}.reactivated: the other window lies over {mine} ({ow})", flush=True)
+                else:
+                    click(ctl, *mine)
+                    now = wait_for(lambda: a.inspect.call("window").get("inactive") is False, 3)
+                    settle(a)
+                    check(f"os.{path}.reactivated", bool(was) and bool(now), {"inactive before": bool(was), "active after": bool(now), "at": mine})
         finally:
             other.stop()
         ask(ctl, {"cmd": "test_focus", "id": w["id"]})
