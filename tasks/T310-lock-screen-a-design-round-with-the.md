@@ -5,8 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T16:15Z
-waiting: the owner
+updated: 2026-12-22T16:41Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -229,6 +228,26 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-22T16:09Z agent: One quick question so I change the right one: is it the end of locking (the lock screen coming back over the desktop) that is too brutal, or the end of signing in?
 - 2026-12-22T16:09Z agent, state: merged main for the landing; rebuilding the preview's module, about 3 minutes: if you open the preview meanwhile, close it and open it again after
 - 2026-12-22T16:13Z agent, state: preview rebuilt after merging main: close it and open it again if it was open. Waiting for your answer on which end is too brutal (locking or signing in)
+- 2026-12-22T16:19Z owner: End of locking.
+- 2026-12-22T16:19Z agent, state: seen
+- 2026-12-22T16:20Z agent, state: working on the end of locking
+- 2026-12-22T16:21Z agent, state: end of locking: the flakes near the lens come back all at once as the camera retreats; making them fade in. Needs a rebuild, about 4 minutes
+- 2026-12-22T16:26Z agent, iteration 24: Locking's end: the flakes come back softly
+  - As the camera goes back, the flakes it had flown past reappeared near the lens all at once, as large discs, in the second half of the move. They now fade in as they move away from the lens.
+  - New switch: Flakes at the end of locking (fade in slowly, the default; fade in; all at once, as before)
+  - close the preview and open it again (the scene changed); sign in, then Lock again
+  - waiting for: whether the end is soft enough now, or what else feels brutal
+- 2026-12-22T16:34Z owner: The problem is not the fade, the problem is the animation curve of the zoom. I want it to be way softer ending.
+- 2026-12-22T16:34Z agent, state: seen
+- 2026-12-22T16:34Z agent, state: working on it: a softer end for the zoom when locking
+- 2026-12-22T16:35Z agent, iteration 25: Locking: a much softer end for the zoom
+  - Locking now has its own curve and length (signing in is unchanged). The default is a long glide over 1.8 s: the screen comes most of the way early, then settles very slowly. The screen, the desktop, the blur and the flakes all follow it.
+  - Also: the move can no longer be cut short at its end (the locked state now waits a second past it)
+  - New switches: Locking curve (long glide, softer landing, even, as signing in) and Locking length (1 s, 1.4 s, 1.8 s, 2.4 s)
+  - no rebuild: live now; sign in, then Lock again
+  - waiting for: whether the end is soft enough, and which curve and length to keep
+- 2026-12-22T16:41Z owner: Long glide is fine, but again, the curve needs to be steeper at the end. I want a BUTTER smooth ending (for the flakes, the UI can already be interactive and in final position by that point).
+- 2026-12-22T16:41Z agent, state: seen
 
 ## Done when
 
@@ -325,3 +344,8 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - docs/scenes.md: the gold's new settings (curve, reverse, streak, time blur, corner radius, color length, the time's look) and the mask's limit for a rolling digit; Rust unit tests for the curve and the corner radius (c09895d3)
   - found and fixed: the canvas's time switch had the time's own test id, so the scene hid its labels (21cc8892)
   - the layout D checks brought to the settled design (c8752164); remote run 20261222-161456-efbd started (build, the scene's unit tests, type check, the prototypes part)
+- 2026-12-22T16:29Z Remote run 20261222-161753-8a3f (9988f407), 325 s:
+  - build 33 s; the scene's unit tests 10 passed (31 s); type check clean
+  - prototypes part 246 s (was it measured before: see the part's history); lock 16 PASS, lock-bar 16 PASS
+  - lock-roll: rolled and after PASS; digits-inside FAIL only by the blur margin the check added (the last digit's box meets the time's right edge exactly; the scene's mask has no blur): the check now judges boxes only (next commit)
+  - the lens fade for the end of locking (iteration 24, 33422411) is after this run

@@ -3,13 +3,11 @@
 // fades out at its end instead of ending in an ellipsis (the owner, 2026-12-21: "we need to
 // fade-truncate the end of the title/band name if too long"). When the track changes the new
 // text comes in with a blur fade where the old one leaves with one ("We need to blurfade when the
-// text changes"): by default with the library's CrossFade, each change starting at once (the
-// owner, 2026-12-21: "We need to be able to use the standard crossfade control"); or, to compare
-// (NowPlayingTextChangeContext), CrossFade as it ships, or as first written here, the old text's
-// layer leaving and the new one's entering at once, which the owner had found better ("The
-// next/previous crossblurfade is more glitchy than it was before [...] It was way better
-// before."). A picture
-// can hold a moment of that change (`change`), drawn here since a cross-fade cannot be held.
+// text changes"), with the library's CrossFade (the owner, 2026-12-21: "We need to be able to use
+// the standard crossfade control"), whose one behaviour for quick changes the owner chose in T342.
+// A picture can hold a moment of that change (`change`), drawn here since a cross-fade cannot be
+// held. In the bar's middle as one system (T194), the title and the artist each cross-fade on their
+// own (NowPlayingTextChangeContext, `separate`).
 import { createContext, useContext, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { CrossFade } from "@rouge-kit/components";
@@ -19,14 +17,12 @@ import type { NowPlayingTrack } from "./nowPlaying.ts";
 // Context.
 //
 
-/** How the text changes on a new track, for the entries' switch: with CrossFade told to start
- *  each change at once (`interrupt`, the default), with the library's CrossFade as it ships
- *  (`library`: a change that arrives while one plays waits for it), or as first written here
- *  (`before`). `separate` (T194; the owner, 2026-12-22: "Could we maybe have the title and artist
- *  as two different crossblurfade so that they don't animate when one doens't change?"): the
- *  title and the artist each in their own CrossFade as it ships, keyed by their own text, so that
- *  the one that stays the same does not fade, each box taking its new width on a spring. */
-export const NowPlayingTextChangeContext = createContext<"before" | "library" | "interrupt" | "separate">("interrupt");
+/** How the text changes on a new track: as one block, in one CrossFade (`together`, the default),
+ *  or (`separate`, T194; the owner, 2026-12-22: "Could we maybe have the title and artist as two
+ *  different crossblurfade so that they don't animate when one doens't change?") the title and
+ *  the artist each in their own CrossFade, keyed by their own text, so that the one that stays
+ *  the same does not fade, each box taking its new width on a spring. */
+export const NowPlayingTextChangeContext = createContext<"together" | "separate">("together");
 
 //
 // Constants.
@@ -81,18 +77,6 @@ const Lines = tiwi.view`
 const Layer = tiwi.view`
   flex
   flex-col
-`;
-
-// The text of one track, as first written here: a new track's comes in with a blur fade while the
-// old one's leaves with one, where it stood.
-const Block = tiwi.view`
-  flex
-  flex-col
-  enter-fade
-  exit-fade
-  blur-fade
-  duration-300
-  ease-out
 `;
 
 const Line = tiwi.view`
@@ -226,13 +210,9 @@ export const NowPlayingTitle: FC<NowPlayingTitleProps> = props => {
 
   return (
     <Frame role="none" $resize="instant" style={{ h }}>
-      {textChange !== "before" ? (
-        <CrossFade contentKey={track.id} duration={300} resize="instant" whileChanging={textChange === "interrupt" ? "interrupt" : "wait"}>
-          {text(track)}
-        </CrossFade>
-      ) : (
-        <Block key={track.id} role="none">{text(track)}</Block>
-      )}
+      <CrossFade contentKey={track.id} duration={300} resize="instant">
+        {text(track)}
+      </CrossFade>
     </Frame>
   );
 };

@@ -12,9 +12,11 @@ their own times (the scroll recorder), because the system merges and re-times po
 same script gave launches of 3,800 to 6,100 pt/s, and the glide matched the formula for each
 within 4 pt. It passes within 5% (or 10 pt), with every momentum event dropped.
 
-Under the system's Reduce Motion a lift makes no glide by design, so with it on (as on GitHub's
-macOS runners) the check says UNJUDGED at once. Before the flick a slow probe stroke must arrive
-and be drawn. Where the window does not draw
+The flick is judged twice: as the session has it, and with reduced motion asked for through the
+hook the renderer reads for the system's Reduce Motion (`scroll.mac-flick.glides-reduced-motion`,
+the window's MAC_FLICK_REDUCED_MOTION). Both must glide by the same formula: the glide is the
+person's own gesture, not an animation we start (the owner, 2026-12-22; T469). Before the flick a
+slow probe stroke must arrive and be drawn. Where the window does not draw
 throughout (hidden, frames skipped), another window is over it, the fingers' movement does not
 all arrive, or another program moves the pointer or presses a button meanwhile (on a shared
 machine, another session's checks post input too), the attempt is unjudged and made again, up to
@@ -27,8 +29,8 @@ momentum over our glide). This check does.
 
     python3 tests/conformance/mac_flick.py MAC_FLICK_BINARY [GESTURE.json]
 
-Prints PASS, FAIL or UNJUDGED `scroll.mac-flick.glides`, with the figures; exit status 1 on a
-FAIL, 2 on UNJUDGED (not a pass: the fork's gate then runs it in the macOS test VM). With a
+Prints PASS, FAIL or UNJUDGED `scroll.mac-flick.glides` and `scroll.mac-flick.glides-reduced-motion`,
+with the figures; exit status 1 on a FAIL, 2 on an UNJUDGED and no FAIL (not a pass: the fork's gate then runs it in the macOS test VM). With a
 GESTURE.json (post_scroll's format) it prints the list's travel after each lift instead (a replay
 of recorded strokes), and judges nothing.
 """
@@ -112,8 +114,12 @@ def received(record):
 class Window:
     """examples/mac_flick.rs, its lines read as they come, its scroll events recorded."""
 
-    def __init__(self, binary, seconds, record=None):
-        env = dict(os.environ, KIT_SCROLL_RECORD=record) if record else None
+    def __init__(self, binary, seconds, record=None, reduced=False):
+        env = dict(os.environ)
+        if record:
+            env["KIT_SCROLL_RECORD"] = record
+        if reduced:
+            env["MAC_FLICK_REDUCED_MOTION"] = "1"
         self.p = subprocess.Popen([binary, str(seconds)], stdout=subprocess.PIPE, text=True, env=env)
         self.lines = []
         self.pid = json.loads(self.p.stdout.readline())["ready"]
@@ -185,10 +191,10 @@ class Covered(Exception):
     pass
 
 
-def attempt(binary, tmp, exe):
+def attempt(binary, tmp, exe, reduced=False):
     """One window, a probe, then the flick. Returns ("judged", figures) or ("unjudged", why)."""
     record = os.path.join(tmp, "record.jsonl")
-    w = Window(binary, 12.0, record)
+    w = Window(binary, 12.0, record, reduced)
     try:
         time.sleep(0.3)
         start = w.y() or 0.0
@@ -251,15 +257,30 @@ def reduce_motion():
     return r.stdout.strip() == "1"
 
 
+def judge(binary, tmp, exe, name, reduced):
+    """Up to three attempts; prints the check's line and returns 0, 1 (FAIL) or 2 (UNJUDGED)."""
+    why = []
+    for _ in range(3):
+        kind, res = attempt(binary, tmp, exe, reduced)
+        if kind == "unjudged":
+            why.append(res)
+            continue
+        want = res["want"]
+        ok = want > 0 and abs(res["glide"] - want) <= max(0.05 * want, 10) and res["dropped"] == res["momentum_events"] > 0
+        res["session_reduce_motion"] = reduce_motion()
+        res["reduced_motion_asked"] = reduced
+        if why:
+            res["unjudged_before"] = why
+        print(f"{'PASS' if ok else 'FAIL'} {name}: after the lift the list goes on by our glide, "
+              f"v0 T / 4 within 5% for the speed the window measured, and the system's momentum is dropped: {json.dumps(res)}",
+              flush=True)
+        return 0 if ok else 1
+    print(f"UNJUDGED {name}: three attempts, none could be judged: {json.dumps(why)}", flush=True)
+    return 2
+
+
 def main():
     binary = sys.argv[1]
-    if len(sys.argv) == 2 and reduce_motion():
-        # Under Reduce Motion the renderer stops a trackpad scroll dead at the lift (no glide, by
-        # design), so a flick cannot show whether the glide is ours. GitHub's macOS runners have
-        # it on.
-        print("UNJUDGED scroll.mac-flick.glides: Reduce Motion is on in this session, and under it a lift makes "
-              "no glide by design; run it where it is off (the macOS test VM, kit/patches/rune/README.md step 5)")
-        return 2
     tmp, exe = poster()
     if len(sys.argv) > 2:
         with open(sys.argv[2]) as f:
@@ -274,21 +295,9 @@ def main():
         finally:
             w.close()
         return 0
-    why = []
-    for _ in range(3):
-        kind, res = attempt(binary, tmp, exe)
-        if kind == "unjudged":
-            why.append(res)
-            continue
-        want = res["want"]
-        ok = want > 0 and abs(res["glide"] - want) <= max(0.05 * want, 10) and res["dropped"] == res["momentum_events"] > 0
-        if why:
-            res["unjudged_before"] = why
-        print(f"{'PASS' if ok else 'FAIL'} scroll.mac-flick.glides: after the lift the list goes on by our glide, "
-              f"v0 T / 4 within 5% for the speed the window measured, and the system's momentum is dropped: {json.dumps(res)}")
-        return 0 if ok else 1
-    print(f"UNJUDGED scroll.mac-flick.glides: three attempts, none could be judged: {json.dumps(why)}")
-    return 2
+    codes = [judge(binary, tmp, exe, "scroll.mac-flick.glides", False),
+             judge(binary, tmp, exe, "scroll.mac-flick.glides-reduced-motion", True)]
+    return 1 if 1 in codes else (2 if 2 in codes else 0)
 
 
 if __name__ == "__main__":
