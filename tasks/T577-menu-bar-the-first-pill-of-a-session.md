@@ -5,7 +5,7 @@ status: in-progress
 owner: bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:27Z
+updated: 2026-12-22T22:32Z
 blocked: the first pill's time on the laptop's real GPU, from the Mac side once the bar is on it
 ---
 
@@ -91,3 +91,10 @@ The cause is not known. The agent's guess, not checked: the session's first shap
   - The coordinator's choice: the on-time line stays KNOWN on software rendering and no warm is built now. A warm by drawing would cost every session on software rendering 550 ms at start and 30 MB; the product draws on a real GPU, where nothing is measured yet.
   - The proposed renderer patch is dropped and nothing goes to the fork. The task waits on the first pill's time on the laptop's GPU.
 - 2026-12-22T22:27Z blocked: the first pill's time on the laptop's real GPU, from the Mac side once the bar is on it
+- 2026-12-22T22:28Z Result, and the coordinator's choice (2026-12-22):
+  - With an empty shader cache at 2 CPUs, the first pill is black 0.72 to 0.82 s after the change, with or without any warm set. After one unseen draw of the pill's fade at start it is 0.25 s.
+  - The driver compiles on the drawing thread at the first draw of a blurred fade. A background warm builds the pipelines but does not help, and the default set costs about 40 MB.
+  - Choice: the on-time line stays KNOWN on software rendering, no warm is built, and the proposed renderer patch is dropped (removed from kit/t577-effect-warm at c23c3002, which does not land).
+  - Open on one figure: the first pill's time on the laptop's real GPU.
+  - Remote leftovers: both jobs removed build/t577 and reverted their job-only edits; nothing of mine is left on the slots.
+- 2026-12-22T22:32Z The findings are in the menu bar's README and in the check's KNOWN line text, carried on kit/t573-drawn-areas (10d9f5aa) so that T573's run sees them. No job numbers in tracked files.
