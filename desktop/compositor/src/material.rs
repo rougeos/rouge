@@ -133,11 +133,14 @@ pub struct MaterialGlobal {
     managers: HashMap<ObjectId, RougeMaterialManagerV1>,
     /// Whether the blur is drawn (the state event).
     pub drawn: bool,
+    /// It is not drawn because it failed (render.rs), not by the desktop's choice: drawn again
+    /// when the blur comes back.
+    pub off_for_failure: bool,
 }
 
 impl MaterialGlobal {
     pub fn new(dh: &DisplayHandle, drawn: bool) -> MaterialGlobal {
-        MaterialGlobal { _global: dh.create_global::<Comp, RougeMaterialManagerV1, _>(1, MaterialManagerGlobal), managers: HashMap::new(), drawn }
+        MaterialGlobal { _global: dh.create_global::<Comp, RougeMaterialManagerV1, _>(1, MaterialManagerGlobal), managers: HashMap::new(), drawn, off_for_failure: false }
     }
 
     /// The blur is drawn, or no longer: every manager is told (once a

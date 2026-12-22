@@ -1,7 +1,7 @@
 //! The two backends behind one type, and the headless one: an output with
 //! no screen, drawn into a buffer of our own, for checks.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use smithay::{
     backend::{
@@ -167,6 +167,29 @@ impl Backend {
             Backend::Headless(h) => h.shrink.blur_gles.failed || h.shrink.blur_pixman.failed,
             Backend::Udev(u) => u.shrink.blur_gles.failed || u.shrink.blur_pixman.failed,
         }
+    }
+
+    /// How long until a blur failing everywhere is tried again (blur.rs, `Retry`), if it is.
+    pub fn material_retry_in(&self) -> Option<Duration> {
+        let shrink = match self {
+            Backend::Headless(h) => &h.shrink,
+            Backend::Udev(u) => &u.shrink,
+        };
+        let now = Instant::now();
+        match (shrink.blur_gles.retry_in(now), shrink.blur_pixman.retry_in(now)) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
+    }
+
+    /// The check's: the first wait before a blur failing everywhere is tried again.
+    pub fn set_material_retry(&mut self, first: Duration) {
+        let shrink = match self {
+            Backend::Headless(h) => &mut h.shrink,
+            Backend::Udev(u) => &mut u.shrink,
+        };
+        shrink.blur_gles.set_retry_first(first);
+        shrink.blur_pixman.set_retry_first(first);
     }
 
     /// Whether a frozen material was drawn since last asked.

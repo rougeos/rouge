@@ -129,7 +129,7 @@ enum Request {
     /// `freeze`: pixman's materials while they move, "auto" (the rule),
     /// "on" or "off" (blur.rs, `Cache::freeze`).
     /// `fail` (the check's): every blur fails, to show what a failing blur costs.
-    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool> },
+    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64> },
     Windows,
     /// The output's last frame as a PNG; `rect` (x, y, width, height in pixels): only that part
     /// of it, cut to the output (a check sampling frames quickly).
@@ -800,7 +800,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::DesktopCorners => json!({"ok": true, "desktop_corners": state.corners_report()}),
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
         Request::Material => json!({"ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats()}),
-        Request::SetMaterial { on, freeze, fail } => {
+        Request::SetMaterial { on, freeze, fail, retry_ms } => {
             let freeze = match freeze.as_deref() {
                 None => Ok(None),
                 Some("auto") => Ok(Some(None)),
@@ -809,16 +809,21 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 Some(_) => Err("freeze: auto, on or off"),
             };
             // Failing every blur is the check's alone.
-            let freeze = if fail.is_some() && !state.test_input { Err("fail: test input is off") } else { freeze };
+            let freeze = if (fail.is_some() || retry_ms.is_some()) && !state.test_input { Err("fail, retry_ms: test input is off") } else { freeze };
             match freeze {
                 Err(e) => json!({"ok": false, "error": e}),
                 Ok(f) => {
+                    // The desktop's choice: not one the blur's return would undo.
+                    state.material_global.off_for_failure = false;
                     state.material_global.set_drawn(on);
                     if let Some(f) = f {
                         state.backend.set_material_freeze(f);
                     }
                     if let Some(fail) = fail {
                         state.backend.set_material_fail(fail);
+                    }
+                    if let Some(ms) = retry_ms {
+                        state.backend.set_material_retry(std::time::Duration::from_millis(ms.clamp(1, 600_000)));
                     }
                     state.backend.redraw_all();
                     state.schedule_redraw();

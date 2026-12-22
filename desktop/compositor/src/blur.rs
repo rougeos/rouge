@@ -613,6 +613,59 @@ const BEHIND_MAX: usize = 256;
 /// everywhere: materials are drawn without and the clients told (`Cache::failed`).
 const SYSTEMIC_FAILS: u64 = 16;
 
+/// After a failure everywhere, the first wait before one blur is tried again, and the most the
+/// wait grows to (doubling at each try that fails).
+const RETRY_FIRST: Duration = Duration::from_secs(10);
+const RETRY_MAX: Duration = Duration::from_secs(300);
+
+/// When a blur failing everywhere is tried again. The instants are inputs: no clock here.
+#[derive(Clone, Debug)]
+pub struct Retry {
+    first: Duration,
+    wait: Duration,
+    at: Option<Instant>,
+}
+
+impl Default for Retry {
+    fn default() -> Self {
+        Retry { first: RETRY_FIRST, wait: RETRY_FIRST, at: None }
+    }
+}
+
+impl Retry {
+    /// The failure everywhere begins at `now`: the first try after the first wait.
+    fn start(&mut self, now: Instant) {
+        self.wait = self.first;
+        self.at = now.checked_add(self.wait);
+    }
+
+    fn due(&self, now: Instant) -> bool {
+        self.at.is_some_and(|a| now >= a)
+    }
+
+    /// The try at `now` failed: the next after twice the wait, at most `RETRY_MAX` (or the first
+    /// wait, if the check made that longer).
+    fn failed(&mut self, now: Instant) {
+        self.wait = self.wait.saturating_mul(2).min(RETRY_MAX.max(self.first));
+        self.at = now.checked_add(self.wait);
+    }
+
+    /// Its time came with nothing to try (no material seen): the same wait again, so that a
+    /// failed session with none asks for no frame in between.
+    fn postpone(&mut self, now: Instant) {
+        self.at = now.checked_add(self.wait);
+    }
+
+    fn clear(&mut self) {
+        self.at = None;
+    }
+
+    /// How long until the next try, if one is set.
+    fn left(&self, now: Instant) -> Option<Duration> {
+        self.at.map(|a| a.saturating_duration_since(now))
+    }
+}
+
 /// The median of a window's last blurs' times; 0 when there are none.
 fn median(times: &[f64]) -> f64 {
     let mut t = times.to_vec();
@@ -761,6 +814,8 @@ pub struct Cache<T> {
     streak: u64,
     streak_said: bool,
     systemic: bool,
+    /// While `systemic`: when one blur is tried again.
+    retry: Retry,
     pub stats: Stats,
 }
 
@@ -781,6 +836,7 @@ impl<T> Default for Cache<T> {
             streak: 0,
             streak_said: false,
             systemic: false,
+            retry: Retry::default(),
             stats: Stats::default(),
         }
     }
@@ -841,16 +897,21 @@ impl<T> Cache<T> {
         self.move_no = move_no;
     }
 
-    /// The check's: every blur fails, or none is made to. Made to fail no more, a failure
-    /// everywhere that came from it is forgotten.
+    /// The check's: every blur fails, or none is made to. A failure everywhere that came from
+    /// it ends as any other, by a blur tried again (`Retry`).
     pub fn set_fail(&mut self, fail: bool) {
         self.fail = fail;
-        if !fail && self.systemic {
-            self.failed = false;
-            self.systemic = false;
-            self.streak = 0;
-            self.streak_said = false;
-        }
+    }
+
+    /// The check's: the first wait before a blur failing everywhere is tried again.
+    pub fn set_retry_first(&mut self, first: Duration) {
+        self.retry.first = first;
+    }
+
+    /// How long until a blur failing everywhere is tried again, if it is: the caller draws a
+    /// frame then.
+    pub fn retry_in(&self, now: Instant) -> Option<Duration> {
+        if self.failed && self.systemic { self.retry.left(now) } else { None }
     }
 
     /// The entries of surfaces gone or not in a frame for `KEEP`.
@@ -1070,7 +1131,7 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
         // Drawn without, and the clients told (state.rs, after the frame).
         cache.failed = true;
     }
-    if any && !cache.failed {
+    if any && (!cache.failed || cache.systemic) {
         // The blur's taps read between texels.
         let _ = r.upscale_filter(smithay::backend::renderer::TextureFilter::Linear);
         let _ = r.downscale_filter(smithay::backend::renderer::TextureFilter::Linear);
@@ -1107,11 +1168,48 @@ where
     cache.stats.seen = 0;
     if idx.is_empty() {
         // No material left: the passes' scratch pictures go too.
+        let now = Instant::now();
+        if cache.systemic && cache.retry.due(now) {
+            cache.retry.postpone(now);
+        }
         cache.scratch = Scratch::default();
         cache.finish(t0);
         return;
     }
     if cache.failed {
+        // Failing everywhere: one blur tried again when its time comes, its picture not drawn;
+        // a success ends it, and the next frame draws them all.
+        let now = Instant::now();
+        if cache.systemic && cache.retry.due(now) {
+            let out_rect = Rectangle::from_size(out);
+            let found = idx.iter().find_map(|&i| plan(elems, i, out_rect, scale).map(|p| (i, p)));
+            if found.is_none() {
+                cache.retry.postpone(now);
+            }
+            if let Some((i, p)) = found
+                && let OutElems::Material(m) = &elems[i]
+            {
+                let (parts, outline) = (m.parts.clone(), m.outline);
+                let ins = inside(&parts, outline.as_ref());
+                let job = Job { region: p.region, at: p.at, seen: &p.seen, parts: &parts, outline: outline.as_ref(), inside: ins.as_deref(), scale };
+                let res = if cache.fail { Err("made to fail by the check".into()) } else { blur(r, &mut cache.scratch, &elems[start(elems, i)..], &job) };
+                match res {
+                    Ok(_) => {
+                        cache.failed = false;
+                        cache.systemic = false;
+                        cache.streak = 0;
+                        cache.streak_said = false;
+                        cache.retry.clear();
+                        cache.refresh = true;
+                        tracing::warn!("material: a blur tried again was drawn; materials are drawn again, and the clients told");
+                    }
+                    Err(e) => {
+                        cache.retry.failed(now);
+                        tracing::warn!("material: a blur tried again failed ({e}); the next try in {} s", cache.retry.wait.as_secs_f64());
+                    }
+                }
+            }
+        }
         // None is drawn, none is kept.
         for &i in &idx {
             if let OutElems::Material(m) = &mut elems[i] {
@@ -1183,6 +1281,7 @@ where
         };
         ins.push(In {
             key: key.clone(),
+            rank: el.rank,
             seen: true,
             area: i64::from(p.region.size.w).saturating_mul(i64::from(p.region.size.h)),
             bytes: picture_bytes(p.at),
@@ -1231,7 +1330,7 @@ where
         }
     }
     // 3. The actions, back to front: the pictures made, and the elements given them.
-    let Cache { entries, scratch, stats, fail, streak, streak_said, refresh, failed, systemic, .. } = cache;
+    let Cache { entries, scratch, stats, fail, streak, streak_said, refresh, failed, systemic, retry, .. } = cache;
     let (mut ok_any, mut failed_any) = (false, false);
     for t in (0..taking.len()).rev() {
         let i = taking[t].0;
@@ -1351,7 +1450,8 @@ where
     if *streak >= SYSTEMIC_FAILS && !*failed {
         *failed = true;
         *systemic = true;
-        tracing::warn!("material: {streak} blurs failed in a row and none was drawn; materials are drawn without their blur, and the clients are told");
+        retry.start(Instant::now());
+        tracing::warn!("material: {streak} blurs failed in a row and none was drawn; materials are drawn without their blur and the clients told, until a blur tried again is drawn");
     }
     *refresh |= acts.again || failed_any;
     cache.finish(t0);
@@ -2025,6 +2125,40 @@ mod tests {
         let changed = changed_in(ids.iter().inspect(|_| count += 1), &was, &now, |_, _, _| false);
         assert!(!changed);
         count
+    }
+
+    /// The coordinator's second point on 940a38450: a failure everywhere is not for ever. One
+    /// blur is tried again after 10 s, the wait doubling at each failure up to 5 minutes.
+    #[test]
+    fn a_failure_everywhere_is_tried_again_ever_later() {
+        let t0 = Instant::now();
+        let s = Duration::from_secs;
+        let mut r = Retry::default();
+        assert!(!r.due(t0) && r.left(t0).is_none(), "nothing set before it begins");
+        r.start(t0);
+        assert!(!r.due(t0 + s(9)) && r.due(t0 + s(10)), "the first try after 10 s");
+        let mut now = t0 + s(10);
+        let mut waits = Vec::new();
+        for _ in 0..8 {
+            r.failed(now);
+            let w = r.left(now).unwrap();
+            waits.push(w.as_secs());
+            assert!(!r.due(now + w - Duration::from_millis(1)) && r.due(now + w));
+            now += w;
+        }
+        assert_eq!(waits, [20, 40, 80, 160, 300, 300, 300, 300]);
+        // Nothing to try when it comes: the same wait again, not doubled.
+        r.postpone(now);
+        assert_eq!(r.left(now), Some(s(300)));
+        r.clear();
+        assert!(!r.due(now + s(1000)) && r.left(now).is_none(), "a success clears it");
+        // The check's shorter first wait.
+        let mut q = Retry::default();
+        q.first = Duration::from_millis(300);
+        q.start(t0);
+        assert!(q.due(t0 + Duration::from_millis(300)));
+        q.failed(t0);
+        assert_eq!(q.left(t0), Some(Duration::from_millis(600)));
     }
 
     #[test]

@@ -25,7 +25,7 @@
 //!   first two of the order always fit. A material owed since frame f is behind, in the order,
 //!   only materials owed since f or earlier: at most `PLANNED_MAX` of them, a set that only
 //!   shrinks (a material owed later has a later claim). Two of them are resolved each frame
-//!   (blurred, or drawn without for memory), so it is resolved by frame f + `PLANNED_MAX` / 2:
+//!   (blurred), so it is resolved by frame f + `PLANNED_MAX` / 2:
 //!   within 32 frames, whatever any client does, as long as it takes part.
 //! - **Settling**: with nothing changing (no commit, no move, no change of focus or stacking), a
 //!   material is blurred again only when a material behind it got a new picture after its own.
@@ -37,13 +37,18 @@
 //!   33 × (D + 1) frames, D its stacking depth (at most 63), as each owed material is blurred
 //!   within 32 frames and blurring a material can make stale only those in front of it; with
 //!   pictures that fail, (33 × `FAILS_MAX` + 1) × (D + 1) (each is given up after `FAILS_MAX`).
-//! - **Memory**: the pictures held are at most `Scene::kept_max`, counted with the new picture
-//!   before it is made, so that the bound holds within the frame too (OpenGL ES makes a new
-//!   picture beside the old one; when the two do not fit, the old one goes first). Over the
-//!   bound on entry, idle pictures go first, then the
-//!   owed ones', then pictures kept, the back first. A picture not drawn this frame (idle) is
-//!   evicted only for a blur that is then made. A material with no room for its picture is drawn
-//!   without it (`Without`) and is not owed: it asks for no frame.
+//! - **Memory** has the taking-part order too: room for pictures is given to the seen materials
+//!   by rank, then front to back, each one's picture counted while the sum stays within
+//!   `Scene::kept_max`; from the first past it on, they are drawn without (`Without`: no
+//!   picture, not owed, no frame asked, one change of what each draws). So the shell's and the
+//!   focused window's have room before any other, and the ones furthest back go first. This is
+//!   decided before the order of claims is looked at.
+//! - Within the frame the bound holds too: a new picture is counted before it is made, beside
+//!   the old one (OpenGL ES makes it beside); where the two do not fit, idle pictures (of
+//!   materials not drawn this frame, the least recently drawn first) go, then its own old one
+//!   (`drop_first`). Then it fits, as every other holds at most its room. The passes that once
+//!   trimmed kept and owed pictures on entry, and turned a wanting material without for room,
+//!   can no longer fire (what is held is at most `room`), and are gone.
 //! - **Failures** are inputs: a blur that failed draws what it drew before (nothing in front sees
 //!   a change; but for a blur whose old picture had to go first for room, `drop_first`) and asks
 //!   a frame (blur.rs); its material's next step counts it. After
@@ -121,6 +126,9 @@ impl<K> Default for State<K> {
 #[derive(Clone, Debug, Default)]
 pub struct In<K> {
     pub key: K,
+    /// Its rank for taking part (`taking_part`: 0 the shell's, 1 the focused window's, 2 any
+    /// other): room for pictures is given in the same order.
+    pub rank: u8,
     /// Some of it is seen (on the output, not hidden by what is opaque in front).
     pub seen: bool,
     /// The area its blur reads (its seen box and the blur's reach, cut to the output): at most
@@ -156,6 +164,7 @@ impl<K> In<K> {
     pub fn new(key: K) -> In<K> {
         In {
             key,
+            rank: 2,
             seen: false,
             area: 0,
             bytes: 0,
@@ -331,8 +340,27 @@ pub fn step<K: Hash + Eq + Clone>(mut state: State<K>, scene: &Scene<'_, K>) -> 
         }
         owed[i] = e.owed;
     }
+    // Room for pictures, in the taking-part order: each seen material's picture counted while
+    // the sum stays within the bound; from the first past it on, drawn without.
+    let mut prio: Vec<usize> = (0..n).collect();
+    prio.sort_by_key(|&i| (mats[i].rank.min(2), i));
+    let mut room: usize = 0;
+    let mut full = false;
+    for &i in &prio {
+        if matches!(d[i], Some(Hidden) | Some(GivenUp)) {
+            continue;
+        }
+        let need = mats[i].bytes.max(mats[i].pic);
+        if !full && room.saturating_add(need) <= scene.kept_max {
+            room = room.saturating_add(need);
+        } else {
+            full = true;
+            d[i] = Some(Without);
+        }
+    }
     // What each holds if nothing is blurred: a wanting material its reusable picture (it is
-    // then owed with it), one kept its own; the others none (a hidden one's is idle).
+    // then owed with it), one kept its own; the others none (a hidden one's is idle). At most
+    // each one's room, so at most `room` together.
     let mut held: Vec<usize> = (0..n)
         .map(|i| match d[i] {
             Some(Keep) => mats[i].pic,
@@ -355,28 +383,8 @@ pub fn step<K: Hash + Eq + Clone>(mut state: State<K>, scene: &Scene<'_, K>) -> 
         a.evicted.push(scene.idle[k].0.clone());
         true
     };
-    // Over the bound on entry: the idle go, then the owed ones' pictures, then pictures kept,
-    // the back first.
+    // Over the bound on entry, only the idle can be: they go, the least recently drawn first.
     while total > kept_max && evict(&mut total, &mut idle_held, &mut a) {}
-    for i in (0..n).rev() {
-        if total <= kept_max {
-            break;
-        }
-        if held[i] > 0 && d[i].is_none() {
-            total = total.saturating_sub(held[i]);
-            held[i] = 0;
-        }
-    }
-    for i in (0..n).rev() {
-        if total <= kept_max {
-            break;
-        }
-        if held[i] > 0 && d[i] == Some(Keep) {
-            total = total.saturating_sub(held[i]);
-            held[i] = 0;
-            d[i] = Some(Without);
-        }
-    }
     // The order: the oldest claim first; within a claim, back to front.
     let mut wants: Vec<usize> = (0..n).filter(|&i| d[i].is_none()).collect();
     wants.sort_by_key(|&i| (owed[i].unwrap_or(frame), std::cmp::Reverse(i)));
@@ -387,15 +395,9 @@ pub fn step<K: Hash + Eq + Clone>(mut state: State<K>, scene: &Scene<'_, K>) -> 
         if a.blurs >= BLURS_MAX || a.spent.saturating_add(area) > scene.budget {
             break;
         }
-        // No room even with every idle picture and its own old one gone: none goes for it.
-        if total.saturating_sub(held[i]).saturating_add(m.bytes) > kept_max.saturating_add(idle_held) {
-            total = total.saturating_sub(held[i]);
-            held[i] = 0;
-            d[i] = Some(Without);
-            continue;
-        }
         // The new picture is made beside the old one, both counted; where the two do not fit
-        // with every idle picture gone, the old one goes first.
+        // with every idle picture gone, the old one goes first. Then it fits: the others hold
+        // at most their room, and its own is in `room`.
         while total.saturating_add(m.bytes) > kept_max && evict(&mut total, &mut idle_held, &mut a) {}
         if total.saturating_add(m.bytes) > kept_max {
             total = total.saturating_sub(held[i]);
@@ -617,6 +619,7 @@ mod tests {
                     let s = &self.sims[id];
                     In {
                         key: id,
+                        rank: s.rank,
                         seen: true,
                         area: s.area(),
                         bytes: s.bytes(),

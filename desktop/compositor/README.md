@@ -628,7 +628,8 @@ shares no build with the renderer.
   - A blur that fails draws what the material drew before. After three failures in a row a
     material is drawn without until its size or the scale changes; the log says so once a
     streak, with a count. After 16 in a row and none drawn, none is drawn and the clients are
-    told (the check's `set_material` `fail` makes every blur fail).
+    told, until one blur tried again (after 10 s, doubling to 5 minutes) is drawn. The check's
+    `set_material` `fail` makes every blur fail, and its `retry_ms` shortens the first wait.
 - **Where a window resizes** (T448; `src/grips.rs`, one pure function, `grip`, that decides both
   the cursor shown and the resize a press starts; the study, the measurements and the pictures in
   [docs/proposals/resize-grips.md](docs/proposals/resize-grips.md)). For a server-framed window
@@ -1071,9 +1072,14 @@ What a client can and cannot do today:
     (`PLANNED_MAX`): the shell's first, then the focused window's and its popups', then the
     others front to back. The others are drawn without their blur: no picture, no frame asked,
     nothing owed.
-  - The limit that follows, stated and accepted: an app that puts 64 material surfaces in front
-    of another window denies that window its blur while they are in front, the shell's and the
-    focused window's excepted. There is no fairness by app.
+  - Room for the pictures is given in the same order: at most four screens' worth of pictures
+    of the materials seen at once (`KEPT_OUTPUTS`), the shell's and the focused window's first,
+    the ones furthest back drawn without (no picture, nothing owed, no frame asked).
+  - The limit that follows, stated and accepted: at most 64 materials and at most four screens'
+    worth of pictures seen at once, the shell's and the focused window's first in both. An app
+    that puts 64 material surfaces, or four screens' worth of them, in front of another window
+    denies that window its blur while they are in front, the shell's and the focused window's
+    excepted. There is no fairness by app.
   - Its cost is bounded over all clients together, for each output: at most 32 blurs a frame
     (`BLURS_MAX`) and two outputs' worth of area read and blurred (`AREA_OUTPUTS`). Among the
     materials that want a blur, the oldest claim goes first (back to front within one), until
@@ -1083,14 +1089,15 @@ What a client can and cannot do today:
   - A blur that fails draws what the material drew before; after three in a row the material is
     drawn without until its size or the scale changes. The log says so once a streak, with its
     count. After 16 failures in a row and none drawn, the blur is taken as failing everywhere:
-    none is drawn, and the clients are told (state 0).
+    none is drawn, and the clients are told (state 0). One blur is tried again after 10 s, the
+    wait doubling at each failure up to 5 minutes; one that is drawn ends it, and the clients
+    are told it is on again.
   - Every rectangle list made from a client's (its pieces seen, its inside, its edges, the
     cpu blur's) stops past 64 pieces; what is behind a material is recorded as its first 256
     elements and a fingerprint of the rest, where a change past the cap is a change.
   - The kept pictures and the passes' scratch together hold at most four outputs' worth of pixels
-    (`KEPT_OUTPUTS`). An idle picture gives way only to a blur that is then done; otherwise the
-    material is drawn without its blur and asks for no frame. The scratch is freed when no
-    material is left.
+    (`KEPT_OUTPUTS`), a new picture counted beside the old one it replaces. An idle picture gives
+    way only to a blur that is then done. The scratch is freed when no material is left.
   - 16 rectangles a surface and a radius from 0 to 32 points are checked where they enter, as
     protocol errors.
   - The managers bound are kept by id: binding many costs each the same (S5).
@@ -1365,8 +1372,8 @@ until a commit. A rectangle's own corners are cut; the window's corner band show
 tint (recorded, not judged, on pixman at any scale but 1, T563). A popup's material, and six
 protocol errors (not whole rectangles, 17 of them, a radius of 33 and of -1, a second object, a
 request after the surface is gone). A blur failing every frame is tried three times and given
-up until its size changes; six failing at once are taken as failing everywhere, the clients told,
-and back once the check's switch is off. A client gone leaves no picture kept, and a second at rest
+up until its size changes; six failing at once are taken as failing everywhere, the clients told;
+a blur tried again that fails, and then, made to fail no more, one drawn: back by itself. A client gone leaves no picture kept, and a second at rest
 draws no frame and no blur. Eight materials of about an output each are blurred at most twice a
 frame, within four outputs held, and then rest. Two parts side by side show no seam (scale 1 and
 1.5), a material over another settles to the blur of the other's tint, a part one point from the

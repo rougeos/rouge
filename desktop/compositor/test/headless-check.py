@@ -10643,23 +10643,31 @@ def materials(renderer, target, work):
             probes.remove(p)
             # Failing everywhere: six materials failing every frame are 16
             # failures in a row by the third frame; then none is drawn and
-            # the clients are told (state 0), until the check's switch is off.
+            # the clients are told (state 0). It comes back by itself: one
+            # blur tried again after a wait (10 s, shortened here to 0.3 s by
+            # the check's `retry_ms`), doubling at each failure; the check's
+            # switch is turned off, and then the try is drawn.
             six = [new(f"toplevel 160 100 {LIGHT}") for _ in range(6)]
             for q, _ in six:
                 q("material win rects 0 0 160 100 0")
                 q("material win commit")
             wait_for(lambda: stats()["kept"] >= 6, 3)
-            told = lambda: sum("failed in a row and none was drawn" in l for l in open(logname, errors="replace"))
-            t0 = told()
-            ask(ctl, {"cmd": "set_material", "on": True, "fail": True})
+            in_log = lambda what: sum(what in l for l in open(logname, errors="replace"))
+            told, tried, again = (lambda: in_log("failed in a row and none was drawn"),
+                                  lambda: in_log("a blur tried again failed"), lambda: in_log("a blur tried again was drawn"))
+            t0, r0, a0 = told(), tried(), again()
+            ask(ctl, {"cmd": "set_material", "on": True, "fail": True, "retry_ms": 300})
             ask(ctl, {"cmd": "bench", "frames": 6, "reblur": True}, timeout=120)
             off = wait_for(lambda: not ask(ctl, {"cmd": "material"})["drawn"], 3)
             t1 = told()
+            # Still failing at the first try (0.3 s), then at the next (0.6 s later).
+            failed_try = wait_for(lambda: tried() > r0, 3)
+            # Blurs made to fail no more: that alone does not end it; the next try does.
             ask(ctl, {"cmd": "set_material", "on": True, "fail": False})
-            back = wait_for(lambda: ask(ctl, {"cmd": "material"})["drawn"] and stats()["kept"] >= 1, 3)
-            check(bool(off) and t1 - t0 == 1 and bool(back),
-                  f"{name}: blurs failing everywhere: drawn turned off {bool(off)}, said {t1 - t0} times; "
-                  f"back once the check's switch is off: {bool(back)} (failing everywhere)")
+            back = wait_for(lambda: ask(ctl, {"cmd": "material"})["drawn"] and stats()["kept"] >= 1, 5)
+            check(bool(off) and t1 - t0 == 1 and bool(failed_try) and bool(back) and again() - a0 == 1,
+                  f"{name}: blurs failing everywhere: drawn turned off {bool(off)}, said {t1 - t0} times; a try "
+                  f"that failed {bool(failed_try)}; back by itself {bool(back)}, said {again() - a0} times (failing everywhere)")
             for q, _ in six:
                 q.close()
                 probes.remove(q)

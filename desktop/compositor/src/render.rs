@@ -1791,9 +1791,20 @@ impl Comp {
             self.dirty = true;
             self.render_after(frame);
         }
-        // The blur's programs could not be made: the clients are told.
-        if self.material_global.drawn && self.backend.material_failed() {
+        // The blur's programs could not be made, or it fails everywhere: the clients are told;
+        // and told again when a blur tried again is drawn (blur.rs, `Retry`), at whose time a
+        // frame is drawn.
+        let failed = self.backend.material_failed();
+        if self.material_global.drawn && failed {
             self.material_global.set_drawn(false);
+            self.material_global.off_for_failure = true;
+        } else if self.material_global.off_for_failure && !failed {
+            self.material_global.off_for_failure = false;
+            self.material_global.set_drawn(true);
+        }
+        if let Some(wait) = self.backend.material_retry_in() {
+            self.dirty = true;
+            self.render_after(wait.max(frame));
         }
     }
 

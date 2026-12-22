@@ -227,22 +227,27 @@ slower CPU than the build machine's for pixman.
     the oldest claim first and back to front within one, until either bound. One region is cut
     to its output, so the first always fits, and at least two of the oldest claims are served a
     frame: an owed material is blurred within 32 frames.
-  - The limit accepted: an app that puts 64 material surfaces in front of another window denies
-    that window its blur while they are in front, the shell's and the focused window's excepted.
-    There is no fairness by app.
+  - Room for pictures in the same order (`step`, before the order of claims): the seen
+    materials' pictures counted by rank, then front to back, while within `KEPT_OUTPUTS`; the
+    ones past it are drawn without.
+  - The limit accepted: at most 64 materials and at most four screens' worth of pictures seen
+    at once, the shell's and the focused window's first in both, the ones furthest back drawn
+    without. An app that puts 64 material surfaces, or four screens' worth, in front of another
+    window denies that window its blur while they are in front, the shell's and the focused
+    window's excepted. There is no fairness by app.
   - At most four outputs' worth of pixels held, the kept pictures and the passes' scratch
     together (`KEPT_OUTPUTS`, 64 MB at 2560x1600), a new picture counted beside the old one it
-    replaces (the old one goes first when both do not fit). An idle picture (of a material not drawn in
-    the frame) gives way only to a blur that is then done; otherwise a material is drawn without
-    and asks for no frame. The scratch goes when no material is left; pictures not used for a
-    second go.
+    replaces (the old one goes first when both do not fit). An idle picture (of a material not
+    drawn in the frame) gives way only to a blur that is then done. The scratch goes when no
+    material is left; pictures not used for a second go.
   - Another frame is asked only while a material is owed, or when a picture behind a material
     changed and that one did not blur after it. A static scene asks none after a stated number
     of frames: stacked materials within the budget settle in 1, N stacked whole outputs in
     ceil(N / 2), each blurred once (the header of `schedule.rs` gives the general bound).
   - A blur that fails draws what was drawn before; after three in a row the material is drawn
     without until its size or the scale changes, said once a streak. After 16 in a row and
-    none drawn, nothing is blurred and the clients are told (state 0).
+    none drawn, nothing is blurred and the clients are told (state 0), until one blur tried
+    again (after 10 s, the wait doubling to 5 minutes) is drawn; then they are told it is on.
   - Every rectangle list made from a client's stops past 64 pieces; what is behind a material
     is recorded as its first 256 elements and a fingerprint of the rest.
   - Pixman's frozen pictures are only for a move by the compositor's own grab, set where the
