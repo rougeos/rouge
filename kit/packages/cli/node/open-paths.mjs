@@ -61,7 +61,7 @@ export function absoluteStart(argv, cwd) {
     if ((a === "--open" || a === "--app") && i + 1 < own.length) {
       const v = argv[++i];
       if (a === "--app" && !v.startsWith("/") && cwd.includes(REPLACEMENT)) {
-        throw new Error(`--app ${v}: the folder this start was made in holds U+FFFD in its name, which may stand for bytes that are not UTF-8, so a folder relative to it may not be the one meant: give the app's folder in full`);
+        throw new Error(`--app ${v}: the name of the folder this start was made in may not be text (it reads with U+FFFD, which stands for bytes that are not UTF-8), so it cannot be told from another folder: give the app's folder in full`);
       }
       out.push(a === "--app" ? resolve(cwd, v) : absolute(v, cwd));
     }
@@ -91,7 +91,7 @@ export function openPaths(own, cwd, files = []) {
     // against it.
     const full = absolute(p, cwd);
     if (full.includes(REPLACEMENT)) {
-      throw new Error(`${flag} ${p}: the folder this start was made in holds U+FFFD in its name, which may stand for bytes that are not UTF-8, so a path relative to it may not be the name on disk: give the path in full`);
+      throw new Error(`${flag} ${p}: the name of the folder this start was made in may not be text (it reads with U+FFFD, which stands for bytes that are not UTF-8), so it cannot be told from another folder: give the path in full`);
     }
     return full;
   });

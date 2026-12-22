@@ -45,9 +45,9 @@ test("a start's places made absolute once, for its start again: --open, --files,
 });
 
 test("from a folder whose name holds U+FFFD, a relative path or --app folder is refused, an absolute one taken", () => {
-  assert.throws(() => openPaths(["--open", "Item"], "/w/a\uFFFD"), /--open Item: the folder this start was made in holds U\+FFFD/);
-  assert.throws(() => openPaths([], "/w/a\uFFFD", ["Item"]), /--files Item: the folder this start was made in holds U\+FFFD/);
+  assert.throws(() => openPaths(["--open", "Item"], "/w/a\uFFFD"), /--open Item: the name of the folder this start was made in may not be text/);
+  assert.throws(() => openPaths([], "/w/a\uFFFD", ["Item"]), /--files Item: the name of the folder this start was made in may not be text/);
   assert.deepEqual(openPaths(["--open", "/w/b/Item"], "/w/a\uFFFD", ["/c"]), ["/w/b/Item", "/c"]);
-  assert.throws(() => absoluteStart(["--app", "app"], "/w/a\uFFFD"), /--app app: the folder this start was made in holds U\+FFFD/);
+  assert.throws(() => absoluteStart(["--app", "app"], "/w/a\uFFFD"), /--app app: the name of the folder this start was made in may not be text/);
   assert.deepEqual(absoluteStart(["--app", "/a"], "/w/a\uFFFD"), ["--app", "/a"]);
 });
