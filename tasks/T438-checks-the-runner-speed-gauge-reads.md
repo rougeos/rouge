@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T10:46Z
+updated: 2026-12-22T11:45Z
 ---
 
 ## Goal
@@ -98,3 +98,9 @@ What would lift it: a gauge that tracks the checks' real work. Measure several w
   - Against Done when item 1 (within 15% of Panning): x86_64's judged ratio is within it (1.45 against 1.24 to 1.41); arm64's steady 0.88 is 16% under Panning's 1.05 in this job, just outside. The arm64 cold figure (0.67) is still the one that wanders. Two jobs so far; item 1 stays open for main's runs.
 - 2026-12-22T10:13Z Landing run is now 51031106516 (e82ee46e, with T436 and main's T371).
 - 2026-12-22T10:46Z Landed on main as 50ee45c4 with T436. In the landing run the gauge read 1.57 on arm64 against the real render's 1.65, and on x86_64 1.46 (the larger of its two) against 1.84: there it reads a fifth under, and the page-switch check printed UNJUDGED on that slow runner instead of failing. The first item stays open: main's next five runs decide whether x86_64's reading is close enough.
+- 2026-12-22T11:45Z Item 1, main's first three runs with the gauge (judged ratio against Panning's two ratios):
+  - 51037540514 (50ee45c4): arm64 steady 1.54 vs 1.49 and 1.52; x86_64 larger 1.56 (steady 1.30, cold 1.56) vs 1.48 and 1.50.
+  - 51038032147 (b24f9999): arm64 1.54 vs 1.51 and 1.61; x86_64 1.66 (steady 1.28) vs 2.04 and 2.41, canvas.switch UNJUDGED.
+  - 51043655057 (08bfee93): arm64 1.45 vs 1.43 and 1.45; x86_64 1.79 (steady 1.49) vs 1.56 and 1.58, canvas.switch UNJUDGED. The run failed on behaviour-3, not on the gauge.
+  - arm64: within 5% of Panning in all three. x86_64: +5%, -19 to -31%, +14%; its steady figure alone reads 12 to 47% under Panning, so judging by the larger is what keeps it near.
+  - No healthy run failed: both UNJUDGED were on runners Panning also reads slow (1.56 to 2.41), and arm64 passed canvas.switch in the same runs, so no slowdown of the code was masked. Two more runs to read.

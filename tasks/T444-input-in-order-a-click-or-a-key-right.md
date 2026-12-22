@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T11:23Z
+updated: 2026-12-22T11:47Z
 blocked: Waiting for the coordinator to push the input-hold patch to the renderer fork as tag j; then the pin moves on the branch for the CI run.
 ---
 
@@ -189,3 +189,13 @@ The first step is a design, not code: what waits for what (presses and keys held
   - Sent back a second time: the wake deadline added for an input let go before its window was rebuilt was not cleared when the app became busy again, so the loop would have turned without rest until the answer. It is cleared now, and a new check (held-typing.held-wait-sleeps) reads the loop's CPU time over a held wait: 0 ms with the patch, 507 ms with a spin put in on purpose.
   - Compiled and run on the remote machine before the push (the agent's run): all nine back-to-back cases, the held typing, drag, scroll and bar parts pass.
   - Next: the pin on the branch, the landing run with x86_64, read by the coordinator.
+- 2026-12-22T11:25Z The renderer's pin moves to j (af8e03d0, tag pin-2026-12-22j), which the coordinator pushed with this patch. On the branch (a4a5e595):
+  - the patch file moved out of proposed/;
+  - the README's row and its in-the-pin note;
+  - the script fallback's row in the table fixed to three cells.
+  - Pushed for a full run: x86_64, and macOS because the lock file changed.
+- 2026-12-22T11:25Z started
+- 2026-12-22T11:46Z Main's run 51043655057 (08bfee93) went red on one line of this area: back-to-back.pointer-first-click-slow lost the first click once in 15 tries (second_lost 14, first_lost 1), where every other run of the same tree lost none of the first clicks. Not steady. Given to the agent to explain beside its landing run: the check's own timing, or a click really lost, and whether the hold covers it by design. Main is not rerun for it.
+- 2026-12-22T11:47Z The landing run 51045342957 on a4a5e595 (pin j) is red on arm64, read by the coordinator: two settled checks (a frame between two states in Files and Messages) and seven Messages checks (sending, searching, the field growing, Return, the caret past the fifth line). The remote run before the fork push had passed these parts.
+  - Not landable. This is the third return of the piece (a release dropped at the cap, a loop that would spin, now this), so it is questioned before another round: one cause or several, the checks or the product, and whether to cut the hold to pointer presses and Tab only. The macOS scrolling fix lands first.
+  - The fork's commit j stays where it is, unused by main.

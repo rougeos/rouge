@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T11:22Z
+updated: 2026-12-22T11:56Z
 ---
 
 ## Goal
@@ -22,9 +22,9 @@ Find which change did it (the renderer's move to upstream's head, T042, and the 
 
 ## Done when
 
-- [ ] The cause is named: the commit, and what in it ends the glide.
-- [ ] A check on macOS that fails before the fix: a lift followed by the system's momentum events, as a trackpad sends them, glides as far as the model says.
-- [ ] Fixed; the owner's recording replayed through the fixed build glides after every lift.
+- [x] The cause is named: the commit, and what in it ends the glide.
+- [x] A check on macOS that fails before the fix: a lift followed by the system's momentum events, as a trackpad sends them, glides as far as the model says.
+- [x] Fixed; the owner's recording replayed through the fixed build glides after every lift.
 - [ ] Checked by the coordinator, on main, and the owner's canvas and Tasks app rebuilt from it.
 
 ## Log
@@ -91,3 +91,10 @@ Find which change did it (the renderer's move to upstream's head, T042, and the 
   - Found on the way: with Reduce Motion on, a list stops dead at the lift (T469, the owner's question).
 - 2026-12-22T11:22Z Main merged at 3842c447 (the renderer's pin i, which carries h). The macOS job turns Reduce Motion off on a hosted runner only (7b5d58c5); the check itself only reads it.
   - Landing run 51044365550 on 64c1db2c, with x86_64 and the macOS job.
+- 2026-12-22T11:55Z Landing run 51044365550 on 64c1db2c passed: every arm64, x86_64 and macOS job green. PASS scroll.mac-flick.glides on the hosted runner: glide 1,820.2 pt against a want of 1,820.2. Ready for the coordinator to land.
+- 2026-12-22T11:56Z checked: The cause is named: the commit, and what in it ends the glide.
+- 2026-12-22T11:56Z checked: A check on macOS that fails before the fix: a lift followed by the system's momentum events, as a trackpad sends them, glides as far as the model says.
+- 2026-12-22T11:56Z checked: Fixed; the owner's recording replayed through the fixed build glides after every lift.
+- 2026-12-22T11:56Z On main as bd766ff2, from run 51044365550 on 64c1db2c read by the coordinator: 19 jobs green on both architectures; on the macOS job the flick check passes (glide 1820.2 against a want of 1820.2, 25 of 25 momentum events dropped).
+  - The cause: upstream's commit that brought in host trackpad momentum made the macOS host leave the glide to the system's momentum, which we drop by design. The fix is the fork's own-glide setting, which kit turns on for every platform.
+  - Next: the owner's canvas and Tasks app rebuilt from main.
