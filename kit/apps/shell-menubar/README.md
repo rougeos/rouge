@@ -20,3 +20,9 @@ compositor from its piece file (`kit/docs/shell-surfaces.md`). What it shows is 
   something under them changes. T573 lifts it: the piece tells the compositor which part of its
   surface is drawn, and nothing else is blended. `test/frame_cost.py` is its check, run by hand
   (a timing figure on a shared runner proves nothing).
+- The first pill of a session is late (T577): on the remote machine, with the CPU painter at 2 and
+  4 CPUs, it is black on screen 0.75 to 0.8 s after the change, and every later one, even in a
+  freshly started bar, in about 0.2 s. A read of the bar's inspect tree during that first
+  appearance took 0.63 s, so something in the bar is busy then. Why is not known yet; T577 breaks
+  it down from a trace and removes it. Until then the Caps Lock check's bound (1.5 s) holds the
+  first appearance as it is.
