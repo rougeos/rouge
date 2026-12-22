@@ -1,16 +1,23 @@
 // The runner's speed (T252, docs/ci.md "Unjudged by speed"): a fixed workload of ours, timed the
 // same way on every machine, so that a timing check can tell a slow runner from slow code. Two
-// parts, each the median of seven runs after two to warm up: a pure-JavaScript loop (`jsMs`), and
-// one render of a fixed React tree of 1,500 elements through React's own test renderer
-// (`reactMs`), the kind of work an entry's first visit spends most of its time in. Prints one
+// parts: a pure-JavaScript loop (`jsMs`), and one render of a fixed React tree of 1,500 elements
+// through React's own test renderer (`reactMs`), the kind of work an entry's first visit spends
+// most of its time in. Each is the median of fifteen runs after sixteen to warm up. Prints one
 // JSON line: {"jsMs", "reactMs", "node", "arch"}.
+//
+// Sixteen, not two (T438): the render takes about twelve runs to reach its steady time, each run
+// faster as the engine compiles it (on the remote build machine: 14, 8, 7.5, 7, 6.3, 4.6, 3.3 ms,
+// and then about 2.7, with one slower run near the twelfth), so seven runs after two sat on that
+// slope, and their median was wherever the compiler happened to be. On arm64 runners that read as
+// two kinds of runner (12 to 13 ms, or 18 to 20) for the same real speed. The loop is at its
+// steady time from its second run.
 //
 //   node tests/lib/speed.mjs        (from kit/, so that React resolves)
 import { act, createElement as h } from "react";
 import TestRenderer from "react-test-renderer";
 
-const RUNS = 7;
-const WARM = 2;
+const RUNS = 15;
+const WARM = 16;
 
 function loop() {
   // Integer hashing and array traffic: no allocation the collector would time instead.
@@ -38,16 +45,12 @@ function render() {
   act(() => r.unmount());
 }
 
-const series = {};
 function median(f) {
   const t = [];
-  const all = (series[f.name] = []);
-  const n = Number(process.env.KIT_SPEED_SERIES || 0);
-  for (let i = 0; i < Math.max(WARM + RUNS, n); i++) {
+  for (let i = 0; i < WARM + RUNS; i++) {
     const t0 = performance.now();
     f();
-    all.push(Math.round((performance.now() - t0) * 10) / 10);
-    if (i >= WARM && i < WARM + RUNS) t.push(performance.now() - t0);
+    if (i >= WARM) t.push(performance.now() - t0);
   }
   t.sort((p, q) => p - q);
   return Math.round(t[RUNS >> 1] * 100) / 100;
@@ -55,4 +58,4 @@ function median(f) {
 
 const jsMs = median(loop);
 const reactMs = median(render);
-console.log(JSON.stringify({ jsMs, reactMs, node: process.version, arch: process.arch, ...(process.env.KIT_SPEED_SERIES ? { series } : {}) }));
+console.log(JSON.stringify({ jsMs, reactMs, node: process.version, arch: process.arch }));
