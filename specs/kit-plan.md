@@ -125,6 +125,10 @@ Placed on 2026-12-21, in this order after what is already in work:
 
 - **Other toolkits' apps (D223, the owner's answer of 2026-12-22 on T378):** first the size study (T481: their controls about as large as ours, every way measured, a recommendation to the owner), by the study's agent; then building settings through the portal and the libadwaita colors behind a switch (T482), which waits on it because the size answer may change how the font size and the scale are sent. Neither blocks our own apps; both matter the day a Flatpak app is opened on the image.
 
+- **An app that outlives its last window, and a launch that reaches the running app (T486), started 2026-12-22 on the apps' coordinator's request:** Files is the first app being built (the owner's choice on T118) and its requirement is a window that opens at once with no window open before. The framework has none of it: one window a process, the process ends with its last window, a second launch is a second process. It unblocks someone building on top, so it goes ahead of work that only improves a brick: the design first, then the smallest build in steps.
+
+- **Inter against Noto Sans as the interface font (T251's round), started 2026-12-22 on the owner's word:** "Show me a preview to compare Noto vs Inter for UI." One compare entry in the focused canvas, by its own agent; nothing lands before the owner has chosen.
+
 ## Waiting
 
 - **Type-ahead across a window opening (T455):** keys typed after the key that opens a window go to that window. The compositor's half of T444; design first, both outside readers. After T444 is on main.
