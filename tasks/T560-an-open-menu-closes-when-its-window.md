@@ -5,7 +5,7 @@ status: in-progress
 owner: resize corners agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:35Z
+updated: 2026-12-22T19:47Z
 ---
 
 ## Goal
@@ -71,3 +71,4 @@ It is fixed in the library, for every overlay that closes on an outside press, a
 - 2026-12-22T19:35Z Merged head 1ddd05ab: remote check at 2 CPUs, 208 PASS, 0 FAIL, 0 UNJUDGED (main, menus, dialogs, menubar, focus-dismiss).
   - The push with [x86_64-now] started no run: the paths filter saw an empty push, since earlier pushes were [skip ci].
   - Started by hand: kit 51150791385 (x86_64 and macOS asked), desktop 51150798927.
+- 2026-12-22T19:47Z The compositor's workflow run on the merged head failed one line on each painter: a maximized frame's top corners read as an inactive frame's right after a double press on its bar. Every other step passed. Read by the coordinator and sent back whole; the likely cause (a press on a frame's own bar unsetting the focus) is to be checked, and the whole headless check run before the next push.
