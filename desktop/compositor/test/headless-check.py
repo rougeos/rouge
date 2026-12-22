@@ -6733,6 +6733,23 @@ def cursor_pictures(renderer, target, work):
             pr("cursor 00ff00")
             p = at_pointer(mx + 2, my + 2)
             check(near(p, (0, 255, 0), 8), f"{at}: a custom cursor, as sent: {p}")
+            # Its hot spot moved by a buffer offset (wl_surface.offset 6, 6:
+            # the hot spot at -6, -6): drawn 6 points further on (T382).
+            r = pr("cursor-offset 6 6")
+            p1, p2 = at_pointer(mx + 2, my + 2), at_pointer(mx + 8, my + 8)
+            check(r == "ok" and not near(p1, (0, 255, 0), 40) and near(p2, (0, 255, 0), 8),
+                  f"{at}: a custom cursor moved by an offset of 6, 6: drawn where it asked ({r}; at 2, 2 {p1}, at 8, 8 {p2})")
+            # A theme picture set with its hot spot two points off, then
+            # moved back by an offset of 2: recognized at the new hot spot.
+            pr(f"cursor-xcursor {files}/text {nominal} 0 {style} 2 0")
+            r = pr("cursor-offset 2 0")
+            ok = r == "ok" and wait_for(lambda: shows("text", mx, my)[0], 3)
+            check(ok, f"{at}: text with its hot spot two points off, then an offset of 2, 0: ours ({r}; {shows('text', mx, my, False)[1]})")
+            # Offsets at the integer's ends: the hot spot saturates, nothing
+            # overflows, the compositor lives on.
+            r = [pr("cursor-offset -2147483648 -2147483648"), pr("cursor-offset -2147483648 2147483647"), pr("cursor-offset 2147483647 -2147483648")]
+            time.sleep(0.3)
+            check(comp.poll() is None and ask(ctl, {"cmd": "info"}).get("ok") is True, f"{at}: offsets at the integer's ends: the compositor lives on ({r})")
             pr("cursor-hide")
             p = at_pointer(mx, my)
             check(near(p, (0x33, 0x55, 0xaa), 8), f"{at}: a hidden pointer: the window under it, {p}")
