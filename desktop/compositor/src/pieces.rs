@@ -256,6 +256,22 @@ fn read_file(dir: &OwnedFd, name: &[u8], strict: bool) -> Result<Option<Decl>, S
     Ok(Some(decl))
 }
 
+/// The system keys go to one piece (T555): the first, in the order they
+/// start, that asks. The others that ask start without them; their names
+/// are returned, for the log.
+fn one_with_the_keys(list: &mut [(u32, String, Decl)]) -> Vec<String> {
+    let mut refused = Vec::new();
+    let mut taken = false;
+    for (_, name, d) in list.iter_mut().filter(|(_, _, d)| d.keys) {
+        if taken {
+            d.keys = false;
+            refused.push(name.clone());
+        }
+        taken = true;
+    }
+    refused
+}
+
 /// The pieces the folders declare, in the order they start. `strict`: the
 /// default folders, whose folders, files and programs must be root's.
 pub fn read(folders: &[PathBuf], strict: bool) -> Vec<ShellProc> {
@@ -319,6 +335,9 @@ pub fn read(folders: &[PathBuf], strict: bool) -> Vec<ShellProc> {
     }
     let mut list: Vec<(u32, String, Decl)> = pieces.into_iter().map(|(n, d)| (d.order, n, d)).collect();
     list.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+    for name in one_with_the_keys(&mut list) {
+        tracing::warn!("shell piece `{name}`: `keys = system` refused, an earlier piece has the system keys; it starts without them");
+    }
     list.into_iter().map(|(_, name, d)| ShellProc::piece(name, d.argv, d.reserves, d.feed, d.keys)).collect()
 }
 
@@ -380,6 +399,16 @@ mod tests {
         assert_eq!(parse_text("command = /a\nkeys = system\n").unwrap_err(), "`keys = system` comes on the feed, so it needs `feed = yes`");
         assert_eq!(parse_text("command = /a\nfeed = no\nkeys = system\n").unwrap_err(), "`keys = system` comes on the feed, so it needs `feed = yes`");
         assert_eq!(parse_text("command = /a\nfeed = yes\nkeys = system\nkeys = no\n").unwrap_err(), "line 4: `keys` given twice");
+    }
+
+    #[test]
+    fn only_the_first_piece_that_asks_has_the_keys() {
+        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, feed: true, keys: true };
+        let mut list = vec![(10, "bar".to_string(), keyed(10)), (20, "plain".to_string(), Decl { keys: false, ..keyed(20) }), (30, "late".to_string(), keyed(30)), (40, "later".to_string(), keyed(40))];
+        assert_eq!(one_with_the_keys(&mut list), ["late", "later"]);
+        assert_eq!(list.iter().map(|(_, _, d)| d.keys).collect::<Vec<_>>(), [true, false, false, false]);
+        // The refused keep their feed.
+        assert!(list.iter().all(|(_, _, d)| d.feed));
     }
 
     #[test]

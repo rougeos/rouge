@@ -844,7 +844,10 @@ What a client can and cannot do today:
 - **The system keys** (T555, `src/feed.rs` and `key_input` in `src/state.rs`) go to a piece whose
   file says `keys = system` as well as `feed = yes`, on that feed; the line is the piece file's,
   so a client cannot ask for it, and in the image only a file of the two root-owned folders can
-  say it. While such a piece is declared, the compositor keeps these keys from every client:
+  say it (`--shell-folders`, for a developer, replaces those folders: whoever sets the
+  compositor's command line already owns the session). One piece has the keys: the first, in the
+  order the pieces start, that asks; another that asks starts with its feed and without them, in
+  one line of the log. While such a piece is declared, the compositor keeps these keys from every client:
   XF86AudioRaiseVolume, LowerVolume, Mute and MicMute, MonBrightnessUp and Down, KbdBrightnessUp
   and Down, AudioPlay, Next and Prev. With none declared, they are any client's keys, as before.
   - A key is one line, `{"key":"volumeUp","repeat":false}` (names: `volumeUp`, `volumeDown`,
@@ -1417,7 +1420,9 @@ and a state with `capsLock`, and a piece with the feed only has none. Each of th
 keys pressed with a window focused is one line to the first piece, in order and not repeated, and
 none reaches the window or the second piece. Volume up held for a second is its press and 6 to 12
 repeats, and nothing after its release; mute held is one line. Caps Lock on, then off, is a state
-line each (the focus kept) for the first piece only, and reaches the window as two keys. Started
+line each (the focus kept) for the first piece only, and reaches the window as two keys. A third
+piece that asks, later in the order, is refused the keys in one line of the log and has its feed
+without them. Started
 again with no piece that asks, the system keys reach the window and no piece is told them.
 
 Then the lesser findings of the outside readings (T303, `lesser` and `control_file`): a frame

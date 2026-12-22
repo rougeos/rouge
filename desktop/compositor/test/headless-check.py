@@ -9886,6 +9886,8 @@ def system_keys(renderer, target, work):
       at its release; a held mute or media key does not repeat;
     - Caps Lock reaches the window as any key, and its state, on then off,
       is a state line of the piece with the keys only;
+    - a second piece that asks, later in the order, is refused the keys in
+      one line of the log, and starts with its feed and without them;
     - with no piece that says `keys = system`, the system keys go to the
       focused window as any key."""
     rt = os.path.join(work, renderer + "-system-keys")
@@ -9894,7 +9896,7 @@ def system_keys(renderer, target, work):
     plain_folder = os.path.join(rt, "plain.d")
     os.mkdir(folder)
     os.mkdir(plain_folder)
-    socks = {k: os.path.join(rt, f"{k}.sock") for k in ("bar", "strip", "plain")}
+    socks = {k: os.path.join(rt, f"{k}.sock") for k in ("bar", "strip", "late", "plain")}
     listeners = {}
     for k, path in socks.items():
         listeners[k] = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -9905,6 +9907,8 @@ def system_keys(renderer, target, work):
         f.write(f"command = {probe} --connect {socks['bar']}\norder = 10\nfeed = yes\nkeys = system\n")
     with open(os.path.join(folder, "strip.shell"), "w") as f:
         f.write(f"command = {probe} --connect {socks['strip']}\norder = 20\nfeed = yes\n")
+    with open(os.path.join(folder, "late.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {socks['late']}\norder = 30\nfeed = yes\nkeys = system\n")
     with open(os.path.join(plain_folder, "plain.shell"), "w") as f:
         f.write(f"command = {probe} --connect {socks['plain']}\norder = 10\nfeed = yes\n")
     # Evdev codes, and the names the feed gives them.
@@ -9928,13 +9932,19 @@ def system_keys(renderer, target, work):
                                  ("--shell-folders", folder))
     probes, shells = [], {}
     try:
-        for k in ("bar", "strip"):
+        for k in ("bar", "strip", "late"):
             try:
                 shells[k] = ShellProbe(listeners[k])
             except OSError as e:
                 check(False, f"{renderer}: the piece `{k}` started and connected: {e!r} (T555 keys)")
                 return
-        bar, strip = shells["bar"], shells["strip"]
+        bar, strip, late = shells["bar"], shells["strip"], shells["late"]
+        text = open(os.path.join(rt, "wayland-keys.log")).read()
+        said = [l for l in text.splitlines() if "shell piece `late`: `keys = system` refused" in l]
+        check(len(said) == 1 and not any("shell piece `bar`: `keys" in l for l in text.splitlines()),
+              f"{renderer}: a second piece that asks is refused the keys, in one line of the log: {said[:1]} (T555 keys)")
+        lfirst = wait_for(lambda: (lambda v: v if len(v) >= 2 else None)(lines_of(late)), 5) or lines_of(late)
+        check(lfirst[:2] == ['{"feed":1}', '{"focus":null}'], f"{renderer}: and it starts with its feed, without Caps Lock: {lfirst[:2]} (T555 keys)")
         first = wait_for(lambda: (lambda v: v if len(v) >= 2 else None)(lines_of(bar)), 5) or lines_of(bar)
         check(first[:2] == ['{"feed":1}', '{"capsLock":false,"focus":null}'] or first[:2] == ['{"feed":1}', '{"focus":null,"capsLock":false}'],
               f"{renderer}: a piece with the keys has the version, then the state with Caps Lock: {first[:2]} (T555 keys)")
@@ -9952,7 +9962,7 @@ def system_keys(renderer, target, work):
         want = [{"key": n, "repeat": False} for _, n in KEYS]
         check(got == want, f"{renderer}: each system key is one line, in order, not repeated: {got} (T555 keys)")
         check(window_keys(o) == before, f"{renderer}: no system key reached the focused window: {before} then {window_keys(o)} (T555 keys)")
-        check(key_lines(lines_of(strip)) == [], f"{renderer}: a piece with the feed only is told no key (T555 keys)")
+        check(key_lines(lines_of(strip)) == [] and key_lines(lines_of(late)) == [], f"{renderer}: a piece with the feed only, and the refused one, are told no key (T555 keys)")
 
         # Held: volume up repeats after the delay at the rate; mute does not.
         ask(ctl, {"cmd": "test_key", "code": 115, "state": "press"})
