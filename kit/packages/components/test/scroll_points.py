@@ -5,7 +5,7 @@ A Wayland scroll from fingers (`wl_pointer.axis`, source finger or continuous) i
 points, the protocol's unit, which other toolkits take one for one; our compositor decides how far
 a finger's travel goes (D200) and the app adds nothing. Under our compositor, headless with its
 test input, at scale 1 and 2: the plain list of test/app/lists.tsx is scrolled by finger amounts
-sent through the control socket's `test_scroll` (slowly, the fingers resting before they lift,
+sent through the control socket's `test_scroll`, with the compositor's mapping set linear (slowly, the fingers resting before they lift,
 so that no glide follows), and the list's rows must have moved by exactly the sum sent. A wheel
 click is sent too, and the distance it moves the list is checked against today's (the renderer's
 Linux line, 120 points), so that a change to the finger's path cannot move the wheel's unseen.
@@ -124,6 +124,11 @@ def run(scale, work):
         if not w or not lst:
             check(f"scroll.points.{scale}x.ready", False, {"window": w, "list": bool(lst)})
             return
+        # The compositor's mapping set linear, the units sent as points (its default, T404's curve,
+        # scales a finger's movements by their speed): this check is about the app adding nothing.
+        r = ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
+        if not r.get("ok"):
+            raise RuntimeError(f"set_scrolling: {r}")
         x, y, lw, lh = lst["bounds"]
         ask(ctl, {"cmd": "test_motion", "x": w["x"] + x + lw / 2, "y": w["y"] + y + lh / 2 + 1})
         ask(ctl, {"cmd": "test_motion", "x": w["x"] + x + lw / 2, "y": w["y"] + y + lh / 2})

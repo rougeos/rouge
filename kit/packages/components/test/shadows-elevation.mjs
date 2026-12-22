@@ -10,7 +10,9 @@
 // of higher contrast against the ground than before, on every ground) and a lift at least as strong
 // as before; the window's were made as large as macOS's in T155 (test/shadows-window-macos.mjs
 // measures them against it): here their outline stays at least as dark as T127's, and the active
-// window's lift is stronger than the inactive one's. In light: every elevation unchanged from before, at the edge and below.
+// window's lift is stronger than the inactive one's. In light: every elevation but the window's
+// unchanged from before, at the edge and below; the window's light values were sized against
+// macOS's too, in T155 (2026-12-22), and are judged there.
 // Prints the measurements (all of them with --table); the exit status is the number of failed checks.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -74,8 +76,10 @@ if (table) {
 for (const g of GROUNDS) {
   for (const e of ELEVATIONS) {
     const lb = R[`light.${g}.before.${e}`], la = R[`light.${g}.after.${e}`];
-    const lsame = ["edge", "d4", "d12", "d32"].every((k) => Math.abs(la[k] - lb[k]) <= 1.5);
-    check(`shadows.elevation.light-${g}.${e}.unchanged`, lsame, `after: ${f(la)}; before: ${f(lb)}`);
+    if (!e.startsWith("window")) {
+      const lsame = ["edge", "d4", "d12", "d32"].every((k) => Math.abs(la[k] - lb[k]) <= 1.5);
+      check(`shadows.elevation.light-${g}.${e}.unchanged`, lsame, `after: ${f(la)}; before: ${f(lb)}`);
+    }
     const b = R[`dark.${g}.before.${e}`], a = R[`dark.${g}.after.${e}`];
     if (e.startsWith("window")) {
       // The window's dark values are T155's (sized against macOS's): the outline kept from T127.

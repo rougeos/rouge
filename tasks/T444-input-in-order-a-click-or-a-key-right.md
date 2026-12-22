@@ -5,8 +5,8 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T12:30Z
-blocked: Waiting for the coordinator's word on the narrower verdict (wait only for the answer to events that came of input).
+updated: 2026-12-22T16:47Z
+blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
 ---
 
 ## Goal
@@ -224,3 +224,64 @@ The first step is a design, not code: what waits for what (presses and keys held
   - Keys and clicks are made through that stream; each must reach the app within 50 ms.
   - With j's verdict, on remote run 20261222-122405-1da0: FAIL. Not one of 10 keys or 10 clicks reached the app during the phase (stream at 45 events a second). With the stream off, all arrived within 0 to 24 ms.
   - The fix is 82398a89: the verdict, act and idle wait only for the answer to the last input (busy.rs, input_made). The run with it is in progress.
+- 2026-12-22T13:03Z The Range stream in Messages comes from the hold at j's verdict, not from main (remote run 20261222-124601-7f92):
+  - A held click makes the verdict ask the app. The pong calls a redraw that rebuilds the tree, and the rebuilt list sends its Range again (T471's fault: one Range a build). That Range makes the next verdict wait and ask again: about one turn a millisecond.
+  - Without the hold, and with the new verdict, no process sent even 300 Range events, and the prototypes part had no FAIL line.
+  - After the fix (82398a89), on remote runs 20261222-122405-1da0 and 20261222-123905-57ce:
+  - the prototypes, prototypes-settled, settled, back-to-back and held parts pass;
+  - held-stream: keys reach the app in 0 to 23 ms and clicks in 17 to 47 ms, through a stream of 45 events a second. With j's verdict, keys arrived 6 s late or not at all, and no click arrived.
+- 2026-12-22T13:03Z The stream of Range events explained, 13:03Z (the agent's remote runs, read from the log of every event, batch and answer): it happens only with the hold as first built, never on main. A held click made the hold ask the app; the answer found nothing outstanding and rebuilt the window's tree; the rebuilt list sent its Range again (one for each build, T471's fault); that unanswered Range made the hold wait and ask again. One turn a millisecond, up to 1,228 Range events in a second, while the app committed 55 times in its whole life.
+  - With the hold off, or with the new rule (a Range never makes an input wait), no process sent even 300 and the prototypes part had no failing line.
+  - Decided by the coordinator: the hold's wake becomes a plain wake of the loop and not a rebuild, with a check that bounds the tree builds over a held wait; the stream check gets a margin a hosted runner can hold.
+- 2026-12-22T13:09Z Following the coordinator's three points (branch a0c1542c):
+  - The hold's wake for a held input is now a turn of the loop without a view rebuild. The answer's own batch rebuilds the tree.
+  - held-typing.held-wait-sleeps also bounds the view's builds over a held wait: at most 6.
+  - held-stream: the stream app no longer commits at each event, and the work is 8 ms an event. A line that would fail on a runner the speed gauge finds slow is UNJUDGED.
+  - Remote run 20261222-130936-d073 in progress: the head's parts, a probe that rebuilds at each verdict, and j's verdict against the stream check.
+- 2026-12-22T13:26Z Remote run 20261222-131304-6e80 on a0c1542c, no trace:
+  - back-to-back 9 PASS; held-typing 12, held-drag 3, held-scroll 4, held-stream 3 PASS.
+  - held-wait-sleeps: the view was built 2 times over a held wait (bound 6). With a probe that rebuilds at every waiting verdict it was built 17,215 times, and the line FAILs.
+  - held-stream through a stream of 46 to 50 events a second, three runs: keys 0 to 21 ms, clicks 16 to 44 ms against 50. With j's verdict the same check fails: keys 0.8 to 5.3 s late or never, no click arrived.
+  - The prototypes part: 312 PASS and no FAIL, UNJUDGED or KNOWN line. The settled and prototypes-settled parts: 37 PASS between them, no FAIL.
+- 2026-12-22T13:34Z The probe on main's tree (remote run 20261222-132628-1654): 480 first clicks across back-to-back's four pointer cases, and none was lost, so 'lost, then found' is 0.
+  - Main merged as 0e06623f (two conflicts, both sides kept). Remote run 20261222-133430-b6c1 is running on that head before the landing push.
+- 2026-12-22T13:41Z The coordinator's word on the stream check: keys keep their 50 ms bound and clicks get 100 ms. A click's press waits for the stream event ahead of it and its release for the press's own answer, about two frames whatever the work; the fault the line exists for is seconds late or never.
+  - UNJUDGED by the speed gauge stays on top, and the bound is not scaled.
+  - The PASS line now gives the worst key and the worst click.
+  - On main's first click: 0 lost in 480 tries neither confirms nor refutes the explanation; the intermittent on main is left to its own task.
+- 2026-12-22T13:45Z Remote run 20261222-133430-b6c1 on the merged head, no trace, was clean: prototypes 312 PASS, prototypes-settled 19, back-to-back 9, held-typing 12, held-stream 3, with no FAIL, UNJUDGED or KNOWN line.
+  - The landing run is 51072870709, on af9f0d52 [x86_64].
+- 2026-12-22T13:49Z Run 51072870709 is waiting for a runner: since the organization's plan changed at 13:25Z, x86_64 jobs get almost none (the coordinator, T492). It is read every five minutes; nothing is pushed, re-run or cancelled to move it.
+- 2026-12-22T13:58Z Remote run 20261222-134907-fbe1 on the landing head af9f0d52, run twice:
+  - held-stream passed both times: worst key 15.3 and 19.5 ms against 50, worst click 43.7 and 40.5 ms against 100, through 48 to 49 events a second.
+  - held-wait-sleeps passed both times, with the view built 2 times over the wait.
+- 2026-12-22T14:11Z blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
+- 2026-12-22T15:56Z The landing run 51072870709 (af9f0d52) failed on arm64, behaviour-1, on two settled lines (a picture between two states: Files opening a folder, 1 of 11 samples; Messages changing conversation, 1 of 9); every other job passed; x86_64 did not run. The same two lines as in run 51045342957.
+  - The agent's reading, not yet shown: with the hold, a press's own state (the row selected) is drawn as a frame before the release is handled, and the check's zero-gap click used to hide it.
+  - The piece's fourth return, questioned by the coordinator before another round: the in-between pictures are to be saved and shown to be the press's state every time; the check is then made to click as a person does and to accept only that picture in between, with a seeded bad frame seen to fail; the delay the hold adds after a real click and a fast double click is measured. A failure on anything new after that stops the work for an outside reading of the design.
+- 2026-12-22T16:12Z Landing run 51072870709 (af9f0d52) failed on arm64: settled.files.open-folder and settled.messages.change-conversation in behaviour-1. Every other job passed, the macOS job included.
+  - Remote run 20261222-155629-7345 ran prototypes-settled six times in each of four settings:
+  - 2 CPUs, hold on: a FAIL in 5 of 6 runs.
+  - 2 CPUs, hold off: 0 of 6.
+  - 4 CPUs, hold on: 3 of 6.
+  - 4 CPUs, hold off: 0 of 6.
+  - The bad pictures' figures match CI's exactly (70,348 and 192,802 pixels from the settled picture).
+  - So the hold makes these two lines fail. These are the same two lines that failed in 51045342957, and the starvation was not their cause. What the in-between picture shows is being captured next.
+- 2026-12-22T16:33Z Measured by the agent on the remote machine (run 20261222-155629-7345): the settled part of the prototypes fails in 5 of 6 runs at 2 CPUs and 3 of 6 at 4 with the held input, and in 0 of 12 without it, with the same figures as the workflow's failures to the pixel. The in-between picture of files.open-folder, decoded and looked at, is the folder listing with the clicked row selected and '1 of 28 selected': the first click's own state, which a person sees between the two clicks of a double click. The coordinator's reading: the hold shows a true frame that the instant synthetic double click used to skip; the check's rule was the fault. The check is rewritten to click as a person and to accept in between only a picture the app answered with at a step, with a seeded flash that must fail. Still owed: the second in-between picture, the open-time figures with and without the hold, and ten runs at each CPU count.
+- 2026-12-22T16:36Z What the in-between pictures show (remote runs 20261222-161241-437c and 20261222-161614-4968):
+  - files.open-folder: the Documents listing as before the click, with the row Letters selected and "1 of 28 selected" in the title and status bar. That is the first click's own selection.
+  - messages.change-conversation: the same conversation as before, its row now drawn as a focused selection, and the message field no longer focused. The press moved the focus to the list; the release then changes the conversation.
+  - Neither shows anything but the press's own state.
+  - The time from a double click's last release until the folder opens, on 2 CPUs, two runs of 10 each (medians):
+  - person-paced double click: 34 and 46 ms with the hold, 49 and 47 ms without;
+  - fast double click: 49 and 48 ms with the hold, 44 and 49 ms without.
+  - So the hold adds no measurable time.
+  - The coordinator agreed that the check's rule was at fault, not the hold. The settled checks now click as a person does (the button held 100 ms) and are sampled through the click. A sample equal to a picture the window rested on at a step of the click passes; anything else still fails. Seeded lines: settled.seeded.flash-fails and settled.seeded.pressed-look-passes (commit 1c3cf867).
+- 2026-12-22T16:38Z The second in-between picture (messages.change-conversation), looked at by the agent: the open conversation unchanged, its row drawn as a focused selection and the message field without its focus ring: the press's own state (the press moves the focus to the list, the release then selects the other conversation). Open time of a folder after a double click's last release, at 2 CPUs, two sets of ten, median then max: paced like a person 34.3/39.0 and 46.4/55.4 ms with the hold against 48.8/61.8 and 46.7/54.1 without; fast double click 48.8/54.5 and 47.6/53.3 with against 43.6/57.6 and 49.2/55.4 without: within the noise both ways, so the hold makes a result no later. Only the two settled scripts sample pictures through a pointer click. Still owed: the settled parts ten times at 2 CPUs and ten at 4 with the new check.
+- 2026-12-22T16:47Z The settled checks' new code fails on new things (remote job 20261222-163635-7e05, 2 CPUs, runs 1 to 5):
+  - seeded.flash-fails fails every time: the block is never sampled.
+  - menubar.right-switches fails every time.
+  - menu.opens failed once, and messages.change-conversation once.
+  - My reading: the idle the click waits on at each step cannot complete while the sampler takes snapshots, so the button stays down until the 5 s timeout. The sampling's end was measured from its start, so the block after the release is never seen.
+  - Stopped and reported to the coordinator, as agreed for a round that fails on anything new.
+- 2026-12-22T16:47Z The rewritten check fails on new things at 2 CPUs (runs 1 to 5 of job 163635-7e05): its seeded flash is never seen (the sampling stops when the click ends), a key check that is not a click fails in every run (settled.menubar.right-switches), and two lines failed once each. The agent stopped, by the rule set for this piece. Its own reading: a sampler that makes the renderer draw at each picture keeps it from going idle, so the idle awaited at each step of the click runs to its 5 s timeout. The coordinator: an A/B on the key check and main's own settled part at 2 CPUs with no change (whether part of this predates the hold); then two designs of the check side by side (a new 'answered' wait while sampling; or two passes, the true intermediate pictures taken first without sampling, then a sampled pass with no wait on idle) to one outside reader before anything more is built.

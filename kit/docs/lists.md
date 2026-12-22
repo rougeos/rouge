@@ -69,7 +69,9 @@ Which list to use, and why, is in the next section.
 
 ### A React list: rows waited for
 
-1. **Ahead of time.** When the visible rows change, the core sends `range`. `<VirtualList>` keeps
+1. **Ahead of time.** When the visible rows change, the core sends `range`, and only then: the
+   last range sent to each list is kept across builds of its element (T471), and at the list's end
+   it is the last rows a viewport holds, never a first row past the last. `<VirtualList>` keeps
    a band of rows mounted around them: 2.5 viewports behind, 3 ahead, plus what the list travels
    in 250 ms at its current speed, at most 200 rows; it renders again only when the visible rows
    come within a viewport (plus half the look-ahead) of the band's edge. A mounted row costs up

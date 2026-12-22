@@ -1,6 +1,6 @@
 # Other toolkits' apps: how far our look can reach them
 
-Status: a study for the owner (task T378), December 2026. Nothing here is decided.
+Status: decided, 2026-12-22 ([D223](../../../decisions/D223-other-toolkits-apps-take-our-settings-and-colors.md)). The owner chose (a) with (b) for libadwaita behind a switch that starts off, and asked for something this study did not chase: that other toolkits' controls be about the size of ours (task T481). Building it is task T482. The text below is the study as it was put to the owner.
 
 The owner's question, 2026-12-21:
 

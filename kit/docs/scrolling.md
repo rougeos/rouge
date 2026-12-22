@@ -187,9 +187,9 @@ deltas, with the physics an `NSScrollView` draws by itself, from kit/docs/macos-
   glide that reaches an end starts that return from the edge with its speed there: deepest
   `0.31 u / (12.5 e) = 0.00912 u`. Fingers that lift past an end while still pulling carry 0.273
   of their speed, not 0.31: `(s0 + 0.273 u t) e^(-12.5 t)`, a native list's ("A lift past an
-  end", T331). The earlier 0.31 stays a switch away in the "Glide and stretch" entry
-  (`{"op":"lift-return","lift":"native"|"earlier"}`; core `LiftReturn`, default `Native`; the
-  backend's `with_lift`, the renderer's `ScrollPhysics::lift_carry`).
+  end", T331; the renderer's `ScrollPhysics::lift_carry`, set in its native list's preset). The
+  earlier 0.31 had a switch in the "Glide and stretch" entry until the owner chose the native one
+  (2026-12-22: "The native setting feels right: remove the switch").
 - **Mouse wheel on macOS:** AppKit's line, 10 points, at once (the system has already
   accelerated the line count). Elsewhere the renderer's own wheel (120 points a line on Linux,
   eased) until the wheel is designed with our compositor.
@@ -318,8 +318,8 @@ those native lifts in 10 runs (`tests/data/scroll-edge/native-lifts.json`, made 
 `tests/bench/scroll_edge_lifts.py`, numbers only) through `scroll_trace` over a list as tall as
 the native one: the deepest stretch after each lift must be within 4% of the native list's at
 the median and 10% for every lift, and every run within 2 points rms of what it drew.
-`scroll.edge.lifts.earlier` holds that the switch's other side still goes deeper (median at least
-1.05).
+A second check held the switch's other side (still at least 5% deeper at the median); it went
+with the switch.
 
 Not measured:
 
@@ -442,8 +442,9 @@ travel, the same at every speed, and a finger's `wl_pointer.axis` is in surface 
 renderer multiplied it by 12 until the pin of 2026-12-22 (pin-2026-12-22a), so our apps moved about
 126 points a millimeter, which is what the owner felt as far too sensitive; they now move by the
 points the compositor sends. The compositor owns the mapping from finger travel to points (D200):
-`desktop/compositor/src/scroll.rs`, linear by default, its gain and a damping of slow strokes
-changed on a running session (the compositor's README, "Scrolling"). The checks that drive two
+`desktop/compositor/src/scroll.rs`, by default T404's curve (slow strokes damped, half the gain
+at 130 units a second; fast ones growing toward 2.5 times, half of that at 5000), linear before
+it, its values changed on a running session (the compositor's README, "Scrolling"). The checks that drive two
 fingers through a session's virtual pointer send 12 times what they sent before, so that the
 content travels what it did when they were written.
 
@@ -481,6 +482,48 @@ Replayed through a real window in the macOS test VM, the owner's strokes of 2026
 to 1,650 pt past the fingers at the fixed pin and 0 at the port's pin without the patch. A replay
 is not an exact copy: the system merges and re-times posted events, which changes the speed a
 stroke is measured at, so a few replayed lifts went much further than the recording's.
+
+## Under Reduce Motion
+
+A flick glides as usual when the system asks for reduced motion (T469). The owner, 2026-12-22:
+"Glide as usual: the glide is the person's own gesture, not an animation we start".
+
+What runs as it does without the setting, on a touchpad, a mouse that scrolls with phases, and a
+touch screen alike (the touch screen shares the path, and the same switch covers it):
+
+- the stretch past an end while the fingers pull;
+- the glide after they lift;
+- the return from past an end;
+- the settle onto a snap point where that gesture ends.
+
+What Reduce Motion still removes, each jumping at once:
+
+- a scroll asked by code (inspect's `scroll`, `Tx::scroll_to_glide`), key paging with it;
+- a scroll into view (focus, a reveal);
+- a wheel click's smooth step;
+- a fling asked by code (`Tx::fling`, unless it asks to keep its glide);
+- stick to bottom;
+- the re-snap after a touch halts a snap's glide;
+- a glide toward an end that shrank under it (left as it was, the coordinator's call).
+
+Where it lives: the renderer, which stopped all of it under the setting by its own design. Our
+patch adds `ScrollPhysics::glide_under_reduced_motion` (off in every preset; `patches/rune/README.md`),
+and kit sets it beside `own_glide` (`crates/backend-rune/src/platform.rs`, `scroll_physics`).
+
+The checks force reduced motion through the hook the renderer reads for the system's setting
+(inspect's `reduced_motion` in our apps, `Cx::reduced_motion`), never through a system setting:
+
+- `flick.NAME.reduced-motion` (`packages/components/test/flick.py`, under our compositor): each
+  paced flick travels within 3% of its travel with the setting off. Without the switch they went
+  370, 405 and 244 points against 4,570, 3,178 and 843.
+- `flick.code-scroll.jumps`: a scroll asked by code has jumped 120 ms after it was asked, where
+  without the setting it is still under way (`flick.code-scroll.glides`).
+- `scroll.mac-flick.glides-reduced-motion` (`tests/conformance/mac_flick.py`, the macOS job): the
+  flick through the system glides by the same formula with the window asking for reduced motion.
+
+GitHub's macOS runners have Reduce Motion on, and the workflow turns it off before the flick
+check. No macOS check ever judged the path without a glide: under the setting, the flick check
+said UNJUDGED.
 
 ## The system's glide events (history)
 

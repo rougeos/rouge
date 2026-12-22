@@ -8,7 +8,7 @@
 //! becomes a `row` event with the record's key ([`translate`]).
 
 use std::borrow::Cow;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -23,7 +23,7 @@ use serde_json::Map;
 
 use crate::live::shared;
 use crate::view::{Host, build};
-use crate::{emit, now_ms};
+use crate::now_ms;
 
 /// Node ids of template rows start here; the interface allocates upward from 1.
 const BASE: NodeId = 0xC000_0000;
@@ -93,7 +93,6 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
     let count = data.records.len();
     let est = h.tree.nodes.get(&id).and_then(|n| n.props.estimate).unwrap_or(kit_core::theme::VLIST_DEFAULT_ESTIMATE);
     let inh = inh.clone();
-    let range = Cell::new((usize::MAX, usize::MAX));
     let list_key = key.to_string();
     // Rows are built as they scroll into view, outside this build: they keep its groups.
     let groups = crate::group_focus::context();
@@ -138,11 +137,7 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
         shared().at_end.insert(id, pos.offset[1] >= pos.max[1] - 1.0);
         crate::rows::scrolled(id, &list_key, pos.offset[1], pos.viewport[1], est, count);
         crate::rows::scroll_max(id, pos.max[1]);
-        let (first, last) = kit_core::bindings::visible_rows(pos.offset[1], pos.viewport[1], est);
-        if range.get() != (first, last) {
-            range.set((first, last));
-            emit(Event::Range { id, first, last: last.min(count) });
-        }
+        crate::rows::report_range(id, pos.offset[1], pos.viewport[1], est, count);
     });
     // A following list at its end stays there when its own height changes (the compose field
     // below it grows or shrinks, the window is resized) or its rows' do, in the frame laid out
