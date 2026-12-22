@@ -5,7 +5,7 @@ status: in-progress
 owner: localization build agent (the checks agent)
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T01:09Z
+updated: 2026-12-22T01:33Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T165
@@ -115,3 +115,18 @@ One question it raised: is an app's name translated?
   - A scan of the whole tree found no unwrapped text in the library, the Tasks app or the template. It warns in apps/canvas (17 warnings, its own interface: question 16 is open), apps/demo (40), the prototypes (26), dev-strip (2) and web-demo (3).
   - Workflow run started with the x86_64 jobs: the npm lock changed, since commands now depends on intl.
   - Waiting on runners: the organization's limit was reached tonight.
+- 2026-12-22T01:32Z Stage 2: workflow run 50941861758 on 383d42dd passed every job, on arm64 and x86_64.
+  - Pictures are unchanged in English, and pseudo-entries ran in shard 3.
+  - macOS was not asked for: no Rust changed.
+  - kit/package-lock.json changed: @rouge-kit/commands now depends on @rouge-kit/intl.
+  - Ready for the coordinator to read and land.
+- 2026-12-22T01:32Z Stage 2 is ready on kit/t170-stage2 (383d42dd; kit run 50941861758 green on both architectures, pictures unchanged): the library's own words and the command titles are messages. Held by the coordinator until the scroll fix and the renderer update are on main, so that their runs are not on a stale tree a third time; it then merges main and lands on a run at the new renderer. Its lock file changes, so the owner's canvas and Tasks app are reopened at that landing.
+- 2026-12-22T01:33Z Stage 2 is held by the coordinator until the scroll fix and the renderer update are on main.
+  - Once they land: merge origin/main into kit/t170-stage2, push once, and the coordinator lands on that run.
+  - Stage 3 is not started.
+- 2026-12-22T01:33Z What stage 3 (formatting in the core: numbers, dates, lists, plural rules for every language) needs, from the agent's report, kept here for when it starts:
+  - it starts after the renderer update lands, because the Unicode crates it adds must match the versions the renderer pins, and the update moves them
+  - new crates in the image's vendored set (ICU4X's plurals, decimal, date and time, list; relative time is not yet stable upstream), licence Unicode-3.0, already in the tree
+  - one decision with the base system's coordinator: formatting data compiled into each program (about 1.3 MB for all languages) or one shared file in the image; it can start compiled-in
+  - the owner's questions it waits on: build time against run time for catalogs (the proposal's question 8), and the file format before the stage ends (question 6)
+  - The unwrapped-text check is built at the proposal's recommended level (an error in the library, a warning in apps); that level is the owner's question 14, not yet asked.

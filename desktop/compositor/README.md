@@ -1158,12 +1158,19 @@ the time of a whole frame at 2560x1600 and 3840x2160, 1.5 nudged, each way (MEAS
 `.github/workflows/desktop.yml` runs the `checked` build, the unit tests (`cargo test --profile
 checked --bins`: today the rule on owners and modes of the pieces' folders), `cargo clippy -D
 warnings` and this check on
-arm64 on pushes to `main` and `kit/` branches that touch this folder. The toolchain is
+arm64 on pushes to `main` and `kit/` branches that touch this folder; on a branch, a first job of
+a few seconds ends the run when the branch changes nothing of the workflow's paths against `main`
+(a merge of `main` brings other parts' files into a push; T375). The toolchain is
 `rust-toolchain.toml`'s, the same as `kit/`'s. It is four jobs side by side, each building for
 itself and running one part of the check (`--shard K/N`, the job's place in the matrix); the unit
 tests, clippy and the cursor theme's check run in the first. A green run gives its verdict in about
 7 minutes when runners are free (T365; it was 23 with both renderers one after the other in one
 job). A new step's time is printed by the check: add it to `STEP_SECONDS` so that the parts stay
 even. Before a part's first step on a renderer, the check starts the compositor once on it, draws
-a window and takes a picture (it checks nothing): llvmpipe's first start takes seconds, and a step
-that came first would otherwise pay it in its own timings.
+a window and then a background over the whole output, and takes a picture of each (it checks
+nothing): llvmpipe's first start takes seconds, and the first frame of a buffer that covers the
+whole output compiles a variant of its own (about 68 ms on a runner, against the 50 ms that
+`layer_first` allows; T380), so a step that came first would otherwise pay them in its own
+timings. Each step then starts from a copy of Mesa's shader cache as that warm-up left it, and
+from nothing an earlier step compiled: the order of the steps, which the parts change whenever a
+step is added or weighed again, cannot change a step's timings.

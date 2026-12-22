@@ -5,7 +5,8 @@ status: in-progress
 owner: app skeleton agent (the prototype windows agent)
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T00:10Z
+updated: 2026-12-22T01:50Z
+blocked: the coordinator: stage 1 is on main; stage 2 (one npm workspace at the repository's root) moves the lock file under every branch in flight and the image's element, so it waits until the renderer update and the play image's pins have landed, and for a time agreed with the base system's coordinator
 ---
 
 ## Goal
@@ -227,3 +228,4 @@ Lean: 1
   - Ruled: the canvas group Apps for our apps' entries stays.
   - Not verified, as the agent says: an app's own window on macOS (no general opener yet) and an app made by create on our image under our compositor.
   - Next: when localization's stage 1 lands (T170), the template takes its words through it, since every new app is a copy of it. Stage 2 (one npm workspace at the repository's root, apps in the top-level folder) is scheduled by the coordinator with the OS coordinator.
+- 2026-12-22T01:50Z blocked: the coordinator: stage 1 is on main; stage 2 (one npm workspace at the repository's root) moves the lock file under every branch in flight and the image's element, so it waits until the renderer update and the play image's pins have landed, and for a time agreed with the base system's coordinator
