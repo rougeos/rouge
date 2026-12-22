@@ -1,11 +1,11 @@
 ---
 id: T384
 title: Framework: a missing or broken app bundle fails the start loudly instead of leaving a blank window
-status: queued
+status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T02:30Z
+updated: 2026-12-22T03:11Z
 ---
 
 ## Goal
@@ -21,3 +21,7 @@ A bundle that cannot be read, or that fails while loading, must end the start wi
 - [ ] The cause named: where the start path swallows a missing or unreadable bundle, and whether a bundle that throws while loading is swallowed the same way
 - [ ] A start on a missing bundle, an unreadable one and one that throws at load ends within a second with an error naming the path and a failing exit code; a behaviour check for each, seen to fail first
 - [ ] Checked by the coordinator and on main
+
+## Log
+
+- 2026-12-22T03:11Z started
