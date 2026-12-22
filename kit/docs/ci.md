@@ -205,18 +205,37 @@ compile). The renderer is only built as a dependency.
 The behaviour checks are limited by waiting (settles, sleeps, timeouts), not by processors: the
 components suite took the same time alone or beside two other jobs on a faster machine (675 s
 against 671 s). So they are split in shards that run in parallel, each its own job with its own
-container and session, rather than run faster in one job. The table is
-`tests/ci/behaviour-shards`: a shard's name and the parts it runs. The parts are those of
-`packages/components/test/behaviour.sh --list` (`main`, `menus`, `desktop`, `tables`,
-`prototypes`, `settled`, `prototypes-settled`, `lists`, `caret`, `switch`, `blur`) plus `tasks` and `worker`; each
-belongs to exactly one shard, and the `behaviour` job fails the run when one is in no shard or
-in two, when a shard did not run its parts, or when a shard's job has no entry in `kit.yml`.
+container and session, rather than run faster in one job. Each part is a file of its own in
+`packages/components/test/parts/`, `NNN-NAME.sh`, which declares its name and its shard and says
+how it runs (T436):
+
+```bash
+# One click that writes two rows in one transaction is drawn whole in the next frame (T396).
+part live-query 3
+build() { (cd "$kit/packages/live-query/test/app" && timeout 120 node "$cli" build --entry oneRender.tsx ...); }
+run() { timeout 300 python3 packages/live-query/test/one_render.py; }
+```
+
+`build` is optional and runs before the session starts, for the parts that run; `run`'s exit
+status is the part's number of failures. A file may declare several parts that one process runs
+(`010-components.sh`: `main`, `menus`, `desktop`, `tables`). The files run in their names'
+order; `990-blur.sh` runs last, because it takes the session's keyboard away. So two branches
+that each add a part add a file each, and touch no line in common: before, every new part
+edited the one line that listed the parts and the one line of its shard, and two landings of
+2026-12-21 and four of 2026-12-22 each paid a merge and a full run or a resolution by hand for it.
+
+The parts are those of `packages/components/test/behaviour.sh --list`, plus `tasks` and `worker`
+(stages of their own in `tests/ci/suite.sh`, whose shards are in `tests/ci/shards.py`);
+`shards.py parts N` gives a shard's parts in the order they run. Each part belongs to exactly
+one shard, and the `behaviour` job fails the run when one is in no shard or declared twice,
+when a shard did not run its parts, or when a shard's job has no entry in `kit.yml`.
 Locally, any parts run alone with `behaviour.sh --only lists,blur` (or `KIT_ONLY=lists,blur`),
 in the same order as a full run; with no `--only`, every part runs in one session as before.
 
-A check added to an existing part needs nothing more. A new part is added to `behaviour.sh`'s
-list and to one line of the table, and a new shard needs a line in the table and an entry in
-the behaviour matrix of `kit.yml`.
+A check added to an existing part needs nothing more. A new part is a new file: a free number
+below 990, its `part NAME SHARD` line in the shortest shard by the measured times below (the
+parts that use our compositor in shard 2, the one job that fetches it), and its `run`. A new
+shard needs an entry in the behaviour matrix of `kit.yml`.
 
 Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the split, and run
 50174410524 after):

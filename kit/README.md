@@ -152,7 +152,7 @@ anywhere the set-up above is in place, from `kit/`:
 | Unit tests of the crates (no window) | `cargo test -p kit-core -p kit-style-resolve -p kit-macros` | unit |
 | Unit tests of every package and app, and the lock file's check | `npm test` | unit |
 | The two style resolvers agree (a class list, the design tokens, components); `wide`: every class Tailwind lists, as a report | `tests/style-conformance/run.sh` | unit |
-| Behaviour on drawn frames, with real input: the components, the prototypes, the lists, the caret, blur | `packages/components/test/behaviour.sh` (`--list`, `--only PART,...`) | behaviour-1 and -2 (`tests/ci/behaviour-shards`) |
+| Behaviour on drawn frames, with real input: the components, the prototypes, the lists, the caret, blur | `packages/components/test/behaviour.sh` (`--list`, `--only PART,...`) | behaviour-1, -2 and -3 (each part's shard in its file, `packages/components/test/parts/`) |
 | The Tasks app; the app's thread behind a live window | `apps/tasks/test/behaviour.sh`; `apps/canvas/test/worker.sh` | behaviour shards |
 | Pictures of every entry at scales 1 and 2, and the checks on them | `packages/components/test/snapshots.sh` (in a session) | pictures |
 | The canvas restarts and switches | `apps/canvas/test/restart.sh`, `switches.sh` | pictures |
@@ -185,8 +185,9 @@ So that the layout does not drift, a new piece goes here:
 - **A unit test** in the package's or app's `test/*.test.mjs`, or the crate's `tests/`; `npm test`
   and `cargo test` find them.
 - **A behaviour or picture check** of one package or app in its `test/`, as a named part of that
-  folder's runner, placed in a shard (`tests/ci/behaviour-shards`); its printed names start with
-  the part's name.
+  folder's runner, placed in a shard; its printed names start with the part's name. A part of
+  the components' runner is a file of its own in `packages/components/test/parts/`, which
+  declares its name and shard ([docs/ci.md](docs/ci.md), "The behaviour shards").
 - **A check of the framework as a whole** (the demo, the canvas, lists, threads, scrolling) in
   `tests/conformance`, as a group of `run.py`, with its fixture app in a file beside it.
 - **Code shared by checks** in `tests/lib/`, which holds no checks of its own.

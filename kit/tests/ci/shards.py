@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
-"""The behaviour job's shards (tests/ci/behaviour-shards), and the check that no behaviour check is
-lost or run twice by the split. Runs on the runner (or anywhere with bash), not in the container.
+"""The behaviour job's shards, and the check that no behaviour check is lost or run twice by the
+split. Runs on the runner (or anywhere with bash), not in the container.
+
+Each part declares its shard in its own file, packages/components/test/parts/NNN-NAME.sh
+(`part NAME SHARD`), so that two branches that each add a part touch no line in common (T436);
+tasks and worker, each a stage of its own in tests/ci/suite.sh, have theirs in STANDALONE below.
+A shard's parts are in the order they run: the files' order, then tasks and worker. kit.yml runs
+one job per shard (behaviour-NAME), on each architecture; a new shard needs its job in kit.yml's
+behaviour matrix too (the check fails without it).
 
     kit/tests/ci/shards.py parts NAME           the parts of shard NAME, space-separated
     kit/tests/ci/shards.py check                every part in exactly one shard
@@ -12,25 +19,37 @@ lost or run twice by the split. Runs on the runner (or anywhere with bash), not 
                                                 $GITHUB_STEP_SUMMARY when set
 
 The parts are those of packages/components/test/behaviour.sh --list, plus tasks and worker (each
-its own stage). Exits 1 when the check fails, 2 on a usage error.
+its own stage); the check also holds that the declarations read here are the parts that script
+lists. Exits 1 when the check fails, 2 on a usage error.
 """
 import glob, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", ".."))
-TABLE = os.path.join(HERE, "behaviour-shards")
-STANDALONE = ("tasks", "worker")
+PARTS = os.path.join(KIT, "packages", "components", "test", "parts")
+# The stages of their own (tests/ci/suite.sh), and their shards.
+STANDALONE = {"tasks": "1", "worker": "1"}
+DECLARE = re.compile(r"^part\s+(\S+)\s+(\S+)\s*$")
 LINE = re.compile(r"^(PASS|FAIL|KNOWN|FIXED|UNJUDGED)\b")
+
+
+def declarations():
+    """(part, shard, file) for every `part` line of the parts' files, in run order, then the
+    stages of their own."""
+    out = []
+    for f in sorted(glob.glob(os.path.join(PARTS, "*.sh"))):
+        for row in open(f, encoding="utf-8"):
+            m = DECLARE.match(row)
+            if m:
+                out.append((m.group(1), m.group(2), os.path.relpath(f, KIT)))
+    return out + [(p, s, "tests/ci/shards.py") for p, s in STANDALONE.items()]
 
 
 def table():
     shards = {}
-    for row in open(TABLE, encoding="utf-8"):
-        row = row.split("#", 1)[0].strip()
-        if row:
-            name, parts = row.split(None, 1)
-            shards[name] = [p for p in parts.replace(" ", "").split(",") if p]
-    return shards
+    for part, shard, _ in declarations():
+        shards.setdefault(shard, []).append(part)
+    return dict(sorted(shards.items()))
 
 
 def universe():
@@ -40,20 +59,19 @@ def universe():
 
 
 def partition(shards):
-    """FAIL lines for a part in no shard, in two, or unknown."""
+    """FAIL lines for a part in no shard, declared twice, or unknown."""
     bad, seen = [], {}
-    for name, parts in shards.items():
-        for p in parts:
-            seen.setdefault(p, []).append(name)
-    every = universe()
+    for part, shard, where in declarations():
+        seen.setdefault(part, []).append(f"shard {shard} ({where})")
+    every = list(dict.fromkeys(universe()))
     for p in every:
         if p not in seen:
-            bad.append(f"FAIL shards.part-in-no-shard: {p} (tests/ci/behaviour-shards)")
+            bad.append(f"FAIL shards.part-in-no-shard: {p} (its file in packages/components/test/parts/ has no `part {p} SHARD` line)")
         elif len(seen[p]) > 1:
-            bad.append(f"FAIL shards.part-in-two-shards: {p} in shards {', '.join(seen[p])}")
+            bad.append(f"FAIL shards.part-in-two-shards: {p} in {', '.join(seen[p])}")
     for p in seen:
         if p not in every:
-            bad.append(f"FAIL shards.unknown-part: {p} in shard {', '.join(seen[p])} (behaviour.sh --list)")
+            bad.append(f"FAIL shards.unknown-part: {p} in {', '.join(seen[p])} (behaviour.sh --list)")
     return bad
 
 
@@ -121,7 +139,7 @@ def main():
     if a[:1] == ["parts"] and len(a) == 2:
         shards = table()
         if a[1] not in shards:
-            sys.exit(f"shards.py: no shard {a[1]} in {TABLE}")
+            sys.exit(f"shards.py: no part declares shard {a[1]} ({os.path.relpath(PARTS, KIT)})")
         print(" ".join(shards[a[1]]))
         return 0
     if a[:1] == ["check"] and len(a) in (1, 3):

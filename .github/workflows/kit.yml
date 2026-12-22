@@ -4,7 +4,7 @@
 # reads the result later (kit/tests/tools/ci).
 #
 # Six jobs per architecture: the build, then unit and pictures in one job, conformance, and the
-# behaviour checks in three shards (tests/ci/behaviour-shards), then a check that the shards ran every
+# behaviour checks in three shards (each part declares its shard, packages/components/test/parts/), then a check that the shards ran every
 # behaviour part once (tests/ci/shards.py). arm64 is the reference; x86_64 reports but does not
 # fail the run until it is proven, and runs on main always but on a kit/ branch only when asked or
 # when the branch touches what differs between architectures (the plan job below; T152). Beside them, from the start, a macOS job compiles the native
@@ -422,8 +422,9 @@ jobs:
         suite: [conformance, unit-pictures]
     steps: *test-steps
 
-  # The behaviour checks, split in shards evened by measured time (tests/ci/behaviour-shards; one
-  # entry here per line there, which the check below enforces).
+  # The behaviour checks, split in shards evened by measured time (each part declares its shard in
+  # its file, packages/components/test/parts/; one entry here per shard declared there, which the
+  # check below enforces).
   behaviour-arm64:
     name: ${{ matrix.suite }} (arm64)
     # The compositor job finishes long before the build; when it is skipped, the behaviour jobs

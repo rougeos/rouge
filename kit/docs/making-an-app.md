@@ -121,9 +121,10 @@ keeps it under the main checkout's `build/kit-mac/`):
 An app under `kit/apps` is checked by kit's workflow ([ci.md](ci.md)) once it is wired in:
 
 - **Type check**: its `src` folder in `kit/tsconfig.json`'s list.
-- **Behaviour**: its check as a part of `packages/components/test/behaviour.sh` (a line that
-  builds it and runs `test/check.py`, as the part `template` does), and the part in one shard of
-  `tests/ci/behaviour-shards`, the shorter of 2 and 3. A part in no shard fails the run.
+- **Behaviour**: its check as a part of `packages/components/test/behaviour.sh`: a file of its
+  own in `packages/components/test/parts/` that builds it and runs `test/check.py`, as the part
+  `template` does, and declares its shard, the shortest ([ci.md](ci.md), "The behaviour
+  shards"). A part in no shard fails the run.
 - **Unit tests**, when it has some: a `test` script and the folder in `kit/package.json`'s
   workspaces, which changes the lock file (install on Linux, commit the lock file).
 - **Pictures**: `packages/components/test/snapshots.sh` takes pictures of named folders only
