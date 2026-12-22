@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:31Z
+updated: 2026-12-22T05:38Z
 waiting: the owner
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
@@ -77,3 +77,4 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - On the remote machine: shell-feed passes all 12 (no variable and no descriptor in a child early and late, both close-on-exec in the piece, the feed only through shellFeed() and only when declared); shell passes; the CLI's unit tests 12 of 12.
   - The full workflow run (with x86_64 and macOS) started.
   - On the bar's branch, d3e9e607: the code says the focused app's id is a claim, drawn in a text element of its own.
+- 2026-12-22T05:38Z Feed kit side, 6fd7beac (kit-coordinator's two remarks): a feed handed to a piece that does not declare it is now closed by the launcher (check shell-feed.unread.piece-closed-the-feed, passing on the remote machine); the doc and the review checklist say that a piece in a main-thread model starts no program before it is shown (the painter starts none). Full workflow run (ci all) started on 6fd7beac.

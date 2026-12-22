@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:10Z
+updated: 2026-12-22T05:37Z
 ---
 
 ## Goal
@@ -38,3 +38,7 @@ A check that fails main some of the time is a fault either way: it hides the nex
   - Before: a place's rolls drawn 1 to 103 ms apart at the closest, places at 0.0 to 0.14 ink.
   - After: drawn 129 to 144 ms apart at the closest under every load; of 32 burst runs at full load, one dipped (0.03 ink), with the screen frozen 105 ms in the middle of a roll.
   - The never-blank check now judged on any machine (no timing precondition); running it on the control before the fix, then 20 times on the fix.
+- 2026-12-22T05:37Z The full kit run on 763745b6 passed on arm64: run 50978472744. Asked for x86_64 too, since main failed on both.
+  - The control before the fix with the check judged, the whole part at 18 busy processes: 3 of 3 FAIL (least 0.0 to 0.07).
+  - The fix at 18 busy (stream drawn every 20 to 25 ms): 15 of 16 never-blank PASS before the coordinator moved the bar to the 14-busy load; the one FAIL had a frame stall at a hand-over (least 0.016).
+  - animated-number.per-place fails often at full load, before and after the fix (the +10 press lands late); left alone.

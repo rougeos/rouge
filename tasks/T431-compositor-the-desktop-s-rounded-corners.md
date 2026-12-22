@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:37Z
+updated: 2026-12-22T05:44Z
 ---
 
 ## Goal
@@ -89,3 +89,9 @@ And one thing a bar needs: which window has the focus (its app and its title), g
   - Every finding of the two readers has a fix; most have a check seen failing on the old code first. Those with no check are said so in the agent's table (the cleanup at exit, the lock, the dead surface).
   - Measured: 10,000 title changes of the focused window build 157 lines, of a window without the focus none; 20,000 titles of 500 characters with a piece that does not read leave the control socket answering in 0 ms.
   - The code changed enough (how the focus is resolved, sending from the loop's idle) that it goes to both outside readers once more before it merges; started 05:40 UTC, from empty folders, the sources in the prompt.
+- 2026-12-22T05:44Z Both outside readers gave a second pass on the fixed code (this time both gave a security reading).
+  - They agree on one real fault: the keyboard on a surface that cannot be resolved to a mapped window kept the previous window as the focus, which is right only for the shell's own layers. A window not mapped, an orphaned popup or, later, the lock's surface would leave the bar naming, and being sent the titles of, a window without the keyboard. Ruled: the old focus is kept only for a surface positively found to be a layer surface.
+  - Ruled as well: a state at most every 16 ms, a single change still sent at once; a hang-up on a piece's end noticed when the loop reports it; the launcher takes the descriptors before anything else it does, takes only a sane number that is a socket, closes what it cannot protect, and handles the piece with no surfaces.
+  - Declined, with the reason in the module's text: removing more characters (joiners and tag characters are parts of emoji, direction marks are ordinary in right-to-left text); the reader draws the string isolated and clipped.
+  - Judged closed by both: the repeated lines, SIGPIPE, the flood from a window without the focus, the cleanup at stop.
+  - The two harness folders are emptied; the readings are kept untracked under build/t431-review/.
