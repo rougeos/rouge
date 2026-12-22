@@ -33,14 +33,6 @@ export const WINDOW_RADIUS = 18;
  *  and the window's end edge, and round the unified layout's card (`me-2 mb-2`, windowContent.tsx). */
 export const TOOLBAR_INSET = 8;
 
-/** The unified layout's card radius in points: the `rounded-window-card` token (design/theme.css,
- *  `--radius-window-card`), the window radius less the toolbar inset, never under 8. */
-export const WINDOW_CARD_RADIUS = Math.max(8, WINDOW_RADIUS - TOOLBAR_INSET);
-
-/** How far a `corner-continuous` corner runs along each edge, in radii: its curve meets the
- *  straight side 1.25 r from the corner (design/tokens.md, "Continuous corners"). */
-export const CONTINUOUS_CORNER_SPAN = 1.25;
-
 /** The bar of a window whose toolbar controls are `controlHeight` tall: its height (above the
  *  divided layout's line), and the window lights' centre from the top and from the start edge. */
 export function barMetrics(controlHeight: number) {

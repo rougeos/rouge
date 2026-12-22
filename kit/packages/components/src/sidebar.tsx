@@ -36,7 +36,7 @@ import { useCallback, useMemo, useRef, useState, type FC } from "react";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { useKeepInView } from "./selectable.ts";
 import { ROW_INKS, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
-import { CONTINUOUS_CORNER_SPAN, TOOLBAR_INSET, WINDOW_CARD_RADIUS, useWindowLayout } from "./window-context.ts";
+import { TOOLBAR_INSET, useWindowLayout } from "./window-context.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
 //
@@ -70,20 +70,6 @@ export interface SidebarAction {
 }
 
 export type SidebarRowHeight = 24 | 28 | 32;
-
-/** Where a faded sidebar's scroll bar ends, in the unified layout (T298, put to the owner):
- *  `panel` on the content card's top and bottom lines; `panel-1` and `panel-2` 1 or 2 points
- *  inside them; `radius` the card's corner radius inside them; `curve` where the card's
- *  continuous corner meets its straight side (1.25 radii). */
-export type SidebarBarEnds = "panel" | "panel-1" | "panel-2" | "radius" | "curve";
-
-const BAR_END_INSETS: Record<SidebarBarEnds, number> = {
-  "panel": 0,
-  "panel-1": 1,
-  "panel-2": 2,
-  "radius": WINDOW_CARD_RADIUS,
-  "curve": WINDOW_CARD_RADIUS * CONTINUOUS_CORNER_SPAN,
-};
 
 /** A scroll fade's sizes, in points; what is left out is the tokens'. */
 export interface ScrollFadeSizes {
@@ -147,6 +133,15 @@ const TONES = ["rest", "selected", "focused", "tint", "disabled"] as const;
 const ICON = { w: 16, h: 16, shrink: 0 } as const;
 const SMALL = { w: 12, h: 12, shrink: 0 } as const;
 const ACTION_ICON = { w: 14, h: 14, shrink: 0 } as const;
+// A faded list on the content panel's lines (T167, T176, T298). Its room above its first row:
+// none, so the first section's title starts on the list's top edge, the panel's top line (the
+// owner, 2026-12-22: "Let's do 0 for now"; it was 4). Measured against that line: the title's
+// letters 6.5 pt below it.
+const FADE_TOP_INSET = 0;
+// In the unified layout, where the bar's ends stop inside the content card's top and bottom lines
+// (the owner, 2026-12-22: "Lines -2"): on the lines, the thumb looked as if it ran past the card,
+// whose rounded corner leaves the card's side short of them. Measured against those lines.
+const FADE_BAR_INSET = 2;
 
 /** The inline style that asks a scrolling element for a fade of `sizes` (the same properties
  *  the scroll-fade-* classes set). */
@@ -212,18 +207,12 @@ export interface SidebarProps {
    *  at an end, growing as the list scrolls away from it (`scroll-fade`, the tokens'
    *  --scroll-fade-* sizes; packages/style/README.md, "Scroll fade"). `true` for the tokens' sizes,
    *  or the sizes to use. Off by default: put to the owner to try (T149). With it, the list
-   *  meets the content panel's lines (T167, T176; design/components.md, "Scroll edge
-   *  treatments"): its rows start 4 points in from its top (a content inset; the pane gives it no
-   *  padding of its own) and its bar's thumb starts on its top edge; in the unified layout it runs
-   *  to the pane's bottom, its last row resting the toolbar inset above it (a content inset) and
-   *  its bar ending there, on the card's bottom line. */
+   *  meets the content panel's lines (T167, T176, T298; design/components.md, "Scroll edge
+   *  treatments"): its rows start on its top edge (no content inset; the pane gives it no padding
+   *  of its own) and its bar's thumb starts on that edge; in the unified layout it runs to the
+   *  pane's bottom, its last row resting the toolbar inset above it (a content inset), and its
+   *  bar's ends stop 2 points inside the card's top and bottom lines. */
   readonly scrollFade?: boolean | ScrollFadeSizes;
-  /** With `scrollFade`, in the unified layout: where the bar's track ends against the content
-   *  card's corners (`SidebarBarEnds`). `panel` by default. Under trial (T298). */
-  readonly barEnds?: SidebarBarEnds;
-  /** With `scrollFade`: the content inset above the first row, in points (4 by default). Under
-   *  trial (T298: the owner found too much space above the first section's title). */
-  readonly topInset?: number;
   /** Where the list starts scrolled to when it first appears (`"start"`, `"end"`, a row's key);
    *  read once. */
   readonly initialScroll?: ScrollPlace;
@@ -453,7 +442,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   const {
     label, sections, selected: selectedProp, defaultSelected = null, expanded: expandedProp, defaultExpanded = [], actions = [],
     actionsShown = "selected", rowHeight = SIDEBAR_ROW_HEIGHT, look: ownLook = "fill", shouldBounce = true, chevron: chevronAt = "end",
-    scrollFade, barEnds = "panel", topInset = 4, initialScroll, className, testID = "sidebar", forceState, shouldRevealChevrons = false,
+    scrollFade, initialScroll, className, testID = "sidebar", forceState, shouldRevealChevrons = false,
     onSelect, onExpandedChange, onAction,
   } = props;
   const forced = useForced(forceState);
@@ -557,18 +546,18 @@ export const Sidebar: FC<SidebarProps> = props => {
   };
 
   const fadeKey = JSON.stringify(scrollFade ?? false);
-  // A faded list on the content panel's lines (T167, T176): the rows' 4 points at the top are a
-  // content inset and the thumb starts on the list's top edge (no inset there); in the unified
-  // layout the list runs to the pane's bottom, the fade touching it, with the toolbar inset (the
-  // card's mb-2) inside it as a content inset and as the bar's room at that end.
-  // Under trial (T298): the bar may end inside the card's lines instead, by 1 or 2 points, by its
-  // radius or where its curve meets the straight side. Without the card there are no corners
-  // there, so no inset.
+  // A faded list on the content panel's lines (T167, T176, T298): its rows start on its top edge;
+  // in the unified layout it runs to the pane's bottom, the fade touching it, with the toolbar
+  // inset (the card's mb-2) inside it as a content inset, and the bar's ends stop FADE_BAR_INSET
+  // inside the card's lines; without the card (divided) there is no corner there and the thumb
+  // starts on the list's top edge.
   const isUnified = useWindowLayout() === "unified";
-  const corner = isUnified ? BAR_END_INSETS[barEnds] : 0;
   const fadeStyle = useMemo(
-    () => (scrollFade ? { ...scrollFadeStyle(scrollFade), pt: topInset, bar_top: corner, ...(isUnified ? { pb: TOOLBAR_INSET, bar_bottom: TOOLBAR_INSET + corner } : {}) } : undefined),
-    [fadeKey, isUnified, corner, topInset],
+    () => (scrollFade ? {
+        ...scrollFadeStyle(scrollFade), pt: FADE_TOP_INSET, bar_top: isUnified ? FADE_BAR_INSET : 0,
+        ...(isUnified ? { pb: TOOLBAR_INSET, bar_bottom: TOOLBAR_INSET + FADE_BAR_INSET } : {}),
+      } : undefined),
+    [fadeKey, isUnified],
   );
 
   const n = Math.min(actions.length, 4);

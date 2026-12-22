@@ -595,7 +595,10 @@ frame"). The written insets that cleared corners not the element's own kept thei
 sidebar's, 4.5; the canvas stage's bottom, 10.5); the table's, under its header, is now at its
 bottom only; the one under a bar laid over a list now starts on the bar's edge (44). Held by
 `scroll_bar::tests` in the backend, the `scroll-bar.*` conformance checks (`scroll-bar.corner.*`
-among them) and `fade.edges.*`.
+among them) and `fade.edges.*`. One written inset is a look, not a clearance: a faded sidebar in
+the unified layout ends its bar 2 points inside the content card's top and bottom lines (T298;
+the owner chose it from pictures of the bar at both ends, since a thumb on the lines read as
+running past the card's rounded corner; design/components.md, "Scroll edge treatments").
 
 AppKit, measured on a 400 by 600 point list (macOS 27 test VM, every window style it has: titled,
 with a toolbar, full-size content, an expanded toolbar, a utility and a HUD panel; the window's
