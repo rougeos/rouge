@@ -181,6 +181,13 @@ jobs:
         rm -f in/*.zst
         if [[ " $NEEDS " == *" imageold "* ]]; then
           sudo os/tools/load-image old/rouge-test-x86_64.oci.tar.zst localhost/rouge-test-old:unsigned
+          # Main's image is sealed with main's own tools, from the same
+          # artifact: the relink kit of its kernel is there, and not in this
+          # run's tools once the kernel's version differs. Sealed with this
+          # run's, a 7.3.8 image got no module certificate and unsigned
+          # modules, and did not start (task T363, run 50946683362).
+          sudo mkdir -p /var/tmp/seal-tools-old
+          zstd -d -c old/seal-tools-x86_64.tar.zst | sudo tar -C /var/tmp/seal-tools-old -xf -
           rm -rf old
         fi
     - name: Seal (sign) the images
@@ -223,7 +230,8 @@ jobs:
           sudo podman run --rm localhost/rouge-test:sealed bootc container lint 2>&1 | tee out/lint-sealed.txt
         fi
         if [[ " $NEEDS " == *" imageold "* ]]; then
-          sudo SEAL_OUT=out/seal-test-old os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test-old:unsigned localhost/rouge-test-old:sealed "$RUNNER_TEMP/keys" "image of main" 2>&1 | tee out/seal-test-old.log
+          sudo SEAL_OUT=out/seal-test-old os/tools/seal-image /var/tmp/seal-tools-old localhost/rouge-test-old:unsigned localhost/rouge-test-old:sealed "$RUNNER_TEMP/keys" "image of main" 2>&1 | tee out/seal-test-old.log
+          sudo rm -rf /var/tmp/seal-tools-old
         fi
         if [[ " $NEEDS " == *" imageb "* ]]; then
           sudo SEAL_OUT=out/seal-test-b os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed-b "$RUNNER_TEMP/keys" "image B" 2>&1 | tee out/seal-test-b.log
