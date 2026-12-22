@@ -60,9 +60,12 @@
 //!   output): at most `PLANNED_MAX` materials taking part and `BLURS_MAX`
 //!   blurred a frame, `AREA_OUTPUTS` outputs' worth of area read, the oldest
 //!   claim first (schedule.rs); at most `KEPT_OUTPUTS` outputs' worth of
-//!   pixels held, the passes' scratch pictures included. Every rectangle list
-//!   made from a client's is bounded where it is made (`PIECES_MAX`,
+//!   pixels held, the passes' scratch pictures included, and `ENTRIES_MAX`
+//!   entries, each picture charged at least `PICTURE_MIN`. Every rectangle
+//!   list made from a client's is bounded where it is made (`PIECES_MAX`,
 //!   `subtract_capped`).
+//! - **Failures**: one count (schedule.rs, `Health`): the blur off after
+//!   failures in a row with none drawn between, one tried again after a wait.
 
 use std::{
     collections::{HashMap, HashSet},
