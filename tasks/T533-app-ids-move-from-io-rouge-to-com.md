@@ -5,7 +5,7 @@ status: in-progress
 owner: namespace agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:43Z
+updated: 2026-12-22T22:49Z
 ---
 
 ## Goal
@@ -37,3 +37,6 @@ The launch work's own strings (the error names an app answers with on the bus) m
 - 2026-12-22T22:43Z First remote job 20261222-222235-31ca: typecheck, kit-core (161 passed), behaviour parts (all PASS, 0 FAIL) and conformance clean-install passed; cli unit tests 26 of 27, the one fixed since.
   - Second job 20261222-224315-03ae runs the cli unit tests again.
   - Merged main again (T570 landed; its changes.md entry and mine both kept); no new io.rouge came with it.
+- 2026-12-22T22:48Z Second remote job 20261222-224315-03ae: cli unit tests 27 of 27 passed. Branch head 21a788d3f (main merged). Ready for the coordinator's workflow run.
+- 2026-12-22T22:49Z The agent's report: 94 lines in 35 files moved, none left but the changes.md entry that names the old namespace on purpose; one remote job green (kit-core 161, the behaviour parts that hold an id, the clean install) and the cli's tests 27 of 27 after one regular expression its first search had missed.
+  - The coordinator started its hosted run with the x86_64 and macOS jobs, and reads it before landing.

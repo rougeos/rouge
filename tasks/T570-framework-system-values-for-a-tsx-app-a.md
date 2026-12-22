@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:34Z
+updated: 2026-12-22T22:48Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -111,3 +111,11 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - The rest window opened 5.0 s (arm64) and 3.0 s (x86_64) after the app's first value; on x86_64 the runtime's one-shot had already passed.
   - Landed on main as f18dc3d3 by the coordinator. The table's time corrected on the branch (797305d7, Markdown only against main).
 - 2026-12-22T22:34Z The sound landing pushed as f78e6aec ([skip ci]): main merged in, the sound family, writes, the checks, the changes.md entry. Remote job 20261222-222833-6fcc checks it as pushed; waiting for a slot since 22:28 (third in the line).
+- 2026-12-22T22:48Z Remote job 20261222-222833-6fcc on f78e6aec, the sound landing as pushed: green.
+  - run.sh 50 PASS 0 FAIL in 48 s (warm).
+  - The stand-in check 21 of 21, three rounds at 2 CPUs.
+  - The package's tests 14 of 14 after their typecheck; npm run typecheck clean.
+  - The real server (PipeWire 1.6.12, aarch64) 13 of 13: a volume and a mute set and read back, the session manager and the server gone and back, helper and monitor 0 wakeups at rest.
+  - The helper grows to 1,776,872 bytes on arm64 with sound (from 1,711,336). At rest it has 3 threads; under the real server it holds 9.1 MB resident and 6.4 MB anonymous, and the monitor 5.2 MB and 0.8 MB.
+  - My scratch on that slot removed (169 MB and 219 MB). Head 61a4... pushed [skip ci] with the table's row; waiting for the coordinator's run.
+- 2026-12-22T22:48Z Correction: the head pushed with the table's row is 49031356, not 61a4.

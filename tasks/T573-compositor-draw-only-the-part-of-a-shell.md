@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:39Z
+updated: 2026-12-22T22:50Z
 ---
 
 ## Goal
@@ -55,3 +55,18 @@ More pieces will have clear margins (notifications, the control center, the laun
   - a set changed with no new buffer needs a frame scheduled.
   - The readers differ on what the damage tracker repaints when the declared part changes, and one says a change in the number of parts repaints the whole output behind the bar: the first build measures it before a cure is chosen.
   - Sound, by both: the arithmetic, the array's encoding, the subsurface and popup handling, the bounds on work and memory.
+- 2026-12-22T22:46Z Both readings folded in and wired (1976fead, merged with main at 9a7a43e8, [skip ci]):
+  - The set is in the surface's cached state (Smithay's Cacheable), so a delayed commit applies its own set.
+  - At most 4 rectangles; parts are horizontal bands of merged intervals, at most 28, with no fallback.
+  - The declaration goes with the layer surface object; a commit that changes it schedules a frame.
+  - Each layer is drawn through the cut; a layers report on the control socket; the frame log keeps the last frame's damage.
+  - The probe client has piece commands; a step 'drawn', asked only, measures each change's damage.
+  - First remote build started: build, unit tests, clippy, then the measurement on both painters.
+- 2026-12-22T22:50Z Damage measured at the pin (remote run 20261222-224557-9f74; both painters, 800x600, a wallpaper and a window behind; changes with no buffer and no damage):
+  - Both directions repaint by themselves: no extra element is needed.
+  - Whole to 1 part damages only the layer's box (120000 px).
+  - Every change of the number of parts (1 to 2, 2 to 1, to empty, to whole) damages the whole output (480000 px): the elements behind move in the stacking order.
+  - The same set again draws no frame.
+  - Pictures, the [] and null cases and the protocol error pass on both painters.
+  - The frame cost at 1920x1080 and 3840x2160 is being measured (remote run 20261222-224958-d2e4).
+  - Proposed renderer patch on the branch for the coordinator: kit/patches/rune/proposed/layer-surface-accessor.patch.

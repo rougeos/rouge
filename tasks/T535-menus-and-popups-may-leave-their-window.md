@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:45Z
+updated: 2026-12-22T22:50Z
 ---
 
 ## Goal
@@ -173,3 +173,34 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - The merge of main with pin m is in progress, uncommitted. The feature default and the macOS step are staged in the index.
 - 2026-12-22T22:45Z The agent stalled a second time: 70 minutes with nothing written, no command running, and the coordinator's message unable to reach it. The coordinator stopped its turn and resumed it; nothing in its worktree was touched (a merge of main, resolved and not committed, with its own edits on top in 8 files).
   - Its first step on resuming is a written note of where the work stands, so that another agent can take over if it stalls a third time.
+- 2026-12-22T22:45Z Where T535 stands (for anyone who picks it up):
+  - Built and pushed: 7243e4eb [skip ci]. With the switch on, the window keeps no copy of a popup's overlay. Points and rects go through popups::surface_to_window. New checks: typeahead, focus-back, triangle, triangle-out, wider, follows, tree.
+  - Last remote job, 20261222-202513-bbef: the part gave 28 of 36 PASS and exit 8 in 73 s.
+  - window path, PASS: opens, escape, inside, keys, typeahead, focus-back, hover, press, outside, longer, submenu, submenu-press, triangle, triangle-out, follows, closing.
+  - window path, FAIL: wider (the submenu grew 160 to 166 pt and the check wants more than 20: its labels are too short).
+  - surface path, PASS: bound, opens, escape, leaves, keys, typeahead, focus-back, hover, press, outside, desktop, closing.
+  - surface path, FAIL: longer (the popup stays 130 pt: the size from its own layout does not reach the reposition).
+  - surface path, FAIL: submenu, submenu-press, triangle, triangle-out, wider (the right-click on the window opens no context menu after a popup closed).
+  - surface path, FAIL: follows (the menu is not open after the resize).
+  - The tree check was not in that commit.
+  - The worktree is in a merge of origin/main 1c84921a8 (pin m, T560), not committed.
+  - Careful: the INDEX holds the merge plus my unfinished edits. In the WORKING TREE, 7 of these 8 files were set back to the branch's HEAD copy by a command of mine that went wrong; the README holds the merge's resolution. The edits are in the index only:
+  - kit/crates/backend-rune/Cargo.toml: overlay-surfaces in default features.
+  - .github/workflows/kit.yml: the macOS step os.mac, and the plan's macos list.
+  - kit/docs/ci.md: the macOS list and the os.mac paragraph.
+  - kit/docs/proposals/overlay-surfaces.md: section 16, what the default waits for (P2 sentence).
+  - kit/packages/components/test/overlay_surfaces.py: the os.surface.tree check, the P2 note.
+  - kit/packages/components/test/overlay_surfaces_mac.py: exit 1 on failures, 2 for UNJUDGED.
+  - kit/packages/components/test/parts/470-overlay-surfaces.sh: the P2 sentence in its header.
+  - kit/patches/rune/README.md: the conflict resolved, PIN m in the build lines, the feature bullet generalized.
+  - Remains: fix longer, the right-click and follows on the popup path, and wider's labels; then merge main, one remote job, then the default as its own commit.
+- 2026-12-22T22:46Z The merge of origin/main 1c84921a8 is committed alone: 9bd5ac97, [skip ci]. It brings pin m with the popup patches, and T560.
+  - Then 489d2a8f: the check's tree step, the design's section 16 (what the default waits for, P2 first), and the macOS check's exit codes.
+  - Both are pushed. Nothing under .github is pushed.
+  - Held, uncommitted, as a patch under the worktree's build/: the feature default (Cargo.toml), the macOS workflow step with the plan's list, and their ci.md lines. They wait for the popup path to pass whole and for the coordinator's answer on the step.
+- 2026-12-22T22:49Z Fix and merge, pushed:
+  - 5534366a: the window's loop is woken after a popup's new content (set_content) and after a follow that could not run. The cause of longer and of the late context menu: a popup lays new content out only at the window's next poll, so it waited for the next input.
+  - The same commit gives the submenu longer wide labels (wider), and traces why an open waits (no-anchor, no-parent, follow deferred).
+  - 144b96eb: a merge of origin/main. Conflict in view.rs's focus handler: T560's close on focus loss kept, with no close when the keyboard went to one of the window's own popups (popups::has_popups).
+  - Waiting from now on remote run 20261222-224936-4987, in the background. It also measures the native module with and without the feature, and removes its scratch at the end.
+- 2026-12-22T22:50Z The held macOS step now times npm ci and the bundle apart: the summary line gives npm ci's seconds on their own, and an npm ci failure prints FAIL os.mac: its app does not build. It stays held as a patch, uncommitted, with the feature default.

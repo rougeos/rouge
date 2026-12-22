@@ -5,7 +5,7 @@ status: in-progress
 owner: app launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:22Z
+updated: 2026-12-22T22:45Z
 ---
 
 ## Goal
@@ -52,3 +52,8 @@ The generator writes those two lines for every app that takes its name, and the 
   - main merged (63b8a724f). The next remote job follows 20261222-221503-91e9.
 - 2026-12-22T22:22Z Job 20261222-221503-91e9 at 5bba3e944 passed: cargo check clean; kit-core launch tests 25 of 25 (the yielded decision's included); addon and typecheck OK; cli 26 of 26; launches 27 PASS, 0 FAIL, 12 s.
   - Job 20261222-222241-e04c runs 63b8a724f (the review's two points, main merged): launches and closing.
+- 2026-12-22T22:45Z Job 20261222-222241-e04c at 63b8a724f passed:
+  - cargo check clean; kit-core launch 25 of 25; addon and typecheck OK; cli 27 of 27.
+  - launches 31 PASS, 0 FAIL, 20 s: handoff.signal-then-stop (status 0, one closing, handlers to their end), handoff.third-signal (-15, 33 ms after the second, handlers cut), handoff.drain-bounded (92 calls at 5 ms; quit to exit 166 ms, status 0), stop-in-closing, across-the-end.
+  - closing 14 PASS, 3 s: closing.sway.third-signal (-15 at 119 ms, alive after the second).
+  - Workflow run 51189684567 started at cfd136181, with the x86_64 jobs after arm64 and the macOS job.
