@@ -85,6 +85,8 @@ Decided and waiting for a first app of ours as a Flatpak: the core apps' read-on
 
 Asked by the desktop, from the design for an app that outlives its last window (D225), and waiting for the framework's launch step: the session's part (Files started at sign-in with no window, the memory guard ending a windowless system app first; T518) and the image's part (an app's three launch files installed from its declaration, the list of system apps, the image test; T519). The unit's name is agreed (spec 32).
 
+A fault being handled now, since it makes every x86_64 run of `main` two hours longer: the Actions cache fell back to 10 GB on 2026-12-22 (T538).
+
 Riding with changes that already run the tests they touch: the base's placeholder namespaces move to `com.rougeos` (the owner's answer for app ids, D227, applied to the base's service names too; T534).
 
 Waiting behind the bricks: what a sandbox reaches of the kernel (the kernel's log, modules loaded by opening a socket, the keyring), seen in the containers trial (T513).

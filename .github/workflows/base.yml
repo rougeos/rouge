@@ -119,7 +119,7 @@ env:
   # organization's plan changed on 2026-12-22, when GitHub evicted 22 GB,
   # every x86_64 entry among them): the fdsdk-all entry is 4 to 5 GB for
   # each architecture and saves only downloads from the public cache (about
-  # 17 minutes of an image job), while what it would push out (our own
+  # 10 minutes of an image job), while what it would push out (our own
   # elements, Node, the kernel, what freedesktop-sdk's cache cannot serve)
   # costs one to two hours to build again. 'true' when the limit is raised.
   FDSDK_ALL_SAVE: 'false'

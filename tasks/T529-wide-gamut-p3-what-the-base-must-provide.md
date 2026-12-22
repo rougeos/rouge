@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T15:32Z
+updated: 2026-12-22T16:08Z
 ---
 
 ## Goal
@@ -36,3 +36,11 @@ It waits behind the bricks: nothing here loses data or breaks a boot.
   - how a calibration app, sandboxed like any other, reaches a measuring device on USB: a device permission under the ceiling (D190), not the whole bus;
   - whether an existing profile service is brought into the image or the compositor keeps profiles itself: the desktop's choice, with what each costs the base.
   - Applying a profile and telling apps about it is the compositor's and the settings': the desktop coordinator is told
+- 2026-12-22T16:07Z Coordinator: the desktop coordinator's provisional list of what the compositor would want of the base (its study T531 is queued; nothing verified on a machine):
+  - 1. From the kernel, per connector: the EDID, 'max bpc' settable to 10, the 'Colorspace' property, and the color pipeline per plane or per CRTC (degamma, a 3x3 matrix, gamma). Which driver exposes which is this task's table; the least is expected of the lab card's proprietary driver.
+  - 2. In the image: a library that reads ICC profiles and builds transforms (lcms2). The transform itself is the compositor's shader; no color daemon is planned.
+  - 3. A place for profiles: none shipped beyond sRGB and P3 (which need no file); a machine-wide writable place under /var for one an administrator or a calibration tool installs (the base names it); a per-user one. Which profile a screen uses is a setting of the session, keyed by the screen's EDID identity; no service of the base needs to know.
+  - 4. Nothing for other toolkits' apps: the standard color-management protocol, or sRGB.
+  - 5. HDR is not asked; note it if the reading turns it up
+- 2026-12-22T16:07Z Coordinator: two facts read on the lab PC while runs waited (main's dev image): lcms2 is already in the image (liblcms2.so.2.0.19, from freedesktop-sdk), so point 2 of the desktop's list needs nothing new; and the image has edid-decode but no tool that lists a connector's DRM properties (no modetest, no drm_info), so the table needs one brought in or a few lines of our own. To know for the table: the lab PC's only screen is the KVM's capture input, so its EDID describes the KVM, not a panel: the lab can show what the driver exposes, not what a wide-gamut screen reports. Nothing else done; the task stays queued
+- 2026-12-22T16:08Z Coordinator: the tool for the table is the desktop's T537: a read-only request on the compositor's control socket that lists each connector's properties (with its CRTC's and primary plane's) and what the EDID says of gamut and bit depth. When it is on main and in a pin, I read it on the lab PC
