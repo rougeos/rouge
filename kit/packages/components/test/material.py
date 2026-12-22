@@ -77,14 +77,16 @@ def run(scale, work):
             # next commit.
             c = ask(ctl, {"cmd": "material"})
             st = c.get("stats") or {}
-            return c if st.get("materials") == 1 and st.get("kept", 0) >= 1 else None
+            # Blurred and seen: not hidden by the window's own surface (an opaque window would).
+            return c if st.get("materials") == 1 and st.get("kept", 0) >= 1 and st.get("seen") == 1 and st.get("blurs", 0) >= 1 else None
         comp_side = wait_for(planned, 5, 0.1) or ask(ctl, {"cmd": "material"})
         check(f"{tag}.told", got is not None and m.get("rects") == [[0, 0, w, h, 0]],
               {"material": m, "window": [w, h]})
         check(f"{tag}.translucent", got is not None and alpha(fill) is not None and alpha(fill) < 1,
               {"fill": fill, "drawn": m.get("drawn")})
         stats = comp_side.get("stats") or {}
-        check(f"{tag}.drawn", comp_side.get("drawn") is True and stats.get("materials") == 1 and stats.get("kept", 0) >= 1,
+        check(f"{tag}.drawn", comp_side.get("drawn") is True and stats.get("materials") == 1 and stats.get("kept", 0) >= 1
+              and stats.get("seen") == 1 and stats.get("blurs", 0) >= 1,
               {"compositor": comp_side})
 
         ask(ctl, {"cmd": "set_material", "on": False})

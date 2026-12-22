@@ -56,9 +56,12 @@ pub(crate) fn apply(app: App<Host>, title_bar: TitleBar, shell: bool) -> App<Hos
     }
     if cfg!(target_os = "linux") && title_bar == TitleBar::Hidden && crate::shape::probe(shell) {
         // Bare: no decorations (the compositor is asked for none of its own), no frame of the
-        // renderer's, and `.window_drag()` moving the window while we answer.
+        // renderer's, and `.window_drag()` moving the window while we answer. Transparent: a
+        // frame whose chrome is the material (material.rs) is drawn translucent over the
+        // compositor's blur, which an opaque window (an opaque buffer, an opaque region over
+        // the whole window) would hide; in its opaque form it paints every pixel anyway.
         return app
-            .window_options(WindowOptions::default().borderless(true))
+            .window_options(WindowOptions::default().borderless(true).transparent(true))
             .chrome(Chrome { full_size_content: false, drag_regions: true, traffic_lights: None });
     }
     // An ordinary titled window: macOS's title bar above our content.
