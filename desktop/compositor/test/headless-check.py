@@ -9895,8 +9895,9 @@ def system_keys(renderer, target, work):
       bar started again under a held key is told no repeat; a repeat ends at
       its bound in one line; a bar that closes its feed, and one left
       stopped, give the keys back, each in one line; a key kept and never
-      released, pressed again once the keys went back, has its release
-      forwarded (the second reading)."""
+      released, once the keys went back, is released where its press went
+      (kept), and its next press and release are the window's (the second
+      reading)."""
     rt = os.path.join(work, renderer + "-system-keys")
     os.mkdir(rt, 0o700)
     folder = os.path.join(rt, "shell.d")
@@ -10089,21 +10090,27 @@ def system_keys(renderer, target, work):
         # 2. The keys go back to the focused window when the bar's feed closes
         # while it lives, and when it is left stopped, each in one line.
         # Second reading (a): a kept press whose release never comes (here:
-        # pressed, never released) leaves no record that swallows the release
-        # of the same key pressed again once the keys went back: the window
-        # gets that press and its release.
+        # pressed, never released), then the keys go back. The same key
+        # pressed again is absorbed by the seat, which still holds it (no
+        # press reaches the filter or the window), and its release goes where
+        # the first press went: kept, as the window never had the press. The
+        # next press of it is the window's, with its release.
         ask(ctl, {"cmd": "test_key", "code": 115, "state": "press"})
         time.sleep(0.1)
         bar("feed-close")
         time.sleep(0.2)
         before, rbefore = window_keys(o), window_releases(o)
         ask(ctl, {"cmd": "test_key", "code": 115})
+        time.sleep(0.2)
+        mid, rmid = window_keys(o), window_releases(o)
+        ask(ctl, {"cmd": "test_key", "code": 115})
         text = open(os.path.join(rt, "wayland-keys.log")).read()
         closed = [l for l in text.splitlines() if "shell process `bar`: its feed is closed: the system keys go to the focused window again" in l]
         check(wait_for(lambda: window_keys(o) == before + 1, 3) and len(closed) == 1,
               f"{renderer}: a bar alive with its feed closed gives the keys back: the window's keys {before} then {window_keys(o)}, {closed[:1]} (T555 keys, reading 2)")
-        check(wait_for(lambda: window_releases(o) == rbefore + 1, 3),
-              f"{renderer}: a key kept and never released, then pressed again and forwarded, has its release forwarded: the window's releases {rbefore} then {window_releases(o)} (T555 keys, second reading)")
+        check(mid == before and rmid == rbefore and wait_for(lambda: window_releases(o) == rbefore + 1, 3),
+              f"{renderer}: a key kept and never released goes the same way to its release, then the next press and release are the window's: "
+              f"keys {before}, {mid}, {window_keys(o)}; releases {rbefore}, {rmid}, {window_releases(o)} (T555 keys, second reading)")
         bar("exit 69 done")
         said = wait_for(lambda: any("shell process `bar` is left stopped: the system keys go to the focused window again" in l
                                     for l in open(os.path.join(rt, "wayland-keys.log")).read().splitlines()), 5)

@@ -868,7 +868,9 @@ What a client can and cannot do today:
     (forwarded, kept as a VT switch, kept as a system key), over whatever an earlier press of
     the code left; the release takes that record, and a release with no record is forwarded. So
     a press and its release go the same way whatever changed between them: the piece giving the
-    keys back or taking them, a keyboard unplugged, a release that never came. The same record
+    keys back or taking them, a keyboard unplugged, a release that never came. (At our Smithay
+    pin the seat itself absorbs a second press of a key it holds and a release of a key it does
+    not, before our decision runs, so the record and the seat's held keys move together.) The same record
     decides the releases the compositor sends when the session pauses, for a kept VT key as for a
     system key; Caps Lock is read again after them.
   - A key held while the focus moves is in no client's keyboard enter: at our Smithay pin an
@@ -1479,8 +1481,9 @@ window pressed; a bar started again under a held key is told no repeat, and the 
 a key held 2.5 s repeats until the bound (1.5 s in the check, `ROUGE_COMPOSITOR_TEST_REPEAT_LIMIT_MS`
 with test input only), in one line; a bar that closes its feed and lives on gives the keys back to
 the window, in one line, and so does a bar left stopped (it exits 69). A volume key pressed and
-kept, never released, then pressed again once the bar's feed is closed, reaches the window with its
-release (the second reading: the release goes where its press went). The releases sent when the
+kept, never released, then tapped once the bar's feed is closed: the seat still holds it and
+absorbs the press, its release stays kept (the window never had the press), and the next tap
+reaches the window, press and release (the second reading: a release goes where its press went). The releases sent when the
 session pauses and a keyboard unplugged are the screen backend's and not in the headless check;
 the record they share with the ordinary release is unit-tested (`state.rs`, `release_decision`).
 
