@@ -106,7 +106,10 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
     while some are unanswered, the watchdog sends a `ping` event carrying the count, at most
     every 50 ms, and the app calls `pong(count)` when it reaches it (events arrive in order, so
     it has then handled all of them). An idle app gets no pings. A stuck script that no list
-    waits for is covered this way: the press that started it is unanswered;
+    waits for is covered this way: the press that started it is unanswered. The watchdog polls
+    every 20 ms only while events wait (or, in the other model, while a script runs on the
+    interface thread), and is parked otherwise, woken by the event that arms it (T416): an idle
+    app's process does not wake for it at all;
   - the app's worker has ended (below).
 
   The layer takes every pointer event. It stays until the app answers: its next batch, or a

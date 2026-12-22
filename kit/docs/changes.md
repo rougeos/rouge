@@ -44,6 +44,15 @@ Each entry says what changed, and one of:
   launcher's call no longer runs, and an app must not keep a write for that moment (T432 decides
   what an app may rely on there).
 
+- **Note. An app at rest no longer wakes the processor 50 times a second** (T416). The thread
+  that watches for an app that stops answering (`kit-busy`) used to poll every 20 ms in every
+  process of ours, apps and shell pieces alike; it now parks while no script runs on the
+  interface thread and no event waits for the app, and polls only while one does. An idle app
+  went from about 39 wake-ups a second to about none. Nothing changes for an app: the busy state
+  is noticed as fast as before. The inspect request `busy` also answers `watcher`
+  (`parked`, `wakes`), and the conformance group `busy` holds both: a stall that begins while
+  the watchdog is parked, and an idle app's wake-ups.
+
 - **Act. The library's own words are messages, and its text props take `Text`** (T170, second
   stage; `Text` is `string | Msg` from `@rouge-kit/intl`). What an app changes:
   - `strings` and `Strings` are gone from `@rouge-kit/components`, and so is the `Sidebar`'s

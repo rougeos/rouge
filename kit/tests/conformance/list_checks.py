@@ -1,7 +1,7 @@
 """The conformance groups of lists and the app's thread (run.py): lists, busy, no-async-load, one-pass, list-place."""
 import os, subprocess, sys, time
 
-from kitapp import App, NODE, RUN, find, centre, pointer  # noqa: E402
+from kitapp import App, CLI, NODE, ROOT, RUN, find, centre, pointer, threads  # noqa: E402
 from verdicts import check
 
 
@@ -38,7 +38,8 @@ def t_busy():
     app on the interface thread (KIT_THREAD=interface), no frame is drawn while it is stuck: the
     window keeps its last frame and shows nothing the app has not produced. With the app in a
     worker (the default), a jump in the React list during the handler waits for rows past the
-    limit, and the window is then drawn busy (dimmed, a loader, no input) until the app answers."""
+    limit, and the window is then drawn busy (dimmed, a loader, no input) until the app answers.
+    Then the watchdog's parking (busy_while_parked) and an idle app's wake-ups (idle_wakeups)."""
     kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     bundle = os.path.join(RUN, "threads.mjs")
     subprocess.run([NODE, os.path.join(kit, "packages", "cli", "node", "cli.mjs"), "build", "--entry", "tests/bench/threads/main.tsx",
@@ -84,6 +85,78 @@ def t_busy():
             check("busy.no-frame-while-stuck", not during, seen)
     finally:
         a.stop()
+    busy_while_parked(bundle)
+    idle_wakeups()
+
+
+def busy_while_parked(bundle):
+    """The watchdog parks while there is nothing to watch (T416, crates/backend-rune/src/busy.rs):
+    a stall that begins while it is parked is noticed within the same bound as above, for each
+    model that wakes it: a script on the interface thread (`js_enter`) and events a worker has
+    not answered (`sent`). Nothing else reports this stall (no list waits for rows), so a missed
+    wake fails here. A 300 ms limit and the 500 ms handler keep it short."""
+    for model in ("interface", "worker"):
+        a = App(bundle=bundle, size="900x700", n=7, env={"KIT_THREAD": model, "KIT_BUSY_MS": "300"})
+        try:
+            a.wait_first_frame()
+            a.wait_sockets()
+            ins = a.inspect
+            x, y = centre(a, "slow-500")
+            pointer("move", int(x), int(y))
+            t = time.time()
+            while time.time() - t < 3 and not ins.call("busy")["watcher"]["parked"]:
+                time.sleep(0.02)
+            before = ins.call("busy")
+            t0 = time.time() * 1000
+            pointer("click")
+            noticed = None
+            while time.time() * 1000 - t0 < 3000:
+                b = ins.call("busy")
+                if b["busy"]:
+                    noticed = round(time.time() * 1000 - t0)
+                    break
+                time.sleep(0.02)
+            ins.idle(5)
+            after = ins.call("busy")
+            limit = before["limit_ms"]
+            seen = {"model": model, "limit_ms": limit, "parked_before": before["watcher"], "noticed_after_ms": noticed,
+                    "watcher_after": after["watcher"], "stalls": after["stalls"][-1:]}
+            check(f"busy.noticed-while-parked.{model}", before["watcher"]["parked"] and noticed is not None
+                  and noticed <= limit + 600 + (200 if model == "worker" else 0) and not after["busy"], seen)
+        finally:
+            a.stop()
+
+
+def idle_wakeups():
+    """An app at rest wakes the processor almost never (T416; D119): the demo and a piece of the
+    shell (the development strip), each counted over all its threads' context switches for 5 s
+    after 3 s at rest, as tests/bench/bench.py's idle figure is. 2.6 to 4 a second was the
+    reference (specs/02-desktop-environment.md, 10.24); about 0 since the watchdog parks, and 38
+    to 40 before. The bound, 8 a second, leaves room for a machine's noise and fails a thread
+    that polls at 20 ms or faster."""
+    strip = os.path.join(ROOT, "apps", "dev-strip")
+    subprocess.run([NODE, CLI, "build", "--entry", "src/main.tsx", "--out", os.path.join(RUN, "dev-strip.mjs"), "--css", "src/app.css"],
+                   cwd=strip, check=True, capture_output=True, timeout=120)
+    apps = {"demo": App(tab="basics", n=8), "dev-strip": App(bundle=os.path.join(RUN, "dev-strip.mjs"), cwd=strip, n=9)}
+    try:
+        for a in apps.values():
+            a.wait_first_frame()
+            a.wait_sockets()
+        time.sleep(3)
+        t0, c0 = {k: threads(a.p.pid) for k, a in apps.items()}, time.time()
+        time.sleep(5)
+        t1, dt = {k: threads(a.p.pid) for k, a in apps.items()}, time.time() - c0
+        for k, a in apps.items():
+            by = {}
+            for tid, (name, _, cs) in t1[k].items():
+                d = cs - t0[k].get(tid, (name, 0, cs))[2]
+                if d:
+                    by[name] = round(by.get(name, 0) + d / dt, 1)
+            rate = round(sum(by.values()), 1)
+            check(f"busy.idle-wakeups.{k}", rate <= 8, {"wakeups_per_s": rate, "by_thread": by, "watcher": a.inspect.call("busy")["watcher"]})
+    finally:
+        for a in apps.values():
+            a.stop()
 
 
 def t_no_async_load():
