@@ -590,7 +590,7 @@ def compose_checks(a):
 
 def header_pixels(a, hb, tb):
     """The header on the pixels, light and dark (T150): with nothing under it (the thread at its
-    top) it is the card's colour exactly, white in light and surface-1 (#121212) in dark; with
+    top) it is the card's colour exactly, white in light and window-content (#040404) in dark; with
     messages scrolled under it, their shapes show through, blurred. Read on the header's stretch
     between the name and the scroll bar's strip, from 1 pt below the card's top edge (its
     hairline is the card's). At rest the blur still reaches the window's chrome above the card
