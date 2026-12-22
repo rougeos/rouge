@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:17Z
+updated: 2026-12-22T15:30Z
 ---
 
 ## Goal
@@ -154,3 +154,8 @@ Lean: 1
   - A call's arguments are decoded whole before any bound; a failed credentials connection leaves an app that owns its name and refuses every launch for good; a call that arrives with the name can sit unread.
   - The coordinator's rulings are given to the agent: all taken, check first; paths are no longer folded; a terminal start on the image goes through the app's unit; the design's text stops claiming what the checks cannot enforce against a program of the same person outside a sandbox.
   - Asked of the OS coordinator: which bus and kernel the image runs (the caller's process descriptor needs dbus-broker 34 or dbus-daemon 1.16 on a kernel 6.5 or later), and whether a store remote may install an app under one of our system apps' ids.
+- 2026-12-22T15:30Z Run 152101-6711, at 81b13118, the readings' checks against the old behaviour: they fail, as they should.
+  - kit-core: 14 of the 19 launch tests fail (the new ones, plus those that expected paths as given).
+  - launches: calls, refused.bad-escape, refused.encoded-slash, refused.raw-space, refused.none-reached, kept.windowless-second and kept.second fail.
+  - ending and quitting failed too, but because ending's check was in the wrong place: it started its app while the first still held the name. It now runs after quitting, once the name is free.
+  - Commit fad6a775 [skip ci]: the fixes in launch.rs, bus.rs and the launcher. Run 153007-0bb5 started on them.

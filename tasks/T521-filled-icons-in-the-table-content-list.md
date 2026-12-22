@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:01Z
+updated: 2026-12-22T15:30Z
 parent: T484
 ---
 
@@ -35,3 +35,4 @@ Support the filled variant for a column without changing existing rows or the si
   - pictures before and after the change, components at scale 1 and 2, prototypes and code examples at scale 2: 630 before, 634 after; every one of the 630 byte-identical, the 4 new ones the new entry's (light, dark, two scales);
   - looked at the entry at scale 1, dark: the filled glyphs sit in the outline's place and size and take the selection's ink (accent ink on the accent, primary on the tint, secondary on the gray); the spreadsheet, image and audio files keep their outlines.
   - checks.mjs passes at scale 1 and reports a failure at scale 2, not yet read; rerun next with its failure lines.
+- 2026-12-22T15:30Z Landed together with T523 on the same branch; one workflow run for both: https://github.com/rougeos/rouge/actions/runs/51096458417 (arm64). The row check now leaves a table row's leading icon out of the text band, as a list row's.

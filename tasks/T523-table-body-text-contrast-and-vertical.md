@@ -5,7 +5,7 @@ status: in-progress
 owner: table agent (t521-table)
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:23Z
+updated: 2026-12-22T15:31Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T484
@@ -81,3 +81,9 @@ Lean: 1
   - the workflow's pictures stage still failed on the new entry: an outline folder on a selected row's rounded corner was not found as an icon (the corner's ground read as ink). The check now looks for a table row's icon 6 pt in;
   - a first nested scrolling probe: over a short table with bounce on, two fingers stretch the table (52 pt) and the page does not move. Rerunning with a control (bounce off) and a check that the page scrolls at all.
   - Final proof run 20261222-152337-5eb6 started.
+- 2026-12-22T15:30Z Final remote proof, run 20261222-152337-5eb6 (24483282), passed:
+  - type check; the components' 62 unit tests;
+  - the workflow's whole pictures stage (snapshots.sh): every check passes; 182 pictures at each scale, 234 prototypes, 32 of the Tasks app at each scale, 40 code examples;
+  - assistive: the tables tree passes; the controls tree (no table in it) failed once on visibility states of its output lines, where it had passed in the two runs before on the same tree: not from this change, to watch in the workflow run.
+  - One workflow run started by hand (arm64): https://github.com/rougeos/rouge/actions/runs/51096458417 .
+- 2026-12-22T15:31Z The coordinator looked at the agent's pictures (remote run 20261222-152337-5eb6): the filled icons with a tone by row in the four selection looks, light and dark; the inset at a table's start and end; kit's Files prototype in dark with primary text. They are as asked. One thing made exact: on a gray selection an icon keeps its own tone, on the accent it takes the accent's ink, on the tint it becomes primary; the note and a check are to say so.

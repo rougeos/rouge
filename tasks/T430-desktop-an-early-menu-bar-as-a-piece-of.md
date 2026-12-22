@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:17Z
+updated: 2026-12-22T15:31Z
 blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
 waiting: the owner
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
@@ -81,6 +81,12 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - It reaches about as high as the speaker's top.
   - A new Wi-Fi spread knob sets how far it fans either side of vertical: 26°, 30° (the default) or 35°. The last try was 45°. At 26° and 30° it reaches the speaker's height; at 35° it is a little shorter, to keep it inside the icon's box.
   - Waiting for: which spread. Also still open: the icon size, the battery outline's weight, the battery's width.
+- 2026-12-22T15:29Z owner: Clicking open preview doesn't do anything.
+- 2026-12-22T15:29Z agent, state: seen
+- 2026-12-22T15:30Z agent, state: Looking into why Open Preview does nothing.
+- 2026-12-22T15:31Z agent: About Open Preview: the preview window from 7:14 this morning was still running when you pressed. On macOS 27 the button cannot bring a window that is already open to the front; that is a known gap. The window sits in the Dock and in Command-Tab under the name "node".
+  - That window has since closed, so pressing Open Preview now should open a fresh one with the latest changes.
+  - If it still does nothing, say so here and I'll take it to the coordinator.
 
 ## Done when
 
@@ -194,3 +200,7 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
 - 2026-12-22T15:13Z Iteration 6 pushed (f23bf39c, [skip ci]): asterisk folded in as the system menu's mark (knob removed); the canvas's Wi-Fi 15.5 tall (was 14), wedge 5.3, bands 3, gaps 2.1. Checked: tsc clean; three entries rendered at 1x and looked at, enlarged.
 - 2026-12-22T15:15Z Owner, in the thread, 2026-12-22: "The wifi icon is too wide, and still not tall enough. I want the bottom edge to align with the speaker's bottom edge."
 - 2026-12-22T15:17Z Iteration 7 pushed (f3eb1d47, [skip ci]): the canvas's Wi-Fi with its point on the speaker's bottom edge (21.31), reaching 19 (26 and 30 degrees) or 17 (35), narrower than the 45 degrees before; knob Wi-Fi spread, default 30. Checked: tsc clean; each spread rendered at 1x and looked at, enlarged, beside the speaker.
+- 2026-12-22T15:31Z The owner, in the thread: "Clicking open preview doesn't do anything."
+  - Read: the preview opened at 7:14 (first frame in its log). Its status file and build log were not touched after that, so the press found the window's process still alive and only asked macOS to bring it forward. macOS 27 refuses that: it is the known open item in kit/docs/design-rounds.md.
+  - That process has since ended (no crash report, no error in its log), so the next press starts a fresh window.
+  - I opened nothing myself.

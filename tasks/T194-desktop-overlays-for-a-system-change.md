@@ -5,8 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T15:23Z
-waiting: the owner
+updated: 2026-12-22T15:30Z
 preview: canvas kit/t194-unified-overlays: Desktop: overlays and now playing as one (try); Desktop: overlays and now playing as one, in stills (try); Desktop: overlays and now playing as one, every overlay (try)
 ---
 
@@ -58,6 +57,25 @@ Lean: 2
   - One thing I can't remove this way: the item stays centered in the bar, so when the title's width changes the artist beside it moves sideways at once. If that is part of the glitch, I can pin the item's width while it changes, or put the artist first.
   - Not verified: the live cross-fade itself (I only render still frames).
   - your turn: is Previous / Next calm now, and is the sideways move of the artist acceptable?
+- 2026-12-22T15:24Z owner: I think there's something glitchy with the core crossblurfade control, or with our layout: when the title changes, it's width changes instantly instead of animating.
+  - Also, I think you misunderstood when I said the overlays and now playing needed to be one system: I don't want to have the now playing disappear when an overlay appears, and I want to keep the previous anmation of overlays starting from 50% width.
+  - But expanding now playing should be exclusive with the overlay.
+- 2026-12-22T15:24Z agent, state: seen
+- 2026-12-22T15:25Z agent, state: seen; working on it: the indicator stays in the bar, the pill grows from half its size again, only the panel and the pill exclude each other; the title's width animated
+- 2026-12-22T15:28Z agent, iteration 3: Iteration 3, after your note of 15:24 (sorry for the misreading).
+  - The indicator now stays in the bar whatever happens, and every overlay grows from half its size, as you accepted. The 'item becomes the pill' motion and its switch are gone.
+  - What excludes each other is the space under the bar: the panel or the pill, never both.
+  - A change with the panel out shows in the panel's lower row, in place of the position (switch: it waits until the panel has gone, then the pill).
+  - The pointer over the item while the pill shows: the pill goes back at once, and the panel comes out once it has gone (0.3 s).
+  - Around the notch, a new track's title waits for the pill to go back.
+  - Title width: the title and the artist each have their own cross-blur-fade, and each box now takes its new width on the control's spring instead of at once (it was set to jump; the control itself animates by default).
+  - To try: Playing, then Volume Up and Next together; hover the item while the pill shows; Panel: Held out, then Volume Up.
+  - Not verified: the live motion (I only render still frames).
+  - your turn: is the panel / pill exclusion right as described, and does Previous / Next look smooth now?
+- 2026-12-22T15:29Z owner: - The layout change on text change is still instant. I said I wanted it animated.
+  - The expand now playing animation is completely different in Notch mode, there's no reason why. It should be the same code.
+- 2026-12-22T15:29Z agent, state: seen
+- 2026-12-22T15:30Z agent, state: seen; looking at the width on a text change and the notch's expansion
 
 ## Done when
 
@@ -129,3 +147,16 @@ Lean: 2
   - In this entry the title and the artist each have their own CrossFade (the library's, held), keyed by their own text: a new track of the same artist cross-fades the title only.
   - A new mode of NowPlayingTitle's switch ('separate'), set by this entry only; the now-playing entries keep theirs and draw as before (pictures byte for byte).
   - Type check clean; the entries rendered off-screen at scale 1 and 2, none failed.
+- 2026-12-22T15:25Z Owner, 2026-12-22T15:24Z, in the thread:
+  - "I think there's something glitchy with the core crossblurfade control, or with our layout: when the title changes, it's width changes instantly instead of animating."
+  - "Also, I think you misunderstood when I said the overlays and now playing needed to be one system: I don't want to have the now playing disappear when an overlay appears, and I want to keep the previous anmation of overlays starting from 50% width."
+  - "But expanding now playing should be exclusive with the overlay."
+- 2026-12-22T15:27Z Iteration 3 (730534d8, pushed with [skip ci]), after the owner's 15:24Z note:
+  - The indicator stays in the bar whatever happens; every overlay grows from half its size, as in T344. The hand-over switch and the item's growing into the pill are gone.
+  - One system now means the space under the bar: the panel or the pill, never both. A change with the panel out shows in its lower row (or waits, the switch); the pointer over the item while the pill shows sends the pill back, and the panel comes out once it has gone (0.3 s).
+  - Around the notch, a new track's title waits for the pill to go back.
+  - The title and the artist's CrossFades now take their new width on the control's spring (resize animated) instead of at once.
+  - Existing entries unchanged (pictures byte for byte). Type check clean; rendered at scale 1 and 2, light and dark, none failed.
+- 2026-12-22T15:30Z Owner, 2026-12-22T15:29Z, on iteration 3:
+  - "The layout change on text change is still instant. I said I wanted it animated."
+  - "The expand now playing animation is completely different in Notch mode, there's no reason why. It should be the same code."

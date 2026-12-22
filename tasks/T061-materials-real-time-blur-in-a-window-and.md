@@ -5,7 +5,8 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T15:23Z
+updated: 2026-12-22T15:27Z
+waiting: the owner
 preview: canvas kit/t061-frost: Materials: frost, choose
 ---
 
@@ -101,6 +102,11 @@ Lean: 1
 - 2026-12-22T15:19Z owner: Yes to everything.
 - 2026-12-22T15:19Z agent, state: seen
 - 2026-12-22T15:20Z agent: Thank you. Noted in the task as the design: G everywhere, #1e1e1e dark tone, #040404 content in dark. Next I make it the default and write the checks; I'll post here when it is on main.
+- 2026-12-22T15:27Z agent, iteration 7: New, in the Windows view: a switch, Behind the window. Blurred is the look you approved at 15:19; it needs the compositor to blur what is behind a window, which is not built yet (T530, queued). Until then every real window, on our OS and on the Mac, shows its chrome opaque, in one of the two other choices:
+  - Not blurred, today's gray: the chrome stays #ececec / #262626, over the new content color.
+  - Not blurred, the material opaque: the material's own color, white in light and #181818 in dark. In light this makes the frame the same white as the content.
+  - Menus, popovers, bars over scrolling content, and the shell's menu bar and dock keep the live blur in every case.
+  - your turn: which of the two ships until the compositor can blur behind windows?
 
 ## Done when
 
@@ -219,3 +225,6 @@ Lean: 1
   - Not in this change: a real window's frame showing the wallpaper through, which needs blur behind the window from the compositor; nothing of that exists yet. It gets a task and a place in the plan.
   - Owed to the owner: the frame cost with the gpu painter.
 - 2026-12-22T15:23Z Coordinator's go for the verification (2026-12-22T15:22Z): one material token (bg-material with one blur-and-saturation utility), frosted-1/-2 removed and their uses moved, a window-content token for WindowContent only, the round's switch and sliders removed (one Materials entry stays), the GPU painter's frame cost on the windows bench, and what a real window's chrome draws over reported before that part is built.
+- 2026-12-22T15:24Z Found while building, by the agent: in a real window the chrome is the window's own root and has nothing of the window's behind it, so the material there would blur nothing; only the canvas's desktop example shows windows over a wallpaper, because it draws the wallpaper itself. The look the owner approved for windows therefore needs blur behind the window from the compositor (T530). What a real window's chrome shows meanwhile (today's opaque gray, or the material's opaque form, which in light is the same white as the content) is put to the owner as one more iteration; the chrome's color changes only on that answer.
+- 2026-12-22T15:27Z Iteration 7 (pushed with [skip ci]): Behind the window switch in the Windows view (blurred / today's gray #ececec-#262626 / the material opaque white-#181818), as the coordinator asked; the question of which ships until T530 put to the owner.
+  - Token work in the same commit: --color-material and @utility backdrop-material (blur 30, saturate 2.4) in design/theme.css; frosted-1/-2 and --blur-popup removed; every class use moved; --color-window-content on WindowContent's unified card; Rust resolver reads backdrop-filter in an @utility; conformance cases added.

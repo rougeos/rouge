@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T15:23Z
+updated: 2026-12-22T15:31Z
 waiting: the owner
 preview: canvas kit/t251-font-compare: Interface font: Inter and Noto Sans (compare)
 ---
@@ -68,6 +68,10 @@ Lean: 1
   - close the preview and open it again: an open window keeps what it started with
   - look at: the same page as iteration 1, now with the Noto Sans column
   - your turn: Noto as the primary interface font, or as the fallback behind Inter
+- 2026-12-22T15:30Z owner: Clicking open preview doesn't do anything.
+- 2026-12-22T15:30Z agent, state: seen
+- 2026-12-22T15:31Z agent: Thank you. On this machine the press started nothing: no build, no window, no log line. That is the preview button's side, not this change; I have passed it to the coordinator.
+  - Pressing once more may work: the button should then say building or starting for a few seconds. If it still does nothing, the coordinator will open it for you.
 
 ## Done when
 
@@ -137,3 +141,7 @@ Lean: 1
   - Cause: the preview opened from the Tasks app inherits that app's interface font list, and the launcher keeps a list it inherits, so Noto Sans was never registered. My own pictures set no list, so they did not see it.
   - Fixed on the branch (32f80f13, [skip ci]): the preview's file is added to an inherited list too.
   - Checked with an inherited list set as the Tasks app's: Noto Sans is registered and drawn, no error line. No native rebuild needed.
+- 2026-12-22T15:31Z The owner, 2026-12-22T15:30Z, in the thread: "Clicking open preview doesn't do anything."
+  - What this machine shows: the press started no preview. Its status is still the window of 07:20 local (process gone), its log was not written after that, and no preview process was running a minute later.
+  - So the preview script stopped before its first step or was not started. Nothing of the branch runs before that point; the script and the button are main's. Passed to the coordinator.
+  - The branch's fix for "Noto not found" is in place (32f80f13).
