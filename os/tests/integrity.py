@@ -2796,7 +2796,8 @@ def t_play():
     shadow (T329); the strip is light beside light windows (T330); a
     misspelled word typed in a text field is marked (T317); the pointer
     shows our resize shape over a window's edge and the arrow over nothing
-    (T312); and the two windows the session opens by itself lie above the
+    (T312); our cursors are installed as the default Xcursor theme and
+    named in the session's environment (T106); and the two windows the session opens by itself lie above the
     strip once its zone is in (T351: the strip's piece file says it
     reserves space; ours reports the session ready once that space counts
     in the layout, or at its bound, and a window placed before the space
@@ -2814,7 +2815,9 @@ def t_play():
             "zone is in, within 60 s) and the two windows have stayed still for 2 s, both their bottoms are at or above the "
             "strip's top line (read from G7-play.png), the strip's piece declaring that it reserves space (T351). The development strip (kit-react start --app "
             "/usr/lib/rouge/apps/dev-strip) and the painter (--app /usr/lib/rouge/apps/painter) run as the user, each "
-            "ours' child, and ours' journal says it switched to the painter's set. A Messages window started as the "
+            "ours' child, and ours' journal says it switched to the painter's set. Our cursor theme is there "
+            "(/usr/share/icons/rouge, with its default cursor), /usr/share/icons/default/index.theme says Inherits=rouge, and "
+            "the user's manager has XCURSOR_THEME=rouge and XCURSOR_SIZE=24 (T106). A Messages window started as the "
             "user asking 980x1400 on the 1280x800 screen is listed within 60 s shorter than 1400, its top at or below "
             "0 and its bottom at or above the strip's top line (read from G7-play.png); with it open, the 8 by 20 pixels "
             "just right of its edge at 40% of its height are darker by at least 6 (mean of RGB) than in G7-play.png, and "
@@ -2942,6 +2945,16 @@ def t_play():
             and bool(cjl) and cjl[0].strip().isdigit() and int(cjl[0]) >= 1)
         ev.append(f"--- strip {strip}; painter {painter}\n--- the count of 'painter: switched to set' lines and the last of them, then "
                   f"'could not paint' (recorded):\n{cj}")
+
+        # Our cursors as an Xcursor theme (T106, D218): the theme, the
+        # default theme naming it, and the session's environment naming it
+        # and its size for the toolkits that read them.
+        _, xc = v.run("test -f /usr/share/icons/rouge/index.theme && test -e /usr/share/icons/rouge/cursors/default "
+                      "&& echo theme=yes; grep -x 'Inherits=rouge' /usr/share/icons/default/index.theme; "
+                      f"{mgr} systemctl --user show-environment | grep -E '^XCURSOR_(THEME|SIZE)=' | sort", timeout=60)
+        checks["our cursor theme, the default one and named in the session"] = (
+            "theme=yes" in xc and "Inherits=rouge" in xc and "XCURSOR_THEME=rouge" in xc and "XCURSOR_SIZE=24" in xc)
+        ev.append(f"--- the cursor theme (T106):\n{xc}")
         # The strip's zone is in before the picture and the first windows are
         # read: ours logs "the usable area is now ..." each time the layer
         # surfaces' zones change it, and the first such change is the

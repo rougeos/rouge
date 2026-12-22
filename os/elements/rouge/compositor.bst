@@ -23,7 +23,10 @@
 # in only once its exclusive zone counts in the layout, so that the first
 # windows are placed above the strip (T351). At start the compositor reads
 # /usr/share/rouge/shell.d/ and /etc/rouge/shell.d/ (a missing folder
-# starts no piece; T253). Its
+# starts no piece; T253). It also installs our cursors as an Xcursor
+# theme, the default one, named in the session's environment
+# (/usr/share/icons/rouge, icons/default/index.theme and
+# /usr/lib/environment.d/60-rouge-cursor.conf; T106, D218). Its
 # Cargo.lock vendors the same crates as 54089050's (the cargo-vendor digest
 # did not move) and the same Smithay (82b88fd).
 #
@@ -94,6 +97,20 @@ config:
   install-commands:
   - install -Dm755 desktop/compositor/target/release/rouge-compositor "%{install-root}%{libexecdir}/rouge-compositor"
   - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
+  # Our cursors as an Xcursor theme (T106, D218), from the same commit: for
+  # programs that send their cursor as pixels (X11 programs, older
+  # toolkits). The default theme names it, and the session's environment
+  # (environment.d, read by the user manager's generator) gives its name
+  # and size to the toolkits that read them. cp -R keeps the theme's links
+  # (its older names) as links.
+  - |
+    set -eu
+    icons="%{install-root}%{datadir}/icons"
+    mkdir -p "$icons/default" "%{install-root}%{prefix}/lib/environment.d"
+    cp -R desktop/cursor-theme/rouge "$icons/rouge"
+    printf '[Icon Theme]\nInherits=rouge\n' > "$icons/default/index.theme"
+    printf 'XCURSOR_THEME=rouge\nXCURSOR_SIZE=24\n' > "%{install-root}%{prefix}/lib/environment.d/60-rouge-cursor.conf"
+    test -f "$icons/rouge/index.theme" && test -e "$icons/rouge/cursors/default"
   - |
     set -eu
     v=.cargo-home/vendor
