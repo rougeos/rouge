@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:59Z
+updated: 2026-12-22T15:00Z
 blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
@@ -60,6 +60,8 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
 - 2026-12-22T14:15Z agent: The battery can be made to match whichever Wi-Fi weight you pick: the new Battery outline knob sets it to 1.75, 2.25 or 2.5.
 - 2026-12-22T14:59Z owner: Wifi icon looks ridiculous. Take inspiration from macOS wifi icon, and adapt to our icon library.
 - 2026-12-22T14:59Z agent, state: seen
+- 2026-12-22T14:59Z owner: Also if possible: make battery icon slightly wider.
+- 2026-12-22T14:59Z agent, state: Working on it: a Wi-Fi of our own in the shape of macOS's (a wedge and two bands on one centre), with the set's round ends.
 
 ## Done when
 
@@ -162,3 +164,5 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - Wi-Fi in three bands, as three arcs or as dot and two arcs, at stroke 1.75, 2.25 or 2.5 (canvas knobs; default three arcs at 2.25).
   - Checked: tsc clean; off-screen render looked at.
 - 2026-12-22T14:15Z Pushed 9a1e609a [skip ci]: the battery's outline follows the icon context's stroke; a canvas knob Battery outline (1.75 default, 2.25, 2.5), at the coordinator's request, so that the battery can match the Wi-Fi's weight. Rendered once at 2.5 and charging, and looked at it.
+- 2026-12-22T14:59Z Owner, in the thread, 2026-12-22: "Wifi icon looks ridiculous. Take inspiration from macOS wifi icon, and adapt to our icon library."
+- 2026-12-22T15:00Z Owner, in the thread, 2026-12-22: "Also if possible: make battery icon slightly wider."

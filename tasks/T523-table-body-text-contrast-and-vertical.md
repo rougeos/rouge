@@ -5,7 +5,7 @@ status: in-progress
 owner: table agent (t521-table)
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:56Z
+updated: 2026-12-22T15:00Z
 parent: T484
 ---
 
@@ -34,3 +34,8 @@ The owner, 2026-12-22, on Files T484
 - 2026-12-22T14:54Z The Files preview (iteration 3 of T484) shows the owner: a 4 pt inset above and below the list, rows of 26 pt instead of 24, every column primary, and an accent icon for folders with secondary for the rest.
   - 'A little bit of y padding' can mean the inset, taller rows, or both: the base takes the inset now; its row heights stay until the owner says, and the preview's 26 pt uses the table's existing row height prop.
 - 2026-12-22T14:56Z started
+- 2026-12-22T15:00Z The owner, 2026-12-22T14:58Z, in the Files thread (T484), after seeing a 4 pt inset with 26 pt rows:
+  - "More y padding."
+  - "Have the table bounce scroll always."
+  - The coordinator's decisions for the base: the inset is one fixed value, not a prop, now 8 pt, and follows what the owner settles; the base's row heights stay, the 26 pt being Files' own; Files sets the table's existing bounce prop.
+  - Whether bounce becomes the base table's default waits on one measurement: a short table with bounce on inside a scrolling page must still let the page scroll.

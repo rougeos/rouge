@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:48Z
+updated: 2026-12-22T14:59Z
 ---
 
 ## Goal
@@ -130,3 +130,8 @@ Lean: 1
   - The name with DO_NOT_QUEUE only. A second start checks the owner before it sends anything.
   - --new-instance for tests and development only, never for a kept app outside a dev start or the harness.
   - Linux only; the activation token is kept and dropped until the compositor has the protocol (T511).
+- 2026-12-22T14:59Z Step 2, first cut on kit/t486-launch (87d48593, [skip ci]):
+  - kit-core launch.rs: the caller rules and the bounds as plain functions, with a unit test for each refusal.
+  - backend bus.rs: the only file that uses the bus library (name, interface, credentials through ProcessFD, forwarding with the owner's check).
+  - launches.rs, onLaunch on the React side, kit-react start --open and --new-instance, kit.actions.
+  - A remote run compiles it and runs kit-core's tests.
