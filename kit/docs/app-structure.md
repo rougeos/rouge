@@ -487,14 +487,14 @@ type Launch =
   local `file:` URIs, each naming an absolute path of at most 4,096 bytes once decoded (a bad
   escape, an escaped slash, a NUL or a raw blank refused); an action is one the app exports, with
   its input. A refusal is answered to the caller as an error with its name
-  (`io.rouge.Launch.TooMany` and so on) and named in the app's log, at most once a second for each
+  (`com.rougeos.Launch.TooMany` and so on) and named in the app's log, at most once a second for each
   kind.
 - **Paths come as given**, decoded but not resolved: `/a/b/../c` is passed on as it is, and `..`,
   `.` and repeated slashes are the file system's to resolve when the app opens the path (a link on
   the way makes `/a/link/../x` another file than `/a/x`). Compare paths the app has opened, never
   their text.
 - **While the app ends** (from the start of `closing`), a call is answered
-  `io.rouge.Launch.Ending` and does not reach it; a `kit-react start` that gets that answer starts
+  `com.rougeos.Launch.Ending` and does not reach it; a `kit-react start` that gets that answer starts
   the app again.
 - **What the app does with one.** A window that is open has been brought forward already. An app
   that runs without a window opens it in its handler (it renders its `<Window>`). An `open` names
@@ -505,7 +505,7 @@ type Launch =
 - **Actions** are declared, each with what it takes, none or one text:
 
   ```json
-  "kit": { "id": "io.rouge.Files", "actions": [{ "name": "new-window" }, { "name": "go-to", "input": "text" }] }
+  "kit": { "id": "com.rougeos.Files", "actions": [{ "name": "new-window" }, { "name": "go-to", "input": "text" }] }
   ```
 
   No action may delete, send, write or change a setting: a launch is something any program of

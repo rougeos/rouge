@@ -20,7 +20,7 @@
 //!   is answered as an error named by the refusal. An accepted call becomes a launch event
 //!   ([`crate::launches::deliver`]).
 //! - [`release`]: at the start of `closing`, the name is let go (waited for, briefly), and every
-//!   call from then on is answered `io.rouge.Launch.Ending`, so that a start that sent it asks
+//!   call from then on is answered `com.rougeos.Launch.Ending`, so that a start that sent it asks
 //!   for the name again and becomes the app.
 //!
 //! What is read before a call can be refused: the bus library reads a whole message into memory
@@ -36,7 +36,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use kit_core::backend::Claim;
-use kit_core::launch::{self, Action, AfterCall, Caller, Launch, OwnerRefusal, Param, Rate, Refusal, Route, Said, Verdicts};
+use kit_core::launch::{self, Action, AfterCall, Caller, Launch, OwnerRefusal, Param, Rate, Read, Refusal, Route, Said, Verdicts};
 use rune_dbus::{CallContext, Connection, DbusDecode, Decoder, EncodedBody, Interface, MethodError, ObjectPath, PollSource, Value, VarDict, Wakeup, fdo, poll_until};
 
 /// How long connecting and asking for the name may take before the app starts without them.
@@ -199,6 +199,7 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>) -> Claim {
         }
         Err(e) => {
             // The connection went with the closure: the bus has let the name go with it.
+            shared.serving.store(false, Ordering::Release);
             eprintln!("kit: {id} could not start its thread for launches ({e}): it owns no name on the session bus");
             Claim::First
         }
@@ -238,11 +239,11 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
         Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => return Forward::OwnerGone,
         Err(e) => return Forward::Done(Claim::Refused(format!("the session bus did not say which process holds {id} ({}): nothing was sent", launch::printable(&e.to_string())))),
     };
-    let read = match caller_of(conn, &owner) {
-        Err(Read::Gone) => return Forward::OwnerGone,
-        r => r.ok(),
-    };
-    if let Err(why) = launch::check_owner(read.as_ref(), own_uid(), shipped) {
+    let read = caller_of(conn, &owner);
+    if read == Read::Gone {
+        return Forward::OwnerGone;
+    }
+    if let Err(why) = launch::check_owner(read.caller(), own_uid(), shipped) {
         return Forward::Done(Claim::Refused(match why {
             OwnerRefusal::Unknown => format!("{id} is held on the session bus by a process that could not be read: nothing was sent to it"),
             OwnerRefusal::OtherUser => format!("{id} is held on the session bus by another user's process: nothing was sent to it"),
@@ -342,21 +343,21 @@ impl Application {
         }
     }
 
-    /// The caller read through the second connection; None when it could not be.
-    fn read(&self, unique: &str) -> Option<Caller> {
+    /// The caller read through the second connection, or why it could not be. While that
+    /// connection is down, every call is `Transport` (refused, never remembered) without a
+    /// question, and the connection is made again at most once a second: a caller refused then
+    /// costs one question on each later call, until it is read.
+    fn read(&self, unique: &str) -> Read {
         let mut held = self.credentials.lock().unwrap();
         if held.0.is_none() && held.1.elapsed() >= RECONNECT_EVERY {
             *held = (Connection::session_timeout(CREDENTIALS_WITHIN).ok(), Instant::now());
         }
-        let conn = held.0.as_ref()?;
-        match caller_of(conn, unique) {
-            Ok(c) => Some(c),
-            Err(Read::Transport) => {
-                *held = (None, Instant::now());
-                None
-            }
-            Err(_) => None,
+        let Some(conn) = held.0.as_ref() else { return Read::Transport };
+        let read = caller_of(conn, unique);
+        if read == Read::Transport {
+            *held = (None, Instant::now());
         }
+        read
     }
 
     /// The caller checked by the rules, refused callers remembered; its control group, for the
@@ -365,12 +366,14 @@ impl Application {
         if let Some(why) = self.verdicts.lock().unwrap().refused(unique) {
             return Err((why, String::new()));
         }
-        let caller = self.read(unique);
-        if let Err(why) = launch::check_caller(caller.as_ref(), self.uid) {
-            self.verdicts.lock().unwrap().remember(unique, why.clone());
-            return Err((why, caller.map(|c| c.cgroup).unwrap_or_default()));
+        let read = self.read(unique);
+        let cgroup = read.caller().map(|c| c.cgroup.clone()).unwrap_or_default();
+        if let Err(why) = launch::check_caller(read.caller(), self.uid) {
+            if launch::is_remembered(&read) {
+                self.verdicts.lock().unwrap().remember(unique, why.clone());
+            }
+            return Err((why, cgroup));
         }
-        let cgroup = caller.map(|c| c.cgroup).unwrap_or_default();
         self.rate.lock().unwrap().allow(&cgroup, Instant::now()).map_err(|why| (why, cgroup.clone()))?;
         Ok(cgroup)
     }
@@ -471,19 +474,16 @@ fn token(platform_data: &VarDict) -> Option<String> {
     })
 }
 
-/// Why a caller's process could not be read.
-enum Read {
-    /// Its connection has gone from the bus.
-    Gone,
-    /// The bus gave no descriptor, or the process ended, or its root could not be read.
-    Unreadable,
-    /// The connection the question went on failed.
-    Transport,
-}
-
 /// The process behind a unique name, read through the process descriptor the bus gives
 /// (`ProcessFD`): its user, its control group, and whether its root holds `/.flatpak-info`.
-fn caller_of(conn: &Connection, unique: &str) -> Result<Caller, Read> {
+fn caller_of(conn: &Connection, unique: &str) -> Read {
+    match read_caller(conn, unique) {
+        Ok(c) => Read::Known(c),
+        Err(r) => r,
+    }
+}
+
+fn read_caller(conn: &Connection, unique: &str) -> Result<Caller, Read> {
     let creds: VarDict = match conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetConnectionCredentials", &(unique,), CREDENTIALS_WITHIN) {
         Ok(c) => c,
         Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => return Err(Read::Gone),

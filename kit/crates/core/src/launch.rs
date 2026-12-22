@@ -80,7 +80,7 @@ const MAX_PRINTED: usize = 256;
 
 /// The error a running app answers with once it has begun to end: the call did not reach it, and
 /// a start that sent it asks for the name again.
-pub const ENDING: &str = "io.rouge.Launch.Ending";
+pub const ENDING: &str = "com.rougeos.Launch.Ending";
 
 /// A launch the app is told of, once accepted: the `launch` event (docs/protocol.md).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -128,16 +128,16 @@ impl Refusal {
     /// The error's name on the bus: short, under the namespace of our apps' ids.
     pub fn name(&self) -> &'static str {
         match self {
-            Refusal::UnknownCaller => "io.rouge.Launch.UnknownCaller",
-            Refusal::OtherUser => "io.rouge.Launch.OtherUser",
-            Refusal::Sandboxed => "io.rouge.Launch.Sandboxed",
-            Refusal::TooFast => "io.rouge.Launch.TooFast",
-            Refusal::TooMany => "io.rouge.Launch.TooMany",
-            Refusal::TooLong => "io.rouge.Launch.TooLong",
-            Refusal::NotAFile => "io.rouge.Launch.NotAFile",
-            Refusal::BadPath => "io.rouge.Launch.BadPath",
-            Refusal::UnknownAction => "io.rouge.Launch.UnknownAction",
-            Refusal::BadInput => "io.rouge.Launch.BadInput",
+            Refusal::UnknownCaller => "com.rougeos.Launch.UnknownCaller",
+            Refusal::OtherUser => "com.rougeos.Launch.OtherUser",
+            Refusal::Sandboxed => "com.rougeos.Launch.Sandboxed",
+            Refusal::TooFast => "com.rougeos.Launch.TooFast",
+            Refusal::TooMany => "com.rougeos.Launch.TooMany",
+            Refusal::TooLong => "com.rougeos.Launch.TooLong",
+            Refusal::NotAFile => "com.rougeos.Launch.NotAFile",
+            Refusal::BadPath => "com.rougeos.Launch.BadPath",
+            Refusal::UnknownAction => "com.rougeos.Launch.UnknownAction",
+            Refusal::BadInput => "com.rougeos.Launch.BadInput",
         }
     }
 
@@ -201,9 +201,11 @@ impl Read {
 }
 
 /// Whether a refusal of the caller itself (rules 1 to 3) is remembered for its unique name
-/// ([`Verdicts`]).
-pub fn is_remembered(_read: &Read) -> bool {
-    true
+/// ([`Verdicts`]): only when it was reached from an answer about the caller. Never when our own
+/// question failed (the caller is asked about again on its next call, once the connection is
+/// back), nor for a caller that had gone (its unique name is never given again).
+pub fn is_remembered(read: &Read) -> bool {
+    matches!(read, Read::Known(_) | Read::Unreadable)
 }
 
 /// Rules 1 to 3: whether calls from this caller may be acted on. `caller` is None when its
@@ -223,6 +225,11 @@ pub fn check_caller(caller: Option<&Caller>, own_uid: u32) -> Result<(), Refusal
 /// app's scope (`app-flatpak-<id>-<n>.scope`, or an older Flatpak's `flatpak-<id>-<n>.scope`). A
 /// part only, never a substring of a part: a host app's own group can't hide behind a name that
 /// merely contains it.
+///
+/// Any part that starts with `flatpak-`, not only a scope, on purpose: it also takes the host's
+/// `flatpak-session-helper.service` and `flatpak-portal.service`, so that a command a sandboxed
+/// app runs on the host through the session helper is refused as the sandbox's. That is the side
+/// to err on; do not narrow it to scopes.
 pub fn is_sandboxed(cgroup: &str) -> bool {
     cgroup.split('/').any(|part| part.starts_with("app-flatpak-") || part.starts_with("flatpak-"))
 }
@@ -779,14 +786,14 @@ mod tests {
 
     #[test]
     fn the_unit_is_named_as_systemd_escapes() {
-        assert_eq!(unit_name("io.rouge.Files"), "app-io.rouge.Files.service");
-        assert_eq!(unit_name("io.rouge.my-app"), "app-io.rouge.my\\x2dapp.service");
+        assert_eq!(unit_name("com.rougeos.Files"), "app-com.rougeos.Files.service");
+        assert_eq!(unit_name("com.rougeos.my-app"), "app-com.rougeos.my\\x2dapp.service");
         assert_eq!(systemd_escape(".x/y z"), "\\x2ex-y\\x20z");
     }
 
     #[test]
     fn a_second_start_hands_its_launch_only_to_the_apps_own_process() {
-        let unit = unit_name("io.rouge.Files");
+        let unit = unit_name("com.rougeos.Files");
         let in_unit = format!("/user.slice/user-1000.slice/user@1000.service/app.slice/{unit}");
         assert_eq!(check_owner(Some(&caller(1000, &in_unit)), 1000, Some(&unit)), Ok(()));
         assert_eq!(check_owner(None, 1000, Some(&unit)), Err(OwnerRefusal::Unknown));
@@ -893,7 +900,7 @@ mod tests {
 
     #[test]
     fn a_start_on_the_image_from_outside_the_unit_goes_through_the_unit() {
-        let unit = unit_name("io.rouge.Files");
+        let unit = unit_name("com.rougeos.Files");
         let in_unit = format!("/user.slice/user-1000.slice/user@1000.service/app.slice/{unit}");
         assert_eq!(route(Some(&in_unit), 1000, Some(&unit)), Route::Claim);
         assert_eq!(route(Some(TERMINAL), 1000, Some(&unit)), Route::ThroughUnit);
@@ -912,7 +919,7 @@ mod tests {
         assert_eq!(after_call(Some("org.freedesktop.DBus.Error.NoReply")), AfterCall::Unknown);
         assert_eq!(after_call(Some("org.freedesktop.DBus.Error.Disconnected")), AfterCall::Unknown);
         // An answer: a refusal.
-        for refused in ["org.freedesktop.DBus.Error.UnknownMethod", "org.freedesktop.DBus.Error.UnknownObject", "io.rouge.Launch.TooMany", "org.example.Other"] {
+        for refused in ["org.freedesktop.DBus.Error.UnknownMethod", "org.freedesktop.DBus.Error.UnknownObject", "com.rougeos.Launch.TooMany", "org.example.Other"] {
             assert_eq!(after_call(Some(refused)), AfterCall::Refused, "{refused}");
         }
     }

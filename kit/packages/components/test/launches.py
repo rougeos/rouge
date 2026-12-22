@@ -181,13 +181,13 @@ def plain(work):
         ]
         for label, name, call in cases:
             code, said = gdbus(*call)
-            check(f"launches.refused.{label}", code != 0 and f"io.rouge.Launch.{name}" in said, {"status": code, "said": said[-200:]})
+            check(f"launches.refused.{label}", code != 0 and f"com.rougeos.Launch.{name}" in said, {"status": code, "said": said[-200:]})
         time.sleep(0.3)
         check("launches.refused.none-reached", len(s.launches()) == before, {"launches": s.launches()[before:]})
 
         pause()
         answers = [gdbus("ActivateAction", "echo", "[<'n%d'>]" % i, "{}") for i in range(PER_SECOND + 2)]
-        fast = [i for i, (c, said) in enumerate(answers) if c != 0 and "io.rouge.Launch.TooFast" in said]
+        fast = [i for i, (c, said) in enumerate(answers) if c != 0 and "com.rougeos.Launch.TooFast" in said]
         ok = [i for i, (c, _) in enumerate(answers) if c == 0]
         check("launches.refused.too-fast", len(ok) <= PER_SECOND and fast and ok == list(range(len(ok))),
               {"accepted": len(ok), "refused": fast, "other": [a for a in answers if a[0] != 0 and "TooFast" not in a[1]][:2]})
@@ -222,7 +222,7 @@ def plain(work):
         time.sleep(0.05)
         code, said = gdbus("Activate", "{}")
         ending.p.wait(5)
-        known = any(n in said for n in ("org.freedesktop.DBus.Error.ServiceUnknown", "org.freedesktop.DBus.Error.NameHasNoOwner", "io.rouge.Launch.Ending"))
+        known = any(n in said for n in ("org.freedesktop.DBus.Error.ServiceUnknown", "org.freedesktop.DBus.Error.NameHasNoOwner", "com.rougeos.Launch.Ending"))
         check("launches.ending", code != 0 and known and [l["kind"] for l in ending.launches()] == ["activate", "action"],
               {"status": code, "said": said[-200:], "launches": ending.launches()})
     finally:
