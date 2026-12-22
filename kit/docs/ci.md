@@ -446,6 +446,12 @@ every other check's starts of one app are processes of their own; `launches` uns
 in behaviour-1 (arm64) of run 51116298447, and 4 s on the remote machine; it is in shard 1
 beside `shell` and `shell-feed`, for the same reason as `commands`.
 
+`overlay-surfaces` (T535: a menu at a small window's edge, in the window and in a popup of its
+own, under our compositor on the CPU painter, 5 opens a path and the nine behaviors of each) took
+35 s on the remote machine's container (run 20261222-191914-2950); it needs the compositor and
+is in shard 2. Its popup path is UNJUDGED until the backend is built with its `overlay-surfaces`
+feature, which needs the renderer's proposed popup patches.
+
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 
 What the fourth shard costs, measured on the shards of those runs: a job takes 19 to 21 s from
