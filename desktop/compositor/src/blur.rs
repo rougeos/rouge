@@ -668,6 +668,10 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
                         entry.tex = None;
                     }
                 }
+            } else {
+                // Nothing behind changed where it is read: what changed
+                // elsewhere is taken as seen.
+                entry.behind = p.behind.clone();
             }
         }
         let drew = p.is_some() && entry.tex.is_some();
@@ -939,7 +943,7 @@ fn blur_gles(
     let p = r.egl_context().user_data().get::<Programs>().cloned().ok_or("no programs")?;
     let (n, o) = levels(sigma_px(scale));
     let size = region.size;
-    let buffer = |s: Size<i32, Physical>| (s.w, s.h).into();
+    let buffer = |s: Size<i32, Physical>| -> Size<i32, BufferCoords> { (s.w, s.h).into() };
     if chain.as_ref().is_none_or(|(s, v)| *s != size || v.len() != n as usize + 1) {
         *chain = None;
         let mut v = Vec::with_capacity(n as usize + 1);
@@ -1051,6 +1055,10 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
                         entry.tex = None;
                     }
                 }
+            } else {
+                // Nothing behind changed where it is read: what changed
+                // elsewhere is taken as seen.
+                entry.behind = p.behind.clone();
             }
         }
         let drew = p.is_some() && entry.tex.is_some();
