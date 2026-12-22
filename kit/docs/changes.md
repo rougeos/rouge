@@ -29,6 +29,72 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. Fix: a text in a `CrossFade` longer than its room ends in an ellipsis** (T547). Before, it
+  was drawn past its box, and an author had to pass `className="shrink"` (and still saw it drawn
+  past, since its text did not shrink). Now the box, its layer and its text shrink by default, at
+  rest and while a change plays (both texts are cut to the box). Remove a `shrink` passed for
+  this. An element shown in a `CrossFade` does not shrink below its own size, and
+  `AnimatedNumber` is unchanged (its digits never truncate).
+  - For a row's author: while the text grows into all the room it has, the box and what follows
+    it (a header's button) pass the room's end by the spring's own overshoot, 0.63% of the way,
+    under a point for a title, for a few frames. Where a row clips its content, give it a point
+    of room or do not clip it.
+
+- **Note. A removed element's descendants let go of their handlers** (T541). Nothing to change.
+  When a part of a screen was removed (a window's content closed, a list's row, a dialog), its
+  outermost element was forgotten, but every element inside it stayed reachable with its props:
+  about 1.7 MB of private memory a cycle in a kept app opening and closing a window of 1,000
+  buttons. Now each is forgotten after the commit that removes it.
+  - What an author can see: an event already on its way to an element inside a removed part (a
+    press, a key, a scroll that crossed the removal) no longer calls that element's handler, as
+    it already did not for the part's outermost element. A ref the app kept to a removed element
+    still names it, as before; a measure of it answers nothing.
+
+- **Note. Buttons on a window's material changed look** (T185; `material-context.ts`, the
+  `material-control` tokens in `design/theme.css`). Nothing to change in an app.
+  - The owner, 2026-12-22: "Ok. Ship it."
+  - On the unified window's chrome (its bar, its sidebar, what is beside the content card), the
+    light text button, the icon button (filled or bare), joined buttons and the segmented
+    control are drawn in light as an opaque white with a short shadow, in dark as a translucent
+    white that brightens when pressed, with a faint light top edge and no dark ring.
+  - The window frame sets it; there is no prop for it. On the content card, in a popover or a
+    dialog, and in a divided window, nothing changes.
+  - Unchanged on the material for now: the search field and text fields, a select's trigger, the
+    base and bare text buttons, and the light and accent icon buttons.
+  - An app that draws its own button on the chrome with `tiwi(Pressable)` does not get the look:
+    start from `bg-material-control`, `active:bg-material-control-pressed`,
+    `open:bg-material-control-pressed` and `shadow-material-control`, or use a `Button` or an
+    `IconButton`.
+
+- **Act. An app's window size and title bar go in its package.json: `kit.size`, `kit.titleBar`**
+  (T561; docs/shell-surfaces.md, "The app's id"; docs/app-structure.md, "The window's first size
+  and its title bar").
+  - What to do: move `--size WxH` and `--title-bar hidden` from your `start` and `dev` scripts to
+    the `kit` section: `"size": [W, H], "titleBar": "hidden"`. Every way of starting the app then
+    has them: `kit-react start` and `dev`, the unit and the desktop entry the image ships (which
+    carry no window flag), a start by the session's bus, and a window a kept app opens again.
+    Until you move them, a start that is not your script opens at 1000 by 760 with a title bar.
+  - `size` is the window's first size, at least `minSize` on each side; an app that keeps its last
+    size (D501) will restore that over it, once kit has the call for it.
+  - The flags still go over the fields, for development. A malformed field or flag is refused at
+    the start, with a message naming it.
+  - A check that read `--size` from your `start` script (as Files' `test/check.py` does) reads
+    `kit.size` instead. Kit's template and prototypes have moved.
+
+- **Act. One material: `bg-material` with `backdrop-material`; `frosted-1`, `frosted-2` and
+  `blur-popup` are removed** (T061, the owner's choice in its design round). A menu, a popup, a
+  bar or a panel with something of its own behind it is painted `bg-material` over
+  `backdrop-material`: white at 80% (`#1e1e1e` at 76% in dark) over a 30 pt blur with the
+  backdrop's saturation raised 2.4 times; the two always go together. Replace
+  `bg-frosted-2 backdrop-blur-popup` (and `bg-frosted-1` with a blur) by
+  `bg-material backdrop-material`. None of the apps under `apps/` used the removed names.
+- **Note. A window's content is `window-content`, and the chrome is the material made opaque**
+  (T061). `WindowContent`'s card is `bg-window-content` (white; `#040404` in dark, where it was
+  surface-1's `#121212`); a bar over that content takes its colour at 80%
+  (`bg-window-content/80`). `surface-1` is unchanged for cards and panels. `bg-chrome` is now white
+  in light and `#181818` in dark (it was `#ececec` / `#262626`): a window's chrome shows the
+  material, opaque, until the compositor can blur behind windows (T530). An app that paints its
+  own sidebar or root with `bg-chrome` (Tasks, the dev strip) follows with no change.
 - **Note. The menu bar, an early version** (T430; `apps/shell-menubar`). Nothing to change.
   - A new shell piece: a black band 28 pt high along the top of the screen, its height reserved,
     never taking the keyboard. At its start, the system menu's place (the icon set's asterisk, a
@@ -99,6 +165,22 @@ Each entry says what changed, and one of:
   - On a surface, `act` sends a press only, as a pointer press at the node; `focus` answers an
     error. `snapshot` answers an error: a surface's picture is what the display shows there,
     `kitapp.surface_picture(app, surface, rect, path)`, at the place the check gave the surface.
+
+- **New. Launches that reach the running app** (T486, D225; docs/app-structure.md, "Launches").
+  - On Linux an app with an id and a window is one process: it owns its id on the session bus. A
+    second `kit-react start` of it hands the running process its launch and ends with 0, instead
+    of starting a second process. Who starts an app twice on purpose (a check, a script) passes
+    `--new-instance`; the test harness's session sets `KIT_NEW_INSTANCE=test` for every check.
+  - `onLaunch(launch => …)` from `@rouge-kit/react` gives each launch: `activate`, `open` with
+    absolute paths (`kit-react start --open PATH`, or `Open` on the bus), or `action` with one of
+    the actions the app declares in `kit.actions`. The start's own launch comes first.
+  - An app whose window is open has it brought forward; an app that runs without a window opens it
+    in its handler.
+  - What a caller may send is checked before the app sees it; a refusal is an error with its name
+    for the caller. Not on macOS yet.
+  - An `open`'s paths come as given, decoded but not resolved (`/a/b/../c` stays so): compare
+    paths the app has opened, never their text.
+  - An id whose unit name (`app-<id>.service`, escaped) is over 255 bytes is refused.
 
 - **Note. Fix: a live query first read inside a transaction that fails no longer shows the undone
   write** (T509; `packages/live-query`). Nothing to change in an app's code, and a query may
@@ -199,6 +281,25 @@ Each entry says what changed, and one of:
     is still as tall as the line.
   - It is the framework's one look (a constant of the core, `theme::SELECTION_RADIUS`), not a
     prop or a token: an app's pictures of a selection change at its corners only.
+
+- **Note. A click or a key right after another waits for the app's answer to the first** (T444;
+  docs/threads.md, "Input in order"). Nothing to change; the renderer's pin moves to j for it.
+  On Linux only for now: on macOS nothing is held yet.
+  - Two clicks in one burst, the first enabling the control the second lands on, now both land;
+    so does Space then Tab. Before, the second was judged against the tree from before the
+    app's answer, and lost.
+  - Typing does not wait when the app answers at once. A field whose change handler takes long
+    gets the keys typed meanwhile in order, at the pace of its answers; a held key's repeats
+    come one an answer.
+  - Two clicks made 600 ms apart are two single clicks even when the app's answer let both go
+    at once: clicks are counted by when they were made.
+  - An input waits for the app's answer to the input before it, never for the events sent
+    because something scrolled, loaded or was laid out: a list that sends its ranges without
+    pause does not hold the keys typed beside it. `act` and `idle` wait the same way.
+  - Checks: the inspect interface's `idle` waits for the app's answers and for held input
+    (docs/backend.md). The test pointer tool (`tests/tools/vinput`) has a keyboard whose keys
+    repeat (`key CODE down|up`).
+
 - **Note. A behaviour part is a file of its own** (T436). A part of
   `packages/components/test/behaviour.sh` is now a file in `packages/components/test/parts/`,
   `NNN-NAME.sh`, that declares its name and shard (`part NAME SHARD`), may build its test app

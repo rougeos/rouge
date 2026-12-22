@@ -302,7 +302,8 @@ const BarRow = tiwi.view`
   px-2
   gap-0.5
   self-stretch
-  bg-frosted-2
+  bg-material
+  backdrop-material
   border-b-hairline
   border-line-1
 `;

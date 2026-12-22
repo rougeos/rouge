@@ -1,11 +1,11 @@
 ---
 id: T543
 title: Inspect: a shell piece's surfaces describe their content
-status: in-progress
+status: done
 owner: shell surfaces agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:49Z
+updated: 2026-12-22T18:07Z
 ---
 
 ## Goal
@@ -20,9 +20,9 @@ Wanted: a shell app's inspect tree describes each surface's content as a window'
 
 ## Done when
 
-- [ ] A shell piece's tree holds its content; the smallest example finds the clock
+- [x] A shell piece's tree holds its content; the smallest example finds the clock
 - [x] The requests that take a window take a shell surface, with a check for each
-- [ ] The menu bar's checks read the mark, the app's name, the clock's text and the battery as text; the pixel checks that stood in for them are removed
+- [x] The menu bar's checks read the mark, the app's name, the clock's text and the battery as text; the pixel checks that stood in for them are removed
 - [x] kit/docs/changes.md says it, for the authors of shell pieces
 
 ## Log
@@ -74,3 +74,19 @@ Wanted: a shell app's inspect tree describes each surface's content as a window'
   - Words seen: name Tasks, then org.example.Other, then none; Battery 57%; no battery node with only the mains and a mouse's battery; clocks Tue Dec 22 11:16 PM and 5:46 PM (UTC), each as the check computed it.
   - The tree keeps the clock's two spaces before the time; the check compares word by word all the same.
 - 2026-12-22T17:49Z Workflow run 51127922717 started by hand on kit/t543-bar-text at e09dcb47 (the pushes were [skip ci]), on the coordinator's word.
+- 2026-12-22T18:06Z Workflow run 51127922717 on e09dcb47 (started by hand) passed; x86_64 did not run (nothing architecture-specific changed), nor macOS.
+  - The bar's part on arm64 (behaviour-1, 4 s): menubar.shown, reserves-its-height, never-takes-the-keyboard, name-follows-the-feed (Tasks, org.example.Other, none), battery (Battery 57%), clock-follows-the-zone (11:33 PM and 6:03 PM UTC, as computed), no-battery (none): 7 PASS, 0 FAIL, 0 UNJUDGED.
+  - Counts per test job on arm64 (PASS lines, and no FAIL or UNJUDGED line in any): unit-pictures 717, conformance 252, behaviour-1 361, behaviour-2 377, behaviour-3 593, behaviour-4 457.
+  - The shards' check: 1789 PASS, 0 FAIL, 3 KNOWN, 0 FIXED, 0 UNJUDGED.
+- 2026-12-22T18:07Z checked: A shell piece's tree holds its content; the smallest example finds the clock
+- 2026-12-22T18:07Z checked: The menu bar's checks read the mark, the app's name, the clock's text and the battery as text; the pixel checks that stood in for them are removed
+- 2026-12-22T18:07Z done
+- 2026-12-22T18:07Z After landing: the scratch of this stage is removed; no entry of the task's own is left on the remote slots.
+
+## Result
+
+A shell piece can be inspected like a window, and the menu bar's checks read what it says instead of counting pixels.
+
+The checks read from the running bar: the system menu's label, the focused app's name as it follows the compositor's feed, the battery as text and its absence when there is none, and the clock in two time zones. One pixel reading is kept on purpose, the one that proves the bar is drawn at all.
+
+Landed as 18a7c982 and 4bddaa84. The coordinator read run 51127922717: the bar's seven lines pass, 361 lines pass in their shard, and nothing fails or is unjudged in any job.

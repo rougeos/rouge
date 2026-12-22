@@ -5,7 +5,7 @@ status: in-progress
 owner: notifications agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:50Z
+updated: 2026-12-22T18:36Z
 ---
 
 ## Goal
@@ -45,3 +45,18 @@ Related: T546 (checks judge the frames presented).
 - 2026-12-22T17:50Z The agent's first report, read by the coordinator. The cause: a frame's position is computed when the frame starts and stamped when it is drawn, so a late frame reads slow and the next one fast; the failing step was the frame recorded 38.9 ms after the one before, under the old guard's own rule for uneven pacing.
   - The new verdict uses no speeds: is there a spring without bounce and a start such that each frame's position is the curve's at a moment inside that frame's own window. Uneven pacing only widens the windows. Four seeded faults fail it (a hold of three frames, a jump near the end, a second push, straight to rest); the old verdict called all four unjudged.
   - The coordinator asked for the fitted duration to be bound to the design's spring, with a seeded spring twice as long that must fail, and for proof that printing whole lines changes no verdict. The remote proof is queued.
+- 2026-12-22T17:52Z The coordinator's review (17:50Z): a free duration lets a motion twice as slow pass.
+  - Now the duration is the design's, read from CROP_MOTION in desktop.tsx (the value the test app moves with); only the start is found. The renderer moves the edge with ω = 2π/seconds exactly, so no room is needed beyond the 2 ms slack; run 51116698218's first nine frames need 0 ms at 0.45 s (a free fit allows 0.448 to 0.521 s on them).
+  - Seeded, added: the same motion on a 0.9 s spring fails (needs 389 ms). The others: held 42 ms, jump 101 ms, push 36 ms, straight to rest by its last step (45 pt).
+  - The rebuilt run is now its first eight steps as recorded, then the 0.45 s spring drawn on every 28 ms: the rest of its intervals were cut from the line.
+  - Branch head e5c1b54f (2c1ba584, merged with main ffadb501, [skip ci]); no run started. First proof job stopped before its rounds; a second, 20261222-175234-34f1, also compares the whole prototypes part and one conformance run with main's helpers and with these.
+- 2026-12-22T17:56Z Lines that whole printing lengthens, read in 52 of today's kit runs (all 23 failed runs and 29 passing runs on main):
+  - 464 FAIL and UNJUDGED lines (101 FAIL, 363 UNJUDGED); 16 of them, in 12 runs, were cut at a helper's limit (6 FAIL at 300, 4 FAIL and 6 UNJUDGED at 400) and would now print whole. Most: canvas.switch 6, bounce.always.lists 4, tasks.title-bar-window-reported 2.
+  - PASS, REPORT and KNOWN lines keep their cut; the CI summary's own 600-character cut of UNJUDGED lines (tests/ci/summary.py) is left as it is.
+- 2026-12-22T18:35Z Second proof (20261222-175234-34f1, 35 min) found a fault of mine: 7 of 20 pinned rounds failed, needing 2.3 to 4.3 ms. The 3 loaded rounds passed.
+  - Read from their whole lines: the first frame and the frames under 0.1 pt from rest cannot both be inside their windows on the analytic curve; from 1 pt up every failing round needs 0 ms at 0.45 s. Under a point the renderer's arithmetic and settling are not the curve.
+  - Fix (80f651b4): the curve is read from 1 pt up; the end is judged in points (at rest; the step into the last point under 2 pt). The seven failing rounds re-judged from their lines: all pass, 0 ms. Seeded cases still fail as before (twice as long 264 ms, held 42, push 34, jump and straight to rest by their step into the last point).
+  - Helpers: the whole prototypes part gave 330 PASS with main's and with these. Conformance: 251 PASS + 1 KNOWN with main's, and clean-install FAIL with these (it ran first, cold; a snapshot of the canvas returned no entries). Printing cannot change a verdict, but I rerun both, main's first this time.
+  - Third proof started: 20261222-183525-3bbd.
+- 2026-12-22T18:35Z The second proof did not count: 7 of 20 pinned rounds failed by 2.3 to 4.3 ms, because the first frame and the frames under a tenth of a point from rest cannot both sit in their windows on the 0.45 s curve. The check now reads the curve from one point up and judges the end in points; the seeded faults still fail. The coordinator accepted that as argued and ruled that the third proof is the last: a failing round then comes back whole, and the question becomes whether a timing judgment belongs in this part.
+- 2026-12-22T18:36Z The coordinator (18:35Z): the design (curve from 1 pt up, end in points) is accepted; the third proof is the last. If a pinned round fails: no adjusting, the failing lines whole to the coordinator. The clean-install FAIL must be explained by that run (main's helpers first, then the branch's).

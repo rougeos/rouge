@@ -1,12 +1,11 @@
 ---
 id: T489
 title: Test a Settings switch from a sandboxed React provider
-status: in-progress
+status: done
 owner: Settings prototype agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T17:00Z
-blocked: Waiting for Kit run 51116698218 and the combined landing.
+updated: 2026-12-22T18:05Z
 parent: T398
 ---
 
@@ -94,3 +93,12 @@ The owner chose the trial in T398. Start with a synthetic provider using native 
   - At 16:43 UTC the earlier tests-only Kit retry 51071191695 was still queued. No further run started. Plan to verify the added host fixtures with the Files integration to avoid a separate workflow.
 - 2026-12-22T17:00Z Verified the combined test files match 30b17de3 exactly. The Kit workflow at 60b35564 includes the current shared fixes and the Files test registration. The dedicated deployment checks ran separately on Linux.
 - 2026-12-22T17:00Z blocked: Waiting for Kit run 51116698218 and the combined landing.
+- 2026-12-22T17:59Z unblocked: Merged to main at 02a85204 after all jobs passed in 51116698218, including the x86_64 retry. Checking a clean install of that commit.
+- 2026-12-22T18:00Z Fresh install of main at 02a85204 on Linux arm64. All 11 provider checks passed. Reusing the same main build of the native module as Files for the signed deployment and accessibility checks.
+- 2026-12-22T18:05Z Reran the signed trial at 02a85204 from a clean Linux install. Seven keyboard and accessibility observations passed. One native host showed Mail, added Calendar, returned to Mail on rollback and removed the page after uninstall. All 11 provider tests also passed.
+- 2026-12-22T18:05Z done
+
+## Result
+
+The signed provider trial landed at 02a85204. Verified the native switch, focus, refusal, pending and unavailable cases, updates and rollback on Linux. Old replies and search hits are rejected.
+This is a test host with a synthetic installer and no accounts. A production watcher and provider authentication remain open.

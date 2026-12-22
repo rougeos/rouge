@@ -36,6 +36,9 @@ static ENDED: AtomicBool = AtomicBool::new(false);
 /// The app runs without a window (`kit.runsWithoutWindow`; [`kit_core::backend::WindowSpec`]):
 /// set once, before the drawing loop starts.
 pub(crate) static RUNS_WITHOUT_WINDOW: AtomicBool = AtomicBool::new(false);
+/// The app's window is open: from the start unless it starts without one, and for an app that
+/// runs without a window as it opens and closes it (launches.rs brings it forward then).
+pub(crate) static WINDOW_OPEN: AtomicBool = AtomicBool::new(false);
 
 /// The renderer's hook for a close the person asked for. For an app that runs without a window,
 /// the window closes and the process goes on: the app is told (`windowclosed`), and no `closing`
@@ -52,6 +55,7 @@ pub(crate) static RUNS_WITHOUT_WINDOW: AtomicBool = AtomicBool::new(false);
 /// open, not through the one closing, keeps the interface thread's handlers running meanwhile.
 pub(crate) fn close_requested(_: &mut Host, tx: &mut Tx) -> CloseResponse {
     if RUNS_WITHOUT_WINDOW.load(Ordering::Relaxed) {
+        WINDOW_OPEN.store(false, Ordering::Relaxed);
         crate::emit(Event::WindowClosed);
         return CloseResponse::Close;
     }
@@ -62,6 +66,10 @@ pub(crate) fn close_requested(_: &mut Host, tx: &mut Tx) -> CloseResponse {
 
 /// The renderer's quit-cleanup hook: the process is about to end.
 pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
+    // The name first: a launch from now on starts the app again rather than reaching a process
+    // that is ending (bus.rs).
+    #[cfg(target_os = "linux")]
+    crate::bus::release();
     let reason = if ENDED.load(Ordering::Relaxed) {
         ClosingReason::Ended
     } else if CLOSE_ASKED.load(Ordering::Relaxed) {

@@ -33,8 +33,10 @@ const flat = (v, bg) => { const [h, a] = color(v); return over(h, a, bg); };
 const ACCENT = token("color-accent");
 const INK = token("color-accent-ink");
 const TINT = token("color-accent-tint");
-// The surfaces a list sits on: surface-1 (a content card) and the chrome tone (a sidebar).
-const SURFACES = { l: ["#ffffff", "#ececec"], d: ["#121212", "#262626"] };
+// The surfaces a list sits on: a window's content card, surface-1 (a card or a panel) and the
+// chrome tone (a sidebar).
+const SURFACE_TOKENS = [token("color-window-content"), token("color-surface-1"), token("color-chrome")];
+const SURFACES = { l: SURFACE_TOKENS.map((t) => t.l), d: SURFACE_TOKENS.map((t) => t.d) };
 const TEXT = { l: { primary: "rgb(0 0 0 / 0.9)", secondary: "rgb(0 0 0 / 0.58)" }, d: { primary: "rgb(255 255 255 / 0.9)", secondary: "rgb(255 255 255 / 0.58)" } };
 
 // Accents a user might choose: today's, then a spread of hues at a light and a deep step.

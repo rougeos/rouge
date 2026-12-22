@@ -377,6 +377,24 @@ process of its own to end. The check that holds the event is `closing` in the be
 after each of the three signals, a handler that never settles and one that never returns are
 ended at the bound, and a second signal ends the process at once.
 
+## The window's first size and its title bar
+
+An app states them in its declaration, beside its minimum size (T561;
+[shell-surfaces.md](shell-surfaces.md), "The app's id"):
+
+```json
+"kit": { "id": "io.rouge.Files", "name": "Files", "minSize": [680, 360], "size": [980, 600], "titleBar": "hidden" }
+```
+
+- **`size` is the window's first size, not a fixed one.** The person resizes the window. An app
+  that resumes the person's work keeps its window's last size in its database (D501), and that
+  size is the one to restore over this one; `size` is what a window opens at when nothing was
+  kept. Kit has no call yet for an app to open its window at a size of its own, so today every
+  window opens at `size`.
+- **Every way of starting reads them**: `kit-react start` and `dev`, the unit and the desktop entry
+  the image ships, a start by the session's bus, and a window a kept app opens again. So they are
+  never written on a command line; `--size` and `--title-bar` go over them, for development only.
+
 ## An app that runs without a window
 
 An app may keep its process, and all it holds, when the person closes its window, so that its next
@@ -417,9 +435,16 @@ What changes for an app that declares it:
   without it the pools of the process's threads held most of what a kept process held (T486's
   figures, in the proposal, section 2).
 
-Not yet: a second launch that reaches the running app (opening a folder in it), the bus name and
-the session's files, a status icon for apps that are not ours, several windows. Those are the next
-steps of [proposals/app-lifetime.md](proposals/app-lifetime.md), section 9.
+- **What a program it starts inherits.** `MALLOC_ARENA_MAX=2` and the `KIT_` variables
+  (`KIT_APP_ID`, `KIT_RUNS_WITHOUT_WINDOW`, `KIT_WINDOWLESS`), as any app's child inherits
+  `KIT_APP_ID`: an app that starts others' programs clears from their environment what it does
+  not mean to pass.
+- **Linux only, for now.** It is checked on Linux. On macOS the renderer's `keep_running` is
+  untested: do not declare the field in an app meant for macOS yet.
+
+Not yet: the session's files (the unit that starts it), a status icon for apps that are not ours,
+several windows. Those are the next steps of [proposals/app-lifetime.md](proposals/app-lifetime.md),
+section 9. A launch that reaches the running app is in "Launches", below.
 
 The template: the app's root holds its window's state and renders the window from it.
 
@@ -446,6 +471,108 @@ export const App: FC = () => {
 The state of an app with windows to restore lives in the database, not in `useState` (D501): the
 controller that holds the open windows retires one in `onClose`. The check is `lifetime` in the
 behaviour suite (`packages/components/test/lifetime.py`).
+
+## Launches
+
+On Linux an app with an id is one process: its id is its name on the session bus, and a launch
+while it runs reaches that process instead of starting another (T486, D225; the design is
+[proposals/app-lifetime.md](proposals/app-lifetime.md), section 4). This holds with
+`runsWithoutWindow` and without it: an app without the field that is launched while it is not
+running starts, opens its window, and ends with its last window, as before. A piece of the desktop
+(`hasWindow: false`) and an app without an id own nothing.
+
+A launch is one of three things, and the app gets each as it comes with `onLaunch` from
+`@rouge-kit/react`, in a controller's effect like `onClosing`:
+
+```ts
+type Launch =
+  | { readonly kind: "activate" }                                  // show the app
+  | { readonly kind: "open"; readonly paths: readonly string[] }  // show these files or folders
+  | { readonly kind: "action"; readonly name: string; readonly input?: string };
+```
+
+- **Where they come from.** The app's own start is its first launch (`activate`, or `open` with
+  `kit-react start --open PATH`, repeatable, made absolute); `--windowless` gives none. A later
+  `kit-react start` of the running app hands its launch over and ends with 0. On a system whose
+  image ships the app's unit, a start from outside it (a terminal) has the user manager start the
+  unit and hands its launch to it, so that the installed app always runs in its unit; a build of
+  your own of such an app runs under its `.Devel` id (`kit-react dev`). Any program of the
+  person's session may make the same calls on the bus (`org.freedesktop.Application`: `Activate`,
+  `Open`, `ActivateAction`): the launcher and the dock will.
+- **What is checked first**, by the framework before any of the app's code sees a call
+  (`kit_core::launch`): a sandboxed caller, another user's and one whose process cannot be read are
+  refused; at most 10 calls a second from one caller and 50 from all; an open carries at most 64
+  local `file:` URIs, each naming an absolute path of at most 4,096 bytes once decoded (a bad
+  escape, an escaped slash, a NUL or a raw blank refused); an action is one the app exports, with
+  its input. A refusal is answered to the caller as an error with its name
+  (`com.rougeos.Launch.TooMany` and so on) and named in the app's log, at most once a second for each
+  kind.
+- **Paths come as given**, decoded but not resolved: `/a/b/../c` is passed on as it is, and `..`,
+  `.` and repeated slashes are the file system's to resolve when the app opens the path (a link on
+  the way makes `/a/link/../x` another file than `/a/x`). Compare paths the app has opened, never
+  their text.
+- **While the app ends** (from the start of `closing`), a call is answered
+  `com.rougeos.Launch.Ending` and does not reach it; a `kit-react start` that gets that answer starts
+  the app again.
+- **What the app does with one.** A window that is open has been brought forward already. An app
+  that runs without a window opens it in its handler (it renders its `<Window>`). An `open` names
+  paths the person asked to see: the app shows them, and never runs or hands to another program
+  what they name.
+- **The launches before the first handler** (the start's own, a call the bus held while the app
+  started) wait for it and are given to it in order.
+- **Actions** are declared, each with what it takes, none or one text:
+
+  ```json
+  "kit": { "id": "com.rougeos.Files", "actions": [{ "name": "new-window" }, { "name": "go-to", "input": "text" }] }
+  ```
+
+  No action may delete, send, write or change a setting: a launch is something any program of
+  the session can ask.
+- **A second start that cannot hand its launch over** says why in one line and ends with 1,
+  having sent nothing: the name held by a program that is not the app (a sandboxed app's, always;
+  on the image, a process outside the app's own unit `app-<id>.service`; elsewhere, another
+  user's). An app that does not answer within 2 s may have the launch: the start says so, and
+  never sends it again.
+- **An id's unit name** (`app-<id>.service`, the id escaped as systemd escapes it) must fit
+  systemd's 255 bytes: `kit-react` refuses a longer one when the app is built or started.
+- **The activation token** a launch carries is kept for the window it brings forward or opens. Our
+  compositor has no activation protocol yet (T511): until it has, the token is dropped, and the
+  window takes the keyboard by the compositor's rule of today.
+- **macOS: not yet.** Nothing of this runs there: an app is not single-instance on macOS yet, and a
+  second start starts a second process.
+- **For tests:** `--new-instance` (or `KIT_NEW_INSTANCE=1`) starts a second process of the app
+  that owns no name and serves nothing, for development and the test harness only (which sets
+  `KIT_NEW_INSTANCE=test`); the two share the app's database (D501) at the developer's risk. It is
+  refused for an app that runs without a window, but in dev mode or under the harness.
+
+The template: the root opens its window on a launch, and hands what to show to its controller.
+
+```tsx
+export const App: FC = () => {
+  const [isOpen, setOpen] = useState(!isWindowlessStart());
+  const { show } = useFolders();
+
+  useEffect(
+    () =>
+      onLaunch(launch => {
+        if (launch.kind === "open") show(launch.paths);
+        setOpen(true);
+      }),
+    [show],
+  );
+
+  if (!isOpen) return null;
+
+  return (
+    <Window onClose={() => setOpen(false)}>
+      <Browser />
+    </Window>
+  );
+};
+```
+
+The check is `launches` in the behaviour suite (`packages/components/test/launches.py`), and the
+rules' own are kit-core's `launch` unit tests.
 
 ## The worked example: the Tasks app
 

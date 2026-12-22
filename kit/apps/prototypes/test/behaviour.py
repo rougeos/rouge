@@ -590,7 +590,7 @@ def compose_checks(a):
 
 def header_pixels(a, hb, tb):
     """The header on the pixels, light and dark (T150): with nothing under it (the thread at its
-    top) it is the card's colour exactly, white in light and surface-1 (#121212) in dark; with
+    top) it is the card's colour exactly, white in light and window-content (#040404) in dark; with
     messages scrolled under it, their shapes show through, blurred. Read on the header's stretch
     between the name and the scroll bar's strip, from 1 pt below the card's top edge (its
     hairline is the card's). At rest the blur still reaches the window's chrome above the card
@@ -606,7 +606,7 @@ def header_pixels(a, hb, tb):
         _, _, rows = sb.read_png(path)
         os.remove(path)
         return [p for r in rows for p in r]
-    for dark, card in ((False, (255, 255, 255)), (True, (18, 18, 18))):
+    for dark, card in ((False, (255, 255, 255)), (True, (4, 4, 4))):
         mode = "dark" if dark else "light"
         a.inspect.call("appearance", dark=dark)
         a.inspect.call("scroll", id="messages-thread", y=0)
@@ -637,11 +637,11 @@ def header_checks(a):
     title = node(a, "messages-header-title")
     check("messages.header-names-the-conversation", on_two and on_two.get("label") == "Theo Lindqvist" and on_two.get("role") == "heading"
           and title and title.get("label") == "Maya Okafor", [on_two and on_two.get("label"), title and title.get("label")])
-    # Its paint: the card's own surface at 80% (frosted-1) over a 12 pt backdrop blur, no line
-    # under it (T150), whatever the window's material.
+    # Its paint: the card's own colour at 80% (window-content, T061) over a 12 pt backdrop blur,
+    # no line under it (T150), whatever the window's material.
     st = (a.inspect.call("node", id="messages-header") or {}).get("style") or {}
     fill = (st.get("fill") or "").lower()
-    check("messages.header-is-frosted-1", fill == "#ffffffcc" and abs((st.get("backdropBlur") or 0) - 12) < 0.01
+    check("messages.header-is-the-content-at-80", fill == "#ffffffcc" and abs((st.get("backdropBlur") or 0) - 12) < 0.01
           and not st.get("borderBottom") and not st.get("borderWidth"),
           {k: st.get(k) for k in ("fill", "backdropBlur", "backdropSaturate", "borderBottom", "borderWidth")})
 
@@ -740,11 +740,16 @@ def files_layout_checks(a):
     # The content card has no role, so it is not in the tree: its edges are found on the window's
     # own rendering, scanning from inside the table outwards (up from its middle, and towards the
     # window's end edge) for the first pixel of the window's background (the bar's, right of the
-    # search field).
+    # search field). Read in dark: in light the card and the chrome are one white (T061), so only
+    # the hairline would part them; in dark the card is #040404 on #181818.
     from PIL import Image
     import tempfile
     full = os.path.join(tempfile.mkdtemp(prefix="kit-t126-"), "window.png")
+    a.inspect.call("appearance", dark=True)
+    a.inspect.idle(5)
     a.inspect.call("snapshot", path=full, rect=[int(win[0]), int(win[1]), int(win[2]), int(win[3])])
+    a.inspect.call("appearance", dark=False)
+    a.inspect.idle(5)
     im = Image.open(full).convert("RGB")
     at = lambda X, Y: im.getpixel((int(X - int(win[0])), int(Y - int(win[1]))))
     d = lambda c, e: sum(abs(c[i] - e[i]) for i in range(3))
@@ -1364,17 +1369,19 @@ def looks_checks(a, settle, bar_point):
         settle()
 
     # The defaults: nothing already seen changes.
-    check("looks.defaults", checked("mat-desk-chrome-a") and checked("mat-desk-looks-list-today") and checked("mat-desk-looks-sidebar-today"),
-          [checked("mat-desk-chrome-a"), checked("mat-desk-looks-list-today"), checked("mat-desk-looks-sidebar-today")])
-    # The window material: D (lighter) paints Files' sidebar lighter than A; back to A, as before.
+    check("looks.defaults", checked("mat-desk-chrome-material") and checked("mat-desk-looks-list-today") and checked("mat-desk-looks-sidebar-today"),
+          [checked("mat-desk-chrome-material"), checked("mat-desk-looks-list-today"), checked("mat-desk-looks-sidebar-today")])
+    # The window's chrome: opaque (the chrome tone, T061) paints Files' sidebar otherwise than the
+    # material over the wallpaper; back to the material, as before.
     side = "mat-desk-files-sidebar"
-    under_a = mean(side, "material-a")
-    pick("mat-desk-chrome-d")
-    under_d = mean(side, "material-d")
-    pick("mat-desk-chrome-a")
-    again = mean(side, "material-a-again")
-    check("looks.material-switches", checked("mat-desk-chrome-a") and sum(under_d) > sum(under_a) + 30 and max(abs(again[k] - under_a[k]) for k in range(3)) <= 2,
-          [under_a, under_d, again])
+    under_m = mean(side, "material")
+    pick("mat-desk-chrome-opaque")
+    under_o = mean(side, "opaque")
+    pick("mat-desk-chrome-material")
+    again = mean(side, "material-again")
+    check("looks.material-switches", checked("mat-desk-chrome-material") and max(abs(under_o[k] - under_m[k]) for k in range(3)) >= 6
+          and max(abs(again[k] - under_m[k]) for k in range(3)) <= 2,
+          [under_m, under_o, again])
     # Files in front, so its window is active; then a row of its table pressed (the table has the focus).
     x, y = bar_point("files")
     pointer("move", x, y)
@@ -1529,7 +1536,7 @@ def corners_checks(a):
     # window material's control off the band) and a new case, which draw the desktop again from
     # scratch; then everything back as it was.
     # The Dragging switch (T135) is held with them.
-    picked = ("mat-desk-chrome-d", "mat-desk-looks-list-tint", "mat-desk-looks-sidebar-accent", "desk-dragging-app")
+    picked = ("mat-desk-chrome-opaque", "mat-desk-looks-list-tint", "mat-desk-looks-sidebar-accent", "desk-dragging-app")
     for id in picked:
         a.action(id)
     a.action("corners-radius-r16")
@@ -1546,12 +1553,12 @@ def corners_checks(a):
     after_case = [("checked" in states(id)) for id in picked]
     a.action("corners-case-free")
     a.action("corners-radius-square")
-    a.action("mat-desk-chrome-a")
+    a.action("mat-desk-chrome-material")
     a.action("mat-desk-looks-list-today")
     a.action("mat-desk-looks-sidebar-today")
     a.action("desk-dragging-follows")
     settle()
-    check("corners.switches-kept", all(after_corner) and all(after_bars) and all(after_case) and "checked" in states("mat-desk-chrome-a"),
+    check("corners.switches-kept", all(after_corner) and all(after_bars) and all(after_case) and "checked" in states("mat-desk-chrome-material"),
           {"after a new corner": after_corner, "after the capsule and the black bar": after_bars, "after a new case": after_case})
 
 

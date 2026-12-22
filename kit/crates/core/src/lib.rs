@@ -15,6 +15,7 @@ pub mod describe;
 pub mod follow;
 pub mod image;
 pub mod inspect;
+pub mod launch;
 pub mod liquid;
 pub mod motion;
 pub mod overlay;

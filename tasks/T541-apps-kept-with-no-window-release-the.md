@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:50Z
+updated: 2026-12-22T19:15Z
 ---
 
 ## Goal
@@ -34,3 +34,74 @@ An app that is kept for hours with no window (Files, by design) should hold what
 - 2026-12-22T17:46Z started
 - 2026-12-22T17:50Z The apps side's control run, 2026-12-22 (the test's inspection turned off, to rule the instrumentation out): the same growth, 51.0 MB of private memory after the first close and 160.3 MB after the thirty-first, unchanged after 4 s at rest. So the inspection is not the cause.
   - The same run read the JavaScript heap: 12.9 MB before the first reopen, 23.1 MB before the thirtieth. So of about 109 MB of growth, about 10 MB is in JavaScript (the reconciler's map is there) and about 99 MB is native: the core's tree, the renderer's kept host, or what they hold (text, images, layers). The coordinator's reading: the reconciler's leak is real and the smaller part; the native side is where the measurement goes first.
+- 2026-12-22T17:54Z Branch kit/t541-release-tree, head ce2368af ([skip ci]); measuring job 20261222-175355-913d submitted.
+  - The lead holds, in the reconciler we pin (react-reconciler 0.34): after the commit, React visits each fiber of a deleted subtree and calls detachDeletedInstance for every host component in it, the root included. It is reached only through a parent's deletions, never for a node still mounted. removeChild sees the root alone. So the fix is to forget each node in detachDeletedInstance (commit 8b0d36f6).
+  - A message for an id that is gone: the handler's lookup returns at once. The one exception is 'rows', which is answered so that a frame waiting for rows does not hang. Nothing else reads the map.
+  - The core's tree deletes a removed subtree recursively, with its inputs, rows, lists and arrangements. Reading it shows no table that keeps the removed nodes.
+  - New counters: stats.nodes (the reconciler's map), and an inspect op 'memory' with the core's tables, the backend's editors, and glibc's bytes in use against those it holds free. The lifetime app takes LIFETIME_ROWS (that many buttons, each with a handler) and a 'memory' command (JS heap after a forced collection, the map's count, live HostNodes).
+  - The check, kit/packages/react/test/forget.test.mjs, is part of npm test: after a subtree's removal, the map's count is back to its value before the subtree, exactly, and so is the count of live HostNodes.
+  - The job measures, at 4 CPUs, thirty cycles with 1,000 buttons, before and after the fix: private memory by mapping, the JS heap, the map, the core's tables and malloc's in-use bytes.
+- 2026-12-22T17:58Z Waiting: job 20261222-175355-913d is fourth in the remote machine's line for a slot (submitted 17:53Z). Meanwhile I'm reading the renderer's close path: release_gpu_when_closed destroys the window and its GPU device on close, and an open recreates them.
+- 2026-12-22T18:08Z Job 1 (20261222-175355-913d, at 4 CPUs, 1,000 buttons, thirty cycles, before and after the reconciler's fix):
+  - The check fails before the fix: after one removal 152 nodes where 2 were expected; after thirty cycles 4,652 where 152 were; after a full unmount 4,651 where 0 were.
+  - Private_Dirty from the first close to the 30th: 85.0 to 157.1 MB before (+72), 82.8 to 106.2 MB with the fix (+23).
+  - JS heap in use after a forced collection: 7.9 to 42.7 MB before, 6.7 to 6.2 MB with the fix. The map grew 2,000 a cycle before (60,000 at the 30th, as many HostNodes alive) and stays at 0 with it.
+  - The core's tree holds 0 nodes after every close, both ways: not a source.
+  - Native, both ways: malloc's bytes in use go from 30.2 to 44.7 MB in one step between cycles 10 and 20. glibc holds about 42 MB free from the first close on, the open window's peak not given back. That free memory is most of the difference between the windowless start (33 MB) and the first close (83 MB).
+  - The reopen's first frame is unchanged: a median of about 64 ms before and 59 ms with the fix.
+  - Job 2 (20261222-180841-4ace) runs eighty cycles with the fix, then trims the allocator: whether the native step is bounded, and how much the free memory is.
+- 2026-12-22T18:09Z First split, from the agent's job on the remote machine (an app with 1,000 buttons opened and closed thirty times, 4 CPUs): private memory from the first close to the thirtieth grows by 72 MB before the fix and by 23 MB with the reconciler's fix. The JS heap went from 7.9 to 42.7 MB and is flat at 6.5 MB with the fix; the reconciler's table kept 2,000 nodes a cycle, all alive, and keeps none now. The core's tree is empty after every close, both ways.
+  - What is left is native and the same both ways: the bytes in use step from 30 to 45 MB once between the tenth and twentieth cycle, and the allocator holds about 42 MB free from the first close on, the open window's peak not given back.
+  - Ruled by the coordinator: the reconciler's fix lands now on its own branch with its failing-first check, after the parts where subtrees leave mid-animation are run ten times at 2 and at 4 CPUs; the native side follows from the agent's second job (80 cycles, then a trim).
+- 2026-12-22T18:11Z The reconciler's fix is on its own branch for landing: kit/t541-forget, head 4f2ede9c, from main, [skip ci].
+  - It holds the fix, forget.test.mjs, stats.nodes, and a Note in kit/docs/changes.md: a late event no longer calls a removed descendant's handler. The commit lists each message that can still arrive for a removed id and what it does now.
+  - The parts job the coordinator asked for, where subtrees leave while something happens to them (menus, dialogs, cross-fade, animated number, closing, lifetime, canvas reload; lists and windows), costs about 90 minutes of slot time for the first set at 10+10 rounds, and 2 h 15 more for lists and windows. A split is proposed to the coordinator; job 2 runs first.
+- 2026-12-22T18:11Z On the coordinator's word, job 3 is cut to about 35 minutes. On kit/t541-forget it runs the first set (menus, dialogs, cross-fade, animated-number, closing, lifetime, canvas-reload) three rounds at 2 CPUs and three at 4, then lists and windows once at 2 CPUs. The workflow on both architectures is the rest of the proof. It goes in after job 2, which is fourth of five in the line.
+- 2026-12-22T18:16Z A change of plan by the coordinator: the reconciler's fix goes straight to a workflow run on its own branch instead of a 35-minute job on the remote machine, since the workflow has runners free (main's last run: 16 minutes, no job waiting) and the remote line is five deep.
+- 2026-12-22T18:17Z On the coordinator's word, job 3 is dropped and the workflow is the proof for the reconciler's fix. kit/t541-forget has main merged; head 88da4703, with [x86_64-now] in its message, starts the run: every part once on both architectures. Job 2 (the native side) keeps its place in the remote line.
+- 2026-12-22T18:21Z Job 2 (20261222-180841-4ace, with the fix, 80 cycles, 4 CPUs):
+  - forget.test.mjs: 3 of 3 pass.
+  - Private_Dirty after a close: 84.7 MB at the 1st, 93.0 MB from the 5th to the 35th, then 106.9 to 107.1 MB from the 40th to the 80th. JS heap in use flat at about 6.2 MB, the map at 0, the core's tree at 0.
+  - The one step is a single allocation of glibc's own mappings doubling: mmapped bytes go from 14.7 to 28.6 MB between cycles 35 and 40, exactly the step in bytes in use (30.8 to 44.7 MB). In job 1 the same step came between cycles 10 and 20. Nothing grows over the 40 cycles after it. A table grown with the count of windows would have doubled again by then, so it looks bounded. Its owner is not named yet.
+  - malloc_trim after the 80th close: 107.1 to 84.5 MB (-22.6 MB, all from [heap]); glibc then still reports about 43 MB free.
+  - Job 4 (20261222-182104-46b9): 120 cycles, the large mappings named by their first bytes, then ten cycles trimmed at each close, with the trim's time and the next open's.
+- 2026-12-22T18:27Z Job 4 (120 cycles, 1,000 buttons, 4 CPUs; run 20261222-182104-46b9): the step is one block, and it is bounded.
+  - One glibc block, served by mmap: 13.9 MB from the first open, realloc'd once to 27.7 MB between cycles 5 and 10 (mallinfo's mmapped rose 14.7 to 28.6 MB, exactly its growth). It did not move again through cycle 130.
+  - Its first word past glibc's header is a counter that grows by about 2,000 a cycle, the host nodes made by one open (20k at the doubling, 257k at cycle 130). The rest of its first 48 bytes are zero.
+  - So it is bounded by the largest window, not by the count of windows: 13 times as many nodes were made after the doubling with no growth. The cycle of the doubling differs between runs (5-10, 10-20, 35-40), which fits a hash table rehashing with a random seed.
+  - Not yet named: a further job reads its tail (a hash table's control bytes) and finds what holds a pointer to it.
+  - malloc_trim(0) at a close: 1.7 to 6.0 ms (median 3.7 ms over 10). It gave back 19.5 MB of private memory at cycle 120.
+  - The next open after a trim: median 54.0 ms, against 56.3 ms for the ten opens before without one. No cost seen.
+  - This job forced no garbage collection, so its private memory (96 MB at cycle 1, 188 to 213 MB later, falling at each major collection) is not comparable with job 2's; its malloc figures are (in use 30.2 to 46.4 MB, 41 MB held free).
+- 2026-12-22T18:32Z Its run was cancelled while it waited in the queue (about 20 jobs at once for the whole repository, eight runs waiting). It is checked with three other landings in one run on a combined branch (kit/train-1222a, run 51137026675), which the coordinator reads and lands from.
+- 2026-12-22T18:32Z The workflow proof of the reconciler fix moved to the coordinator's train kit/train-1222a (run 51137026675), which carries kit/t541-forget at 88da4703. The coordinator cancelled the branch's own run and reads the train's run itself.
+  - A run on kit/t541-release-tree was started by my merge push ff478268, which lacked [skip ci]. The coordinator cancelled it, and every push there now carries [skip ci].
+- 2026-12-22T18:45Z The block is named: kit-core's Tree.nodes, a HashMap<NodeId, Node> (jobs 5 and 6, runs 20261222-182833-68e9 and 20261222-183541-6ebf).
+  - Job 5 found what points into the block: one word in the main heap, then the words 0x1fff, 0x1ba7, 0 and a random hash key. That is a hashbrown table of 8,192 buckets (mask 8,191) holding 0 items, with 7,079 inserts left before it next grows.
+  - Its control bytes start 28,377,088 bytes into the block, so 3,464 bytes a bucket. Job 6 measured size_of::<(NodeId, Node)>() = 3,464 (Node 3,456, Props 3,360).
+  - 4,096 buckets give 13,862 kB and 8,192 give 27,720 kB: the two sizes seen.
+  - The first word is the key of a removed entry, a node id, which is why it grows by the nodes made at each open.
+  - So it is ours, not the renderer's. A map never shrinks, so it keeps room for the largest tree ever shown; the tombstones of removed nodes make it grow once at a random cycle. Bounded, not a leak.
+  - The core's own counts stay right (0 nodes after a close); only the table's capacity is kept.
+- 2026-12-22T18:46Z The native 14 MB block is named: the core tree's own map of nodes. Each entry is 3,464 bytes, the node's props stored inline being 3,360 of them; the map never shrinks, so it keeps room for the largest tree ever shown, and it grew once when removed entries' marks filled it. Proven from the block's size (4,096 and 8,192 buckets give exactly the 13.9 and 27.7 MB seen), the one pointer into it, and the measured size of an entry.
+  - Ruled: when the tree is empty the map is replaced by an empty one, and memory is given back to the system after the last window's close (3.7 ms, no cost to the next open), now; the node boxed in the map next, on a measurement of frame times; the props' own size is a task of its own (T566).
+- 2026-12-22T18:50Z Cut 1 and the release, as the coordinator ruled (#2808), committed as c76307a7 on kit/t541-release-tree ([skip ci]).
+  - kit-core: when an Op::Remove leaves the tree with no node, Tree.nodes is replaced by an empty map. New core test a_tree_left_with_no_node_gives_its_map_back.
+  - backend-rune: when a batch empties the tree of an app kept with no window, closing::tree_emptied starts a thread that calls malloc_trim(0) 200 ms later, unless the window is open again by then.
+  - Where it runs: after close_requested has answered Close and the window has been torn down, and never inside a frame's commit. It is compiled for glibc only, and nothing runs on other targets.
+  - lifetime.py gains the cycles case: 1,000 buttons, 30 cycles. Its rooms are provisional until job 7 (run 20261222-184954-e235) measures five runs at 4 CPUs and two at 2, then the seed with the map kept.
+- 2026-12-22T19:06Z Job 7 (run 20261222-184954-e235, c76307a7): cut 1 and the release work, but 14 MB still grows over 30 cycles.
+  - Core test: 15 of 15 pass with the fix. Seeded (the tree.rs change reversed), a_tree_left_with_no_node_gives_its_map_back fails.
+  - Cycles case, 1,000 buttons, private memory in MB as start / first close / 30th close:
+  - With the fix, 4 CPUs, five runs: 33.0-34.4 / 41.8-43.3 / 56.7-58.0. Growth 13.7 to 16.1 MB.
+  - With the fix, 2 CPUs, two runs: growth 8.1 and 13.7 MB.
+  - Seeded with the map kept, 4 CPUs, two runs: 33 / 57.0-57.4 / 83.6-85.0. Growth 26.5 and 27.6 MB; the first close keeps 24 MB, against 8-10 MB with the fix.
+  - So the fix keeps 14 MB less at the first close and about 27 MB less at the 30th. The 30 cycles take 4.0 s.
+  - The verdict line cut the native figures off, so they now print on a line of their own. Job 8 (run 20261222-190641-8f4a) samples every 5 cycles to 60 to find where the remaining growth goes.
+- 2026-12-22T19:09Z The reconciler's fix landed on main as 6ff61289 from the combined run (the unit test 'unmounting the whole tree forgets every host node' passes on both architectures). The native cuts go on.
+- 2026-12-22T19:10Z The apps side measured Files (1,000 entries, 60 closes) before and after the reconciler fix, same native build: the worker's heap at the end fell from 63.1 to 28.1 MB, but the process's private memory still rose from 59.8 to 253.8 MB (before: 56.3 to 260.9), about 3.2 MB a close, not leveling. The block named so far (the core's node map) is bounded at 27.7 MB at most, so it does not explain this. Ruled: cut 1 with the trim is measured against this case before anything else; if the growth remains, the cause is not named and a heap profile between closes 10 and 30 comes next.
+- 2026-12-22T19:15Z Job 8 (run 20261222-190641-8f4a, c76307a7): with cut 1 and the release, the lifetime app's memory levels off.
+  - Private memory after each close, 1,000 buttons, collected: 33 MB at the start, 40 at close 1, 46 at 2, 53 at 10, then 55 MB flat from close 15 to close 60.
+  - The core's tree is at 0 after every close. glibc's in-use bytes go from 8.8 to 15.8 MB at close 1, then 16.8 at 60. The release took 0.3 to 1.0 ms each time.
+  - What grows is the main heap's dirty pages, 18 to 30 MB, over the first 15 closes, while glibc holds 52 MB free: freed memory on pages that a live allocation still holds, which a trim cannot give back. It stops growing at close 15.
+  - Next, the Files case the coordinator asked for: job 9 (run 20261222-191510-1600), 1,000 entries, 60 closes.

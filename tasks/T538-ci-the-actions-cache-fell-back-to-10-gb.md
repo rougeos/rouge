@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T16:23Z
+updated: 2026-12-22T19:02Z
 ---
 
 ## Goal
@@ -65,3 +65,10 @@ Not known: what GitHub bills for a GB above 10 on this plan; your earlier budget
   - main's run in flight (51089909796) started before the switch existed, so it saves every entry as before.
   - Left: read the cache after that run (both architectures' entries held), and see a second run warm on x86_64
 - 2026-12-22T16:23Z checked: The owner knows what the limit is, where it is set and what each choice costs
+- 2026-12-22T18:03Z Coordinator: at 18:03Z main's x86_64 image job (run 51089909796) is still in its build step, since 17:16Z; its Node step took 133 minutes (the artifacts freedesktop-sdk's cache cannot serve were built in it first). The x86_64 entries saved so far are listed in this entry's reading of the cache. Two full runs wait for that job's saves before they start (the desktop pin's branch and the versions branch), so that neither is a second cold build
+- 2026-12-22T18:34Z Coordinator: 18:34Z, main's x86_64 image job: Node alone 15:03 to 16:56 (113 minutes), the framework's module 15 minutes, its tools 4, and the main build step running since 17:16. Saved so far on x86_64: Node, the module, the tools. The desktop pin's run and the versions branch's run wait for the rest (the kernel, our elements, what freedesktop-sdk's cache cannot serve)
+- 2026-12-22T19:02Z Coordinator: a finding at 19:05Z that changes the plan. Main's x86_64 image job (run 51089909796) started at 15:02Z with a limit of 300 minutes, so it is cut at 20:02Z. Its main build step began at 17:16Z and has, from nothing: what freedesktop-sdk's cache cannot serve (111 minutes when measured, spec 08 section 4.3), the kernel, and all our own elements. That ends after 20:02Z by my count, and every save of that step comes after it: the job will most likely be cut with nothing saved but Node and the framework's two entries.
+  - So waiting for it was the wrong call from about 18:30Z on; I held three landings behind it on an estimate I had not checked against the job's limit.
+  - Done: the integration branch is pushed and its full run started (base/next b4c94e60, run 51143501673), with the image job's limit raised to 360 minutes, the most a hosted runner allows. Its x86_64 job has Node from the cache, so about three hours.
+  - Main's run is left alone: if it does finish, its entries are saved and nothing is lost.
+  - To fix so that it cannot happen again (not done): the kernel and the freedesktop-sdk elements built here get their own early steps with a save each, as Node has, so that a cut or a failure late in the job loses minutes and not hours

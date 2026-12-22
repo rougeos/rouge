@@ -1,12 +1,11 @@
 ---
 id: T491
 title: Test the private channel and packaging for the Settings provider
-status: in-progress
+status: done
 owner: Settings packaging agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T17:00Z
-blocked: Waiting for Kit run 51116698218 and the combined landing.
+updated: 2026-12-22T18:00Z
 parent: T489
 ---
 
@@ -42,3 +41,11 @@ Try a synthetic provider under Flatpak with standard input and output only. Use 
 - 2026-12-22T16:43Z The signed deployment stages were also verified in a running native test host. The earlier workflow retry remains queued one hour after GitHub accepted it.
 - 2026-12-22T17:00Z At 16:58 UTC the older retry 51071191695 was still queued after 76 minutes. All its trial changes are included in the new combined head 60b35564 with the T348 fix. Use the combined workflow for landing.
 - 2026-12-22T17:00Z blocked: Waiting for Kit run 51116698218 and the combined landing.
+- 2026-12-22T17:59Z unblocked: Merged to main at 02a85204 after all jobs passed in 51116698218, including the x86_64 retry. Checking a clean install of that commit.
+- 2026-12-22T18:00Z From an isolated clean main checkout of 02a85204, reran the disposable signed Flatpak trial on arm64 Linux. Flatpak 1.18.6 returned the Mail switch, rejected the prior reply, added Calendar on update, removed it on rollback and returned no provider after uninstall.
+- 2026-12-22T18:00Z done
+
+## Result
+
+The private two-way pipe and disposable signed package trial landed on main at 02a85204. Confirmed install, update, rollback and removal on arm64 Linux. No network or optional grants were needed.
+The provider and its installation are fixtures. Production deployment notifications and authentication remain separate.

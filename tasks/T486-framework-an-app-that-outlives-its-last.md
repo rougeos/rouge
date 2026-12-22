@@ -1,11 +1,11 @@
 ---
 id: T486
 title: Framework: an app that outlives its last window, and a launch that reaches the running app
-status: in-progress
+status: done
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:47Z
+updated: 2026-12-22T18:49Z
 ---
 
 ## Goal
@@ -55,8 +55,8 @@ Lean: 1
 
 - [x] A design in kit/docs/proposals/: how an app says it stays running with no window (and who may: D85's rule that nothing runs unseen, with the owner's exception for our system apps); how a second launch reaches the running process and what it carries (open a window, open these files); who starts it (the session at login, on demand, both) and who stops it; how it is brought to the front without an app being able to steal focus; what it costs in memory while idle, measured on the image's numbers we have; what a Flatpak app would need; what happens when it crashes or hangs. Options with a recommendation, and the questions that are the owner's.
 - [x] What it asks of the compositor, the session and the base system, said to their coordinators as tasks.
-- [ ] The smallest build, agreed with the apps' coordinator: an app of ours that keeps its process and its state after its last window closes, and a second launch that opens a window in it, with behaviour checks; measured: the time from the launch to the first frame, warm against cold.
-- [ ] kit/docs/changes.md and kit/docs/app-structure.md say how an app uses it; read by the coordinator on a run; on main.
+- [x] The smallest build, agreed with the apps' coordinator: an app of ours that keeps its process and its state after its last window closes, and a second launch that opens a window in it, with behaviour checks; measured: the time from the launch to the first frame, warm against cold.
+- [x] kit/docs/changes.md and kit/docs/app-structure.md say how an app uses it; read by the coordinator on a run; on main.
 
 ## Log
 
@@ -296,3 +296,22 @@ Lean: 1
 - 2026-12-22T17:44Z Step 2's workflow run started at the coordinator's word: an empty commit, 1cd33724, on kit/t486-launch (7cb77b93 plus nothing).
   - To read in it: the launcher's own test count in the unit job, lifetime.ours and closing.ours judged, launches' lines, and the launch tests.
 - 2026-12-22T17:47Z The empty commit started no run: the workflow's paths filter saw no file changed in that push. Step 2's run is started by hand instead, with the defaults: run 51127389607 at 1cd33724.
+- 2026-12-22T18:19Z Step 2's workflow run passed: run 51127389607 at 1cd33724, every job green on arm64 and x86_64, macOS included.
+  - Unit job: kit-core launch tests 24 ok, 0 failed; the launcher's node tests 23, 23 pass, 0 fail; on both architectures.
+  - behaviour-2 arm64: launches 24 PASS, lifetime 14 PASS, closing 14 PASS, no FAIL; lifetime.ours and closing.ours judged and passing.
+  - behaviour-2 x86_64: launches 24, lifetime 12, closing 12 PASS, no FAIL. The .ours checks are UNJUDGED there: the x86_64 jobs have no compositor build.
+- 2026-12-22T18:20Z checked: The smallest build, agreed with the apps' coordinator: an app of ours that keeps its process and its state after its last window closes, and a second launch that opens a window in it, with behaviour checks; measured: the time from the launch to the first frame, warm against cold.
+- 2026-12-22T18:20Z Step 2 is on main as 8f26d575: a second launch reaches the running app. Landed on run 51127389607, read by the coordinator: every job green on both architectures and macOS; the launch part's 24 lines pass on both; the kept app under our compositor keeps its process with no window and its reopened window has the focus (judged on arm64; x86_64 builds no compositor, so those two lines are unjudged there, as documented); the launcher's own tests 23 of 23. Both outside readers read the service, and their findings were worked, before this run.
+  - Main's run 51134513936 started on the landing; the task closes on it.
+- 2026-12-22T18:49Z checked: kit/docs/changes.md and kit/docs/app-structure.md say how an app uses it; read by the coordinator on a run; on main.
+- 2026-12-22T18:49Z done
+
+## Result
+
+An app can stay running with no window, and a second launch reaches the running app.
+
+Step 1 (fc8d124a): an app that declares it keeps its process and its state after its last window closes, started with no window by its own unit. Step 2 (8f26d575): the launcher asks the app that owns the name to open a window, a file or a declared action, with limits on who may ask and how much; the generated desktop entry, bus service and unit; refusals by name. Both outside readers read the service before it merged.
+
+Main's run on 8f26d575 (51134513936), read by the coordinator: every job that ran passed on both architectures; the launch part 24 lines and the lifetime and closing parts pass on each; no FAIL. One line is unjudged on x86_64, the canvas switching on a runner twice slower than its reference, which is not this work's.
+
+What follows from it has its own tasks: the window's size and title bar from the package file (T561), an app declares what it opens (T558), a kept app's memory (T541), a kept window size (T565).

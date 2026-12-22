@@ -88,8 +88,8 @@ const Card = tiwi(Column)`
     place: {
       banner: `
         w-[360px]
-        bg-frosted-2
-        backdrop-blur-popup
+        bg-material
+        backdrop-material
         border-hairline
         border-line-1
         shadow-menu

@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:50Z
+updated: 2026-12-22T19:16Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ What is not known yet and comes first, as a short written design: where each val
 
 ## Done when
 
-- [ ] A short design: each value's source, what is asked of the OS coordinator as tasks, who takes the keys, how the center's surface grows; read by the coordinator before anything is built
+- [x] A short design: each value's source, what is asked of the OS coordinator as tasks, who takes the keys, how the center's surface grows; read by the coordinator before anything is built
 - [ ] The overlay shows on a running session when the volume or the brightness changes, with the motion and the rules of the prototype (exclusive with the expanded now playing)
 - [ ] Now playing shows a real player's title and artist; the visualizer follows when its feed exists
 
@@ -56,3 +56,75 @@ What is not known yet and comes first, as a short written design: where each val
   - Nothing ships an app's own Rust in the image yet: a brick of its own before step 2 (tied to hybrid-components.md section 7).
   - keys = system only from root-owned shell.d; the feed change goes to both outside readers before merging.
   - Deleted build/t194 (346 MB). Next: the compositor's side of step 1 on kit/t555-caps-lock once the accessor's shape is known.
+- 2026-12-22T17:51Z Design corrected per D224 (an app is all TSX or all Rust for now): how the bar reads and sets values is open, T556, a brick before step 2; no crate named. Head ab972750, handed to the coordinator to land. t530-blur: no conflict. Starting the compositor's side of step 1 (keys kept, the capsLock line, keys = system) on kit/t555-caps-lock.
+- 2026-12-22T17:52Z checked: A short design: each value's source, what is asked of the OS coordinator as tasks, who takes the keys, how the center's surface grows; read by the coordinator before anything is built
+- 2026-12-22T17:52Z The proposal is on main (kit/docs/proposals/bar-center-piece.md). How the bar reads and sets the values is left open in it, as a brick before step 2 with its own task (T556), since the owner's decision D224 keeps an app all TSX or all Rust for now. Step 1 (Caps Lock) started with the compositor's side: the keys kept, the Caps Lock line on the feed, and which piece may ask for keys.
+- 2026-12-22T17:59Z Step 1, the compositor's side, on kit/t555-caps-lock (598ca5ff, [skip ci], main merged):
+  - keys = system in a piece file (needs feed = yes); while one is declared, the eleven system keys reach no client and go to its feed as event lines, in order, at once; a held level repeats from the compositor (600 ms, 25 a second);
+  - its state line carries capsLock (one line instead of a line of its own: the state stays the latest, and the bar's reader already ignores keys it does not know);
+  - key lines waiting for a piece that does not read: at most 32, the oldest dropped, one log line;
+  - unit tests (parsing, queue order and bound) and a headless step system_keys; README updated.
+  - Remote job 20261222-175913-16d0: build, unit tests, clippy, focus_feed and system_keys on both renderers.
+  - Renderer half: t530-blur says rune::wayland_surface() covers winit windows only; the layer surface's accessor is mine to write, folded into their proposed patch.
+- 2026-12-22T18:04Z Finding: the renderer at our pin (0642cfaf) already sets a layer surface's input region (OverlayInput::Regions, elements marked hit(), committed with the frame). So pointer=regions is framework work only, with no patch and no pin.
+  - Not there: an opaque region for a layer surface. Proposed to the coordinator to hold it until the frame-time measure; if needed, an element flag set with the frame.
+  - Told t530-blur: no layer-surface hunk from T555 for their patch.
+- 2026-12-22T18:05Z A correction, the coordinator's own: the renderer at our pin does limit where a shell piece's surface takes the pointer (its layer surface's input region, set from the elements marked as taking the pointer). The agent read it at the pin; the coordinator's first search had been cut short and read as nothing. So pointer regions are framework work only and step 1 does not wait for the next pin.
+  - The compositor's side of step 1 is written (kit/t555-caps-lock): a piece file may ask for the system keys, eleven level and media keys that then reach no client and go to that piece in order; held level keys repeat from the compositor; Caps Lock travels on the piece's state line. Its remote job is running. Both outside readers read it before it merges.
+- 2026-12-22T18:06Z Coordinator's rulings (#2699): regions are framework work, no pin; opaque region held until the measure; Caps Lock on the state line; keys = system accepted from the command line's folders too; one piece has the keys.
+  - e577a1f0: the first piece by order that asks has the keys, a later one is refused in one log line.
+  - Proposal corrected, head 1dc4fe7e, for the coordinator to land. Renderer copy deleted.
+- 2026-12-22T18:07Z The proposal on main is corrected (d73253f0): pointer regions are in the renderer at our pin, Caps Lock travels on the piece's state line, and one piece has the system keys: the first that asks, in the order the pieces start.
+- 2026-12-22T18:08Z Remote job 20261222-175913-16d0 stopped after 8 s: the container has no rustfmt (my fmt step, not the change). Main merged (cf65b48e); job 20261222-180755-0168 runs build, unit tests, clippy, focus_feed and system_keys on both renderers.
+- 2026-12-22T18:18Z Remote job 20261222-180755-0168 (cf65b48e): build passes; headless system_keys passes on both renderers (3.6 s pixman, 3.5 s gles), focus_feed passes too.
+  - Unit tests did not compile: three older queue tests built Queue without the new fields. Fixed in 14d641c7.
+  - Job 20261222-181829-0b83 runs the unit tests and clippy again.
+- 2026-12-22T18:23Z Step 1, compositor's side: checks pass on the remote.
+  - Job 20261222-181829-0b83 (14d641c7): unit tests 103 passed, clippy clean.
+  - Earlier job: headless system_keys and focus_feed pass on both renderers.
+  - The readers' prompt and diff are prepared in the worktree's gitignored build/t555-review/ and handed to the coordinator, who starts both outside readers.
+- 2026-12-22T18:29Z Framework's half on kit/t555-bar-regions (4f07b36a, main merged, [skip ci]):
+  - ShellSurface pointer="regions" with takesPointer on elements (maps to the renderer's regions input);
+  - reservedThickness: windows kept out of only that part of the thickness;
+  - declaration takesSystemKeys writes keys = system in the piece file (needs readsShellFeed);
+  - the menu bar's feed reader moved to shellFeed.ts, reading capsLock and key lines; useSystemKeys is the controller for the bar's center (no component calls it yet: the pill's work);
+  - tests: core unit tests, CLI tests, a regions mode in the shell test under sway; docs and changes.md.
+  - Remote job 20261222-182945-1ed4 runs them. Lands after the compositor's change: an older compositor refuses a piece file with keys.
+- 2026-12-22T18:30Z Both outside readers read the compositor's side of the keys (head 14d641c7). One gave the correctness and the security reading; the other gave the correctness reading and declined the security one, which is recorded and not worked around.
+  - To fix before it merges, each with a check: a kept key no longer records an input serial for the focused client (confirmed by the coordinator in the code); a keyed piece that is left stopped no longer keeps the keys, so they go to the focused window again instead of nowhere, brightness included; no repeat for a press that reached no connection, and a repeat ends with its connection; a system key is recognized by its first-level symbol, so Shift with the play key does not hand it to the app; at a session pause, kept VT keys' releases are not forwarded and Caps Lock is read again; a repeat ends when a keyboard is removed and after 10 s at most; a check for a held system key across a change of focus.
+  - Dismissed with its reason: two keyboards holding the same key (the dispatcher already passes only the first press and the last release). Kept as designed and written down: key lines go before a pending state; the developer's folders option, never filled from anything a user's process can write.
+  - The fixed diff goes once more to the reader that gave the security reading, for the four items that change what a client can get.
+- 2026-12-22T18:36Z Outside readings, the coordinator's eight items, on kit/t555-caps-lock (2cbfb3ba, [skip ci]):
+  - 1: a kept key records no serial of input (note_input only when forwarded);
+  - 2: keys kept only while the keyed piece runs with its feed open or is between starts; given back in one log line when left stopped or when its feed closes while it lives (it lives on without a feed, not restarted);
+  - 3: no repeat for a press no open feed took; the repeat ends with the feed;
+  - 4: ownership by the key's first-level symbol (Shift+Play stays the bar's);
+  - 5: the pause path shares the release rule (kept VT keys too), Caps Lock read after;
+  - 6: repeat ends on keyboard unplug and after 10 s, one log line;
+  - 7: headless check of the held keys in keyboard enters (result pending);
+  - 8: comments; the plain state line built only when a reader needs it.
+  - README: the rulings not changed, stated.
+  - Checks: a headless case for 1, 2, 3, 4, 6 and 7, each failing without its fix; 5 and the unplug are the screen backend's and not headless. The remote job waits for the framework job to end (one at a time).
+- 2026-12-22T18:40Z Framework job 20261222-182945-1ed4 (4f07b36a) passes:
+  - addon build, kit-core tests (72 and more), CLI tests, typecheck;
+  - shell regions: window at 28 under a 300-point surface, press under the transparent part reaches the window, press on the takesPointer strip is the surface's;
+  - menubar behaviour all pass.
+  - Compositor job 20261222-184043-0337 (2cbfb3ba) running.
+- 2026-12-22T18:49Z Compositor job on 2cbfb3ba: build, 103 unit tests and the headless steps passed on both renderers, readings 1, 2, 3, 4, 6 and 7 included.
+  - Clippy refused one line of the probe (chunks_exact): fixed in 16d5ec13, with the system keys step's measured time (13.7 s, 13.8 s).
+  - Main merged (2ccbfeac); one job on that head is running: build, unit tests, clippy and the headless steps the keys touch, popup grabs included.
+- 2026-12-22T19:03Z Remote job 20261222-184911-ca3e on kit/t555-caps-lock at 2ccbfeac passed.
+  - --locked build, 105 unit tests (release_decision's two new ones included), clippy -D warnings.
+  - Headless on pixman and gles: system_keys (readings 1, 2, 3, 4, 6, 7), focus_feed, popup_grabs, focus_after_menu, pieces, shell, protocol: 0 failed.
+  - Head and lines sent to the coordinator for the security reader's second look.
+- 2026-12-22T19:05Z The coordinator accepted the eight findings as checked (remote job 20261222-184911-ca3e).
+  - README: a held key is in no enter at the Smithay pin; the headless check is the proof (93c5539d).
+  - The second look's prompt for items 1, 2, 3 and 7 is prepared, scrubbed and scanned, and handed to the coordinator, who starts the reader.
+  - Next: the pill in the running bar, on kit/t555-bar-regions.
+- 2026-12-22T19:12Z The security reader's second look, read whole by the coordinator: the four findings it was asked about are closed, each with its reason; the repeat, the feed's privacy and the callbacks came back clean. One new fault, opened by the fix that gives the keys back when the bar stops, and confirmed in the code by the coordinator: a kept key whose release never came (its keyboard unplugged while held) left a record that swallowed the release of a later press that went to a window, so the window saw a key stuck down. Ruled: one record of where each press went, written at every press and read at its release, so that a press and its release always go the same way; the ping to a window moves to forwarded keys only. Unit tests of the four cases and one headless case. No third outside round: the coordinator reads the diff.
+- 2026-12-22T19:16Z Second look: items 1, 2, 3 and 7 closed; one new finding, a stale kept record could swallow the release of a later forwarded press (a stuck key).
+  - The coordinator's ruling: one record of where each press went, written at every press, taken at its release.
+  - Done in 53dbbd1d: KeyFate (forwarded, VT, system key) in one map; release_decision stays pure over it; a kept key pings no window either.
+  - Unit tests (a) to (d), and a headless case of (a): a kept press never released, the feed closed, the key pressed again reaches the window with its release.
+  - Remote job 20261222-191629-9022 on b11b92d2 is running.
+  - Framework side, f229e3cf on kit/t555-bar-regions: the Caps Lock pill in the running bar (surface 126 pt, 28 reserved, pointer by regions), with a canvas entry; type check clean, rendered off-screen.
