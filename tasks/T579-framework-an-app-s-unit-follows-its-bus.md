@@ -5,7 +5,7 @@ status: in-progress
 owner: app launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:16Z
+updated: 2026-12-22T22:22Z
 ---
 
 ## Goal
@@ -44,3 +44,11 @@ The generator writes those two lines for every app that takes its name, and the 
   - Checked by a unit test of the decision (launch::is_held_elsewhere); the real case is the image's check.
   - ci.md: launches' time with handoff.
   - Job 20261222-221503-91e9 runs it: cargo check, kit-core launch tests, addon, typecheck, cli, launches.
+- 2026-12-22T22:21Z The coordinator's review (two points in the ending), built in 4b4eb264e:
+  - the reading after the release ends within DRAIN_WITHIN, 100 ms in all, quiet or not (inside CLOSING_BOUND's 200 ms; the relation is stated beside the constants);
+  - the first signal once the closing has begun is that closing, whichever number it is; the one after it ends the process at once. The signals caught at the start are caught again as the closing begins.
+  - New checks: launches.handoff.signal-then-stop, launches.handoff.third-signal, launches.handoff.drain-bounded (calls to the app's own connection every 5 ms across its end).
+  - closing.sway.second-signal becomes closing.sway.third-signal; app-structure.md and changes.md say the new rule.
+  - main merged (63b8a724f). The next remote job follows 20261222-221503-91e9.
+- 2026-12-22T22:22Z Job 20261222-221503-91e9 at 5bba3e944 passed: cargo check clean; kit-core launch tests 25 of 25 (the yielded decision's included); addon and typecheck OK; cli 26 of 26; launches 27 PASS, 0 FAIL, 12 s.
+  - Job 20261222-222241-e04c runs 63b8a724f (the review's two points, main merged): launches and closing.

@@ -47,7 +47,15 @@ unit)
   # The two style resolvers agree (a class list and components); the task tool the Tasks app runs.
   stage style-conformance "${offline}bash tests/style-conformance/run.sh" || failed=1
   stage task-tool "python3 tests/ci/unittest-lines.py tools.task ../tools/task_test.py" || failed=1
-  stage cargo-lock "git diff --exit-code -- Cargo.lock && echo PASS Cargo.lock unchanged || { echo 'FAIL Cargo.lock changed'; exit 1; }" || failed=1
+  # The three Cargo workspaces stay apart: kit's, the compositor's and the system helper's
+  # (tests/ci/locks.py; T570).
+  stage cargo-lock "git diff --exit-code -- Cargo.lock system/Cargo.lock && echo PASS Cargo.lock unchanged || { echo 'FAIL Cargo.lock changed'; exit 1; }
+    python3 tests/ci/locks.py" || failed=1
+  # The system helper (system/README.md; T570): its crates against their list of record, from the
+  # lock alone; then its build and checks, which fetch its crates (never offline: they are not in
+  # what the build job hands over).
+  stage system-licences "python3 system/tests/licences.py" || failed=1
+  stage system "bash system/tests/run.sh" || failed=1
   # The image's own package resolver accepts this commit's workspace (T257): npm skips a folder
   # under apps/* with no package.json, the image's build refuses it.
   stage image-resolver "bash tests/ci/image-resolver.sh" || failed=1

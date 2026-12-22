@@ -35,6 +35,18 @@ Each entry says what changed, and one of:
   under `io.rouge` must move it (`io.rouge.Notes` becomes `com.rougeos.Notes`), with every
   place that names it; until then the build warns that the id is outside our namespace.
 
+- **New. System values: `@rouge-kit/system`, the battery first** (T570, D228). Read a system value
+  in a controller hook of the app's own with `useSystemValue(power.battery)`, and fake the
+  controller on the canvas. The value is `{ kind: "unknown" }`, `{ kind: "noService" }` or
+  `{ kind: "value", value }`. A field the service does not know is `undefined`, never 0. No
+  battery is a value (`isPresent: false`), not `noService`. A change shows at once.
+  - The package's README has the fields and an example: `kit/packages/system/README.md`.
+  - The values come from the framework's helper process, `kit-system`, which the package starts
+    at the first watch and ends after the last. An app that reads no value starts nothing.
+  - Not on the image yet: there, until the helper is in it, every value stays `unknown`.
+  - The study named the source `power.displayDevice`; it is `power.battery`. The sound output and
+    `useSystemWrite` come next.
+
 - **New. A shell surface can take the pointer by regions, and reserve less than its thickness**
   (T555). `<ShellSurface pointer="regions">` lets presses through to the windows under it except
   on the elements inside it marked `takesPointer`; `reservedThickness` keeps windows out of only

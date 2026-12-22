@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:08Z
+updated: 2026-12-22T22:34Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -103,3 +103,11 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - The window opened 5.0 to 5.2 s after the watching app's first value; the power check takes 16.7 s a round.
   - Pushed 019925de (the stage's time in kit/docs/ci.md). Run 51177626726, x86_64 after arm64, started by hand.
 - 2026-12-22T22:08Z Run 51177626726 on 019925de: all arm64 jobs green (unit-pictures 8m49s). x86_64 running.
+- 2026-12-22T22:24Z The first part is on main as f18dc3d3, from run 51177626726 read by the coordinator: both architectures green, no failure; the 26 power lines pass on each, with 0 wakeups for an app watching the battery, its helper, and an app watching nothing.
+  - The merge with main was clean (changes.md kept both sides); a run on main for the day's landings follows.
+  - The sound work is next: main merged, one remote job, then its run.
+- 2026-12-22T22:27Z Run 51177626726 on 019925de, read in its whole log: the system stage 29 PASS 0 FAIL on both architectures; 42 s on arm64 and 52 s on x86_64.
+  - The helper's release binary: 1,711,336 bytes on arm64 (built in 21 s) and 1,788,432 bytes on x86_64 (31 s), from an empty cargo home.
+  - The rest window opened 5.0 s (arm64) and 3.0 s (x86_64) after the app's first value; on x86_64 the runtime's one-shot had already passed.
+  - Landed on main as f18dc3d3 by the coordinator. The table's time corrected on the branch (797305d7, Markdown only against main).
+- 2026-12-22T22:34Z The sound landing pushed as f78e6aec ([skip ci]): main merged in, the sound family, writes, the checks, the changes.md entry. Remote job 20261222-222833-6fcc checks it as pushed; waiting for a slot since 22:28 (third in the line).

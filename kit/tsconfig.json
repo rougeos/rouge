@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["apps/demo/src", "packages/react/src", "packages/live-query/src", "packages/live-query/test/app", "packages/commands/src", "packages/commands/test", "packages/intl/src", "packages/canvas/src", "apps/canvas/src", "apps/canvas/entries", "apps/canvas/examples", "apps/canvas/test/app", "packages/icons/src", "packages/components/src", "packages/components/test/app", "packages/components/test/perf", "apps/prototypes", "apps/dev-strip/src", "apps/shell-background/src", "apps/shell-menubar/src", "apps/shell-painter/src", "apps/tasks", "apps/template/src", "apps/web-demo/src", "../apps/*/src"]
+  "include": ["apps/demo/src", "packages/react/src", "packages/live-query/src", "packages/live-query/test/app", "packages/commands/src", "packages/commands/test", "packages/intl/src", "packages/system/src", "packages/canvas/src", "apps/canvas/src", "apps/canvas/entries", "apps/canvas/examples", "apps/canvas/test/app", "packages/icons/src", "packages/components/src", "packages/components/test/app", "packages/components/test/perf", "apps/prototypes", "apps/dev-strip/src", "apps/shell-background/src", "apps/shell-menubar/src", "apps/shell-painter/src", "apps/tasks", "apps/template/src", "apps/web-demo/src", "../apps/*/src"]
 }
