@@ -137,6 +137,7 @@ def main():
         # app answers before the Tab arrives; the screen corners prototype, which draws its whole
         # desktop again, did not, 16 times of 20.)
         skipped = elsewhere = 0
+        where = []
         for _ in range(N):
             corner("square")
             a.action("b2b-corner-round", "focus")
@@ -149,7 +150,9 @@ def main():
                     skipped += 1
                 else:
                     elsewhere += 1
-        seen = {"tries": N, "tab_skipped_the_bar": skipped, "focus_elsewhere": elsewhere}
+                    if len(where) < 3:
+                        where.append(f)
+        seen = {"tries": N, "tab_skipped_the_bar": skipped, "focus_elsewhere": elsewhere, "elsewhere": where}
         check("back-to-back.keys-focus", elsewhere == 0, seen)
         known("keys-slow-app", skipped == 0, seen)
         set_answer("fast")
