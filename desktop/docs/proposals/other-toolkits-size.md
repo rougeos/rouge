@@ -190,7 +190,9 @@ For the recommendation (all of it lands in T482, D223's build):
 
 - **Base system:** the settings daemon writes the heights rules into the account's `gtk-4.0` and `gtk-3.0` stylesheets. They go in a file of ours imported from `gtk.css`, so a user's own `gtk.css` is kept. The daemon removes them when the switch is off.
 - **Base system, Flatpak:** the overrides `xdg-config/gtk-4.0:ro` and `xdg-config/gtk-3.0:ro` for every app, in the permission ceiling (D190). These are the same entries as D223's (b).
-- **Base system, a check:** a job that runs a libadwaita, a GTK 4 and a GTK 3 window in each new GNOME runtime with the stylesheet, and fails when a measured ratio leaves 0.9 to 1.15. The scripts of this study are its start.
+  - Each is a change to the ceiling's default for every app, so it is the owner's ruling under D184 and D190 (the second question below). The OS coordinator changes the ceiling's file once it is ruled.
+  - On our layout these folders are `~/config/xdg/config/gtk-4.0` and `gtk-3.0`. Whatever else the account keeps there, its own `gtk.css` included, becomes readable by every app too.
+- **A check, kit's own:** it runs a libadwaita, a GTK 4 and a GTK 3 window in each new GNOME runtime with the stylesheet, and fails when a measured ratio leaves 0.9 to 1.15. The scripts of this study are its start. It needs the runtime fetched, so it cannot be one of the image's offline tests. It runs on a schedule or by hand, not in the base system's workflow (OS coordinator, 2026-12-22).
 - **Compositor:** nothing.
 
 If the per-client scale were chosen instead:
@@ -198,14 +200,19 @@ If the per-client scale were chosen instead:
 - **Compositor:** offer `wp_security_context_v1` and read each Flatpak instance's runtime; apply Smithay's client scale before the first configure; check and fix popups, positioners, cursors, drag icons, input regions and fractional scale under it; keep a table of what is scaled.
 - **Base system:** serve GTK's font at 13 pt and accept that any GTK reader left unscaled shows large text.
 
-## The owner's question
+## The owner's questions
 
-**How should GTK apps be brought to about our size?**
+1. **How should GTK apps be brought to about our size?**
 
-- (lean) **A stylesheet of heights, on by default**, beside D223's colors, with a check against each GNOME release. Buttons, fields, header bars and menus become ours; boxed lists stay a little taller.
-- The same stylesheet, but **behind the switch with the colors, off at first**, as D223 did for colors. GTK apps stay 1.4 times ours until a user turns it on.
-- **A per-client scale of 0.75 for GTK apps**, set by the compositor, with GTK's font raised to compensate. No selectors to keep, but everything in those apps shrinks, GTK 3 goes soft, and it is compositor work.
-- **The font only**, accepting GTK's controls at 1.3 to 1.4 times ours.
+   - (lean) **A stylesheet of heights, on by default**, beside D223's colors, with a check against each GNOME release. Buttons, fields, header bars and menus become ours; boxed lists stay a little taller.
+   - The same stylesheet, but **behind the switch with the colors, off at first**, as D223 did for colors. GTK apps stay 1.4 times ours until a user turns it on.
+   - **A per-client scale of 0.75 for GTK apps**, set by the compositor, with GTK's font raised to compensate. No selectors to keep, but everything in those apps shrinks, GTK 3 goes soft, and it is compositor work.
+   - **The font only**, accepting GTK's controls at 1.3 to 1.4 times ours.
+
+2. **A permission, needed by the stylesheet (and by D223's colors) to reach Flatpak apps: "every app may read the account's GTK stylesheet folders, read-only."** Those folders are `~/config/xdg/config/gtk-4.0` and `gtk-3.0`, so an account's own `gtk.css` there becomes readable by every app as well.
+   - (lean) Allowed, read-only, as written.
+   - Allowed, but only for a folder of ours inside them that holds the generated file (U: whether GTK in a Flatpak would still find our file through `gtk.css` was not tried).
+   - Not allowed: the stylesheet then reaches apps installed in the image only, and Flatpak apps keep GTK's sizes.
 
 ## How it was measured
 
