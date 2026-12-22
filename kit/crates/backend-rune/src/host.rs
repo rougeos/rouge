@@ -37,11 +37,15 @@ impl Host {
         let t0 = Instant::now();
         let n = b.ops.len() as u64;
         let mut changed = false;
+        let had_nodes = !self.tree.nodes.is_empty();
         for op in b.ops {
             match self.tree.apply(op) {
                 Ok(c) => changed |= c,
                 Err(message) => emit(Event::Error { message }),
             }
+        }
+        if had_nodes && self.tree.nodes.is_empty() && !crate::closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed) {
+            crate::closing::tree_emptied();
         }
         for message in self.tree.take_warnings() {
             eprintln!("kit: {message}");

@@ -589,7 +589,8 @@ fn malloc(trim: bool) -> Value {
     let trim_ms = trim.then(|| t.elapsed().as_secs_f64() * 1000.0);
     // SAFETY: mallinfo2 reads the allocator's counters; it takes no argument and has no effect.
     let m = unsafe { libc::mallinfo2() };
-    json!({ "in_use": m.uordblks + m.hblkhd, "free_held": m.fordblks, "arena": m.arena, "mmapped": m.hblkhd, "releasable": m.keepcost, "trim_ms": trim_ms })
+    json!({ "in_use": m.uordblks + m.hblkhd, "free_held": m.fordblks, "arena": m.arena, "mmapped": m.hblkhd, "releasable": m.keepcost, "trim_ms": trim_ms,
+            "last_release_ms": *crate::closing::LAST_RELEASE_MS.lock().unwrap() })
 }
 
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]

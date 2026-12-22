@@ -312,6 +312,13 @@ impl Tree {
             Op::Remove { parent: _, child } => {
                 self.detach(child);
                 self.delete(child);
+                // A map keeps its room after its entries go: room for the largest tree ever
+                // shown, a slot of about 3.4 KB a node (28 MB for a page of 1,000 buttons). With
+                // no node left, as when an app kept with no window has closed it, the map starts
+                // again empty (T541).
+                if self.nodes.is_empty() {
+                    self.nodes = HashMap::new();
+                }
                 Ok(true)
             }
             Op::Focus { id } => {

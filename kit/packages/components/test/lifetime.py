@@ -15,6 +15,10 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   with the content on screen.
 - **memory**: the kept process's private memory (smaps' Private_Dirty) with no window, under
   KEPT_PRIVATE_KB; its figure with the window open is in the line.
+- **cycles**: a page of 1,000 buttons opened and closed 30 times, kept between: the memory after
+  the last close is within CYCLES_ROOM_KB of the first close's, and the first close's within
+  FIRST_ROOM_KB of the windowless start's (T541: nothing of a closed window is kept, its room in
+  the core's tables included).
 - **arenas**: the process runs with MALLOC_ARENA_MAX=2 (the launcher's one new start, `execve`,
   keeps its process id) and an app that does not declare it runs with the allocator's default.
 - **quit**: asked to quit with its window open, then with none: `closing` with `quit`, status 0.
@@ -71,6 +75,18 @@ KEPT_WAIT_S = 1.0
 STEADY_GAP_S = 0.2
 STEADY_WITHIN = 0.01
 STEADY_FOR_S = 5.0
+# The cycles case (T541): a page of CYCLES_ROWS buttons, each with its handler, opened and closed
+# CYCLES times. After the last close the private memory is within CYCLES_ROOM_KB of the first
+# close's, and the first close keeps within FIRST_ROOM_KB of the windowless start's: what the first
+# window leaves loaded (code compiled, fonts), not room for the window itself. Both rooms are set
+# from five runs (docs/ci.md, `lifetime`). Each is read after two forced collections and the
+# release the backend asks of the allocator once the tree is empty (closing.rs), RELEASE_WAIT_S
+# being past its 200 ms.
+CYCLES = 30
+CYCLES_ROWS = 1000
+CYCLES_ROOM_KB = 8 * 1024
+FIRST_ROOM_KB = 64 * 1024
+RELEASE_WAIT_S = 0.5
 
 
 def folder(work, name, kit):
@@ -234,6 +250,49 @@ def ends_on_sway(work):
         s.stop()
 
 
+def settled_kb(s):
+    """The kept process's private memory with no window, after two forced collections (the app's
+    `memory` command) and the allocator's release (RELEASE_WAIT_S), once steady; with the
+    collection's figures and the native side's (the core's tables, the allocator's bytes)."""
+    js = s.cmd("memory")
+    time.sleep(RELEASE_WAIT_S)
+    kb = s.steady_private_kb()
+    native = s.a.inspect.call("memory")
+    return kb, {"heap_kb": js.get("heapUsedKb"), "host_nodes": js.get("nodes"), "tree_nodes": native["tree"]["nodes"], "malloc": native.get("malloc")}
+
+
+def one_cycle(s):
+    """The window opened by the app and closed by the person; its first frame's time."""
+    r = s.cmd("open", 30)
+    if not wait_for(lambda: window_rect(s.pid), 10, 0.02):
+        raise RuntimeError("no window after open")
+    sway_close(s.pid)
+    wait_for(lambda: window_rect(s.pid) is None, 10, 0.02)
+    wait_for(lambda: not s.cmd("state")["isRendered"], 10, 0.02)
+    return r.get("ms")
+
+
+def cycles_on_sway(work):
+    """CYCLES opens and closes of a page of CYCLES_ROWS buttons, kept with no window between."""
+    s = Started(work, "sway-cycles", KEPT, args=["--windowless"], env={"LIFETIME_ROWS": str(CYCLES_ROWS)}, wait_frame=False)
+    try:
+        time.sleep(KEPT_WAIT_S)
+        start_kb, start = settled_kb(s)
+        t = time.monotonic()
+        opens = [one_cycle(s)]
+        first_kb, first = settled_kb(s)
+        opens += [one_cycle(s) for _ in range(CYCLES - 1)]
+        last_kb, last = settled_kb(s)
+        secs = round(time.monotonic() - t, 1)
+        check("lifetime.sway.cycles", last_kb - first_kb <= CYCLES_ROOM_KB and first_kb - start_kb <= FIRST_ROOM_KB,
+              {"start_kb": start_kb, "first_close_kb": first_kb, "last_close_kb": last_kb, "growth_kb": last_kb - first_kb,
+               "room_kb": CYCLES_ROOM_KB, "kept_by_first_kb": first_kb - start_kb, "first_room_kb": FIRST_ROOM_KB,
+               "cycles": CYCLES, "buttons": CYCLES_ROWS, "median_open_ms": median([m for m in opens if m is not None]), "s": secs,
+               "start": start, "first": first, "last": last})
+    finally:
+        s.stop()
+
+
 def windowless_on_sway(work):
     s = Started(work, "sway-windowless", KEPT, args=["--windowless"], wait_frame=False)
     try:
@@ -329,6 +388,7 @@ def main():
         kept_cold = kept_on_sway(work)
         ends_on_sway(work)
         windowless_on_sway(work)
+        cycles_on_sway(work)
         refused(work)
         unchanged_on_sway(work, kept_cold)
         if os.access(COMPOSITOR, os.X_OK):
