@@ -119,6 +119,8 @@ Placed on 2026-12-21, in this order after what is already in work:
 
 - **Idle cost: a focused field in Messages uses 25 to 45% of a processor (T476), from T471's measurements, 2026-12-22:** right after T471, by the same agent: it is battery spent in any app left open with the caret in a field, which is how people leave apps.
 
+- **Touchpad, stage 1 (T478) and stage 2 (T479), the owner's go of 2026-12-22 on T271 (D222):** stage 1 (trace format, recorder, replay, probe app) by the design's agent; stage 2 (the glide and the scroll distance on real GTK, Qt, Chromium and Firefox windows) by the scroll agent after T331. Both change nothing a person sees; they come before stage 3, the first a person feels, which waits on stage 2's answer to the owner. Stages 3 to 8 get their tasks as each is reached.
+
 ## Waiting
 
 - **Type-ahead across a window opening (T455):** keys typed after the key that opens a window go to that window. The compositor's half of T444; design first, both outside readers. After T444 is on main.
