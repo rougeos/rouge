@@ -140,9 +140,11 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
   - A press is answered before its release is given to the app, so the press's own state (a row
     selected, the focus moved to a list) is drawn until the release's answer, as a person sees it
     for as long as the button is down. A press and a release sent with no time between them,
-    which no pointer produces, used to show only the result; the settled checks now click as a
-    person does and accept the click's own states, and nothing else (`tests/lib/frames.py`,
-    `click`; `settled.seeded.*`). The hold makes no result later: on 2 CPUs a folder opened
+    which no pointer produces, used to show only the result. The settled checks now click as a
+    person does, sampled through, and first set the scene so that the press has no state of its
+    own (the row already selected, the focus already on the list); every sample is still the
+    picture before or the settled one, in that order (`tests/lib/frames.py`, `click`;
+    `settled.seeded.*`). The hold makes no result later: on 2 CPUs a folder opened
     34 and 46 ms (medians) after a double click's last release with it, 49 and 47 ms without;
     after a fast double click, 49 and 48 ms with it, 44 and 49 ms without (T444's log).
   - Considered and not done: drawing a press and its waiting release as one picture. The

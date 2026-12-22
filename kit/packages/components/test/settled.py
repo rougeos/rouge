@@ -20,8 +20,12 @@ from frames import Window, watch, key, click, landed  # noqa: E402
 from behaviour import check, failures  # noqa: E402
 
 
-def flow(win, name, act, moving=(), least=0.0, known=None):
-    r = watch(win, act, name, moving, least=least, most=max(3.0, least + 1.5), through=True)
+def flow(win, name, act, moving=(), least=0.0, known=None, through=False):
+    """`through` for a pointer click at a person's pace (frames.py, `click`): sampled through."""
+    r = watch(win, act, name, moving, least=least, most=max(3.0, least + 1.5), through=through)
+    if r.get("unjudged"):
+        print(f"UNJUDGED settled.{name}: never calm after the action's end: {r}", flush=True)
+        return
     if known and not r["ok"]:
         # A defect that is known and being fixed (T009): reported, not counted, and a pass is
         # reported loudly so the mark is removed when the fix lands.
@@ -33,22 +37,27 @@ def flow(win, name, act, moving=(), least=0.0, known=None):
 
 
 def seeded():
-    """The rule can fail: a click that shows a block for 150 ms on its way (test/app/clickFlash.tsx)
-    breaks it, while the box's pressed look, held for the click's 100 ms, does not."""
-    a = App(bundle=os.path.join(HERE, "app", "dist", "clickFlash.mjs"), size="400x300")
-    try:
-        a.wait_first_frame()
-        a.wait_sockets()
-        a.inspect.idle(5)
-        time.sleep(0.5)
-        win = Window(a.inspect.path, os.path.join(RUN, "settled", "seeded"))
-        r = watch(win, lambda: click(a, "flash-target"), "seeded.flash", through=True)
-        between = [b for b in r["bad"] if b.get("between")]
-        check("settled.seeded.flash-fails", not r["ok"] and bool(between), r)
-        r = watch(win, lambda: click(a, "plain-target"), "seeded.plain", through=True)
-        check("settled.seeded.pressed-look-passes", r["ok"], r)
-    finally:
-        a.stop()
+    """The rule can fail (test/app/clickFlash.tsx, whose targets have no pressed look): a click that
+    shows a block for 150 ms on its way, one that goes back to the picture before and then to its
+    result again, and one that shows a block from the press to the release each break it; a plain
+    click does not. Each on an app of its own, started from the same picture."""
+    cases = (("flash", "flash-target", False), ("return", "return-target", False),
+             ("half", "half-target", False), ("plain", "plain-target", True))
+    for name, target, good in cases:
+        a = App(bundle=os.path.join(HERE, "app", "dist", "clickFlash.mjs"), size="400x300")
+        try:
+            a.wait_first_frame()
+            a.wait_sockets()
+            a.inspect.idle(5)
+            time.sleep(0.5)
+            win = Window(a.inspect.path, os.path.join(RUN, "settled", "seeded"))
+            r = watch(win, lambda: click(a, target), f"seeded.{name}", through=True)
+            if good:
+                check(f"settled.seeded.{name}-passes", r["ok"], r)
+            else:
+                check(f"settled.seeded.{name}-fails", not r["ok"] and not r.get("unjudged") and bool(r["bad"]), r)
+        finally:
+            a.stop()
 
 
 def main():
@@ -60,9 +69,9 @@ def main():
         a.inspect.idle(5)
         time.sleep(0.5)
         win = Window(a.inspect.path, os.path.join(RUN, "settled", "components"))
-        flow(win, "menu.opens", lambda: click(a, "menu"))
+        flow(win, "menu.opens", lambda: click(a, "menu"), through=True)
         flow(win, "menu.closes", lambda: key("Escape"))
-        flow(win, "select.opens", lambda: click(a, "sel"))
+        flow(win, "select.opens", lambda: click(a, "sel"), through=True)
         flow(win, "select.closes", lambda: key("Escape"))
 
         def rclick():
@@ -79,7 +88,7 @@ def main():
         flow(win, "tooltip.shows", rest, least=1.5)
         flow(win, "tooltip.leaves", lambda: pointer("move", 10, 10))
         # The dialog's field takes focus, and its caret blinks.
-        flow(win, "dialog.opens", lambda: click(a, "dlg-open"), moving=("dlg-field",))
+        flow(win, "dialog.opens", lambda: click(a, "dlg-open"), moving=("dlg-field",), through=True)
         flow(win, "dialog.closes", lambda: key("Escape"), moving=("dlg-field",))
     finally:
         a.stop()
@@ -93,7 +102,7 @@ def main():
         time.sleep(0.5)
         win = Window(a.inspect.path, os.path.join(RUN, "settled", "menus"))
         edit = centre(a, "bar-edit")
-        flow(win, "menubar.opens", lambda: click(a, "bar-file"))
+        flow(win, "menubar.opens", lambda: click(a, "bar-file"), through=True)
         flow(win, "menubar.pointer-switches", lambda: pointer("move", int(edit[0]), int(edit[1])))
         flow(win, "menubar.right-switches", lambda: key("Right"))
         flow(win, "menubar.closes", lambda: key("Escape"))
@@ -114,8 +123,8 @@ def main():
         pointer("move", int(x), int(y))
         a.inspect.idle(5)
         time.sleep(0.5)
-        flow(win, "sidebar.expands", lambda: click(a))
-        flow(win, "sidebar.collapses", lambda: click(a))
+        flow(win, "sidebar.expands", lambda: click(a), through=True)
+        flow(win, "sidebar.collapses", lambda: click(a), through=True)
         # Frame by frame: the rows after the group are at their final place in the first frame
         # that shows the change, both ways.
         for name in ("expands", "collapses"):

@@ -3,14 +3,20 @@ first frame is its settled frame (D70; docs/backend.md, "Motion").
 
 From the action until the window is idle, the window is sampled as fast as the inspect interface
 answers (every 30 to 60 ms on the build machine): its picture (`snapshot`), the elements not at
-rest (`unsettled`: entering, leaving, or with any change playing), and the frame counter. An entrance, exit or move of the design's lasts 150 ms or more, nine
-frames at 60 Hz, so it cannot fall between two samples. The rule each sample must keep:
+rest (`unsettled`: entering, leaving, or with any change playing), and the frame counter. An
+entrance, exit or move of the design's lasts 150 ms or more, nine frames at 60 Hz, so it cannot
+fall between two samples. The rule each sample must keep:
 
 - nothing is unsettled, except what is declared as moving on purpose (a caret, a spinner, and
   everywhere the overlay scroll bar);
 - its picture is the picture before the action or the settled picture, nothing in between,
-  outside where the declared elements were drawn; or, for a click, the picture the window rests
-  on while the button is held, or between two clicks (below).
+  outside where the declared elements were drawn;
+- with `through` (a click, sampled through: below), once a sample has shown the settled picture,
+  no later one shows the picture before (old, new, old, new is a flash).
+
+Two limits, known and not covered here: a flash shorter than the sampling period can fall
+between two samples, and a snapshot is a picture asked of the app's tree, not the frame the
+display presented (judging presented frames is T546).
 
 The renderer's own clock cannot be held in a window (its virtual clock is for headless runs), so
 samples are in wall time; each says which frame it saw.
@@ -34,18 +40,13 @@ def typed(text):
     subprocess.run([INPUT, "type", text], check=True, timeout=10)
 
 
-# A click as a person makes one: the button held about 100 ms, and as long between the two clicks
-# of a double click. A press and a release sent together, with no time between them, is no
-# pointer's. Input is handled in order with the app's answers (T444, docs/threads.md): the app is
-# given the release once it has answered the press, so the press's own state is drawn (a row
-# selected, a button pressed), as a person sees it for the time the button is down. So a click
-# is sampled through, and the pictures the window rests on while the button is held or between
-# two clicks (each taken once the app has answered that step) are the click's own states: a
-# sample equal to one of them is not "in between". Anything else (a half-laid-out folder, an old
-# conversation under a new header) still is.
+# A click as a person makes one: the button held 100 ms, and 100 ms between the two clicks of a
+# double click. A press and a release sent together, with no time between them, is no pointer's.
+# Input is handled in order with the app's answers (T444, docs/threads.md), so the press's own
+# answer is drawn before the release's; a check that clicks first sets the scene so that the
+# press has no state of its own (the row already selected, the focus already on the list), and
+# every sample must still be the picture before or the settled one (T444's log).
 HELD_S = 0.1
-# The watch in progress: its window, its name, and the pictures of the click's states.
-_watching = {}
 
 
 def _vinput(cmd):
@@ -60,16 +61,9 @@ def click(a, id=None, count=1):
         pointer("move", int(x), int(y))
     steps = [s for _ in range(count) for s in ("down", "up")]
     for i, step in enumerate(steps):
-        t = time.monotonic()
         _vinput(step)
-        if i + 1 == len(steps):
-            break
-        w = _watching.get("win")
-        if w:
-            # The state the window rests on until the next step: once the app has answered.
-            w.call("idle", timeout=5)
-            _watching["held"].append(w.shot(f"{_watching['name']}-held-{i + 1}"))
-        time.sleep(max(0.0, HELD_S - (time.monotonic() - t)))
+        if i + 1 < len(steps):
+            time.sleep(HELD_S)
 
 
 class Window:
@@ -176,8 +170,11 @@ def watch(win, act, name, moving=(), scale=1.0, most=3.0, still=0.25, least=0.0,
     not compared; an element drawn partly transparent (a row fading in as it enters) still
     breaks the rule.
 
-    `through`: the action runs beside the sampling, so that a `click` is sampled through and its
-    own states are known (above); the checks that click take it.
+    `through`: the action runs beside the sampling, so that a `click` is sampled through (the
+    checks that click take it). Then calm counts only from the action's end and is reset by a
+    change of picture as well as by an unsettled element; a watch that reaches `most` without
+    that calm returns `unjudged`; and a sample that shows the picture before after one showed the
+    settled picture breaks the rule (`returned`).
 
     `keep`: the summary also lists, under `kept`, each sample that broke the rule with the paths
     of its picture, of the picture sampled just before it (the one before the action, for the
@@ -185,7 +182,6 @@ def watch(win, act, name, moving=(), scale=1.0, most=3.0, still=0.25, least=0.0,
     before = win.shot(f"{name}-before")
     f0 = win.call("frames")
     # With `through`, the action runs beside the sampling, so a click is sampled through.
-    _watching.update(win=win, name=name, held=[])
     failed = []
     # When the action ended: the sampling's bounds (`most`, `least`) count from there.
     ended = []
@@ -220,37 +216,41 @@ def watch(win, act, name, moving=(), scale=1.0, most=3.0, still=0.25, least=0.0,
                 uns.append(u)
         p = win.shot(f"{name}-{n:03}")
         samples.append({"t": round((time.monotonic() - t0) * 1000), "frame": f - f0, "unsettled": uns, "shot": p})
-        if uns:
+        # Sampled through: calm only once the action has ended, and only while the picture holds.
+        moved = through and (not ended or (len(samples) > 1 and difference(p, samples[-2]["shot"], ignore)[0] > 0))
+        if uns or moved:
             calm_since = None
         elif calm_since is None:
             calm_since = time.monotonic()
         elif time.monotonic() - calm_since >= still and n >= 3 and since() >= least and not acting.is_alive():
             break
+    calm = calm_since is not None and time.monotonic() - calm_since >= still
     acting.join()
-    held = _watching.pop("held", [])
-    _watching.clear()
     if failed:
         raise failed[0]
     win.call("idle", timeout=5)
     settled = win.shot(f"{name}-settled")
     ignore += rects(win, moving, scale)
     bad, elements, kept, wrong = [], {}, [], []
+    new_seen = False
     for i, s in enumerate(samples):
         old = difference(s["shot"], before, ignore)[0] == 0
         diff = difference(s["shot"], settled, ignore)
-        # A click's own state, the picture it rested on while held or between clicks.
-        own = not old and diff[0] > 0 and any(difference(s["shot"], h, ignore)[0] == 0 for h in held)
-        between = not old and diff[0] > 0 and not own and not scrolling
+        between = not old and diff[0] > 0 and not scrolling
+        # The old picture again after the new one: a flash back.
+        returned = through and old and new_seen and diff[0] > 0
+        new_seen = new_seen or diff[0] == 0
         for u in s["unsettled"]:
             k = u.get("id") or u.get("path")
             e = elements.setdefault(k, {"samples": 0, "min_opacity": 1.0, "moved": False, "path": u.get("path")})
             e["samples"] += 1
             e["min_opacity"] = min(e["min_opacity"], round(u.get("opacity", 1.0), 3))
             e["moved"] = e["moved"] or "target" in u
-        wrong.append(bool(s["unsettled"] or between))
+        wrong.append(bool(s["unsettled"] or between or returned))
         if wrong[-1]:
             bad.append({"t": s["t"], "frame": s["frame"], "unsettled": len(s["unsettled"]),
-                        "between": {"pixels": diff[0], "box": diff[1], "max": diff[2]} if between else None})
+                        "between": {"pixels": diff[0], "box": diff[1], "max": diff[2]} if between else None,
+                        **({"returned": True} if returned else {})})
             kept.append({"sample": i + 1, "t": s["t"], "frame": s["frame"], "unsettled": s["unsettled"],
                          "between": bad[-1]["between"], "shot": s["shot"],
                          "previous": samples[i - 1]["shot"] if i else before, "settled": settled})
@@ -260,7 +260,7 @@ def watch(win, act, name, moving=(), scale=1.0, most=3.0, still=0.25, least=0.0,
         if not wrong[i] and not (keep and i + 1 < len(samples) and wrong[i + 1]):
             os.remove(s["shot"])
     if not bad:
-        for p in (before, settled, *held):
+        for p in (before, settled):
             os.remove(p)
     # The elements that moved, outermost first (a fading container lists every element in it).
     tops = sorted(elements.items(), key=lambda kv: len((kv[1]["path"] or "").split("/")))
@@ -268,6 +268,8 @@ def watch(win, act, name, moving=(), scale=1.0, most=3.0, still=0.25, least=0.0,
         # Everything seen, beside the pictures kept.
         with open(os.path.join(win.out, f"{name}.json"), "w") as f:
             json.dump({"samples": [{k: v for k, v in s.items() if k != "shot"} for s in samples], "elements": elements}, f, indent=1)
-    return {"ok": not bad, "samples": len(samples), "bad_samples": len(bad), "bad": bad[:6], **({"kept": kept} if keep else {}),
+    # Sampled through and never calm after the action's end: not judged (a caller reports UNJUDGED).
+    unjudged = through and not calm
+    return {"ok": not bad and not unjudged, **({"unjudged": True} if unjudged else {}), "samples": len(samples), "bad_samples": len(bad), "bad": bad[:6], **({"kept": kept} if keep else {}),
             "frames_seen": samples[-1]["frame"] if samples else 0,
             "elements": len(elements), "outermost": [{"id": k, **v} for k, v in tops[:6]]}
