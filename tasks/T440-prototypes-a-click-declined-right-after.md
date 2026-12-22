@@ -1,11 +1,11 @@
 ---
 id: T440
 title: Prototypes: a click declined right after another (x86_64, once on main)
-status: queued
+status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:58Z
+updated: 2026-12-22T06:28Z
 ---
 
 ## Goal
@@ -22,3 +22,7 @@ Two things to find out: why a click is declined at that moment (the control bein
 - [ ] Fixed where it belongs, with a check that was seen to fail first (the two clicks back to back, many times).
 - [ ] A part whose script stops on an error says which of its checks were not run.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-22T06:28Z started

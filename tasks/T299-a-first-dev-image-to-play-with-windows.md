@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T05:23Z
+updated: 2026-12-22T06:27Z
 ---
 
 ## Goal
@@ -393,3 +393,7 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - Waiting on the OS coordinator's line that it is on main.
 - 2026-12-22T05:23Z Pushed the second pin to base/kit-pins: cbbe373d, the five refs to 8af969d2 (T390, T384, T416, T410, T404 with the renderer at de03c1af), and node-host's vendor digest. Full run 50980325407, no job named.
   - Its merge waits for the kit coordinator's line that main's kit run judged the flick check; otherwise 39a88921 merges alone.
+- 2026-12-22T06:27Z Run 50980325407 on base/kit-pins cbbe373d (pins 8af969d2): green, every job, 65.0 min, no job named. G7 passes all 18 checks.
+  - T390 on the image: the strip's first commit holds its 33 points; READY went 1086 ms after start, where before it waited for the 2 s bound; no window was placed again.
+  - The shadow ratio is 0.950, where at most 0.96 is asked.
+  - Ready for the OS coordinator's merge of both pins.
