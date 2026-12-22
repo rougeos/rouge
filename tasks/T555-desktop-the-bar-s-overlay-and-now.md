@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:03Z
+updated: 2026-12-22T19:05Z
 ---
 
 ## Goal
@@ -117,3 +117,7 @@ What is not known yet and comes first, as a short written design: where each val
   - --locked build, 105 unit tests (release_decision's two new ones included), clippy -D warnings.
   - Headless on pixman and gles: system_keys (readings 1, 2, 3, 4, 6, 7), focus_feed, popup_grabs, focus_after_menu, pieces, shell, protocol: 0 failed.
   - Head and lines sent to the coordinator for the security reader's second look.
+- 2026-12-22T19:05Z The coordinator accepted the eight findings as checked (remote job 20261222-184911-ca3e).
+  - README: a held key is in no enter at the Smithay pin; the headless check is the proof (93c5539d).
+  - The second look's prompt for items 1, 2, 3 and 7 is prepared, scrubbed and scanned, and handed to the coordinator, who starts the reader.
+  - Next: the pill in the running bar, on kit/t555-bar-regions.

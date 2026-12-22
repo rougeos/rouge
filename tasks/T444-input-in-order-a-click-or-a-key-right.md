@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:02Z
+updated: 2026-12-22T19:09Z
 blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
 ---
 
@@ -326,3 +326,4 @@ The first step is a design, not code: what waits for what (presses and keys held
   - Nothing more to push. My files on the remote machine are removed once T444 is on main.
 - 2026-12-22T19:02Z Removed my files from one slot of the remote machine (248 KB: the probe scripts and logs; remote 20261222-184859-232c). The renderer clone and any files in the other slot are not reached yet: a job cannot choose its slot.
   - My work on T444 is finished. It waits on the coordinator's train run to land.
+- 2026-12-22T19:09Z Landed on main as b6e85e44 from the combined run 51137026675, read by the coordinator: the three back-to-back lines that were KNOWN now pass on both architectures (15 tries each, none lost), 39 settled lines on each, the seeded cases among them, held-bar judged on arm64 (unjudged on x86_64 by design, no compositor there). Main's run 51144959754 is the last reading.

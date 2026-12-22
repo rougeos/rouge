@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:50Z
+updated: 2026-12-22T19:09Z
 ---
 
 ## Goal
@@ -90,3 +90,12 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - backend-rune: when a batch empties the tree of an app kept with no window, closing::tree_emptied starts a thread that calls malloc_trim(0) 200 ms later, unless the window is open again by then.
   - Where it runs: after close_requested has answered Close and the window has been torn down, and never inside a frame's commit. It is compiled for glibc only, and nothing runs on other targets.
   - lifetime.py gains the cycles case: 1,000 buttons, 30 cycles. Its rooms are provisional until job 7 (run 20261222-184954-e235) measures five runs at 4 CPUs and two at 2, then the seed with the map kept.
+- 2026-12-22T19:06Z Job 7 (run 20261222-184954-e235, c76307a7): cut 1 and the release work, but 14 MB still grows over 30 cycles.
+  - Core test: 15 of 15 pass with the fix. Seeded (the tree.rs change reversed), a_tree_left_with_no_node_gives_its_map_back fails.
+  - Cycles case, 1,000 buttons, private memory in MB as start / first close / 30th close:
+  - With the fix, 4 CPUs, five runs: 33.0-34.4 / 41.8-43.3 / 56.7-58.0. Growth 13.7 to 16.1 MB.
+  - With the fix, 2 CPUs, two runs: growth 8.1 and 13.7 MB.
+  - Seeded with the map kept, 4 CPUs, two runs: 33 / 57.0-57.4 / 83.6-85.0. Growth 26.5 and 27.6 MB; the first close keeps 24 MB, against 8-10 MB with the fix.
+  - So the fix keeps 14 MB less at the first close and about 27 MB less at the 30th. The 30 cycles take 4.0 s.
+  - The verdict line cut the native figures off, so they now print on a line of their own. Job 8 (run 20261222-190641-8f4a) samples every 5 cycles to 60 to find where the remaining growth goes.
+- 2026-12-22T19:09Z The reconciler's fix landed on main as 6ff61289 from the combined run (the unit test 'unmounting the whole tree forgets every host node' passes on both architectures). The native cuts go on.

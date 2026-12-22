@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:52Z
+updated: 2026-12-22T19:09Z
 ---
 
 ## Goal
@@ -111,3 +111,4 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - PopupHost::open_fitted lays the content out in the popup's own runtime, then asks for the popup at that size.
   - The spike opens a new popup in the view that asks for it, with the anchor from the window's last layout.
   - Remote run 20261222-185210-da86 compiles it with P1 and P0 and measures both painters.
+- 2026-12-22T19:09Z Remote run 20261222-185210-da86: P3 compiles with P1 and P0. The spike's popup path stopped at once: a trace line I added borrowed the backend's state twice (fixed). The window path's numbers hold on both painters.

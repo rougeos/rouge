@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:58Z
+updated: 2026-12-22T19:05Z
 ---
 
 ## Goal
@@ -64,3 +64,6 @@ Two parts, the first small:
   - The launcher's --open paths as the bus's: verbatim, nothing folded. This is a fault on main since step 2, with its own check.
   - Empty and missing values are refused. A name holding U+FFFD is refused, as a known limit of the command line.
   - A refusal by kind raises nothing. A refusal by the app after the check still raises the window: a documented limit until the way back.
+- 2026-12-22T19:05Z started
+- 2026-12-22T19:05Z Building, on the kit coordinator's word (#2838), on kit/t558-opens with main merged (2cc24f06).
+  - Order: the proposal's build steps 1 to 6, one remote job a step, the wait bound for --from-bus measured before it is set.
