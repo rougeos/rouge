@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T12:18Z
+updated: 2026-12-22T12:34Z
 blocked: Waiting for T371 to land on main; then merge main into kit/t449-hold and push for the landing run.
 ---
 
@@ -21,10 +21,10 @@ Wanted: fingers resting on the trackpad stop a glide at once on our desktop, thr
 
 ## Done when
 
-- [ ] The compositor offers the pointer-gestures protocol's hold to the surface under the pointer and forwards the touchpad's hold begin and end; a check under the headless compositor sees them arrive.
-- [ ] The renderer's Wayland seat hears a hold and the framework stops a glide in range at once (a return past an edge is left alone, one finger does nothing, as on macOS); a behaviour check with real protocol input, seen to fail first.
+- [x] The compositor offers the pointer-gestures protocol's hold to the surface under the pointer and forwards the touchpad's hold begin and end; a check under the headless compositor sees them arrive.
+- [x] The renderer's Wayland seat hears a hold and the framework stops a glide in range at once (a return past an edge is left alone, one finger does nothing, as on macOS); a behaviour check with real protocol input, seen to fail first.
 - [ ] Measured: the time from fingers down to the glide's stop on the laptop, with the Mac hardware's coordinator; the number recorded here.
-- [ ] Read by both outside readers before it merges (a new thing a client can learn from the compositor).
+- [x] Read by both outside readers before it merges (a new thing a client can learn from the compositor).
 - [ ] The owner has tried it on the laptop; their words recorded here. Checked by the coordinator and on main.
 
 ## Log
@@ -117,3 +117,12 @@ Wanted: fingers resting on the trackpad stop a glide at once on our desktop, thr
   - Every pointer grab in the merged compositor still cancels a hold first: all six set_grab sites. Main's grips.rs changes start no grab of their own (a resize still starts in state.rs).
   - Desktop run 51051853757: green on all four parts; holds 0 failed on both renderers.
   - Kit run 51051853780: arm64 all green; shard 2 ran hold, 6 of 6 PASS. x86_64 is running.
+- 2026-12-22T12:33Z Kit run 51051853780 on 398c8a77 passed: every arm64 and x86_64 job green. Ready for the coordinator to land.
+- 2026-12-22T12:34Z checked: The compositor offers the pointer-gestures protocol's hold to the surface under the pointer and forwards the touchpad's hold begin and end; a check under the headless compositor sees them arrive.
+- 2026-12-22T12:34Z checked: The renderer's Wayland seat hears a hold and the framework stops a glide in range at once (a return past an edge is left alone, one finger does nothing, as on macOS); a behaviour check with real protocol input, seen to fail first.
+- 2026-12-22T12:34Z checked: Read by both outside readers before it merges (a new thing a client can learn from the compositor).
+- 2026-12-22T12:34Z On main as 3f53d06b, from kit run 51051853780 and desktop run 51051853757 on 398c8a77, both read by the coordinator.
+  - Kit, arm64: the six hold lines pass under our compositor (two fingers stop a glide within 2 frames, 107.6 pt after the hold was sent against a bound of 201; the list stays where it stopped; one finger glides on to 1650.1 against 1650.0 without a hold; a hold at an edge leaves the return alone). On x86_64 the part is unjudged by design, since our compositor is built for arm64 only.
+  - Desktop: four parts with 0 failed, 95 unit tests, 60 hold lines.
+  - Both outside readers read it before the merge, in two rounds.
+  - Left: the time from fingers down to the stop measured on the laptop, and the owner's try there. Both need the laptop's system to carry the next desktop pin, since the framework's side is in the image.
