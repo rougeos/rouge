@@ -13,6 +13,7 @@ use crate::mounts;
 use crate::procs;
 use crate::space;
 use crate::record::Record;
+use crate::subid;
 use crate::steps::Hook;
 use crate::steps::{self, Ctx, Images, NewAccount, Res};
 use crate::store::Area;
@@ -125,9 +126,23 @@ fn record(name: &str) -> Result<Record, String> {
     svc().area.read_record(name)?.ok_or_else(|| format!("{name}: no such account"))
 }
 
+/// After any change: the records served to the rest of the system, the
+/// IDs given this boot, and the subordinate ID files (task T215). One at a
+/// time, so the last to run writes what it read last.
 fn refresh() {
+    static L: Mutex<()> = Mutex::new(());
+    let _l = L.lock().unwrap_or_else(|e| e.into_inner());
     match svc().area.records() {
-        Ok(v) => *svc().snap.write().unwrap_or_else(|e| e.into_inner()) = v,
+        Ok(v) => {
+            if let Err(e) = subid::note_given(&v) {
+                eprintln!("subordinate IDs: {e}");
+            }
+            match subid::write(&v) {
+                Ok(notes) => notes.iter().for_each(|n| eprintln!("subordinate IDs: {n}")),
+                Err(e) => eprintln!("subordinate IDs: {e}"),
+            }
+            *svc().snap.write().unwrap_or_else(|e| e.into_inner()) = v;
+        }
         Err(e) => eprintln!("records: {e}"),
     }
 }
@@ -270,6 +285,10 @@ fn op_create(req: &Value) -> R {
         let mut used: Vec<u32> = svc().area.records()?.iter().map(|r| r.uid).collect();
         used.extend(unreadable_ids.iter().copied());
         used.extend(sys_ids.iter().copied());
+        // Nor an ID given to an account since this boot: its subordinate
+        // IDs go with it, and a wiped account's files outside its folder
+        // (in memory only) last until the next start (task T215).
+        used.extend(subid::given()?);
         let uid = (UID_MIN..=UID_MAX).find(|u| !used.contains(u)).ok_or("no free user ID")?;
         let mut made = steps::create(&ctx(), &NewAccount {
             user: name,
@@ -410,7 +429,7 @@ fn signout_locked(name: &str) -> R {
             std::fs::symlink_metadata(format!("{}/user", folder::home_of(name))).map_err(|m| format!("{e}; and the folder's owner: {m}"))?.uid()
         }
     };
-    let signalled = procs::end_programs(uid)?;
+    let signalled = procs::end_programs(procs::Ids { uid, sub: subid::range(uid) })?;
     let ended = t0.elapsed().as_secs_f64();
     // Space and close, in the order of `space::sign_out` (spec 26 sections
     // 6.6 and 10): forgotten; the folder's lock; the flush; the shrink and
