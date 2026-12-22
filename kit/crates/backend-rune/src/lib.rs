@@ -395,10 +395,12 @@ impl Backend for RuneBackend {
         let seq = batch.seq;
         let b = Arc::new(batch);
         rows::submitted(b.clone());
+        busy::batch_submitted();
         h.update_if(move |host, tx| {
             rows::applying(seq);
             let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
             let changed = host.apply_batch(batch, tx);
+            busy::batch_applied();
             shell::after_batch(host);
             rows::applied(seq);
             present::applied(seq);

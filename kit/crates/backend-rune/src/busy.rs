@@ -132,6 +132,37 @@ pub fn connected() {
     WAITING_SINCE.store(0, Ordering::Release);
 }
 
+// ------------------------------------------------------------------ an answer outstanding
+//
+// The inspect interface's `act` names a node as it is once the app has answered every event sent
+// before it (T440): until then the renderer's tree is the one from before the app's answer, and
+// a press on a control that answer enables is refused (inspect.rs, `act`).
+
+/// Batches the app has submitted, and those the interface thread has applied.
+static SUBMITTED: AtomicU64 = AtomicU64::new(0);
+static APPLIED: AtomicU64 = AtomicU64::new(0);
+
+/// A batch from the app was handed to the interface thread.
+pub fn batch_submitted() {
+    SUBMITTED.fetch_add(1, Ordering::AcqRel);
+}
+
+/// The interface thread applied a batch.
+pub fn batch_applied() {
+    APPLIED.fetch_add(1, Ordering::AcqRel);
+}
+
+/// The events the app has not answered (none while it is gone, or runs on the interface thread,
+/// where nothing pings it), and the batches it sent that are not applied yet.
+pub fn outstanding() -> (u64, u64) {
+    let events = if GONE.load(Ordering::Acquire) || crate::rows::js_here() {
+        0
+    } else {
+        SENT.load(Ordering::Acquire).saturating_sub(ANSWERED.load(Ordering::Acquire))
+    };
+    (events, SUBMITTED.load(Ordering::Acquire).saturating_sub(APPLIED.load(Ordering::Acquire)))
+}
+
 /// The window has closed; the app's thread is expected to end with the process.
 pub fn closing() {
     CLOSING.store(true, Ordering::Release);
