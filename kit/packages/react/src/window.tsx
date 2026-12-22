@@ -20,6 +20,7 @@ export interface WindowProps {
    *  windows (D501: a close the person asks for retires it). Until it is removed and rendered
    *  again, it draws nothing. */
   readonly onClose: () => void;
+  /** The window's content, mounted while the window is open. */
   readonly children?: ReactNode;
 }
 

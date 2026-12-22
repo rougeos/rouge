@@ -48,8 +48,9 @@ BUNDLE = os.path.join(HERE, "app", "dist", "lifetime.mjs")
 KEPT = {"id": "io.rouge.test.Lifetime", "runsWithoutWindow": True}
 PLAIN = {"id": "io.rouge.test.Lifetime"}
 REOPENS = 5
-# A reopen's first frame: 1.3 to 5.9 ms in the container (T486's measure, the demo at 800x600);
-# the bound is for a loaded runner, far under a cold start's 60 ms there.
+# A reopen's first frame, its content mounted again: 5.1 to 10.7 ms in the workflow's container
+# on the remote machine (arm64), against 48 to 57 ms for a cold start there (tests/bench/
+# lifetime.py). The bound is for a loaded runner, still under any cold start.
 REOPEN_MS = 50
 # The kept process's private memory with no window. Set from this check's own figure in the
 # workflow's container (see the PASS line), with room argued in the docs (docs/ci.md, `lifetime`).

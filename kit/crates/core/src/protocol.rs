@@ -560,6 +560,7 @@ impl Request {
 #[serde(rename_all = "lowercase")]
 pub enum ClosingReason {
     /// The person closed the app's last window (its close button, the window menu, a shortcut).
+    /// Never for an app that runs without a window, whose window's close leaves its process.
     Closed,
     /// The app was asked to quit with its windows open: its Quit command, the Dock, its own call.
     Quit,
