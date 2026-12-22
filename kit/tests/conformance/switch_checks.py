@@ -10,6 +10,16 @@ from demo_checks import t_accessibility, t_accessibility_tree
 
 SWITCH_BUDGET_FRAMES = 6    # any one switch, press to the frame that shows the entry (100 ms at 60 Hz)
 SWITCH_MEDIAN_FRAMES = 2    # the median switch
+# Entries judged against a budget of their own, on both visits; every other entry keeps
+# SWITCH_BUDGET_FRAMES. Panning (entries/scrolling.canvas.tsx) is a stress fixture: a two-pane grid
+# of about 3,300 ops and 1,667 elements, the canvas's largest by far, whose React render alone is
+# half of every switch to it. On the hosted runners (T356, run 50854506612, arm64, speed ratio
+# 1.11, about 4 cores free) its first visit took 4.9 to 5.5 frames and its revisit 6.7 to 6.9,
+# in the judged pass and the assistive one: over 6 with nothing wrong (on 4 held cores of the
+# remote build machine, 2 to 3 frames, with no major GC in either visit). 8 frames passes those
+# runs with a frame to spare and fails a regression of two frames; its size is the fixture's, so
+# its budget is its own, and nobody else's limit is widened (docs/ci.md, "Unjudged by speed").
+OWN_BUDGET_FRAMES = {"Panning": 8}
 # Judged only when the cores everything else used while the switches were timed leave this many
 # free, and the canvas's threads waited for a core no longer than this per switch (T075; the
 # calibration is in switch_run's docstring). The variables are for testing that path.
@@ -56,7 +66,8 @@ def switch_measure(rounds=2, name="switch", health=False):
             time.sleep(0.1)
         others = Others(p.pid)
         b = subprocess.run([sys.executable, os.path.join(kit, "tests", "bench", "switch.py"), run, "--rounds", str(rounds),
-                            "--check", str(SWITCH_BUDGET_FRAMES)], capture_output=True, text=True, timeout=600)
+                            "--check", str(SWITCH_BUDGET_FRAMES),
+                            *(f"--budget={k}={v}" for k, v in OWN_BUDGET_FRAMES.items())], capture_output=True, text=True, timeout=600)
         others.stop()
         lines = [json.loads(l) for l in b.stdout.splitlines() if l.startswith("{")]
         h = None
@@ -79,8 +90,9 @@ def t_switch():
 def switch_run(suffix=""):
     """Switching entries in the canvas (apps/canvas, its own entries: the standard set), in dev
     mode as the owner uses it: every switch, first visit and repeat, from the press reaching
-    JavaScript to the frame that shows the new entry, within SWITCH_BUDGET_FRAMES frames of 60 Hz,
-    and the median within SWITCH_MEDIAN_FRAMES (tests/bench/switch.py).
+    JavaScript to the frame that shows the new entry, within SWITCH_BUDGET_FRAMES frames of 60 Hz
+    (an entry of OWN_BUDGET_FRAMES within its own, its two visits printed as `own_budgets`), and
+    the median within SWITCH_MEDIAN_FRAMES (tests/bench/switch.py).
 
     The times are wall times, so they hold only on a machine with cores to spare. What decides is
     how many cores everything else used while the switches were timed (kitapp.Others: busy CPU
@@ -125,8 +137,12 @@ def switch_run(suffix=""):
               f"  view {v['viewMs'] if v['viewMs'] is not None else '?':>6}  built {v['built'] if v['built'] is not None else '?':>5}  {v['entry']}", flush=True)
     free = None if o.cores is None else round(o.cpus - o.cores, 2)
     wait = None if o.waited_ms is None or not s.get("switches") else round(o.waited_ms / s["switches"], 1)
-    seen = {"speed_ratio": speed.get("ratio"), "react_ms": speed.get("reactMs"), "switches": s.get("switches"), "median_frames": s.get("median_frames"), "worst_frames": s.get("worst_frames"),
-            "late": s.get("late"), "missing": s.get("missing"), "others_cores": o.cores, "free_cores": free, "cores": o.cpus,
+    # Panning's render over its morning's, beside the gauge's ratios: every job a data point (T438).
+    pan = next((v["renderMs"] for v in firsts if v["entry"].endswith("#Panning") and v["renderMs"]), None)
+    pan_ref = (speed.get("reference") or {}).get("panningMs")
+    seen = {"speed_ratio": speed.get("ratio"), "speed_ratios": speed.get("ratios"), "panning_ratio": round(pan / pan_ref, 2) if pan and pan_ref else None,
+            "react_ms": speed.get("reactMs"), "switches": s.get("switches"), "median_frames": s.get("median_frames"), "worst_frames": s.get("worst_frames"),
+            "late": s.get("late"), "own_budgets": s.get("own_budgets"), "missing": s.get("missing"), "others_cores": o.cores, "free_cores": free, "cores": o.cpus,
             "own_cores": o.own_cores, "wait_ms_per_switch": wait, "load": loadavg(),
             "slowest_first_visits": firsts[:5], "stderr": m["stderr"][-300:]}
     whole = bool(s) and s.get("switches", 0) >= 20 and not s.get("missing")

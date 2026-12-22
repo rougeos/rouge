@@ -7,6 +7,14 @@
 import type { Key, ReactNode, Ref } from "react";
 import type { HostNode } from "./reconciler.ts";
 
+/** Text a host prop takes: a string, or a message value (@rouge-kit/intl, D217), which the
+ *  reconciler makes a string where it is sent. */
+export interface MessageText {
+  readonly message: string;
+  toString(): string;
+}
+export type HostText = string | MessageText;
+
 /** The compiled form of `className`, produced at build time by @rouge-kit/style. */
 export type CompiledStyle = Readonly<Record<string, unknown>>;
 
@@ -68,7 +76,7 @@ export interface BaseProps {
   testID?: string;
   id?: string;
   role?: Role;
-  "aria-label"?: string;
+  "aria-label"?: HostText;
   /** `"mixed"`: neither on nor off (reported as mixed; selects `checked:` styles). */
   "aria-checked"?: boolean | "mixed";
   "aria-disabled"?: boolean;
@@ -118,6 +126,10 @@ export interface BaseProps {
   forceState?: ("press" | "focus")[];
   disabled?: boolean;
   focusable?: boolean;
+  /** Takes the keyboard focus as it appears when nothing in the window has it: a field (T353),
+   *  or a focusable element such as a list, the panel a window starts in (T094). The first
+   *  element of a change that asks takes it, never inside `ignoresAutoFocus`. */
+  autoFocus?: boolean;
   /** Spring for layout and paint changes: [duration in s, bounce]. */
   spring?: [number, number];
   /** Animate layout changes (position and size) on a default spring. */
@@ -177,6 +189,13 @@ export interface BaseProps {
    *  does (an app's own bar); the controls and fields inside it keep their presses, and a double
    *  press does what the platform does on a title bar. Elsewhere it does nothing. */
   movesWindow?: boolean;
+  /** An element inside this one, at any depth, that asks for the focus at start (`autoFocus`: a
+   *  field, a list) does not take it as it appears: for a preview of an app's screen (the
+   *  canvas's stage).
+   *  A press on the field takes the focus as everywhere. Tab moves it as everywhere. A focus
+   *  the app asks for (`native.focus`) is given as everywhere. A dialog's own focus as it
+   *  opens is given as everywhere. */
+  ignoresAutoFocus?: boolean;
   /** In a window opened without its title bar: the window's own controls (macOS's three
    *  buttons) go here, the first one's start edge at `start` and their vertical center at
    *  `center`, in window points from the window's top and start edge. The element is as wide as
@@ -300,7 +319,7 @@ export interface IconProps extends BaseProps {
 export interface InputProps extends BaseProps {
   value?: string;
   defaultValue?: string;
-  placeholder?: string;
+  placeholder?: HostText;
   secure?: boolean;
   multiline?: boolean;
   /** A multi-line field where Return submits and Shift+Return or Option+Return starts a new line. */
@@ -310,7 +329,6 @@ export interface InputProps extends BaseProps {
    *  correction is near certain (`correct`; until that rule exists it marks as `check` does). A
    *  secure field does nothing, whatever it is given. */
   spelling?: "off" | "check" | "correct";
-  autoFocus?: boolean;
   onChangeText?: (text: string) => void;
   onChange?: (e: { target: { value: string } }) => void;
   onSubmit?: (text: string) => void;

@@ -1,11 +1,11 @@
 ---
 id: T293
 title: Tasks app: typing in the answer field lags
-status: in-progress
+status: done
 owner: typing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:59Z
+updated: 2026-12-22T00:16Z
 ---
 
 ## Goal
@@ -92,3 +92,12 @@ To find, with measurements and not guesses: where the delay between a key and th
 - 2026-12-21T05:51Z The owner's Tasks app is restarted on main at 11eb7db3 (no answer was typed or picked in it; read from its tree first). It is up: first frame 1.3 s after launch.
 - 2026-12-21T05:59Z One more commit, 7e9b336d: the inline code run used text-code-xs, which carries a line height, and a run takes its paragraph's; the app warned once per paragraph with inline code. The run now sets its size alone.
   - remote machine: the behaviour suite 96 of 96, no such warning left; the app's pictures byte-identical before and after
+- 2026-12-22T00:16Z done
+
+## Result
+
+Closed after the board review of 2026-12-22.
+The fix is on main (11eb7db3): a key in the answer field on a long task takes about half the time it did (14.6 ms to 7.7 ms on macOS).
+The owner's Tasks app has run it since 2026-12-21 12:42Z and they have answered many tasks in it since, with no further remark on typing.
+The framework's side, a key's cost growing with the window's node count, is T297 (queued).
+If typing still lags anywhere, a word from the owner reopens it.

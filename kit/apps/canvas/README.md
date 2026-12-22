@@ -12,7 +12,7 @@ snapshot` renders each one to images in light and dark.
 ## Open it (on the Mac)
 
 ```sh
-kit/apps/canvas/dev/open                    # shows every entry under kit/
+kit/apps/canvas/dev/open                    # shows every entry under kit/ and apps/
 kit/apps/canvas/dev/open ~/code/my-app/src  # or the entries under these folders (kit/ is still copied)
 kit/apps/canvas/dev/stop                    # stops the canvas, and the VM if `open` started it
 ```
@@ -20,10 +20,14 @@ kit/apps/canvas/dev/stop                    # stops the canvas, and the VM if `o
 `open` uses the UTM VM of `desktop/dev/gpu-vm/` (create it once with the scripts there). It:
 
 1. starts the VM if it is not running, and puts the UTM window back to its last size (or fills the main display);
-2. copies `kit/` and the folders you name onto the guest's own disk (the shared folder is about 100 times slower);
+2. copies the workspace (the repository's `package.json` and lock, `kit/` and `apps/`) and the folders you name onto the guest's own disk, under `~/rouge` (the shared folder is about 100 times slower);
 3. builds what is stale there (`npm ci` when the lock file changed, the fonts, the native module);
 4. starts sway on the VM's display with the canvas full screen, natural scrolling, and the display following the UTM window (below);
 5. keeps copying every file you save on the Mac into the guest (`dev/sync-watch.mjs`, one SSH connection), so the canvas reloads it.
+
+Not run since the workspace moved to the repository's root (T244, 2026-12-22): the guest's copy
+moved from `~/kit/src` to `~/rouge/kit`, which `open` does once by itself, keeping the build
+(`dev/lib.sh`, `guest_move_old_copy`; it refuses, touching nothing, when both folders exist).
 
 The first run builds the native module, which takes about 6 minutes. After that `open` takes 3 to 90 s, depending on what changed. Use the canvas in the UTM window: the pointer and keyboard go to it.
 
@@ -166,6 +170,7 @@ An entry goes in the first top-level group that fits, as `Group/Subgroup`:
 | `Code examples` | The pages that show a component's code beside what it draws | |
 | `Patterns` | Components put together the way apps put them: a toolbar, windows on a desktop | `Patterns/Toolbar` |
 | `Prototypes` | Whole apps and screens | `Prototypes/Files` |
+| `Apps` | Our apps made with `kit-react create` (`kit/docs/making-an-app.md`), one subgroup per app, named after it; the template app's is `Apps/Template` | `Apps/Template` |
 | `Lab` | Measurements, trials, and the fixtures that checks open (those are `hidden`) | `Lab/Fixtures` |
 
 Titles are in sentence case. An entry that sets choices side by side for the owner to pick from
@@ -181,6 +186,11 @@ The variants grid has two forms:
 Rows and columns are objects whose keys become the labels.
 
 Style entries as in an app, with Tiwi components (`kit/docs/component-style.md`); the classes are compiled at build time (`packages/style`).
+
+An entry is a preview, so its fields do not take the focus at start. A field that asks for it
+(`shouldAutoFocus`) does not take it in the canvas, because the stage ignores focus at start
+(`ignoresAutoFocus`, T353). The canvas keeps its keys: D, and the arrows through the entries. A
+check that needs a field's focused state presses the field, or focuses it through the inspect.
 
 ### Fake data
 

@@ -103,8 +103,7 @@
   --caret-width: 2px;
   --caret-radius: 1px;
   --caret-extent: 1;          /* the whole line box (T207); a smaller number is a share of it,
-                                 centred; 1.21em a height in em, centred; `font` hangs it from the
-                                 baseline, the font's ascender to descender (T048 to T207) */
+                                 centred; 1.21em a height in em, centred */
   --caret-on: 500ms;          /* solid */
   --caret-fade-out: 150ms;
   --caret-off: 200ms;         /* hidden */
@@ -232,6 +231,14 @@
   /* The unified layout's content card (rounded-window-card): inset 8 from the window's right and
      bottom edges, so concentric with its corner, the window radius less the inset (never under 8). */
   --radius-window-card: 10px;
+
+  /* ------------------------------------------------------------------ corner smoothing
+     A pill's longer, smoother end (corner-smoothing-*, with corner-continuous and rounded-full):
+     each end runs 1 + s times the half height along the long edge and leaves it with its
+     curvature growing from nothing (exponent 2 + 2s); s = 0 is today's end. One value, named
+     for its place, by the owner's choice (T347): the black pills that grow out of the bar.
+     Every other pill keeps today's end. */
+  --corner-smoothing-bar-pill: 0.25;
 
 
   /* ------------------------------------------------------------------ borders */

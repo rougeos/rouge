@@ -2,10 +2,10 @@
 id: T340
 title: Session: our own portal backend, the system appearance (Settings) first
 status: queued
-owner: unassigned agent
+owner: unassigned
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:48Z
+updated: 2026-12-22T04:58Z
 ---
 
 ## Goal
@@ -26,3 +26,7 @@ Placed behind the session's bar, dock and Settings app.
 - [ ] Our apps and shell surfaces, a GTK app and a Qt app on the image all follow one setting, changed while they run; checked in the headless session and on the image
 - [ ] Both outside readings done and their findings fixed test-first, before it merges
 - [ ] Where the setting is stored and who may change it is decided with the Settings app's design
+
+## Log
+
+- 2026-12-22T04:58Z assigned: unassigned

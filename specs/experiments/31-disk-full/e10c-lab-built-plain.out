@@ -1,0 +1,10 @@
+[09:58:44] E10 part c ['1024']; kernel 7.4.0; btrfs-progs v7.3
+[09:58:46] outer: 8589934592 on /dev/loop1, discard=async; kernel 7.4.0; btrfs-progs v7.3
+[09:58:47] c margin 1024.0 MiB, compress=zstd:1,discard=async : used 1024.0 of 2048.0 MiB; partition free set to 2048.0 MiB (aim 2048.0); image allocated 1036.0 MiB
+[09:58:55] c rounds: ['r0: 68 files, stopped by Disk quota exceeded', 'r1: 83 files, stopped by Disk quota exceeded', 'r2: 68 files, stopped by Disk quota exceeded', 'r3: 59 files, stopped by Disk quota exceeded', 'r4: 37 files, stopped by Disk quota exceeded', 'r5: 33 files, stopped by Disk quota exceeded', 'r6: 20 files, stopped by Disk quota exceeded', 'r7: 12 files, stopped by Disk quota exceeded', 'r7 small files: Input/output error at 1772', "r7 syncfs: sync: error syncing '/scratch/e10/mnt-c/home/user': Input/output error", 'r7: READ-ONLY']
+[09:58:55] c after 8 s: read-only True; partition free 0.0 MiB; image allocated 3083.9 MiB; quota usage 1943.6 MiB; kernel lines: 24 ['[  426.383969] critical space allocation error, dev loop2, sector 896224 op 0x1:(WRITE) flags 0x1800 phys_seg 59 prio class 2', '[  426.384277] BTRFS warning (device dm-1): bdev /dev/mapper/t452q-c unexpected block io error: 3', '[  426.384278] BTRFS warning (device dm-1): bdev /dev/mapper/t452q-c unexpected block io error: 3', '[  426.384278] BTRFS warning (device dm-1): bdev /dev/mapper/t452q-c unexpected block io error: 3', '[  426.384279] BTRFS warning (device dm-1): bdev /dev/mapper/t452q-c unexpected block io error: 3', '[  426.384282] BTRFS warning (device dm-1): bdev /dev/mapper/t452q-c unexpected block io error: 3']
+[09:58:55] c umount rc 0 
+[09:58:55] c probes (64 MiB accepted by write() without fsync, one a round): 7 accepted, 0 missing or different after the remount []
+[09:58:55] c verdict margin 1024.0 MiB: 21 files fsynced and remembered, 0 missing or different []; kernel errors 24; read-only during the run True
+[09:58:56] c scrub: Error summary:    no errors found
+[09:58:56] teardown done; loops left: 0, maps left: 0

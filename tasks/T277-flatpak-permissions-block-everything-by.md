@@ -2,10 +2,11 @@
 id: T277
 title: Flatpak permissions: block everything by default, then an audit of each one (A keep, B tweak, C remove)
 status: in-progress
-owner: agent (OS, delegated)
+owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T12:10Z
+updated: 2026-12-22T00:51Z
+blocked: No agent is on it. The mechanism is on main; the one open item is the trial with three real Flathub apps under the ceiling (M9). It waits for a slot after the containers work; the core-apps trial ran two Flathub apps under the ceiling on 2026-12-22 (T288), which is not this item
 ---
 
 ## Goal
@@ -270,3 +271,5 @@ Lean: 1
   - P4: the appearance settings given; I review exactly what the portal hands out (T345). The trash is not named in the answer: read as given, to be confirmed in that review.
   - P5: a switch's start depends on where the app comes from; dangerous permissions could start off (Q141, Q142).
   - The product's list waits for the review. This task stays open for its item 3 only
+- 2026-12-22T00:51Z assigned: coordinator
+- 2026-12-22T00:51Z blocked: No agent is on it. The mechanism is on main; the one open item is the trial with three real Flathub apps under the ceiling (M9). It waits for a slot after the containers work; the core-apps trial ran two Flathub apps under the ceiling on 2026-12-22 (T288), which is not this item

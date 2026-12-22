@@ -234,6 +234,12 @@ fn crop_of(w: &Window) -> Option<Size<i32, Logical>> {
     with(w, |m| if m.mode == Mode::Normal { m.crop.map(|c| c.size) } else { None })
 }
 
+/// The place and size a window in another mode goes back to (its home at
+/// a change of scale, T361).
+pub fn saved_of(w: &Window) -> Option<Rectangle<i32, Logical>> {
+    with(w, |m| m.saved)
+}
+
 /// The person starts resizing the window: they have chosen a size, so a
 /// crop no longer stands.
 pub fn crop_clear(w: &Window) {
@@ -534,6 +540,7 @@ impl Comp {
                 let root = tl.wl_surface().clone();
                 let popups: Vec<_> = PopupManager::popups_for_surface(&root).map(|(p, _)| p).collect();
                 for p in popups {
+                    tracing::debug!(target: "rouge_compositor::popup_grab", "popup of window {} dismissed: input taken back", crate::state::win_id(w));
                     let _ = PopupManager::dismiss_popup(&root, &p);
                 }
             }
@@ -560,12 +567,17 @@ impl Comp {
         }
         if end_keyboard {
             keyboard.unset_grab(self);
-            // The keyboard was on the popup: back to its toplevel (keys
-            // still reach the client, as designed).
-            if let Some(root) = root.filter(|r| r.is_alive()) {
-                let on_popup = keyboard.current_focus().is_some_and(|f| f != root && f.client().map(|c| c.id()).as_ref() == client);
+            // The keyboard was on the popup (or on what is left of it): back
+            // to its toplevel if that is a window on screen (keys still
+            // reach the client, as designed), else on (T441).
+            if let Some(root) = root {
+                let on_popup = keyboard.current_focus().is_some_and(|f| f != root && (!f.is_alive() || f.client().map(|c| c.id()).as_ref() == client));
                 if on_popup {
-                    keyboard.set_focus(self, Some(root), smithay::utils::SERIAL_COUNTER.next_serial());
+                    if root.is_alive() && self.window_of(&root).is_some() {
+                        keyboard.set_focus(self, Some(root), smithay::utils::SERIAL_COUNTER.next_serial());
+                    } else {
+                        self.keyboard_to_top();
+                    }
                 }
             }
         }
@@ -843,11 +855,15 @@ impl Comp {
     /// client follows. Returns the size to configure.
     fn mode_restore(&mut self, w: &Window) -> Option<Size<i32, Logical>> {
         let saved = with(w, |m| m.saved.take());
-        let r = match saved {
-            Some(r) => self.on_usable(r, bar_of(w)),
+        // A change of scale while it was in the mode kept the saved place
+        // as its home (T361): fitted to the area as it is now.
+        let home = self.home_restore(w);
+        let r = match (home, saved) {
+            (Some(r), _) => self.on_usable(r, bar_of(w)),
+            (None, Some(r)) => self.on_usable(r, bar_of(w)),
             // It never was Normal on the output (it mapped maximized or
             // fullscreen): two thirds of the usable area, centered.
-            None => {
+            (None, None) => {
                 let u = self.usable_rect();
                 let (uw, uh) = (u.size.w as i64, u.size.h as i64);
                 let s = Size::from(((uw * 2 / 3).max(1) as i32, (uh * 2 / 3).max(1) as i32));
@@ -870,9 +886,14 @@ impl Comp {
     /// server frame) between the usable area's top and `MOVE_REACH` points
     /// above the output's bottom (ruling 5).
     pub fn mode_reach(&self, w: &Window, at: Point<i32, Logical>) -> Point<i32, Logical> {
+        self.mode_reach_sized(w, at, crate::shape::geometry(w).size)
+    }
+
+    /// `mode_reach` for the window at `size` (the one it is being asked to
+    /// take).
+    pub fn mode_reach_sized(&self, w: &Window, at: Point<i32, Logical>, size: Size<i32, Logical>) -> Point<i32, Logical> {
         let out = self.output_rect();
         let u = self.usable_rect();
-        let size = crate::shape::geometry(w).size;
         let bar = if w.toplevel().is_some_and(crate::decorations::decorated) { crate::decorations::BAR as i64 } else { 0 };
         let (ox, ow, oy, oh) = (out.loc.x as i64, out.size.w as i64, out.loc.y as i64, out.size.h as i64);
         Point::from((

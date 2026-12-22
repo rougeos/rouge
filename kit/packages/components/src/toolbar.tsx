@@ -32,6 +32,7 @@ import { tiwi } from "@rouge-kit/style";
 import { useContext, type FC, type ReactNode } from "react";
 import { ControlSizeContext, ToolbarSizeContext } from "./scale.ts";
 import { InToolbar } from "./toolbar-context.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -39,14 +40,14 @@ import { InToolbar } from "./toolbar-context.ts";
 
 export interface ToolbarProps {
   /** The toolbar's accessible name. */
-  readonly label?: string;
+  readonly label?: Text;
   readonly testID?: string;
   readonly children?: ReactNode;
 }
 
 export interface ToolbarTitleProps {
-  readonly title: string;
-  readonly subtitle?: string;
+  readonly title: Text;
+  readonly subtitle?: Text;
   readonly testID?: string;
 }
 

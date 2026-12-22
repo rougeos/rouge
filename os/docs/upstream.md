@@ -26,6 +26,14 @@ What a report of the first row would rest on is in task T270's log: the table of
 
 One more finding in Flatpak waits for the owner's answer on task T277 (whether it is reported to its project first). Nothing about it is written here until then.
 
+## Observed, no patch
+
+Behaviour we work around without changing the project's source. Each could be reported; none has been.
+
+| Project (version we pin) | What we saw | What we do instead |
+| --- | --- | --- |
+| bootc (1.17.6), composefs backend | Its check of free space before an update asks for the sum of the compressed sizes of all the target's layers (2.1 GB on 2026-12-21), whatever the update will fetch or write: an update that fetched 214 MB and wrote 485 MB was held to 2.1 GB, and one that changed most of the image wrote 4.4 GB after passing the same check. The number is too large for a small update and too small for a large one. | `rouge-update` asks the account service for the room before it starts the updater (task T262; `specs/31-folders-and-free-space.md`). |
+
 ## Ours to carry
 
 Changes that are a design of ours and not a fault of the project. Each could be proposed as a feature one day; none is a patch to send as it is.

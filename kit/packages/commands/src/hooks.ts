@@ -1,6 +1,7 @@
 // The hooks a part of the interface uses (docs/commands.md, "In TSX"): a handler for a command in
 // the current scope, a command as a control reads it, and the window's registry.
 import { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { Text } from "@rouge-kit/intl";
 import { titleOf, type Command, type InputOf } from "./command.ts";
 import type { MenuBarMenu } from "./menu.ts";
 import { CommandRegistry, type CommandScopeNode } from "./registry.ts";
@@ -20,7 +21,7 @@ export interface CommandPlace {
 /** A command as a control reads it. */
 export interface CommandControl<I> {
   readonly id: string;
-  readonly title: string;
+  readonly title: Text;
   /** The stroke shown for it on this platform, in the components' notation ("Shift+Mod+N"). */
   readonly shortcut: string | undefined;
   readonly isEnabled: boolean;

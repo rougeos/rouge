@@ -197,7 +197,9 @@ Props are defined by what they mean, not by any renderer's types.
 | `overlay` | Draw the node in the window's overlay layer, placed against an anchor node, a point or the window: `{anchor, at, side, align, gap, margin, fit, modal, outside, restore, passive}` ([overlays.md](overlays.md)). |
 | `text` | A `text` node's own text (instead of `raw` children). A `text` with children is a paragraph: its content is its children in order (`raw` text, `text` runs, `icon`s), and it carries no `text` of its own. A run takes only text styles (size, weight, colour, italic, monospace, letter spacing, ligatures, tabular digits, underline), a pressed colour and a keyboard focus ring; the core ignores the rest, with a warning on standard error naming the property and the element. A run with the press bit in `ev` is a link: a Tab stop, pressed by the pointer, Return or Space (`press` with the run's id). An icon in a paragraph is one em of its run, centred on its capitals, in its run's colour. |
 | `slot` | A run's name for its place in a message: an arrangement the core gives the paragraph (localization) fills this run with its words by this name (`kit_core::paragraph`). |
-| `value`, `placeholder`, `secure`, `multiline`, `autofocus` | An input's initial text and configuration. |
+| `value`, `placeholder`, `secure`, `multiline` | An input's initial text and configuration. |
+| `autofocus` | An element that takes the keyboard focus as it appears: an input, or a focusable element such as a list (T094). It is the first such element that a batch creates, and only when nothing in the window has the focus and the batch moves none. It never takes it this way inside an `ignores_autofocus` node. On an input in a modal, it is the control the modal focuses as it opens. |
+| `ignores_autofocus` | An element inside this node, at any depth, that has `autofocus` does not take the focus as it appears; this is for a preview, such as the canvas's stage. Nothing else changes: a press, Tab, a focus the app asks for, and a modal's own focus as it opens work as everywhere. |
 | `spelling` | What an input does with misspelled words, with the platform's spell checker: `check` marks them; `correct` also corrects a typing slip when the correction is near certain (D216), and until that rule exists marks exactly as `check` does; absent (or `off`) does nothing. Never anything in a `secure` input, whatever it is given (its text is not handed to a checker). |
 | `return_submits` | A multi-line input where Return submits and Shift+Return or Option+Return starts a new line (a compose field); without it Return starts a line and Command+Return submits. |
 | `spring` | `[duration, bounce]`: in an animated batch, move this node's layout and paint changes on this spring ("Motion"). |
@@ -271,7 +273,7 @@ window's own controls go (`window_controls`), and says how round the window's co
 
 The Rust interface (designed, specs/13-app-framework.md, section 5) takes the same names: the
 window spec's `title_bar` and the element builders `.moves_window()` and
-`.window_controls(start, center)`.
+`.window_controls(start, center)`; likewise `.ignores_autofocus()` for a node's `ignores_autofocus`.
 
 ### Style objects
 
@@ -369,6 +371,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `error` | `message` |
 | `ping` | `seq`: answer with `pong(seq)` on reaching it. Worker model only, and only while events wait for the app (docs/threads.md, "Busy state") |
 | `closed` | |
+| `closing` | `reason` (`closed`, `quit`, `ended`): the process is about to end; answer with `closingDone()` when the app's handlers have settled, or it ends at the bound (200 ms; docs/app-structure.md, "When the process ends") |
 
 ### Merged events
 
@@ -403,6 +406,7 @@ The host does not merge: a client in another language receives every event.
 | `{"op":"scroll","id":N}` | The offset `[x, y]` of a list, a template list, or a scroll view that reports its scrolling (`onScroll` or `scrollValue`): `[0, 0]` from its first build, before any scroll. `null` for any other node (`native.scroll`). |
 | `{"op":"value","name":S}` | A published value (`scroll_value`, `drag`), or `null`. |
 | `{"op":"appearance","dark":true\|false\|null}` | Test only: overrides the light or dark appearance (`null` follows the system). Stands in for the desktop's colour-scheme signal. |
+| `{"op":"language","tag":S\|null}` | The app's language as a BCP 47 tag, for the whole process (D217): the text engine shapes and falls back in it (which regional forms Han takes, which font a script falls back to). The renderer sends it before the first commit and on each change of language (`@rouge-kit/intl`). Returns `null`. |
 | `{"op":"marks"}` | Start-up marks from the backend, as wall-clock milliseconds, for measurements. |
 | `{"op":"launch","launch":"native"\|"chosen"}` | How fast a flick's glide starts, for the whole process: `native` (the default) or the launch first chosen (docs/scrolling.md). Used by the canvas's scrolling entry. |
 | `{"op":"lift-return","lift":"native"\|"earlier"}` | How much of the fingers' speed a lift past an end carries into the spring back, for the whole process: `native` (the default) or the earlier, deeper one (docs/scrolling.md, "A lift past an end"). Used by the canvas's scrolling entry. |

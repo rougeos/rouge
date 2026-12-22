@@ -14,6 +14,7 @@ each entry's first visit, the later ones repeat visits), and reports per switch:
 
     python3 tests/bench/switch.py RUNDIR [--rounds N] [--only SUBSTR] [--hz 60]
     python3 tests/bench/switch.py RUNDIR --check FRAMES      # conformance: exit 1 if a switch is late
+        [--budget ENTRY=FRAMES ...]                         # an entry judged against a budget of its own
 
 RUNDIR holds inspect.sock, canvas.log (the canvas's output) and, optionally, frames.jsonl.
 The load average is recorded with each switch: a figure above the machine's core count means
@@ -165,6 +166,8 @@ def main():
     ap.add_argument("--only")
     ap.add_argument("--hz", type=float, default=60.0)
     ap.add_argument("--check", type=float, help="fail when a switch takes more than this many frames")
+    ap.add_argument("--budget", action="append", default=[], metavar="ENTRY=FRAMES",
+                    help="with --check: the entry named ENTRY (after the '#' of its id) has this budget instead")
     a = ap.parse_args()
     period = 1000.0 / a.hz
     c = Canvas(a.run)
@@ -185,8 +188,13 @@ def main():
                "median_frames": statistics.median(got) if got else None, "worst_frames": max(got) if got else None,
                "load": loadavg()}
     if a.check is not None:
-        late = [{"entry": r["entry"], "round": r["round"], "frames": r["toPresentedFrames"]} for r in recs if r.get("toPresentedFrames", 1e9) > a.check]
+        own = {k: float(v) for k, v in (b.split("=", 1) for b in a.budget)}
+        limit = lambda entry: own.get(entry.rsplit("#", 1)[-1], a.check)
+        late = [{"entry": r["entry"], "round": r["round"], "frames": r["toPresentedFrames"]} for r in recs if r.get("toPresentedFrames", 1e9) > limit(r["entry"])]
         summary["budget_frames"], summary["late"] = a.check, late
+        if own:
+            summary["own_budgets"] = [{"entry": r["entry"], "round": r["round"], "frames": r.get("toPresentedFrames"), "budget": limit(r["entry"])}
+                                      for r in recs if r["entry"].rsplit("#", 1)[-1] in own]
     print(json.dumps(summary), flush=True)
     if a.check is not None and (summary["late"] or missing):
         sys.exit(1)

@@ -91,7 +91,7 @@ given in `KIT_INSPECT`, answered with `{"ok": …}` or `{"error": "…"}`.
 | --- | --- |
 | `{"op":"tree"}` | The tree as the platform's accessibility sees it: nodes with `id` (our `id` prop), `role` (our role names), `label`, `value`, `bounds` `[x, y, w, h]` in window points, `states`, `misspelled` (a text field's words marked as misspelled, in order; absent when none) and `children`. |
 | `{"op":"commands"}` | The window's commands as its registry last published them ([commands.md](commands.md)): the platform, each command with its `id`, `title`, `shortcuts`, `isEnabled`, `isClaimed`, `isChecked`, `handlers` and `hasConflict`, the menus as drawn, and the last errors. `null` for an app that has no command registry. |
-| `{"op":"act","id":S,"action":"press"\|"focus"}` | Perform an accessibility action on a node by id. |
+| `{"op":"act","id":S,"action":"press"\|"focus"}` | Perform an accessibility action on a node by id, on the node as it is once the app has answered every event sent before the request (T440): it first waits, up to 2 s, until the app has answered them and every batch it sent is applied, then acts. A refusal ("target declined action") is retried while an answer is outstanding and for 200 ms after, within the 2 s; its error then says which: "still refused N ms after the app had answered every earlier event", or "the app had not answered after N ms: E events unanswered, B batches not applied". |
 | `{"op":"snapshot","path":P}` | Write a PNG of the window as the backend drew it. |
 | `{"op":"idle","timeout":S}` | Wait until no animation or rebuild is pending and no image element is loading its picture, or the timeout. |
 | `{"op":"frames"}` | The number of frames presented so far. |
@@ -100,7 +100,7 @@ given in `KIT_INSPECT`, answered with `{"ok": …}` or `{"error": "…"}`.
 | `{"op":"appearance","dark":true\|false\|null}` | Draw the window light or dark, or follow the system again (`null`). |
 | `{"op":"reduced_motion","on":true\|false\|null}` | Tests only: draw as if the system asked for reduced motion, or did not, or follow the system again (`null`). Under it the renderer drops travel (slides, rolls, scales) and keeps a short fade. The interface cannot read the setting; nothing but tests should set it. |
 | `{"op":"lists"[,"record":B]}` | Each list's rows in the last presented frame and which were empty slots; `record: true` starts recording every presented frame, `record: false` stops and returns the recording (docs/lists.md, "Checking it"). |
-| `{"op":"busy"}` | The window's busy state: whether the app is answering, since when it has not, and each period past the limit (docs/threads.md, "Busy state"). Answered without the interface thread. |
+| `{"op":"busy"}` | The window's busy state: whether the app is answering, since when it has not, and each period past the limit (docs/threads.md, "Busy state"); `watcher`: whether the watchdog is parked (nothing to watch) and how often it has been woken. Answered without the interface thread. |
 | `{"op":"scroll","id":S,"y":N[,"glide":MS]}` | Scrolls the scroll area or list with this id to `y` points from its top, at once or gliding over about `glide` milliseconds, as a fling does. |
 | `{"op":"drags"}` | The delay of the recent drags, from each pointer input to the frame that showed it, with its stages (docs/protocol.md, "Drag delay"). Read only, recorded always, answered off the interface thread. |
 | `{"op":"window"}` | The window as the platform has it: `titleBar`, `shown` or `hidden` as the app asked; `frameless`, whether that changed the window here (macOS; false elsewhere for now); `controls`, the frames of the window's own controls over the content, `[x, y, width, height]` in window points from the start (macOS's three buttons; none under a title bar of the platform's, in full screen or elsewhere), read from the platform itself; `fullScreen`. |
@@ -120,7 +120,7 @@ drawn (`layout`), read and write access to the core's tree and overrides on the 
 | `{"op":"force","id":S,"states":{"press":true}}` | Forces states for the next frames: `hover`, `press`, `focus` (the focus style and ring drawn always, as keyboard focus shows them; real focus does not move), `open`, `checked`, `selected`, `highlighted`, `invalid`, `disabled`; `false` releases one. `press` and `focus` are the states the `force` prop sets ([protocol.md](protocol.md)): the core joins the two and paints them in one place (`Style::forced`), so it works for any element, not only our components. |
 | `{"op":"override","id":S,"style":{…},"replace":B,"label":L}` | Tries a style object on an element, merged after its own (or, with `replace`, instead of its classes); `"style":null` removes it. |
 | `{"op":"overrides"}`, `{"op":"clear"[,"id":S]}` | The overrides in effect; remove all, or one element's. |
-| `{"op":"resize","width":W,"height":H}` | Asks for the window's content size in points. |
+| `{"op":"resize","width":W,"height":H}` | Asks for the window's content size in points; answers `{"width","height"}`, the size it was given: never below the window's minimum ([shell-surfaces.md](shell-surfaces.md), `minSize`), and a clamped size is said in the app's log. |
 
 Overrides live in the core (`crates/core/src/overrides.rs`, `Overrides::effective_style`): the
 backend asks it for the style to draw instead of merging `tw` and `style` itself, which without

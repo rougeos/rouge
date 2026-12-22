@@ -1,0 +1,25 @@
+---
+id: T468
+title: Commands: Messages, the desktop prototype's menus and the Tasks app moved onto the command system
+status: queued
+owner: coordinator
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T10:48Z
+---
+
+## Goal
+
+The command system is on main (T094) with Files on it. Three of our own programs still write their keys, buttons and menus by hand:
+
+- Messages (send, compose, search);
+- the desktop prototype's own menus (the shell's menu and its own Select All), though it already draws each app's bar from its registry;
+- the Tasks app, which has one command (send an answer) and nothing else.
+
+Until they move, a shortcut or a menu item in them is declared twice, and the menu bar on our desktop shows nothing for them that the app did not write by hand.
+
+## Done when
+
+- [ ] Messages, the desktop prototype's own menus and the Tasks app declare their actions as commands; their keys, buttons and menus come from the declarations; no key handler written by hand is left for an action a command covers.
+- [ ] A behaviour check for each: a shortcut and its menu item run the same handler, and the menu item is disabled exactly when the command is.
+- [ ] Checked by the coordinator and on main.

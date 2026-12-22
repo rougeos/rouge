@@ -5,7 +5,8 @@ status: in-progress
 owner: memory agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:49Z
+updated: 2026-12-22T02:06Z
+blocked: the coordinator: no agent is at work on it. Its measurements are on a branch (eight bench commits to land), and its one open question, the shell's process shape, is held until runners and the image are free of the pieces in flight
 ---
 
 ## Goal
@@ -153,3 +154,6 @@ It ends in a choice for the shell's shape if the numbers call for one (one proce
 - 2026-12-21T10:49Z Correction by the coordinator: the side-by-side figures logged above (1, 3 and 5 pieces) are the SOFTWARE path's. Under the headless compositor no dmabuf is offered, so those pieces drew on lavapipe. The GPU's figures are the single session piece (291 MB proportional, 74 MiB of card memory) and an estimate for a further one (about 125 MB private). The owner had been given the side-by-side figures as the GPU's; corrected to them the same hour.
   - To measure several pieces on the GPU, they must run under the session's compositor: a way to start N more pieces there is owed to the OS coordinator.
   - Open from the OS coordinator's check: the session's cache folder holds only the driver's shader cache after an hour, nothing of the renderer's. Either the renderer keeps no pipeline cache, or it builds its path from HOME and fails quietly (the home's top is read-only by design; the XDG variables must be used).
+- 2026-12-22T00:26Z Board review, 2026-12-22: the branch kit/t323-memory holds eight commits of bench scripts that main lacks, and the question of the shell's shape was never put to the owner.
+  - Held by the coordinator until the runners are free again (the organization was at its job limit at 00:21Z): read the scripts, land them, then put the shape to the owner with the figures marked as measured (one piece on a GPU) or estimated (each further piece), and split the several-pieces-on-a-GPU run into a task shared with the OS coordinator.
+- 2026-12-22T02:06Z blocked: the coordinator: no agent is at work on it. Its measurements are on a branch (eight bench commits to land), and its one open question, the shell's process shape, is held until runners and the image are free of the pieces in flight

@@ -217,12 +217,15 @@ pub fn render_picture<'a>(env: &'a Env, spec: String, batch: String) -> Result<O
 /// JavaScript thread: serve as the desktop's painter under `set` (`kit_core::painter`,
 /// docs/painter.md). Each event (a piece asked for, a piece that failed, the link's end) is
 /// handed to `on_event` as JSON. The callback keeps Node's loop alive while the link lasts.
+/// `display`: the shell's connection as the launcher took it (owned from here on); none, the
+/// environment's `WAYLAND_SOCKET`.
 #[napi]
-pub fn painter_serve(set: String, on_event: Function<String, ()>) -> Result<()> {
+pub fn painter_serve(set: String, on_event: Function<String, ()>, display: Option<i32>) -> Result<()> {
     let tsfn: Arc<EventFn> = Arc::new(on_event.build_threadsafe_function().callee_handled::<false>().build()?);
     backend()
         .painter_serve(
             &set,
+            display,
             Arc::new(move |e: kit_core::painter::Event| {
                 tsfn.call(e.encode(), ThreadsafeFunctionCallMode::NonBlocking);
             }),
@@ -251,8 +254,54 @@ pub fn painter_answer(serial: u32, batch: Option<String>, a: f64, b: f64, reason
     backend().painter_answer(serial, answer)
 }
 
-/// Close the window (the launcher then exits the process).
+/// JavaScript thread: the app has finished what it does on `closing` (its handlers have settled):
+/// the process may end now, before the bound (kit_core::backend::CLOSING_BOUND).
+#[napi]
+pub fn closing_done() {
+    backend().closing_done()
+}
+
+/// Marks an inherited descriptor close-on-exec (`FD_CLOEXEC`), so that no program the process
+/// starts holds it: a shell piece's display connection and the compositor's feed
+/// (docs/shell-surfaces.md, "What a piece hands its children"). The launcher calls it in the main
+/// thread before anything else can start a child. Node marks inherited descriptors so at its own
+/// start today (seen on Linux, T431); this does not rely on it. False when the descriptor is not
+/// open, or on a system without descriptors.
+#[napi]
+pub fn close_on_exec(fd: i32) -> bool {
+    #[cfg(unix)]
+    {
+        // SAFETY: `fcntl` with F_GETFD and F_SETFD reads and sets one descriptor's flags; a number
+        // that is not an open descriptor makes it fail with EBADF, which is returned as false.
+        unsafe {
+            let flags = libc::fcntl(fd, libc::F_GETFD);
+            flags >= 0 && libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC) == 0
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = fd;
+        false
+    }
+}
+
+/// Close the window (the renderer then ends the process, with status 0).
 #[napi]
 pub fn quit() {
     backend().quit()
+}
+
+/// Any thread: end the process at once with `status`, after the caller has written why (a start
+/// whose app cannot load, T384: `packages/cli/node/start-failure.mjs`). Closing the window would
+/// end it with 0, and a worker's `process.exit` ends only its thread. `_exit`, not
+/// `std::process::exit`: the teardown that `exit` runs on the calling thread can fault while
+/// another thread still uses what it tears down, as `kit_backend_rune::shell::unavailable` says.
+#[napi]
+pub fn exit_now(status: i32) {
+    unsafe extern "C" {
+        fn _exit(status: i32) -> !;
+    }
+    // SAFETY: `_exit` is in every C library this builds against, takes any status, and does not
+    // return.
+    unsafe { _exit(status) }
 }

@@ -5,7 +5,9 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:44Z
+updated: 2026-12-22T01:36Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -20,6 +22,27 @@ So the compositor offers both ways of reaching a scale between 1 and 2, with a s
 It also offers the scales of D208 (steps of 25 percent nudged so the screen divides into whole points), picks the default from the screen's density, and rounds positions consistently.
 
 Placed after fullscreen and window frames in the desktop's plan; it needs a real screen between 1x and 2x to judge.
+
+## Choice
+
+Display scale between 1 and 2: both ways run on the laptop, and the last open item is yours, the comparison on a real screen.
+
+You said (2026-12-21): "we'll also do a test with a full 2x scale that we scale down. I haven't fully decided."
+
+To compare, on the laptop, in a terminal of the play session:
+
+- `rouge-session scale dev 1.5 exact`: every app draws at 1.5 itself
+- `rouge-session scale dev 1.5 shrink`: every app draws at 2 and the picture is scaled down, as macOS does
+- `rouge-session scale dev default`: back to the panel's own scale
+
+Things worth looking at in each: small text, one-pixel lines and separators, window edges side by side, and how it feels to drag a window.
+
+Known today, so that neither way is judged on it: windows have square corners on the laptop (being fixed, T377).
+
+1. Exact: apps draw at the fractional scale
+2. Shrink: draw at 2, scale the picture down
+3. Keep both, with a switch in Settings
+4. Not compared yet; ask me again later
 
 ## Done when
 
@@ -161,3 +184,17 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
   - The picture is right: since T312 a painter in that step draws our cursor, its hot spot (the stand-in's white pixel) exactly at the pointer, two pixels a point. The check still expected the built-in arrow's black tip.
   - The check now expects our cursor (git log: the next commit). The built-in arrow without a painter is still checked by p3-A2 and by the cursors step. Running the scale and cursor steps on it.
 - 2026-12-21T13:44Z a939ea4d on the remote machine: the scale, cursor, way and review steps green on both renderers (239 checks), the pointer at 2 included. Pushed kit/t292-scale at a939ea4d (merges main c8c89a75 with T312's cursors); desktop run 50814006237.
+- 2026-12-21T14:04Z desktop run 50814006237 on a939ea4d: green, 19 minutes. This round is ready for the coordinator: A1, A2, A3, A4, B1, B2, B4 and B5 fixed, each with its check seen failing first; B3 not a fault at our pin.
+- 2026-12-21T14:04Z Reported the round to the coordinator. Head a939ea4d, desktop run 50814006237 green.
+  - Not fixed, per the round's scope: new_fractional_scale tells a new fractional-scale object the output's scale and not the scale composed at. In the shrink way, an object made after the switch hears 1.5 instead of 2 until the next change. Proposed for the follow-up.
+  - The default on common screens: 2 on the Mac variant's panels (if the connector reports a size), 2 on a 27-inch 4K, 1 on 1080p screens. None is fractional while the default keeps to whole steps.
+- 2026-12-21T14:05Z Landed on main as 23d8fd09 (branch head a939ea4d; desktop run 50814006237 green, as was 50806966383 on the push before it). The nine items of the outside review: seven fixed with a check seen to fail first on both renderers, A1 fixed though no client can reach it, B3 not a fault at our Smithay pin (its check stays as a guard). The merge of the cursors (T312) is in it: the cursor is asked at the scale it is drawn at.
+  - What the default gives today, in whole steps (1, 2, 3): the Mac laptops' built-in panels 2 (if the connector reports a physical size; 1 without, not yet seen on the Mac variant), a 27-inch 4K screen 2, 1080p screens 1, a 15.6-inch 1080p laptop 1.
+  - Left: C1, C2 and one sibling as a follow-up task; the owner's comparison of the two ways on a real screen.
+- 2026-12-21T14:06Z Landed on main by the coordinator (23d8fd09, from a939ea4d). Sent the coordinator the follow-up items (C1, C2 and the new fractional object's scale) and how to compare the two ways on the TEST image:
+  - rouge-session start dev --scale 1.5;
+  - then set_scale with way shrink or exact through dev's control socket.
+  - Not confirmed: that python3 is on the TEST image at run time, which the request's one-liner uses.
+- 2026-12-21T14:07Z The follow-up is T352: the exact way's seams, the filter chosen for each surface, the bar piece's span, the scale told to a window opened after a switch to the shrink way, and a plain way for the owner to switch scale and way on the play image. The owner's comparison waits for it, so that neither way is judged on a fault.
+- 2026-12-21T23:56Z Seen on real hardware by the Mac coordinator, 2026-12-21, pictures read by the kit coordinator: on an M1 laptop's own panel (2560 by 1600, 227 pixels an inch) the scale picked from the panel's size is 2; rouge-session scale dev 1.5 exact, then shrink, then default: no error in the journal, no seam, text and borders clean in both ways. This is the first run of the filter change on a real display path (the buffers are made again there), which no check covered.
+- 2026-12-22T01:36Z asked: Display scale between 1 and 2: both ways run on the laptop, and the last open item is yours, the comparison on a real screen. You said (2026-12-21): "we'll also do a test with a full 2x scale that we scale down. I haven't fully decided." To compare, on the laptop, in a terminal of the play session: - `rouge-session scale dev 1.5 exact`: every app draws at 1.5 itself - `rouge-session scale dev 1.5 shrink`: every app draws at 2 and the picture is scaled down, as macOS does - `rouge-session scale dev default`: back to the panel's own scale Things worth looking at in each: small text, one-pixel lines and separators, window edges side by side, and how it feels to drag a window. Known today, so that neither way is judged on it: windows have square corners on the laptop (being fixed, T377). (1: Exact: apps draw at the fractional scale; 2: Shrink: draw at 2, scale the picture down; 3: Keep both, with a switch in Settings; 4: Not compared yet; ask me again later)

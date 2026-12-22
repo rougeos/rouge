@@ -22,6 +22,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Row } from "./row.tsx";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -71,7 +72,7 @@ export interface CrossFadeProps {
    *  the content shown is read, never the leaving one. */
   readonly isLive?: boolean;
   /** The accessible name, for an element; a text is named by itself. */
-  readonly label?: string;
+  readonly label?: Text;
   /** One adjustment from the caller, such as a width or `grow`. */
   readonly className?: string;
   /** The box's test id. Each layer's is `<id>-<n>`, n counting the changes shown (0 the first). */

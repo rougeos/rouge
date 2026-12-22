@@ -1,11 +1,11 @@
 ---
 id: T081
 title: Files: its shortcuts against Finder's, on the macOS test VM
-status: in-progress
+status: done
 owner: components agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T22:10Z
+updated: 2026-12-21T23:29Z
 parent: T001
 ---
 
@@ -40,3 +40,8 @@ Remove the leftover folder ~/rouge-test/table on the VM.
   - An AppleScript attempt first timed out (Finder's automation permission); its process was stopped.
 - 2026-12-17T22:10Z checked: Finder's keys read on the VM and compared with the prototype's, reported as a table
 - 2026-12-17T22:10Z checked: ~/rouge-test/table removed on the VM
+- 2026-12-21T23:29Z done
+
+## Result
+
+The table of Finder's keys against the prototype's was reported on 2026-12-17 and the test VM's folder removed. The Files app itself belongs to the apps' coordinator.

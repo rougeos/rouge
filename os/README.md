@@ -13,7 +13,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `project.conf` | The BuildStream project `rouge`. Options: `arch` (`x86_64`, `aarch64`), `kernel` (`fdsdk`, the project default, or `rouge`, the default of every workflow), `accounts` (`own`, the default, or `homed`). |
 | `elements/freedesktop-sdk.bst` | The junction to freedesktop-sdk, at a pinned tag. |
 | `elements/plugins/` | Junctions to the BuildStream plugin packages. |
-| `elements/rouge/` | Elements of the product system: `system.bst` (the whole system), bootc and its configuration, the initramfs, presets, crash logs, the machine area, the account service, layerkeep, the sealing tools, Node (`nodejs.bst`, in the TEST image only for now; [docs/node.md](docs/node.md)). |
+| `elements/rouge/` | Elements of the product system: `system.bst` (the whole system), bootc and its configuration, the initramfs, presets, crash logs, the machine area, the account service, layerkeep, the sealing tools, Node (`nodejs.bst`, in the TEST image only for now; [docs/node.md](docs/node.md)), the font preferences (`fonts.bst`; [docs/fonts.md](docs/fonts.md)). |
 | `elements/test/` | What only the TEST image carries: automatic login, sleep evidence, the account service's test hook, the graphics test tools, the memory test's tools, the Node test's native module and script (`node-addon.bst`). |
 | `elements/kernel/` | Our kernel (`linux.bst`, built unsigned) and its relink kit. |
 | `elements/nvidia/` | Nvidia's driver as one stack: kernel modules, user space, settings. |
@@ -26,32 +26,71 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `graphics-test/` | The graphics test tools for the TEST image: the compositor `anvil`, the test clients, and patches (spec [28](../specs/28-hardware-profiles.md) section 10.7). |
 | `tests/` | The test suites and their helpers (see "Tests" below). |
 | `tools/` | Scripts that build, export, seal, install and inspect images, and run CI's cache and measurements. |
-| `docs/` | Working notes: [ci.md](docs/ci.md), how to get, wait for and read a CI run, and what GitHub's cache holds; [cargo-source.md](docs/cargo-source.md), how an element gets Rust crates; [node.md](docs/node.md), Node from source: what is shared, what it costs, how to move its version. [sealing.md](docs/sealing.md), what the image binds to the machine's TPM today, for whoever adds a second backend; [install.md](docs/install.md), installing the TEST/dev image on a machine from a USB stick with `rouge-install`, and updating it. [upstream.md](docs/upstream.md), the running list of changes we carry that their projects should have |
+| `docs/` | Working notes, one file each (listed below). |
+
+### `os/docs/`
+
+| File | What it covers |
+| --- | --- |
+| [another-kernel.md](docs/another-kernel.md) | `os/tools/swap-kernel`: putting a kernel that is not ours into one of our images, and making a disk you can start. |
+| [cargo-source.md](docs/cargo-source.md) | The `cargo-vendor` source: how an element gets the crates of a Cargo workspace. |
+| [ci.md](docs/ci.md) | How to get, wait for and read a run of the OS workflows, and what GitHub's cache holds. |
+| [dev-image.md](docs/dev-image.md) | The development image (T216): SSH by a key given when the disk is made, a user already signed in. |
+| [flatpak-ceiling.md](docs/flatpak-ceiling.md) | The Flatpak permission ceiling (T277). |
+| [fonts.md](docs/fonts.md) | The fonts each image carries, where their preferences live, and how to check them (T373). |
+| [hardware-variant.md](docs/hardware-variant.md) | Adding a hardware variant: a family's own kernel, modules, firmware and boot pieces. |
+| [install.md](docs/install.md) | Installing the TEST/dev image on a machine from a USB stick with `rouge-install`, and updating it (T214). |
+| [mac-vm.md](docs/mac-vm.md) | `os/tools/mac-vm`: the aarch64 TEST image in a VM on an Apple Silicon Mac, with a screen (T209). |
+| [node.md](docs/node.md) | Node from source: what is shared, what it costs, how to move its version. |
+| [sealing.md](docs/sealing.md) | What the image binds to the machine today, for whoever adds a second backend beside the TPM (T229). |
+| [service.md](docs/service.md) | Adding a service: the element, the hardened units, state, the caller check, the tests. |
+| [upstream.md](docs/upstream.md) | The running list of changes we carry that their projects should have. |
 
 ### `os/tools/`
 
 | Tool | What it does |
 | --- | --- |
-| `bst` | Runs BuildStream in freedesktop-sdk's pinned `bst2` container, with `buildstream.conf`. |
-| `bst-fetch-retry` | Runs a BuildStream command again, up to three attempts, when it failed while fetching sources ([docs/ci.md](docs/ci.md)). |
-| `export-image` | Checks an image element out as an OCI archive (`TARGET` chooses the image). |
+| `boot-qemu` | Boots a raw disk under QEMU with UEFI and a TPM, and waits for a login prompt on the serial console. No workflow or script calls it (`mac-vm` names it in a comment only); spec 08 section 3 still names it for the Mac. |
+| `bst` | Runs BuildStream in freedesktop-sdk's pinned `bst2` container, with `buildstream.conf` (`BST_CACHE`, `BST_RUNTIME`, `BST_IMAGE`). |
+| `bst-fetch-retry` | Runs a BuildStream command again when it failed while fetching sources, three attempts in all by default ([docs/ci.md](docs/ci.md), task T138). |
+| `buildstream.conf` | The user configuration for BuildStream runs through `bst`. |
+| `ci-apt-update` | `apt-get update` on a hosted Ubuntu runner from Ubuntu's own package sources only: the other sources set aside, three tries (task T259). |
+| `ci-keys` | Prints, for `$GITHUB_ENV`, the names of the GitHub cache entries keyed on parts of our tree: our kernel, freedesktop-sdk's two families, Node, the framework's module and build tools, and a hardware variant's kernel ([docs/ci.md](docs/ci.md)). |
+| `ci-plan` | Which jobs a run of `base.yml` has: on a push to a work branch, those its head commit's message names in square brackets (`[integrity]`, `[updates]`, …), all of them when it names none. `plan` runs in the workflow's first job, `show` prints the plan a message would give, and `self-test` checks its decisions ([docs/ci.md](docs/ci.md), task T327). |
+| `ci-prepare` | Prepares a hosted runner: frees disk, chooses where BuildStream's cache lives (`BST_CACHE`), and prints the starting point for measurements. |
+| `ci-wait` | Reads or waits for a run of the OS workflows within the shared API budget (`status`, `wait`, `latest`): one call per pass, every two minutes at the soonest ([docs/ci.md](docs/ci.md)). |
+| `coverage` | How much of a target's dependency graph the configured remote caches hold, before a build. |
+| `dev-publish` | Publishes the TEST/dev image `ghcr.io/rougeos/rouge-dev` and its installer disks (`push`, `pull`, `index`, `release`, `prune`, `check-size`, `self-test`; D189, task T214). It writes to ghcr.io and the Release only from a run of `main`. |
+| `disk-sampler` | Records peak disk use, and the least memory available, while a job runs (`start`, `stop`). |
+| `export-image` | Checks an image element out of BuildStream as an OCI archive (`TARGET` chooses the image; default `oci/image.bst`). |
+| `flatpak-ceiling-lint` | The lint of an image's Flatpak ceiling, for a TEST or a product image, with a `self-test` ([docs/flatpak-ceiling.md](docs/flatpak-ceiling.md), task T277). |
+| `gh-cache` | Housekeeping of GitHub's Actions cache: `usage`; `check` that a save was not refused; `prune` the older entries of a family; `sweep` the entries of merged and deleted branches (task T084). |
+| `initramfs-check` | Reports the size of each part of a UKI or an initramfs, and checks that it holds the storage drivers (with `--modules-dep`, also their dependencies). |
+| `inspect-disk` | Prints an installed disk's partitions, filesystems, btrfs subvolumes and what is on the EFI system partition (needs root). |
+| `kargs.py` | Kernel arguments: what bootc puts on an image's command line, and whether systemd's PID 1 imports system credentials with it (task T218). Its unit tests are `os/tests/test_kargs.py`. |
+| `keepers-check` | Which keepers of the machine's secret an image carries, checked on the image's files, for a product or a TEST image, with a `self-test` (task T260, [docs/sealing.md](docs/sealing.md) section 5). |
+| `kernel-check` | Checks a kernel's configuration (a `.config`, or a kernel image built with IKCONFIG) against `kernel-required-options`, and prints the page size. |
+| `kernel-required-options` | What our image's user space needs from a kernel, one option a line, `need` or `want` (task T211). Read by `kernel-check` and `swap-kernel`. |
+| `lab-tag` | Moves the lab's moving tag `rouge-lab:lab` (with `--profile dev`, `rouge-dev:latest`) to the image a run of `main` pushed and tested, or says why not. Run by `base.yml`'s jobs `lab tag` and `dev tag`; `check`, `rehearse` and `self-test` change nothing (task T214). |
+| `load-image` | Loads a zstd-compressed OCI archive into podman's storage under a name, streaming; the archive is deleted when loaded (task T084). |
+| `mac-vm` | Our aarch64 TEST image in a VM on an Apple Silicon Mac, with a screen (`make`, `start`, `ssh`, `shot`, `stop`, `status`; [docs/mac-vm.md](docs/mac-vm.md), task T209). |
+| `make-disk` | Installs an OCI archive to a raw disk with `bootc install to-disk`. No workflow or script calls it. |
+| `make-disk-subvol` | Builds the two-partition layout of D101 (an EFI system partition, and btrfs with `@os`, `@homes` and `@machine`) and installs an image into it with `bootc install to-filesystem`. |
+| `own-cache` | Exports our elements' artifacts at their current keys into a directory for GitHub's cache, and imports one back (`export`, `import`, `export-keys`; [08](../specs/08-base-build.md) section 4.2). |
+| `own-cache.py` | Copies the artifacts with the given strong keys, and every object they reference, from one BuildStream cache to another. Run by `own-cache` inside the `bst2` container. |
+| `own-elements` | The one list of our own elements (`cache`, `kernel`, `node`, `kit`, `kitbuild`, `repro`), read by `base.yml` (what it caches) and `repro.yml` (what it builds twice). A new element of ours is added here; `own-elements check`, run in the lint job, fails when an element file is in no list and is not of a kind left out on purpose (T411). |
+| `pack-oci` | Writes a checked-out OCI layout as a reproducible tar, compressed with zstd on the way for an `OUTFILE.tar.zst`. |
+| `product-absent` | Checks that no product image element depends on an element named in `os/files/product-absent` (`check`, `self-test`; task T257). |
+| `repack-image` | A diagnostic: rewrites an image's single layer through podman. No workflow or script calls it. |
+| `repro-compare` | Compares two repro builds (keys, manifests, artifacts), and writes a summary and diffoscope's reports (`repro.yml`; [08](../specs/08-base-build.md) section 11). |
+| `repro-manifest.py` | Lists every file of a directory, a tar or an OCI layout, with its type, mode, owner, size, time, extended attributes and SHA-256, so that two builds can be compared with `diff`. |
+| `seal-image` | The sealing step: signs systemd-boot, computes the composefs digest, and builds one signed UKI, keeping the source image's layers ([08](../specs/08-base-build.md) section 7.1). |
+| `service-check` | What a service may install, and its user's number, checked ([docs/service.md](docs/service.md), task T213). |
+| `service-check-test` | The self-test of `service-check`: one fault planted in each case; some cases run only as root or on Linux. |
+| `swap-kernel` | Puts another kernel into one of our images and makes a disk you can start from it ([docs/another-kernel.md](docs/another-kernel.md), task T211). |
 | `test-keys` | Makes throwaway Secure Boot and module-signing keys for one job. |
-| `seal-image` | The sealing step: signs, computes the composefs digest, builds the signed UKI ([08](../specs/08-base-build.md) section 7.1). |
-| `make-disk-subvol` | Installs a sealed image into the two-partition layout of D101. |
-| `inspect-disk` | Prints an installed disk's partitions, subvolumes and ESP. |
-| `vmtest.py` | The tests' library: QEMU, firmware, swtpm and the serial console. Used only by `os/tests/`. |
-| `ci-prepare` | Frees disk on a hosted runner and chooses where the BuildStream cache lives. |
-| `own-cache`, `own-cache.py` | Saves and restores our own elements' artifacts in GitHub's cache ([08](../specs/08-base-build.md) section 4.2). |
-| `coverage` | How much of a target is in the caches before a build. |
-| `disk-sampler` | Records peak disk use during a job. |
-| `own-elements` | The one list of our own elements, read by `base.yml` (what it caches) and `repro.yml` (what it builds twice). A new element of ours is added here. |
-| `gh-cache` | Housekeeping of GitHub's cache: checks that a save was not refused, prunes older entries, sweeps the entries of merged and deleted branches. |
-| `lab-tag` | Moves the lab's moving tag `rouge-lab:lab` to the image a run of `main` pushed and tested, or says why not; run by `base.yml`'s last job once every test of the run has passed; `lab-tag self-test` checks its decisions (task T214). |
-| `ci-plan` | Which jobs a run of `base.yml` has: on a push to a work branch, those its head commit's message names in square brackets (`[integrity]`, `[updates]`, …), all of them when it names none; run by the workflow's first job, which prints what it skipped; `ci-plan self-test` checks its decisions ([docs/ci.md](docs/ci.md), task T327). |
-| `ci-wait` | Reads or waits for a workflow run within the shared API budget: one call per pass, every two minutes at the soonest ([docs/ci.md](docs/ci.md)). |
-| `pack-oci`, `load-image` | Write an image as a reproducible compressed archive, and load one into podman, both streaming. |
-| `repro-compare`, `repro-manifest.py` | The bit-for-bit comparison of `repro.yml` ([08](../specs/08-base-build.md) section 11). |
-| `make-disk`, `repack-image`, `boot-qemu` | Older tools that no workflow or script calls. `boot-qemu` boots an unsealed disk; spec 08 section 3 still names it for the Mac. |
+| `variant-check` | What a hardware variant may change in the image, checked from the owners maps of one image element built without and with the variant ([docs/hardware-variant.md](docs/hardware-variant.md), task T243). |
+| `vmtest.py` | The tests' library: boots a disk under QEMU and talks to its serial console. Used only by `os/tests/`. |
 
 ### `lab/`
 
@@ -70,12 +109,13 @@ The physical test machine and its remote tools. [lab/README.md](../lab/README.md
 
 | Workflow | When it runs | What it does |
 | --- | --- | --- |
-| [base.yml](../.github/workflows/base.yml) | Pushes to `main` and pull requests that change `os/` or the base, integrity, accounts or lab workflow; by hand | Builds the images and the sealing tools on both architectures, lints and measures them, then calls the four below on x86_64. |
+| [base.yml](../.github/workflows/base.yml) | Pushes to `main` and pull requests that change `os/` (but its Markdown) or one of the base, integrity, accounts, updates, lab and dev workflows; by hand | Builds the images and the sealing tools on both architectures, and lints and measures them. Then it calls, on x86_64, `integrity.yml` twice (the groups that boot only the TEST image, then those that boot a product image), `accounts.yml`, `updates.yml` and `lab.yml`; and `dev.yml` once per architecture. |
 | [integrity.yml](../.github/workflows/integrity.yml) | Called by `base.yml`; by hand with a base run's ID | Seals, installs and runs `integrity.py`, one job per group, then a verdict. |
 | [accounts.yml](../.github/workflows/accounts.yml) | Called by `base.yml` (short mode); by hand (full mode) | Runs `accounts.py`. |
 | [updates.yml](../.github/workflows/updates.yml) | Called by `base.yml`; by hand | Runs `updates.py` against images served from a local registry. |
 | [lab.yml](../.github/workflows/lab.yml) | Called by `base.yml` on `main` with our kernel, or when `base.yml` is run by hand with `lab-disk` | Seals the TEST image with the lab keys, publishes the lab disk and the `rouge-lab` package. |
-| [kernel.yml](../.github/workflows/kernel.yml) | Pushes to `main` that change the kernel; by hand | Builds our kernel alone and keeps it in GitHub's cache. |
+| [dev.yml](../.github/workflows/dev.yml) | Called by `base.yml` once per architecture: on `main` with our kernel (x86_64 after the lab job), or on a work branch whose head commit names `[dev]` | The TEST/dev image `rouge-dev` and its installer disks (D189). On `main` it pushes `rouge-dev:SHA-ARCH`; anywhere else it rehearses against a registry on the runner. On aarch64 it also starts the installer disk to a login (`os/tests/dev-start.py`). `base.yml`'s job `dev tag` then moves `latest` and replaces the Release. |
+| [kernel.yml](../.github/workflows/kernel.yml) | By hand only; a push that changes the kernel already builds it in `base.yml` | Builds our kernel alone, with its wall time and peak disk recorded. |
 | [repro.yml](../.github/workflows/repro.yml) | Pushes to `main` that change its own files; by hand | Builds our elements twice from scratch and compares them, then compares two sealings. |
 | [layers-series.yml](../.github/workflows/layers-series.yml) | By hand only | The finished measurement of [29](../specs/29-image-layers.md) section 13.5 (`layer-series.py`). |
 
@@ -97,15 +137,15 @@ The physical test machine and its remote tools. [lab/README.md](../lab/README.md
 
 | Suite | Letters |
 | --- | --- |
-| `integrity.py` | `B` baseline (the untouched disk); `T` tamper, numbered as in spec 21 section 9.1, with lettered sub-results such as `T4a`; `E` state kept or lost across a reboot (`E1` is spec 21's T9); `V` the fs-verity reproduction; `S` start-up; `SL` sleep; `P` product image (`P0`, `P1`, `P2`; `PN` for `rouge-nvidia`); `U` update and factory reset; `G` graphics; `N` Node. |
-| `accounts.py` | `O1` to `O23` the ordinary path; parts `A`, `B-*`, `CDE`, `F`, `P-power`, `P-kill` (P is password changes, not product); each part's stress result is recorded as `S-<part>`. |
-| `updates.py` | `M-<tag>` measurement, `F-<tag>` failure path, `S-<name>` updates in sequence. |
+| `integrity.py` | `B` baseline (the untouched disk); `T` tamper, numbered as in spec 21 section 9.1, with lettered sub-results such as `T4a`; `E` state kept or lost across a reboot (`E1` is spec 21's T9); `V` the fs-verity reproduction; `S` start-up; `SL` sleep; `P` product image (`P0`, `P1`, `P2`; `PN` for `rouge-nvidia`; `PD`, and `PC` with `PA` and `PE`, what the product image refuses); `U` update and factory reset; `MS` the machine's secret; `G` graphics; `M` memory; `D` the development door and the dev image without a TPM; `N` Node; `F` fonts. |
+| `accounts.py` | `O1` to `O29` the ordinary path; `F1` to `F9` Flatpak; `SV1` to `SV12` the service skeleton; stress parts `A`, `B-*`, `CDE`, `F`, `P-power`, `P-kill` (P is password changes, not product), each part's stress result recorded as `S-<part>`. |
+| `updates.py` | `M-<tag>` measurement, `F-<tag>` failure path, `S-<name>` updates in sequence, `R` room for an update, `I` the install command, `P-<a, b or c>` power cuts. |
 
 Spec 22's promises are also called P1 to P10; they are not test IDs.
 
 ## Where a new thing goes
 
-- **An element:** in the role folder under `os/elements/`. If both the product and the TEST image need it, list it in `rouge/system.bst` (or in `oci/stack.bst`); if only the TEST image, in `oci/test/stack.bst`. Then add it to the list of our own elements in `base.yml`'s cache step and in `repro.yml`'s `ELEMENTS`. Both lists are kept by hand and differ today.
+- **An element:** in the role folder under `os/elements/`. If both the product and the TEST image need it, list it in `rouge/system.bst` (or in `oci/stack.bst`); if only the TEST image, in `oci/test/stack.bst`. Then add it to the list of our own elements, which is one: `os/tools/own-elements`.
 - **A file installed by an element:** `os/files/<element or area>/`, with a `local` source in the element. A crate's files stay in its crate.
 - **A Rust crate:** its own folder under `os/` with its own `Cargo.lock`, and a `*-sources.yml` in `os/include/` with the pinned crate list (as `accounts` and `graphics-test` do).
 - **A test in an existing suite:** a function in the suite. For `integrity.py`, add it to `TESTS` and to exactly one group in `integrity_groups.py`, or the plan job fails; add it to `NEEDS` if it needs a disk not every job makes. For `accounts.py`, add the part to `PARTS` and to the lists in `accounts.yml` (the matrix, the `short-*` cases and the verdict's `want`).
@@ -116,21 +156,25 @@ Spec 22's promises are also called P1 to P10; they are not test IDs.
 
 ## Tests
 
-| Suite file | Workflow | CI job or group | Spec | Test IDs |
+| Suite file | Workflow | CI job or group | Spec or task | Test IDs |
 | --- | --- | --- | --- | --- |
-| `integrity.py` | `integrity.yml` | `boot` | [21](../specs/21-boot-integrity.md) 9.1, [08](../specs/08-base-build.md) 7.2, 7.3, 10; [24](../specs/24-performance.md) 12; [28](../specs/28-hardware-profiles.md) 8.10; [22](../specs/22-sleep-and-power.md) 11.3 | `B0`, `S1`, `E1`, `T10`, `U1`, `SL1`, `SL2` (also records `U2`) |
-| `integrity.py` | `integrity.yml` | `product`, on the product images only, with no TEST disk | [08](../specs/08-base-build.md) 10; [28](../specs/28-hardware-profiles.md) 8.10 | `P0` (also records `P1`, `P2`), `PN` |
-| `integrity.py` | `integrity.yml` | `tamper-1` | [21](../specs/21-boot-integrity.md) 9.1, [08](../specs/08-base-build.md) 9, 9.1 | `T1`, `T4`, `T2`, `T8`, `V1` |
-| `integrity.py` | `integrity.yml` | `tamper-2`, which also seals twice to check that sealing is deterministic, lints the sealed image and records the disk layout | [21](../specs/21-boot-integrity.md) 9.1, [22](../specs/22-sleep-and-power.md) 11.6 | `T3`, `T7`, `T5`, `T6`, `SL3` |
-| `integrity.py` | `integrity.yml` | `graphics` | [28](../specs/28-hardware-profiles.md) 10.7 | `G1` (also records `G2`) |
-| `integrity.py` | `integrity.yml` | `memory` | [32](../specs/32-guarantees-base-system.md) 2.2.1, 2.2.2 | `M1` |
-| `accounts.py` (with `accounts-guest.py` inside the VM) | `accounts.yml` | short mode: `O`, `short-1` to `short-3`; full mode: one job per part | [26](../specs/26-account-service.md) 12, 13; [04](../specs/04-state-model.md) 14.1 | `O1` to `O23`; `S-<part>` for `A`, `B-power`, `B-restart`, `B-frontend`, `C`, `D`, `E`, `F`, `P-power`, `P-kill` |
-| `test_harness.py` | `accounts.yml`, step "Harness rules" | every accounts job | [26](../specs/26-account-service.md) 12 | 27 unit tests of the harness's rules |
-| `updates.py` | `updates.yml` | `F` | [29](../specs/29-image-layers.md) 14 | `F-hang`, `F-noroot` |
-| `updates.py` | `updates.yml` | `MS` | [29](../specs/29-image-layers.md) 13.4, [08](../specs/08-base-build.md) 10.1 | `M-ours`, `M-kernel`, `S-ABCA`, `S-ABCA-same-manifest`, `S-ABA` |
+| `integrity.py` | `integrity.yml`, the TEST half | `boot` | [21](../specs/21-boot-integrity.md) 9.1, [08](../specs/08-base-build.md) 7.2, 7.3, 10; [24](../specs/24-performance.md) 12; [28](../specs/28-hardware-profiles.md) 8.10; [22](../specs/22-sleep-and-power.md) 11.3 | `B0`, `S1`, `E1`, `T10`, `U1`, `SL1`, `SL2`, `S2` (`U1` also records `U2`; `S2` records `S3` and `S4`: the ESP's check hung, failed, and the ESP dirty after a reset, T308) |
+| `integrity.py` | `integrity.yml`, the TEST half | `machine`, which also seals and installs the image of the newest green run on `main` | T260, T362 | `U3` (an update from `main`'s image keeps the machine area and an account), `MS1` (the machine area through `machine-secret`), `MS2` (a variant's keeper through the hook), `MS3` (a keeper that crashes leaves no core dump) |
+| `integrity.py` | `integrity.yml`, the product half | `product`, on the product images only, with no TEST disk | [08](../specs/08-base-build.md) 10; [28](../specs/28-hardware-profiles.md) 8.10 | `P0` (also records `P1`, `P2`), `PN`, `PD` (the product image refuses the development door) |
+| `integrity.py` | `integrity.yml`, the TEST half | `tamper-1` | [21](../specs/21-boot-integrity.md) 9.1, [08](../specs/08-base-build.md) 9, 9.1 | `T1`, `T4`, `T2`, `T8`, `V1` |
+| `integrity.py` | `integrity.yml`, the TEST half | `tamper-2`, which also seals twice to check that sealing is deterministic, lints the sealed image and records the disk layout | [21](../specs/21-boot-integrity.md) 9.1, [22](../specs/22-sleep-and-power.md) 11.6 | `T3`, `T7`, `T5`, `T6`, `SL3` |
+| `integrity.py` | `integrity.yml`, the TEST half | `graphics` | [28](../specs/28-hardware-profiles.md) 10.7; [34](../specs/34-session.md); T069, T208, T240, T301, T299 | `G1` (also records `G2`), `G3` (a signed-in user's session; records `G3`, `G4`, `G5`), `G6` (the TEST compositor in a session, by option), `G7` (the play set and the painter) |
+| `integrity.py` | `integrity.yml`, the TEST half | `memory` | [32](../specs/32-guarantees-base-system.md) 2.2.1, 2.2.2; T216, T260, T231, T373 | `M1`; `D1` (the development door; records `D1`, `D2`); `D3` (the dev image with no TPM); `N1` (Node); `F1` (the font preferences and caches, [docs/fonts.md](docs/fonts.md)) |
+| `integrity.py` | `integrity.yml`, the product half | `credentials` | T218 | `PC` (what reaches the product image from outside its signed UKI; records `PC`, `PA`, `PE`) |
+| `accounts.py` (with `accounts-guest.py` inside the VM) | `accounts.yml` | Short mode: `O` (parts `O`, `FP`), `short-1` (`P-power`, `A`, `F4`), `short-2` (`B-power`, `F`, `B-frontend`), `short-3` (`P-kill`, `CDE`, `B-restart`, `SV`). Full mode: one job per part, with `O` running `O`, `FP`, `F4` and `SV`, and `P-power-1` to `-3` and `P-kill-1` to `-2` in place of `P-power` and `P-kill` | [26](../specs/26-account-service.md) 12, 13; [04](../specs/04-state-model.md) 14.1; [03](../specs/03-app-model.md) (Flatpak); T213 (`SV`) | `O1` to `O29` (no `O24`; `O27` is recorded, not judged); `F1` to `F3` and `F5` to `F9` in part `FP` (`F8` recorded, not judged), `F4` in part `F4` (unjudged when the network or Flathub failed); `SV1` to `SV12` in part `SV`; `S-<part>` for `A`, `B-power`, `B-restart`, `B-frontend`, `C`, `D`, `E`, `F`, `P-power`, `P-kill` |
+| `test_harness.py` | `accounts.yml`, step "Harness rules" | every accounts job | [26](../specs/26-account-service.md) 12 | 40 unit tests of the harness's rules |
+| `updates.py` | `updates.yml` | `F`, on a push and when `fail` is on | [29](../specs/29-image-layers.md) 14 | `F-hang`, `F-noroot` |
+| `updates.py` | `updates.yml` | `MS` | [29](../specs/29-image-layers.md) 13.4, [08](../specs/08-base-build.md) 10.1; T262 | `M-ours`, `M-kernel` (unless `measure` is off), `S-ABCA`, `S-ABCA-same-manifest`, `S-ABA`; `R1` to `R4` (room for an update with a user signed in) |
 | `updates.py` | `updates.yml` | `I` | [docs/install.md](docs/install.md) | `I1` to `I3` (`rouge-install` onto blank disks typed at the console, and the installed machines, task T214) |
+| `updates.py` | `updates.yml` | `P` | T270 | `P-a`, `P-b`, `P-c`: power cuts after `bootc switch`, after `bootc rollback`, and inside the finalize of an update restart |
+| `dev-start.py` | `dev.yml` | `dev start` (aarch64) | D189, T214 | none: the arm64 installer disk starts to a login with a clean `bootc status`, on the name and digest pushed |
 | `layer-series.py` | `layers-series.yml` | by hand | [29](../specs/29-image-layers.md) 13.5 | a measurement, no pass or fail |
-| (shell in the workflow) | `base.yml` | image job, "Lint and measure" | [08](../specs/08-base-build.md) 2.2, [28](../specs/28-hardware-profiles.md) 9, [22](../specs/22-sleep-and-power.md) 11.3 | none: `bootc container lint`, no test files or Nvidia files in `rouge`, Nvidia's licence, crash-log settings, enable links |
+| (shell in the workflow) | `base.yml` | lint job, "Lint and measure" | [08](../specs/08-base-build.md) 2.2, [28](../specs/28-hardware-profiles.md) 9, [22](../specs/22-sleep-and-power.md) 11.3 | none: `bootc container lint`, no test files or Nvidia files in `rouge`, Nvidia's licence, crash-log settings, enable links, the font preferences and caches in every image |
 | `repro-compare` | `repro.yml` | `compare` | [08](../specs/08-base-build.md) 11, [21](../specs/21-boot-integrity.md) 6.4 | none: a comparison report |
 
 Helpers in `os/tests/`: `integrity_groups.py` (which group runs which test, and the merge of their results), `verity-repro.py` (pushed into the VM for `V1`), `oci-registry.py` and `make-variant.py` (for `updates.py`). The lab tools `sleep-soak.sh` and `graphics-test.sh` test the real machine and are not run in CI.
@@ -166,4 +210,4 @@ python3 os/tests/integrity_groups.py plan --only B0,E1
 
 `P0` and `P1` also need the product image sealed with a second set of keys and installed (`--product-disk`, `--product-keys`); `PN` needs `rouge-nvidia` the same way (`--product-nvidia-disk`); `U1` needs image B (`--image-b-disk`). `integrity.yml` shows how each is made. `accounts.py` takes `--disk`, `--keys`, `--out` and `--parts`, for example `--parts O`; its docstring says it also runs on aarch64 under HVF, which was not checked for this file.
 
-To build the images yourself rather than download them, follow [08](../specs/08-base-build.md) section 3. In an OrbStack machine on the owner's Mac, run every build through the shared lock, `build/locks/heavy <command>` (see AGENTS.md). aarch64 was booted by hand under emulation ([08](../specs/08-base-build.md) section 9.3); no suite runs on aarch64 in CI.
+To build the images yourself rather than download them, follow [08](../specs/08-base-build.md) section 3. In an OrbStack machine on the owner's Mac, run every build through the shared lock, `build/locks/heavy <command>` (see AGENTS.md). aarch64 was booted by hand under emulation ([08](../specs/08-base-build.md) section 9.3); in CI, the integrity, accounts and updates suites run on x86_64 only, and on aarch64 `dev-start.py` starts the dev image's installer disk to a login.

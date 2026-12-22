@@ -2,10 +2,10 @@
 id: T339
 title: Motion: an ease-in-out for moves and sizes (the resolver turns every curve into a spring)
 status: queued
-owner: unassigned agent
+owner: unassigned
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:21Z
+updated: 2026-12-22T04:58Z
 ---
 
 ## Goal
@@ -21,3 +21,7 @@ The round uses a curve with a hair of overshoot as a stand-in, so that the owner
 - [ ] A stated way (a class or a named ease) for a move, size or scale to ease in and out, played exactly as a timed curve; what happens when it is retargeted mid-way is decided and written down (a spring carries its speed, a timed curve does not)
 - [ ] A behaviour check that reads the place over the frames and sees the slow start; docs in the motion page
 - [ ] T313's stand-in replaced by it
+
+## Log
+
+- 2026-12-22T04:58Z assigned: unassigned

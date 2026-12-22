@@ -6,7 +6,7 @@ import { useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, Icon, Row, TextArea } from "@rouge-kit/components";
 import { triangleExclamationPoint } from "@rouge-kit/icons";
-import { strings } from "./strings.ts";
+import { t, Tr } from "@rouge-kit/intl";
 import type { Replier } from "./thread.ts";
 import { useThreadReply } from "./useThreadReply.ts";
 
@@ -77,8 +77,8 @@ export const ThreadComposer: FC<ThreadComposerProps> = props => {
   };
 
   return (
-    <Layout role="group" aria-label={strings.messageLabel} testID={testID}>
-      <TextArea label={strings.messageLabel} placeholder={strings.messageHint} value={text} minLines={2} maxLines={6}
+    <Layout role="group" aria-label={t`Message to the agent`} testID={testID}>
+      <TextArea label={t`Message to the agent`} placeholder={t`Write to the agent about this change`} value={text} minLines={2} maxLines={6}
         isDisabled={isSending} testID={`${testID}-text`} onChange={setText} onSubmit={submit} />
       {error !== undefined ? (
         <Problem role="status" testID={`${testID}-error`}>
@@ -87,9 +87,9 @@ export const ThreadComposer: FC<ThreadComposerProps> = props => {
         </Problem>
       ) : null}
       <Foot role="none">
-        <Note>{strings.messageNote}</Note>
+        <Note><Tr>Public, like the task: nothing private here. Command-Return sends.</Tr></Note>
         <Button variant="primary" isDisabled={!canSend || isSending || !text.trim()} testID={`${testID}-send`} onPress={submit}>
-          {strings.send}
+          <Tr>Send</Tr>
         </Button>
       </Foot>
     </Layout>

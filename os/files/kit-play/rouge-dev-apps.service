@@ -1,0 +1,18 @@
+# The dev/TEST image's play set (task T299): one window of Tasks and one of
+# the demo at the start of a graphical session, through rouge-dev-app. Not
+# on product images (os/files/product-absent). Its failure neither ends nor
+# holds the session: nothing requires it. Tasks' failure (the - before it)
+# does not keep the demo from opening; each one's reason is in the journal.
+[Unit]
+Description=Rouge dev image: open the play set's first windows
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=10
+ExecStart=-/usr/libexec/rouge-dev/rouge-dev-app tasks
+ExecStart=/usr/libexec/rouge-dev/rouge-dev-app demo
+
+[Install]
+WantedBy=graphical-session.target

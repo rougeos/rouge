@@ -1,11 +1,11 @@
 ---
 id: T278
 title: Canvas: a large hot reload can leave the window blank (host errors: unknown node)
-status: in-progress
+status: done
 owner: hot reload agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T03:50Z
+updated: 2026-12-21T23:29Z
 ---
 
 ## Goal
@@ -54,3 +54,8 @@ Reopening the canvas cured it. Whether an app in dev mode can lose its tree the 
 - 2026-12-21T03:50Z Landed on main (signed) on run 50721408114, all 7 arm64 jobs green on the fix merged with the day's other change to the reconciler; the coordinator read the remount and per-thread state.
   - Not run on macOS: the same dev worker and renderer; the owner's canvas is reopened on it next.
 - 2026-12-21T03:50Z The owner's canvas is reopened on main with the fix (243 entries, no host error). The watch on the canvas stays for now, to see it hold through the next landings.
+- 2026-12-21T23:29Z done
+
+## Result
+
+On main since 2026-12-21 (run 50721408114); the owner's canvas has held through the day's landings with no host error.
