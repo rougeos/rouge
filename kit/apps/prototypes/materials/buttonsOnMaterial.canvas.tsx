@@ -211,7 +211,7 @@ const StateName = tiwi.text`
 
 export const ButtonsOnMaterial: FC = () => {
   const [surface, setSurface] = useState<ButtonSurface>("macos");
-  const [behind, setBehind] = useState<Behind>("ec");
+  const [behind, setBehind] = useState<Behind>("e5");
   const chrome = CHROMES.find(c => c.value === behind)?.paint ?? MATERIAL;
   const isBlurred = behind === "blurred";
 
