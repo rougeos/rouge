@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:16Z
+updated: 2026-12-22T17:26Z
 ---
 
 ## Goal
@@ -19,7 +19,7 @@ The round's branch carries a two-line fix (the layer may shrink; the words may s
 ## Done when
 
 - [ ] A check: a long text in a CrossFade stays inside its box and ends in an ellipsis, at rest and during a change; seen to fail without the fix
-- [ ] kit/docs/changes.md says what an app's author gets
+- [x] kit/docs/changes.md says what an app's author gets
 
 ## Log
 
@@ -37,3 +37,6 @@ The round's branch carries a two-line fix (the layer may shrink; the words may s
   - At rest: the text is cut to the row and matches a plain truncated text, picture for picture.
   - In every frame of a change to another long text, to a short one, and back: every text drawn is inside the row.
   - One batched remote job, 20261222-171602-4f7f: the build, the pictures suite, the cross-fade part, and the same part with the fix's lines removed, to see it fail.
+- 2026-12-22T17:26Z Waiting on the remote machine since 17:16Z: job 20261222-171602-4f7f is queued, at place 5 of 6 in the line.
+  - Meanwhile a727d9e6 ([skip ci]) adds the changes.md entry and the README row.
+- 2026-12-22T17:26Z checked: kit/docs/changes.md says what an app's author gets

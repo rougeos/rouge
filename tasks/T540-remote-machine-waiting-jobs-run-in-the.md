@@ -5,7 +5,7 @@ status: done
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:20Z
+updated: 2026-12-22T17:34Z
 ---
 
 ## Goal
@@ -69,6 +69,11 @@ Also to answer with a measurement, not to build yet: what a third slot would nee
   - Stub tests in a throwaway container: the line kept its order (the proof first, then 0001 to 0005). The three refusals each printed the message and exited 2, and wrote nothing to the run's log.
   - The three T061 runs that ran job.sh as their command came from my own scratch file. My stub tests had written the tool's job.sh under the plain name job.sh in the session's shared scratchpad, most likely over the T061 agent's file of that name. Removed; my scratch now stays under my worktree's build/t540/.
   - Proof job 20261222-171410-3f89 on the machine is waiting for a slot.
+- 2026-12-22T17:32Z Proof job 20261222-171410-3f89 on kit/t540-own-job (21a30c14) passed. It waited about 25 minutes in the line behind the landing proofs.
+  - PID 1 is 'runuser -u ci -- bash /kr/runs/<id>/job-ci.sh', so the run executed its own copy. Its folder holds job.sh and job-ci.sh.
+  - The run's job.sh differs from the shared bin/job.sh at line 3: another caller with main's tool had rewritten the shared one while this run waited, and the run kept its own.
+  - From the command, job.sh run again exits 2 and so does job-ci.sh, each with 'this is the tool's own set-up script, run by the run's command; send only your own steps'. The run itself then ended with its own verdict (exit 0).
+- 2026-12-22T17:34Z Follow-up landed on main as 9e04d770: a run executes its own copy of the job scripts, and the set-up scripts refuse a second run in a container with a message that says why. Proven on the machine (171410-3f89): the shared script was rewritten by another caller while the run waited, and the run executed its own copy.
 
 ## Result
 
