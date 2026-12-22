@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:48Z
+updated: 2026-12-22T03:49Z
 ---
 
 ## Goal
@@ -39,3 +39,5 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
 - 2026-12-22T03:48Z The owner, 2026-12-21, relayed by the Mac coordinator, after the trials of single presets:
   - "But also, you should be able to demonstrate that without needing my help."
   - So the curve is no longer found by asking the owner to flick each candidate. It is fitted and shown by measurement: the strokes already recorded on the laptop's pad (slow, medium and fast, 9 to 690 mm/s) are replayed with their real timings through the compositor's mapping into a real app of ours, the total travel (stroke and glide) is read from the app, and it is compared with the travel of the owner's own strokes recorded on macOS. The owner is asked again once, with a curve already shown to match for slow strokes and for flicks.
+- 2026-12-22T03:49Z Plan changed by the coordinator, from the owner's word ("you should be able to demonstrate that without needing my help"): no more single presets for the owner. A replay rig comes first.
+  - The laptop's recorded strokes are replayed with their real timing through the compositor's mapping into our scrolling, and compared with the owner's own strokes on macOS, replayed through the same scrolling. Then a curve is fitted class by class, and the owner gets one command to try with the table.

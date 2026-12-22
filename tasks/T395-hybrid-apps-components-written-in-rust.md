@@ -5,7 +5,9 @@ status: in-progress
 owner: hybrid apps study agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:44Z
+updated: 2026-12-22T03:52Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -25,10 +27,30 @@ This task is a study and a proposal, with nothing landed in the framework:
 
 It ends in options with their costs, a recommendation, and the questions that are the owner's.
 
+## Choice
+
+Hybrid apps: where should a component written in Rust run when the screen around it is TSX?
+
+The proposal is kit/docs/proposals/hybrid-components.md, with a worked example on both sides. What a developer writes is the same in every option: a Rust file with a props struct, imported from TSX by its file name, its props checked by TypeScript. A prototype generated the types from the compiled Rust and TypeScript caught nine wrong uses out of nine.
+
+Unless you say otherwise, I take these with it:
+- the types are generated from the compiled Rust, and the generated files are committed with a check that they are current;
+- an app's Rust ships as one small library, loaded by the shared framework;
+- at first a Rust component takes its data as props, and controllers stay in TSX;
+- the shape is decided now and built when the Rust interface is started, as its first user (D203 put that later).
+
+Nothing was measured at run time: no bridge is built, and the weeks are estimates.
+
+1. On the app's thread, beside React. A Rust handler that calls a TSX handler shows both changes in one frame. No app code on the thread that draws. No change to the core. It is the runtime an app with no Node will use. Cost: a Rust drag waits while a TSX handler is busy, as TSX does (scrolling and motion do not). About 4 weeks after the Rust interface.
+2. On the interface thread, in the core (what the spec proposes today). A Rust interaction never waits for JavaScript. Cost: a call from Rust to TSX lands a frame or more later, so one update can show in two steps; app code runs on the thread that draws, and a slow component stalls the window. About 5 to 6 weeks.
+3. As WebAssembly on the app's thread. Like the first, with no native code in the app. Cost: no database or files from Rust, and it is not the path to an app without Node.
+
+Lean: 1
+
 ## Done when
 
-- [ ] A proposal in kit/docs/proposals/, read by the coordinator: the options, each with what a developer writes on both sides, how the types are produced, what it costs at build and at run time, and what it asks of the framework.
-- [ ] A small worked example written out on both sides (the Rust component and the TSX that uses it), and, if cheap, a throwaway prototype of the type generation.
+- [x] A proposal in kit/docs/proposals/, read by the coordinator: the options, each with what a developer writes on both sides, how the types are produced, what it costs at build and at run time, and what it asks of the framework.
+- [x] A small worked example written out on both sides (the Rust component and the TSX that uses it), and, if cheap, a throwaway prototype of the type generation.
 - [ ] The owner's choices put to the owner through the inbox, with a recommendation.
 
 ## Log
@@ -44,3 +66,20 @@ It ends in options with their costs, a recommendation, and the questions that ar
   - The closest precedents to taking types from the compiled Rust: napi-rs (its macro writes type data while compiling, its build command collects it into index.d.ts) and UniFFI's library mode (the description is embedded in the built library and read from the file).
   - React Native's codegen goes the other way: the spec is written in TypeScript and the C++ is generated from it.
   - A throwaway prototype of type generation from the compiled declaration is written (outside the repository's tracked files) and queued on the remote machine; nothing of the run-time bridge is built.
+- 2026-12-22T03:51Z Proposal pushed: kit/docs/proposals/hybrid-components.md on kit/t395-hybrid-study (629182af, Markdown only), indexed in kit/docs/README.md.
+  - Three places a Rust component could run: A on the interface thread in the core (spec 13 section 6 as written), B on the app's thread beside React sharing its batches, C as WebAssembly on the app's thread.
+  - Recommendation (mine): B, with types generated from the compiled Rust and a small library per architecture loaded by the shared framework; decide the shape now, build it when the Rust interface starts.
+  - Six questions for the owner are in its section 11.
+- 2026-12-22T03:51Z Type-generation prototype ran on the remote machine (aarch64), not committed:
+  - cold build 1.9 s; library 547 KB with stand-ins only; describe and write the declaration 0.8 ms; a one-line edit rebuilt and rewritten in 0.21 s.
+  - Kit's tsc 7.0.2 resolved the .rs import through allowArbitraryExtensions, passed the right use and caught each of nine wrong ones in 0.20 s; loosening the declaration on purpose made the check fail.
+  - No run-time bridge was built.
+- 2026-12-22T03:51Z checked: A small worked example written out on both sides (the Rust component and the TSX that uses it), and, if cheap, a throwaway prototype of the type generation.
+- 2026-12-22T03:52Z checked: A proposal in kit/docs/proposals/, read by the coordinator: the options, each with what a developer writes on both sides, how the types are produced, what it costs at build and at run time, and what it asks of the framework.
+- 2026-12-22T03:52Z Proposal read by the coordinator and on main (0bdb2b11): kit/docs/proposals/hybrid-components.md.
+  - The coordinator agrees with its recommendation: the Rust component runs on the app's thread beside React and writes into the same batch; its types are generated from the compiled Rust; its native part is a small library the shared framework loads.
+  - The reason that weighs most, in the coordinator's reading: a hybrid app is made of calls across the line (a Rust row calling a TSX handler), and only this option shows both sides' changes in one frame, the rule the owner set for apps (D70, D76). It is also the same runtime an app with no Node will run, with another host.
+  - What it gives up, to be said to the owner plainly: a Rust component's own updates wait while a TSX handler is busy, as TSX does; scrolling and declared motion do not.
+  - It departs from spec 13 section 6 (proposed, Q77), which put the component on the interface thread; the spec changes only on the owner's answer.
+  - Nothing measured at run time: no bridge was built. Every size of work is an estimate.
+- 2026-12-22T03:52Z asked: Hybrid apps: where should a component written in Rust run when the screen around it is TSX? The proposal is kit/docs/proposals/hybrid-components.md, with a worked example on both sides. What a developer writes is the same in every option: a Rust file with a props struct, imported from TSX by its file name, its props checked by TypeScript. A prototype generated the types from the compiled Rust and TypeScript caught nine wrong uses out of nine. Unless you say otherwise, I take these with it: - the types are generated from the compiled Rust, and the generated files are committed with a check that they are current; - an app's Rust ships as one small library, loaded by the shared framework; - at first a Rust component takes its data as props, and controllers stay in TSX; - the shape is decided now and built when the Rust interface is started, as its first user (D203 put that later). Nothing was measured at run time: no bridge is built, and the weeks are estimates. (1: On the app's thread, beside React. A Rust handler that calls a TSX handler shows both changes in one frame. No app code on the thread that draws. No change to the core. It is the runtime an app with no Node will use. Cost: a Rust drag waits while a TSX handler is busy, as TSX does (scrolling and motion do not). About 4 weeks after the Rust interface.; 2: On the interface thread, in the core (what the spec proposes today). A Rust interaction never waits for JavaScript. Cost: a call from Rust to TSX lands a frame or more later, so one update can show in two steps; app code runs on the thread that draws, and a slow component stalls the window. About 5 to 6 weeks.; 3: As WebAssembly on the app's thread. Like the first, with no native code in the app. Cost: no database or files from Rust, and it is not the path to an app without Node.)

@@ -5,7 +5,7 @@ status: in-progress
 owner: live-query agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:46Z
+updated: 2026-12-22T03:49Z
 parent: T392
 ---
 
@@ -33,3 +33,4 @@ A small test can fail the first begin, then write and throw in the next transact
   - a transaction after a failed begin: the next transaction's write stayed after its error (1 row, expected 0), since it ran on the nested path with no transaction open.
   - a refresh that fails after the commit: the caller got "cannot rollback - no transaction is active" for a saved write, and the same through the hook.
   - a failure at the commit (a deferred foreign key) rolls back and throws: passes on main too, kept as a guard.
+- 2026-12-22T03:49Z Fix on the branch (03568e36, tests 3bc73ac0). On the remote machine: typecheck clean; live-query 17 of 17 pass; canvas 16, react 8 and the Tasks app's 45 unit tests pass with it.
