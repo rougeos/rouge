@@ -124,3 +124,68 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.zeno]
 opt-level = 3
+
+# TEMPORARY, never to land (T530): the renderer at the pin with
+# patches/rune/proposed/wayland-surface.patch applied, from a checkout the remote job makes in
+# the repository's ignored build/rune-wayland-surface. It goes when the fork's pin carries the
+# patch (kit/pin-m).
+[patch."https://github.com/rougeos/rune"]
+procwatch = { path = "../build/rune-wayland-surface/crates/procwatch" }
+rune = { path = "../build/rune-wayland-surface/crates/rune" }
+rune-a11y = { path = "../build/rune-wayland-surface/crates/rune-a11y" }
+rune-alloc = { path = "../build/rune-wayland-surface/crates/rune-alloc" }
+rune-codecs = { path = "../build/rune-wayland-surface/crates/rune-codecs" }
+rune-core = { path = "../build/rune-wayland-surface/crates/rune-core" }
+rune-cpu-boot = { path = "../build/rune-wayland-surface/crates/rune-cpu-boot" }
+rune-dbus = { path = "../build/rune-wayland-surface/crates/rune-dbus" }
+rune-deflate = { path = "../build/rune-wayland-surface/crates/rune-deflate" }
+rune-devtools = { path = "../build/rune-wayland-surface/crates/rune-devtools" }
+rune-edit = { path = "../build/rune-wayland-surface/crates/rune-edit" }
+rune-el = { path = "../build/rune-wayland-surface/crates/rune-el" }
+rune-font = { path = "../build/rune-wayland-surface/crates/rune-font" }
+rune-gpu = { path = "../build/rune-wayland-surface/crates/rune-gpu" }
+rune-headless = { path = "../build/rune-wayland-surface/crates/rune-headless" }
+rune-host = { path = "../build/rune-wayland-surface/crates/rune-host" }
+rune-hunspell = { path = "../build/rune-wayland-surface/crates/rune-hunspell" }
+rune-image = { path = "../build/rune-wayland-surface/crates/rune-image" }
+rune-jpeg = { path = "../build/rune-wayland-surface/crates/rune-jpeg" }
+rune-json = { path = "../build/rune-wayland-surface/crates/rune-json" }
+rune-justify = { path = "../build/rune-wayland-surface/crates/rune-justify" }
+rune-kit-core = { path = "../build/rune-wayland-surface/crates/rune-kit-core" }
+rune-layout = { path = "../build/rune-wayland-surface/crates/rune-layout" }
+rune-media-av = { path = "../build/rune-wayland-surface/crates/rune-media-av" }
+rune-media-surface = { path = "../build/rune-wayland-surface/crates/rune-media-surface" }
+rune-motion = { path = "../build/rune-wayland-surface/crates/rune-motion" }
+rune-objc = { path = "../build/rune-wayland-surface/crates/rune-objc" }
+rune-paint = { path = "../build/rune-wayland-surface/crates/rune-paint" }
+rune-present = { path = "../build/rune-wayland-surface/crates/rune-present" }
+rune-preview = { path = "../build/rune-wayland-surface/crates/rune-preview" }
+rune-render-core = { path = "../build/rune-wayland-surface/crates/rune-render-core" }
+rune-render-fx = { path = "../build/rune-wayland-surface/crates/rune-render-fx" }
+rune-runtime = { path = "../build/rune-wayland-surface/crates/rune-runtime" }
+rune-runtime-a11y = { path = "../build/rune-wayland-surface/crates/rune-runtime-a11y" }
+rune-runtime-paint = { path = "../build/rune-wayland-surface/crates/rune-runtime-paint" }
+rune-shape = { path = "../build/rune-wayland-surface/crates/rune-shape" }
+rune-shell = { path = "../build/rune-wayland-surface/crates/rune-shell" }
+rune-spell = { path = "../build/rune-wayland-surface/crates/rune-spell" }
+rune-staging = { path = "../build/rune-wayland-surface/crates/rune-staging" }
+rune-svg = { path = "../build/rune-wayland-surface/crates/rune-svg" }
+rune-text = { path = "../build/rune-wayland-surface/crates/rune-text" }
+rune-text-fonts = { path = "../build/rune-wayland-surface/crates/rune-text-fonts" }
+rune-text-raster = { path = "../build/rune-wayland-surface/crates/rune-text-raster" }
+rune-text-types = { path = "../build/rune-wayland-surface/crates/rune-text-types" }
+rune-time = { path = "../build/rune-wayland-surface/crates/rune-time" }
+rune-transfer = { path = "../build/rune-wayland-surface/crates/rune-transfer" }
+rune-unicode = { path = "../build/rune-wayland-surface/crates/rune-unicode" }
+rune-unix = { path = "../build/rune-wayland-surface/crates/rune-unix" }
+rune-vector = { path = "../build/rune-wayland-surface/crates/rune-vector" }
+rune-vk-ffi = { path = "../build/rune-wayland-surface/crates/rune-vk-ffi" }
+rune-wayland = { path = "../build/rune-wayland-surface/crates/rune-wayland" }
+rune-webp = { path = "../build/rune-wayland-surface/crates/rune-webp" }
+rune-wgsl = { path = "../build/rune-wayland-surface/crates/rune-wgsl" }
+rune-wgsl-gpu = { path = "../build/rune-wayland-surface/crates/rune-wgsl-gpu" }
+rune-win-com = { path = "../build/rune-wayland-surface/crates/rune-win-com" }
+rune-win32 = { path = "../build/rune-wayland-surface/crates/rune-win32" }
+rune-window = { path = "../build/rune-wayland-surface/crates/rune-window" }
+rune-x11 = { path = "../build/rune-wayland-surface/crates/rune-x11" }
+rune-xkb = { path = "../build/rune-wayland-surface/crates/rune-xkb" }
