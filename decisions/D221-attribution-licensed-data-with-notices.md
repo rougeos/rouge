@@ -62,7 +62,11 @@ So:
 
 ## Why
 
-The owner gave no reason beyond the answer. The coordinator's recommendation, which the owner took, rested on three points: the licenses ask only for attribution; a test that fetches its data at run time breaks the rule that every build input is pinned and in the repository where it can be; and the notices were already written and placed.
+The owner gave no reason beyond the answer.
+
+The coordinator leaned to option 1 when it asked. What the question said in its favor: the licenses need a notice naming the source and what we changed, and none is share-alike; each folder already carried its notice; and without the lists there is no rule.
+
+One reason was the coordinator's own and was not put to the owner: a check that fetches its sentences when it runs would depend on an outside service and on a file that can change, where every other input of the build is pinned.
 
 ## What it costs, and what is accepted
 
