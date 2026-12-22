@@ -352,8 +352,8 @@ the check's `server_frames` step proves it on both renderers).
   answering is only logged until Force Quit (stage 5).
 - **Minimize** keeps its button and its piece, and does nothing: what it does before a dock exists
   is the owner's open question. Window shade (in the plan above) is not built either.
-- **Shadow and corners.** For a frame the compositor draws the radius is ours: `FRAME_RADIUS`, 10
-  points (the design's window radius), in `src/decorations.rs`; a painter's set may carry it later.
+- **Shadow and corners.** For a frame the compositor draws the radius is ours: `FRAME_RADIUS`, 18
+  points (the design's window radius, `rounded-window`; 10 until T450), in `src/decorations.rs`; a painter's set may carry it later.
   The shadow goes around bar and content together; the bar's start and end pieces have their top
   corner cut through the corner mask when they are copied for the window, and the content's bottom
   corners are cut as in (ii). Maximized: square, no shadow.
