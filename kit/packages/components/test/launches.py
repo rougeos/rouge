@@ -22,6 +22,10 @@ process of the session may make them. Checked:
   refuses --new-instance for an app that runs without a window, outside dev mode and tests.
 - **ending**: a call while the app ends (its closing held) is answered with an error that says it
   did not reach the app, and the app is given nothing more.
+- **handoff** (T579): the stop signal the service manager sends as the name goes, sent here the
+  moment the name is seen gone, is the closing already under way: the handlers run to their end,
+  one closing, status 0. Launcher starts sent across an app's end are each delivered once, in the
+  ending process or in the one that follows it.
 - **activated**: with no process, a call to the name has the bus start the app (a bus service
   file, as the image's will name its unit), holds the call until the app owns its name, and the
   app is given it; its window takes the size its package.json declares (`kit.size`, T561), with
@@ -35,7 +39,7 @@ Linux:
     python3 packages/components/test/launches.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, socket, struct, subprocess, sys, tempfile, time
+import json, os, signal, socket, struct, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -308,6 +312,73 @@ def plain(work):
         s.stop()
 
 
+def handoff(work):
+    """The ending of an app, as its Type=dbus unit sees it (T579): the name goes first, and the
+    manager's stop signal follows at once. The check plays the manager."""
+    wait_for(lambda: owner_pid() is None, 10, 0.05)
+    pause()
+    s = Started(work, "handoff-stop", PLAIN, extra={"LAUNCHES_SLOW_CLOSING": "1", "KIT_TRACE_WINDOW": "1"})
+    try:
+        wait_for(lambda: owner_pid() == s.p.pid, 30, 0.05)
+        s.wait_launches(1)
+        gdbus("ActivateAction", "quit", "[]", "{}")
+        gone = wait_for(lambda: owner_pid() is None, 5, 0.001)
+        signalled = False
+        if gone and s.alive():
+            os.kill(s.p.pid, signal.SIGTERM)
+            signalled = True
+        status = s.p.wait(5) if wait_for(lambda: not s.alive(), 5, 0.01) else None
+        closings, done = s.events("closing"), s.events("closing-done")
+        trace = "signal-in-closing" in open(s.err_path, errors="replace").read()
+        check("launches.handoff.stop-in-closing", bool(gone) and signalled and status == 0 and len(closings) == 1 and len(done) == 1 and trace,
+              {"name_gone": bool(gone), "signalled": signalled, "status": status, "closing": closings, "closing_done": done,
+               "traced": trace, "stderr": None if status == 0 else s.stderr()})
+    finally:
+        s.stop()
+
+    # Starts across the end: each with its own folder, sent 25 ms apart (under the rate a caller
+    # is held to) while the app quits after the third. Each is delivered once: to the ending
+    # process if it came before its closing, else (answered Ending, sent again by the launcher)
+    # to the process that one of them became.
+    wait_for(lambda: owner_pid() is None, 10, 0.05)
+    pause()
+    a = Started(work, "handoff-across", PLAIN, extra={"LAUNCHES_SLOW_CLOSING": "1"})
+    starts = []
+    try:
+        wait_for(lambda: owner_pid() == a.p.pid, 30, 0.05)
+        a.wait_launches(1)
+        folders = [os.path.join(a.dir, f"f{i}") for i in range(8)]
+        for f in folders:
+            os.makedirs(f, exist_ok=True)
+        for i, f in enumerate(folders):
+            if i == 3:
+                gdbus("ActivateAction", "quit", "[]", "{}")
+            starts.append(subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE, "--size", "400x300", "--open", f], cwd=a.dir,
+                                           env=env(LAUNCHES_OUT=a.out, **PAINTER_ENV["cpu"]), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True))
+            time.sleep(0.025)
+        wait_for(lambda: not a.alive(), 5, 0.01)
+        owner = wait_for(owner_pid, 15, 0.05)
+        wait_for(lambda: sum(1 for p in starts if p.poll() is not None) >= len(starts) - 1, 20, 0.05)
+        time.sleep(0.5)
+        opened = [p for l in a.launches() if l["kind"] == "open" for p in l["paths"]]
+        ended = [p for p in starts if p.poll() is not None]
+        staying = [p for p in starts if p.poll() is None]
+        said = [p.stderr.read()[-200:] for p in ended if p.returncode != 0]
+        check("launches.handoff.across-the-end", sorted(opened) == sorted(folders) and all(p.returncode == 0 for p in ended)
+              and len(staying) == 1 and owner == staying[0].pid and a.p.returncode == 0,
+              {"opened": [os.path.basename(p) for p in opened], "statuses": [p.returncode for p in ended], "staying": [p.pid for p in staying],
+               "owner": owner, "first_status": a.p.returncode, "said": said})
+    finally:
+        a.stop()
+        for p in starts:
+            if p.poll() is None:
+                p.terminate()
+                try:
+                    p.wait(5)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+
+
 def together(work):
     a, b = Started(work, "together", PLAIN), Started(work, "together", PLAIN)
     try:
@@ -409,7 +480,7 @@ def main():
         print(f"FAIL launches.bundle {BUNDLE} is missing: behaviour.sh builds it")
         return 1
     with tempfile.TemporaryDirectory(prefix="launches-") as work:
-        for part in (plain, together, kept, activated):
+        for part in (plain, handoff, together, kept, activated):
             try:
                 part(work)
             except Exception as e:  # a part that cannot run is a failure, and the others still run

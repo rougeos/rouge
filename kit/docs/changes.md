@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. An app's unit follows its bus name** (T579): `kit-react service-files` writes
+  `Type=dbus` and `BusName=` the app's id. A launch that comes while an app ends is held by the bus
+  for its next process, where before it could hang and leave the app unopenable through the bus
+  for two minutes. The service manager's stop, which follows the name's release at once, is the
+  closing already under way: `onClosing`'s handlers run to their end, as before. A call that had
+  already reached the ending process is answered as refused, or with `Ending` (our launcher sends
+  it again). Nothing in an app changes; an installed app's unit file changes with its next build.
+
 - **Note. Fix: a kept app's start window no longer flashes while the app loads** (T569). Before, at
   a visible start, a first render without a `<Window>` (a root that returns null while it reads
   its data, the commonest pattern) hid the start window, and the `<Window>` showed it again. Now a

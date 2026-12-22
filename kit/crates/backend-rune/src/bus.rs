@@ -53,6 +53,12 @@ const HANDOVER_WITHIN: Duration = Duration::from_secs(1);
 const UNIT_WITHIN: Duration = Duration::from_secs(10);
 /// How long `closing` waits for the name to be let go.
 const RELEASE_WITHIN: Duration = Duration::from_millis(50);
+/// Once the name is let go, the calls the bus had already routed to the process are read and
+/// answered until the socket has been quiet this long; then it is read no more, and closed.
+const DRAIN_QUIET: Duration = Duration::from_millis(20);
+/// How often a start through the unit asks the user manager again to start it, while nobody
+/// holds the name (the unit may have been ending when it was first asked).
+const UNIT_AGAIN_EVERY: Duration = Duration::from_millis(200);
 /// How often the second connection may be made again after it failed.
 const RECONNECT_EVERY: Duration = Duration::from_secs(1);
 /// Where the image ships its user units: a read-only part of the system, so that whether the
@@ -180,10 +186,17 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>) -> Claim {
         let mut gone = conn.pump_incoming().is_err();
         while !gone {
             if !is_released && *ours.ending.lock().unwrap() {
-                // Calls read meanwhile are answered `Ending` (Application::call).
+                // The name first: from its release on, the bus holds launches for the app's next
+                // process (its unit, Type=dbus, is stopped and started again behind it). Calls it
+                // had already routed here, read during the release and after it, are judged and
+                // answered: a refused one as refused, one that would be taken with `Ending`
+                // (Application::call), which our launcher sends again.
                 conn.release_name(&name, RELEASE_WITHIN).ok();
                 is_released = true;
                 set_released(&ours);
+                drain(&conn);
+                // Read no more: nothing is answered from here on, by this thread or any other.
+                break;
             }
             let mut sources = [PollSource::read(conn.as_fd()), PollSource::read(ours.wakeup.as_fd())];
             // An interrupted wait is retried inside poll_until (rune-dbus, src/poll.rs): an error
@@ -214,6 +227,17 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>) -> Claim {
             shared.serving.store(false, Ordering::Release);
             eprintln!("kit: {id} could not start its thread for launches ({e}): it owns no name on the session bus");
             Claim::First
+        }
+    }
+}
+
+/// Reads and answers what is on the socket until it has been quiet for DRAIN_QUIET.
+fn drain(conn: &Connection) {
+    loop {
+        let mut sources = [PollSource::read(conn.as_fd())];
+        let deadline = rune_core::time::now() + DRAIN_QUIET;
+        if !matches!(poll_until(&mut sources, Some(deadline)), Ok(true)) || conn.pump_incoming().is_err() {
+            return;
         }
     }
 }
@@ -335,13 +359,30 @@ fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -
         return Claim::Refused(format!("the user manager would not start {unit} for {id} ({}): nothing was sent", launch::printable(&e.to_string())));
     }
     let deadline = Instant::now() + UNIT_WITHIN;
+    let mut asked = Instant::now();
     loop {
         match forward(conn, id, own, Some(unit)) {
             Forward::Done(claim) => return claim,
             Forward::OwnerGone if Instant::now() >= deadline => {
                 return Claim::Refused(format!("{unit} was started and {id} did not take its name within {} s: nothing was sent", UNIT_WITHIN.as_secs()));
             }
-            Forward::OwnerGone => std::thread::sleep(Duration::from_millis(20)),
+            Forward::OwnerGone => {
+                // Nobody holds the name: the unit may have been ending when it was asked (its
+                // closing lets the name go first), and that start did nothing. Asked again; the
+                // manager queues a start behind a stop under way.
+                if asked.elapsed() >= UNIT_AGAIN_EVERY {
+                    let _: Result<ObjectPath, _> = conn.call(
+                        Some("org.freedesktop.systemd1"),
+                        "/org/freedesktop/systemd1",
+                        Some("org.freedesktop.systemd1.Manager"),
+                        "StartUnit",
+                        &(unit, "replace"),
+                        SETUP_WITHIN,
+                    );
+                    asked = Instant::now();
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
         }
     }
 }
@@ -362,13 +403,8 @@ struct Application {
     said: Mutex<Said>,
 }
 
-/// Why a call is not taken.
-enum NotTaken {
-    /// `closing` has begun.
-    Ending,
-    /// Refused, with the caller's group when it was read.
-    Refused(Refusal, String),
-}
+/// Why a call is not taken: refused, with the caller's group when it was read.
+struct NotTaken(Refusal, String);
 
 impl Application {
     fn new(id: &str, shared: Arc<Shared>, actions: Vec<Action>, credentials: Connection) -> Self {
@@ -388,46 +424,39 @@ impl Application {
     /// The caller read through the second connection, or why it could not be. While that
     /// connection is down, every call is `Transport` (refused, never remembered) without a
     /// question, and the connection is made again at most once a second: a caller refused then
-    /// costs one question on each later call, until it is read.
-    /// None once `closing` has begun: no connection is made again and no question asked then.
-    fn read(&self, unique: &str) -> Option<Read> {
+    /// costs one question on each later call, until it is read. Asked in `closing` too: a call
+    /// the bus routed before the name went is judged, so that a refused one is answered as one.
+    fn read(&self, unique: &str) -> Read {
         let mut held = self.credentials.lock().unwrap();
-        if *self.shared.ending.lock().unwrap() {
-            return None;
-        }
         if held.0.is_none() && held.1.elapsed() >= RECONNECT_EVERY {
             *held = (Connection::session_timeout(CREDENTIALS_WITHIN).ok(), Instant::now());
         }
-        let Some(conn) = held.0.as_ref() else { return Some(Read::Transport) };
-        if *self.shared.ending.lock().unwrap() {
-            return None;
-        }
+        let Some(conn) = held.0.as_ref() else { return Read::Transport };
         let read = caller_of(conn, unique, self.uid);
         if read == Read::Transport {
             *held = (None, Instant::now());
         }
-        Some(read)
+        read
     }
 
     /// The caller checked by the rules, refused callers remembered; its control group, for the
     /// rate.
     fn caller(&self, unique: &str) -> Result<String, NotTaken> {
         if let Some(why) = self.verdicts.lock().unwrap().refused(unique) {
-            return Err(NotTaken::Refused(why, String::new()));
+            return Err(NotTaken(why, String::new()));
         }
         // Every caller that is not remembered costs a question: all of them together, at most
-        // MAX_QUESTIONS_PER_SECOND a second. One is counted even when closing has begun and no
-        // question is then asked (read() answers Ending first): harmless, the count only bounds.
-        self.questions.lock().unwrap().allow(Instant::now()).map_err(|why| NotTaken::Refused(why, String::new()))?;
-        let read = self.read(unique).ok_or(NotTaken::Ending)?;
+        // MAX_QUESTIONS_PER_SECOND a second.
+        self.questions.lock().unwrap().allow(Instant::now()).map_err(|why| NotTaken(why, String::new()))?;
+        let read = self.read(unique);
         let cgroup = read.caller().map(|c| c.cgroup.clone()).unwrap_or_default();
         if let Err(why) = launch::check_caller(read.caller(), self.uid) {
             if launch::is_remembered(&read) {
                 self.verdicts.lock().unwrap().remember(unique, why.clone());
             }
-            return Err(NotTaken::Refused(why, cgroup));
+            return Err(NotTaken(why, cgroup));
         }
-        self.rate.lock().unwrap().allow(&cgroup, Instant::now()).map_err(|why| NotTaken::Refused(why, cgroup.clone()))?;
+        self.rate.lock().unwrap().allow(&cgroup, Instant::now()).map_err(|why| NotTaken(why, cgroup.clone()))?;
         Ok(cgroup)
     }
 
@@ -442,17 +471,17 @@ impl Application {
         MethodError::custom(why.name(), why.message())
     }
 
-    /// Whether a call is answered `Ending`: `closing` has begun; or the name is not known to be
-    /// owned yet and the call was not sent to it (the bus routes a call sent to the name only to
-    /// its owner).
-    fn is_ending(&self, ctx: &CallContext<'_>) -> bool {
-        let is_ending = *self.shared.ending.lock().unwrap();
-        self.is_closed(is_ending, ctx)
+    /// Whether a call is answered `Ending` before anything of it is read: the name is not known
+    /// to be owned yet and the call was not sent to it (the bus routes a call sent to the name
+    /// only to its owner).
+    fn is_unowned(&self, ctx: &CallContext<'_>) -> bool {
+        !self.shared.serving.load(Ordering::Acquire) && ctx.header.destination.as_deref() != Some(self.id.as_str())
     }
 
-    /// The same, `is_ending` read under the gate by the caller.
+    /// Whether a call that passed every check is answered `Ending` and not taken: `closing` has
+    /// begun (`is_ending`, read under the gate by the caller), or the name is not owned.
     fn is_closed(&self, is_ending: bool, ctx: &CallContext<'_>) -> bool {
-        is_ending || (!self.shared.serving.load(Ordering::Acquire) && ctx.header.destination.as_deref() != Some(self.id.as_str()))
+        is_ending || self.is_unowned(ctx)
     }
 }
 
@@ -486,15 +515,14 @@ impl Interface for Application {
         if !matches!(member, "Activate" | "Open" | "ActivateAction") {
             return Err(MethodError::unknown_method(member));
         }
-        if self.is_ending(ctx) {
+        // In `closing` a call is still judged (one the bus routed before the name went): refused,
+        // it is answered as refused; one that would be taken is answered `Ending` at the gate.
+        if self.is_unowned(ctx) {
             return Err(ending());
         }
         let unique = ctx.sender().unwrap_or("");
         // Who calls, before anything of the call is read; then its size, before it is decoded.
-        let cgroup = self.caller(unique).map_err(|n| match n {
-            NotTaken::Ending => ending(),
-            NotTaken::Refused(why, cgroup) => self.refuse(member, why, unique, &cgroup),
-        })?;
+        let cgroup = self.caller(unique).map_err(|NotTaken(why, cgroup)| self.refuse(member, why, unique, &cgroup))?;
         let refuse = |why: Refusal| self.refuse(member, why, unique, &cgroup);
         launch::check_body(member, args.remaining()).map_err(refuse)?;
         let launch = match member {

@@ -9,7 +9,10 @@
 //!
 //! A termination, hang-up or interrupt signal (the session ending, an update restarting the app,
 //! a terminal closed, Ctrl-C) asks the renderer to quit the same way, reason `ended`. Each signal
-//! is caught once: a second one ends the process at once, as it would have without us.
+//! is caught once: a second one ends the process at once, as it would have without us. One that
+//! comes once `closing` has begun is that closing, already under way: the service manager sends
+//! it the moment the app lets its name go (its unit is Type=dbus, T579), which is the closing's
+//! first act. It starts no second closing, cuts no handler short, and leaves the exit status 0.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -39,6 +42,8 @@ static PENDING: Mutex<Option<(QuitCleanup, Instant)>> = Mutex::new(None);
 static CLOSE_ASKED: AtomicBool = AtomicBool::new(false);
 /// A signal asked the app to end.
 static ENDED: AtomicBool = AtomicBool::new(false);
+/// `closing` has begun ([`cleanup`]): a signal from now on is the ending already under way.
+static CLOSING: AtomicBool = AtomicBool::new(false);
 
 /// The app runs without a window (`kit.runsWithoutWindow`; [`kit_core::backend::WindowSpec`]):
 /// set once, before the drawing loop starts.
@@ -103,8 +108,10 @@ pub(crate) fn tree_emptied() {
 
 /// The renderer's quit-cleanup hook: the process is about to end.
 pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
-    // The name first: a launch from now on starts the app again rather than reaching a process
-    // that is ending (bus.rs).
+    CLOSING.store(true, Ordering::SeqCst);
+    // The name first: a launch from now on is held by the bus for the app's next process rather
+    // than reaching one that is ending (bus.rs). Under the unit, the manager stops this process
+    // as the name goes: that signal is this closing (catch_signals).
     #[cfg(target_os = "linux")]
     crate::bus::release();
     let reason = if ENDED.load(Ordering::Relaxed) {
@@ -190,7 +197,10 @@ pub(crate) fn catch_signals() {
             loop {
                 // SAFETY: reads at most one byte into `sig`.
                 let n = unsafe { libc::read(read, sig.as_mut_ptr().cast(), 1) };
-                if n == 1 {
+                if n == 1 && CLOSING.load(Ordering::SeqCst) {
+                    // The ending already under way: nothing more to do.
+                    crate::trace_window("signal-in-closing", &format!(r#""signal":{}"#, sig[0]));
+                } else if n == 1 {
                     ENDED.store(true, Ordering::Relaxed);
                     match crate::HANDLE.get() {
                         Some(h) => h.quit(),
