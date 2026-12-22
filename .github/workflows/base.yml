@@ -1660,6 +1660,20 @@ jobs:
           fi
           echo "fonts_$v: $fonts" | tee -a out/image-${{ matrix.arch }}.txt
         done
+    # The desktop entries' MIME cache (task T564, os/docs/desktop-entries.md)
+    # in every image: update-desktop-database runs; the cache built when the
+    # image was composed is what the tool gives over the image's entries;
+    # GIO finds each entry for each kind it declares; and a person's own
+    # entry is found once they build their folder's cache with the tool.
+    # accounts.py's F10 checks the same after a Flatpak install.
+    - name: Desktop entries' MIME cache of each image
+      run: |
+        for v in $PRODUCTS rouge-test; do
+          sudo podman run --rm --network none -v "$PWD/os/tools/desktop-entries-check:/tmp/desktop-entries-check:ro" \
+            localhost/$v:${{ matrix.arch }} /usr/bin/python3 -I /tmp/desktop-entries-check \
+            2>&1 | sed "s/^/desktop_entries_$v: /" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its desktop entries' MIME cache" >&2; exit 1; }
+        done
     # The play set and the painter (task T299, kit/play.bst and
     # kit/painter.bst) in the TEST/dev image only: by file, beside the
     # element names in os/files/product-absent. A step of its own: the step

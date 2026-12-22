@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""The desktop entries' MIME cache of an image (task T564;
+os/docs/desktop-entries.md), checked inside the image with its own tools.
+
+    desktop-entries-check
+
+Run as root inside the image (in lint: podman run with this file mounted,
+under the image's python3), for every image, product images included:
+
+- update-desktop-database is in the image and runs;
+- /usr/share/applications/mimeinfo.cache is there, and it is exactly what
+  the tool gives now over a copy of the image's entries: the cache built
+  when the image was composed covers every entry the image carries;
+- every kind of file an entry of the image declares (MimeType=) is found
+  for that entry by GIO (`gio mime KIND` lists it as registered);
+- for a person (an unprivileged user, 65534): a probe entry declaring a
+  kind, in a fresh data folder of theirs, is not found by GIO before its
+  folder has a cache (so the check means something), and is found once the
+  person has built that folder's cache with update-desktop-database.
+
+Prints key=value lines for the lint report. Exit 0 when the image passes,
+1 when it does not. Standard library only.
+"""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+APPS = "/usr/share/applications"
+CACHE = "mimeinfo.cache"
+TOOL = "/usr/bin/update-desktop-database"
+GIO = "/usr/bin/gio"
+PERSON = 65534
+PROBE_ID = "org.rouge.MimeProbe.desktop"
+PROBE_KIND = "application/x-rouge-mime-probe"
+PROBE = f"""[Desktop Entry]
+Type=Application
+Name=MIME probe
+Exec=true %f
+MimeType={PROBE_KIND};
+"""
+
+
+def run(cmd, env=None, person=False):
+    if person:
+        cmd = ["setpriv", f"--reuid={PERSON}", f"--regid={PERSON}", "--clear-groups", "--"] + cmd
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=120)
+    except OSError as e:
+        return 127, str(e)
+    return r.returncode, (r.stdout + r.stderr).strip()
+
+
+def entries(top):
+    """(desktop id, kinds declared) of each entry under top, as GIO names
+    them: a subfolder's entries are prefixed with its name and a dash."""
+    found = []
+    for d, dirs, files in os.walk(top):
+        dirs.sort()
+        for f in sorted(files):
+            if not f.endswith(".desktop"):
+                continue
+            path = os.path.join(d, f)
+            ident = os.path.relpath(path, top).replace("/", "-")
+            kinds, group = [], None
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    line = line.strip()
+                    if line.startswith("["):
+                        group = line
+                    elif group == "[Desktop Entry]" and line.startswith("MimeType="):
+                        kinds = [k.strip() for k in line[len("MimeType="):].split(";") if k.strip()]
+            found.append((ident, kinds))
+    return found
+
+
+def registered(kind, env, person=False):
+    """The desktop ids `gio mime KIND` lists as registered applications."""
+    rc, out = run([GIO, "mime", kind], env=env, person=person)
+    ids, inside = [], False
+    for line in out.splitlines():
+        if line.startswith("Registered applications:"):
+            inside = True
+        elif inside and line.startswith("\t"):
+            ids.append(line.strip())
+        else:
+            inside = False
+    return ids
+
+
+def main():
+    bad = []
+    rc, out = run([TOOL, "--version"])
+    print(f"update_desktop_database={out if rc == 0 else 'missing: ' + out}")
+    if rc != 0:
+        print("update-desktop-database is not in the image or does not run")
+        return 1
+
+    # The image's cache, against the one the tool gives now over its entries.
+    image_cache = os.path.join(APPS, CACHE)
+    if not os.path.isfile(image_cache):
+        print(f"no {image_cache}")
+        return 1
+    t = tempfile.mkdtemp()
+    os.chmod(t, 0o755)
+    copy = os.path.join(t, "applications")
+    shutil.copytree(APPS, copy, symlinks=True)
+    for f in (CACHE, "intent.cache"):
+        if os.path.exists(os.path.join(copy, f)):
+            os.unlink(os.path.join(copy, f))
+    rc, out = run([TOOL, "-q", copy])
+    if rc != 0:
+        bad.append(f"update-desktop-database over a copy of the entries failed: {out}")
+    with open(image_cache, "rb") as a:
+        have = a.read()
+    try:
+        with open(os.path.join(copy, CACHE), "rb") as b:
+            want = b.read()
+    except OSError:
+        want = None
+    if have != want:
+        bad.append(f"{image_cache} is not what the tool gives over the image's entries:\n"
+                   f"image: {have!r}\nnow:   {want!r}")
+    image = entries(APPS)
+    print(f"entries={len(image)} with_kinds={sum(1 for _, k in image if k)} cache_bytes={len(have)}")
+
+    # Every kind an entry of the image declares is found for it by GIO.
+    home = os.path.join(t, "root")
+    env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "HOME": home,
+           "XDG_DATA_HOME": os.path.join(home, "data"), "XDG_CONFIG_HOME": os.path.join(home, "config")}
+    for ident, kinds in image:
+        for kind in kinds:
+            if ident not in registered(kind, env):
+                bad.append(f"gio mime {kind} does not list {ident}, which declares it")
+
+    # A person's own entry, before and after they build its folder's cache.
+    person_home = os.path.join(t, "person")
+    data = os.path.join(person_home, "data", "applications")
+    os.makedirs(data)
+    with open(os.path.join(data, PROBE_ID), "w") as f:
+        f.write(PROBE)
+    for d, _, files in os.walk(person_home):
+        os.chown(d, PERSON, PERSON)
+        for f in files:
+            os.chown(os.path.join(d, f), PERSON, PERSON)
+    penv = dict(env, HOME=person_home, XDG_DATA_HOME=os.path.join(person_home, "data"),
+                XDG_CONFIG_HOME=os.path.join(person_home, "config"))
+    before = registered(PROBE_KIND, penv, person=True)
+    rc, out = run([TOOL, data], env=penv, person=True)
+    after = registered(PROBE_KIND, penv, person=True)
+    try:
+        with open(os.path.join(data, CACHE)) as f:
+            person_cache = f.read()
+    except OSError:
+        person_cache = ""
+    print(f"person_tool_rc={rc} person_before={','.join(before) or 'none'} person_after={','.join(after) or 'none'}")
+    if PROBE_ID in before:
+        bad.append(f"GIO found the probe before its folder had a cache: this check proves nothing ({before})")
+    if rc != 0:
+        bad.append(f"update-desktop-database as user {PERSON} failed: {out}")
+    if f"{PROBE_KIND}={PROBE_ID};" not in person_cache.splitlines():
+        bad.append(f"the person's cache does not name the probe: {person_cache!r}")
+    if PROBE_ID not in after:
+        bad.append(f"gio mime {PROBE_KIND} does not list the probe after its folder's cache was built ({after})")
+
+    shutil.rmtree(t, ignore_errors=True)
+    for b in bad:
+        print(b)
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
