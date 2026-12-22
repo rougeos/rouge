@@ -34,7 +34,7 @@ library reports them: movements about every 8 ms, in the library's units (about 
     python3 packages/components/test/flick.py --table      # also print each reading
 
 The compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
-target/compositor/rouge-compositor; without one an UNJUDGED line, except on main, where a missing
+target/compositor/rouge-compositor; without one an UNJUDGED line, except on arm64 in the workflow, where a missing
 one is a FAIL. Each check prints PASS or FAIL with what it saw; the exit status is the number of
 failures."""
 import os, shutil, signal, subprocess, sys, tempfile, time
@@ -151,9 +151,9 @@ def main():
     if not os.access(COMPOSITOR, os.X_OK):
         where = os.path.relpath(COMPOSITOR, KIT)
         if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
-            check("flick.compositor", False, f"no compositor at {where}, and this run must have one (main)")
+            check("flick.compositor", False, f"no compositor at {where}, and this run must have one (arm64 in the workflow)")
             return len(failures)
-        print(f"UNJUDGED flick: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the workflow's compositor job builds it on main and on runs that touch the painter, or with `ci painter`)")
+        print(f"UNJUDGED flick: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the kit workflow builds it with every run of kit's jobs, T437)")
         return 0
     if not os.path.exists(BUNDLE):
         check("flick.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (behaviour.sh builds it)")
