@@ -83,6 +83,11 @@ depends:
 # Compressed swap (zram) and the session's layout under pressure (T085).
 - rouge/memory.bst
 - rouge/presets.bst
+# The font preferences (T373): Noto for each script, the Han variant by the
+# text's language (os/docs/fonts.md).
+- rouge/fonts.bst
+# The one update command (rouge-update, T262).
+- rouge/update.bst
 
 (?):
 # The account service (spec 26): ours (the default), or the earlier front end

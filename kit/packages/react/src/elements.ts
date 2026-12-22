@@ -7,6 +7,14 @@
 import type { Key, ReactNode, Ref } from "react";
 import type { HostNode } from "./reconciler.ts";
 
+/** Text a host prop takes: a string, or a message value (@rouge-kit/intl, D217), which the
+ *  reconciler makes a string where it is sent. */
+export interface MessageText {
+  readonly message: string;
+  toString(): string;
+}
+export type HostText = string | MessageText;
+
 /** The compiled form of `className`, produced at build time by @rouge-kit/style. */
 export type CompiledStyle = Readonly<Record<string, unknown>>;
 
@@ -68,7 +76,7 @@ export interface BaseProps {
   testID?: string;
   id?: string;
   role?: Role;
-  "aria-label"?: string;
+  "aria-label"?: HostText;
   /** `"mixed"`: neither on nor off (reported as mixed; selects `checked:` styles). */
   "aria-checked"?: boolean | "mixed";
   "aria-disabled"?: boolean;
@@ -306,7 +314,7 @@ export interface IconProps extends BaseProps {
 export interface InputProps extends BaseProps {
   value?: string;
   defaultValue?: string;
-  placeholder?: string;
+  placeholder?: HostText;
   secure?: boolean;
   multiline?: boolean;
   /** A multi-line field where Return submits and Shift+Return or Option+Return starts a new line. */

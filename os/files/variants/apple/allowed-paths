@@ -10,3 +10,8 @@ usr/lib/modprobe.d/50-rouge-apple.conf
 usr/lib/udev/rules.d/70-rouge-apple.rules
 usr/lib/bootc/kargs.d/50-rouge-apple.toml
 usr/lib/dracut/dracut.conf.d/50-rouge-apple.conf
+
+# Apple Silicon SEP machine-secret keeper (os/docs/hardware-variant.md).
+usr/libexec/rouge/variants/apple/machine-secret
+usr/lib/rouge/variants/apple/machine-secret.conf
+usr/share/licenses/rouge-machine-secret-apple/LICENSE

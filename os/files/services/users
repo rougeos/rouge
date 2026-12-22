@@ -39,4 +39,5 @@ reserved rouge-session
 reserved rouge-shell
 reserved rouge-signin
 reserved rouge-test
+reserved rouge-update
 reserved rouge-zram-setup

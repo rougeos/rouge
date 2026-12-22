@@ -2,8 +2,10 @@
 //! `XDG_RUNTIME_DIR` (`$WAYLAND_DISPLAY.control`, mode 0600), off unless
 //! `--control` is given. It speaks JSON lines, one request and one answer a
 //! line. It reads only: nothing here injects input or changes the desktop,
-//! except `set_scale` (a development tool: the display's scale, until a
-//! setting exists), and `test_click`, `test_drag`, `test_key` and `close`,
+//! except `set_scale`, `set_scrolling` and `set_touchpad` (development
+//! tools: the display's scale, the finger's scrolling and the touchpads,
+//! until settings exist), and `test_click`, `test_drag`, `test_key`,
+//! `test_scroll` and `close`,
 //! which answer only on the headless backend started with
 //! `ROUGE_COMPOSITOR_TEST_INPUT=1`, for the check.
 //! It is not the product's way to read the screen (README, "Security notes").
@@ -20,13 +22,27 @@
 //!                       times, the last frames, the last frame's filters
 //!   {"cmd":"scale"}     each output's scale, its default and what that
 //!                       was made from (scale.rs)
+//!   {"cmd":"touchpad"} the touchpads' settings (touchpad.rs), the defaults,
+//!                       and what they did on each touchpad
+//!   {"cmd":"set_touchpad","tap_to_click":true}  any of tap_to_click,
+//!                       tap_and_drag, natural_scrolling, disable_while_typing
+//!                       set now on every touchpad; "default":true alone for
+//!                       the defaults
+//!   {"cmd":"scrolling"} how a finger's travel becomes scroll distance
+//!                       (scroll.rs): `gain`, `v_half`, the defaults
+//!   {"cmd":"set_scrolling","gain":1.2,"v_half":130}  either or both set
+//!                       now; "gain":"default" for the defaults
 //!   {"cmd":"set_scale","scale":2}   an output's scale changed now (a number
 //!                       from 0.25 to 8, kept in 120ths, or "default");
 //!                       `output` may name it (there is one); `way`:
 //!                       "exact" or "shrink" (scale.rs); `nudge`: true to
 //!                       move it to the nearest scale the screen divides by
+//!   {"cmd":"cursor_debug","on":true}   the cursor debug mark on or off
+//!                       (cursor.rs, docs/cursors.md "Seeing a miss");
+//!                       answers what it is now
 //!
 //! Test input only (the check's): `test_click`, `test_drag`, `test_key`,
+//! `test_scroll` (a scroll as a device reports it, through scroll.rs),
 //! `test_piece` (a painter's piece shown at a place), `test_radius` (a
 //! window's corner radius, until the shape protocol) and `bench` (frames of
 //! the whole scene drawn in full, timed).
@@ -84,6 +100,24 @@ enum Request {
     Scale,
     /// An output's scale set: a number, or "default".
     SetScale { scale: Option<Value>, output: Option<String>, way: Option<String>, nudge: Option<bool> },
+    /// The touchpads' settings (touchpad.rs).
+    Touchpad,
+    /// Any of them set, or `default: true` for all of them back to the
+    /// defaults (alone).
+    SetTouchpad {
+        tap_to_click: Option<bool>,
+        tap_and_drag: Option<bool>,
+        natural_scrolling: Option<bool>,
+        disable_while_typing: Option<bool>,
+        default: Option<bool>,
+    },
+    /// The cursor debug mark on or off (cursor.rs).
+    CursorDebug { on: bool },
+    /// How a finger's travel becomes scroll distance (scroll.rs, `Feel`).
+    Scrolling,
+    /// Its values set, either or both: `gain`, `v_half`, or "default" for
+    /// `gain` alone (both back to the defaults).
+    SetScrolling { gain: Option<Value>, v_half: Option<f64> },
     /// Test input, refused unless the check turned it on (headless only).
     /// `slow_frame_ms`: the loop then held that long (at most 5000) after
     /// the click, in the same turn, before anything the click made is sent,
@@ -105,6 +139,13 @@ enum Request {
     TestStall { ms: u64 },
     /// A key pressed and released, or only pressed or released (`state`).
     TestKey { code: u32, state: Option<String> },
+    /// A scroll where the pointer stands, as a device reports it
+    /// (scroll.rs): `source` finger, continuous, wheel or wheel_tilt; the
+    /// amount on each axis (`dx`, `dy`; a finger's 0 is its stop); a
+    /// wheel's clicks in 120ths (`v120_x`, `v120_y`).
+    /// `time_us`: the event's time, in microseconds (default: now), so that
+    /// a check can give a stroke an exact speed.
+    TestScroll { source: String, dx: Option<f64>, dy: Option<f64>, v120_x: Option<f64>, v120_y: Option<f64>, time_us: Option<u64> },
     Close { id: u64 },
     /// `frames` frames of the whole scene drawn in full, each waited for:
     /// their times (headless only).
@@ -243,12 +284,20 @@ extern "C" fn on_fatal(sig: i32, info: *mut libc::siginfo_t, _: *mut libc::c_voi
 /// Listen at `path`, which must be inside `runtime` (the user's own 0700
 /// folder). The socket is made with mode 0600 from the start (umask 0177),
 /// so it is never open to others and never changed after.
-pub fn listen(path: &Path, runtime: &Path, handle: &LoopHandle<'static, Comp>) -> std::io::Result<ControlFile> {
+/// The control socket's path with its folder resolved, if that folder is
+/// inside `runtime` (XDG_RUNTIME_DIR); an error to refuse it otherwise. Made
+/// first at start, before anything that can take time, and again by
+/// `listen`.
+pub fn inside_runtime(path: &Path, runtime: &Path) -> std::io::Result<std::path::PathBuf> {
     let dir = path.parent().ok_or_else(|| std::io::Error::other("no folder"))?.canonicalize()?;
     if !dir.starts_with(runtime.canonicalize()?) {
         return Err(std::io::Error::other(format!("must be inside {}", runtime.display())));
     }
-    let path = dir.join(path.file_name().ok_or_else(|| std::io::Error::other("no file name"))?);
+    Ok(dir.join(path.file_name().ok_or_else(|| std::io::Error::other("no file name"))?))
+}
+
+pub fn listen(path: &Path, runtime: &Path, handle: &LoopHandle<'static, Comp>) -> std::io::Result<ControlFile> {
+    let path = inside_runtime(path, runtime)?;
     // A socket left by a compositor that was killed is replaced; anything
     // else at that path is not touched.
     if let Ok(m) = std::fs::symlink_metadata(&path) {
@@ -558,8 +607,59 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 Err(e) => json!({"ok": false, "error": e}),
             }
         }
+        Request::Touchpad => json!({"ok": true, "touchpad": touchpad_report(state)}),
+        Request::SetTouchpad { tap_to_click, tap_and_drag, natural_scrolling, disable_while_typing, default } => {
+            let given = [tap_to_click, tap_and_drag, natural_scrolling, disable_while_typing];
+            let any = given.iter().any(Option::is_some);
+            let settings = match default {
+                Some(true) if !any => Ok(crate::touchpad::Settings::DEFAULT),
+                Some(_) => Err("default is true, and alone"),
+                None if !any => Err("give tap_to_click, tap_and_drag, natural_scrolling or disable_while_typing (true or false), or default: true"),
+                None => {
+                    let mut s = state.touchpads.settings();
+                    for (name, v) in crate::touchpad::Settings::NAMES.iter().zip(given) {
+                        if let Some(on) = v {
+                            s.set(name, on);
+                        }
+                    }
+                    Ok(s)
+                }
+            };
+            match settings {
+                Ok(s) => {
+                    state.set_touchpad(s);
+                    json!({"ok": true, "touchpad": touchpad_report(state)})
+                }
+                Err(e) => json!({"ok": false, "error": e}),
+            }
+        }
+        Request::CursorDebug { on } => {
+            state.cursor_mark.on = on;
+            tracing::info!("cursor debug mark {}", if on { "on" } else { "off" });
+            state.schedule_redraw();
+            json!({"ok": true, "cursor_debug": on})
+        }
+        Request::Scrolling => json!({"ok": true, "scrolling": scrolling_report(state)}),
+        Request::SetScrolling { gain, v_half } => {
+            let cur = state.scroll_feel;
+            let feel = match gain {
+                Some(Value::String(d)) if d == "default" && v_half.is_none() => Ok(crate::scroll::Feel::DEFAULT),
+                Some(Value::String(_)) => Err("gain is a number, or \"default\" alone".to_string()),
+                Some(g) => g.as_f64().ok_or_else(|| "gain is a number".to_string()).and_then(|g| crate::scroll::Feel::new(g, v_half.unwrap_or(cur.v_half))),
+                None if v_half.is_some() => crate::scroll::Feel::new(cur.gain, v_half.unwrap_or(cur.v_half)),
+                None => Err("give gain, v_half or both".to_string()),
+            };
+            match feel {
+                Ok(f) => {
+                    state.set_scroll_feel(f);
+                    json!({"ok": true, "scrolling": scrolling_report(state)})
+                }
+                Err(e) => json!({"ok": false, "error": e}),
+            }
+        }
         Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
         Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestMotion { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
+            | Request::TestScroll { .. }
             | Request::TestPieceClear
             | Request::TestMaxTexture { .. }
             | Request::TestShadow { .. }
@@ -648,6 +748,23 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
             json!({"ok": true})
         }
+        Request::TestScroll { source, dx, dy, v120_x, v120_y, time_us } => {
+            use smithay::backend::input::{AxisSource, InputTime};
+            let source = match source.as_str() {
+                "finger" => AxisSource::Finger,
+                "continuous" => AxisSource::Continuous,
+                "wheel" => AxisSource::Wheel,
+                "wheel_tilt" => AxisSource::WheelTilt,
+                _ => return (json!({"ok": false, "error": "source is finger, continuous, wheel or wheel_tilt"}), None),
+            };
+            let finite = |v: Option<f64>| v.is_none_or(|v| v.is_finite() && v.abs() <= 1e6);
+            if ![dx, dy, v120_x, v120_y].into_iter().all(finite) {
+                return (json!({"ok": false, "error": "amounts are numbers within a million"}), None);
+            }
+            let time = time_us.map_or_else(InputTime::now, InputTime::from_micros);
+            state.scroll_input(crate::scroll::Scroll { source, amount: [dx, dy], v120: [v120_x, v120_y], time });
+            json!({"ok": true})
+        }
         Request::TestPiece { kind, state: st, width, height, text, x, y, dark } => {
             let scale = state.draw_scale();
             let px = |v: u32| (v as f64 * scale).round() as u32;
@@ -729,10 +846,40 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
 }
 
 /// What `scale` says of the output.
+/// The touchpads' settings, the defaults, and what they did on each
+/// touchpad there is (none headless).
+fn touchpad_report(state: &Comp) -> Value {
+    let named = |s: crate::touchpad::Settings| {
+        crate::touchpad::Settings::NAMES.iter().map(|n| (n.to_string(), json!(s.get(n)))).collect::<serde_json::Map<_, _>>()
+    };
+    let devices: Vec<Value> = state
+        .touchpad_devices()
+        .into_iter()
+        .map(|(name, a)| {
+            json!({"name": name, "applied": {
+                "tap_to_click": a.tap_to_click, "tap_and_drag": a.tap_and_drag,
+                "natural_scrolling": a.natural_scrolling, "disable_while_typing": a.disable_while_typing,
+            }})
+        })
+        .collect();
+    json!({"settings": named(state.touchpads.settings()), "default": named(crate::touchpad::Settings::DEFAULT), "devices": devices})
+}
+
+/// The feel of finger scrolling: its values and the defaults.
+fn scrolling_report(state: &Comp) -> Value {
+    let (f, d) = (state.scroll_feel, crate::scroll::Feel::DEFAULT);
+    json!({
+        "gain": f.gain, "v_half": f.v_half,
+        "default": {"gain": d.gain, "v_half": d.v_half},
+        "units": "v_half in the input library's units a second (about 10.5 a millimeter of finger travel on a trackpad)",
+    })
+}
+
 fn scale_report(state: &Comp) -> Value {
     let scale = state.scale();
     let mode = state.output.current_mode();
     let logical = state.output_rect().size;
+    let usable = state.usable_rect();
     let d = state.output.user_data().get::<crate::scale::Defaults>();
     json!({
         "name": state.output.name(),
@@ -746,6 +893,7 @@ fn scale_report(state: &Comp) -> Value {
         "steps": mode.map(|m| crate::scale::steps((m.size.w, m.size.h))).unwrap_or_default(),
         "size": mode.map(|m| [m.size.w, m.size.h]),
         "logical": [logical.w, logical.h],
+        "usable": [usable.loc.x, usable.loc.y, usable.size.w, usable.size.h],
         "default": d.map(|d| d.default),
         "why": d.map(|d| d.why.clone()),
         "physical_mm": d.and_then(|d| d.panel.mm).map(|(w, h)| [w, h]),

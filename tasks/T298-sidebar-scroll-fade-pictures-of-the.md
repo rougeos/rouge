@@ -5,7 +5,10 @@ status: in-progress
 owner: scroll bar pictures agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:29Z
+updated: 2026-12-22T00:25Z
+blocked: waiting for the owner's answer
+waiting: the owner
+preview: page Scroll bar pictures
 ---
 
 ## Goal
@@ -21,6 +24,21 @@ For each: the opaque and the translucent sidebar, light and dark, at scale 2, fr
 With them, the numbers read from the same frames: the thumb's top and bottom against the content panel's top and bottom, against the first and last row, and against the window's edge and corner.
 
 Nothing is changed in the look by this task: it is pictures and measurements for the owner's decision.
+
+## Choice
+
+The faded sidebar's scroll bar at its very top and very bottom, the pictures you asked for to measure and decide.
+
+Open Page shows the ends enlarged four times, light and dark, with the distances in points.
+
+- With the fade, the thumb ends exactly on the content panel's top and bottom lines: 8 pt above the window's bottom.
+- A native Mac list keeps its thumb 3 pt inside the list's top and 10.5 pt above the window's bottom.
+
+All 38 pictures (translucent, scale 1, other fade lengths) are in the checkout's build/t298 folder if you want more.
+
+1. Inset like a native Mac list (3 pt at the top, 10.5 pt from the window's bottom)
+2. Keep it on the panel's lines, as pictured
+3. Other numbers (say which)
 
 ## Done when
 
@@ -49,3 +67,6 @@ Nothing is changed in the look by this task: it is pictures and measurements for
   - With the fade: the thumb's top is on the panel's top and its bottom on the panel's bottom (0 and 0), 8 points above the window's bottom; 6 wide, 3 from the sidebar's right edge.
   - Today's sidebar: the thumb starts 8.5 points below the panel's top and ends 3.5 points below the panel's bottom (4.5 above the window's bottom).
   - AppKit, for comparison: 3 from the top, 10.5 from the window's bottom.
+- 2026-12-22T00:25Z preview: page Scroll bar pictures
+- 2026-12-22T00:25Z asked: The faded sidebar's scroll bar at its very top and very bottom, the pictures you asked for to measure and decide. Open Page shows the ends enlarged four times, light and dark, with the distances in points. - With the fade, the thumb ends exactly on the content panel's top and bottom lines: 8 pt above the window's bottom. - A native Mac list keeps its thumb 3 pt inside the list's top and 10.5 pt above the window's bottom. All 38 pictures (translucent, scale 1, other fade lengths) are in the checkout's build/t298 folder if you want more. (1: Inset like a native Mac list (3 pt at the top, 10.5 pt from the window's bottom); 2: Keep it on the panel's lines, as pictured; 3: Other numbers (say which))
+- 2026-12-22T00:25Z The pictures had been made on 2026-12-21 and never put to the owner (found by the board review of 2026-12-22). Eight of them, read by the coordinator, are now on a private page behind the task's Open Page, with the table, and the choice is in the inbox.

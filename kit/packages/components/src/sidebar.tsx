@@ -38,6 +38,7 @@ import { useKeepInView } from "./selectable.ts";
 import { ROW_INKS, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import { strings as defaultStrings } from "./strings.ts";
 import { TOOLBAR_INSET, useWindowLayout } from "./window-context.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -45,7 +46,7 @@ import { TOOLBAR_INSET, useWindowLayout } from "./window-context.ts";
 
 export interface SidebarItem {
   readonly id: string;
-  readonly label: string;
+  readonly label: Text;
   readonly icon?: IconData;
   /** A count or short text at the end of the row (unread messages, items). */
   readonly badge?: string | number;
@@ -58,14 +59,14 @@ export interface SidebarItem {
 export interface SidebarSection {
   readonly id: string;
   /** The header; a section without one follows the previous section directly. */
-  readonly title?: string;
+  readonly title?: Text;
   readonly items: SidebarItem[];
 }
 
 export interface SidebarAction {
   readonly id: string;
   /** Announced; the button draws only its icon. */
-  readonly label: string;
+  readonly label: Text;
   readonly icon: IconData;
 }
 
@@ -156,7 +157,7 @@ function flatten(sections: readonly SidebarSection[], open: ReadonlySet<string>)
     }
   };
   for (const s of sections) {
-    if (s.title) out.push({ key: `section:${s.id}`, title: s.title, depth: 0, parent: null });
+    if (s.title) out.push({ key: `section:${s.id}`, title: String(s.title), depth: 0, parent: null });
     walk(s.items, 0, null);
   }
   return out;
@@ -168,7 +169,7 @@ function flatten(sections: readonly SidebarSection[], open: ReadonlySet<string>)
 
 export interface SidebarProps {
   /** The list's accessible name. */
-  readonly label: string;
+  readonly label: Text;
   readonly sections: SidebarSection[];
   /** The selected row's id (controlled); `null` for none. */
   readonly selected?: string | null;
@@ -455,12 +456,12 @@ export const Sidebar: FC<SidebarProps> = props => {
     const isSel = !!it && it.id === sel;
     const acts = actions.map((a) => !!it && !it.isDisabled && (actionsShown === "always" || isSel) && (!it.actions || it.actions.includes(a.id)));
     return {
-      key: f.key, isHeader: !it, isItem: !!it, label: it?.label ?? f.title ?? "", glyph: it?.icon ?? null,
+      key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), glyph: it?.icon ?? null,
       badge: it?.badge != null ? String(it.badge) : "", hasBadge: it?.badge != null && it.badge !== "",
       depth: DEPTHS[Math.min(f.depth, 4)]!, isExpandable: !!it?.children?.length, hasLeafIcon: !it?.children?.length,
       isExpanded: it?.children?.length ? open.has(it.id) : null,
       chevron: it && open.has(it.id) ? chevronDown : chevronRight,
-      disclose: (it && open.has(it.id) ? strs.collapse : strs.expand).replace("{name}", it?.label ?? ""), isSelected: isSel,
+      disclose: (it && open.has(it.id) ? strs.collapse : strs.expand).replace("{name}", String(it?.label ?? "")), isSelected: isSel,
       tone: it?.isDisabled ? "disabled" : isSel ? (look === "tint" ? "tint" : look === "accent" && isFocused ? "focused" : "selected") : "rest",
       ink: !it || !isSel ? "none" : look === "tint" ? "primary" : isFocused && look === "accent" ? "contrast" : "none",
       hasAction0: !!acts[0], hasAction1: !!acts[1], hasAction2: !!acts[2], hasAction3: !!acts[3],
@@ -533,7 +534,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     ty.at = now;
     const from = at + (ty.text.length === 1 ? 1 : 0);
     const order = [...rows.slice(from), ...rows.slice(0, from)];
-    go(order.find((f) => f.item!.label.toLowerCase().startsWith(ty.text))?.key);
+    go(order.find((f) => String(f.item!.label).toLowerCase().startsWith(ty.text))?.key);
   };
 
   const fadeKey = JSON.stringify(scrollFade ?? false);

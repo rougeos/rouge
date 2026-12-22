@@ -901,10 +901,13 @@ impl Comp {
 /// before the copy, or reuse the `false` it stored instead of reading the
 /// cell again (a fault then goes unseen: seen once, a build where the check
 /// B6 read "not marked" and took a cut pool's zeroes as a piece). So: a
-/// fence before the copy and one after, and between the copy and the second
-/// fence an opaque barrier (`black_box` on the destination: an assembly
-/// block the compiler must assume reads and writes any memory, the cell
-/// included, so the cell is read again). Only the library can make this
+/// fence before the copy and one after, each with an opaque barrier on the
+/// copy's side (`black_box` on the destination: an assembly block the
+/// compiler must assume reads and writes any memory, the cell included):
+/// the one before keeps the guard's setting ahead of the copy (a fence
+/// alone does not, the cell being plain memory the copy does not touch;
+/// the outside reading of T106), the one after makes the cell be read
+/// again. Only the library can make this
 /// airtight (a volatile or atomic mark); until then, if a detection were
 /// still missed, what the copy read is the handler's zero pages, never
 /// other memory: the copy is never wider than the mapping (checked before
@@ -915,6 +918,7 @@ impl Comp {
 pub(crate) fn pool_read<D: ?Sized>(dst: &mut D, copy: impl FnOnce(&mut D)) {
     use std::sync::atomic::{Ordering, compiler_fence};
     compiler_fence(Ordering::SeqCst);
+    std::hint::black_box(&mut *dst);
     copy(dst);
     // On the destination, as said above. (The earlier form passed `()`;
     // read in the IR of a small sample on the build machine's rustc 1.100,

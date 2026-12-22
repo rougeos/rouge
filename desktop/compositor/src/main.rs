@@ -11,12 +11,15 @@ mod mode;
 mod grabs;
 mod painter;
 mod pieces;
+mod recognize;
 mod render;
 mod scale;
+mod scroll;
 mod session;
 mod shape;
 mod shell;
 mod state;
+mod touchpad;
 mod udev;
 
 use std::{path::PathBuf, sync::Arc, time::Instant};
@@ -56,6 +59,8 @@ struct Args {
     shell_folders: Option<Vec<PathBuf>>,
     control_path: Option<PathBuf>,
     device: Option<PathBuf>,
+    /// Our cursor theme, whose pictures are recognized (recognize.rs).
+    cursor_theme: Option<PathBuf>,
 }
 
 fn usage() -> ! {
@@ -65,14 +70,17 @@ fn usage() -> ! {
          \x20                       [--socket NAME] [--control [--control-path PATH]]\n\
          \x20                       [--shell CMD]... [--shell-reserving CMD]...\n\
          \x20                       [--no-shell-folders | --shell-folders DIR[:DIR...]]\n\
-         \x20                       [--drm-device /dev/dri/cardN]\n\
+         \x20                       [--drm-device /dev/dri/cardN] [--cursor-theme DIR]\n\
          Without --headless: the screen, through the seat logind gives the session\n\
          (XDG_SESSION_ID). Under systemd (NOTIFY_SOCKET), WAYLAND_DISPLAY is put in the\n\
          user manager's environment and READY=1 is sent once each shell process is in\n\
          (its first layer surface, or the painter's global; for one that reserves space,\n\
          a layer surface holding its exclusive zone), at most 2 s from the start.\n\
          Each --shell command is started as one of the shell's processes, on a\n\
-         connection of its own; --shell-reserving, one that keeps space from windows."
+         connection of its own; --shell-reserving, one that keeps space from windows.\n\
+         --cursor-theme: our cursor theme's folder; a client's cursor that is one of its\n\
+         pictures is drawn as our cursor of that kind ({}=off: never).",
+        recognize::SWITCH
     );
     std::process::exit(2)
 }
@@ -98,6 +106,7 @@ fn parse_args() -> Args {
         shell_folders: None,
         control_path: None,
         device: None,
+        cursor_theme: None,
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -146,6 +155,7 @@ fn parse_args() -> Args {
             "--shell-folders" => a.shell_folders = Some(val().split(':').filter(|d| !d.is_empty()).map(PathBuf::from).collect()),
             "--control-path" => a.control_path = Some(val().into()),
             "--drm-device" => a.device = Some(val().into()),
+            "--cursor-theme" => a.cursor_theme = Some(val().into()),
             _ => usage(),
         }
     }
@@ -194,6 +204,16 @@ impl From<&str> for Failure {
 
 fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).ok_or("XDG_RUNTIME_DIR is not set")?;
+    // A refusal first, before anything that can take time or block (the
+    // renderer's start, the seat, the socket): a control path outside
+    // XDG_RUNTIME_DIR is refused at once (README, "Security notes"; the
+    // check's bad_options holds this order). `control::listen` checks it
+    // again where it binds.
+    if args.control
+        && let Some(path) = &args.control_path
+    {
+        control::inside_runtime(path, &runtime).map_err(|e| format!("control socket {}: {e}", path.display()))?;
+    }
     let mut event_loop: EventLoop<'static, Comp> = EventLoop::try_new().map_err(|e| e.to_string())?;
     let handle = event_loop.handle();
     session::quit_on_signals(&handle, |state: &mut Comp, sig| {
@@ -323,6 +343,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         let _ = state.set_scale(1.0, None);
     }
     state.start_way(args.way);
+    state.pictures = recognize::Pictures::start(args.cursor_theme.as_deref());
     // The shell's pieces: the folders' first (in their order), then --shell.
     state.shell = match &args.shell_folders {
         None => pieces::read(&pieces::DEFAULT_FOLDERS.map(PathBuf::from), true),

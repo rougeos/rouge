@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T18:21Z
+updated: 2026-12-22T02:07Z
 ---
 
 ## Goal
@@ -32,3 +32,5 @@ Public kernel ref pinning and variant Rust crates (machine-secret keeper, Touch 
 - 2026-12-21T18:21Z Mac coordinator: Stage A (base/variant-apple at 78ed739b141b784f3dcad4c06a58b8c7e116eaa6, rougeos/linux-apple tag rouge-apple-7.3.9-rev6i / 900f007a9e1b) passed full default merge CI run 50854677304 (25/25 jobs green, 66.5 min).
   - variant-check apple pass, kernel-check 0 required options missing (16 KiB, 6923 options), bootc container lint 17/17 pass, both unsealed and sealed initramfs pass 832/832 deps and 11/11 required storage modules.
   - Handed to OS coordinator for merge onto main; Stage B (base/apple-machine-secret, hardware/apple/sep/) queued next.
+- 2026-12-22T02:06Z Mac coordinator: Stage B (hardware/apple/sep/ + variants/apple/machine-secret.bst at 1b145281) passed variant apple (aarch64) GREEN in run 50945073962 (21.6 min, warm vkernel cache hit, variant-check apple pass, rule 4 pass, seal pass). Handed to OS coordinator for merge onto main.
+- 2026-12-22T02:07Z Mac coordinator: Stage B merged onto main as 575b47a1 (hardware/apple/sep/ + variants/apple/machine-secret.bst).

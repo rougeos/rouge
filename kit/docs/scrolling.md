@@ -395,9 +395,21 @@ without a check saying so.
 system's scroll acceleration, and the fitted launch above is fitted to such deltas; on Linux libinput
 passes touchpad scrolling without acceleration, so the same hand would launch shorter glides.
 Three ways: accept the raw deltas (glides shorter than on a Mac for the same hand); give our
-compositor an acceleration curve for touchpad scrolling (a starting point is the open-source
-macOS HID event system's scroll acceleration tables); or add a gain to the launch in the
-physics. This is the owner's to decide; nothing here implements any of them.
+compositor a curve for touchpad scrolling; or add a gain to the launch in the physics. The
+second is what was built (T369, below): the compositor owns the mapping. Its values come from
+behavior seen from outside only (our own recordings of what our apps received, the measurement
+on Linux, public documents, the owner's trial on the hardware), never from another system's own
+tables (the owner's direction on T271: clean room).
+
+Measured since (T369): libinput gives a laptop's touchpad about 10.5 units a millimeter of finger
+travel, the same at every speed, and a finger's `wl_pointer.axis` is in surface points. The
+renderer multiplied it by 12 until the pin of 2026-12-22 (pin-2026-12-22a), so our apps moved about
+126 points a millimeter, which is what the owner felt as far too sensitive; they now move by the
+points the compositor sends. The compositor owns the mapping from finger travel to points (D200):
+`desktop/compositor/src/scroll.rs`, linear by default, its gain and a damping of slow strokes
+changed on a running session (the compositor's README, "Scrolling"). The checks that drive two
+fingers through a session's virtual pointer send 12 times what they sent before, so that the
+content travels what it did when they were written.
 
 **History.** Until the owner's choice (T020, 2026-12-17) this was list D of a canvas comparison
 of four, beside the classic physics (A: a stretch fitted to AppKit's drawn pulls, `c x / (1 +
@@ -609,7 +621,7 @@ ends is all of it). Details:
   stretched 12 points down and 15 up with `automatic`, 11 and 15 with `allowed`, and not at
   all with `none`.
 
-The check `bounce.always` (entry "Scrolling / Bounce when it fits"): two fingers drag 80 points
+The check `bounce.always` (entry "Scrolling / Bounce when it fits"): two fingers drag 960 points
 over a five-row list with `bounce-always-y`, the same list without it, and a 100 row list at its
 top, down and then up. The first stretches as far as the long list at its top, within 15%, both
 ways, shows no bar and comes back to rest; the second never moves. `bounce.always.lists` does

@@ -6,7 +6,7 @@ import type { SidebarSection } from "@rouge-kit/components";
 import { folder as folderIcon, inbox, listTodo } from "@rouge-kit/icons";
 import { useMemo, useRef, useState } from "react";
 import type { Filter, ListRow, View } from "./store.ts";
-import { strings } from "./strings.ts";
+import { t } from "@rouge-kit/intl";
 import type { TasksProps } from "./tasksView.tsx";
 import { useTaskFolder } from "./useTaskFolder.ts";
 import { useTaskList } from "./useTaskList.ts";
@@ -75,13 +75,13 @@ export function sectionsOf(s: TasksState): SidebarSection[] {
     {
       id: "lists",
       items: [
-        { id: "inbox", label: strings.inbox, icon: inbox, badge: s.waiting || undefined },
-        { id: "all", label: strings.allTasks, icon: listTodo },
+        { id: "inbox", label: t`Inbox`, icon: inbox, badge: s.waiting || undefined },
+        { id: "all", label: t`All Tasks`, icon: listTodo },
       ],
     },
     {
       id: "areas",
-      title: strings.areas,
+      title: t`Areas`,
       items: s.areas.map((a) => ({ id: `area:${a.aid}`, label: a.name, icon: folderIcon, badge: a.open || undefined })),
     },
   ];

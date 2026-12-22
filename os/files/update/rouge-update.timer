@@ -1,0 +1,14 @@
+# The automatic updates (task T262): rouge-update, which stages the next
+# version for the next restart and restarts nothing. Not enabled: the update
+# policy is not decided (presets/10-rouge.preset, as for bootc's own timer).
+[Unit]
+Description=Stage the next version of the system now and then
+
+[Timer]
+OnBootSec=1h
+OnUnitInactiveSec=8h
+RandomizedDelaySec=2h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

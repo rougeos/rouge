@@ -21,8 +21,9 @@ from that job's output: the tag is pointed at that digest, never at whatever
 the commit's tag holds when this runs (a rerun of the commit could have
 replaced it).
 
-The rule. Only a run of main in which every image, lint, integrity,
-updates, accounts and lab job passed (skipped or cancelled is not passed),
+The rule. Only a run of main in which every image (the x86_64 product
+images' job too, task T320), lint, integrity (both of its calls), updates,
+accounts and lab job passed (skipped or cancelled is not passed),
 started by a push, or by hand at main's head, may move it. The commits that hold the tag now are found by listing the
 package's tags (each commit's image is tagged with its commit). The tag
 moves only when the run's commit is on main and every commit holding the tag
@@ -50,11 +51,12 @@ may write packages in GH_TOKEN. Reading needs no login: the package is public.
 """
 import hashlib
 import os
+import re
 import subprocess
 import sys
 
-LAB_REQUIRED = ("image-x86_64", "image-aarch64", "lint-x86_64", "lint-aarch64",
-                "integrity", "updates", "accounts", "lab")
+LAB_REQUIRED = ("image-x86_64", "image-products-x86_64", "image-aarch64", "lint-x86_64", "lint-aarch64",
+                "integrity", "integrity-product", "updates", "accounts", "lab")
 
 
 class Profile:
@@ -329,6 +331,12 @@ def self_test():
            results=dict(ok_all, accounts="cancelled")), "hold")
     expect("a job missing from the results holds", decide_run(event="push", ref="refs/heads/main", sha=tip, main_tip=tip,
            results={k: v for k, v in ok_all.items() if k != "integrity"}), "hold")
+    # The product images' own job and the integrity half that boots them
+    # (task T320): either failed, or skipped, holds the tag.
+    for job, result in (("image-products-x86_64", "failure"), ("image-products-x86_64", "skipped"),
+                        ("integrity-product", "failure"), ("integrity-product", "skipped")):
+        expect(f"{job} {result} holds", decide_run(event="push", ref="refs/heads/main", sha=tip, main_tip=tip,
+               results=dict(ok_all, **{job: result})), "hold")
     expect("a dispatch at an older commit holds, every job passed", decide_run(event="workflow_dispatch",
            ref="refs/heads/main", sha="b" * 40, main_tip=tip, results=ok_all), "hold")
     expect("a full dispatch at main's head goes", decide_run(event="workflow_dispatch", ref="refs/heads/main", sha=tip,
@@ -365,6 +373,21 @@ def self_test():
     expect("lab: a failed dev job does not hold the lab tag", decide_run(event="push", ref="refs/heads/main", sha=tip,
            main_tip=tip, results=dict(ok_all, **{"dev-x86_64": "failure", "dev-aarch64": "failure"}),
            required=lab.required), "go")
+    # base.yml's lab-tag and dev-tag jobs need every job their rule
+    # requires: a job left out of `needs` is absent from NEEDS and holds the
+    # tag for ever, but one added to the rule and not to `needs` must be
+    # seen here, not on main.
+    wf = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                      ".github", "workflows", "base.yml")
+    if os.path.exists(wf):
+        text = open(wf).read()
+        for job, prof in (("lab-tag", lab), ("dev-tag", dev)):
+            m = re.search(rf"^  {job}:\n(?:    .*\n)*?    needs: \[([^\]]*)\]", text, re.M)
+            needs = {n.strip() for n in m.group(1).split(",")} if m else set()
+            missing = [j for j in prof.required if j not in needs]
+            fails += bool(missing) or not m
+            print(f"{'ok  ' if m and not missing else 'FAIL'} base.yml's {job} needs every job of its rule"
+                  + (f": missing {', '.join(missing)}" if missing else "" if m else ": its needs not found"))
     for name, prof, want in (("dev copies the whole index", dev, True), ("lab copies its one manifest", lab, False)):
         got = "--all" in copy_args(prof, prof.ref, D(1))
         fails += got != want
