@@ -1,11 +1,11 @@
 ---
 id: T403
 title: An independently updated Flatpak supplies a page inside Settings
-status: in-progress
+status: done
 owner: flatpak provider research agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T03:44Z
+updated: 2026-12-22T03:49Z
 parent: T398
 ---
 
@@ -25,3 +25,8 @@ Check a sandboxed provider process against the current image and framework. Comp
   - The first proof should pass a toggle and acknowledgement over pipes, update the package and reopen, then check failure and removal. A foreign view needs a new frame and input bridge.
   - T288 found that an older per-account copy can win. Selecting an approved deployment and granting service access remain separate OS questions. No runtime test here.
 - 2026-12-22T03:44Z checked: Trace the current launch, communication and display constraints, and report the two models with evidence.
+- 2026-12-22T03:49Z done
+
+## Result
+
+Spec 18 compares a page process sending typed controls with a custom surface. Existing tests cover Flatpak command launch and updates. The proposed round trip still needs a trial.
