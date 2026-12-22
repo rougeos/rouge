@@ -6,7 +6,7 @@
 //! `set_desktop_corners` (development tools: the display's scale, the
 //! finger's scrolling, the touchpads, where a window resizes and the
 //! desktop's corners, until settings exist), and `test_click`, `test_drag`, `test_key`,
-//! `test_scroll`, `test_hold` and `close`,
+//! `test_scroll`, `test_axis`, `test_hold` and `close`,
 //! which answer only on the headless backend started with
 //! `ROUGE_COMPOSITOR_TEST_INPUT=1`, for the check.
 //! It is not the product's way to read the screen (README, "Security notes").
@@ -63,6 +63,8 @@
 //!
 //! Test input only (the check's): `test_click`, `test_drag`, `test_key`,
 //! `test_scroll` (a scroll as a device reports it, through scroll.rs),
+//! `test_axis` (one axis frame sent as given, past scroll.rs: a value of 0
+//! that is not a stop, stops alone or together; T479's toolkit check),
 //! `test_hold` (fingers resting on a touchpad, through scroll.rs),
 //! `test_piece` (a painter's piece shown at a place), `test_radius` (a
 //! window's corner radius, until the shape protocol), `test_focus` (the
@@ -193,6 +195,12 @@ enum Request {
     /// `time_us`: the event's time, in microseconds (default: now), so that
     /// a check can give a stroke an exact speed.
     TestScroll { source: String, dx: Option<f64>, dy: Option<f64>, v120_x: Option<f64>, v120_y: Option<f64>, time_us: Option<u64> },
+    /// One axis frame sent to the client under the pointer as given, with
+    /// no feel and no rule of a device's: a value of 0 stays a value; a stop
+    /// goes on each axis named (`stop_x`, `stop_y`), in the same frame. For
+    /// T479's check of what other toolkits do with a glide sent as finger
+    /// frames and its stop held back.
+    TestAxis { source: String, dx: Option<f64>, dy: Option<f64>, stop_x: Option<bool>, stop_y: Option<bool>, v120_y: Option<f64>, time_us: Option<u64> },
     /// A touchpad's hold, as the input library gives it (scroll.rs, Hold):
     /// `phase` begin with `fingers` (1 to 5), or end, `cancelled` or not;
     /// `time_us` as for `test_scroll`; `device`: which of the check's
@@ -794,6 +802,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
         Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestMotion { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
             | Request::TestScroll { .. }
+            | Request::TestAxis { .. }
             | Request::TestHold { .. }
             | Request::TestPieceClear
             | Request::TestMaxTexture { .. }
@@ -908,6 +917,41 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
             let time = time_us.map_or_else(InputTime::now, InputTime::from_micros);
             state.scroll_input(crate::scroll::Scroll { source, amount: [dx, dy], v120: [v120_x, v120_y], time });
+            json!({"ok": true})
+        }
+        Request::TestAxis { source, dx, dy, stop_x, stop_y, v120_y, time_us } => {
+            use smithay::backend::input::{Axis, AxisSource, InputTime};
+            use smithay::input::pointer::AxisFrame;
+            let source = match source.as_str() {
+                "finger" => AxisSource::Finger,
+                "continuous" => AxisSource::Continuous,
+                "wheel" => AxisSource::Wheel,
+                _ => return (json!({"ok": false, "error": "source is finger, continuous or wheel"}), None),
+            };
+            let finite = |v: Option<f64>| v.is_none_or(|v| v.is_finite() && v.abs() <= 1e6);
+            if ![dx, dy, v120_y].into_iter().all(finite) {
+                return (json!({"ok": false, "error": "amounts are numbers within a million"}), None);
+            }
+            let time = time_us.map_or_else(InputTime::now, InputTime::from_micros);
+            let mut frame = AxisFrame::new(time).source(source);
+            if let Some(v) = dx {
+                frame = frame.value(Axis::Horizontal, v);
+            }
+            if let Some(v) = dy {
+                frame = frame.value(Axis::Vertical, v);
+                if let Some(d) = v120_y {
+                    frame = frame.v120(Axis::Vertical, d as i32);
+                }
+            }
+            if stop_x == Some(true) {
+                frame = frame.stop(Axis::Horizontal);
+            }
+            if stop_y == Some(true) {
+                frame = frame.stop(Axis::Vertical);
+            }
+            let pointer = state.seat.get_pointer().unwrap();
+            pointer.axis(state, frame);
+            pointer.frame(state);
             json!({"ok": true})
         }
         Request::TestHold { phase, fingers, cancelled, time_us, device } => {
