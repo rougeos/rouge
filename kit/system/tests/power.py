@@ -187,6 +187,8 @@ try:
     tell(fake, fake_out, {"display": {"Percentage": 41}})
     line = app_out.next(5.0)
     report(line is not None and json.loads(line).get("value", {}).get("percentage") == 41, "app-change", str(line))
+    v = value(out.json())
+    report(v and v["percentage"] == 41.0, "change-seen-by-both", "the helper started by this script: " + json.dumps(v))
 
     # At rest, all at once for 10 seconds: the app, its helper, the first helper (no app reads
     # it but this script), and the app that watches nothing. Not one wakeup of any thread.
@@ -194,8 +196,9 @@ try:
     kids = children(app.pid)
     pids = {"app": app.pid, "its helper": kids[0] if kids else None, "a helper alone": helper.pid, "an app watching nothing": idle.pid}
     woke, threads = at_rest([p for p in pids.values() if p])
-    report(len(kids) == 1 and all(n == 0 for n in woke.values()) and app_out.next(0.1) is None and out.next(0.1) is None,
-           "rest-0-wakeups", ", ".join(f"{k} {woke.get(p)} wakeups ({threads.get(p, ('-', '-'))[1]} threads)" for k, p in pids.items()))
+    lines_at_rest = [l for l in (app_out.next(0.1), out.next(0.1)) if l]
+    report(len(kids) == 1 and all(n == 0 for n in woke.values()) and not lines_at_rest,
+           "rest-0-wakeups", (f"a line at rest: {lines_at_rest}; " if lines_at_rest else "") + ", ".join(f"{k} {woke.get(p)} wakeups ({threads.get(p, ('-', '-'))[1]} threads)" for k, p in pids.items()))
     if kids:
         print(f"INFO power.helper-memory: {memory(kids[0])}", flush=True)
     idle_kids = children(idle.pid)
