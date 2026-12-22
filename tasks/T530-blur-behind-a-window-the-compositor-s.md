@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:51Z
+updated: 2026-12-22T20:55Z
 ---
 
 ## Goal
@@ -191,3 +191,6 @@ This task is the compositor's part and the framework's request for it (Q96): how
 - 2026-12-22T20:51Z Popup cause confirmed by job 20261222-203941-c91f (b5a27d2ed): with the pointer put at +178,+125 both painters show (158, 155, 123) at +180,+130; with it taken away, the popup's material is right.
   - Materials step: 104 passed, 0 failed, 31 s; unit tests blur/material/schedule 19 passed; clippy exit 0.
   - App job 20261222-205108-95c1 (5dfa2e864, the renderer with the proposed host-opaque-region patch, applied at job time) started.
+- 2026-12-22T20:55Z The compositor half is green on the remote machine at b5a27d2ed: 19 unit tests (the scheduler's cases and its randomized invariants), the materials step 104 of 104 on both painters, clippy clean. The last failure was the check's own pointer over the sampled pixel, proved on both painters.
+  - The coordinator read the protocol, its handler, the scheduler and the planning and prepass whole. The handler is clean. Three points to the agent: a search inside a loop that makes the change test quadratic in the surfaces behind a material; a blur that fails is tried and logged again every frame without end; a client stopped at half the budget stays stopped after the others have finished (safe, not work-conserving).
+  - The one second look by the outside reader that gave the security reading is started, on the whole reworked source with the eight earlier findings and six new questions.

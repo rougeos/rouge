@@ -5,7 +5,7 @@ status: in-progress
 owner: bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:49Z
+updated: 2026-12-22T20:55Z
 ---
 
 ## Goal
@@ -29,3 +29,8 @@ The cause is not known. The agent's guess, not checked: the session's first shap
   - Per round it records: the feed line received (a trace line patched in for the job only), the batches sent (KIT_TRACE), the pill as drawn (inspect drawn, sampled every 5 ms), and gaps in the bar's answers.
   - Also per round: each thread's CPU time and its state every 5 ms, for the bar and the compositor; the bar's page faults and disk reads; and when the screen turns black.
   - The README note is committed locally and goes out after run 51165580935, so the push cannot cancel it.
+- 2026-12-22T20:55Z Trace job 20261222-204908-9cf5: the late first pill is the bar's JS thread. Round 0 on the CPU painter used 725 ms of CPU after the content's batch at 103 ms, against 14-21 ms in the other rounds.
+  - Meanwhile the drawing thread drew nothing from 121 to 757 ms.
+  - No disk reads or page faults; the compositor was idle.
+  - Every round, on both painters, also has a 70 ms frame when the content first shows.
+  - Next: V8 tick profile job 20261222-205526-e2ee.
