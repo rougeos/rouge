@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:44Z
+updated: 2026-12-22T17:01Z
 ---
 
 ## Goal
@@ -73,3 +73,6 @@ To find out first: whether the control can report its animated size as its layou
   - A button with a changing label is not a task yet: no app has asked. It goes in CrossFade's README as something it cannot do today (a view cannot sit inside a button's text label), so the first app that needs it finds the answer.
   - The table header: nothing to do. A column's title is text only, and the header cell has a fixed width with a growing gap that takes up any change of the title's width.
   - If the sibling numbers show a row's children landing and then drifting, that is a fault with its own task, brought to the coordinator before the doc.
+- 2026-12-22T16:52Z Waiting on the remote machine since 16:43Z: run 20261222-164254-1280 is queued for a slot (two kit jobs at once). Started by the older remote tool, so it waits outside the new line; per the coordinator, it is not resubmitted.
+  - Main merged into the branch (8b1d52b8, [skip ci]) for the new remote tool.
+- 2026-12-22T17:01Z On the coordinator's word, 17:01Z: the old job was stopped and the same job submitted once with the new tool, ahead of the line: run 20261222-170146-e9f8, on 8b1d52b8.

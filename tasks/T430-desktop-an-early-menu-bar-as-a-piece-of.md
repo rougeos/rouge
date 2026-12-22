@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:39Z
+updated: 2026-12-22T16:58Z
 blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
@@ -256,3 +256,12 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - Bounds: 30 to 40 and 111 to 121. That is 8 below the advances for bearings, kerning and antialiased edges, and 2 above for rounding.
   - The part's header and the check's docstring say what the pixel checks do not check: the name's words, the clock's words, the battery. T543 (the inspect tree describes a shell surface's content) replaces them.
   - Nothing to close on the remote machine (coordinator: the tool's sweep closes its own windows).
+- 2026-12-22T16:55Z Second proof run 20261222-163520-cffe (at db4a922d), on the remote machine: all five checks of the part pass.
+  - shown (1920 x 28, black, mark ink at columns 19 to 28), reserves-its-height (window at y 28), never-takes-the-keyboard (field abcxyz), name-follows-the-feed (Tasks 36 px, org.example.Other 117 px, none 0), clock-follows-the-zone (407 and 393 lit pixels, different).
+  - The measured widths are inside the font-argued bounds of 4f6a05f4 (30 to 40, 111 to 121).
+  - Built with keyboard whileShown, the bar fails never-takes-the-keyboard only (field empty), as it should.
+  - Part time: 4 s by behaviour.sh, 16 s with the bar's build; added to kit/docs/ci.md (shard 1).
+  - Not verified: the name's and clock's words, the battery (T543), the compositor-restart behaviour, our own compositor (sway only).
+- 2026-12-22T16:56Z Second remote proof passed (163520-cffe): the bar's five checks pass, and a bar built to take the keyboard fails only that check. The name's measured widths (36 and 117 px) fall inside bounds argued from the font. The coordinator gave the go for the one workflow run.
+- 2026-12-22T16:58Z Workflow run started on the coordinator's word: run 51116298447 on be308a72 (main merged at d26324b4).
+  - The plan: the arm64 jobs and the compositor's build, then x86_64 after the arm64 tests (the branch changes package-lock.json); no macOS job.

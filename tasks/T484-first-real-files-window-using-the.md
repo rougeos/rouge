@@ -5,8 +5,8 @@ status: in-progress
 owner: Files window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T16:16Z
-blocked: Waiting on shared Kit landing and coordinated verification. The owner settled contrast in T523.
+updated: 2026-12-22T17:00Z
+blocked: Awaiting both architectures in Kit run 51116698218 on the combined Files and Settings test branch.
 parent: T117
 preview: canvas kit/files-window: Browse Home
 ---
@@ -150,3 +150,16 @@ Begin the real app in apps/files using Kit. Reuse the Files design for browsing 
 - 2026-12-22T16:13Z Kit’s Table agent confirmed at 16:12 UTC that the shared branch is complete. Kit will review the workflow and one last targeted check before landing. Files is waiting on that landing only before integrating main.
 - 2026-12-22T16:16Z Kit reports two shared check failures in T521 and T523. The prototype expected a dimmer second column and the stored accessibility tree came from a different scale. Kit is verifying the corrected checks.
   - Reviewed Files at 66963f2d. No test assumes dimmer text. Only the document icons use the secondary tone.
+- 2026-12-22T16:57Z Kit landed the shared Table at 8197b0d9. Resolved the four shared source and documentation conflicts by taking the landed files exactly. Only the Files behavior check registration differs under kit/.
+- 2026-12-22T16:57Z started: Verifying the integrated branch before the coordinated workflow.
+- 2026-12-22T16:57Z unblocked: Shared Table is integrated locally at d2165f81. Comparing the light fixture after the renderer update.
+- 2026-12-22T16:58Z Signed local d2165f81 incorporates main 066625a4, including T521, T523, T469 and the queue fix bde108aa. Against that parent only Files, its workspace lock entries and the files-home check registration differ. No shared Kit changes remain.
+  - Workspace type check, 19-package lock check, 58-part shard partition, bundle build and 25 applicable local unit tests passed. One Linux-only test skipped. Kit still prints the old namespace advisory pending T533.
+  - The off-screen canvas reused a matching native module. Dark is byte-identical. In light the changed pixels are confined to the outer 32 pt, consistent with the shared window shadow change T155. Zero changed pixels across the interior.
+- 2026-12-22T16:58Z blocked: Waiting for the Apps coordinator to authorize the verification workflow on the integrated branch.
+- 2026-12-22T16:59Z unblocked: Authorized one combined Kit run for T484, T489 and T491.
+- 2026-12-22T16:59Z Pushed signed d2165f81 on kit/files-window with CI skipped to retain the preview. The new kit/apps-integration branch merges that tip and 30b17de3 without conflicts. No existing branch or workflow was present.
+  - Pushed signed 60b355642847f3b3b47098519a65fa960f7ff7de at 2026-12-22T16:59:24Z for one workflow. Against 066625a4 exactly 22 Files changes and 16 Settings test files differ. Both trees matched the reviewed versions. Diff check passed. The Apps coordinator owns the result and landing.
+- 2026-12-22T17:00Z I reviewed the merged light and dark previews. Both keep the approved layout with dotfiles visible, folders first and no extra sidebar favorites.
+  - Verified the two source trees against the combined head 60b35564. Kit run 51116698218 started at 16:59 UTC. Its plan includes arm64 and then x86_64.
+- 2026-12-22T17:00Z blocked: Awaiting both architectures in Kit run 51116698218 on the combined Files and Settings test branch.

@@ -5,7 +5,8 @@ status: in-progress
 owner: Settings prototype agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T16:43Z
+updated: 2026-12-22T17:00Z
+blocked: Waiting for Kit run 51116698218 and the combined landing.
 parent: T398
 ---
 
@@ -91,3 +92,5 @@ The owner chose the trial in T398. Start with a synthetic provider using native 
 - 2026-12-22T16:41Z checked: Update a signed test package to add a row. Check search, old replies, unsupported versions and removal without restarting Settings.
 - 2026-12-22T16:43Z Reviewed the signed update driver, native tests and headless log. One process handled all four deployment states with matching search and accessibility results. Confirmed all three signatures on the test host branch and pushed 30b17de3 with CI skipped. Spec 18 records the results and remaining limits at 7a085171.
   - At 16:43 UTC the earlier tests-only Kit retry 51071191695 was still queued. No further run started. Plan to verify the added host fixtures with the Files integration to avoid a separate workflow.
+- 2026-12-22T17:00Z Verified the combined test files match 30b17de3 exactly. The Kit workflow at 60b35564 includes the current shared fixes and the Files test registration. The dedicated deployment checks ran separately on Linux.
+- 2026-12-22T17:00Z blocked: Waiting for Kit run 51116698218 and the combined landing.

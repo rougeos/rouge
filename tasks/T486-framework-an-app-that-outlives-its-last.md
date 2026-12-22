@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:37Z
+updated: 2026-12-22T16:59Z
 ---
 
 ## Goal
@@ -252,3 +252,16 @@ Lean: 1
   - A flood of calls known to be refused uses up the 100 questions a second, as a limit in section 4 (item 7).
   - A question is counted even once closing has begun: said in caller()'s comment.
   - No code change in behaviour.
+- 2026-12-22T16:46Z Merged main into kit/t486-launch (41b2b51a [skip ci]) for the remote tool's new line (T540).
+  - Conflicts: kit/Cargo.toml, where main moved the renderer's pin to 0642cfaf (T469). rune-dbus now sits at the same revision, the one the bus code was read against; the lock already had it.
+  - kit/docs/changes.md: both sides' entries kept.
+  - The build at the new pin is not proven yet: it goes in step 2's next job, after step 1's.
+  - Step 1's reproduction (163256-585e) was started by the older tool and waits outside the line. It is left as it is, not resubmitted.
+- 2026-12-22T16:59Z Step 1's reproduction, run 163256-585e (the old check, remote container pinned with taskset):
+  - 2 CPUs: 5 of 5 pass.
+  - 4 CPUs: 3 of 5 fail with the run's exact line.
+  - The unmount delayed 300 ms after the close: passes. This contradicts the race as first named (an unmount after the teardown); what fits is a narrow window during the teardown. Not proven: that would mean instrumenting the renderer.
+  - The check's fix does not depend on it. The comment is corrected to what was seen (0f502306, not pushed until the proof ends).
+  - Proof job 165933-677b submitted at 7ac2df6b.
+  - Answer to the kit coordinator's question: kept private memory is 31.7 to 33.7 MB against 32.9 to 34.3 MB open in these rounds, so the close frees about 0.3 to 1.2 MB. The renderer keeps the closed window's host and its last tree, and the 48 MB bound measures them. Releasing them would be a task.
+- 2026-12-22T16:59Z Step 1's red line is reproduced on the remote machine with the old check: 0 of 5 at 2 CPUs, 3 of 5 at 4 CPUs, and not with the unmount delayed 300 ms. So it depends on timing against the window's teardown; the check no longer asks idle of a window the app closed. The proof job of the fixed check is submitted. The coordinator asked for one measurement more, in step 2's job: whether a kept app in that state is at rest.

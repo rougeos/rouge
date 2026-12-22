@@ -5,7 +5,7 @@ status: in-progress
 owner: shell surfaces agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:40Z
+updated: 2026-12-22T16:50Z
 ---
 
 ## Goal
@@ -34,3 +34,11 @@ Wanted: a shell app's inspect tree describes each surface's content as a window'
   - Stage 1 (our backend only): the tree under each shellSurface; idle from the overlay's summary; press as pointer input at the node's center.
   - Stage 2 (the picture): the coordinator's call, a fork patch or the compositor's capture.
 - 2026-12-22T16:40Z The agent's reading: a window's inspect requests go to the renderer's own inspect socket with no window name; a shell app's tree is built from our own state only (one node a surface, no children) and every other request names no window, so it finds none. The renderer reaches an overlay by name for its tree and for input, not for actions, pictures or waits. Stage 1, in our backend with no renderer change: the surface's content hung under its node, idle read from the renderer's summary, a press sent through the renderer's input path. The coordinator: go, the request names the surface from the start; the picture comes from the compositor cut to the surface (no patch on the renderer for it now).
+- 2026-12-22T16:50Z Stage 1 and the picture written, at 0fc5edfe on kit/t543-shell-inspect ([skip ci]), as the coordinator chose:
+  - tree: each shellSurface node holds the renderer's tree of its overlay (asked by the overlay's name), in the surface's points; nothing while hidden.
+  - act, idle, drawn, snapshot take "surface" (its name); without one, the one shown, an error when none or several are (kit_core::inspect::surface_for, with a unit test); in an app with a window, a surface is an error.
+  - idle: the overlay's idle and frame in the renderer's 'windows' answer, every 16 ms, two reads in a row idle with the same frame, the app answered and no picture loading; why two is in the comment.
+  - act press: a pointer press at the node through the renderer's input; focus answers an error naming it.
+  - snapshot on a surface answers an error; kitapp.surface_picture takes what the display shows there, checked against the surface's size.
+  - Check: behaviour part shell-inspect (shard 3), shell_inspect.py; docs/backend.md, shell-surfaces.md, changes.md; the renderer candidate noted in patches/rune/README.md, Open.
+  - One remote job started: 20261222-165049-e2f6 (build, unit, shell, shell-inspect, switch, then shell_inspect 5 times).

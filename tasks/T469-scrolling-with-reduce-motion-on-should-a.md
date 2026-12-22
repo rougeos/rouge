@@ -1,11 +1,11 @@
 ---
 id: T469
 title: Scrolling: with Reduce Motion on, should a list still glide after a flick?
-status: in-progress
+status: done
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:28Z
+updated: 2026-12-22T16:58Z
 ---
 
 ## Goal
@@ -77,3 +77,9 @@ Lean: 1
   - No check in kit's runs covers a debug build.
   - The coordinator landed it as 61ff9802.
 - 2026-12-22T16:28Z The scroll agent compared every arm64 and macOS verdict of run 51083577605 with main's last green kit run (51068646038), since the new pin also brings the held-input hook and a debug-build fix: nothing changed verdict and nothing disappeared; the only new lines are this task's eight; the lines about two fingers stopping a glide are the same within timing (stops-at-once 184.1 against 183.1).
+- 2026-12-22T16:58Z done
+
+## Result
+
+On main as 61ff9802: a flick glides, stretches and returns with Reduce Motion on; the renderer pin is pin-2026-12-22l. Main's run 51111452443 (61d1c92b) is green on arm64, x86_64 and macOS, read by the coordinator: behaviour 332, 359, 584 and 457 PASS, pictures 672, conformance 252, nothing failed, nothing unjudged.
+scroll.reduced.snap-flick-glides and scroll.reduced.code-snap-jumps pass there.
