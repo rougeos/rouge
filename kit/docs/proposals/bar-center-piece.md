@@ -1,6 +1,7 @@
 # The bar's center as a real shell piece (T555)
 
-**Status: a proposal for the kit coordinator, 2026-12-22; nothing of it is built.** The design
+**Status: a proposal, read by the kit coordinator on 2026-12-22, its rulings written in; nothing
+of it is built.** The design
 the center draws is settled (T194, T313: `apps/prototypes/desktop/barCenter.*`, its rules in
 `useBarCenter.ts`, its values in `bar-center.ts`). This says where its values come from, who
 takes the keys, how it draws below the bar, and in what order to build it. Sources: **(R)** read in
@@ -13,6 +14,9 @@ specifications.
 - The center holds the overlay's pill or the now-playing panel under the bar, never both, with
   the prototype's motion and rules (owner, T194, 2026-12-22: "Ok that's much better. Ship it.").
 - No app may take the volume or brightness keys: the compositor does (T555's brief).
+- A key pressed while the menu bar is away (restarting) is lost for that moment. No service of
+  ours owns the levels: WirePlumber owns the volume, the kernel the brightness; Settings will talk
+  to them as the bar does, through the same crate (kit coordinator, 2026-12-22).
 - The visualizer reads a real spectrum by frequency band, at a modest rate the shell animates
   between (owner, T313, 2026-12-21: "It doesn't have to be display rate, we can animate in between
   points."); the prototype uses 26 bands at 20 readings a second.
@@ -33,10 +37,22 @@ specifications.
 
 Kit has no D-Bus or PipeWire binding today (R: `git grep` in `kit/crates`, `kit/packages`). The
 menu bar reads the battery from sysfs in TypeScript (R: `apps/shell-menubar/src/useBattery.ts`);
-the rest needs native code: a small Rust module of the menu bar's own (D-Bus through a pure-Rust
-client; libwireplumber and libpipewire, both in freedesktop-sdk, a build dependency the image's
-element then has, to be told to its agent (OS)), behind controller hooks (`useVolume`,
+the rest needs native code, written as one crate that Settings uses too, not as the bar's private
+module: **`rouge-system`**, in `desktop/system/` (D-Bus through a pure-Rust client; libwireplumber
+and libpipewire, both in freedesktop-sdk, a build dependency of the element that builds it, to be
+told to the image's agent (OS)). The bar reaches it through controller hooks (`useVolume`,
 `useBrightness`, `useNowPlaying`, `useSpectrum`) that the prototype's fakes already stand for.
+
+**The native code and the hybrid proposal** (`kit/docs/proposals/hybrid-components.md`, T395,
+deferred by D224). The bar is the first app with Rust of its own, but it needs no Rust
+*component*: its Rust reads and sets values and hands plain data to hooks. So it uses none of that
+proposal's component mechanisms (the `#[component]` declaration, the generated TSX, options A to
+C). The part that applies is its section 7: one crate per app (7.1), built by the element that
+builds the bundle and installed beside it under `/usr/lib/rouge/apps/<name>` (7.7), loaded by the
+framework at start as a library with a C interface carrying JSON (L1, 7.2 and 7.3), with the
+versions checked (7.4). None of that exists yet: **nothing ships an app's own Rust in the image
+today.** That is a brick of its own, with its own task, before step 2 (section 4); step 1 needs
+none of it.
 
 ### 2. The keys
 
@@ -48,9 +64,14 @@ keys (OS). Proposed:
   `XF86MonBrightnessUp`, `Down`, `XF86KbdBrightnessUp`, `Down`, and the media keys `XF86AudioPlay`,
   `Next`, `Prev`, as it keeps the VT keys: no client sees them.
 - It writes each to the feed of the piece whose file asks (`keys = system`, beside `feed = yes`;
-  R: `feed.rs`, `pieces.rs`): `{"key":"volumeUp","repeat":false}`. A held key repeats at the
-  seat's rate, written by the compositor, since no client repeats a key it never got. Caps Lock's
-  state goes the same way, `{"capsLock":true}`, at each change.
+  R: `feed.rs`, `pieces.rs`). Only a piece file in the root-owned shell.d folders may ask (R:
+  `pieces.rs`, `trusted`), never a client's request, as for the feed itself. A line a key:
+  `{"key":"volumeUp","repeat":false}`. A held key repeats at the seat's rate, written by the
+  compositor, since no client repeats a key it never got. Caps Lock's state goes the same way,
+  `{"capsLock":true}`, at each change.
+- This is a new thing a client learns from the compositor: both outside readers read the change
+  before it merges (the coordinator starts them, from the diff and a prompt that names nothing of
+  ours).
 - The menu bar applies the change (sets the volume through WirePlumber, the brightness through
   logind) and shows the pill from the value it then reads back, so a change made elsewhere shows
   the same way.
@@ -68,20 +89,33 @@ What kit needs for it, both in `ShellSurface` (`kit/docs/shell-surfaces.md`):
   layer surface's exclusive zone is independent of its size (S: wlr-layer-shell), and the backend
   already sends a zone of its own (R: `crates/backend-rune/src/shell.rs`, `zone`).
 - **`pointer="regions"`**: only elements marked as taking the pointer (the bar, the item, the
-  panel) take it; elsewhere presses and hover reach the windows under. The renderer offers this
-  (R: its overlay input `Regions`, in a copy of its source whose revision I did not match to our
-  pin: to check first); kit maps it and marks the elements. The
-  pill takes no pointer. The keyboard stays `never`.
+  panel) take it; elsewhere presses and hover reach the windows under. The pill takes no pointer;
+  the keyboard stays `never`. The renderer at our pin has click-through for a whole surface and
+  nothing by region (the kit coordinator read it at the pin). So this is ours to build: the backend
+  sets the layer surface's input region (`wl_surface.set_input_region`, core protocol) from the
+  marked elements, at each change of their boxes. It needs the renderer's accessor to its Wayland
+  surface, which the blur (T530) and overlay surfaces (T535) agents are preparing for the next
+  pin: step 1 depends on that pin.
+- **The bar's own 28 points declared opaque** (`wl_surface.set_opaque_region`), so that nothing
+  under them is drawn.
 
-The cost: a transparent 1440 by about 130 point surface above the windows, its empty part never
-drawn. T535 (anchored overlays as popups) is not needed: it confirmed that a piece's popup
-(its P5) is not started and that the pill or the panel need not wait for it.
+The cost: a transparent surface the screen's width and about 130 points tall above the windows,
+its empty part never drawn. It is the first form, always there, on the condition of step 1's
+measure; if it costs, the surface grows only while something is out under the bar. Blur behind
+windows (T530) must not treat its empty part as a material region; its agent is told. T535's
+popups are not needed: a piece's popup (its P5) is not started, and neither the pill nor the panel
+waits for it.
 
 ### 4. The order to build it, smallest first
 
-1. **Caps Lock.** The taller surface with regions; the compositor's `capsLock` line; the pill in
-   the running bar. The owner presses Caps Lock on the real desktop and sees the settled pill; a
-   click under the empty part of the surface reaches the window.
+1. **Caps Lock.** First the compositor's side, which needs no pin: the keys kept, the `capsLock`
+   line, `keys = system`. Then, on the renderer's next pin (the surface's accessor): the taller
+   surface with its input and opaque regions, and the pill in the running bar. The owner presses
+   Caps Lock on the real desktop and sees the settled pill; a click under the empty part of the
+   surface reaches the window. Measured before it lands: the compositor's frame time with the
+   taller transparent surface against today's bar, on the CPU painter and on the GPU, with a
+   window moving under it.
+   - Then the brick of section 1: an app's own Rust built, shipped and loaded (its own task).
 2. **Volume.** The compositor keeps the volume keys and repeats them; the bar sets and reads the
    volume, mute, microphone and output device through WirePlumber. The owner presses the keys,
    holds one, plugs headphones in.
@@ -92,18 +126,16 @@ drawn. T535 (anchored overlays as popups) is not needed: it confirmed that a pie
 
 ## Open
 
-- **Who applies a key when the menu bar is away** (restarting, or not running): lost for that
-  moment (proposed), or a small service of the session's own that owns the levels and that the
-  bar only shows. The second would also serve a settings app.
-- **The notch.** Where the center goes on a screen with a notch needs the notch's width from the
-  compositor's display properties (T537); not read yet.
-- **Artwork.** An MPRIS `artUrl` may be `file://` or a web address; whether the shell fetches a
-  web address at all.
-- **Several players.** Which one the indicator follows when two play.
+- **Several players, and artwork from a web address** (an MPRIS `artUrl` may be `file://` or a
+  web address): the kit coordinator's to rule at step 3, and the owner's only if a choice shows.
+- **The notch.** Where the center goes on a screen with a notch waits for the Mac coordinator's
+  reading of the compositor's display properties (T537).
 
-## What would be asked of the base system (for the kit coordinator to file)
+## What is asked of the base system
 
-None of it is a new service. (1) A check of `SetBrightness` and of UPower's keyboard light on a
-laptop, and of the whole path on aarch64 (OS: tried on neither). (2) That the shell's element may
-link libwireplumber and libpipewire at build time (in freedesktop-sdk). (3) The policy, written in
-the base's spec: the default sink's monitor may be captured by the shell, not by a sandboxed app.
+None of it is a new service; the kit coordinator files each when its step starts. At step 2: that
+the element building `rouge-system` links libwireplumber and libpipewire (in freedesktop-sdk). At
+step 4: the policy, written in the base's spec, that the default sink's monitor may be captured by
+the shell and not by a sandboxed app. At step 5, through the Mac coordinator: a check of
+`SetBrightness` and of UPower's keyboard light on a laptop, and of the whole path on aarch64 (OS:
+tried on neither).
