@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-22T09:49Z
+updated: 2026-12-22T11:33Z
 ---
 
 ## Goal
@@ -27,3 +27,6 @@ Shown live on an M1 MacBook Air on Linux 7.4.0: Wi-Fi, Bluetooth, and the Touch 
   - Extracted 29 files (24 Wi-Fi, 4 Bluetooth, 1 Touch ID calibration) read-only from the machine's local storage directly into /run/rouge/firmware with zero persistent unsealed files on disk
   - Confirmed end-to-end driver reload strictly from /run/rouge/firmware (after deleting any temporary firmware folder): Wi-Fi loaded the machine's own firmware and scanned 85 live networks; Bluetooth brought up hci0 and discovered nearby BLE and BR/EDR devices
   - Verified 277 ms cold runtime cleanly satisfies os-coordinator's per-boot /run staging design; next step is adding unit tests for the sealed-volume fixes, systemd/modprobe ordering, and staging on base/variant-apple for os-coordinator + both outside security readings
+- 2026-12-22T11:33Z OS coordinator: first reading of the two staged commits, by me (packaging, units) and by a second reader that did not write them (the parsers, attacked, with reproductions). Not cleared for push.
+  - Sent back: the unit took the base's own runtime folder; as uid 0 with no capability it still owned root's files and could reach the system's manager; fail-closed gaps (an earlier folder left in place after a failed run, a required part that can be made to look optional); no bound on the whole run; names that fold to one target; tests that do not test what they are named for; notes to move to the private repository.
+  - One limit of the design itself, to be stated and decided, not patched over: the files' integrity is no stronger than whoever can write the internal disk. Asked of the Mac coordinator in writing: what verifies what we boot on these machines, link by link, since that decides whether this is an accepted limit or the weakest link
