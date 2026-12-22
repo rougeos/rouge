@@ -14,7 +14,7 @@ const rowKey = (entry: FolderEntry) => entry.name;
 
 const COLUMNS: readonly TableColumn<FolderEntry>[] = [
   {
-    id: "name", title: t`Name`, value: rowKey, isSortable: true,
+    id: "name", title: t`Name`, value: entry => entry.label ?? entry.name, isSortable: true,
     isIconFilled: true,
     iconTone: entry => entry.kind === "directory" ? "accent" : "secondary",
     icon: entry => {
@@ -24,13 +24,13 @@ const COLUMNS: readonly TableColumn<FolderEntry>[] = [
       if (entry.kind !== "file") {
         return file;
       }
-      if (/\.(png|jpe?g|webp|gif)$/i.test(entry.name)) {
+      if (/\.(png|jpe?g|webp|gif)$/i.test(entry.label ?? entry.name)) {
         return image;
       }
-      if (/\.(zip|gz|tar)$/i.test(entry.name)) {
+      if (/\.(zip|gz|tar)$/i.test(entry.label ?? entry.name)) {
         return archive;
       }
-      return /\.(pdf|txt|md)$/i.test(entry.name) ? fileText : file;
+      return /\.(pdf|txt|md)$/i.test(entry.label ?? entry.name) ? fileText : file;
     },
   },
   {

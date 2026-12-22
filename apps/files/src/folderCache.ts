@@ -1,8 +1,10 @@
 import { constants, watch, type FSWatcher } from "node:fs";
 import { lstat, open, readdir, type FileHandle } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
+import { byteNames, nameBytes } from "./byteNames.ts";
 
 export interface FolderEntry {
+  readonly label?: string;
   readonly name: string;
   readonly kind: "directory" | "file" | "symlink" | "other";
 }
@@ -91,7 +93,14 @@ export class FolderCache {
       throw new Error("Folder cache closed");
     }
     const invalid = path && path.split("/").some(part => !part || part === "." || part === "..");
-    if (invalid || path.includes("\0")) {
+    if (path.includes("\0")) {
+      for (const part of path.split("/")) {
+        if (part.includes("\0")) {
+          nameBytes(part);
+        }
+      }
+    }
+    if (invalid) {
       throw new TypeError("Expected a Home-relative path");
     }
     const folder = this.folders.get(path) ?? new Folder();
@@ -165,7 +174,9 @@ export class FolderCache {
       try {
         for (const part of path ? path.split("/") : []) {
           const parent = handle;
-          handle = await open(`/proc/self/fd/${parent.fd}/${part}`, flags);
+          const prefix = `/proc/self/fd/${parent.fd}/`;
+          const target = part.startsWith("\0") ? Buffer.concat([Buffer.from(prefix), nameBytes(part)]) : prefix + part;
+          handle = await open(target, flags);
           await parent.close();
         }
         return { name: `/proc/self/fd/${handle.fd}`, handle };
@@ -197,7 +208,7 @@ export class FolderCache {
       // Moving a parent need not send events to watches on its descendants.
       // A self-rename can arrive as "change" on macOS or name the watch
       // descriptor on Linux. In either case recheck the subtree.
-      const self = !name || name === watchedName || name === basename(path);
+      const self = !name || name.includes("\uFFFD") || name === watchedName || name === basename(path);
       if (self || event === "rename") {
         const prefix = path ? path + "/" : "";
         const child = prefix + name;
@@ -265,17 +276,26 @@ export class FolderCache {
       } catch {
         // Watch limits must not prevent reading a folder.
       }
-      const items = await readdir(directory.name, { withFileTypes: true });
+      // Keep the common path on Node's string reader. A replacement character
+      // could be literal or decoded from an invalid byte. Re-read only then,
+      // taking both names and kinds from the same byte enumeration.
+      const decoded = await readdir(directory.name, { withFileTypes: true });
+      const raw = process.platform === "linux" && decoded.some(item => item.name.includes("\uFFFD"))
+        ? await readdir(directory.name, { withFileTypes: true, encoding: "buffer" })
+        : undefined;
+      const names = raw && byteNames(raw);
+      const items = raw ?? decoded;
       // Most changes keep the same names at the same indices. Only build
       // an index when an insertion, deletion or move shifts the later rows.
       const previous = folder.snapshot;
       let byName: Map<string, FolderEntry> | undefined;
       let isUnchanged = previous?.entries.length === items.length && !previous.error;
       const entries = items.map((item, index): FolderEntry => {
-        const name = item.name;
+        const name = names ? names[index].name : decoded[index].name;
+        const label = names && names[index].label !== name ? names[index].label : undefined;
         const kind = item.isDirectory() ? "directory" : item.isFile() ? "file" : item.isSymbolicLink() ? "symlink" : "other";
         const old = previous?.entries[index];
-        if (old?.name === name && old.kind === kind) {
+        if (old?.name === name && old.kind === kind && old.label === label) {
           return old;
         }
         isUnchanged = false;
@@ -283,10 +303,10 @@ export class FolderCache {
           byName ??= new Map(previous.entries.map(row => [row.name, row]));
         }
         const moved = byName?.get(name);
-        if (moved?.kind === kind) {
+        if (moved?.kind === kind && moved.label === label) {
           return moved;
         }
-        return { name, kind };
+        return label ? { name, kind, label } : { name, kind };
       });
       snapshot = isUnchanged && previous ? previous : { entries };
     } catch (error) {
