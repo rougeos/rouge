@@ -5,8 +5,7 @@ status: in-progress
 owner: Files cache agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T16:59Z
-blocked: The byte-name fixes are included in d2165f81. Waiting for the T484 workflow and landing on main.
+updated: 2026-12-22T17:59Z
 parent: T117
 ---
 
@@ -38,3 +37,4 @@ Preserve every directory entry and its identity through display, selection, open
   - Retesting that fixture on a native in-memory Linux filesystem. The first standalone Linux test already passed there.
 - 2026-12-22T15:26Z Verified the native Linux window run on a4099354. All four names had distinct labels and keys. Each opened its own marker, and Back preserved the selected entry. The app branch still awaits shared Table integration and workflow verification.
 - 2026-12-22T16:59Z blocked: The byte-name fixes are included in d2165f81. Waiting for the T484 workflow and landing on main.
+- 2026-12-22T17:59Z unblocked: Merged to main at 02a85204 after all jobs passed in 51116698218, including the x86_64 retry. Checking a clean install of that commit.

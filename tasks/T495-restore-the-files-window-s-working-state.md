@@ -5,8 +5,7 @@ status: in-progress
 owner: Files state agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T17:00Z
-blocked: The remaining check needs the Files app on main after T484.
+updated: 2026-12-22T18:00Z
 parent: T117
 ---
 
@@ -59,3 +58,5 @@ Build the storage and test it against fixtures separately from the preview desig
 - 2026-12-22T16:26Z Kit reports the live-query rollback repair T509 on main at 1f3eed42. The Files app uses the same API. Recheck the failed-transaction case with that version during the shared Table integration.
 - 2026-12-22T17:00Z Confirmed the T509 repair is an ancestor of 60b35564. The 25 applicable Files unit checks passed after the merge, including the failed first transaction and rollback cases. A check from main is still outstanding.
 - 2026-12-22T17:00Z blocked: The remaining check needs the Files app on main after T484.
+- 2026-12-22T17:59Z unblocked: Merged to main at 02a85204 after all jobs passed in 51116698218, including the x86_64 retry. Checking a clean install of that commit.
+- 2026-12-22T18:00Z Verified all 26 unit checks on arm64 Linux at 02a85204 after a clean install. Two windows reopened in reverse order, rollback and a failed first transaction preserved the saved view, and a killed process restored its last committed change.
