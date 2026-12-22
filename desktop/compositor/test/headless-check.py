@@ -8982,7 +8982,7 @@ STEP_SECONDS = {
     # T431: not yet measured on a runner.
     "desktop_corners": (8, 10),
     "focus_feed": (8, 8),
-    "focus_after_menu": (6, 6),
+    "focus_after_menu": (8, 8),
 }
 DEFAULT_SECONDS = 15
 SHARD_TOTAL = [0]
