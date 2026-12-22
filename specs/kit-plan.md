@@ -161,6 +161,7 @@ Placed on 2026-12-21, in this order after what is already in work:
 - Two picture checks fail on the Mac's renderer at scale 2 and pass on Linux (T551): waits; the Mac is where the framework is developed, not the product.
 - The menu bar's battery, Wi-Fi and sound glyphs move into the shared icon set (T554): after the bar is on the laptop; Settings and the control center will need the same glyphs with their states, so it comes before their builds.
 - The bar's overlay and now playing as a real shell piece (T555): its design now (each value's source, what is asked of the base system, who takes the volume and brightness keys), since those asks take the longest; its build after the bar is on the laptop and menus may leave their window (T535).
+- How a TSX app reads and sets system values, the sound server and the D-Bus services (T556): a study with a recommendation, before the bar's volume (T555, step 2) and before Settings' first real screen; an app's own Rust is one of its three ways and was deferred by the owner (D224), so that one is not picked here.
 
 ## Waiting
 
