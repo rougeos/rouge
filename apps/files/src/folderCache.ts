@@ -27,6 +27,8 @@ class Folder {
   pending?: { promise: Promise<void>; resolve: () => void };
   reading = false;
   dirty = false;
+  isStale = false;
+  hasWaitingReader = false;
 }
 
 // One cache per Files process. Home is a trusted absolute directory. Only canonical
@@ -44,8 +46,16 @@ export class FolderCache {
     this.home = resolve(home);
   }
 
-  get(path: string): FolderSnapshot | undefined {
-    return this.folders.get(path)?.snapshot;
+  // A reader already displaying this folder may keep the last complete listing
+  // until the replacement is ready. Never offer it as the first frame of a visit.
+  get(path: string, isCurrentReader = false): FolderSnapshot | undefined {
+    const folder = this.folders.get(path);
+    if (folder?.isStale && !isCurrentReader) {
+      // Even a refresh returning identical rows must wake a waiting reader.
+      folder.hasWaitingReader = true;
+      return undefined;
+    }
+    return folder?.snapshot;
   }
 
   subscribe(path: string, listener: () => void): () => void {
@@ -115,6 +125,9 @@ export class FolderCache {
   }
 
   private request(folder: Folder): Promise<void> {
+    if (!folder.watcher && folder.snapshot) {
+      folder.isStale = true;
+    }
     if (!folder.pending) {
       let resolve!: () => void;
       const promise = new Promise<void>(done => { resolve = done; });
@@ -178,6 +191,7 @@ export class FolderCache {
       if (!present()) {
         return;
       }
+      folder.isStale = true;
       folder.dirty = true;
       this.request(folder);
       // Moving a parent need not send events to watches on its descendants.
@@ -190,6 +204,7 @@ export class FolderCache {
         this.folders.forEach((item, key) => {
           const affected = self ? key.startsWith(prefix) : key === child || key.startsWith(child + "/");
           if (key !== path && affected) {
+            item.isStale = true;
             item.dirty = true;
             this.request(item);
           }
@@ -197,6 +212,10 @@ export class FolderCache {
       }
     };
     clearTimeout(folder.retry);
+    // Linux need not report an unwatched intermediate directory moving.
+    // Reopen deep paths periodically through the same no-follow traversal.
+    // On macOS also cover missed events during watch setup.
+    const verifyPath = process.platform === "darwin" || path.includes("/");
     const checkStamp = !folder.dirty && folder.watcher;
     folder.dirty = false;
     let snapshot: FolderSnapshot;
@@ -207,10 +226,10 @@ export class FolderCache {
       if (!present()) {
         return;
       }
-      // macOS can miss an event while a new set of watches is starting.
-      // Recheck directory metadata without enumerating unchanged listings.
-      if (process.platform === "darwin") {
-        const { dev, ino, mtimeNs, ctimeNs } = await lstat(directory.name, { bigint: true });
+      if (verifyPath) {
+        const { dev, ino, mtimeNs, ctimeNs } = handle
+          ? await handle.stat({ bigint: true })
+          : await lstat(directory.name, { bigint: true });
         if (!present() || folder.dirty) {
           return;
         }
@@ -222,6 +241,7 @@ export class FolderCache {
           return;
         }
         folder.stamp = stamp;
+        folder.isStale = true;
       }
       // Reattach by path after a rename. Watch before enumerating so a change
       // during the read forces another pass before listeners see the result.
@@ -246,12 +266,29 @@ export class FolderCache {
         // Watch limits must not prevent reading a folder.
       }
       const items = await readdir(directory.name, { withFileTypes: true });
-      snapshot = {
-        entries: items.map(item => ({
-          name: item.name,
-          kind: item.isDirectory() ? "directory" : item.isFile() ? "file" : item.isSymbolicLink() ? "symlink" : "other",
-        })),
-      };
+      // Most changes keep the same names at the same indices. Only build
+      // an index when an insertion, deletion or move shifts the later rows.
+      const previous = folder.snapshot;
+      let byName: Map<string, FolderEntry> | undefined;
+      let isUnchanged = previous?.entries.length === items.length && !previous.error;
+      const entries = items.map((item, index): FolderEntry => {
+        const name = item.name;
+        const kind = item.isDirectory() ? "directory" : item.isFile() ? "file" : item.isSymbolicLink() ? "symlink" : "other";
+        const old = previous?.entries[index];
+        if (old?.name === name && old.kind === kind) {
+          return old;
+        }
+        isUnchanged = false;
+        if (old && previous && old.name !== name) {
+          byName ??= new Map(previous.entries.map(row => [row.name, row]));
+        }
+        const moved = byName?.get(name);
+        if (moved?.kind === kind) {
+          return moved;
+        }
+        return { name, kind };
+      });
+      snapshot = isUnchanged && previous ? previous : { entries };
     } catch (error) {
       folder.watcher?.close();
       folder.watcher = undefined;
@@ -262,14 +299,19 @@ export class FolderCache {
     if (!present() || folder.dirty) {
       return;
     }
+    const shouldNotify = folder.snapshot !== snapshot || folder.hasWaitingReader;
+    folder.isStale = false;
+    folder.hasWaitingReader = false;
     folder.snapshot = snapshot;
     folder.pending?.resolve();
     folder.pending = undefined;
-    if (!folder.watcher || process.platform === "darwin") {
+    if (!folder.watcher || verifyPath) {
       this.retry(path, folder);
     }
     this.trim();
-    folder.listeners.forEach(listener => listener());
+    if (shouldNotify) {
+      folder.listeners.forEach(listener => listener());
+    }
   }
 
   private retry(path: string, folder: Folder): void {
