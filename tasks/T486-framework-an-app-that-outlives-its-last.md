@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:45Z
+updated: 2026-12-22T14:48Z
 ---
 
 ## Goal
@@ -122,3 +122,6 @@ Lean: 1
   - Accepted in shape. Asked before it lands: no new start in dev mode; a line that only Linux is checked; a line on what a program the app starts inherits. Its run (x86_64 too) is queued behind the runner cap; the coordinator reads it.
   - Step 2 (the launch that reaches the running app) has its go, on a branch of its own so that no push cancels step 1's run. The agent's finding that every app would hold about 50 MB less with two allocator pools is T522.
 - 2026-12-22T14:45Z The coordinator read step 1 at b3b1039e and accepted its shape; it lands after its run. Step 2 (a launch that reaches the running app) starts on a new branch, kit/t486-launch, from b3b1039e, with step 1's three small follow-ups first.
+- 2026-12-22T14:48Z Step 2's direction, proposed by the agent and accepted by the coordinator: the backend serves the freedesktop application interface itself, on the renderer's own D-Bus crate, and does not use the renderer's single-instance path. The reason: the caller must be known before any of the app's code runs, and the renderer's path drops the sender; served by us, the caller check and the bounds are one file two outside readers can read whole, and no renderer patch is needed.
+  - Its cost: about 300 lines of ours that repeat what the renderer does; nothing of it on macOS yet (an app is not single-instance there for now).
+  - The coordinator's conditions: the D-Bus library named in one module only; the checks in a file that names none, with a test for each refusal; the name never taken from another owner; a second start checks who owns the name before it sends anything; the test-only second instance never owns the name; no change on the Mac. The two files go to both outside readers as soon as the caller checks pass.
