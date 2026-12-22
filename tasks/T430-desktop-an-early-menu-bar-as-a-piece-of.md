@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T11:10Z
+updated: 2026-12-22T12:09Z
 blocked: Waiting for the owner's word on the bar's design in the thread (iterations 1 and 2: the battery's percentage, its icon's steps, the clock's form). The laptop trial waits for the image with desktop pin aa58988a.
 waiting: the owner
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
@@ -109,3 +109,4 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - The preview's entry draws as before (off-screen render looked at).
 - 2026-12-22T09:51Z Paused per the owner's request relayed by kit-coordinator (#1800): no local build, snapshot or npm job of this task is running; only the board and message listeners. Nothing local starts until the resume.
 - 2026-12-22T11:10Z The pause is lifted (owner, relayed by kit-coordinator #1872). Nothing of this task needs local work now: still waiting for the owner's word on the design in the thread.
+- 2026-12-22T12:09Z The laptop trial, state at 12:09Z (the Mac coordinator's answer): the laptop's running system is still an image from before the desktop pin the bar needs; its compositor is already main's. What is in the way is one build of the Mac variant, waiting on the OS coordinator's reading of two other pieces of that branch, expected today; about 20 minutes once pushed. The Mac coordinator then starts the laptop on it and says so, and the trial bundle is started beside the session. The design round in the thread stays the owner's.

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T09:08Z
+updated: 2026-12-22T12:04Z
 ---
 
 ## Goal
@@ -142,3 +142,7 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
 - 2026-12-22T09:08Z checked: Measured: for the owner's fast flicks, what our app receives and how far the list travels in all (stroke and glide), on the laptop with our compositor and on macOS; and where the difference comes from (speed growth, the glide's launch speed, the speed window).
 - 2026-12-22T09:08Z checked: The compositor's mapping can grow above one with speed, with its parameters changeable on a running session; unit checks; slow strokes keep the feel the owner called good.
 - 2026-12-22T09:08Z unblocked: The owner tried the curve on the laptop and called it better; the default follows.
+- 2026-12-22T12:04Z The curve as the compositor's default, on branch kit/t404-curve-default (46a75583), at the kit coordinator's word after T457: gain 1, v_half 130, top 2.5, v_grow 5000.
+  - Unit check the_default_is_t404s_curve: 12 of 12 scroll tests pass on the build machine.
+  - The headless scrolling step now checks the default as f(N): 60 units at 750 a second arrive as 52.81 points, 20 at 250 as 13.20, 400 at 5000 as 682.23, and a wheel's click is untouched. Then it sets linear explicitly for the older checks. PASS on both renderers.
+  - The scroll-points check sets linear itself (it checks that the app adds nothing). The flick check's expected travels move with the default, on purpose; new numbers come from this branch's kit run.
