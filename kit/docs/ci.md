@@ -42,9 +42,9 @@ branch when its run is green.
 
 ## What the jobs run
 
-On `main`, fifteen jobs per run: on each architecture the build and five test jobs (unit and
-pictures in one, conformance, three behaviour shards), on arm64 the behaviour check and our
-compositor's build (below, "Our compositor"), and one macOS job (below). On a `kit/` branch, nine:
+On `main`, seventeen jobs per run: on each architecture the build and six test jobs (unit and
+pictures in one, conformance, four behaviour shards), on arm64 the behaviour check and our
+compositor's build (below, "Our compositor"), and one macOS job (below). On a `kit/` branch, ten:
 the arm64 ones, the compositor's build and a few seconds of `plan`, plus the macOS job and the
 x86_64 ones when the branch needs them or asks for them (below, "What runs where"). And, only in a run whose set-up has no prepared image yet, a
 `box image` job per architecture (below). All but the behaviour check and the macOS job run in a
@@ -57,7 +57,7 @@ started from the prepared image when there is one.
 | --- | --- |
 | build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh`, `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace`; hands the three files to the other jobs |
 | unit-pictures: unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros` (offline, below), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged |
-| behaviour-1, -2, -3 | the behaviour checks in three shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
+| behaviour-1 to -4 | the behaviour checks in four shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
 | unit-pictures: pictures | after unit, in the same job and container (T152), in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh`, `apps/canvas/test/switches.sh` and `packages/components/test/cap-centring.mjs` (labels centered by their cap height, in a headless canvas of its own); the snapshot folders are uploaded as `kit-pictures-<arch>` |
 | conformance | `tests/conformance/run.sh`, with the `scroll_trace` the build job made |
@@ -84,7 +84,8 @@ canvas's slowest entry (Panning) took 25 to 27 ms on the morning's runners and 3
 later ones, `others_cores` (the load guard) read 0.01 throughout, and one conformance job in four
 failed `canvas.switch` on code that had not changed in that respect (T252). So the conformance job
 first times a fixed workload of ours (`tests/lib/speed.mjs`: a JavaScript loop and one React render
-of a fixed tree, each the median of seven) and prints it as `REPORT runner.speed`, with `ratio`:
+of a fixed tree, each the median of fifteen runs after sixteen to warm up, and the render's cold
+figure beside it, T438) and prints it as `REPORT runner.speed`, with `ratio`:
 its React render time over the figure stored for that architecture's runners in
 `tests/conformance/speed-reference.json`. Every frame-count check prints the ratio beside its
 figures (`speed_ratio`). The check is judged first: a pass prints `PASS`, whatever the ratio (a
@@ -131,6 +132,38 @@ lines are REPORT lines and carry the ratio beside their figures.
   also grown from 27.09 ms (2026-12-19) to about 39 on a runner of the first group: the
   fixture's own cost, not the runner's.
   `KIT_SLOW_RATIO` and `KIT_SPEED_REFERENCE` change the margin and the file, for testing.
+- **The gauge warmed up again, 2026-12-22** (T438). The figure that read in two groups on arm64
+  was the gauge's, not the runners': its render takes about twelve runs to reach its steady time,
+  each faster as the engine compiles it (on the remote build machine 14, 8, 7.5, 7, 6.3, 4.6, 3.3
+  ms, then about 2.7), and the gauge timed runs 3 to 9, on that slope, so its median was wherever
+  the compiler had got to. The JavaScript loop, steady from its second run, read 3.17 to 3.25 ms
+  in all seven arm64 jobs while the render read 12.3 to 13.4 or 18.0 to 19.9. The gauge now
+  takes two figures of the render in one series (about 0.3 s more): the steady one (`reactMs`,
+  the median of fifteen runs after sixteen) and the cold one (`reactColdMs`, runs 3 to 9, as
+  before). On the remote machine twelve processes read 2.45 to 3.12 ms steady, against 4.03 to
+  5.91 for the cold figure. Each has its reference in `speed-reference.json` (steady 5.9 and 6.0,
+  from run 50995637932 by the method above; cold 12.0 and 10.3, as re-derived the same day), and
+  `runner.speed` prints both ratios (`ratios`), `canvas.switch` both beside Panning's own ratio
+  to its morning render (`panning_ratio`).
+- **Which figure judges.** The steady ratio against Panning's, in the six jobs of T438's runs:
+
+  | Run | arm64, steady / Panning | x86_64, steady / Panning |
+  | --- | --- | --- |
+  | 50995637932 | 0.97 / 0.97 | 1.14 / 1.15 |
+  | 50998090101 | 1.45 / 1.59 | 1.08 / 1.24 |
+  | 51007787226 | 1.65 / 1.69 | 1.60 / 1.89 |
+
+  arm64 is judged by the steady ratio: it follows the real render there, within 9%, and arm64
+  decides a branch's run. x86_64 is judged by the larger of the two ratios: the steady one read
+  its slow runners as faster than their first visits found them (15% under on the slowest), which
+  is the direction that hurts, a slow runner judged and a speed check failing for nothing; the
+  larger errs toward UNJUDGED, which costs nothing there, as x86_64 decides no branch's run. Ten
+  jobs of each architecture on `main`, read from their `canvas.switch` lines, say whether one
+  figure follows x86_64 within 15%; then one line in `speed.py` picks it.
+- **A slow ratio alone prints nothing.** At a ratio over 1.3 a check that passes still prints
+  `PASS`: `UNJUDGED` is printed only for a result that would otherwise have failed. So a job at
+  1.65 with every speed check passing has no `UNJUDGED` line, and the ratio is read from its
+  `runner.speed` and `canvas.switch` lines.
 - `first-frame.entries` shares part of the weakness (it judges what the frames of a time window
   show, and a slow runner can leave one sample changing late, as one did on arm64 that day); it
   is not under this rule yet.
@@ -197,7 +230,7 @@ part had printed UNJUDGED, and the run was green: the list missed that part, the
 part and the renderer's pin. `[painter]` and `ci painter` are gone with the list.
 
 **x86_64 after arm64, on a branch** (T417). When a branch's run has the x86_64 jobs, they start
-only once every arm64 test job (conformance, unit-pictures and the three behaviour shards) has
+only once every arm64 test job (conformance, unit-pictures and the four behaviour shards) has
 passed: the job `build (x86_64, after arm64)` needs them, and its own test jobs follow it. A red
 arm64 run starts no x86_64 job. `[x86_64-now]` in the head commit's message asks for x86_64 at
 once, beside arm64, as before (the job `build (x86_64)` and its tests); it also counts as asking
@@ -234,18 +267,37 @@ compile). The renderer is only built as a dependency.
 The behaviour checks are limited by waiting (settles, sleeps, timeouts), not by processors: the
 components suite took the same time alone or beside two other jobs on a faster machine (675 s
 against 671 s). So they are split in shards that run in parallel, each its own job with its own
-container and session, rather than run faster in one job. The table is
-`tests/ci/behaviour-shards`: a shard's name and the parts it runs. The parts are those of
-`packages/components/test/behaviour.sh --list` (`main`, `menus`, `desktop`, `tables`,
-`prototypes`, `settled`, `prototypes-settled`, `lists`, `caret`, `switch`, `blur`) plus `tasks` and `worker`; each
-belongs to exactly one shard, and the `behaviour` job fails the run when one is in no shard or
-in two, when a shard did not run its parts, or when a shard's job has no entry in `kit.yml`.
+container and session, rather than run faster in one job. Each part is a file of its own in
+`packages/components/test/parts/`, `NNN-NAME.sh`, which declares its name and its shard and says
+how it runs (T436):
+
+```bash
+# One click that writes two rows in one transaction is drawn whole in the next frame (T396).
+part live-query 3
+build() { (cd "$kit/packages/live-query/test/app" && timeout 120 node "$cli" build --entry oneRender.tsx ...); }
+run() { timeout 300 python3 packages/live-query/test/one_render.py; }
+```
+
+`build` is optional and runs before the session starts, for the parts that run; `run`'s exit
+status is the part's number of failures. A file may declare several parts that one process runs
+(`010-components.sh`: `main`, `menus`, `desktop`, `tables`). The files run in their names'
+order; `990-blur.sh` runs last, because it takes the session's keyboard away. So two branches
+that each add a part add a file each, and touch no line in common: before, every new part
+edited the one line that listed the parts and the one line of its shard, and two landings of
+2026-12-21 and four of 2026-12-22 each paid a merge and a full run or a resolution by hand for it.
+
+The parts are those of `packages/components/test/behaviour.sh --list`, plus `tasks` and `worker`
+(stages of their own in `tests/ci/suite.sh`, whose shards are in `tests/ci/shards.py`);
+`shards.py parts N` gives a shard's parts in the order they run. Each part belongs to exactly
+one shard, and the `behaviour` job fails the run when one is in no shard or declared twice,
+when a shard did not run its parts, or when a shard's job has no entry in `kit.yml`.
 Locally, any parts run alone with `behaviour.sh --only lists,blur` (or `KIT_ONLY=lists,blur`),
 in the same order as a full run; with no `--only`, every part runs in one session as before.
 
-A check added to an existing part needs nothing more. A new part is added to `behaviour.sh`'s
-list and to one line of the table, and a new shard needs a line in the table and an entry in
-the behaviour matrix of `kit.yml`.
+A check added to an existing part needs nothing more. A new part is a new file: a free number
+below 990, its `part NAME SHARD` line in the shortest shard by the measured times below (the
+parts that use our compositor in shard 2, the one job that fetches it), and its `run`. A new
+shard needs an entry in the behaviour matrix of `kit.yml`.
 
 Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the split, and run
 50174410524 after):
@@ -283,7 +335,7 @@ job of 9m30s against conformance's 8m21s, a run 1.1 minutes longer (run 50242687
 conformance 7m48s, and the run's last arm64 result was still conformance's (run 50244709457).
 Shard 1 is within seconds of conformance, so a part that grows there lengthens the run.
 
-Three shards since T359 (2026-12-21). Shard 2 had grown to 29 parts and a job of about 21
+Four shards since T436 (2026-12-22), below; three from T359 (2026-12-21) until then. Shard 2 had grown to 29 parts and a job of about 21
 minutes, against conformance's 12. That made it the last arm64 result of every run, by about 9
 minutes. Its parts' times, from behaviour-2 (arm64) of `main`'s run 50842047245 (stage 1225 s;
 a part's time is from the last line of the part before it to its own last line, so a few
@@ -320,12 +372,53 @@ shards the last jobs of a run: shard 1 was 12m04s and ended runs, against 10m10s
 10m56s and 10m54s (run 50980006574), on a runner about 1.2 times slower than the first; shard 1
 stays the longest by about a minute. Of its parts only `worker` (23 s) moves without
 overshooting another shard, for about 20 s; the rest is `main`, `menus` and `tables` in one
-process (behaviour.py), `prototypes`, `prototypes-settled` and `tasks` (1m29s). A new part goes
-in shard 3, or in 2 if it needs the compositor. The parts that came to `main` meanwhile were
+process (behaviour.py), `prototypes`, `prototypes-settled` and `tasks` (1m29s). A new part then
+went in shard 3, or in 2 if it needed the compositor. The parts that came to `main` meanwhile were
 placed by their times in `main`'s run 50980107498: `flick` (12 s) and `window-size` (4 s), which
 need the compositor, in shard 2; `start-failures` (6 s) and `live-query` (3 s) in shard 3.
+`back-to-back` (T440: two presses back to back, by the inspect interface and by real input) took
+36 s in behaviour-3 (arm64) of run 51002286077, from the last line of `live-query` to its own
+last line, and is in shard 3.
 `closing` (T432: what runs as an app's process ends, 14 short app starts) needs the compositor
 too and is in shard 2: about 2 s in run 50991951164.
+`image-fonts` (T371: the fallback for each script drawn against the image's own fonts) is in
+shard 2 since T436 (it was in 3), and the workflow's fonts step goes with it: the step reads the
+shard from the part's own file, `parts/225-image-fonts.sh`. It takes 16 s on the remote machine. Its job also fetches the fonts before the container starts
+(see "What is carried, and where"). Reading them from the registry, the first time a digest is
+seen, took 90 s on arm64 (run 51010311369), when behaviour-3 took 12m44s.
+
+Four shards since T436 (2026-12-22). With the cuts of T418 to conformance and the pictures, the
+three shards had become the last jobs of a run: 12m32s, 10m59s and 10m43s (run 50982065061),
+about 33 minutes of work against a build of about 4. `behaviour.sh` now prints each part's own
+time (`behaviour.sh: part NAME took N s`), and the shards are evened by those lines. The first
+split, from estimates, left shard 3 at 12m13s (`prototypes` took 259 s, not the 95 s of
+2026-12-17) and shard 1 at 6m46s (run 50985413477); `windows` then went to shard 1 and
+`animated-number` to shard 4. The parts' times in that run (arm64, seconds):
+
+| Shard | Parts and their times | Sum |
+| --- | --- | --- |
+| 1 | `main`, `menus`, `tables` (one process) 291, `windows` 142, `prototypes-settled` 21, `shell` 14, then `worker` 24 | 492 |
+| 2 | `lists` 310, `canvas-pan` 27, `focus-at-start` 20, `switch` 19, `cross-fade` 18, `settled` 17, `painter` 14, `window-size` 12, `flick` 12, `shape` 10, `scroll-points` 6, `session-start` 3, `patches` 1 | 469 |
+| 3 | `prototypes` 259, `motion-set` 118, `shell-appearance` 15, then `tasks` 88 | 480 |
+| 4 | `caret` 156, `animated-number` 63, `desktop` 56, `fade` 53, `canvas-reload` 50, `assistive` 26, `table-columns` 22, `pseudo-entries` 21, `fallback-fonts` 15, `min-size` 10, `template` 9, `blur` 9 (last), and twelve parts of 1 to 7 s | 520 |
+
+Four parts came after that run, each in the shard with room for it: `shell-feed` (T431, 5 s) in
+shard 1, `closing` (T432, under our compositor, 3 s) and `image-fonts` (T371, 16 s on the remote
+machine, with the fonts' fetch) in shard 2, `back-to-back` (T440, 36 s) in shard 3.
+`commands` (T094: two panels, each a focus scope, driven with real keys and the menu bar) took
+about 5 s in behaviour-3 (arm64) of run 51022116794, from the last line of `live-query` to its
+own last line, with its test app built before the session; it is in shard 1, the shortest
+without the compositor (9m27s, against 2's 9m09s plus `image-fonts` and the fonts' fetch).
+
+Each shard also builds the test apps and starts its session, about 25 s, before its first part.
+
+What the fourth shard costs, measured on the shards of those runs: a job takes 19 to 21 s from
+its start to the suite (the runner, the checkout, the artifacts, the container), and about 25 s
+more for the test apps' builds and the session before its first check: about 45 s of runner
+time a run on each architecture, two more jobs at once against the organization's limit of 60
+(T424), and the wait for those runners when the limit is reached. What it saves: the longest
+shard goes from about 12.5 minutes to about 9.5 (sums of 469 to 520 s, a job of about 9 to 10
+minutes), so about 3 minutes off every verdict.
 
 T359 also cut the caret checks' time without changing what they check. They had sent their
 keys one call a key, each followed by a fixed 0.25 s: 408 keys in the selection's shape alone.
@@ -349,7 +442,7 @@ longest one, and a run is bounded by the build plus conformance. In conformance,
 `canvas.sidebar-scroll` alone takes about 83 s in nearly every run, most of it waiting up to a
 minute for the canvas to show its entry count; that is the next place to look.
 
-A run on `main` is 15 jobs (a branch's 8 to 15, "What runs where"; 16 before T152, 13 before T359) and the organization runs 60 at once, shared with the OS workflows, so three
+A run on `main` is 17 jobs (a branch's 9 to 17, "What runs where"; 15 before the fourth shard, T436; 16 before T152, 13 before T359) and the organization runs 60 at once, shared with the OS workflows, so three
 or four runs in flight fill it: at a busy moment on 2026-12-17 test jobs waited up to 4 minutes
 for a runner after their build.
 
@@ -522,6 +615,12 @@ Both need a `gh` token with the `read:packages` and `delete:packages` scopes
   stale in it, which is always our own crates. A run started by hand with `fresh` ignores it.
   The macOS job carries its own the same way, as `kit-renderer-macos-arm64-<renderer
   commit>-rust<toolchain>` (737 MB).
+- Between runs: the image's own fonts and fontconfig files, for the behaviour part `image-fonts`
+  (T371), as the artifact `kit-image-fonts-<arch>-<image digest>` (about 120 MB, kept 30 days).
+  Only the shard that runs the part fetches it. When none exists, that shard reads the dev
+  image pinned in `tests/ci/image_fonts.py` from the registry (2.1 GB streamed, about 80 s on
+  the remote machine) and keeps only the fonts. A failed read makes the part UNJUDGED with the
+  reason.
 - Nothing goes in the repository's Actions cache: the OS builds need all of it.
 
 ## What stays local

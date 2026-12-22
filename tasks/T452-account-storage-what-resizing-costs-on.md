@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T08:27Z
+updated: 2026-12-22T09:10Z
 ---
 
 ## Goal
@@ -40,3 +40,18 @@ The result is a recommendation to the owner; nothing in the account service chan
   - Aged folders (55 to 63 GiB written; ageing plateaus after 2 to 3 sessions) close at about 2 GiB above the target at 20 % use, 2 to 4.5 GiB above or not at all at 50 %, and never at 80 %: 0 of 20 shrinks there gave anything back, a second person's sign-in included.
   - A sign-out moved up to 12 GiB inside the folder for that, and hit the 10 s budget twice.
   - The cause is chunk packing (1 GiB data chunks left partly used), not the budget. E10 parts a and b ran; c, d and e next.
+- 2026-12-22T08:38Z E10 so far (build machine, kernel 7.2.12, btrfs-progs 7.1; simple quotas made by mkfs, since this machine refuses the quota ioctl).
+  - (a) every write mode gets 'No space left on device' (ENOSPC, not EDQUOT) at the write at the limit, mmap a SIGBUS; nothing accepted was lost.
+  - (b) the image can exceed the limit by 124 % (tiny files with xattrs: metadata counted once, stored twice); snapshots 7.6 %; large files 1 %.
+  - (c) E1's failure (critical space allocation error, read-only, a write accepted then gone) with margins of 0, 256 MiB and 1 GiB; one run with 3 GiB of margin (150 % of the limit) survived.
+  - (d) 30 cycles of write, delete, trim leaked 2 GiB on the partition, about 68 MiB a cycle, still growing.
+  - Remaining: d with async discard, e (cost), c with discard=sync and single metadata.
+- 2026-12-22T08:54Z E10 (c) repeated and varied.
+  - discard=async, 1 GiB of margin, a second run: read-only again, and a 64 MiB write accepted by write() was gone after the remount (E1's loss).
+  - discard=sync (the folder discards at each commit): no failure with 1 GiB or 256 MiB of margin, single or DUP metadata, the partition's metadata full too; the image stayed within 7 to 86 MiB of the quota's count.
+  - Next: sustained churn at the limit with discard=sync, the leak with discard=sync and with the image's loop in direct I/O, the cost of discard=sync, then E11 alone (an earlier E11 run was spoilt by the other experiments' sync calls, which commit every btrfs on the machine).
+- 2026-12-22T09:10Z E9, what of the size kept is btrfs's own: after each unlimited shrink, the smallest size btrfs takes was found by bisection (3 runs at each use).
+  - At 20 % and 50 % used, btrfs refuses about 1.5 GiB above the target (used + 128 MiB); the ladder of the service stops about 0.5 GiB above that.
+  - At 80 % used, btrfs takes nothing below the full size.
+  - With 256 MiB data chunks instead of 1 GiB: the same 2 GiB kept above the target at 50 %, a little more shrink at 80 %.
+  - Now measuring what a balance of the chunks used under 75 % costs before the shrink, and what it buys.

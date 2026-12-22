@@ -82,7 +82,8 @@ Run from `kit/`. The workflow runs all but the last group (`kit/docs/ci.md`).
   (`animated_number.py`: rolls frame by frame, clipping, the settled picture against one drawn
   from nothing, steady width, bursts that leave nothing behind, reduced motion), `blur` (`blur.py`), and the prototypes' `prototypes` and
   `prototypes-settled` (`kit/apps/prototypes/test`). The test apps are in `test/app/`. In the
-  workflow the parts are spread over shards (`kit/tests/ci/behaviour-shards`).
+  workflow the parts are spread over shards: each part is a file in `test/parts/` that declares
+  its shard.
 - **Pictures** (`test/snapshots.sh`, in a session): every entry of this package, the prototypes
   and the Tasks app at scales 1 and 2, then the checks on the pictures: `checks.mjs` (optical
   centering of labels and icons, focus rings, and nothing reaching outside the stage except what

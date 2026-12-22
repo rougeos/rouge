@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:37Z
+updated: 2026-12-22T09:08Z
 blocked: Waiting for T371 to land on main; then merge main into kit/t449-hold and push for the landing run.
 ---
 
@@ -97,3 +97,19 @@ Wanted: fingers resting on the trackpad stop a glide at once on our desktop, thr
   - To fix (both readers): the record of the hold in progress can starve other touchpads if a device never sends its end (a glitch, or a system sleep with fingers down), and the same touchpad's next begin was dropped. The rule becomes: the latest begin wins.
   - To fix (both readers): the checks for a grab cancelling a hold would pass with the cancel removed; they now read the cancel before the physical end is sent, and are proven by removing a cancel once.
   - Smaller: two more checks tightened; the cancel at a pause moved after the grab is unset; a popup grab opened from the keyboard while the pointer rests over another client's surface (a hold begun then goes to that client until the pointer moves), fixed if it is a few lines and written in the security notes if not.
+- 2026-12-22T08:44Z Compositor 3c212c41 (signed, pushed): the outside readers' second round.
+  - The latest begin wins: any begin ends the hold in progress (cancelled) and starts its own, so a missing end can no longer starve later holds.
+  - The pause's cancel comes after the grabs end.
+  - No begin is forwarded while a client's menu holds the pointer and the focus is another client's surface.
+  - The grab and destroy checks now read the cancel before the touchpad's end, and a menu case was added.
+  - Locally, on both renderers: unit tests 75 of 75, and the holds, scrolling and touchpad steps all pass.
+  - Seen to fail: without the menu grab's cancel_hold, the popup check had a begin left open; without the menu rule, the other window got the hold.
+  - The cancel of a move grab also comes from Smithay's own leave at Focus::Clear, so removing our cancel there was not tried as a proof.
+- 2026-12-22T08:54Z Desktop run 51013932126 on 3c212c41: green on all four parts. The holds step (part 4) passed 13 of 13 on each renderer. Sent to the coordinator. Still waiting for T371 on main before the landing run.
+- 2026-12-22T08:54Z The second round's fixes are in (3c212c41), read by the coordinator with desktop run 51013932126, green: the holds step passes 13 of 13 on both renderers.
+  - The latest begin wins: a hold in progress is ended, cancelled, by any new begin, so a touchpad that never sends its end cannot keep another's holds away.
+  - The grab checks now read the cancel before the touchpad's end; with the popup's cancel removed the check failed, as it should.
+  - A menu opened from the keyboard while the pointer rests over another client's window: a hold begun then reaches neither client; that window gets its holds again once the menu is gone.
+  - The compositor side is settled; no third outside round. It lands with the renderer's side after T371.
+- 2026-12-22T08:59Z Merged main into kit/t449-hold early (T448, T450, T432 and others), commit pushed with [skip ci]. Conflicts in the check's step list, behaviour.sh and the shard list; both sides were kept. On the arm64 build machine after the merge: clippy clean, unit tests 87 of 87, and the holds, scrolling, touchpad and corner_grips steps pass on both renderers. Still waiting for T371 on main.
+- 2026-12-22T09:08Z The owner, 2026-12-22, on the laptop (relayed by the Mac coordinator): 'Stop gesture still not working.' Expected: this task's change is not on the laptop yet; it lands after T371 and needs a desktop pin, since the framework's half is in it.

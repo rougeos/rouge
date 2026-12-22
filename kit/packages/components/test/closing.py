@@ -23,8 +23,8 @@ held write 30 ms after the event and writes why to a file, one throws. Checked:
   (KIT_THREAD=interface, docs/threads.md), where Node's loop is pumped from the renderer's.
 
 Our compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
-target/compositor/rouge-compositor; without one its half prints UNJUDGED, except on main, where
-a missing one is a FAIL. Linux, in the shard's sway session:
+target/compositor/rouge-compositor; without one its half prints UNJUDGED, except on arm64 in
+the workflow, where a missing one is a FAIL. Linux, in the shard's sway session:
 
     python3 packages/components/test/closing.py
 
@@ -227,9 +227,9 @@ def main():
         if os.access(COMPOSITOR, os.X_OK):
             on_ours(work)
         elif os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
-            check("closing.ours.compositor", False, f"no compositor at {os.path.relpath(COMPOSITOR, KIT)}, and this run must have one (main)")
+            check("closing.ours.compositor", False, f"no compositor at {os.path.relpath(COMPOSITOR, KIT)}, and this run must have one (arm64 in the workflow)")
         else:
-            print(f"UNJUDGED closing.ours: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR; `ci painter` builds it)", flush=True)
+            print(f"UNJUDGED closing.ours: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR; the kit workflow builds it with every run of kit's jobs, T437)", flush=True)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     print(f"{len(failures)} failures", flush=True)

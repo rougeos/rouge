@@ -8,18 +8,21 @@ and the core's part in `crates/core` (the `cm` operation, the `commands` request
 `props::claims_key`). The Files prototype is the first app on it (`apps/prototypes/files`), and
 the canvas has a code example page, "Commands", with the TSX and the Rust side by side.
 
-What is decided here is the design as built and as the coordinator approved its outline; the
-choices left to the owner are at the end. Spec 13 carries what is decided.
+What is decided here is the design as built, as the coordinator approved its outline and as the
+owner settled its three open points on 2026-12-22 (D220, at the end). Spec 13 carries what is
+decided.
 
 ## The model in one paragraph
 
-A **command** is a declaration: a dotted id, a title, and optionally the type of its input. A
+A **command** is a declaration: a dotted id (`file.newFolder`), a title, and optionally the type of its input. A
 **shortcut table** gives every command its keys, per platform. A **handler** is registered by a
 hook in a **scope**, with whether it can run now (`isEnabled`) and whether it is checked. Scopes
 form a tree that follows the React tree: the window at the root, then whatever the app marks (a
-note, a sidebar, a dialog). There is one **registry** per window. A control runs its command from
-its own scope up; a key or the menu bar runs it from outside, where the deepest active scope with
-an enabled handler wins. Menus are data: trees of commands, submenus, separators and roles.
+note, a sidebar, a dialog). A **focus scope** is a panel of a window with several: it counts for
+keys and the menu bar only while the focus is in it, or was in it last. There is one **registry**
+per window. A control runs its command from its own scope up; a key or the menu bar runs it from
+outside, where the deepest scope in play with an enabled handler wins. Menus are data: trees of
+commands, submenus, separators and roles.
 
 ## What a developer writes (TSX)
 
@@ -29,15 +32,15 @@ Three commands, the table, the menus:
 import { command, defineShortcuts, input, item, separator, submenu, type MenuBarMenu, type MenuItem } from "@rouge-kit/commands";
 import { t } from "@rouge-kit/intl";
 
-const NewNote = command("file.new-note", { title: t`New Note` });
-const ToggleStar = command("note.toggle-star", { title: t`Star` });
-const SetColor = command("note.set-color", { title: t`Color`, input: input<{ readonly color: string }>() });
+const NewNote = command("file.newNote", { title: t`New Note` });
+const ToggleStar = command("note.toggleStar", { title: t`Star` });
+const SetColor = command("note.setColor", { title: t`Color`, input: input<{ readonly color: string }>() });
 
 // Every command has an entry, or the type checker names the one missing.
 const KEYMAP = defineShortcuts([NewNote, ToggleStar, SetColor], {
-  "file.new-note": "Mod+N",
-  "note.toggle-star": { default: "Mod+Shift+S", mac: "Mod+Ctrl+S" },
-  "note.set-color": "none",          // it takes an input: a key cannot give one
+  "file.newNote": "Mod+N",
+  "note.toggleStar": { default: "Mod+Shift+S", mac: "Mod+Ctrl+S" },
+  "note.setColor": "none",          // it takes an input: a key cannot give one
 });
 // Alternates, when a command has more than one key, are an optional third argument:
 // defineShortcuts(commands, table, { "file.open": "Mod+Down" }).
@@ -97,16 +100,16 @@ The names, in one place:
 
 | Piece | Where | What it is |
 | --- | --- | --- |
-| `command(id, {title, input?})` | `command.ts` | A declaration. The id is lower case, dotted, at least two parts (`file.new-folder`); a bad id or an empty title throws when the module loads. |
+| `command(id, {title, input?})` | `command.ts` | A declaration. The id is lower case and dotted, at least two parts, each starting lower case and holding only letters and digits, camelCase inside a part (`file.newFolder`; D220, "Ids" below). The type checker refuses another spelling, and `command()` throws when the module loads, with the right spelling in its message; an empty title throws too. |
 | `input<T>()` | `command.ts` | Types a command's input; nothing at run time. |
 | `defineShortcuts(commands, table, alternates?)` | `shortcuts.ts` | The keymap. The table is a full record of the ids (the types require every command), the alternates, optional, a partial one. A command with an input must have `"none"` in both. It throws on a key given to a command with an input, on a duplicate or unknown id, a missing entry, a stroke it cannot read. |
 | `STANDARD_COMMANDS`, `STANDARD_SHORTCUTS`, `STANDARD_ALTERNATES` | `standard.ts` | Undo, Redo, Cut, Copy, Paste, Select All, Settings, Hide, Quit, Close Window, Minimize, Zoom, with the platforms' keys; spread into an app's table. |
 | `useCommandRegistry(keymap, menus?)` | `hooks.ts` | The window's registry, made once. |
 | `CommandWindow` | `commandWindow.tsx` | Puts the registry in context, sends it the window's keys while `isActive`, and publishes it to the core. |
-| `CommandScope` | `commandScope.tsx` | A scope; `isDisabled` takes it and what is under it out of play, `isModal` makes it the only part of the window that commands reach. |
+| `CommandScope` | `commandScope.tsx` | A scope; `isDisabled` takes it and what is under it out of play, `isModal` makes it the only part of the window that commands reach, `isFocusScope` makes it a panel that keys and the menu bar reach only while it is current ("Focus scopes"). |
 | `useCommandHandler(c, run, {isEnabled?, isChecked?})` | `hooks.ts` | A handler in the nearest scope, for as long as the component is mounted. |
 | `useCommand(c)` | `hooks.ts` | What a control needs. |
-| `item`, `submenu`, `separator`, `role` | `menu.ts` | Menu trees. |
+| `item`, `submenu`, `separator`, `role` | `menu.ts` | Menu trees. A role is named as an id's part is, in camelCase: `role("selectAll")`. |
 
 ## The notation
 
@@ -124,6 +127,23 @@ cannot be bound (below, "Left out").
 An entry's form decides its platforms: a string or a list is every platform; `{ default, mac }`
 splits them; `"none"` is no key, and it is still an entry, so a command is never forgotten.
 
+## Ids
+
+A command's id is lower case and dotted, with camelCase inside a part (D220; the owner, on
+2026-12-22: "lower case dotted is fine, but let's use camelCase for the other parts
+file.newFolder"): `file.newFolder`, `go.enclosingFolder`, `edit.selectAll`, `window.bringAllToFront`.
+
+- At least two parts. The first is the menu or area (`file`, `edit`, `view`, `go`, `window`,
+  `help`, `app`), the rest name the command.
+- Each part starts with a lower-case letter and holds only letters and digits: no hyphen, no
+  underscore, no space.
+- The type checker refuses another spelling where it can see the id (a string written in the
+  call): its error names the rule. `command()` refuses it when the module loads, and its message
+  gives the spelling to write: `kit: commands: "file.new-folder" is not a command id (D220: …):
+  write "file.newFolder"`. An id the types cannot see (built at run time) is left to that check.
+- A menu role is named the same way: `role("selectAll")`. A menu item's value keeps its own
+  title after the id, in lower case with hyphens (`go.place:documents`), as checks read it.
+
 ## Scopes and handlers
 
 - **The app.** Commands that have one implementation for the whole app (Quit, Settings, New
@@ -137,14 +157,69 @@ splits them; `"none"` is no key, and it is still an entry, so a command is never
   `CommandWindow` is the window's.
 - **A part.** `CommandScope` marks a part: a note, a list, a dialog. A scope can be disabled (no
   command reaches it or its descendants) or modal (while it is mounted and active, only it and
-  what is under it are reached; the latest modal scope wins). The focused part is a scope the app
-  enables from focus (Files does not need it yet); a core event "focus within this node" would let
-  `CommandScope` follow focus by itself, and is proposed, not built.
+  what is under it are reached; the latest modal scope wins).
+- **A panel.** `CommandScope isFocusScope` marks a panel of a window with several, each of which
+  can have the focus (a sidebar and a list, two lists side by side). Below.
 - **A window that is not the key window.** Its registry keeps its handlers and keeps publishing its
   state (its menus are still right if the shell shows them), but it receives no keys:
   `CommandWindow` listens only while `isActive`, and the shell sends a key only to the key window.
   Its controls still run their commands on a click, as a control in a background window does on
   macOS.
+
+## Focus scopes
+
+The owner asked for them with the throw (D220, 2026-12-22): "Do we have a scope system to help
+with that? (Same multi panel each with possible focus that [the reference app] has)". Two panels
+of one window can each handle the same command (Delete, Select All, Copy), and the one the
+person is working in runs it, from a key or from the menu bar, as in a native window with several
+panels.
+
+```tsx
+<CommandScope name="drafts" isFocusScope className="grow">
+  <DraftsHandlers />                       {/* useCommandHandler(Delete, …), (SelectAll, …) */}
+  <List label="Drafts" items={drafts} shouldAutoFocus … />
+</CommandScope>
+<CommandScope name="archive" isFocusScope className="grow">
+  <ArchiveHandlers />
+  <List label="Archive" items={archive} … />
+</CommandScope>
+```
+
+- **What it draws.** A focus scope draws one element around its children (a column, with no role)
+  to hear the focus: the core's "focus within" event (`onFocusWithin`), never polling, nothing of
+  the renderer's. `className` is that element's one adjustment in its parent's layout (`grow`).
+  A scope without `isFocusScope` draws nothing, as before. It is fixed for the scope's life.
+- **Its group.** A focus scope is grouped with the focus scopes whose nearest enclosing focus
+  scope is the same, or the window. Panels inside a panel are a group of their own.
+- **The current one.** In a group, the current focus scope is the one the focus is in, or was in
+  last: when the focus goes to the toolbar, into a menu, to the menu bar or to nothing, the last
+  panel stays current. Before the focus has entered any of a group, none is current.
+- **From outside** (a key, the menu bar, the inspect interface), a handler is in play only when
+  every focus scope above it is the current one of its group; then the deepest in play wins, as
+  for any scope. So two panels that each handle Delete are not a conflict. Two handlers in one
+  focus scope, and two plain scopes at one depth, still are.
+- **From a control,** the focus does not matter: a button or a context menu in a panel runs that
+  panel's command, whichever panel is current (a click on a control in a background window does
+  the same).
+- **With disabled and modal scopes.** A disabled scope is out of play whatever the focus. If the
+  current panel is disabled, none of its group is in play: the focus is there, and its neighbor
+  is not chosen instead. A modal scope (a dialog) works as before: only what is inside it is
+  reached, and focus scopes inside a dialog work the same way.
+- **The menu bar** is resolved from outside, so when the focus moves to another panel the
+  registry changes, and the bar's items (enabled, checked) and the published document follow the
+  panel now current. The document's `focus` names the current focus scopes from the window down
+  (`["archive"]`).
+- **The first panel.** A window names the panel it starts in by giving that panel's list the focus
+  at start (`shouldAutoFocus` on `List` or `Table`), as a native window names its first responder;
+  until the focus enters a panel, no panel is current. The focus is given as the window is shown,
+  so the panel is current one event after the first commit, not in it. A window that opens
+  behind another, without the keyboard, takes the focus in itself all the same, so its panel is
+  current and its menu is right when it becomes the key window (`commands.inactive-window-panel-current`).
+  In the canvas an entry is a preview and its list does not take the focus by itself: the
+  Focus scopes page's example acts on no panel until a click.
+- **The proof.** The registry's rules in `test/registry.test.mjs`; the canvas's Focus scopes
+  page (`apps/canvas/examples/tsx/panelCommands.tsx`) driven with real keys and the menu bar by
+  `apps/canvas/test/commands.py` (part `commands`).
 
 ## Resolution
 
@@ -153,14 +228,26 @@ the control's scope and takes the first scope that has an enabled handler. A dis
 still **claims** the command: the walk stops there, the control is disabled, and nothing further up
 runs. So a list that knows "Copy is not possible now" is not overridden by the window's Copy.
 
-From **outside** (a key, the menu bar, the inspect interface), the deepest reachable scope with a
-handler wins. Reachable means: not under a disabled scope, not detached, and inside the latest
-modal scope if there is one.
+From **outside** (a key, the menu bar, the inspect interface), the deepest scope in play with a
+handler wins. In play means: not under a disabled scope, not detached, inside the latest modal
+scope if there is one, and under no focus scope that is not the current one of its group.
 
-**Two enabled handlers at the same depth** (or two in one scope) is a fault in the app: nothing
-runs, and the registry reports a `conflict` error. Today it logs it (`console.error`), keeps it in
-the inspect document's `errors`, and the command shows as not enabled. Whether it should throw in
-a development build is the owner's choice below.
+**Two enabled handlers at the same depth** (or two in one scope) is a fault in the app (D220; the
+owner: "Yes let's throw in dev"):
+
+- **When it is found.** `CommandWindow` looks for conflicts each time the registry changes, as it
+  draws again, which React does once the commit that changed the registry is done: never in the
+  middle of a commit. A panel swapped for another in one commit, two handlers whose enabled states
+  trade places in one commit (whatever the order of their effects), a list re-keyed and a
+  strict-mode double mount are not conflicts (`test/react.test.mjs`).
+- **In a development build** it is reported (the inspect document's `errors`), then thrown from
+  `CommandWindow`'s render: the app fails at once (or the canvas's entry, under its boundary),
+  with a message naming the command and the scopes. A development build is one whose
+  `process.env.NODE_ENV` is not `"production"`: the one switch the framework has, which
+  `kit-react build` sets for a release (and the style package and the reconciler read).
+- **In a release build** it is logged once while it lasts (`console.error`), kept in the inspect
+  document's `errors`, nothing runs, and the command is drawn disabled: a person is never stopped
+  by it.
 
 A command with no handler at all is not enabled, and its item is drawn **disabled, never hidden**
 (D63), roles included.
@@ -274,8 +361,9 @@ is the next step of D80 and is not built (the desktop prototype calls the regist
 ```json
 {
   "platform": "other",
+  "focus": ["archive"],
   "commands": [
-    { "id": "file.new-folder", "title": "New Folder", "shortcuts": ["Shift+Mod+N"],
+    { "id": "file.newFolder", "title": "New Folder", "shortcuts": ["Shift+Mod+N"],
       "isEnabled": true, "isClaimed": true, "handlers": 1, "hasConflict": false }
   ],
   "menus": [ { "title": "File", "items": [ … resolved items … ] } ],
@@ -295,9 +383,9 @@ What exists today in the Rust interface is `tiwi!` (in `crates/kit-macros`) and 
 **proposed**, except its `tiwi!` block, which the workflow compiles and compares with the TSX's.
 
 ```rust
-static NEW_NOTE: Command = command("file.new-note", "New Note");
-static TOGGLE_STAR: Command = command("note.toggle-star", "Star");
-static SET_COLOR: Command<Color> = command("note.set-color", "Color").input::<Color>();
+static NEW_NOTE: Command = command("file.newNote", "New Note");
+static TOGGLE_STAR: Command = command("note.toggleStar", "Star");
+static SET_COLOR: Command<Color> = command("note.setColor", "Color").input::<Color>();
 
 fn keymap() -> Keymap {
     shortcuts![                                   // a macro: a missing command fails the build
@@ -334,34 +422,28 @@ runtime exists, with the TSX package calling it, rather than to write them twice
   focus): an `edit` request to the core.
 - **An app registry** for commands with no window (above), and the **multi-window** routing of
   keys and the menu bar between registries.
-- **Focus-bound scopes** without the app's help: a core "focus within" event.
 - **The agent interface** to an app's commands (listing and running them from outside): the
   inspect report is its read half; the run half is not built.
 - **Customized shortcuts** (a user's own table): the keymap is one object, so it can be replaced,
   but nothing reads a user's table.
 
-## The owner's choices
+## The owner's choices (D220)
 
-1. **What a developer writes.** Is this the shape you want?
-   - (a) As built: `command("file.new-folder", { title: "New Folder" })`, `defineShortcuts(commands,
-     table, alternates)` with the table a record keyed by id, `useCommandHandler(c, run, { isEnabled
-     })`, `useCommand(c)`, `<CommandScope name>`, and in Rust a `shortcuts!` macro.
-   - (b) Shortcuts beside the declaration: `command("file.new-folder", { title, shortcut: "Mod+Shift+N"
-     })`, with the completeness check moved to a test.
-   - (c) As (a), with the handler hook named `useCommandHandler` kept but the control hook renamed
-     `useCommandState`.
-2. **Two enabled handlers at one depth in a release build.**
-   - (a) Recommended: in development builds throw (the app fails at once, where the mistake is);
-     in a release build log it, run nothing, and show the command disabled, so a user is never
-     stopped by it.
-   - (b) Log it everywhere (as built today).
-   - (c) Throw everywhere.
-3. **The ids' form.**
-   - (a) As built: lower case, dotted, a group then a name, hyphens inside a part (`file.new-folder`,
-     `go.enclosing-folder`, `edit.select-all`).
-   - (b) Reverse-DNS with the app's id in front (`org.example.files.new-folder`), so commands of
-     several apps can share one namespace in the shell.
-   - (c) camelCase parts (`file.newFolder`).
+The owner answered the three open points on 2026-12-22, in the Tasks app: "1. Shortcuts separate
+from declarations: yes. 2. Yes let's throw in dev. Do we have a scope system to help with that?
+(Same multi panel each with possible focus that [the reference app] has). 3. lower case dotted is
+fine, but let's use camelCase for the other parts file.newFolder." The record is
+[decisions/D220](../../decisions/D220-the-command-system-shortcuts-apart-conflicts-throw-in-development-camelcase-ids.md).
+
+1. **Shortcuts in one table apart from the declarations**, keyed by id, the type checker naming a
+   command with no entry: as built ("What a developer writes").
+2. **Two enabled handlers at one depth throw in a development build**; in a release they are
+   logged, nothing runs and the command is drawn disabled ("Resolution"). The scope system the
+   owner asked about is the focus scope ("Focus scopes"), built with it, so that two panels
+   handling one command are not a conflict.
+3. **Ids are lower case and dotted, with camelCase inside a part**: `file.newFolder` ("Ids"). The
+   menu roles follow the same spelling (`role("selectAll")`), so that every name a developer
+   writes in the command system has one rule (the coordinator, 2026-12-22).
 
 A command menu's trigger and a command menu bar's titles are written as `Menu`'s and `MenuBar`'s:
 an ordinary button, which takes the press that opens the menu from the menu by itself through the

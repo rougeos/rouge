@@ -259,6 +259,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A finger scroll in surface points, one for one (at today's pin the tag `pin-2026-12-22a`, `8a60ba7f`; at the port `1ae1efae`, the same constant set to one in `rune-window`'s Wayland seat and in `rune-host`'s layer-shell machine): a finger or continuous Wayland scroll moves a view by the points the compositor sent, and the compositor decides how far a finger's travel scrolls (D200). Upstream multiplied it by 12 (a browser's wheel units), about 126 points per millimeter of finger travel on a laptop's trackpad | behaviour `scroll-points`: `scroll.points.1x.finger`, `scroll.points.2x.finger` (12 times the points sent without it); revert: the check failed at the pin before it; at the port, the same factor of 12 was read in both places before `1ae1efae` | T369 |
 | A Wayland scroll at the compositor's time for it (`d86d455f`, tag `pin-2026-12-22c`): a flick's glide the same however late a Wayland app reads its movements | behaviour `flick`: `flick.*.paced-travel`, `.frames`, `.burst`; revert: at the pin before it the part failed, its travels changing from run to run (972 to 4747 points for one flick), and with it every reading of each stroke was within 0.1 point of the others (remote machine) | T404 |
 | A floating configure of a size the window has since left (`de03c1af`, tag `pin-2026-12-22d`): two sizes asked back to back end at the second, not at the compositor's late answer to the first; a size left more than a second ago is no longer set aside | behaviour `window-size`: `window-size.sway.grow-after-shrink` (5 rounds of a shrink and a grow on the renderer's socket); `later-size` for the bound. It gives the agent canvas's fit of a stage (two fits in a row) and any app's own resize under sway. Revert: at the pin before it, 4 and 5 of 5 rounds ended at the shrink under sway (remote machine, three runs); with the patch 5 of 5 grow. The one-second bound is argued: `later-size` passes with and without it, because sway answers every size (which clears the list) and our compositor sends no later configure of that size that a check can ask for | T410 |
+| The script fallback asks for sans-serif (`32f51fd9`, tag `pin-2026-12-22e`) | each script drawn in the image's own face for it, at the weight asked | behaviour `image-fonts`: `image-fonts.page.ar`, `.he`, `.th`, `.hi` and `image-fonts.first.*` (DejaVu Sans, FreeSerif, FreeSans without it) | revert, on the remote machine with the image's fonts: the same probe at the pin without the patch (T371's log) |
 | A pill's longer, smoother end (`cb0f6aa1`, tag `pin-2026-12-22i`): `El::pill_end(run, exponent)`, drawn by every copy of the corner's distance | pictures: `pill-ends.*` (`packages/components/test/pill-ends.mjs`): the bar's pills' column heights along their ends against the exact end, within 0.3 pt of it where today's end is 1 to 2 pt away; the liquid scene's pill against the element's within a device pixel. Build: kit uses `El::pill_end` | T347 |
 
 ## Worth offering upstream
@@ -298,6 +299,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A finger scroll in surface points, one for one (`8a60ba7f`) | yes | `wl_pointer.axis` is in surface points: the factor of 12 makes a trackpad scroll 12 times as far as its compositor sent, in every app on Wayland |
 | A Wayland scroll at the compositor's time for it (`d86d455f`) | yes | `wl_pointer.axis` carries the compositor's time for it; without it a busy app's flick glides by its own frames, not by the hand |
 | A floating configure of a size the window has since left (`de03c1af`) | yes | xdg-shell lets a client choose its floating size; a late answer to a size it left takes its window back under sway |
+| The script fallback asks for sans-serif (`32f51fd9`) | yes | without a family in the query, fontconfig's preferences are ignored: on a system with DejaVu Sans and GNU FreeFont, Hebrew falls back to DejaVu Sans and Thai to FreeSerif where `fc-match sans-serif` names Noto |
 
 ## The patches
 
@@ -1363,6 +1365,32 @@ This is the renderer's part of the running list of patches that their own projec
 - **Upstream**: ours, worth offering (xdg-shell lets a client choose its floating size).
 - **In the pin** since 2026-12-22: de03c1af (tag pin-2026-12-22d), on d86d455f.
 
+### Text: the script fallback asks for sans-serif
+
+- **What**: `fallback-query-sans-serif.patch` (this folder; the fork's commit 32f51fd9, tag
+  pin-2026-12-22e). The fontconfig query that finds a font for a script none of
+  the loaded fonts covers (`rune-text-fonts`, `system_fonts/fontconfig_ffi.rs`,
+  `fallback_family_files`) adds the family `sans-serif` to its pattern, beside the script's sample
+  characters and the language when one is known. One line, a comment and a changelog entry.
+- **Why**: T371. With no family in the pattern, fontconfig's preferences for sans-serif and its
+  rules keyed on a language never apply, and the first installed face that covers the sample wins.
+  On the image, which carries DejaVu Sans and GNU FreeFont beside Noto, Hebrew and Arabic fell back
+  to DejaVu Sans, Thai to FreeSerif and Devanagari to FreeSans, at every weight, where `fc-match
+  sans-serif` names the Noto face of each. With the patch, each is drawn in its Noto face, at the
+  weight asked.
+- **Cost, accepted**: the fallback is shared by every text in the script, so monospace and serif
+  text in such a script gets the sans-serif face too. Asking for the text's own generic family
+  would mean keying the fallback by it (the cache, the collection's fallback lists), more than
+  this patch should carry.
+- **Tests**: none in the renderer (the query needs the system's fonts). In the framework:
+  behaviour `image-fonts` (`packages/components/test/image_fonts.py`), the font probe on the
+  image's own fonts pulled by digest (`tests/ci/image_fonts.py`). Without the patch its
+  Arabic, Hebrew, Thai and Devanagari lines fail (DejaVu Sans, FreeSerif, FreeSans; remote
+  machine, T371's log); with it, every line of the page passes, same pixels.
+- **Upstream**: ours, worth offering: `fc-match` and browsers ask with a generic family, and
+  without one a system's font preferences are ignored.
+- **In the pin** since 2026-12-22: 32f51fd9 (tag pin-2026-12-22e), on de03c1af.
+
 ### Shapes: a pill's longer, smoother end
 
 - **What**: `pill-ends.patch` (this folder; the fork's commit cb0f6aa1, tag pin-2026-12-22i,
@@ -1419,7 +1447,11 @@ This is the renderer's part of the running list of patches that their own projec
   of the corner's distance must add the tag there too, and a move that regenerates the shaders
   regenerates these.
 - **Upstream**: ours.
-- **In the pin** since 2026-12-22: cb0f6aa1 (tag pin-2026-12-22i), on 17e0db91.
+- **In the pin** since 2026-12-22: cb0f6aa1 (tag pin-2026-12-22i), on 17e0db91. Main's pin moves
+  from e to i with it; i holds e (32f51fd9, the script fallback, above), f (28df50bc, two fingers
+  resting on a touchpad start a touchpad scroll), g (9944ebd3, one corner radius for every
+  selection highlight), h (17e0db91, a scroll physics that keeps its own glide on macOS) and this
+  patch. g and h change nothing until kit sets them.
 
 ## Open
 

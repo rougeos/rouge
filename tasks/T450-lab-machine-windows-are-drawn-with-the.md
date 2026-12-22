@@ -5,7 +5,8 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:21Z
+updated: 2026-12-22T10:09Z
+blocked: On main (152a5462). Waiting on the OS coordinator's look on the lab machine, which needs the next desktop pin in a published image.
 ---
 
 ## Goal
@@ -22,8 +23,8 @@ First the facts, from the lab machine's journal (asked of the OS coordinator): w
 
 ## Done when
 
-- [ ] The cause is named from the lab session's journal: the painter's piece did not start, failed, was refused, or was late.
-- [ ] Fixed where the fault is, or, if it is a matter of timing at start, the compositor's frames change to the painter's pictures when they arrive and a check shows it.
+- [x] The cause is named from the lab session's journal: the painter's piece did not start, failed, was refused, or was late.
+- [x] Fixed where the fault is, or, if it is a matter of timing at start, the compositor's frames change to the painter's pictures when they arrive and a check shows it.
 - [ ] Seen by the OS coordinator on the lab machine: frames, shadows and rounded corners as in the VM. Checked by the coordinator and on main.
 
 ## Log
@@ -61,3 +62,17 @@ First the facts, from the lab machine's journal (asked of the OS coordinator): w
   - Lands after T448, which reads the same constant for where a window resizes.
   - Noted, no work now: above a drawing scale of about 2.09 a framed window's shadow is made in code, since a piece for radius 18 passes the painter's 512-pixel bound; and the VM's graphics test never shows a framed window's lower edge.
   - Both of the coordinator's earlier readings (the fallback frame; a GPU refusing the cut) were wrong.
+- 2026-12-22T08:40Z Merged main with T448 (b77a9d70) into kit/t450-framed-corners as 8d4f00ea, cleanly. a53df983 sets T448's checks' FRAME_RADIUS to 18. Its corner's grip reach at 18 is max(22.5, 8) + 8 = 30.5 points, and the smallest framed window those checks use is 300 by 228 points, so a third of its side (76) does not cap the reach.
+- 2026-12-22T08:50Z Run 51013028573 on a53df983 (main with T448 merged in, the frame at 18) is green: the four parts of the desktop workflow, 1919 PASS lines and no FAIL.
+  - Both T450 corner lines pass, on pixman and on OpenGL ES.
+  - All 104 T448 lines pass, as on its own run. The framed ones now take their points from 18: the notch 2.45 points in, beside a corner 28.5 points along the edge, the plain edge from 34.5 points.
+  - One UNJUDGED line, the frame time on a loaded runner, unrelated.
+  - The branch is ready for the coordinator to land.
+- 2026-12-22T08:51Z checked: The cause is named from the lab session's journal: the painter's piece did not start, failed, was refused, or was late.
+- 2026-12-22T08:51Z checked: Fixed where the fault is, or, if it is a matter of timing at start, the compositor's frames change to the painter's pictures when they arrive and a check shows it.
+- 2026-12-22T08:51Z On main as 152a5462 (2026-12-22), landed by the coordinator from kit/t450-framed-corners a53df983 on desktop run 51013028573, read: 82 unit tests; each of the four parts 'PASS: 0 failed'; 'the frame's corners are the design's window radius, 18 points, top and bottom' PASS on both renderers; the 104 resize lines of T448 still pass with their points taken from 18.
+  - On the first two items, ticked: the cause is named, though not from the journal and not the one the task supposed. The painter's piece was never at fault; the frame's radius was 10 where the design's window radius is 18. The fix is where the fault was.
+  - Left: the OS coordinator's look on the lab machine, on the next desktop pin. It has been told what to look at.
+- 2026-12-22T08:51Z blocked: On main (152a5462). Waiting on the OS coordinator's look on the lab machine, which needs the next desktop pin in a published image.
+- 2026-12-22T10:09Z The image run for the pin that carries this (51017273529, pin 152a5462) ended red on one check, the new one that reads a framed window's lower corners: a fault in the check, not in the corners (image agent). It opened its window without a title bar, which our compositor does not frame, and another window lay over both corners.
+  - Everything else in that run passed, and both architectures' images built from the root workspace. The check is fixed and a second full run is going (51029963631), about 50 minutes; the lab machine's look at the corners follows it.

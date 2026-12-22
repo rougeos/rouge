@@ -64,16 +64,16 @@ test("what our key events do not carry yet: key up never matches; repetition is 
 test("the table: an entry for every command, a macOS variant, alternates, the first stroke shown", () => {
   const a = command("file.new", { title: "New" });
   const b = command("file.print", { title: "Print" });
-  const c = command("view.zoom-in", { title: "Zoom In" });
+  const c = command("view.zoomIn", { title: "Zoom In" });
   const km = defineShortcuts([a, b, c], {
     "file.new": "Mod+N",
     "file.print": { default: "Mod+P", mac: ["Mod+P", "Mod+Alt+P"] },
-    "view.zoom-in": "none",
+    "view.zoomIn": "none",
   }, { "file.new": "Ctrl+Alt+N" });
   assert.equal(km.shortcut("file.new", "mac"), "Mod+N");
   assert.deepEqual(km.strokes("file.new", "other").map(notation), ["Mod+N", "Ctrl+Alt+N"]);
   assert.deepEqual(km.strokes("file.print", "mac").map(notation), ["Mod+P", "Alt+Mod+P"]);
-  assert.equal(km.shortcut("view.zoom-in", "mac"), undefined);
+  assert.equal(km.shortcut("view.zoomIn", "mac"), undefined);
   // A command missing from the table, a table naming another, a bad stroke: each fails at once.
   assert.throws(() => defineShortcuts([a, b], { "file.new": "Mod+N" }), /file\.print has no entry/);
   assert.throws(() => defineShortcuts([a], { "file.new": "Mod+N", "file.other": "none" }), /names file\.other/);
@@ -89,9 +89,17 @@ test("the standard commands follow each platform", () => {
   assert.equal(km.shortcut("app.settings", "mac"), "Mod+,");
 });
 
-test("a command id is dotted lower-case words", () => {
-  assert.throws(() => command("NewFile", { title: "New" }), /not a command id/);
+test("a command id is lower case and dotted, camelCase inside a part (D220), and a wrong one is told its spelling", () => {
+  assert.equal(command("file.newFolder", { title: "New Folder" }).id, "file.newFolder");
+  assert.equal(command("go.back", { title: "Back" }).id, "go.back");
+  assert.equal(command("view.asColumns2.wide", { title: "Wide" }).id, "view.asColumns2.wide", "more than two parts, digits inside");
+  assert.throws(() => command("file.new-folder", { title: "New Folder" }), /"file\.new-folder" is not a command id .*: write "file\.newFolder"/);
+  assert.throws(() => command("go.enclosing-folder", { title: "Enclosing Folder" }), /write "go\.enclosingFolder"/);
+  assert.throws(() => command("File.NewFolder", { title: "New Folder" }), /write "file\.newFolder"/);
+  assert.throws(() => command("edit.select_all", { title: "Select All" }), /write "edit\.selectAll"/);
+  assert.throws(() => command("NewFile", { title: "New" }), /not a command id .*such as "file\.newFolder"/, "one part: no spelling to suggest");
   assert.throws(() => command("file", { title: "New" }), /not a command id/);
+  assert.throws(() => command("file..new", { title: "New" }), /not a command id .*: write "file\.new"/);
+  assert.throws(() => command("file.2up", { title: "New" }), /not a command id .*such as/, "a part that starts with a digit");
   assert.throws(() => command("file.new", { title: " " }), /no title/);
-  assert.equal(command("file.new-folder", { title: "New Folder" }).id, "file.new-folder");
 });

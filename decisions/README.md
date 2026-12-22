@@ -161,6 +161,7 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | --- | --- | --- | --- |
 | [D500](D500-account-providers-and-protocol-adapters.md) | Account packages and reusable protocol adapters | decided | 2026-12-21 |
 | [D501](D501-restoring-work-in-apps.md) | Restore apps, windows and unfinished work on restart | decided | 2026-12-21 |
+| [D502](D502-terminal-and-development-images.md) | Terminal and the boundary between development and product images | decided | 2026-12-22 |
 
 ### Agents and safety
 
