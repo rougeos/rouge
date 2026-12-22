@@ -11,6 +11,9 @@ import type { SettingValue } from "./useSettingValues.ts";
 import { useSystem } from "./useSystem.ts";
 import { accountsGlyph, backupGlyph, powerGlyph, updateGlyph } from "./glyphs.ts";
 import { AccentChooser } from "./accentChooser.tsx";
+import { BatteryHealth } from "./batteryHealth.tsx";
+import { BatteryHistory } from "./batteryHistory.tsx";
+import { BatteryUsage } from "./batteryUsage.tsx";
 import { FormRow } from "./formRow.tsx";
 import { ItemRows } from "./itemRows.tsx";
 import { PersonCard } from "./personCard.tsx";
@@ -72,6 +75,10 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
   const id = setting.id;
   const get = (key: string, fallback: SettingValue) => values.get(key) ?? fallback;
   const set = (key: string) => (v: SettingValue) => onChange(key, v);
+  const battery = system.battery;
+  const range = get("battery.range", "day") === "days" ? "days" : "day";
+  const selectedValue = Number(get("battery.selected", -1));
+  const selected = selectedValue >= 0 ? selectedValue : undefined;
 
   return (
     <Part role="none" $rule={!isFirst} $marked={isMarked} testID={testID}>
@@ -180,15 +187,15 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
       {id === "agents.access" ? (
         <ItemRows testID={`${testID}-list`} items={strings.agentsReach.map(([what, how]) => ({ id: what!, title: what!, value: how!, goesIn: true }))} />
       ) : null}
-      {id === "battery.status" ? (
-        <Column role="none">
-          <StatusPanel icon={powerGlyph} hue="green" headline={strings.batteryLeft(system.battery.level, system.battery.left)} detail={strings.usedMost}
-            meter={system.battery.level / 100} action={undefined} testID={`${testID}-status`} />
-          <ItemRows testID={`${testID}-list`} items={[...system.apps].sort((a, b) => (b.batteryShare ?? 0) - (a.batteryShare ?? 0)).slice(0, 3).map((a, i) => ({
-            id: a.id, title: a.name, tile: { icon: appWindow, hue: APP_HUES[i]! }, value: `${a.batteryShare ?? 0}%`,
-          }))} />
-        </Column>
+      {id === "battery.status" && battery ? (
+        <StatusPanel icon={powerGlyph} hue="green" headline={strings.batteryLeft(battery.level, battery.left)} detail={strings.lastFull(battery.lastFull)}
+          meter={battery.level / 100} action={undefined} testID={`${testID}-status`} />
       ) : null}
+      {id === "battery.history" && battery ? (
+        <BatteryHistory battery={battery} range={range} selected={selected} testID={`${testID}-history`} onChange={onChange} />
+      ) : null}
+      {id === "battery.usage" && battery ? <BatteryUsage battery={battery} range={range} selected={selected} testID={`${testID}-usage`} /> : null}
+      {id === "battery.health" && battery?.health ? <BatteryHealth health={battery.health} testID={`${testID}-health`} /> : null}
       {id === "storage.bar" ? <StorageBar total={system.disk.total} used={system.disk.used} testID={`${testID}-bar`} /> : null}
       {id === "about.summary" ? (
         <PersonCard name={system.computer.name} initials={undefined} tile={{ icon: laptop, hue: "silver" }} action={undefined} testID={`${testID}-card`}

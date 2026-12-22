@@ -28,8 +28,8 @@ const START: ReadonlyMap<string, SettingValue> = new Map(
   }),
 );
 
-export const useSettingValues = controller(function useSettingValues(): SettingValuesController {
-  const [values, setValues] = useState<ReadonlyMap<string, SettingValue>>(START);
+export const useSettingValues = controller(function useSettingValues(initial?: Readonly<Record<string, SettingValue>>): SettingValuesController {
+  const [values, setValues] = useState<ReadonlyMap<string, SettingValue>>(() => new Map([...START, ...Object.entries(initial ?? {})]));
   const setValue = (id: string, value: SettingValue) => setValues((was) => new Map(was).set(id, value));
   return { values, setValue };
 });

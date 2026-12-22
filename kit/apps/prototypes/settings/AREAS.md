@@ -12,7 +12,7 @@ The data behind every table is code, so the map, the canvas notes and the protot
 
 - `catalog.ts`: every setting (about 150), grouped into 25 things (Wi-Fi, Display, Backup...).
 - `structures.ts`: the candidate organizations, as lists of areas holding things.
-- `test-list.ts`: the 56 things people open Settings for, and the scoring.
+- `test-list.ts`: the 58 things people open Settings for, and the scoring.
 - `search.ts`: the index and the search.
 
 ## 1. The areas
@@ -71,7 +71,19 @@ The touchpad pipeline's draft list (T271, not yet seen by the owner), all applie
 
 ### Battery & Storage
 
-- **Battery & Power**: level and time left, what used it, the power mode, sleep, the lid, battery health. D119, D135, D165, D166, spec 22.
+- **Battery & Power**: level and time left; the battery over time; what used it; its health; a charge limit; the power mode, sleep, the lid. D119, D135, D165, D166, spec 22. The owner asked for the history and the health (2026-12-22: "on laptops, it would be cool to have a battery graph with usage over time, and maybe battery health for supported hardware").
+  - **Over time**, two ranges. The last 24 hours: the level every half hour, charging periods in a lighter green, low in amber, and the minutes the screen was on each hour under it. The last 10 days: the battery used each day (100% is one full charge) and the hours the screen was on. Pressing an hour or a day selects it in both charts.
+  - **What used it**, for the range or the hour chosen: each app with its share and what it did (on screen, in the background, with the camera), then the share no app can be given, said plainly as "The Screen and the System". A footnote says these are estimates.
+  - **Health**, where the hardware reports it: a plain condition first ("Normal", or "Service Recommended" below 80%), then the capacity now against when new, as a bar and in watt-hours, and the charge cycles.
+  - **Limit charging to 80%**, where the hardware supports it (the standard interface's charge thresholds).
+  - **On a desktop with no battery** (lean): the room is named "Power & Storage" and shows the power mode and sleep only; the battery's level, history, usage, health and limit are not there. The other way, an empty battery section saying there is none, adds a row that answers no question.
+  - The data each needs from the base system, for its coordinator (the level over time is queued there as its own task; this design assumes it exists):
+    - Level, charging state, time to empty or full: the kernel's power-supply interface, as a battery service reports it today.
+    - A history of level and charging kept at least 10 days, a sample every few minutes and at each change, across sleep and restarts, readable by the user. Sleep and wake times, to draw the gaps.
+    - Screen-on time: the compositor's display on and off, with times, kept as long.
+    - Per-app energy, as an estimate: each app's processor time from its own control group (each Flatpak app runs in its own scope), its time on screen from the compositor, its background time; the rest counted as the system's. Kept per hour for 24 hours and per day for 10 days.
+    - Health: capacity now against design capacity, and the cycle count, from the same interface, where the hardware reports them. Nothing shown where it does not.
+    - Charge limit: the start and end thresholds, where supported, set by the battery service on Settings' behalf.
 - **Storage**: the disk at a glance; erasing the computer; resetting your account. D25, spec 04 §10, D155, Q31.
 
 ### Accessibility
@@ -120,9 +132,19 @@ The touchpad pipeline's draft list (T271, not yet seen by the owner), all applie
 - **Windows 11**: few top-level rows, but deep nesting (three and four levels) and the same thing in two places (the touchpad under Bluetooth & devices, typing under Time & language); the old Control Panel still behind some links.
 - **iPadOS**: each app's pane at the bottom is clear (one place per app), but the list is about 30 rows before the apps, General is a catch-all, and accounts hide under the apps that use them.
 
+### Battery history and health elsewhere
+
+From public descriptions of current releases, not re-checked on each system:
+
+- **macOS**: two ranges (24 hours, 10 days), the level with charging shaded and screen-on time under it. Health is one word, with the capacity a click away; the cycle count is in another app.
+- **iOS**: the same two charts, and pressing an hour filters the list of apps by that hour, each with its time on screen and in the background. That is what makes "what drained it this afternoon" answerable.
+- **Windows 11**: battery use by app, with time in use and in the background, sortable, over 24 hours or a week. Health and cycles are only in a command-line report.
+- **GNOME**: the level, a choice to preserve the battery's health by limiting the charge, and little history; the graphs are in a separate tool.
+- **KDE Plasma**: the most data: charge and rate history over a chosen span, capacity against design and the cycle count. It is in an information center, apart from the settings.
+
 ## 3. The test
 
-56 things people open Settings for, in their own words, each with the setting that answers it and the words a person would scan for (`test-list.ts`). Each candidate is scored without search:
+58 things people open Settings for, in their own words, each with the setting that answers it and the words a person would scan for (`test-list.ts`). Each candidate is scored without search:
 
 - **Steps**: one to open an area; one more if the setting is past the area's first screen or in a thing it only links to; one more for a row that leads further in.
 - **Wrong first look**: the first area whose name holds one of the person's words is not the one with the setting.
@@ -175,6 +197,8 @@ The touchpad pipeline's draft list (T271, not yet seen by the owner), all applie
 | Limit what agents can reach | 1 | 1 | 1 | 2 |
 | See how much disk is left | 1 | 1 | 1 | 2, no obvious place |
 | Find what drains the battery | 1 | 1 | 1 | 1 |
+| See what drained my battery this afternoon | 1 | 1 | 1 | 1 |
+| Is my battery worn out? | 1 | 1 | 1 | 1 |
 | Turn the screen off sooner | 2 | 2 | 2, wrong first (Battery & Storage) | 1 |
 | Why is the fan on? | 1 | 1 | 1 | 1 |
 | Which version is this? | 2 | 2 | 2 | 2, no obvious place |
@@ -186,12 +210,12 @@ The touchpad pipeline's draft list (T271, not yet seen by the owner), all applie
 | Connect to a VPN | 3 | 3 | 2 | 2 |
 | Erase the computer to sell it | 2 | 2 | 2 | 2, wrong first (Privacy & Security) |
 | Save battery | 1 | 0 | 1 | 1 |
-| **Steps in all (mean)** | **77 (1.38)** | **71 (1.27)** | **79 (1.41)** | **79 (1.41)** |
-| **Within one step** | **37 of 56** | **37 of 56** | **34 of 56** | **36 of 56** |
+| **Steps in all (mean)** | **79 (1.36)** | **73 (1.26)** | **81 (1.40)** | **81 (1.40)** |
+| **Within one step** | **39 of 58** | **39 of 58** | **36 of 58** | **38 of 58** |
 | **Wrong first look** | **0** | **0** | **6** | **6** |
 | **No obvious place** | **0** | **0** | **0** | **14** |
 
-**The caveat.** The look-words and the rooms were written by the same agent, so the zeros are partly by construction. The test needs a hallway test with people who have not seen it: give them the 56 sentences and watch where they click first. The reference's steps are understated: our panes are flatter than macOS's, which put many of these behind tabs, sheets and "Options…" buttons.
+**The caveat.** The look-words and the rooms were written by the same agent, so the zeros are partly by construction. The test needs a hallway test with people who have not seen it: give them the 58 sentences and watch where they click first. The reference's steps are understated: our panes are flatter than macOS's, which put many of these behind tabs, sheets and "Options…" buttons.
 
 What the test changed on the way: "Ask for the password after sleep" first went to Apps & Privacy, so You's password row is linked there; "Which version is this?" moved About into Updates & Backup; "Turn the screen off sooner" moved that setting from Battery to Display; dock, printer, VPN and shared folders had no obvious place until each room's row said what is inside it (the second line in the sidebar).
 
@@ -257,6 +281,8 @@ Built locally in this prototype, plainly marked, and not added to the component 
 - **Slider with words at its ends** (in `settingRow.tsx`): Quieter and Louder, Dimmer and Brighter. (Controls inventory: slider labels.)
 - **Destructive button** (`DangerButton` in `settingRow.tsx`): the danger color on a neutral button, apart at a pane's end, always asking in a dialog with large controls. (Controls inventory: destructive button, confirmation dialog.)
 - **Storage bar** (`storageBar.tsx`): a segmented bar with its key.
+- **Bar chart** (`barChart.tsx`): bars from the start of a span to its end, in a few tones, a scale's words at the end, words under the bars, units that can be pressed to select. The framework has no chart component; it was built from views. Whether a small chart belongs in the library (bars, a level over time, selection, a key) is for T279 and the coordinator: Settings needs it for the battery and could use it for storage and network use; no other app needs one yet.
+- **Showing a marked setting**: a search result opens its pane with the setting marked, but the framework can scroll a scroll area only to its start, its end or a template list's row, not to any element; so a result far down a pane is marked but not brought into view. A way to scroll to an element is needed.
 - **Person card** (`personCard.tsx`): a picture or tile, a name, a few lines, one action. For you, an app, this computer. (T279: an about panel.)
 - **Value row**: a value and a chevron at the end, for a setting that is chosen on the next page.
 - **Not needed in this round**: stepper and number field (no setting here wants a number typed; D208 rules it out for the display), disclosure group (a row that leads in did the work).

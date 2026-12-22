@@ -70,6 +70,28 @@ export interface DiskUse {
   readonly tone: "apps" | "files" | "system" | "history";
 }
 
+/** What used the battery: an app, or the share no app can be given (the screen, the radios, the system). */
+export interface BatteryShare {
+  readonly name: string;
+  readonly percent: number;
+  readonly detail: string;
+  readonly isSystem?: boolean;
+}
+
+export interface Battery {
+  readonly level: number;
+  readonly left: string;
+  readonly isCharging: boolean;
+  readonly lastFull: string;
+  /** The last 24 hours, every half hour from 5 PM yesterday: the level, and whether it was charging. */
+  readonly day: { readonly levels: readonly number[]; readonly charging: readonly boolean[]; readonly screenMinutes: readonly number[] };
+  /** The last 10 days: the battery used each day (100 is one full charge) and the hours the screen was on. */
+  readonly days: { readonly labels: readonly string[]; readonly used: readonly number[]; readonly screenHours: readonly number[] };
+  readonly usage: { readonly day: readonly BatteryShare[]; readonly afternoon: readonly BatteryShare[]; readonly days: readonly BatteryShare[] };
+  /** Where the hardware reports it. */
+  readonly health: { readonly condition: string; readonly capacity: number; readonly wattHours: string; readonly cycles: number } | undefined;
+}
+
 export interface SystemController {
   readonly userName: string;
   readonly userInitials: string;
@@ -83,7 +105,8 @@ export interface SystemController {
   readonly apps: readonly InstalledApp[];
   readonly backup: BackupState;
   readonly update: UpdateState;
-  readonly battery: { readonly level: number; readonly left: string; readonly isCharging: boolean };
+  /** None on a computer without a battery (a desktop). */
+  readonly battery: Battery | undefined;
   readonly disk: { readonly total: number; readonly used: readonly DiskUse[] };
   readonly displays: readonly { readonly name: string; readonly isMain: boolean }[];
 }
@@ -125,7 +148,51 @@ export const COMPUTER: SystemController = {
   ],
   backup: { state: "ok", last: "20 minutes ago", next: "in 40 minutes", destination: "Backup Drive", oldest: "March 3, 2026" },
   update: { state: "current", version: "1.4", checked: "today at 9:12 AM", previous: "1.3", previousDate: "December 2" },
-  battery: { level: 82, left: "about 9 hours", isCharging: false },
+  battery: {
+    level: 46, left: "about 4 hours", isCharging: false, lastFull: "this morning at 8:30 AM",
+    day: {
+      levels: [
+        70, 68, 66, 64, 62, 60, 58, 57, 56, 55, 54, 53,
+        53, 53, 52, 52, 52, 52, 51, 51, 51, 51, 50, 50, 50, 50, 49, 49,
+        62, 78, 92,
+        100, 98, 96, 94, 92, 90, 88,
+        87, 86,
+        80, 74, 68, 63, 58, 54, 50, 46,
+      ],
+      charging: Array.from({ length: 48 }, (_, i) => i >= 28 && i <= 30),
+      screenMinutes: [50, 55, 60, 45, 40, 30, 0, 0, 0, 0, 0, 0, 0, 0, 10, 40, 55, 60, 50, 30, 60, 60, 60, 58],
+    },
+    days: {
+      labels: ["Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Today"],
+      used: [140, 95, 120, 160, 80, 110, 130, 60, 150, 118],
+      screenHours: [6.5, 4.2, 5.8, 7.9, 3.1, 5.0, 6.2, 2.4, 7.1, 5.6],
+    },
+    usage: {
+      day: [
+        { name: "Video Calls", percent: 34, detail: "2 h 10 min on screen, camera on" },
+        { name: "Browser", percent: 21, detail: "3 h 5 min on screen" },
+        { name: "Team Chat", percent: 9, detail: "40 min on screen, 6 h in the background" },
+        { name: "Music Player", percent: 6, detail: "2 h in the background" },
+        { name: "Photo Editor", percent: 4, detail: "25 min on screen" },
+        { name: "The Screen and the System", percent: 26, detail: "The display, Wi-Fi, and what no app can be given", isSystem: true },
+      ],
+      afternoon: [
+        { name: "Video Calls", percent: 58, detail: "1 h 40 min on screen, camera on" },
+        { name: "Browser", percent: 12, detail: "35 min on screen" },
+        { name: "Team Chat", percent: 7, detail: "In the background" },
+        { name: "The Screen and the System", percent: 23, detail: "The display, Wi-Fi, and what no app can be given", isSystem: true },
+      ],
+      days: [
+        { name: "Browser", percent: 29, detail: "31 h on screen" },
+        { name: "Video Calls", percent: 18, detail: "9 h on screen, camera on" },
+        { name: "Team Chat", percent: 11, detail: "6 h on screen, most days in the background" },
+        { name: "Photo Editor", percent: 8, detail: "5 h on screen" },
+        { name: "Music Player", percent: 5, detail: "14 h in the background" },
+        { name: "The Screen and the System", percent: 29, detail: "The display, Wi-Fi, and what no app can be given", isSystem: true },
+      ],
+    },
+    health: { condition: "Normal", capacity: 91, wattHours: "53.2 of 58.5 Wh", cycles: 214 },
+  },
   disk: { total: 512, used: [
     { label: "Apps", gigabytes: 61, tone: "apps" },
     { label: "Your Files", gigabytes: 188, tone: "files" },

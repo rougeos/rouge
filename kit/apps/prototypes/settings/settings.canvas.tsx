@@ -228,4 +228,41 @@ export const AppDetail = entry("Settings: an app's page", () => (
 ), OPTIONS);
 export const YouAccounts = screen("You & Accounts", "you", "You (name, picture, password, signing in, your folder's encryption), the online accounts that fill Mail, Calendar and Contacts, sync, and the other people on this computer.");
 export const UpdatesBackup = screen("Updates & Backup", "updates", "The system's update and going back to the previous version (D185), the channel, apps' updates; the backup as simple as Time Machine, file history on this disk said plainly not to be a backup. Here with an update ready and a backup that did not finish.", NEEDS_A_LOOK);
-export const BatteryStorage = screen("Battery & Storage", "battery", "The battery and what used it, the power mode, sleep; the disk at a glance; starting over, apart at the end.");
+export const BatteryStorage = screen("Battery & Storage", "battery", "The battery: its level over the last 24 hours or 10 days (press an hour or a day), the screen-on time, what used it, its health where the battery reports it, a charge limit where the hardware supports it; then the power mode, sleep; the disk at a glance; starting over, apart at the end.");
+
+// The battery's room in every organization, and its states.
+const DESKTOP: readonly Fake[] = [fake(useSystem, () => ({ ...COMPUTER, battery: undefined }))];
+const W = 880;
+const H = 700;
+const TALL = 1320;
+
+export const BatteryEverywhere = entry("Settings: battery in each organization", () => (
+  <Page>
+    <Apart>
+      <Labelled><Caption>Ten rooms: Battery & Storage</Caption><Settings structure="rooms" initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-battery-rooms" /></Labelled>
+      <Labelled><Caption>Home first: Battery & Storage, one step in</Caption><Settings structure="home" initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-battery-home" /></Labelled>
+    </Apart>
+    <Apart>
+      <Labelled><Caption>By what you want to do: Battery & Storage</Caption><Settings structure="intents" initialPlace={{ area: "power" }} width={W} height={H} testID="settings-battery-intents" /></Labelled>
+      <Labelled><Caption>As macOS does it: Battery</Caption><Settings structure="reference" initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-battery-reference" /></Labelled>
+    </Apart>
+    <Note $width="apart">The battery's page is the same in every organization; only where it sits changes. The level is drawn every half hour, charging in a lighter green, low in amber; the screen-on minutes under it share its hours. Pressing an hour selects it in both charts, and the list of what used the battery follows. The charts are drawn with the framework's own elements: it has no chart component yet (AREAS.md says what one would need). {FAKE}</Note>
+  </Page>
+), { group: GROUP, size: [1904, 1560], padding: 24, background: "sunken" });
+
+export const BatteryStates = entry("Settings: battery: an afternoon, ten days, a desktop", () => (
+  <Page>
+    <Apart>
+      <Labelled><Caption>3 PM to 4 PM selected: what drained it this afternoon</Caption>
+        <Settings structure="rooms" initialPlace={{ area: "battery" }} initialValues={{ "battery.selected": 22 }} initialMark="battery.usage" width={W} height={TALL} testID="settings-battery-hour" />
+      </Labelled>
+      <Labelled><Caption>The last 10 days</Caption>
+        <Settings structure="rooms" initialPlace={{ area: "battery" }} initialValues={{ "battery.range": "days" }} width={W} height={TALL} testID="settings-battery-days" />
+      </Labelled>
+    </Apart>
+    <Labelled><Caption>A desktop, with no battery: the room is Power & Storage</Caption>
+      <Fakes fakes={DESKTOP}><Settings structure="rooms" initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-battery-desktop" /></Fakes>
+    </Labelled>
+    <Note $width="apart">{`On a computer with no battery, what is about the battery is not shown, the room is named for what is left (Power & Storage), and the power mode and sleep stay. ${FAKE}`}</Note>
+  </Page>
+), { group: GROUP, size: [1904, 2180], padding: 24, background: "sunken" });

@@ -44,6 +44,8 @@ export interface Setting {
   readonly also?: readonly string[];
   /** It sits one step further in than its group (inside a list's row: an app's page, a network's). */
   readonly isDeeper?: boolean;
+  /** Shown only on a computer with a battery. */
+  readonly needsBattery?: boolean;
 }
 
 export interface SettingGroup {
@@ -414,19 +416,24 @@ export const THINGS: readonly Thing[] = [
     ],
   },
   {
-    id: "battery", title: "Battery & Power", icon: powerGlyph, hue: "green", summary: "82%, about 9 hours", essentials: 1, also: ["power", "energy", "sleep"],
+    id: "battery", title: "Battery & Power", icon: powerGlyph, hue: "green", summary: "46%, about 4 hours", essentials: 3, also: ["power", "energy", "sleep"],
     groups: [
       { items: [
-        { id: "battery.status", title: "Battery", control: custom, also: ["battery life", "drains battery", "what uses battery", "fan", "hot", "cpu", "slow"] },
+        { id: "battery.status", title: "Battery", control: custom, needsBattery: true, also: ["battery life", "battery level", "fan", "hot", "cpu", "slow"] },
+        { id: "battery.history", title: "Battery Level Over Time", control: custom, needsBattery: true, also: ["battery graph", "battery history", "usage over time", "screen on time", "screen time", "charging history"] },
         { id: "battery.mode", title: "Power Mode", control: segments("Balanced", ["Saver", "Balanced", "Performance"]), also: ["low power", "battery saver", "performance mode", "fan noise"] },
-        { id: "battery.percentage", title: "Show Percentage in the Menu Bar", control: off(), also: ["battery percentage"] },
+        { id: "battery.percentage", title: "Show Percentage in the Menu Bar", control: off(), needsBattery: true, also: ["battery percentage"] },
+      ] },
+      { title: "What Used the Battery", footnote: "Estimates, from the time each app used the processor and the screen. What cannot be given to one app is counted as the system's.", items: [
+        { id: "battery.usage", title: "Battery Usage", control: custom, needsBattery: true, also: ["battery usage", "drain", "drained", "draining", "drains battery", "what uses battery", "this afternoon", "energy use", "power hungry"] },
+      ] },
+      { title: "Health", footnote: "Shown where the battery reports it.", items: [
+        { id: "battery.health", title: "Battery Health", control: custom, needsBattery: true, also: ["battery health", "cycle count", "cycles", "worn out", "capacity", "maximum capacity", "condition", "replace battery", "service battery"] },
+        { id: "battery.limit", title: "Limit Charging to 80%", description: "The battery lasts more years when it is not kept full. Where the hardware supports it.", control: off(), needsBattery: true, also: ["charge limit", "charging threshold", "optimized charging", "preserve battery", "80 percent"] },
       ] },
       { title: "Sleep", items: [
         { id: "battery.sleep", title: "Sleep After", control: select("15 Minutes", ["5 Minutes", "15 Minutes", "1 Hour", "Never"]), also: ["sleep", "standby", "suspend"] },
-        { id: "battery.lid", title: "Closing the Lid", description: "A closed laptop always sleeps, so that its battery lasts.", control: infoValue("Sleeps"), also: ["lid", "clamshell", "sleep"] },
-      ] },
-      { title: "Health", items: [
-        { id: "battery.health", title: "Battery Health", control: infoValue("Normal, 91%") },
+        { id: "battery.lid", title: "Closing the Lid", description: "A closed laptop always sleeps, so that its battery lasts.", control: infoValue("Sleeps"), needsBattery: true, also: ["lid", "clamshell", "sleep"] },
       ] },
     ],
   },

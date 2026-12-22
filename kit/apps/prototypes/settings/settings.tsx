@@ -21,7 +21,8 @@ import { placedOf, thingOf, type ThingId } from "./catalog.ts";
 import { searchSettings, searchThings } from "./search.ts";
 import { areasOf, contentsOf, STRUCTURES, type Area, type StructureId } from "./structures.ts";
 import { homeOf } from "./test-list.ts";
-import { useSettingValues } from "./useSettingValues.ts";
+import { useSettingValues, type SettingValue } from "./useSettingValues.ts";
+import { useSystem } from "./useSystem.ts";
 import { AppPage } from "./appPage.tsx";
 import { AreaRow } from "./areaRow.tsx";
 import { HomePage } from "./homePage.tsx";
@@ -51,6 +52,8 @@ export interface SettingsProps {
   readonly initialPlace?: Place;
   readonly initialQuery?: string;
   readonly initialMark?: string;
+  /** Values that differ from the catalog's at the start (the chart's range, a chosen hour). */
+  readonly initialValues?: Readonly<Record<string, SettingValue>>;
   readonly width?: number;
   readonly height?: number;
   readonly isAppWindow?: boolean;
@@ -132,11 +135,15 @@ const HomeSearch = tiwi.view`
 const KEYS = ["*", "Backspace", "Escape", "Enter"];
 
 export const Settings: FC<SettingsProps> = props => {
-  const { structure: structureId, initialPlace, initialQuery = "", initialMark, width = 980, height = 680, isAppWindow, testID = "settings" } = props;
+  const { structure: structureId, initialPlace, initialQuery = "", initialMark, initialValues, width = 980, height = 680, isAppWindow, testID = "settings" } = props;
   const structure = STRUCTURES[structureId];
-  const areas = areasOf(structure);
+  // Without a battery (a desktop), the battery's room is named for what is left in it: power.
+  const hasBattery = useSystem().battery != null;
+  const named = (a: Area): Area => hasBattery ? a : { ...a, title: a.title === "Battery" ? strings.noBattery : a.title.replace("Battery & Storage", strings.noBatteryRoom) };
+  const contentsLine = (a: Area) => hasBattery ? contentsOf(a) : contentsOf(a).replace("Battery & Power", strings.noBattery);
+  const areas = areasOf(structure).map(named);
   const isHome = structure.nav === "home";
-  const { values, setValue } = useSettingValues();
+  const { values, setValue } = useSettingValues(initialValues);
   const [place, setPlace] = useState<Place>(initialPlace ?? { area: isHome ? undefined : areas[0]!.id });
   const [history, setHistory] = useState<readonly Place[]>([]);
   const [query, setQuery] = useState(initialQuery);
@@ -255,7 +262,7 @@ export const Settings: FC<SettingsProps> = props => {
                 {structure.groups.map((group, gi) => (
                   <Group key={gi} role="none" $spaced={gi > 0}>
                     {group.areas.map((a) => (
-                      <AreaRow key={a.id} area={a} contents={structure.showsContents ? contentsOf(a) : undefined} isSelected={!isSearching && a.id === place.area}
+                      <AreaRow key={a.id} area={named(a)} contents={structure.showsContents ? contentsLine(a) : undefined} isSelected={!isSearching && a.id === place.area}
                         testID={`${testID}-area-${a.id}`} onPress={() => { setQuery(""); setMark(undefined); setHistory([]); setPlace({ area: a.id }); }} />
                     ))}
                   </Group>

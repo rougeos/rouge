@@ -4,7 +4,8 @@
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Row } from "@rouge-kit/components";
-import type { Thing } from "./catalog.ts";
+import type { Setting, Thing } from "./catalog.ts";
+import { useSystem } from "./useSystem.ts";
 import type { SettingValue } from "./useSettingValues.ts";
 import { AreaTile } from "./areaTile.tsx";
 import { FormGroup } from "./formGroup.tsx";
@@ -55,20 +56,25 @@ const HeadingText = tiwi.text`
 
 export const ThingSection: FC<ThingSectionProps> = props => {
   const { thing, isWhole, hasHeading, values, markedId, testID, onChange, onOpenThing, onOpenApp } = props;
-  const groups = isWhole ? thing.groups : thing.groups.slice(0, thing.essentials);
+  // On a computer without a battery, what is about the battery is not shown, and a group left
+  // empty goes with it.
+  const hasBattery = useSystem().battery != null;
+  const shows = (s: Setting) => !s.isDeeper && (hasBattery || !s.needsBattery);
+  const groups = (isWhole ? thing.groups : thing.groups.slice(0, thing.essentials)).filter((g) => g.items.some(shows));
+  const title = thing.id === "battery" && !hasBattery ? strings.noBattery : thing.title;
   const hasMore = !isWhole && thing.groups.length > thing.essentials;
 
   return (
-    <Layout role="group" aria-label={thing.title} testID={testID}>
+    <Layout role="group" aria-label={title} testID={testID}>
       {hasHeading ? (
         <Heading role="none">
           <AreaTile icon={thing.icon} hue={thing.hue} size="small" />
-          <HeadingText role="heading">{thing.title}</HeadingText>
+          <HeadingText role="heading">{title}</HeadingText>
         </Heading>
       ) : null}
       {groups.map((group, g) => (
         <FormGroup key={g} title={group.title} footnote={group.footnote} testID={`${testID}-g${g}`}>
-          {group.items.filter((s) => !s.isDeeper).map((setting, i) => (
+          {group.items.filter(shows).map((setting, i) => (
             <SettingRow
               key={setting.id}
               setting={setting}
@@ -85,7 +91,7 @@ export const ThingSection: FC<ThingSectionProps> = props => {
       {hasMore ? (
         <FormGroup title={undefined} footnote={undefined} testID={`${testID}-more`}>
           <ItemRows testID={`${testID}-more-row`} onOpen={() => onOpenThing(thing.id)}
-            items={[{ id: thing.id, title: strings.allOf(thing.title), detail: thing.groups.slice(thing.essentials).map((g) => g.title ?? g.items[0]!.title).join(", "), goesIn: true }]} />
+            items={[{ id: thing.id, title: strings.allOf(title), detail: thing.groups.slice(thing.essentials).map((g) => g.title ?? g.items[0]!.title).join(", "), goesIn: true }]} />
         </FormGroup>
       ) : null}
     </Layout>
