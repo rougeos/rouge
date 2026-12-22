@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T00:54Z
+updated: 2026-12-22T01:05Z
 ---
 
 ## Goal
@@ -32,3 +32,16 @@ It is the look of every window on the first machine the owner tries.
 
 - 2026-12-22T00:53Z Started on kit/t377-gles-corners from main at 95f1de51.
 - 2026-12-22T00:54Z Consistent with the cause: the Mac hardware coordinator reports that our apps hand the compositor dmabuf buffers on the laptop, which is the case the mask path cannot round.
+- 2026-12-22T01:05Z The check is written (step corners_any of the headless check), and is running on the remote machine against main's compositor.
+  - A window drawn through a viewport (a buffer of twice its size at 1; of the scale's size at 1.5, 1.75 and 2), its radius declared through the shape protocol.
+  - On GLES: outside each corner's curve, the background; inside, the window; the shadow drawn; radius_drawn the radius.
+  - On pixman: square, radius_drawn 0, and one line in its log saying so.
+  - On GLES: a shared-memory window's corners by the shader against pixman's mask path, at 1 and 2, the largest difference printed.
+  - No dmabuf: the headless backend offers linux-dmabuf only with a hardware render node, so a viewport stands in. The mask path refuses both for the same reason, and the shader does not look at the buffer.
+  - The test painter's corner mask is now the design's continuous corner, anti-aliased (it was a hard quarter disc), so the comparison is with the curve kit's painter draws.
+- 2026-12-22T01:05Z The check fails on main (95f1de51 with only the check applied, the remote machine, GLES on llvmpipe and pixman). The failing lines:
+  - FAIL gles at 1: a window drawn through a viewport (600x400 shown at 300x200 points): outside each corner's curve, what is behind it: [(51, 85, 170) x4]; inside, the window: [(51, 85, 170) x4]
+  - FAIL gles at 1.5 (450x300), at 1.75 (525x350) and at 2 (600x400): the same, the window's color outside every curve.
+  - FAIL pixman at 1, 1.5, 1.75 and 2: square corners as expected, but radius_drawn 16 (it is 0 in what is drawn), and nothing in its log (0 lines).
+  - Passing on main already: the shadow is drawn 3 points out of the left edge at every scale on GLES (item 5: the painter's shadow is there; on the laptop it was hidden by the square corners over it).
+  - Main's corners on GLES and pixman are both the mask path today: the largest difference between them at 1 and 2 is 1 of 255 (the background's rounding).

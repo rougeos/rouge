@@ -5,7 +5,7 @@ status: in-progress
 owner: toolkit look agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T01:02Z
+updated: 2026-12-22T01:04Z
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ What it must answer:
 ## Log
 
 - 2026-12-22T01:02Z Started: reading the design tokens, the portal specs and the remote machine docs; branch kit/t378-toolkit-look.
+- 2026-12-22T01:04Z Base system's answer (os coordinator, read on main's image): no portal backend at all (nothing serves the Settings portal); GTK 3 and gsettings schemas in the image, no GTK 4, libadwaita, Qt or dconf (gsettings is in-memory only); no settings.ini, no toolkit variables, no kdeglobals; icons hicolor only; Inter not installed; one Flatpak global override (our file policy) under the D190 ceiling.

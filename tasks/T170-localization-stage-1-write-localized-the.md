@@ -5,7 +5,7 @@ status: in-progress
 owner: localization build agent (the checks agent)
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T00:49Z
+updated: 2026-12-22T01:09Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T165
@@ -96,3 +96,22 @@ One question it raised: is an app's name translated?
   - the library's own words (packages/components/src/strings.ts) and the command titles;
   - the pseudo check no longer excuses the library's words.
   - Open question 14 (unwrapped text) has gone to the coordinator, since this stage needs it.
+- 2026-12-22T01:05Z Stage 2 on kit/t170-stage2. The library's own words are messages:
+  - packages/components/src/strings.ts and its export are gone; each default is a t at its use (closeLabel = t`Close`, t`Expand ${name}`, t`${title} Width`);
+  - every text prop in the library is typed Text, and template rows are made text with String();
+  - the Sidebar's unused strings override prop is removed (nothing passed it);
+  - commands: command and menu titles take Text, the standard commands' titles and the key words (KEY_WORDS, context key) are messages, and the commands document sent to the core holds them written as text;
+  - a menu's value and test id come from its title's English (new: sourceOf in @rouge-kit/intl), so they are the same in every language;
+  - the Tasks app's Send Answer title is a message.
+  - Unwrapped text (question 14, built as recommended, pending the owner's word): the build reports text outside a message, as an error in the component library and a warning in an app, nothing in a canvas entry or a test. The level is decided in one place (unwrappedLevel). The library's unit test now runs that check on every source.
+  - The Tasks pseudo check no longer excuses the library's words, and passes (69 texts bracketed).
+  - New behaviour part pseudo-entries (shard 3): every canvas entry of the library and the Tasks app in the pseudo-language, with no library word left in English where the library writes it.
+  - 15 s of snapshots.
+  - Proven by a revert: with the Close, Zoom and No Items defaults put back in English, it failed with 34 findings.
+  - Remote: tsc clean; unit tests of intl (49), commands (25), components (62), style, cli and tasks pass.
+- 2026-12-22T01:09Z Stage 2 is complete on kit/t170-stage2 at 383d42dd.
+  - On the remote machine, pseudo-entries passes as it is (library: 88 entries, Tasks: 16).
+  - It was proven twice by a revert: with the Close, Zoom and No Items defaults back in English, it failed; and with the key words back in English, it failed again.
+  - A scan of the whole tree found no unwrapped text in the library, the Tasks app or the template. It warns in apps/canvas (17 warnings, its own interface: question 16 is open), apps/demo (40), the prototypes (26), dev-strip (2) and web-demo (3).
+  - Workflow run started with the x86_64 jobs: the npm lock changed, since commands now depends on intl.
+  - Waiting on runners: the organization's limit was reached tonight.
