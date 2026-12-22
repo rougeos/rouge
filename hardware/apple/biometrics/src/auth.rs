@@ -311,7 +311,7 @@ pub struct LinuxDbusPeerResolver {
     control: Mutex<DbusConnection>,
     run_systemd: PathBuf,
     cgroup_root: PathBuf,
-    require_root_owner: bool,
+    required_state_owner: u32,
 }
 
 impl LinuxDbusPeerResolver {
@@ -328,21 +328,22 @@ impl LinuxDbusPeerResolver {
             control: Mutex::new(control),
             run_systemd: run_systemd.into(),
             cgroup_root: cgroup_root.into(),
-            require_root_owner: true,
+            required_state_owner: 0,
         }
     }
 
     #[cfg(test)]
-    fn with_roots_allow_nonroot_state(
+    fn with_roots_and_state_owner(
         control: DbusConnection,
         run_systemd: impl Into<PathBuf>,
         cgroup_root: impl Into<PathBuf>,
+        required_state_owner: u32,
     ) -> Self {
         Self {
             control: Mutex::new(control),
             run_systemd: run_systemd.into(),
             cgroup_root: cgroup_root.into(),
-            require_root_owner: false,
+            required_state_owner,
         }
     }
 
@@ -463,7 +464,7 @@ impl PeerResolver for LinuxDbusPeerResolver {
         // Check active local seat0 ownership BEFORE walking cgroupfs so non-seat0
         // callers cannot amplify CPU/syscall work on the main event loop.
         let is_active_seat0_user =
-            check_active_seat0_user(&self.run_systemd, uid, self.require_root_owner);
+            check_active_seat0_user(&self.run_systemd, uid, self.required_state_owner);
         if !is_active_seat0_user {
             return Ok(PeerIdentity {
                 sender: sender.to_string(),
@@ -863,11 +864,11 @@ fn find_cgroup_in_user_slice_impl(
 /// Checks `/run/systemd/seats/seat0` and `/run/systemd/sessions/<active>` to verify
 /// that `uid` currently owns the active, local (`REMOTE=0`) user session on `seat0`.
 ///
-/// When `require_root_owner` is `true` (production), refuses any file not owned by UID 0
-/// or not a regular file (opened with `O_NOFOLLOW`).
-pub fn check_active_seat0_user(run_systemd: &Path, uid: u32, require_root_owner: bool) -> bool {
+/// Refuses any file not owned by `required_owner` (`0` in production) or not a
+/// regular file (opened with `O_NOFOLLOW`).
+pub fn check_active_seat0_user(run_systemd: &Path, uid: u32, required_owner: u32) -> bool {
     let seat_path = run_systemd.join("seats/seat0");
-    let Ok(seat_text) = read_bounded_regular_file(&seat_path, require_root_owner) else {
+    let Ok(seat_text) = read_bounded_regular_file(&seat_path, required_owner) else {
         return false;
     };
     let Some(active_session) = parse_kv_line(&seat_text, "ACTIVE") else {
@@ -884,7 +885,7 @@ pub fn check_active_seat0_user(run_systemd: &Path, uid: u32, require_root_owner:
     }
 
     let session_path = run_systemd.join("sessions").join(active_session);
-    let Ok(sess_text) = read_bounded_regular_file(&session_path, require_root_owner) else {
+    let Ok(sess_text) = read_bounded_regular_file(&session_path, required_owner) else {
         return false;
     };
 
@@ -924,7 +925,7 @@ fn parse_kv_line<'a>(content: &'a str, key: &str) -> Option<&'a str> {
     None
 }
 
-fn read_bounded_regular_file(path: &Path, require_root_owner: bool) -> Result<String, ()> {
+fn read_bounded_regular_file(path: &Path, required_owner: u32) -> Result<String, ()> {
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 
     #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
@@ -950,7 +951,7 @@ fn read_bounded_regular_file(path: &Path, require_root_owner: bool) -> Result<St
     if !meta.is_file() {
         return Err(());
     }
-    if require_root_owner && meta.uid() != 0 {
+    if meta.uid() != required_owner {
         return Err(());
     }
     let mut buf = Vec::with_capacity(meta.len().min(MAX_STATE_FILE_BYTES as u64) as usize);
@@ -1238,8 +1239,11 @@ mod tests {
         )
         .unwrap();
 
-        assert!(check_active_seat0_user(&base, 1000, false));
-        assert!(!check_active_seat0_user(&base, 1001, false));
+        use std::os::unix::fs::MetadataExt;
+        let owner = std::fs::metadata(base.join("seats/seat0")).unwrap().uid();
+
+        assert!(check_active_seat0_user(&base, 1000, owner));
+        assert!(!check_active_seat0_user(&base, 1001, owner));
 
         // Remote session must be rejected even if ACTIVE_UID matches.
         std::fs::write(
@@ -1247,7 +1251,7 @@ mod tests {
             "UID=1000\nSEAT=seat0\nSTATE=active\nREMOTE=1\nCLASS=user\n",
         )
         .unwrap();
-        assert!(!check_active_seat0_user(&base, 1000, false));
+        assert!(!check_active_seat0_user(&base, 1000, owner));
 
         // Closing/online-not-active session must be rejected.
         std::fs::write(
@@ -1255,7 +1259,7 @@ mod tests {
             "UID=1000\nSEAT=seat0\nSTATE=online\nREMOTE=0\nCLASS=user\n",
         )
         .unwrap();
-        assert!(!check_active_seat0_user(&base, 1000, false));
+        assert!(!check_active_seat0_user(&base, 1000, owner));
 
         // Path traversal session ID must be rejected.
         std::fs::write(
@@ -1263,13 +1267,15 @@ mod tests {
             "ACTIVE=../evil\nACTIVE_UID=1000\n",
         )
         .unwrap();
-        assert!(!check_active_seat0_user(&base, 1000, false));
+        assert!(!check_active_seat0_user(&base, 1000, owner));
 
         let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
-    fn active_seat0_refuses_non_root_owned_file_when_require_root_owner_true() {
+    fn active_seat0_refuses_file_not_owned_by_required_owner() {
+        use std::os::unix::fs::MetadataExt;
+
         let base = std::env::temp_dir().join(format!(
             "rouge-bio-seat-owner-test-{}",
             std::process::id()
@@ -1287,23 +1293,14 @@ mod tests {
         )
         .unwrap();
 
-        // If the test happens to run as root, chown the seat file to UID 1000 so
-        // `require_root_owner = true` still exercises non-root file rejection.
-        if crate::dbus::effective_uid() == 0 {
-            use std::ffi::CString;
-            use std::os::unix::ffi::OsStrExt;
-            extern "C" {
-                fn chown(path: *const core::ffi::c_char, owner: u32, group: u32) -> core::ffi::c_int;
-            }
-            let c_seat = CString::new(seat_path.as_os_str().as_bytes()).unwrap();
-            let rc = unsafe { chown(c_seat.as_ptr(), 1000, 1000) };
-            assert_eq!(rc, 0, "chown seat0 to uid 1000 failed");
-        }
+        let file_uid = std::fs::metadata(&seat_path).unwrap().uid();
+        let other_uid = file_uid.wrapping_add(1);
 
-        // Positive control without root-owner check passes.
-        assert!(check_active_seat0_user(&base, 1000, false));
-        // With `require_root_owner = true`, non-root-owned seat file MUST be refused!
-        assert!(!check_active_seat0_user(&base, 1000, true));
+        // Positive control: file owned by the required owner passes.
+        assert!(check_active_seat0_user(&base, 1000, file_uid));
+        // Negative control: file NOT owned by the required owner MUST be refused
+        // (works identically as root, non-root, and inside single-UID user namespaces).
+        assert!(!check_active_seat0_user(&base, 1000, other_uid));
 
         let _ = std::fs::remove_dir_all(&base);
     }
@@ -1551,8 +1548,14 @@ mod tests {
         std::fs::create_dir_all(base.join("sessions")).unwrap();
         let poisoned_cgroup = base.join("nonexistent-poisoned-cgroup-root");
 
-        let resolver =
-            LinuxDbusPeerResolver::with_roots_allow_nonroot_state(control, &base, &poisoned_cgroup);
+        use std::os::unix::fs::MetadataExt;
+        let state_owner = std::fs::metadata(&base).unwrap().uid();
+        let resolver = LinuxDbusPeerResolver::with_roots_and_state_owner(
+            control,
+            &base,
+            &poisoned_cgroup,
+            state_owner,
+        );
 
         // Verify EXACT refusal reasons (not just generic PermissionDenied).
         let err_msg = |r: Result<PeerIdentity, AuthError>| match r {
