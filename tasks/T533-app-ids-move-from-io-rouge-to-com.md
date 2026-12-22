@@ -1,11 +1,11 @@
 ---
 id: T533
 title: App ids move from io.rouge to com.rougeos
-status: queued
-owner: coordinator
+status: in-progress
+owner: namespace agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:44Z
+updated: 2026-12-22T22:20Z
 ---
 
 ## Goal
@@ -22,3 +22,9 @@ The launch work's own strings (the error names an app answers with on the bus) m
 
 - [ ] No io.rouge left under kit/ and desktop/ on main; the full workflow green on the change
 - [ ] kit/docs/changes.md tells an app's author the namespace and that an id under the old one must move
+
+## Log
+
+- 2026-12-22T22:20Z assigned: namespace agent
+- 2026-12-22T22:20Z Handed out, now that the bar's branch has landed: 94 lines in 35 files under kit/ and desktop/ on main today. On its own branch, kit/t533-namespace; one remote job, then the coordinator gives its run. The launch work's two branches and the system values' touch a few of the same files and merge main after it.
+- 2026-12-22T22:20Z started
