@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-22T16:59Z
+updated: 2026-12-22T17:45Z
 ---
 
 ## Goal
@@ -99,3 +99,5 @@ When the app is built: a design for each (Q205, Q206), with the OS coordinator w
   - The cache can still read and then discard an oversized favorite. Hints stop after the first visible set and run one at a time. Reopen after closing all windows and measuring first display presentation still depend on Kit.
 - 2026-12-22T16:59Z Kit landed the shared Table in 8197b0d9. Reviewed the Files diff against its main parent. Only the Files app, its lock entries and one behavior test registration differ.
   - Authorized one combined workflow with the Settings test fixtures. The Files preview remains on its own branch.
+- 2026-12-22T17:45Z The separate T552 test reopened Files 30 times in one process. All 31 first draws including the initial one showed the right 20 rows. The test waited for the directory event before asking to reopen. Median time from that request was 16.37 ms and p95 was 27.16 ms.
+  - Private dirty memory rose from 50,800 KiB after one close to 163,296 KiB after 30. Two watches throughout. T552 is isolating the cause with Kit aware via T541. A normal second launch is still to test.
