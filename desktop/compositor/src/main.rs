@@ -18,6 +18,7 @@ mod session;
 mod shape;
 mod shell;
 mod state;
+mod touchpad;
 mod udev;
 
 use std::{path::PathBuf, sync::Arc, time::Instant};

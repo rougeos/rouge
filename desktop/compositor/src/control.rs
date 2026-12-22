@@ -2,8 +2,9 @@
 //! `XDG_RUNTIME_DIR` (`$WAYLAND_DISPLAY.control`, mode 0600), off unless
 //! `--control` is given. It speaks JSON lines, one request and one answer a
 //! line. It reads only: nothing here injects input or changes the desktop,
-//! except `set_scale` and `set_scrolling` (development tools: the display's
-//! scale and the finger's scrolling, until settings exist), and `test_click`, `test_drag`, `test_key`,
+//! except `set_scale`, `set_scrolling` and `set_touchpad` (development
+//! tools: the display's scale, the finger's scrolling and the touchpads,
+//! until settings exist), and `test_click`, `test_drag`, `test_key`,
 //! `test_scroll` and `close`,
 //! which answer only on the headless backend started with
 //! `ROUGE_COMPOSITOR_TEST_INPUT=1`, for the check.
@@ -21,6 +22,12 @@
 //!                       times, the last frames, the last frame's filters
 //!   {"cmd":"scale"}     each output's scale, its default and what that
 //!                       was made from (scale.rs)
+//!   {"cmd":"touchpad"} the touchpads' settings (touchpad.rs), the defaults,
+//!                       and what they did on each touchpad
+//!   {"cmd":"set_touchpad","tap_to_click":true}  any of tap_to_click,
+//!                       tap_and_drag, natural_scrolling, disable_while_typing
+//!                       set now on every touchpad; "default":true alone for
+//!                       the defaults
 //!   {"cmd":"scrolling"} how a finger's travel becomes scroll distance
 //!                       (scroll.rs): `gain`, `v_half`, the defaults
 //!   {"cmd":"set_scrolling","gain":1.2,"v_half":130}  either or both set
@@ -90,6 +97,17 @@ enum Request {
     Scale,
     /// An output's scale set: a number, or "default".
     SetScale { scale: Option<Value>, output: Option<String>, way: Option<String>, nudge: Option<bool> },
+    /// The touchpads' settings (touchpad.rs).
+    Touchpad,
+    /// Any of them set, or `default: true` for all of them back to the
+    /// defaults (alone).
+    SetTouchpad {
+        tap_to_click: Option<bool>,
+        tap_and_drag: Option<bool>,
+        natural_scrolling: Option<bool>,
+        disable_while_typing: Option<bool>,
+        default: Option<bool>,
+    },
     /// How a finger's travel becomes scroll distance (scroll.rs, `Feel`).
     Scrolling,
     /// Its values set, either or both: `gain`, `v_half`, or "default" for
@@ -576,6 +594,32 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 Err(e) => json!({"ok": false, "error": e}),
             }
         }
+        Request::Touchpad => json!({"ok": true, "touchpad": touchpad_report(state)}),
+        Request::SetTouchpad { tap_to_click, tap_and_drag, natural_scrolling, disable_while_typing, default } => {
+            let given = [tap_to_click, tap_and_drag, natural_scrolling, disable_while_typing];
+            let any = given.iter().any(Option::is_some);
+            let settings = match default {
+                Some(true) if !any => Ok(crate::touchpad::Settings::DEFAULT),
+                Some(_) => Err("default is true, and alone"),
+                None if !any => Err("give tap_to_click, tap_and_drag, natural_scrolling or disable_while_typing (true or false), or default: true"),
+                None => {
+                    let mut s = state.touchpad;
+                    for (name, v) in crate::touchpad::Settings::NAMES.iter().zip(given) {
+                        if let Some(on) = v {
+                            s.set(name, on);
+                        }
+                    }
+                    Ok(s)
+                }
+            };
+            match settings {
+                Ok(s) => {
+                    state.set_touchpad(s);
+                    json!({"ok": true, "touchpad": touchpad_report(state)})
+                }
+                Err(e) => json!({"ok": false, "error": e}),
+            }
+        }
         Request::Scrolling => json!({"ok": true, "scrolling": scrolling_report(state)}),
         Request::SetScrolling { gain, v_half } => {
             let cur = state.scroll_feel;
@@ -783,6 +827,25 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
 }
 
 /// What `scale` says of the output.
+/// The touchpads' settings, the defaults, and what they did on each
+/// touchpad there is (none headless).
+fn touchpad_report(state: &Comp) -> Value {
+    let named = |s: crate::touchpad::Settings| {
+        crate::touchpad::Settings::NAMES.iter().map(|n| (n.to_string(), json!(s.get(n)))).collect::<serde_json::Map<_, _>>()
+    };
+    let devices: Vec<Value> = state
+        .touchpad_devices()
+        .into_iter()
+        .map(|(name, a)| {
+            json!({"name": name, "applied": {
+                "tap_to_click": a.tap_to_click, "tap_and_drag": a.tap_and_drag,
+                "natural_scrolling": a.natural_scrolling, "disable_while_typing": a.disable_while_typing,
+            }})
+        })
+        .collect();
+    json!({"settings": named(state.touchpad), "default": named(crate::touchpad::Settings::DEFAULT), "devices": devices})
+}
+
 /// The feel of finger scrolling: its values and the defaults.
 fn scrolling_report(state: &Comp) -> Value {
     let (f, d) = (state.scroll_feel, crate::scroll::Feel::DEFAULT);

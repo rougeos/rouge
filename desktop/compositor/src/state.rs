@@ -270,6 +270,9 @@ pub struct Comp {
     /// finger's recent movements it is measured from.
     pub scroll_feel: crate::scroll::Feel,
     pub scroll_speed: crate::scroll::Speed,
+    /// The touchpads' settings (touchpad.rs), applied to each one the
+    /// input library has (udev.rs).
+    pub touchpad: crate::touchpad::Settings,
     /// Each client's last ping, and whether it answers (T120), by its
     /// connection: one record however many xdg_wm_base it binds, and none
     /// for a client gone.
@@ -433,6 +436,7 @@ impl Comp {
             test_fault: None,
             scroll_feel: crate::scroll::Feel::DEFAULT,
             scroll_speed: Default::default(),
+            touchpad: crate::touchpad::Settings::DEFAULT,
             pings: Default::default(),
             ping_delay: PING_DELAY,
             focus_return: None,
