@@ -124,6 +124,18 @@ thread_local! {
     static ANCHORED: RefCell<Vec<(NodeId, Option<NodeId>, [f32; 4])>> = const { RefCell::new(Vec::new()) };
     /// Something was reported since the popups last followed.
     static DIRTY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The window the popups hang from, to wake its loop: a popup's new content is laid out, and
+    /// what a layout reported is followed, only at the window's next poll.
+    static WINDOW: RefCell<Option<WindowHandle>> = const { RefCell::new(None) };
+}
+
+/// The window's loop runs its poll again soon (`poll`, which then follows what was reported).
+fn wake() {
+    WINDOW.with(|w| {
+        if let Some(w) = w.borrow().as_ref() {
+            w.wake_app();
+        }
+    });
 }
 
 /// Where each node drawn in a popup has its points: which popup overlay it is in (from the last
@@ -199,6 +211,7 @@ pub(crate) fn bind(window: &WindowHandle) {
     });
     eprintln!("kit: overlays in surfaces of their own: on (native popups here: {})", host.is_native_supported());
     ST.with(|s| s.borrow_mut().host = Some(host));
+    WINDOW.with(|w| *w.borrow_mut() = Some(window.clone()));
 }
 
 /// Whether `o` opens in a popup: an overlay placed against a node or a point (a context menu)
@@ -252,13 +265,24 @@ pub(crate) fn want(id: NodeId, o: &Overlay, anchor: String, content: El, watch: 
 /// The popups follow what was reported since they last did, when the state is free and the host
 /// is in: not while the host steps a popup (whose layout runs then), which `poll` makes up for.
 fn follow() {
-    ST.with(|s| {
-        let Ok(mut s) = s.try_borrow_mut() else { return };
-        if s.host.is_some() && DIRTY.take() {
+    let deferred = ST.with(|s| {
+        let Ok(mut s) = s.try_borrow_mut() else { return DIRTY.get() };
+        if s.host.is_none() {
+            return DIRTY.get();
+        }
+        if DIRTY.take() {
             apply(&mut s);
             sync(&mut s, true);
         }
+        false
     });
+    // Not now: at the window's next poll, which is asked for.
+    if deferred {
+        if tracing() {
+            eprintln!("kit: overlay-follow deferred wall={:.1}", crate::now_ms());
+        }
+        wake();
+    }
 }
 
 /// What the popups' layouts reported, into the state: each content's size, and each anchor (one
@@ -408,13 +432,25 @@ fn root(id: NodeId, content: El, margin: f32, held: Option<f32>) -> El {
 /// layout, where the view has not run again).
 fn sync(s: &mut State, opening_only: bool) {
     let Some(host) = s.host.as_mut() else { return };
+    // A new content is laid out in its popup at the window's next poll, and its size followed then.
+    let mut woken = false;
     for (&id, w) in &s.wanted {
-        let Some(anchor) = s.anchors.get(&id).copied() else { continue };
+        let Some(anchor) = s.anchors.get(&id).copied() else {
+            if let Some(t) = s.since.get(&id).filter(|_| tracing() && !s.shown.contains_key(&id)) {
+                eprintln!("kit: overlay-step id={id} no-anchor ms={:.2}", t.elapsed().as_secs_f64() * 1e3);
+            }
+            continue;
+        };
         // One inside another: once its parent's popup is open, in that popup's room.
         let parent = match w.parent {
             Some(p) => match s.shown.get(&p) {
                 Some(sh) => Some((sh.popup, sh.size)),
-                None => continue,
+                None => {
+                    if let Some(t) = s.since.get(&id).filter(|_| tracing() && !s.shown.contains_key(&id)) {
+                        eprintln!("kit: overlay-step id={id} no-parent ms={:.2}", t.elapsed().as_secs_f64() * 1e3);
+                    }
+                    continue;
+                }
             },
             None => None,
         };
@@ -441,6 +477,7 @@ fn sync(s: &mut State, opening_only: bool) {
                     let size = [fitted.0, fitted.1];
                     let asked = placement(&w.overlay, anchor, size, room);
                     s.shown.insert(id, Shown { popup: handle.id(), asked, size, margin, held: None });
+                    woken = true;
                 } else if let PopupOutcome::FallbackInWindow(reason) = outcome {
                     eprintln!("kit: overlay {id}: no popup ({reason:?})");
                 }
@@ -455,8 +492,12 @@ fn sync(s: &mut State, opening_only: bool) {
             }
             if !opening_only {
                 host.set_content(sh.popup, root(id, w.content.clone(), sh.margin, sh.held));
+                woken = true;
             }
         }
+    }
+    if woken {
+        wake();
     }
 }
 
@@ -595,7 +636,10 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
                 _ => {}
             }
         }
-        // A content held, or let go: drawn again at its new height.
+        // A content held, or let go: drawn again at its new height, at the next poll.
+        if !reheld.is_empty() {
+            wake();
+        }
         if let Some(host) = s.host.as_mut() {
             for node in reheld {
                 if let (Some(sh), Some(w)) = (s.shown.get(&node), s.wanted.get(&node)) {

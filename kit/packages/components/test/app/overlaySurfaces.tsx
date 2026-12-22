@@ -44,9 +44,9 @@ const TRANSFORM: MenuEntry[] = [
   { value: "title", label: "Capitalize" },
 ];
 const TRANSFORM_WIDE: MenuEntry[] = [
-  { value: "upper", label: "Make Upper Case, Everywhere" },
-  { value: "lower", label: "Make Lower Case, Everywhere" },
-  { value: "title", label: "Capitalize Every Word" },
+  { value: "upper", label: "Make Upper Case, Everywhere in the Document" },
+  { value: "lower", label: "Make Lower Case, Everywhere in the Document" },
+  { value: "title", label: "Capitalize Every Word of the Selection" },
 ];
 
 const SIZES = [
