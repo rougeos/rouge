@@ -1605,6 +1605,28 @@ def part_fp():
            f"{r.get('leaks', {}).get('touched_dirs')}\n" + json.dumps(i, indent=1)[:5000]
            + "\nother user: " + json.dumps(o, indent=1)[:2000])
 
+    # F10: the kind of file the installed app declares is found for it
+    # (T564): Flatpak's trigger built the cache of the exported entries.
+    kd = r.get("kinds", {})
+    gio_rc, gio_out = (kd.get("gio") or [1, ""])[:2]
+    listed, inside_reg = [], False
+    for line in gio_out.splitlines():
+        if line.startswith("Registered applications:"):
+            inside_reg = True
+        elif inside_reg and line.startswith("\t"):
+            listed.append(line.strip())
+        else:
+            inside_reg = False
+    cache_ok = "application/x-rouge-test=org.rouge.Test.desktop;" in (kd.get("cache") or "").splitlines()
+    kinds_ok = gio_rc == 0 and "org.rouge.Test.desktop" in listed and cache_ok
+    record("F10", "After an app is installed for the user, the kind of file it declares is found for it",
+           "the app's exported desktop entry declares application/x-rouge-test; after the install, the user "
+           "installation's exports/share/applications holds a mimeinfo.cache (written by Flatpak's trigger with "
+           "the image's update-desktop-database) that names the entry for that kind, and gio mime for that kind, "
+           "run in the user's session, lists org.rouge.Test.desktop among the registered applications",
+           kinds_ok,
+           f"cache names it {cache_ok}; gio rc {gio_rc}, registered {listed}\n" + json.dumps(kd, indent=1)[:4000])
+
     # F3: run with the patch; remove.
     ru = r.get("run", {})
     rm = r.get("remove", {})
