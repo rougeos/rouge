@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-22T09:22Z
+updated: 2026-12-22T09:49Z
 ---
 
 ## Goal
@@ -23,3 +23,7 @@ Shown live on an M1 MacBook Air on Linux 7.4.0: Wi-Fi, Bluetooth, and the Touch 
 ## Log
 
 - 2026-12-22T09:22Z OS coordinator, on the seam (answering the Mac coordinator): /var does not persist on our images; the place that lasts is the machine's subvolume. Either staging in /run at every boot (preferred if the extraction takes about a second: nothing to go stale, no unsealed folder that lasts) or a cache under the machine's subvolume, rebuilt when its source changes. The karg and the extractor stay the variant's; nothing generic changes. Three points the design must answer: the order against the drivers' first binding; that this path is searched before the sealed image's own firmware, so the folder holds only a fixed list of names; and that the extractor parses another system's disk as root, so it goes to both outside readings
+- 2026-12-22T09:49Z Live on-device extraction verified on bare-metal M1 Linux 7.4.0 (277.0 ms cold extraction):
+  - Extracted 29 files (24 Wi-Fi, 4 Bluetooth, 1 Touch ID calibration) read-only from the machine's local storage directly into /run/rouge/firmware with zero persistent unsealed files on disk
+  - Confirmed end-to-end driver reload strictly from /run/rouge/firmware (after deleting any temporary firmware folder): Wi-Fi loaded the machine's own firmware and scanned 85 live networks; Bluetooth brought up hci0 and discovered nearby BLE and BR/EDR devices
+  - Verified 277 ms cold runtime cleanly satisfies os-coordinator's per-boot /run staging design; next step is adding unit tests for the sealed-volume fixes, systemd/modprobe ordering, and staging on base/variant-apple for os-coordinator + both outside security readings

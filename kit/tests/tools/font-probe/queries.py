@@ -1,36 +1,41 @@
 #!/usr/bin/env python3
-"""What the renderer asks fontconfig for a script it lacks, asked the same way (T251).
+"""What the renderer asks fontconfig for a script it lacks, asked the same way (T251, T371).
 
-The renderer's font library (fontique 0.12, under rune-text at main's pin) asks fontconfig in
-process, not through fc-match, and differently from it:
+The renderer (rune-text-fonts, system_fonts/fontconfig_ffi.rs, `fallback_family_files`, at
+the pin and with our patch `fallback-query-sans-serif`) asks fontconfig in process, not through
+fc-match:
 
-- the fallback for a script: a pattern holding only the script's sample characters as a charset
-  (and the language when one is known; kit sets none, so Hebrew, Arabic, Thai and Devanagari are
-  asked with none, and Han with zh-CN), then FcConfigSubstitute and FcFontMatch. FcDefaultSubstitute
-  is not called, so no family, weight or language is added to the pattern. The answer is one family.
+- the fallback for a script: a pattern holding the family `sans-serif` (our patch; before it, no
+  family at all), the script's sample characters as a charset (system_fonts/fontconfig_ffi/
+  samples.rs), and the text's language only when it is one written in that script
+  (rune-text-types, locale.rs, `canonical_locale`: an interface in English adds none), then
+  FcConfigSubstitute, FcDefaultSubstitute and FcFontSort. The
+  first family that covers the whole sample is the answer. (The renderer also prefers, among
+  equal coverage, a face with the script's OpenType layout; this does not.)
 - the files of a family: FcFontSort on the family name alone, the same way, up to the first face
   of another family. The renderer keeps the first 16 files of a script's fallback.
 
-The samples are fontique's own (src/script.rs): Hebrew's is its cantillation marks, Arabic's its
-number signs, not letters. So a fontconfig rule keyed on a language does not reach these queries,
-and fc-match answers another question.
+Without a family, the system's preferences for sans-serif and its rules keyed on a language never
+apply, and the first face that covers the sample wins: on the image, DejaVu Sans for Hebrew and
+Arabic, FreeSerif for Thai and FreeSans for Devanagari (`--no-family` asks that way).
 
     queries.py                 # every script below
     queries.py Hebr ja:Hani    # some; LANG:SCRIPT asks with a language
+    queries.py --no-family     # as the renderer asked before the patch
 
 Needs python3 and libfontconfig; no session."""
 import ctypes
 import ctypes.util
 import sys
 
-# fontique 0.12.0, src/script.rs.
+# The renderer's own samples (rune-text-fonts, system_fonts/fontconfig_ffi/samples.rs).
 SAMPLES = {
-    "Hebr": "\u0591\u0592\u0593\u0594\u0595\u0596\u0597\u0598\u0599\u059a\u059b\u059c\u059d\u059e\u059f\u05a0",
-    "Arab": "\u0600\u0601\u0602\u0603\u0604\u0606\u0607\u0608\u0609\u060a\u060b\u060d\u060e\u060f\u0610\u0611",
-    "Thai": "กขฃคฅฆงจฉชซฌญฎฏฐ",
-    "Deva": "\u0900\u0901\u0902ःऄअआइईउऊऋऌऍऎए",
+    "Hebr": "אבגדהוזחטיכלמנסעפצקרשת",
+    "Arab": "ابتثجحخدذرزسشصضطظعغفقكلمنهوي",
+    "Thai": "กขฃคฅฆงจ",
+    "Deva": "\u0900\u0901\u0902ःऄअआइ",
     "Hani": "今",
-    "Hira": "ぁあぃいぅうぇえぉおかがきぎくぐ",
+    "Hira": "ぁあぃいぅうぇえ",
     "Hang": "가",
 }
 # What the renderer asks for each line of the probe (the CJK route passes the text's language).
@@ -48,6 +53,8 @@ for name, res, args in [
     ("FcFontSort", P, [P, P, ctypes.c_int, P, ctypes.POINTER(ctypes.c_int)]), ("FcFontRenderPrepare", P, [P, P, P]),
     ("FcPatternGetString", ctypes.c_int, [P, ctypes.c_char_p, ctypes.c_int, ctypes.POINTER(ctypes.c_char_p)]),
     ("FcPatternGetInteger", ctypes.c_int, [P, ctypes.c_char_p, ctypes.c_int, ctypes.POINTER(ctypes.c_int)]),
+    ("FcPatternGetCharSet", ctypes.c_int, [P, ctypes.c_char_p, ctypes.c_int, ctypes.POINTER(P)]),
+    ("FcCharSetHasChar", ctypes.c_int, [P, ctypes.c_uint32]), ("FcDefaultSubstitute", None, [P]),
 ]:
     f = getattr(fc, name)
     f.restype, f.argtypes = res, args
@@ -68,20 +75,39 @@ def get(pattern, key, kind=str):
     return i.value if fc.FcPatternGetInteger(pattern, key.encode(), 0, ctypes.byref(i)) == 0 else None
 
 
-def fallback(script, lang):
+def covered(pattern, text):
+    cs = P()
+    if fc.FcPatternGetCharSet(pattern, b"charset", 0, ctypes.byref(cs)) != 0:
+        return 0
+    return sum(1 for ch in text if fc.FcCharSetHasChar(cs, ord(ch)))
+
+
+def fallback(script, lang, family="sans-serif"):
     p = fc.FcPatternCreate()
+    if family:
+        fc.FcPatternAddString(p, b"family", family.encode())
     if lang:
         ls = fc.FcLangSetCreate()
         fc.FcLangSetAdd(ls, lang.encode())
         fc.FcPatternAddLangSet(p, b"lang", ls)
     cs = fc.FcCharSetCreate()
-    for ch in SAMPLES[script]:
+    sample = SAMPLES[script]
+    for ch in sample:
         fc.FcCharSetAddChar(cs, ord(ch))
     fc.FcPatternAddCharSet(p, b"charset", cs)
     fc.FcConfigSubstitute(CONFIG, p, 0)
+    fc.FcDefaultSubstitute(p)
     r = ctypes.c_int()
-    m = fc.FcFontMatch(CONFIG, p, ctypes.byref(r))
-    return get(m, "family") if m else None
+    fs = ctypes.cast(fc.FcFontSort(CONFIG, p, 0, None, ctypes.byref(r)), ctypes.POINTER(FcFontSet)).contents
+    # The first family that covers the most of the sample, in fontconfig's order.
+    best, best_n = None, -1
+    for i in range(fs.nfont):
+        n = covered(fs.fonts[i], sample)
+        if n > best_n:
+            best, best_n = get(fs.fonts[i], "family"), n
+        if n == len(sample):
+            break
+    return best
 
 
 def family_files(name):
@@ -100,9 +126,11 @@ def family_files(name):
 
 
 def main():
-    for q in sys.argv[1:] or DEFAULT:
+    args = sys.argv[1:]
+    generic = None if "--no-family" in args else "sans-serif"
+    for q in [a for a in args if a != "--no-family"] or DEFAULT:
         lang, _, script = q.rpartition(":")
-        family = fallback(script, lang or None)
+        family = fallback(script, lang or None, generic)
         if not family:
             print(f"{q}: no answer")
             continue

@@ -5,7 +5,7 @@ status: done
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T09:03Z
+updated: 2026-12-22T10:08Z
 ---
 
 ## Goal
@@ -455,6 +455,11 @@ Lean: 1
   - The lock's 127 outside packages are unchanged, so the npm sources stand.
   - G7 judges a framed window's lower corners against 18.
 - 2026-12-22T09:03Z t257-image: base/kit-root pushed (794ab75d, the root-workspace pin 152a5462) on the kit coordinator's 'pin: go'. Full run 51017273529, no job named.
+- 2026-12-22T09:51Z t257-image: paused at the owner's request (09:51Z): nothing local runs; only the wait on GitHub run 51017273529 continues.
+- 2026-12-22T10:08Z t257-image: run 51017273529 (pin 152a5462) was red on G7's new corner check only. The test was at fault: the window opened with --title-bar hidden has no frame of ours.
+  - Fixed in b668f3b9: the session's demo is closed, and a framed demo is opened and kept.
+  - Full run 51029963631.
+  - The resolver's unit test runs in both lint jobs, about 0.3 to 0.6 s.
 
 ## Result
 

@@ -14,7 +14,7 @@ kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
   canvas-reload windows inline-text table-columns shell shell-feed images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling shell-appearance patches blur min-size focus-at-start assistive session-start
-  fallback-fonts template scroll-points flick drawn-on word-breaks gpu-pictures pseudo-entries start-failures live-query window-size closing back-to-back)
+  fallback-fonts image-fonts template scroll-points flick drawn-on word-breaks gpu-pictures pseudo-entries start-failures live-query window-size closing back-to-back)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -155,6 +155,8 @@ if want assistive; then part timeout 300 python3 packages/components/test/assist
 # Text in a script no loaded font covers draws in its fallback font from its first frame, in fresh
 # starts held to two loaded cores; UNJUDGED without a Hebrew and an Arabic font (T356).
 if want fallback-fonts; then part timeout 400 python3 packages/components/test/fallback_fonts.py || failed=$((failed + $?)); fi
+# The image's fonts, pulled by digest by the workflow (tests/ci/image_fonts.py); UNJUDGED without them (T371).
+if want image-fonts; then part timeout 900 python3 packages/components/test/image_fonts.py || failed=$((failed + $?)); fi
 # Every canvas entry of the library and of the Tasks app in the pseudo-language: no word the library
 # writes by itself is left in English (T170).
 if want pseudo-entries; then part timeout 900 python3 packages/components/test/pseudo_entries.py || failed=$((failed + $?)); fi
