@@ -35,7 +35,7 @@ overlay's and the grown overlay's checks, removed with them (T194, 2026-12-22):
 - `bar-center.overlay.press-takes-nothing`: a press on the pill moves no focus and changes
   nothing.
 - `bar-center.overlay.in-place`: another kind while the pill is out changes its content and name;
-  the pill keeps its place and size in every frame, and there is never a second status.
+  the pill keeps its place and size in every frame, and once it has changed there is one status.
 - `bar-center.overlay.leaves`: it goes back after its time and is gone.
 - `bar-center.panel.lower-row`: a change while the panel is out shows in the panel's lower row,
   as a status; the pill does not come out.
@@ -105,7 +105,14 @@ def holds(a):
 
 
 def statuses(a):
-    return [n.get("id") for n in walk(node(a, "bc")) if n.get("role") == "status"]
+    return [n.get("id") for n in walk(a.tree()) if n.get("role") == "status" and str(n.get("id")).startswith("bc-")]
+
+
+def pointer_away(a):
+    """The pointer on the line under the buttons, away from the bar's middle (a pointer left where
+    the pill was would be over the panel when it comes out, and hold it there)."""
+    x, y = centre(a, "bc-holds")
+    pointer("move", int(x), int(y))
 
 
 def title_checks(a):
@@ -176,13 +183,14 @@ def overlay_checks(a):
     after = node(a, "bc-overlay")
     check("bar-center.overlay.press-takes-nothing", not any(str(i).startswith("bc-overlay") for i in focused(a))
           and before.get("label") == after.get("label"), [focused(a), before.get("label"), after.get("label")])
+    pointer_away(a)
 
     # Another kind while it is out: the content and its name change in place, one pill.
     record(a)
     a.inspect.act("bc-brightness", "press")
     renamed = wait_for(lambda: node(a, "bc-overlay").get("label") == "Brightness, 81%")
-    one = statuses(a)
     fs = frames(a, 0.5)
+    one = statuses(a)
     rects = [rect(nodes, OVERLAY_SHAPE) for _, nodes in fs if rect(nodes, OVERLAY_SHAPE)]
     moved = max((max(abs(r[i] - REST[i]) for i in range(4)) for r in rects), default=None)
     check("bar-center.overlay.in-place", bool(renamed) and len(one) == 1 and len(rects) >= 2 and moved is not None and moved < 0.5,
@@ -236,8 +244,7 @@ def pointer_checks(a):
     compact = [k for i, k in enumerate(order) if k and (i == 0 or k != order[i - 1])]
     check("bar-center.pointer.sends-pill-back", bool(panel) and not node(a, "bc-overlay") and compact[:1] == ["pill"] and compact[-1:] == ["panel"],
           {"holds": holds(a), "status": bool(node(a, "bc-overlay")), "under the bar, in order": compact})
-    x, y = centre(a, "bc-holds")
-    pointer("move", int(x), int(y))
+    pointer_away(a)
     wait_for(lambda: holds(a) == "rest", tries=20)
 
 
@@ -249,8 +256,7 @@ def main():
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.3)
-        x, y = centre(a, "bc-holds")
-        pointer("move", int(x), int(y))
+        pointer_away(a)
         title_checks(a)
         overlay_checks(a)
         panel_checks(a)
