@@ -7245,20 +7245,49 @@ def first_place(renderer, target, work):
 
 
 # Each step's time on a hosted arm64 runner, pixman and gles, in seconds
-# (T365: measured on run 50928386798, less the decoding time saved since).
-# Only for sharing the steps out evenly: a step missing here counts as
-# DEFAULT_SECONDS, and the check prints each step's time to refresh these.
+# (T365: measured on run 50933242678; the first gles step of each part there
+# paid llvmpipe's first start, and has its earlier time). Only for sharing
+# the steps out evenly: a step missing here counts as DEFAULT_SECONDS, and
+# the check prints each step's time to refresh these.
 STEP_SECONDS = {
-    "modes": (137, 139), "stuck": (51, 53), "painter": (38, 39), "scale_follow": (34, 41),
-    "scale_follow_review": (27, 31), "scale_ways": (21, 25), "scale_review": (21, 24), "cursors": (19, 22),
-    "shape_review": (17, 17), "scale_cost": (15, 13), "server_frames": (11, 13), "pieces_review": (11, 12),
-    "shell": (11, 11), "lesser": (11, 11), "stage1": (10, 10), "run": (8, 9), "scales": (7, 8), "shapes": (7, 8),
-    "session_ready": (5, 6), "first_place": (5, 5), "shadow_reach": (4, 5), "first_click": (4, 4), "pieces": (4, 4),
-    "protocol": (3, 4), "window_frames": (2, 3), "layer_first": (2, 2), "popup_grabs": (2, 2), "faults": (1, 1),
-    "control_file": (1, 2), "cascade": (1, 1), "bad_options": (2, 2),
+    "modes": (138, 138), "painter": (66, 41), "stuck": (51, 51), "scale_follow": (31, 31),
+    "scale_follow_review": (28, 28), "cursors": (26, 26), "scale_review": (21, 22), "scale_ways": (19, 20),
+    "shape_review": (17, 17), "scale_cost": (18, 12), "pieces_review": (11, 12), "server_frames": (11, 12),
+    "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (7, 8), "scales": (7, 7),
+    "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
+    "shadow_reach": (3, 3), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "window_frames": (2, 3),
+    "popup_grabs": (2, 2), "control_file": (1, 2), "faults": (1, 1),
 }
 DEFAULT_SECONDS = 15
 SHARD_TOTAL = [0]
+
+
+def warm_up(renderer, target, work):
+    """Not a check (T365): a compositor started and stopped on this renderer,
+    with a window drawn and a picture taken, so that the first step to run on
+    it does not pay the renderer's first start in its own timings (on a
+    runner, llvmpipe's first start took 3.7 s to ready and 200 ms to a first
+    frame, and failed a 50 ms check). In one order, `run` first, the steps had
+    this without asking; in parts, any step can come first."""
+    rt = os.path.join(work, renderer + "-warm-up")
+    os.mkdir(rt, 0o700)
+    t0 = time.monotonic()
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-warm")
+    client = None
+    try:
+        client = subprocess.Popen(
+            [os.path.join(target, "examples", "test-client"), "64", "64", "336699", "warm-up"],
+            env=cenv, stdout=subprocess.DEVNULL)
+        wait_for(lambda: any(w["mapped"] for w in ask(ctl, {"cmd": "windows"})["windows"]))
+        ask(ctl, {"cmd": "picture"})
+    except Exception as e:
+        print(f"    NOTE warm-up {renderer}: {e!r}", flush=True)
+    finally:
+        if client:
+            client.terminate()
+            client.wait(5)
+        stop(comp, log)
+    print(f"--- warm-up {renderer}: {time.monotonic() - t0:.1f} s (not a check)", flush=True)
 
 
 def shard_of(units, spec):
@@ -7315,7 +7344,11 @@ def main():
         real_sleep(s)
     time.sleep = counted_sleep
     with tempfile.TemporaryDirectory(prefix="rouge-compositor-check-") as work:
+        warmed = set()
         for r, step in units:
+            if r and r not in warmed:
+                warmed.add(r)
+                warm_up(r, a.target, work)
             print(f"--- step {r or 'any'} {step.__name__}", flush=True)
             SLEPT.update(fixed=0.0, poll=0.0)
             DECODED.update(n=0, s=0.0)
