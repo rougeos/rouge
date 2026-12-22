@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-22T12:49Z
+updated: 2026-12-22T14:29Z
 ---
 
 ## Goal
@@ -194,3 +194,4 @@ What starts without waiting for you: every account gets its own subordinate ID r
   - Six leans stand. The second is changed by the owner's remark: no terminal of the desktop is assumed; a terminal is scoped to a dev environment, or the terminal we ship knows about them.
   - The owner's question (could a Flatpak app run and manage only its own containers, in a similar sandbox) is Q181 and has a trial of its own, T475, placed before the socket is turned on: the socket is the whole of a person's power, so what it is given to is decided first.
   - Left on this task: the per-user socket for the person's own tools, and the graphics card in a container on the lab desktop
+- 2026-12-22T14:29Z Coordinator: nothing running on this task now. Its trial of containers for sandboxed apps (T475) has its answer with the owner; what is left here is the graphics card's device description (C4) and removing root's API socket from the presets, both batched with the next change to the image
