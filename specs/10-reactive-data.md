@@ -19,8 +19,8 @@ The database layer refreshes affected snapshots before notifying any subscriber.
 Suppose a window shows a list of notes and an editor for the selected note.
 
 1. The list and editor controllers read the titles and the selected note through live queries. The window can store a selection ID. It derives the selected row from the query.
-2. While the user types a title, the editor holds a draft. On submission it validates the text and calls a write function. It can discard a cancelled draft without undoing a database change.
-3. The writer changes the note and any related rows in a transaction. After commit the database layer publishes the affected tables once. A rollback causes no refresh.
+2. While the user types a title, the editor saves the draft separately from the published title. Confirming validates and promotes the edit. Cancelling removes the draft and leaves the published title alone.
+3. The writer changes the note, consumes the corresponding draft and updates related rows in one transaction. After commit the database layer publishes the affected tables once. A rollback causes no refresh.
 4. Both queries refresh before the UI is notified. The new title reaches the list and editor together. An unchanged result keeps its identity, so its subscribers can skip rendering.
 5. An incoming sync operation uses the same write path. The controller never needs a second command to update a list in memory.
 
@@ -28,9 +28,74 @@ The UI can cache **derived results**. A cache entry can be discarded and recreat
 
 For a file browser, the filesystem still owns file contents and directory entries. A SQLite index can be rebuilt from it. Likewise, a setting controlled by an OS service comes from that service. A live query over a local cache does not give the cache authority to change the underlying resource.
 
+## Reopening with work intact
+
+**Decided by the owner, 2026-12-21 ([D501](../decisions/D501-restoring-work-in-apps.md), T412).** Reopening should restore almost exactly what the person was doing. Drive meaningful working state from the database wherever possible. Derive a screen from the saved facts that explain why the user is there. Leave momentary interactions in memory.
+
+The test for a new screen is simple. If the app restarted between this action and the next, what would the person have to retype, find or arrange again?
+
+| Kind | Examples | On reopening |
+| --- | --- | --- |
+| Work in progress | An unsent reply, recipients, quoted message, attachment references, a partially answered form | Recover the work in the same context. Keep it separate from submitted content. |
+| A choice about the workspace | Open windows and tabs, selected folder or conversation, preferred panel sizes, position in a long thread | Restore the choice. Resolve references against current data. |
+| A result that can be computed | Next onboarding question, unread count, whether a narrow window can show two panels | Compute it from current facts in the first render. |
+| An interaction in progress | Open dropdown, hover, pressed button, divider under the pointer, input method candidate list | Start neutral. A restart must never activate the control. |
+
+The following is an **implementation proposal**. The examples describe checks for real apps. They do not mean that the framework or the prototypes already restore this state.
+
+### Onboarding without a step counter
+
+Consider an account setup flow that offers Calendar and, if enabled, lets the person choose calendars. The same controller query runs after a click, on a cold start and after an upgrade.
+
+| Facts saved for this account | Screen to show |
+| --- | --- |
+| No account has been configured for this flow | Account setup |
+| Account exists, Calendar choice unanswered | Ask whether to use Calendar |
+| Calendar explicitly skipped | Next applicable question |
+| Calendar requested, selection not confirmed | Show the picker with the unfinished selection restored |
+| Selection confirmed | Next applicable question, even if sync is temporarily offline |
+| All applicable questions answered | The app's normal workspace |
+
+Save each answer once. The next screen follows from the first applicable unanswered question. A skip is an answer. A missing record is not. An upgrade can reorder the questions without changing the meaning of saved answers. A return to edit a previous answer is a distinct user action. If the flow supports it, preserve the open edit against that answer, even before the first keystroke. Cancelling drops the edit. Confirming replaces the answer and revisits only choices it invalidates.
+
+Check the real authorization with its owner. A saved choice cannot grant permission. Reopening never repeats a sign-in, sends a request twice or turns a pending choice into consent. Do not store credentials in form drafts.
+
+### A draft belongs to a conversation
+
+For a reply, identify the account, source and conversation. A new composition needs its own ID even before a recipient is chosen. Save text, reply target and durable attachment references together with a revision. A window refers to a draft. Closing that window alone cannot discard the draft.
+
+- Save accepted text changes as the user works, including paste, undo and clearing. Keep uncommitted input-method composition transient. Defer a planned restart while input or a save is unresolved. If saving fails, keep the edit visible, show the failure and withhold readiness.
+- When sending, put the outgoing payload and stable operation ID into the outbox and consume the matching draft revision in one transaction. Clear the editor only after success. An old callback must never overwrite a newer edit or recreate a sent or explicitly discarded draft. Two editors need revision checks.
+- Restoring a selected thread is a read. It must not send a message or mark it read merely because the app restarted out of sight. If the account or thread is unavailable, preserve unfinished work under the correct identity and show a recovery path consistent with current access.
+
+### What belongs to the app and the desktop
+
+Keep a stable opaque key for each open window, including two views of the same document. Save each window's tabs, selection, content size, panel preferences and scroll anchor with an offset. Clamp the visible layout to the space available. Keep the preferred split so a temporary narrow layout does not replace it. An explicit close retires the window from the open set. Quitting or restarting the process preserves that set.
+
+After a machine restart the user's folder remains locked until sign-in. The proposed handoff is as follows.
+
+1. The [session](34-session.md) remembers the running apps and relaunches eligible ones for the signed-in user. A failed app must not hold up the desktop or cause a restart loop.
+2. Each app opens and migrates its private database before showing its workspace. It supplies a window key before each window appears. Render the restored state directly, without briefly showing the default screen.
+3. The compositor matches the trusted app identity and key within this user's session. It remembers display, workspace, position and window mode. The app never needs global screen coordinates. If a display is absent, fit the window where it is reachable and retain the preferred placement. A deliberate move can establish a new preference.
+
+[Window layout](../decisions/D172-window-layout-principles.md) remains under Q167 and T122. Kit tracks the key in T423 and relaunching the session's apps in T426. Policies for starting clean, app eligibility, memory pressure, sign-out and compositor failure remain open.
+
+### A planned update and an abrupt stop
+
+For a planned update, confirm pending writes and the restartability of active work before declaring readiness. Defer if the app is recording, transferring something it cannot resume or unable to save. A picture of a window cannot recover work. The [seamless update protocol](../decisions/D170-seamless-app-updates.md), including the busy signal and picture swap, is still to be designed (Q165, T112).
+
+Keep work safe during ordinary use. [Sign-out](26-account-service.md) gives processes only five seconds to exit after the termination signal. A crash may give no warning. The current [SQLite setup](../kit/packages/react/src/platform.ts) uses WAL and `synchronous=NORMAL`. [SQLite's durability rules](https://www.sqlite.org/pragma.html#pragma_synchronous) distinguish process failure from sudden power loss. Test those separately before promising recovery across power loss.
+
+### Checks before claiming restoration
+
+- Start a new process with the same data after every onboarding answer, including Back, explicit skip, partial selection and cancellation. Repeat across a schema change and an interrupted upgrade. Refuse incompatible data intact.
+- Switch between accounts and conversations with overlapping IDs. Interrupt the process on either side of save, send and discard. Verify exactly which draft and outbox entry return. Repeat with a locked or full database. No replay of side effects.
+- Reopen two windows in reverse order on two displays. Check the first live frame, selection, scroll anchor and panel split. Repeat with a missing display, a scale change and a window deliberately closed.
+- Measure input and commit latency during a sample burst of ten edits per second, paste and undo. Compare writes and recovered text after interruption. During a divider drag, keep intermediate motion local and commit the preferred split on release. A write per animation frame is unnecessary.
+
 ## Reference pattern
 
-The source review in T391 followed a saved preference, a transaction and a schema upgrade. These are observations about the reference and the behavior to consider for Rouge. The implementation status in Kit is below. The owner confirmed that we may reuse the reference code directly.
+The source reviews in T391 and T413 followed a saved preference, a transaction, a schema upgrade and restoring a workspace. These are observations about the reference and the behavior to consider for Rouge. The implementation status in Kit is below. The owner confirmed that we may reuse the reference code directly.
 
 - **Opening.** The app opens SQLite in process, in write-ahead log mode. It applies ordered migrations before exposing the database to live readers. Typed declarations describe columns, structured values and timestamps and supply row types.
 - **Reading.** Synchronous reads provide the initial snapshot. A query declares the tables it reads, including dependencies beyond its primary table. SQL, bound parameters and the declared dependencies identify shared work. An absent query subscribes to nothing.
@@ -38,9 +103,11 @@ The source review in T391 followed a saved preference, a transaction and a schem
 - **Refreshing.** Table changes select the queries to run again. The refresh reads a consistent snapshot, prepares related results, then notifies subscribers. A write triggered during notification gets another pass. A change between the first read and subscription must also be observed.
 - **Rendering.** Unchanged entities can reuse objects by primary key, including composite keys. An ordered result can reuse its array if the same rows appear in the same order. A changed result wakes its subscribers. Which components then render also depends on their props and memoization.
 - **UI work.** Stable handlers invoke writes. A controller can stop in-flight requests when its screen closes. A virtualized list can key rows by identity and skip unchanged items.
-- **State lifetime.** A selection, panel, tab order, window geometry or draft that must survive reopening can itself be a row. Focus, drag positions and intermediate text can stay local. The observed text edit saved on submit or loss of focus. Other controls may need a short delay.
+- **State lifetime.** The reference stores window records, preferred panel layouts and draft contents. A narrow window can temporarily fit a different layout. Its composer delays some writes, which leaves an interval where the latest text is still in memory. A planned restart needs positive confirmation that work is saved. The reference's submit-or-blur behavior for a preference is insufficient for an unsent message.
 
 ## What Kit provides today
+
+T414 and T415 reviewed the current limits. The [compositor](../desktop/compositor/src/udev.rs) drives one output. Its [placement adjustment](../desktop/compositor/src/scale.rs) helps live windows fit but does not restore them across processes. The [Messages prototype](../kit/apps/prototypes/messages/messages.tsx) uses simulated data and one in-memory draft shared across conversations. Use separate durable drafts in the real app.
 
 The [platform adapter](../kit/packages/react/src/platform.ts) opens SQLite. [LiveDb and useLiveQuery](../kit/packages/live-query/src/index.ts) run on the app's JavaScript thread ([spec 13](13-app-framework.md)). [Controller hooks](../kit/docs/app-structure.md) own application reads and writes. The canvas can substitute a controller without changing the screen.
 

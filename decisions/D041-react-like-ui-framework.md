@@ -6,7 +6,7 @@ date: 2026-12-10
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D43, D44, D45, D48]
+refined_by: [D43, D44, D45, D48, D501]
 specs:
   - specs/10-reactive-data.md
   - specs/02-desktop-environment.md
@@ -19,6 +19,8 @@ The UI framework for the shell and first-party apps gives a developer experience
 **Status:** refined on 2026-12-10 by the owner. Refined by D43, D44, D45, D48.
 
 **Clarified by the owner on 2026-12-21 (T391, T392).** Most first-party apps should follow this model. The UI may reuse query results and keep temporary drafts. The aim is to avoid maintaining another writable copy of the database in memory. Apps written in languages other than JavaScript need robust schema and migration tools comparable to Drizzle. The owner left open which tools to share through Kit as multiple apps adopt them.
+
+**Refined on 2026-12-21 by [D501](D501-restoring-work-in-apps.md).** A message draft is unfinished work and must survive reopening. Derive progress, including onboarding, from saved facts. A transient interaction such as an open dropdown stays local.
 
 ## Context
 
