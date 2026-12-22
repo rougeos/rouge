@@ -1,11 +1,11 @@
 ---
 id: T382
 title: Compositor: a cursor's hot spot moved by a buffer offset is not followed
-status: in-progress
+status: done
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T02:44Z
+updated: 2026-12-22T03:18Z
 ---
 
 ## Goal
@@ -39,3 +39,15 @@ Fix: on a cursor surface's commit, fold the offset's delta into the hot spot, fo
 - 2026-12-22T02:44Z Answered the coordinator: main cannot be made to panic through a cursor's hot spot or offset. Tested against main's compositor, built from a clean checkout at 9766ae23: hot spots at the integer's ends plus offsets left it alive and drawing.
   - A check line holding that is committed as 0da146b8, not pushed; it waits for the merge after the corners.
 - 2026-12-22T02:44Z Asked by the coordinator whether a program can make the compositor on main panic through a cursor's hot spot or offset: no. Shown by the agent on main's compositor built from a clean checkout: set_cursor with hot spots at the integer's ends, on a theme picture and on a custom cursor, with offsets after each and offsets at the ends; main stayed alive and kept drawing. The panic the agent met was in its own first, non-saturating version, made to see the check fail. A check line for it is added to the branch.
+- 2026-12-22T03:16Z Merged main (holds 439a132f) and pushed dada7e57. Four-part desktop run 50960114037 is green; reported to the coordinator for landing.
+- 2026-12-22T03:18Z done
+
+## Result
+
+On main (c4222a49, from kit/t382-cursor-offset at dada7e57).
+
+A cursor surface's buffer offset is folded into its hot spot at each commit, saturating, for cursors drawn as sent and for the recognition alike.
+
+Read by the coordinator: the four-part compositor run on the merged head, green on every part. The checks were each seen to fail first, at 1, 1.5 and 2 on both renderers. Main was shown not to panic on hot spots or offsets at the integer's ends before the change either.
+
+Not seen on an image yet: it comes with the next pin, with the cursor recognition's look (T106).
