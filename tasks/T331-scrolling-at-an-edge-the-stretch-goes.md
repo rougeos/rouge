@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll edge agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T12:51Z
+updated: 2026-12-22T12:58Z
 ---
 
 ## Goal
@@ -102,3 +102,9 @@ Lean: 1
 - 2026-12-22T12:51Z answered: option 1 (The native setting feels right: remove the switch); Let's do that for now.
 - 2026-12-22T12:51Z The owner answered, 2026-12-22T12:51Z: "The native setting feels right: remove the switch; Let's do that for now."
   - So the stretch that matches a native list stays as the one behaviour, and the switch 'Lift past an edge' goes from the entry with the older setting's code behind it. Given to the scroll agent, after the scroll curve's default.
+- 2026-12-22T12:58Z The scroll agent, at the kit coordinator's word after the owner's answer: the switch removed on kit/t331-remove-switch (c8ec4027).
+  - Gone: the canvas entry's 'Lift past an edge' radio and its paragraph; the request {op: lift-return}; core LiftReturn; the backend's with_lift and set_lift_return; scroll_trace's SCROLL_LIFT.
+  - A native list's return is the only one: the renderer's APPKIT_NATIVE preset already carries 0.273, which with_lift set again. No value changes.
+  - Fixtures: native-lifts.json and scroll.edge.lifts stay. scroll.edge.lifts.earlier went: it only proved the old setting. LIFT_CARRY stays in scroll_trace, as a plain physics override like REBOUND_CARRY.
+  - changes.md gets a Note: request() is public, so an app could have sent lift-return; none in the repository did.
+  - Core protocol tests 10 of 10 on the build machine. Pushed with [x86_64].

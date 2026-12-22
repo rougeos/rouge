@@ -5,9 +5,7 @@ status: in-progress
 owner: scroll bar pictures agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:25Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T13:03Z
 preview: page Scroll bar pictures
 ---
 
@@ -40,6 +38,10 @@ All 38 pictures (translucent, scale 1, other fade lengths) are in the checkout's
 2. Keep it on the panel's lines, as pictured
 3. Other numbers (say which)
 
+## Answer
+
+- 2026-12-22T13:02Z wrote: Could we align it to the bottom of the panel corner radius? (At to the top for the bottom edge).
+
 ## Done when
 
 - [x] Pictures at the top and at the bottom, light and dark, opaque and translucent, with the bar showing, in a folder the owner can open
@@ -70,3 +72,7 @@ All 38 pictures (translucent, scale 1, other fade lengths) are in the checkout's
 - 2026-12-22T00:25Z preview: page Scroll bar pictures
 - 2026-12-22T00:25Z asked: The faded sidebar's scroll bar at its very top and very bottom, the pictures you asked for to measure and decide. Open Page shows the ends enlarged four times, light and dark, with the distances in points. - With the fade, the thumb ends exactly on the content panel's top and bottom lines: 8 pt above the window's bottom. - A native Mac list keeps its thumb 3 pt inside the list's top and 10.5 pt above the window's bottom. All 38 pictures (translucent, scale 1, other fade lengths) are in the checkout's build/t298 folder if you want more. (1: Inset like a native Mac list (3 pt at the top, 10.5 pt from the window's bottom); 2: Keep it on the panel's lines, as pictured; 3: Other numbers (say which))
 - 2026-12-22T00:25Z The pictures had been made on 2026-12-21 and never put to the owner (found by the board review of 2026-12-22). Eight of them, read by the coordinator, are now on a private page behind the task's Open Page, with the table, and the choice is in the inbox.
+- 2026-12-22T13:02Z answered: Could we align it to the bottom of the panel corner radius? (At to the top for the bottom edge).
+- 2026-12-22T13:03Z The owner answered, 2026-12-22T13:02Z: "Could we align it to the bottom of the panel corner radius? (At to the top for the bottom edge)."
+  - The coordinator's reading, to be confirmed by the owner in the thread: the scroll bar's top end stops where the content panel's top corner curve ends, and its bottom end where the bottom corner's curve begins, so that the bar travels along the panel's straight side.
+  - Given to the task's agent as a design round: a switch in the entry (today's ends, and inside the corners), pictures at both ends with the distances, then the owner's word.

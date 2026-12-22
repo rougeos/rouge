@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T12:52Z
+updated: 2026-12-22T12:59Z
 ---
 
 ## Goal
@@ -88,3 +88,14 @@ Lean: 1
   - The input region around a window does not depend on the shadow (the resize band is 8 points, EDGE_BAND).
   - The canvas entry loses its switch. The window checks now judge light against macOS's as they judge dark, and the elevation check no longer asks the window's light values to be unchanged.
   - Pushed 944e6e37 [skip ci]; measuring the entry on the remote machine.
+- 2026-12-22T12:59Z Light measured on the entry's snapshot (remote machine, scale 2; scale 1 within .01), with shadows-window-macos.mjs, after the change. Opacity below the window's bottom edge at 2, 4, 8, 16, 24, 32, 48 and 64 pt, then where it falls under 2%:
+  - Light, selected: .33 .32 .29 .23 .16 .10 .03 0; 51 pt. macOS: .32 .31 .28 .22 .16 .10 .03 .01; 52 pt. Before: 83 pt.
+  - Light, not selected: .18 .16 .11 .04 0 0 0 0; 18 pt. macOS: .16 .15 .11 .03 .01 0 0 0; 17 pt. Before: 13 pt.
+  - Dark is unchanged: 56 and 21 pt.
+  - Every shadows-window-macos line passes, light now judged as dark; no shadows-elevation line fails.
+  - Cost on the CPU painter, the Materials desktop drag, light, before and after interleaved (median encode per frame):
+  - scale 1: 23.27, 23.46, 22.91 ms before; 21.54, 21.78, 22.12 after.
+  - scale 2: 55.76, 56.12, 55.45 before; 52.07, 53.59, 51.85 after.
+  - The GPU painter was not measured: one layer over a smaller area instead of two.
+  - The compositor's shadow piece at scale 2 and radius 18: 309 pixels a side instead of 489 (0.38 MB instead of 0.96).
+  - Pushed 7739e451 with [x86_64] [painter] for the full run.

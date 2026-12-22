@@ -5,7 +5,7 @@ status: in-progress
 owner: t042-rebase
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T12:55Z
+updated: 2026-12-22T13:00Z
 ---
 
 ## Goal
@@ -62,3 +62,12 @@ Measured by the held-input agent in Messages with its thread at the end: 9,164 R
 - 2026-12-22T12:55Z Settled on main, 12:55Z, by replaying the Messages checks step by step (the agent's remote run): one Range for each run of the list's view, the same range each time (18 while sending in the long conversation, for 22 view runs and 5 commits in 2.3 s), and an empty range past the end. Range does not make Messages commit: with the fix the same steps give the same commits and 1 or 2 ranges. No loop that feeds itself.
   - So the 190 a second seen in the held input's run is not main's: main has no 190 view runs a second in that state. It belongs to the held-input branch, to be confirmed by that agent's run with the hold off.
   - Found beside it, on main and not Range: Messages at rest with its message field focused uses 25 to 45% of a processor (T476).
+- 2026-12-22T13:00Z Reconciled with the held-input agent's count (remote 20261222-124722-3e32, main, the prototypes' Messages steps replayed phase by phase):
+  - Range is one per run of the view, the same range each time. Sending in the long conversation: 18 x [601, 600] for 22 view runs and 5 commits in 2.3 s; the search: 40 ranges for 43 view runs.
+  - Range does not make Messages commit: on the fix the same phases give the same commits (2.2 a second while sending) and 1 or 2 ranges. No loop that feeds itself on main.
+  - The 190 a second needs as many view runs a second, which main does not have in that state: the rate is the T444 branch's. The coordinator corrects it with the owner.
+  - Separate finding, the same on main and on the fix: Messages at rest with its message field focused uses 25 to 45% of a processor (about 10 frames a second, 5 to 8 ms of encoding each); with the search field focused, 1 to 4%. Now T476.
+  - The check covers that state: a focused growing field, 14 keys typed at the list's end, Return adding a row (the template list follows its end).
+  - Main's crates (remote 20261222-125459-0233): 8 FAIL, among them range.template.typing (14 x [627, 600] for 14 keys), range.template.end ([655, 600]), range.template.typing.sent ([629, 601]).
+  - The fix, the commit before the last change of order (remote 20261222-125112-440e): every check passed but range.template.end, which saw nothing because the template list opens at its end. The check now reaches the end from the middle; its rerun on the remote was lost (the machine's queue), so the workflow judges it.
+  - Pushed with [x86_64], main merged: d8a76d3a, run 51063511027.

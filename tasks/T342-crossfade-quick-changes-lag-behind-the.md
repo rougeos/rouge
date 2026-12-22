@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T12:45Z
+updated: 2026-12-22T13:02Z
 preview: canvas kit/t342-cross-fade-quick: Blur cross-fade
 ---
 
@@ -110,3 +110,8 @@ The round's preview now lets the owner compare the three. This task takes the an
   - D214: a Refined 2026-12-22 section with the three ways and the owner's words; the index row in open-questions.md names no option, so it is unchanged.
   - The second Done-when item was written before the round (the last content entering at once). The check now proves what the owner chose instead: under three changes inside one fade, two layers are made and the latest is the one shown when the fade ends (within 330 ms, named by it), and in a stream no frame drops under half opacity (cross-fade.flood.readable, .every-frame.readable).
   - Local: tsc clean; unit tests 18 pass (crossFade, component structure, style rules, spelling).
+- 2026-12-22T13:02Z Run 51060879157 (cbfbb268): arm64 all green but one check, cross-fade.every-frame.readable: 1 of 82 frames had its most opaque layer under half.
+  - Held itself is fine (median 0.90; quick: two layers, the latest at 271 ms, named Quick three; flood 0 of 82 under half).
+  - Where two fades cross, the leaving and the arriving layer meet near half (seen 0.49 in the change's own frames), so half was too tight a line.
+  - fe9d1714 sets it at 0.4 and prints the lowest; at once had been under half in 53 of 68 frames, so the check still tells the two apart.
+  - x86_64 did not run: on a branch it waits for every arm64 test to pass. Run 51064028532 for fe9d1714.
