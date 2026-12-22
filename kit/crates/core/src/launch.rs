@@ -13,17 +13,21 @@
 //! The rules, in the order they are applied:
 //!
 //! 1. The caller is known: its process was read through a process descriptor the bus gave
-//!    (`ProcessFD`), so a reused process number cannot pass. Else refused (`UnknownCaller`).
+//!    (`ProcessFD`), so a reused process number cannot pass. Else refused (`UnknownCaller`). The
+//!    descriptor names the process that connected, which may not be the one that sends now (a
+//!    child that was handed the socket), and its group is read at each call, as it is then.
 //! 2. The caller is the same user as the app. Else refused (`OtherUser`).
-//! 3. The caller is not a sandbox's: no part of its control group names a Flatpak's scope
-//!    (`app-flatpak-…`, or an older Flatpak's `flatpak-…`), and its root holds no
-//!    `/.flatpak-info` (what the portal itself reads). Else refused (`Sandboxed`). The group and
-//!    the root are read, never the caller's executable: a sandboxed caller's bus connection is
-//!    its proxy's, which runs in the app's sandbox.
+//! 3. The caller is not a Flatpak's: no part of its control group starts with `app-flatpak-` or
+//!    `flatpak-`, and its root holds no `/.flatpak-info` (what the portal itself reads). Else
+//!    refused (`Sandboxed`). Only Flatpak is told: another kind of sandbox with access to the bus
+//!    is not. The group and the root are read, never the caller's executable: a sandboxed
+//!    caller's bus connection is its proxy's (where that proxy runs is checked on the image,
+//!    T519).
 //! 4. At most [`MAX_PER_SECOND`] calls in any second from one caller (its control group), and
 //!    [`MAX_PER_SECOND_ALL`] from all of them. Else refused (`TooFast`).
-//! 5. The call is within bounds: its body at most [`MAX_BODY_BYTES`] before anything of it is
-//!    decoded; an open carries at most [`MAX_URIS`] local `file:` URIs, each naming an absolute
+//! 5. The call is within bounds: its body at most its method's bound before anything of it is
+//!    decoded ([`check_body`]); an action found by its name before its parameter is decoded; an
+//!    open carries at most [`MAX_URIS`] local `file:` URIs, each naming an absolute
 //!    path of at most [`MAX_PATH_BYTES`] once its escapes are decoded; an action is one the app
 //!    exports, with the input its declaration gives it. Else refused (`TooLong`, `TooMany`,
 //!    `NotAFile`, `BadPath`, `UnknownAction`, `BadInput`).
@@ -32,14 +36,19 @@
 //! system's to resolve, on the app's own thread (a link on the way makes `/a/link/../x` another
 //! file than `/a/x`). Nothing on disk is read here.
 //!
-//! Identity only ever restricts here: nothing accepted grants the caller anything it could not
-//! have had by starting the app itself. What these rules need of the system: control groups v2
-//! (the `0::` line), and a bus that gives `ProcessFD` (Linux 6.5, with dbus-broker 34 or
-//! dbus-daemon 1.16); paths in UTF-8 (the app's interface is text).
+//! Identity only ever restricts here: it grants no permission. A launch does act on the running
+//! app (its window, its live state), which a start of a process of its own would not reach: what
+//! it may ask is what these rules and the app's exported actions bound. What these rules need of
+//! the system: control groups v2 only (the file `/proc/PID/cgroup` is its one `0::` line; our
+//! image has no v1 hierarchy), and a bus that gives `ProcessFD` (Linux 6.5, with dbus-broker 34
+//! or dbus-daemon 1.16); paths in UTF-8 (the app's interface is text). What they cannot enforce
+//! is in the proposal, section 4.
 //!
 //! A second start of the app (`kit-react start`) that finds the name owned checks the owner
-//! before it sends anything ([`check_owner`]): never a sandbox's process; on a system whose image
+//! before it sends anything ([`check_owner`]): never a Flatpak's process; on a system whose image
 //! ships the app's unit, a process in exactly that unit's group; elsewhere one of the same user.
+//! That tells a mistake or a sandboxed app from the app; it does not tell a program of the person
+//! that put itself in the unit's group (a unit of the same name in the person's own folders).
 //! On such a system a start from outside the unit goes through it ([`route`]).
 
 use std::collections::{HashMap, VecDeque};
@@ -69,8 +78,6 @@ pub const MAX_BODY_BYTES: usize = MAX_URIS * (MAX_URI_BYTES + 8) + MAX_PLATFORM_
 pub const MAX_PER_SECOND: usize = 10;
 /// The most calls of all callers together in any second.
 pub const MAX_PER_SECOND_ALL: usize = 50;
-/// The most callers the rate holds at once: past it, a new caller is refused for that second.
-pub const MAX_CALLERS: usize = 256;
 /// The most refused callers remembered.
 pub const MAX_VERDICTS: usize = 256;
 /// The longest a unit's name may be (systemd's own bound).
@@ -201,11 +208,12 @@ impl Read {
 }
 
 /// Whether a refusal of the caller itself (rules 1 to 3) is remembered for its unique name
-/// ([`Verdicts`]): only when it was reached from an answer about the caller. Never when our own
-/// question failed (the caller is asked about again on its next call, once the connection is
-/// back), nor for a caller that had gone (its unique name is never given again).
+/// ([`Verdicts`]): only when its process was read (another user's, a sandbox's). Never when our
+/// own question failed, when the caller had gone, nor when its process could not be read, which
+/// may pass (a descriptor's read failing for want of descriptors): the caller is asked about
+/// again on its next call. What those cost is bounded by [`Questions`].
 pub fn is_remembered(read: &Read) -> bool {
-    matches!(read, Read::Known(_) | Read::Unreadable)
+    matches!(read, Read::Known(_))
 }
 
 /// Rules 1 to 3: whether calls from this caller may be acted on. `caller` is None when its
@@ -234,16 +242,19 @@ pub fn is_sandboxed(cgroup: &str) -> bool {
     cgroup.split('/').any(|part| part.starts_with("app-flatpak-") || part.starts_with("flatpak-"))
 }
 
-/// The control group's path in the text of `/proc/PID/cgroup`: its unified line (`0::PATH`), as
-/// written (a name may end in a blank). None without one (control groups v1 only).
+/// The control group's path in the text of `/proc/PID/cgroup`, which on control groups v2 only
+/// (our image's) is exactly one line, `0::PATH` and its line break. The path as written (a name
+/// may end in a blank). None for anything else: more lines, a v1 line, a name with a line break
+/// in it (which the kernel allows and prints as it is, so that it could pass for another group).
 pub fn cgroup_of(proc_cgroup: &str) -> Option<String> {
-    proc_cgroup.split('\n').find_map(|l| l.strip_prefix("0::")).filter(|p| p.starts_with('/')).map(str::to_string)
+    let path = proc_cgroup.strip_suffix('\n')?.strip_prefix("0::")?;
+    (path.starts_with('/') && !path.contains('\n')).then(|| path.to_string())
 }
 
 /// Rule 4: at most [`MAX_PER_SECOND`] calls in any second from one caller, keyed by its control
 /// group (a caller can't get past it by connecting again), and [`MAX_PER_SECOND_ALL`] from all of
-/// them (nor by making groups). Holds at most the callers of the last second, and at most
-/// [`MAX_CALLERS`] of them.
+/// them (nor by making groups). Holds only the callers of the last second, so at most
+/// [`MAX_PER_SECOND_ALL`] of them.
 #[derive(Default)]
 pub struct Rate {
     calls: HashMap<String, VecDeque<Instant>>,
@@ -263,7 +274,7 @@ impl Rate {
             }
             !times.is_empty()
         });
-        if self.all.len() >= MAX_PER_SECOND_ALL || (self.calls.len() >= MAX_CALLERS && !self.calls.contains_key(caller)) {
+        if self.all.len() >= MAX_PER_SECOND_ALL {
             return Err(Refusal::TooFast);
         }
         let times = self.calls.entry(caller.to_string()).or_default();
@@ -276,29 +287,55 @@ impl Rate {
     }
 }
 
-/// The questions about callers the bus is asked in any second, for all callers together.
-pub const MAX_QUESTIONS_PER_SECOND: usize = 100;
+/// The most questions about callers the bus is asked in any second, for all callers together:
+/// twice the calls all callers may have taken ([`MAX_PER_SECOND_ALL`]), so that callers within
+/// the rate never meet it. A question is one round trip to the bus and four reads of `/proc`, on
+/// the thread that serves the app's name; what callers that are refused but not remembered (too
+/// fast, not readable) can cost that thread is at most this many a second.
+pub const MAX_QUESTIONS_PER_SECOND: usize = 2 * MAX_PER_SECOND_ALL;
 
-/// How many questions about callers the bus has been asked in the last second.
+/// The questions about callers asked in the last second: one more is allowed, or the call is
+/// refused (`TooFast`) without a question.
 #[derive(Default)]
 pub struct Questions {
     asked: VecDeque<Instant>,
 }
 
 impl Questions {
-    pub fn allow(&mut self, _now: Instant) -> Result<(), Refusal> {
+    pub fn allow(&mut self, now: Instant) -> Result<(), Refusal> {
+        while self.asked.front().is_some_and(|t| now.saturating_duration_since(*t) >= Duration::from_secs(1)) {
+            self.asked.pop_front();
+        }
+        if self.asked.len() >= MAX_QUESTIONS_PER_SECOND {
+            return Err(Refusal::TooFast);
+        }
+        self.asked.push_back(now);
         Ok(())
     }
 }
 
-/// Rule 5, first: a call's body, by its size as sent, before anything of it is decoded.
-pub fn check_body(_member: &str, bytes: usize) -> Result<(), Refusal> {
-    if bytes > MAX_BODY_BYTES { Err(Refusal::TooLong) } else { Ok(()) }
+/// The most an `Activate`'s body may take: its platform data.
+pub const MAX_ACTIVATE_BODY_BYTES: usize = MAX_PLATFORM_DATA_BYTES + 8;
+/// The most an `ActivateAction`'s body may take: its name, one text and its platform data, with
+/// their lengths, signature and padding.
+pub const MAX_ACTION_BODY_BYTES: usize = MAX_ACTION_NAME_BYTES + MAX_INPUT_BYTES + MAX_PLATFORM_DATA_BYTES + 64;
+
+/// Rule 5, first: a call's body, by its size as sent and the bound of its method (`member`),
+/// before anything of it is decoded.
+pub fn check_body(member: &str, bytes: usize) -> Result<(), Refusal> {
+    let bound = match member {
+        "Activate" => MAX_ACTIVATE_BODY_BYTES,
+        "ActivateAction" => MAX_ACTION_BODY_BYTES,
+        _ => MAX_BODY_BYTES,
+    };
+    if bytes > bound { Err(Refusal::TooLong) } else { Ok(()) }
 }
 
-/// Rule 5 for a call's platform data, by its size as sent, before it is decoded.
+/// Rule 5 for a call's platform data, by what is left of the body when it comes, before it is
+/// decoded. It starts on a 4-byte boundary, so what is left may begin with up to 3 bytes of
+/// padding after the argument before it: those are allowed beside its bound.
 pub fn check_platform_data(bytes: usize) -> Result<(), Refusal> {
-    if bytes > MAX_PLATFORM_DATA_BYTES { Err(Refusal::TooLong) } else { Ok(()) }
+    if bytes > MAX_PLATFORM_DATA_BYTES + 3 { Err(Refusal::TooLong) } else { Ok(()) }
 }
 
 /// Rule 5 for an open: the paths of `uris`, each a local `file:` URI, its escapes decoded. An
@@ -432,17 +469,17 @@ pub enum Param {
 }
 
 /// Rule 5 for an action, by its name alone, before its parameter is decoded.
-pub fn find_action<'a>(_name: &str, exported: &'a [Action]) -> Result<&'a Action, Refusal> {
-    exported.first().ok_or(Refusal::UnknownAction)
+pub fn find_action<'a>(name: &str, exported: &'a [Action]) -> Result<&'a Action, Refusal> {
+    if name.len() > MAX_ACTION_NAME_BYTES {
+        return Err(Refusal::TooLong);
+    }
+    exported.iter().find(|a| a.name == name).ok_or(Refusal::UnknownAction)
 }
 
 /// Rule 5 for an action: `name` is one of `exported`, and `parameter` is what it takes (no value
 /// for an action that takes nothing, one text for one that takes a text).
 pub fn check_action(name: &str, parameter: &[Param], exported: &[Action]) -> Result<Launch, Refusal> {
-    if name.len() > MAX_ACTION_NAME_BYTES {
-        return Err(Refusal::TooLong);
-    }
-    let action = exported.iter().find(|a| a.name == name).ok_or(Refusal::UnknownAction)?;
+    let action = find_action(name, exported)?;
     let input = match (action.input, parameter) {
         (ActionInput::None, []) => None,
         (ActionInput::Text, [Param::Text(t)]) => {
@@ -565,9 +602,12 @@ pub enum Route {
 /// How this start goes about its launch: `own_cgroup`, its own control group (None when it could
 /// not be read); `unit`, the app's unit when the image ships it.
 pub fn route(own_cgroup: Option<&str>, own_uid: u32, unit: Option<&str>) -> Route {
-    match unit {
-        Some(unit) if own_cgroup != Some(unit_cgroup(own_uid, unit).as_str()) => Route::ThroughUnit,
-        _ => Route::Claim,
+    match (unit, own_cgroup) {
+        (None, _) => Route::Claim,
+        // Not known to be outside the unit: sent through it, it could wait for itself.
+        (Some(_), None) => Route::Unknown,
+        (Some(unit), Some(own)) if own == unit_cgroup(own_uid, unit) => Route::Claim,
+        (Some(_), Some(_)) => Route::ThroughUnit,
     }
 }
 
@@ -650,7 +690,8 @@ impl Verdicts {
 }
 
 /// Text from outside (a group's name, a bus error's text) as a log line or a message may hold it:
-/// its control characters escaped, at most [`MAX_PRINTED`] bytes of it.
+/// its control characters, the line and paragraph separators and the controls that turn text
+/// around escaped, at most [`MAX_PRINTED`] bytes of it.
 pub fn printable(s: &str) -> String {
     let mut out = String::with_capacity(s.len().min(MAX_PRINTED));
     for c in s.chars() {
@@ -660,7 +701,7 @@ pub fn printable(s: &str) -> String {
         }
         if c.is_ascii_control() {
             out.push_str(&format!("\\x{:02x}", c as u32));
-        } else if c.is_control() {
+        } else if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}' | '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}') {
             out.push_str(&format!("\\u{{{:x}}}", c as u32));
         } else {
             out.push(c);
@@ -866,7 +907,7 @@ mod tests {
         assert_eq!(q.allow(t), Err(Refusal::TooFast));
         assert_eq!(q.allow(t + Duration::from_secs(1)), Ok(()));
         // A time before the last is no panic.
-        assert_eq!(q.allow(t), Err(Refusal::TooFast));
+        assert!(q.allow(t).is_ok());
     }
 
     #[test]

@@ -29,14 +29,15 @@
 //! the same 128 MiB, dbus-broker's 16 MiB). Nothing of a body is decoded before its size is
 //! checked here ([`kit_core::launch::MAX_BODY_BYTES`]).
 
-use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
+use std::ffi::CString;
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use kit_core::backend::Claim;
-use kit_core::launch::{self, Action, AfterCall, Caller, Launch, OwnerRefusal, Param, Rate, Read, Refusal, Route, Said, Verdicts};
+use kit_core::launch::{self, Action, AfterCall, Caller, Launch, OwnerRefusal, Param, Questions, Rate, Read, Refusal, Route, Said, Verdicts};
 use rune_dbus::{CallContext, Connection, DbusDecode, Decoder, EncodedBody, Interface, MethodError, ObjectPath, PollSource, Value, VarDict, Wakeup, fdo, poll_until};
 
 /// How long connecting and asking for the name may take before the app starts without them.
@@ -68,8 +69,11 @@ const NAME_HAS_NO_OWNER: &str = "org.freedesktop.DBus.Error.NameHasNoOwner";
 struct Shared {
     /// The name is owned, and the serving thread runs: calls are taken.
     serving: AtomicBool,
-    /// `closing` has begun: calls are answered `Ending`, and the name is let go.
-    ending: AtomicBool,
+    /// `closing` has begun: calls are answered `Ending`, and the name is let go. Also the gate a
+    /// launch is given to the app under: [`release`] sets it under this lock, and a call checks it
+    /// and delivers its launch under the same lock, so no launch is taken once it is set. What is
+    /// done under it is short: a launch put in the queue to the app's thread.
+    ending: Mutex<bool>,
     wakeup: Wakeup,
     /// Set by the serving thread once the name is let go (or its connection gone).
     released: (Mutex<bool>, Condvar),
@@ -83,7 +87,7 @@ static SERVING: Mutex<Option<Arc<Shared>>> = Mutex::new(None);
 /// one line).
 pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>) -> Claim {
     let Some(path) = object_path(id) else {
-        eprintln!("kit: {id} is not a bus name: this process owns nothing on the session bus");
+        eprintln!("kit: {} is not a bus name: this process owns nothing on the session bus", launch::printable(id));
         return Claim::First;
     };
     let conn = match Connection::session_timeout(SETUP_WITHIN) {
@@ -96,8 +100,14 @@ pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>) -> Cla
     let unit = launch::unit_name(id);
     let shipped = (unit.len() <= launch::MAX_UNIT_NAME_BYTES && Path::new(IMAGE_UNITS).join(&unit).exists()).then_some(unit.as_str());
     let own_cgroup = std::fs::read_to_string("/proc/self/cgroup").ok().and_then(|t| launch::cgroup_of(&t));
-    if launch::route(own_cgroup.as_deref(), own_uid(), shipped) == Route::ThroughUnit {
-        return through_unit(&conn, id, &unit, own);
+    match launch::route(own_cgroup.as_deref(), own_uid(), shipped) {
+        Route::ThroughUnit => return through_unit(&conn, id, &unit, own),
+        Route::Unknown => {
+            return Claim::Refused(format!(
+                "{id} is installed (its unit {unit} is in {IMAGE_UNITS}), and this process's own control group could not be read (/proc/self/cgroup, control groups v2): it can't tell whether it is that unit, so it does not start"
+            ));
+        }
+        Route::Claim => {}
     }
 
     // What serving needs, before the name is asked for: a process that cannot serve owns nothing.
@@ -113,7 +123,7 @@ pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>) -> Cla
         eprintln!("kit: {id} cannot serve its name (no wakeup descriptor): it owns no name on the session bus");
         return Claim::First;
     };
-    let shared = Arc::new(Shared { serving: AtomicBool::new(false), ending: AtomicBool::new(false), wakeup, released: (Mutex::new(false), Condvar::new()) });
+    let shared = Arc::new(Shared { serving: AtomicBool::new(false), ending: Mutex::new(false), wakeup, released: (Mutex::new(false), Condvar::new()) });
     // Served before the name is asked for, so that a call that comes with the name finds it (the
     // bus may hand it over while the name is being asked for). Until the name is owned, only a
     // call sent to the name is taken: one sent to this start's unique name gets `Ending`.
@@ -169,13 +179,15 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>) -> Claim {
         // A call the bus held until the name was owned may have been read with its answer.
         let mut gone = conn.pump_incoming().is_err();
         while !gone {
-            if ours.ending.load(Ordering::Acquire) && !is_released {
+            if !is_released && *ours.ending.lock().unwrap() {
                 // Calls read meanwhile are answered `Ending` (Application::call).
                 conn.release_name(&name, RELEASE_WITHIN).ok();
                 is_released = true;
                 set_released(&ours);
             }
             let mut sources = [PollSource::read(conn.as_fd()), PollSource::read(ours.wakeup.as_fd())];
+            // An interrupted wait is retried inside poll_until (rune-dbus, src/poll.rs): an error
+            // here is the descriptors' own.
             if poll_until(&mut sources, None).is_err() {
                 break;
             }
@@ -216,7 +228,7 @@ fn set_released(shared: &Shared) {
 /// at most [`RELEASE_WITHIN`].
 pub(crate) fn release() {
     let Some(shared) = SERVING.lock().unwrap().clone() else { return };
-    shared.ending.store(true, Ordering::Release);
+    *shared.ending.lock().unwrap() = true;
     shared.wakeup.wake();
     let (done, cv) = &shared.released;
     let held = done.lock().unwrap();
@@ -239,9 +251,17 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
         Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => return Forward::OwnerGone,
         Err(e) => return Forward::Done(Claim::Refused(format!("the session bus did not say which process holds {id} ({}): nothing was sent", launch::printable(&e.to_string())))),
     };
-    let read = caller_of(conn, &owner);
+    let read = caller_of(conn, &owner, own_uid());
     if read == Read::Gone {
         return Forward::OwnerGone;
+    }
+    if read == Read::Unreadable {
+        // The owner may have ended between the two questions: if the name has gone, or another
+        // now holds it, ask for the name again.
+        let again: Result<String, _> = conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(id,), CREDENTIALS_WITHIN);
+        if again.as_deref().map_or(true, |o| o != owner) {
+            return Forward::OwnerGone;
+        }
     }
     if let Err(why) = launch::check_owner(read.caller(), own_uid(), shipped) {
         return Forward::Done(Claim::Refused(match why {
@@ -291,6 +311,18 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
 /// it running), and the launch goes to the process that then owns the name, checked as any owner.
 fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -> Claim {
     eprintln!("kit: {id} is installed: this start goes to it through its unit {unit} (a build of your own of the app runs with kit-react dev, under its .Devel id)");
+    // Owned already: by the unit, the launch goes to it; by another program, refused at once. The
+    // unit is started only when nobody holds the name.
+    let owner: Result<String, _> = conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(id,), CREDENTIALS_WITHIN);
+    match owner {
+        Ok(_) => {
+            if let Forward::Done(claim) = forward(conn, id, own, Some(unit)) {
+                return claim;
+            }
+        }
+        Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => {}
+        Err(e) => return Claim::Refused(format!("the session bus did not say which process holds {id} ({}): nothing was sent", launch::printable(&e.to_string()))),
+    }
     let started: Result<ObjectPath, _> = conn.call(
         Some("org.freedesktop.systemd1"),
         "/org/freedesktop/systemd1",
@@ -325,8 +357,17 @@ struct Application {
     /// again, at most once a second, when it fails.
     credentials: Mutex<(Option<Connection>, Instant)>,
     rate: Mutex<Rate>,
+    questions: Mutex<Questions>,
     verdicts: Mutex<Verdicts>,
     said: Mutex<Said>,
+}
+
+/// Why a call is not taken.
+enum NotTaken {
+    /// `closing` has begun.
+    Ending,
+    /// Refused, with the caller's group when it was read.
+    Refused(Refusal, String),
 }
 
 impl Application {
@@ -338,6 +379,7 @@ impl Application {
             uid: own_uid(),
             credentials: Mutex::new((Some(credentials), Instant::now())),
             rate: Mutex::new(Rate::default()),
+            questions: Mutex::new(Questions::default()),
             verdicts: Mutex::new(Verdicts::default()),
             said: Mutex::new(Said::default()),
         }
@@ -347,34 +389,44 @@ impl Application {
     /// connection is down, every call is `Transport` (refused, never remembered) without a
     /// question, and the connection is made again at most once a second: a caller refused then
     /// costs one question on each later call, until it is read.
-    fn read(&self, unique: &str) -> Read {
+    /// None once `closing` has begun: no connection is made again and no question asked then.
+    fn read(&self, unique: &str) -> Option<Read> {
         let mut held = self.credentials.lock().unwrap();
+        if *self.shared.ending.lock().unwrap() {
+            return None;
+        }
         if held.0.is_none() && held.1.elapsed() >= RECONNECT_EVERY {
             *held = (Connection::session_timeout(CREDENTIALS_WITHIN).ok(), Instant::now());
         }
-        let Some(conn) = held.0.as_ref() else { return Read::Transport };
-        let read = caller_of(conn, unique);
+        let Some(conn) = held.0.as_ref() else { return Some(Read::Transport) };
+        if *self.shared.ending.lock().unwrap() {
+            return None;
+        }
+        let read = caller_of(conn, unique, self.uid);
         if read == Read::Transport {
             *held = (None, Instant::now());
         }
-        read
+        Some(read)
     }
 
     /// The caller checked by the rules, refused callers remembered; its control group, for the
     /// rate.
-    fn caller(&self, unique: &str) -> Result<String, (Refusal, String)> {
+    fn caller(&self, unique: &str) -> Result<String, NotTaken> {
         if let Some(why) = self.verdicts.lock().unwrap().refused(unique) {
-            return Err((why, String::new()));
+            return Err(NotTaken::Refused(why, String::new()));
         }
-        let read = self.read(unique);
+        // Every caller that is not remembered costs a question: all of them together, at most
+        // MAX_QUESTIONS_PER_SECOND a second.
+        self.questions.lock().unwrap().allow(Instant::now()).map_err(|why| NotTaken::Refused(why, String::new()))?;
+        let read = self.read(unique).ok_or(NotTaken::Ending)?;
         let cgroup = read.caller().map(|c| c.cgroup.clone()).unwrap_or_default();
         if let Err(why) = launch::check_caller(read.caller(), self.uid) {
             if launch::is_remembered(&read) {
                 self.verdicts.lock().unwrap().remember(unique, why.clone());
             }
-            return Err((why, cgroup));
+            return Err(NotTaken::Refused(why, cgroup));
         }
-        self.rate.lock().unwrap().allow(&cgroup, Instant::now()).map_err(|why| (why, cgroup.clone()))?;
+        self.rate.lock().unwrap().allow(&cgroup, Instant::now()).map_err(|why| NotTaken::Refused(why, cgroup.clone()))?;
         Ok(cgroup)
     }
 
@@ -393,7 +445,13 @@ impl Application {
     /// owned yet and the call was not sent to it (the bus routes a call sent to the name only to
     /// its owner).
     fn is_ending(&self, ctx: &CallContext<'_>) -> bool {
-        self.shared.ending.load(Ordering::Acquire) || (!self.shared.serving.load(Ordering::Acquire) && ctx.header.destination.as_deref() != Some(self.id.as_str()))
+        let is_ending = *self.shared.ending.lock().unwrap();
+        self.is_closed(is_ending, ctx)
+    }
+
+    /// The same, `is_ending` read under the gate by the caller.
+    fn is_closed(&self, is_ending: bool, ctx: &CallContext<'_>) -> bool {
+        is_ending || (!self.shared.serving.load(Ordering::Acquire) && ctx.header.destination.as_deref() != Some(self.id.as_str()))
     }
 }
 
@@ -432,14 +490,19 @@ impl Interface for Application {
         }
         let unique = ctx.sender().unwrap_or("");
         // Who calls, before anything of the call is read; then its size, before it is decoded.
-        let cgroup = self.caller(unique).map_err(|(why, cgroup)| self.refuse(member, why, unique, &cgroup))?;
+        let cgroup = self.caller(unique).map_err(|n| match n {
+            NotTaken::Ending => ending(),
+            NotTaken::Refused(why, cgroup) => self.refuse(member, why, unique, &cgroup),
+        })?;
         let refuse = |why: Refusal| self.refuse(member, why, unique, &cgroup);
         launch::check_body(member, args.remaining()).map_err(refuse)?;
         let launch = match member {
             "Activate" => Launch::Activate,
             "Open" => launch::check_open(&Vec::<String>::decode(args)?).map_err(refuse)?,
             _ => {
+                // The name first, and the action found by it, before its parameter is decoded.
                 let name = String::decode(args)?;
+                launch::find_action(&name, &self.actions).map_err(refuse)?;
                 let parameter: Vec<Param> = Vec::<Value>::decode(args)?
                     .into_iter()
                     .map(|v| match v.into_unwrapped() {
@@ -453,15 +516,19 @@ impl Interface for Application {
         // The platform data last, and only for a call that passed the rest.
         launch::check_platform_data(args.remaining()).map_err(refuse)?;
         let platform_data = VarDict::decode(args)?;
-        // The stop is checked again before the launch is given: a call read as closing began is
-        // answered `Ending`, never taken and lost with the process.
-        if self.is_ending(ctx) {
+        // The stop is checked again, and the launch given, under the gate `release` sets it under:
+        // a call read as `closing` begins is answered `Ending`, not taken. Only the clean
+        // `closing` is kept in step this way: a process killed or crashing after a launch was
+        // given and before its answer went loses it, and the caller is told it may have it.
+        let gate = self.shared.ending.lock().unwrap();
+        if self.is_closed(*gate, ctx) {
             return Err(ending());
         }
         if let Some(t) = token(&platform_data) {
             crate::launches::keep_token(Some(t));
         }
         crate::launches::deliver(launch);
+        drop(gate);
         Ok(EncodedBody::empty())
     }
 }
@@ -476,14 +543,14 @@ fn token(platform_data: &VarDict) -> Option<String> {
 
 /// The process behind a unique name, read through the process descriptor the bus gives
 /// (`ProcessFD`): its user, its control group, and whether its root holds `/.flatpak-info`.
-fn caller_of(conn: &Connection, unique: &str) -> Read {
-    match read_caller(conn, unique) {
+fn caller_of(conn: &Connection, unique: &str, own_uid: u32) -> Read {
+    match read_caller(conn, unique, own_uid) {
         Ok(c) => Read::Known(c),
         Err(r) => r,
     }
 }
 
-fn read_caller(conn: &Connection, unique: &str) -> Result<Caller, Read> {
+fn read_caller(conn: &Connection, unique: &str, own_uid: u32) -> Result<Caller, Read> {
     let creds: VarDict = match conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetConnectionCredentials", &(unique,), CREDENTIALS_WITHIN) {
         Ok(c) => c,
         Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => return Err(Read::Gone),
@@ -494,21 +561,48 @@ fn read_caller(conn: &Connection, unique: &str) -> Result<Caller, Read> {
     let Some(Value::Fd(fd)) = creds.get("ProcessFD").cloned().map(Value::into_unwrapped) else { return Err(Read::Unreadable) };
     let pidfd = fd.as_fd();
     let pid = pid_of(pidfd).ok_or(Read::Unreadable)?;
+    // Another user's process is said to be so, before anything of it is read that it would refuse
+    // us (its root).
+    if uid != own_uid {
+        return Ok(Caller { uid, cgroup: String::new(), has_flatpak_info: false });
+    }
     let cgroup = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok().and_then(|t| launch::cgroup_of(&t)).ok_or(Read::Unreadable)?;
-    // A process of the same user outside a sandbox has a root that can be read; a sandbox's has
-    // the file; one whose root cannot be read (another user's, or one that made itself
-    // unreadable) is not known.
-    let has_flatpak_info = match std::fs::symlink_metadata(format!("/proc/{pid}/root/.flatpak-info")) {
-        Ok(_) => true,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
-        Err(_) => return Err(Read::Unreadable),
-    };
+    // A group that says it is a sandbox's is enough: the root is not read.
+    let has_flatpak_info = if launch::is_sandboxed(&cgroup) { false } else { has_flatpak_info(pid)? };
     // The descriptor still names that process: it was not reaped (and its number given to
     // another) while it was read.
     if pid_of(pidfd) != Some(pid) {
         return Err(Read::Unreadable);
     }
     Ok(Caller { uid, cgroup, has_flatpak_info })
+}
+
+/// Whether a process's root holds `/.flatpak-info`. The root is opened first, as a directory, and
+/// any failure there is `Unreadable`: a zombie's root cannot be opened (its file system is gone,
+/// `ENOENT`), which must not read as "no such file". Only `ENOENT` for the file itself, under that
+/// root, is "absent". One that cannot be read (a process of the person's that made itself not
+/// dumpable, a program with file capabilities among them) is `Unreadable`.
+fn has_flatpak_info(pid: i32) -> Result<bool, Read> {
+    let root = CString::new(format!("/proc/{pid}/root")).map_err(|_| Read::Unreadable)?;
+    // SAFETY: `root` is a valid C string; the descriptor returned is owned just below.
+    let fd = unsafe { libc::open(root.as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC) };
+    if fd < 0 {
+        return Err(Read::Unreadable);
+    }
+    // SAFETY: `fd` was just returned by open and nothing else owns it.
+    let root = unsafe { OwnedFd::from_raw_fd(fd) };
+    let name = CString::new(".flatpak-info").map_err(|_| Read::Unreadable)?;
+    // SAFETY: a zeroed stat is a valid buffer for fstatat to fill.
+    let mut st: libc::stat = unsafe { std::mem::zeroed() };
+    // SAFETY: `root` is an open directory, `name` a valid C string, `st` a writable stat.
+    let rc = unsafe { libc::fstatat(root.as_raw_fd(), name.as_ptr(), &mut st, libc::AT_SYMLINK_NOFOLLOW) };
+    if rc == 0 {
+        return Ok(true);
+    }
+    match std::io::Error::last_os_error().raw_os_error() {
+        Some(libc::ENOENT) => Ok(false),
+        _ => Err(Read::Unreadable),
+    }
 }
 
 /// The process a process descriptor names, from its `fdinfo`: None once that process has been

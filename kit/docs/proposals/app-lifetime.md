@@ -353,10 +353,13 @@ and one line. There is no terminal in the product (pillar 6); on development ima
 how the strip and agents start apps.
 
 **On the image, a start from a terminal goes through the unit.** When the image ships the app's
-unit and the start is not in that unit's group, it does not ask for the name itself: it asks the
-user manager to start the unit (`StartUnit`, mode `replace`; a unit already running is left as it
-is), waits for the name to be owned (at most 10 s), and hands its launch to the owner, checked as
-below. So the app on the image always runs in its own unit, however it is started, and two starts
+unit and the start is not in that unit's group, it does not ask for the name itself. If the name
+is owned, the launch goes to the owner, checked as below (the unit's process gets it, another
+program's is refused at once); if not, it asks the user manager to start the unit (`StartUnit`,
+mode `replace`), waits for the name to be owned (at most 10 s), and hands its launch to the
+owner, checked the same way. A start whose own group cannot be read is refused at once, with a
+line that says so: it cannot tell whether it is the unit, and sent through it, it could wait for
+itself. So the app on the image always runs in its own unit, however it is started, and two starts
 from terminals meet the same process. If the user manager refuses, the start says so with the
 unit's name and sends nothing. A developer who runs a build of their own of an app the image ships
 runs it with `kit-react dev`, under its `.Devel` id, which has no unit; `--new-instance` is for
@@ -417,7 +420,13 @@ app's own sandbox (T512; `os/docs/service.md`): so the refusal reads the caller'
 never its executable, which is the proxy's and says nothing of the app. A proxy that Flatpak could
 not place in a scope of its own still has the sandbox's root. Whether every way Flatpak starts a
 process (a sub-sandbox through `flatpak-spawn --sandbox` among them) gives a proxy with that root
-is checked on the image **(T519; section 8, base system, item 4)**; the container has no Flatpak. This
+is checked on the image **(T519; section 8, base system, item 4)**; the container has no Flatpak.
+A process whose group says it is a sandbox's is refused without its root being read; another
+user's is refused as `OtherUser` before its root is read, which it would not let us read; a
+process whose root cannot be opened (a zombie's, whose file system is gone) is `UnknownCaller`,
+never "no such file" **(built; `launches.refused.zombie`)**. A caller refused as unreadable is
+asked about again on its next call: only a refusal from what its process was read to be is
+remembered. This
 restricts and grants nothing, so it fits D183. An app that wants sandboxed apps to reach it opens a portal of
 ours, never its bus name.
 
@@ -453,15 +462,18 @@ sandbox (Q170, T276) is what narrows it.
 1. That the process in the app's unit runs the image's program. The image's folder of units is
    read-only, but the user manager reads the person's own folders first
    (`~/.config/systemd/user`, `$XDG_RUNTIME_DIR/systemd/user`): a program of the person can write
-   a unit or a drop-in of the same name, reload, and run in exactly that group. The read-only
-   folder decides only whether the check is made, which no program can turn off.
+   a unit or a drop-in of the same name, reload, and run in exactly that group, or move itself
+   into the group (the person's user manager is delegated its groups). The read-only folder
+   decides only whether the check is made, which no program can turn off.
 2. That a caller cannot get a new bucket of the rate. A program of the person can make groups
    (`systemd-run --user`) or move its process between calls, since the group is read at each
-   call. The bound for all callers together (50 a second) and the bound on the table (256 callers)
-   are what hold then.
-3. That every sandboxed caller is refused, by the group alone: Flatpak makes its scope as a best
-   effort. The sandbox's root (`/.flatpak-info`) is the second sign; the image test of T519 checks
-   both on the ways Flatpak starts a process.
+   call. The bound for all callers together (50 calls a second, the table of callers so held to
+   50) and the bound on questions about callers (100 a second, item 7) are what hold then.
+3. That every sandboxed caller is refused. Only Flatpak is told: another sandbox with access to
+   the bus (a Snap, Firejail, bubblewrap on its own, a container) is not. And Flatpak makes its
+   scope as a best effort: the sandbox's root (`/.flatpak-info`) is the second sign. Where
+   Flatpak's bus proxy runs, and whether its root holds that file, is observed on the image (T519;
+   section 8, base system, item 4), not taken from a reading.
 4. That a name is not taken first where the image ships no unit for the app (a development
    system, the tests). There the owner must be the same user and not a sandbox's process, and
    nothing more.
@@ -469,9 +481,12 @@ sandbox (Q170, T276) is what narrows it.
    before it is dispatched, up to the protocol's 128 MiB, and has no setting for less (read in
    `rune-dbus`, `src/connection.rs` and `src/message.rs`); the bus bounds what one connection may
    send (dbus-daemon's session default is the same, dbus-broker's 16 MiB). What the framework
-   bounds is what it decodes: no part of a body is decoded before its size is checked (at most
-   64 URIs at their bound and 16 KiB of platform data), and the platform data is decoded only for
-   a call that passed every other check. A lower bound on reading would be a fork patch of the
+   bounds is what it decodes: no part of a body is decoded before its size is checked against its
+   method's bound (`Activate`, its platform data of 16 KiB; `ActivateAction`, a name, one text and
+   the platform data; `Open`, 64 URIs at their bound and the platform data); an action's name is
+   looked up before its parameter is decoded; and the platform data is decoded only for a call
+   that passed every other check, its bound allowing the up to 3 bytes of padding that may come
+   before it. A lower bound on reading would be a fork patch of the
    bus library, not made in this step.
 6. That a process of the person whose root cannot be read is a caller: one that is not dumpable
    is refused as `UnknownCaller`, and a program with file capabilities is not dumpable. If the
@@ -479,7 +494,35 @@ sandbox (Q170, T276) is what narrows it.
    scheduling), every launch from it would be refused. The image test (section 8, base system,
    item 4) checks that a launch from the shell's own process is accepted, so that the day comes
    with a failing test.
-7. That an exported action does nothing destructive: that is a review rule for the declaration
+7. That a caller cannot hold the thread that serves the app's name. A process whose own root is
+   a file system that never answers (one it mounted in a namespace of its own) holds that thread
+   on the read of `/.flatpak-info`, and launches stop reaching the app. Only an unsandboxed
+   process of the person's can do this, and such a process can already take the name or end the
+   app. Refused callers are bounded instead: at most 100 questions about callers a second, for all
+   of them (`MAX_QUESTIONS_PER_SECOND`, twice the calls the rate takes, so that callers within it
+   never meet it), and a caller refused for who it is (another user's, a sandbox's) is not asked
+   about again.
+8. That the descriptor names the process that sends. `ProcessFD` names the process that
+   connected, not one that was handed the socket later, and its group is read at each call, as it
+   is then.
+9. That a launch does no more than a start of the app would. It acts on the running app (its
+   window, its live state, what it has open), which a process of its own would not reach: the
+   rules bound what it may ask, and the app's exported actions what it may do.
+10. That a launch is never lost. Only the clean `closing` is kept in step with calls: from its
+    start a call is answered `Ending`, and a launch is given to the app under the same lock that
+    `closing` sets that under. A call whose question about its caller is still in flight when
+    `closing` begins may outlast its 50 ms wait: the caller then gets no answer and is told the
+    launch may have reached the app (it did not), and nothing is sent again; the person starts it
+    once more. A process killed, or crashing, after a launch was given and before its answer went,
+    loses it the same way.
+11. Starts that meet an ending app: a windowless start (the session's, at sign-in) beside an owner
+    that is ending asks it nothing and exits, and no process runs until the next launch starts the
+    unit again; a call to a starting app's own unique name, during its ask for the name, gets
+    `Ending`, and a start on its last try then gives up with its one line.
+12. Starts through the unit: on a cold start the unit's own start activates the app, and the
+    launch handed to it activates it again, which brings the same window forward (an activate
+    twice is one); a unit that fails at once leaves the start waiting its 10 s before it says so.
+13. That an exported action does nothing destructive: that is a review rule for the declaration
    (D213), not a check the framework can make. `kit-react start` has no flag for an action, so an
    action is reachable only by a call; an unsandboxed caller could make that call anyway.
 
@@ -489,15 +532,16 @@ of a path is shown to the person, never answered to the caller.
 
 **Rate.** The renderer queues each request onto the drawing loop and collapses window requests.
 Beyond that, at most 10 calls a second from one caller (its control group, so that connecting
-again does not reset it) and 50 from all callers together are acted on, the table of callers
-holding at most 256; the rest are answered with the error `com.rougeos.Launch.TooFast`, never dropped
+again does not reset it) and 50 from all callers together are acted on, the table of callers so
+holding at most 50; the rest are answered with the error `com.rougeos.Launch.TooFast`, never dropped
 silently **(built; checked by `launches.refused.too-fast` and kit-core's tests)**. A caller refused
-for who it is (`UnknownCaller`, `OtherUser`, `Sandboxed`) is remembered by its unique name on the
-bus, which the bus never gives to another connection: its next calls are refused without its
+for what its process was read to be (`OtherUser`, `Sandboxed`) is remembered by its unique name on
+the bus, which the bus never gives to another connection: its next calls are refused without its
 process being read again (at most 256 remembered, the oldest forgotten first). The app's log gets
 at most one line a second for each kind of refusal, the next one saying how many were not
 written; text from outside in a line (a group's name, an error's text) has its control characters
-escaped and is cut to 256 bytes. Every refusal is an error with a short
+escaped (and the line and paragraph separators, and the controls that turn text around) and is
+cut to 256 bytes. Every refusal is an error with a short
 name under `com.rougeos.Launch.` (`UnknownCaller`, `OtherUser`, `Sandboxed`, `TooFast`, `TooMany`,
 `TooLong`, `NotAFile`, `BadPath`, `UnknownAction`, `BadInput`).
 
@@ -754,6 +798,11 @@ Each a task to create, in the area named.
      grep -E '^Cap(Prm|Eff)' /proc/$p/status   # all zeros: no capability
    done
    ```
+
+   For a real sandboxed app's own call, the loop above prints where its proxy ran: its group, and
+   whether its root holds `/.flatpak-info`. A reading of Flatpak says the proxy runs on the host,
+   without that file, so that only its scope tells it: what this prints decides that, and a proxy
+   with neither sign is a finding before Files ships.
 
    Each sandboxed call expects the error `com.rougeos.Launch.Sandboxed`, and Files' log one line for it. A call
    answered otherwise (or `UnknownCaller` for a proxy whose root cannot be read) is a finding for
