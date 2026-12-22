@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:37Z
+updated: 2026-12-22T08:44Z
 blocked: Waiting for T371 to land on main; then merge main into kit/t449-hold and push for the landing run.
 ---
 
@@ -97,3 +97,11 @@ Wanted: fingers resting on the trackpad stop a glide at once on our desktop, thr
   - To fix (both readers): the record of the hold in progress can starve other touchpads if a device never sends its end (a glitch, or a system sleep with fingers down), and the same touchpad's next begin was dropped. The rule becomes: the latest begin wins.
   - To fix (both readers): the checks for a grab cancelling a hold would pass with the cancel removed; they now read the cancel before the physical end is sent, and are proven by removing a cancel once.
   - Smaller: two more checks tightened; the cancel at a pause moved after the grab is unset; a popup grab opened from the keyboard while the pointer rests over another client's surface (a hold begun then goes to that client until the pointer moves), fixed if it is a few lines and written in the security notes if not.
+- 2026-12-22T08:44Z Compositor 3c212c41 (signed, pushed): the outside readers' second round.
+  - The latest begin wins: any begin ends the hold in progress (cancelled) and starts its own, so a missing end can no longer starve later holds.
+  - The pause's cancel comes after the grabs end.
+  - No begin is forwarded while a client's menu holds the pointer and the focus is another client's surface.
+  - The grab and destroy checks now read the cancel before the touchpad's end, and a menu case was added.
+  - Locally, on both renderers: unit tests 75 of 75, and the holds, scrolling and touchpad steps all pass.
+  - Seen to fail: without the menu grab's cancel_hold, the popup check had a begin left open; without the menu rule, the other window got the hold.
+  - The cancel of a move grab also comes from Smithay's own leave at Focus::Clear, so removing our cancel there was not tried as a proof.

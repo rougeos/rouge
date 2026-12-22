@@ -5,7 +5,7 @@ status: in-progress
 owner: pill shape agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T08:37Z
+updated: 2026-12-22T08:50Z
 preview: canvas kit/t347-pill-ends: Pill ends (compare)
 ---
 
@@ -95,3 +95,8 @@ It needs a change to the renderer, as a commit on our fork. The liquid pill's ow
   - the renderer patch rebased on the fork's pin-2026-12-22f;
   - checks: the two pills' pictures, zero difference elsewhere, resolver and conformance lines, Rust's tiwi!;
   - merge origin/main first.
+- 2026-12-22T08:50Z Phase 2: renderer change ported onto the fork's pin-2026-12-22f (28df50bc) in a local clone, not yet exported.
+  - Every corner copy takes the tagged end: the three clip.wgsl, the light and video shaders, the CPU rasterizers (rune-cpu-boot, rune-ref, rune-light), one shared rune-paint module with its tests.
+  - The occluder cull skips an element with the end; the residual-clip shortcut treats it as covering only the same end on the same box.
+  - Kit side: corner-smoothing-* takes theme values only, one value bar-pill (0.25); the now-playing shape takes it; the entry shows today's end beside the bar's.
+  - The Mac build's local-renderer switch read a fixed crate list from before the port; it now reads the list from kit/Cargo.toml.

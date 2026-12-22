@@ -5,7 +5,7 @@ status: in-progress
 owner: commands agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T08:00Z
+updated: 2026-12-22T08:40Z
 ---
 
 ## Goal
@@ -183,3 +183,7 @@ Three choices are yours; the options here are the recommended set and the main a
   - Docs: commands.md (Ids, Focus scopes, Resolution, the owner's choices as D220), changes.md (two Act, two New/Note entries), review-checklist line 55 and a new 59.
   - Files: its sidebar and table are now two focus scopes; the table handles Select All.
   - Behaviour checks written: apps/canvas/test/commands.py (part commands, shard 3), focus-at-start list modes, Files and desktop Select All; first remote run started.
+- 2026-12-22T08:40Z The two-panel check fails on the old registry and passes on the branch (remote, real keys and the menu bar).
+  - With the merge base's registry, scope and window: all five commands.* checks fail; Delete is a conflict (hasConflict, not enabled), nothing runs, no focus in the document.
+  - On the branch: commands.first-panel-at-start, delete-key-in-focused-panel, menu-select-all-in-focused-panel, menu-delete-in-focused-panel, back-to-first-panel and inactive-window-panel-current pass; focus-at-start.sway.list and list-scoped pass.
+  - Workflow run 51008461858 (arm64) failed on two things of mine: canvas.switch (the Commands page with both examples took 7.6 frames, budget 6), so focus scopes got a canvas page of their own; and the desktop's new Select All check pressed a row out of view, fixed.
