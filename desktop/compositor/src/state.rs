@@ -1415,12 +1415,21 @@ impl Comp {
                     } else {
                         first_click = Some(w);
                     }
-                } else if let Some(root) = self.layer_root(&s)
-                    && self.layer_takes_keyboard(&root)
-                    && self.exclusive_layer().is_none_or(|e| e == root)
-                {
-                    self.focus_layer(&root);
+                } else if let Some(root) = self.layer_root(&s) {
+                    if self.layer_takes_keyboard(&root) {
+                        if self.exclusive_layer().is_none_or(|e| e == root) {
+                            self.focus_layer(&root);
+                        }
+                    } else if self.layer_of(&root) == Some(Layer::Background) {
+                        // The background piece is the desktop; a bar or a
+                        // strip that never takes the keyboard leaves the
+                        // focus where it is, as the Mac's menu bar does.
+                        self.desktop_press();
+                    }
                 }
+            } else if matches!(self.window_hit(pos), crate::decorations::WinHit::Nothing) {
+                // Nothing under the press: the desktop.
+                self.desktop_press();
             }
         }
         let pressed = state == smithay::backend::input::ButtonState::Pressed;
@@ -1462,6 +1471,41 @@ impl Comp {
                 self.focus_window(&a.window);
             }
         }
+    }
+
+    /// A press on the desktop (T560): the windows lose the keyboard and are
+    /// shown inactive, as a click on the desktop makes the active window
+    /// inactive on the Mac; nothing is raised and their order is kept. Then
+    /// nothing has the keyboard until a window is pressed (the first click,
+    /// D213) or maps. Not while a layer surface holds the keyboard
+    /// exclusively; a layer surface that has it without holding it loses it
+    /// too, and no window gets it back when that layer goes.
+    fn desktop_press(&mut self) {
+        if self.exclusive_layer().is_some() {
+            return;
+        }
+        self.focus_return = None;
+        let kb = self.seat.get_keyboard().unwrap();
+        if kb.current_focus().is_some() {
+            kb.set_focus(self, Option::<WlSurface>::None, smithay::utils::SERIAL_COUNTER.next_serial());
+            // Smithay calls `focus_changed` when the focus is set, never when it is
+            // unset: the selections, the popup serials and the feed are told here.
+            let seat = self.seat.clone();
+            SeatHandler::focus_changed(self, &seat, None);
+        }
+        let windows: Vec<Window> = self.space.elements().cloned().collect();
+        for w in &windows {
+            w.set_activated(false);
+            if let Some(tl) = w.toplevel() {
+                crate::mode::configure(tl, true);
+            }
+        }
+        self.schedule_redraw();
+    }
+
+    /// A layer surface's layer (`root`: its own surface).
+    fn layer_of(&self, root: &WlSurface) -> Option<Layer> {
+        layer_map_for_output(&self.output).layer_for_surface(root, WindowSurfaceType::TOPLEVEL).map(|l| l.layer())
     }
 
     /// Whether the keyboard is on `w` (its toplevel or one of its popups).

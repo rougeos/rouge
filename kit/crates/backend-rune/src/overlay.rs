@@ -34,6 +34,42 @@ fn align(a: Align) -> rune::Align {
     }
 }
 
+/// The window stopped being the focused one, having been it (T560): every open overlay that a
+/// press outside closes (a menu, a popover, a select, a context menu) is asked to close, as on
+/// the Mac, whatever took the focus: a press on the desktop, another window, a shell piece, a
+/// key. A dialog (Escape only), a tooltip (passive) and an overlay without a dismissal (a held
+/// menu, a submenu: its menu's own goes) are left. A window that never had the focus (the
+/// pictures, an off-screen snapshot) never gets here.
+pub(crate) fn window_left(h: &crate::Host) {
+    let mut ids: Vec<NodeId> = h
+        .tree
+        .nodes
+        .iter()
+        .filter(|(_, n)| n.props.overlay.as_ref().is_some_and(|o| o.modal && o.outside && !o.passive))
+        .filter(|(id, _)| attached(h, **id))
+        .map(|(id, _)| *id)
+        .collect();
+    // In the tree's order of creation, so that the events come the same way each time.
+    ids.sort_unstable();
+    for id in ids {
+        emit(Event::Dismiss { id });
+    }
+}
+
+/// Whether a node is in the window's tree: its parents lead to the root.
+fn attached(h: &crate::Host, mut id: NodeId) -> bool {
+    for _ in 0..h.tree.nodes.len() + 1 {
+        if h.tree.root.contains(&id) {
+            return true;
+        }
+        match h.tree.nodes.get(&id) {
+            Some(n) => id = n.parent,
+            None => return false,
+        }
+    }
+    false
+}
+
 /// Attaches `content`, the overlay node `id` built as usual, to `owner` (its parent in the tree)
 /// as a portal into the overlay layer, placed and behaving as `o` says.
 pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId) -> El {
