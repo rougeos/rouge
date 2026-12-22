@@ -5,7 +5,7 @@ status: done
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T15:02Z
+updated: 2026-12-22T18:06Z
 ---
 
 ## Goal
@@ -473,6 +473,9 @@ Lean: 1
   - tests/data/NOTICE is build-time only and does not ship.
   - No pin is asked for today.
 - 2026-12-22T15:02Z Pin 3f53d06b on main as 65d8a8a5. Next pin: autocorrect's data NOTICE under /usr/share/licenses/<element>/data/<set>/NOTICE.
+- 2026-12-22T18:06Z For the pin after 3f948386 (kit coordinator, #2703): its workspace holds apps/files and the material's renamed tokens.
+  - Before that push: compare the npm lock's outside packages against today's 127 and the offline inputs, and tell the kit and apps coordinators the difference.
+  - Files goes into the image only on the apps coordinator's word (T519), from their packaging list.
 
 ## Result
 

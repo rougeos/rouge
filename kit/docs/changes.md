@@ -29,6 +29,20 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Act. One material: `bg-material` with `backdrop-material`; `frosted-1`, `frosted-2` and
+  `blur-popup` are removed** (T061, the owner's choice in its design round). A menu, a popup, a
+  bar or a panel with something of its own behind it is painted `bg-material` over
+  `backdrop-material`: white at 80% (`#1e1e1e` at 76% in dark) over a 30 pt blur with the
+  backdrop's saturation raised 2.4 times; the two always go together. Replace
+  `bg-frosted-2 backdrop-blur-popup` (and `bg-frosted-1` with a blur) by
+  `bg-material backdrop-material`. None of the apps under `apps/` used the removed names.
+- **Note. A window's content is `window-content`, and the chrome is the material made opaque**
+  (T061). `WindowContent`'s card is `bg-window-content` (white; `#040404` in dark, where it was
+  surface-1's `#121212`); a bar over that content takes its colour at 80%
+  (`bg-window-content/80`). `surface-1` is unchanged for cards and panels. `bg-chrome` is now white
+  in light and `#181818` in dark (it was `#ececec` / `#262626`): a window's chrome shows the
+  material, opaque, until the compositor can blur behind windows (T530). An app that paints its
+  own sidebar or root with `bg-chrome` (Tasks, the dev strip) follows with no change.
 - **Note. The menu bar, an early version** (T430; `apps/shell-menubar`). Nothing to change.
   - A new shell piece: a black band 28 pt high along the top of the screen, its height reserved,
     never taking the keyboard. At its start, the system menu's place (the icon set's asterisk, a

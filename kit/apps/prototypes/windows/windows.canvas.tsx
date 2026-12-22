@@ -27,9 +27,8 @@ import { tiwi } from "@rouge-kit/style";
 import { Button, RadioGroup, SegmentedControl, Slider, Switch, WindowChromeContext } from "@rouge-kit/components";
 import { Files } from "../files/files.tsx";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
-import { POPUP, material } from "../materials/material.ts";
+import { MATERIAL } from "../materials/material.ts";
 import { Poster } from "../materials/poster.tsx";
-import { chromeMaterial } from "../materials/desktop.ts";
 import {
   CURVES, DEFAULTS, KINDS, ORIGINS, PERSPECTIVE, REST, defaultFade, describe, edges, movePose, plan, planSettle, scrubPose, scrubSpan, turnedBack,
   type Curve, type Direction, type Fade, type Kind, type Origin, type Plan, type Pose, type Settings, type Side, type Spring, type Springs,
@@ -533,8 +532,8 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
     instantly(() => { setPose(REST); setSy(1); setStepped(null); setMounted(k.shown); setPhase(k.shown ? "open" : "hidden"); });
   }, [k.hold]);
 
-  const paint = k.chrome === "material" ? chromeMaterial("a") : undefined;
-  const bar = material(POPUP, 0.8, 30, 1);
+  const paint = k.chrome === "material" ? MATERIAL : undefined;
+  const bar = MATERIAL;
   const showing = phase === "open" || phase === "opening";
   const e = held ? edges(held, GEOMETRY, settings.perspective) : null;
   const geometryLine = e

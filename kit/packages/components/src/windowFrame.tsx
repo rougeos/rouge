@@ -125,9 +125,9 @@ const Shadow = tiwi.view`
   }}
 `;
 
-// Unified, the frame's background is the chrome tone (`bg-chrome`: darker than the card in
-// light, where the reference app's bar and sidebar sit on a translucent gray material we do not
-// have yet); `surface-3` is a lighter alternative, for the canvas's comparison only.
+// Unified, the frame's background is the chrome tone (`bg-chrome`: the material made opaque, as
+// a window has nothing of its own behind it to blur until the compositor blurs behind windows,
+// T530; T061); `surface-3` is an alternative, for the canvas's comparison only.
 const Frame = tiwi.view`
   flex
   flex-col

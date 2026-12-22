@@ -1,11 +1,11 @@
 ---
 id: T556
 title: Framework: how a TSX app reads and sets system values (D-Bus services, the sound server)
-status: queued
-owner: coordinator
+status: in-progress
+owner: painter agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:53Z
+updated: 2026-12-22T18:08Z
 ---
 
 ## Goal
@@ -32,3 +32,6 @@ What is not known: what Settings needs first (the apps coordinator's list), what
 
 - 2026-12-22T17:53Z The apps coordinator's answer on what Settings needs first (study cases, not a screen order the owner approved): the first read is Battery and Power (presence, level, charging state, time to empty and to full, health and cycle count where reported; no battery told apart from a missing service, after a reconnect too); the first write to try is Sound (the default output, volume and mute, shared with the bar, following changes made elsewhere and reflecting a refusal); brightness for each display is another candidate. Settings stays unprivileged.
 - 2026-12-22T17:53Z The OS coordinator's reading for the battery (the interface checked on a machine without a battery, so the values are not): an unprivileged app of the image reads UPower on the system bus directly, with changes as signals and no polling; capacity, cycles, temperature and the two times may each be absent. A sandboxed app cannot reach the system bus at all. History is lost at each restart today and is the OS coordinator's to decide (its T379). So the study's first case is a D-Bus read on the system bus with signals, and its second the sound server, which has no D-Bus interface.
+- 2026-12-22T18:08Z assigned: painter agent
+- 2026-12-22T18:08Z started
+- 2026-12-22T18:08Z Given to the agent that wrote the shell pieces' surface and inspection, free since the menu bar's checks landed. What it has from the other coordinators: there is no D-Bus interface for the volume (PipeWire with its session manager; its command-line tools are in the image); the power service is on the system bus and an in-image app may read it with change signals; a sandboxed app cannot reach the system bus. Settings' first read is Battery and Power, its first write to try is Sound.
