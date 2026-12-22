@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:02Z
+updated: 2026-12-22T05:08Z
 ---
 
 ## Goal
@@ -50,3 +50,8 @@ And one thing a bar needs: which window has the focus (its app and its title), g
   - The corners are within 1 of 255 of the curve at 1, 1.75 and 2 on both renderers; in the shrink way the largest difference is 48 and 49.
   - Turning them on or off draws the output once in full (every element below moves in the scene's order). After that a frame is not whole: two pointer moves damage 912 pixels.
   - Step 2 pushed: dfd4752d (the checks alone, seen failing on the base) and df182928 (the feed). On the build machine, focus_feed passes on both renderers, and shell, pieces and pieces_review are unchanged.
+- 2026-12-22T05:08Z The corners are on the laptop, in a trial compositor built from this branch's first step (00183563; desktop run 50976000370 green, read by the coordinator, with its pictures), turned on at 16 points, all four corners.
+  - On the laptop's GPU at scale 1.75, from the Mac hardware's coordinator: all four corners smooth, no stair steps and no seam at the squares' edges; off by default after a restart; frame times with four windows 2.5 to 3.0 ms with the corners on, 2.5 to 3.3 ms before.
+  - The setting is on the control socket only, so a restart of the compositor loses it.
+  - The owner is told it is ready to look at and tune: the radius from 0 to 64 points, all four corners or the top two.
+- 2026-12-22T05:08Z checked: With the setting on, the desktop's corners are round at any scale on both renderers, above the wallpaper and the windows and under the shell's overlays; a full-screen window is whole; off is today's picture exactly. Unit checks and the headless check, and the frame's cost measured.
