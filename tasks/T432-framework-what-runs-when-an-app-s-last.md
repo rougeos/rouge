@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:06Z
+updated: 2026-12-22T07:13Z
 ---
 
 ## Goal
@@ -114,3 +114,4 @@ With apps keeping their working state in the database (D501), an app must have o
   - One row of app-structure.md's table says why: the runtime resets the inherited ignore before our code runs.
   - The guard stays in the code.
   - Remote run at d6117a2f: 14 PASS, 0 FAIL; canvas-control passes. Waiting for the coordinator's word to merge main (T244 stage 2 lands first).
+- 2026-12-22T07:13Z Plan from the coordinator (#1607): at 'T432: merge', merge origin/main and origin/kit/t433-burst-check as it then stands (both change reconciler.ts), push with [x86_64], send the run. T433 lands first, then T432 on that run. Waiting on it.

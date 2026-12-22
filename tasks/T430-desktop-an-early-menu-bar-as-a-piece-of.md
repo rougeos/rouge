@@ -5,7 +5,8 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:57Z
+updated: 2026-12-22T07:21Z
+blocked: Waiting for the owner's word on the bar's design in the thread (iterations 1 and 2: the battery's percentage, its icon's steps, the clock's form). The laptop trial waits for the image with desktop pin aa58988a.
 waiting: the owner
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
@@ -35,6 +36,10 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - Look at: the Case switch under the screen (no focused app, a long name, charging, low battery, no battery) and the Wallpaper switch; 'Menu bar: every case' shows them all on both wallpapers. The rounded area under the bar stands in for the compositor's corners (16 pt here).
   - Two things not decided: the battery is the icon set's four steps (empty, low, medium, full) plus charging, not filled to its level, and has no percentage beside it; on power but not charging (full, or held at a charge limit) it shows its level's step.
   - your turn: is the bar right as it is, or what to change (a percentage beside the battery, the clock's form, anything else)?
+- 2026-12-22T07:18Z agent, iteration 2: Iteration 2: the bar now shows the name of the app in front.
+  - On the desktop, the start of the bar now shows the name of the app whose window has the focus, as the compositor reports it. It is in the bar's semibold, as in the prototype, and shows nothing when no window has the focus. It was tried on Linux with a test session.
+  - The preview has no compositor behind it, so it shows made-up apps; 'Menu bar: every case' adds one more case, an app whose name is a pile of accent marks, kept inside its box.
+  - Still yours to answer from iteration 1: a percentage beside the battery or not, the battery icon's four steps, and the clock's form (day, date and time).
 
 ## Done when
 
@@ -94,3 +99,8 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - painter: 43 PASS against our compositor with the new renderer pin.
   - shell: 15 PASS on each.
   - Reported to kit-coordinator for landing.
+- 2026-12-22T07:15Z The bar reads the compositor's feed (kit/t430-menubar 784a9c8a, main merged): it declares readsShellFeed (its piece file gets feed = yes) and reads shellFeed().
+  - Tried on the remote machine under sway, with a feed handed as our compositor hands it: the bar shows Tasks for io.rouge.Tasks, the id itself for org.example.Other, and nothing for no focus. The clock is at the end. Pictures looked at.
+  - This is a try, not the behaviour check: that waits for the owner's word on the design.
+- 2026-12-22T07:18Z Iteration 2 posted in the thread: the bar's start shows the focused app's name from the compositor's feed; a case of stacked marks in every case; iteration 1's questions (percentage, the icon's steps, the clock's form) are still the owner's. Waiting for the owner; no remote runs meanwhile.
+- 2026-12-22T07:21Z blocked: Waiting for the owner's word on the bar's design in the thread (iterations 1 and 2: the battery's percentage, its icon's steps, the clock's form). The laptop trial waits for the image with desktop pin aa58988a.

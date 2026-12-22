@@ -1,11 +1,11 @@
 ---
 id: T371
 title: Fonts: our apps draw each script in the system's preferred font (the renderer's fallback lookup goes around it)
-status: queued
+status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:58Z
+updated: 2026-12-22T07:13Z
 ---
 
 ## Goal
@@ -33,3 +33,5 @@ The renderer update at its gate (T042) changes part of this: it samples letters 
 
 - 2026-12-22T04:05Z From the OS coordinator, 2026-12-22: the image now has font preferences of its own (os/docs/fonts.md): the generic families each answer with a named family, text in Han script follows the language, and a family that is not in the image gets the sans-serif answer. To read before this task starts: what our renderer asks the system for when a glyph is missing from our own fonts, and whether its fallback now follows these preferences (the Japanese field on the image is the first place to look).
 - 2026-12-22T04:58Z assigned: unassigned
+- 2026-12-22T07:13Z started
+- 2026-12-22T07:13Z Started on kit/t371-fonts from main. First step: the fonts probe at main's pin on the remote machine, with the image's fonts approximated by the box (Fedora's Noto packages) and the image's defaults file (os/files/fonts/52-rouge-fonts.conf). The image itself is not used; the lab machine is not touched.
