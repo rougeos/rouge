@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""A drag whose every motion sends the app an event, with the input hold and without it (T444;
+test/app/backToBack.tsx, the slow slider: 12 ms of work a change). Run in the session of
+packages/components/test/behaviour.sh, part `held-drag`.
+
+The pointer goes down on the slider's track, moves across it in steps of 3 pt every 8 ms (a
+mouse's pace), and goes up. The app falls behind: each change takes it longer than the next
+motion takes to come, so an answer is outstanding when the release comes, and the hold keeps
+the release (and what follows it) until the app has answered. Each launch makes the drags with
+the hold on, or off (`KIT_INPUT_HOLD=0`), launches alternating.
+
+- `held-drag.no-jump`: with the hold, the largest step the slider took between two changes of
+  a drag (the app's own readout, in thousandths of its range) is no larger than without it, but
+  for one motion step. Motion the hold coalesced would make the knob jump.
+- `held-drag.release`: the release's delay, from its arrival to the first frame that shows the
+  app's answer to it (the backend's drag trace, `drags`), and the frames drawn meanwhile,
+  with the hold and without: the numbers, not judged.
+"""
+import json, os, statistics, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+sys.path.insert(0, HERE)
+from kitapp import SESSION, App, find, window_rect  # noqa: E402
+from behaviour import check, failures  # noqa: E402
+
+LAUNCHES = 4
+DRAGS = 3
+STEP = 3
+GAP_S = 0.008
+
+
+def send(text):
+    with open(os.path.join(SESSION, "vinput"), "w") as f:
+        f.write(text)
+
+
+def readout(a):
+    n = find(a.tree(), "b2b-slide")
+    label = (n or {}).get("label") or ""
+    if not label.startswith("b2b-slide="):
+        return None
+    changes, step, value = (int(x) for x in label[len("b2b-slide="):].split())
+    return {"changes": changes, "step": step, "value": value}
+
+
+def spread(xs):
+    xs = sorted(x for x in xs if x is not None)
+    if not xs:
+        return None
+    q = lambda p: round(xs[round((len(xs) - 1) * p)], 1)
+    return {"n": len(xs), "median": q(0.5), "p95": q(0.95), "worst": q(1.0)}
+
+
+def launch(hold):
+    env = {} if hold else {"KIT_INPUT_HOLD": "0"}
+    a = App(bundle=os.path.join(HERE, "app", "dist", "backToBack.mjs"), size="600x360", env=env)
+    out = {"steps": [], "changes": [], "releases": [], "intervals": [], "lost": 0}
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        t = find(a.tree(), "b2b-slider-track") or find(a.tree(), "b2b-slider")
+        o = window_rect(a.p.pid)
+        x0, y = o["x"] + t["bounds"][0] + 4, o["y"] + t["bounds"][1] + t["bounds"][3] / 2
+        x1 = x0 + t["bounds"][2] - 8
+        out["width"] = t["bounds"][2]
+        for _ in range(DRAGS):
+            send(f"move {int(x0)} {int(y)}\n")
+            time.sleep(0.2)
+            a.inspect.idle(5)
+            send("down\n")
+            x = x0
+            while x < x1:
+                time.sleep(GAP_S)
+                x = min(x1, x + STEP)
+                send(f"move {int(x)} {int(y)}\n")
+            send("up\n")
+            # The app answers what it was sent, then is idle.
+            end = time.time() + 10
+            r = readout(a)
+            while time.time() < end:
+                time.sleep(0.2)
+                a.inspect.idle(5)
+                n = readout(a)
+                if n == r:
+                    break
+                r = n
+            out["steps"].append(r and r["step"])
+            out["changes"].append(r and r["changes"])
+            if not r or r["value"] < 990:
+                out["lost"] += 1
+            d = a.inspect.call("drags", wait=5)
+            ups = [m for m in d.get("inputs", []) if m.get("phase") == "up"]
+            out["releases"].append(ups[-1].get("presented") if ups else None)
+        d = a.inspect.call("drags", wait=5)
+        f = d.get("frames") or {}
+        out["intervals"] = f.get("interval")
+        out["hz"] = f.get("hz")
+        out["delay"] = (d.get("all") or {}).get("delay")
+    finally:
+        a.stop()
+    return out
+
+
+def main():
+    runs = {True: [], False: []}
+    for i in range(LAUNCHES):
+        hold = i % 2 == 0
+        runs[hold].append(launch(hold))
+
+    def total(rs):
+        return {
+            "largest_step": max((s for r in rs for s in r["steps"] if s is not None), default=None),
+            "steps": [s for r in rs for s in r["steps"]],
+            "changes": spread([c for r in rs for c in r["changes"]]),
+            "release_ms": spread([x for r in rs for x in r["releases"]]),
+            "delay_ms": [r.get("delay") for r in rs],
+            "frame_interval_ms": [r.get("intervals") for r in rs],
+            "short_of_the_end": sum(r["lost"] for r in rs),
+            "width": rs[0].get("width") if rs else None,
+        }
+
+    on, off = total(runs[True]), total(runs[False])
+    # One motion step, in thousandths of the slider's range.
+    step = round(1000 * STEP / max(1, (on["width"] or 300) - 24))
+    seen = {"hold": on, "without": off, "one_step": step}
+    ok = on["largest_step"] is not None and off["largest_step"] is not None and on["largest_step"] <= off["largest_step"] + step
+    check("held-drag.no-jump", ok and on["short_of_the_end"] == 0, seen)
+    print(f"PASS held-drag.release: the numbers: {json.dumps(seen)}", flush=True)
+
+
+if __name__ == "__main__":
+    main()
+    sys.exit(len(failures))

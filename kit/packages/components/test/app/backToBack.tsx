@@ -3,11 +3,15 @@
 // disabled while the corner is square. The answer control makes the app answer a new corner at
 // once, or after 150 ms of work on its thread, so that the time between a press and the app's
 // answer is long enough to be met every time. The slow field's change handler works for 30 ms
-// before it answers, for typing against a slow app (test/held_typing.py; T444).
+// before it answers, for typing against a slow app (test/held_typing.py; T444). The slow
+// slider's works for 12 ms a change, longer than a mouse's motion takes to come, for a drag
+// whose every motion sends the app an event (test/held_drag.py; T444); its readout gives the
+// changes of the last drag, the largest step between two, in thousandths of its range, and its
+// value.
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { SegmentedControl, TextInput } from "../../src/index.ts";
+import { SegmentedControl, Slider, TextInput } from "../../src/index.ts";
 
 //
 // Constants.
@@ -36,6 +40,7 @@ const ANSWERS: { value: Answer; label: string }[] = [
 
 const SLOW_MS = 150;
 const SLOW_FIELD_MS = 30;
+const SLOW_SLIDER_MS = 12;
 
 //
 // Style.
@@ -52,6 +57,10 @@ const Page = tiwi.view`
   bg-surface-1
 `;
 
+const Readout = tiwi.text`
+  text-xs
+`;
+
 //
 // Component.
 //
@@ -61,6 +70,7 @@ const App: FC = () => {
   const [bar, setBar] = useState<Bar>("a");
   const [answer, setAnswer] = useState<Answer>("fast");
   const [text, setText] = useState("");
+  const [slide, setSlide] = useState({ value: 0, changes: 0, step: 0, isEnded: true });
   const onCorner = (v: Corner) => {
     const until = performance.now() + (answer === "slow" ? SLOW_MS : 0);
     while (performance.now() < until) {
@@ -75,12 +85,26 @@ const App: FC = () => {
     }
     setText(v);
   };
+  const onSlide = (v: number) => {
+    const until = performance.now() + SLOW_SLIDER_MS;
+    while (performance.now() < until) {
+      // The app's work before it answers a change.
+    }
+    // A drag's first change (the press) is where the pointer went down, not a step.
+    setSlide(s => s.isEnded
+      ? { value: v, changes: 1, step: 0, isEnded: false }
+      : { value: v, changes: s.changes + 1, step: Math.max(s.step, Math.round(Math.abs(v - s.value) * 1000)), isEnded: false });
+  };
+  const onSlideEnd = () => setSlide(s => ({ ...s, isEnded: true }));
+  const readout = `b2b-slide=${slide.changes} ${slide.step} ${Math.round(slide.value * 1000)}`;
   return (
     <Page>
       <SegmentedControl label="Corner" options={CORNERS} value={corner} onChange={onCorner} testID="b2b-corner" />
       <SegmentedControl label="Bar" options={BARS} value={bar} onChange={setBar} isDisabled={corner === "square"} testID="b2b-bar" />
       <SegmentedControl label="Answer" options={ANSWERS} value={answer} onChange={setAnswer} testID="b2b-answer" />
       <TextInput label="Slow field" value={text} onChange={onText} spelling="off" testID="b2b-slow-field" />
+      <Slider label="Slow slider" value={slide.value} onChange={onSlide} onChangeEnd={onSlideEnd} testID="b2b-slider" />
+      <Readout testID="b2b-slide" role="status" aria-label={readout}>{readout}</Readout>
     </Page>
   );
 };

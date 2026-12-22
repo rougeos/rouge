@@ -14,7 +14,7 @@ kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
   canvas-reload windows inline-text table-columns shell shell-feed images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling shell-appearance patches blur min-size focus-at-start assistive session-start
-  fallback-fonts template scroll-points flick drawn-on word-breaks gpu-pictures pseudo-entries start-failures live-query window-size closing back-to-back held-typing)
+  fallback-fonts template scroll-points flick drawn-on word-breaks gpu-pictures pseudo-entries start-failures live-query window-size closing back-to-back held-typing held-drag)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -235,6 +235,7 @@ if want back-to-back; then part timeout 300 python3 packages/components/test/bac
 # Tasks app's answer field (none may be) and in a field whose change handler takes 30 ms, idle and
 # with every core busy.
 if want held-typing; then part timeout 300 python3 packages/components/test/held_typing.py || failed=$((failed + $?)); fi
+if want held-drag; then part timeout 300 python3 packages/components/test/held_drag.py || failed=$((failed + $?)); fi
 # A window that loses focus with the pointer resting over it still scrolls, and cancels a held
 # press (T071). Last: it takes the session's keyboard away and gives it back.
 if want blur; then part timeout 300 python3 packages/components/test/blur.py || failed=$((failed + $?)); fi
