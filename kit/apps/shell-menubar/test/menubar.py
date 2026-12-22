@@ -203,18 +203,21 @@ def main():
         send(ours, {"capsLock": False})
         time.sleep(0.8)
         at_start = label(bar, "bar-overlay-change")
+        # Timed from the feed line, the screen read first: the pill goes 2 s after the change, and a
+        # read of the tree can take 0.6 s on its own (T555, remote job 20261222-202958-4243: black
+        # at the point 0.21 to 0.77 s after the line, twenty fresh bars at 2 and 4 CPUs), so a fixed
+        # wait after the words could land after the pill had left. Read until black, 1.5 s at most.
+        sent = time.time()
         send(ours, {"capsLock": True})
-        on = label_once(bar, "bar-overlay-change", "Caps Lock on", 3)
-        # The words are in the tree before the pill has grown on screen; a loaded runner draws the
-        # spring's frames late. Read until the pill's black is there, well inside its 2 s stay.
-        shown_at, out = time.time(), None
-        while time.time() - shown_at < 1.5:
+        out = None
+        while time.time() - sent < 1.5:
             out = colour_at(px, py)
             if near(out, (0, 0, 0), 8):
                 break
-            time.sleep(0.1)
-        pill = (find(bar.tree(), "bar-overlay") or {}).get("bounds")
-        black_after = round(time.time() - shown_at, 2)
+            time.sleep(0.05)
+        black_after = round(time.time() - sent, 2)
+        on = label_once(bar, "bar-overlay-change", "Caps Lock on", 3)
+        words_after = round(time.time() - sent, 2)
         send(ours, {"capsLock": False})
         off = label_once(bar, "bar-overlay-change", "Caps Lock off", 3)
         gone = label_once(bar, "bar-overlay-change", None, 5)
@@ -223,7 +226,7 @@ def main():
         check("menubar.caps-lock-pill",
               at_start is None and on == "Caps Lock on" and near(out, (0, 0, 0), 8) and off == "Caps Lock off"
               and gone is None and not near(after, (0, 0, 0), 40),
-              {"at_start": at_start, "on": on, "pill": out, "black_after_s": black_after, "pill_bounds": pill,
+              {"at_start": at_start, "pill": out, "black_after_s": black_after, "on": on, "words_after_s": words_after,
                "at": [px, py], "off": off, "then": gone, "there_after": after})
 
         # A second bar in UTC, which the compositor puts under the first; both clocks read in the
