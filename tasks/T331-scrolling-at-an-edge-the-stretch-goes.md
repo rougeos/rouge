@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll edge agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T13:26Z
+updated: 2026-12-22T15:02Z
 ---
 
 ## Goal
@@ -111,3 +111,5 @@ Lean: 1
 - 2026-12-22T13:26Z Run 51063489582 on c8ec4027: arm64 all green; macOS and compositor green.
   - The scroll, bounce, flick and mac-list lines match main's latest run except for timing and the removed check. scroll.edge.lifts gives the same numbers (median 0.984).
   - x86_64 built, then its six test jobs were cancelled at about 7m45s, not by this branch. The coordinator is asked.
+- 2026-12-22T15:02Z Main merged into kit/t331-remove-switch, at the coordinator's request (one changes.md conflict, both entries kept; no code change meets main's). It is not pushed to the branch while run 51063489582's second attempt is queued.
+  - The merged head ca691138, on the remote machine: build and type check pass, conformance scroll groups 107 PASS, behaviour flick, hold, scroll-points and autocorrect 37 PASS, nothing failed (runs 20261222-145209-afda and 20261222-145931-6a25).

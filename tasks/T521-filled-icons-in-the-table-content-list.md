@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:53Z
+updated: 2026-12-22T15:01Z
 parent: T484
 ---
 
@@ -30,3 +30,8 @@ Support the filled variant for a column without changing existing rows or the si
   - Commit a736918a on kit/t521-table-filled-icon, pushed with [skip ci]. Checks on the remote machine next.
 - 2026-12-22T14:50Z Remote run 20261222-145047-5bf4 started: type check, the components' unit tests, and every components, prototypes and examples picture rendered before and after the change, compared by hash.
 - 2026-12-22T14:53Z First remote run failed on my script (an output folder not made), not on the change; type check and the components' unit tests passed there. Second run 20261222-145315-bc37 started.
+- 2026-12-22T15:01Z Remote run 20261222-145315-bc37 passed (a736918a):
+  - type check and the components' 62 unit tests pass;
+  - pictures before and after the change, components at scale 1 and 2, prototypes and code examples at scale 2: 630 before, 634 after; every one of the 630 byte-identical, the 4 new ones the new entry's (light, dark, two scales);
+  - looked at the entry at scale 1, dark: the filled glyphs sit in the outline's place and size and take the selection's ink (accent ink on the accent, primary on the tint, secondary on the gray); the spreadsheet, image and audio files keep their outlines.
+  - checks.mjs passes at scale 1 and reports a failure at scale 2, not yet read; rerun next with its failure lines.

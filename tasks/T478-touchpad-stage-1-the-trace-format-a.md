@@ -5,7 +5,7 @@ status: in-progress
 owner: t271-touchpad
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:14Z
+updated: 2026-12-22T15:02Z
 ---
 
 ## Goal
@@ -68,3 +68,6 @@ Clean room, the owner's word on T271 (2026-12-21): "we'll probably go for our ow
 - 2026-12-22T14:01Z The agent's session has ended with its report: everything compiles and passes on the remote build machine at d936e883 (18 unit tests; the replay check on both renderers, two replays giving the client the same 67 events; the compositor steps that use the changed test requests). The desktop workflow's run 51072780593 has not had a runner yet. The coordinator reads that run when it ends (the new job's time, the four existing parts as on main) and lands the work.
   - Not verified by anyone yet: the recorder on a real touchpad; on macOS, touches, pinches and real momentum, which need a trackpad.
 - 2026-12-22T14:14Z Run 51072780593 at d936e883: its plan job passed (touchpad job and the four parts chosen); all five jobs still queued for a runner after about 30 minutes, past the run's usual length plus ten minutes. Left to the coordinator to read when the runners free.
+- 2026-12-22T15:02Z Desktop run 51072780593 on d936e883 read by the coordinator: the four compositor parts passed in 441 to 466 s, as on main. The new job 'touchpad (arm64)' took 101 s and failed in one check, the same way on both renderers: the two replays gave the client 67 and 68 events, the second log starting with one pointer move to the window's middle that the first does not hold.
+  - The coordinator's reading, not yet proven: the pointer's reset before a replay falls before log 1 starts and after log 2 starts, so it is the check's order, not the replay. The agent was woken to prove which, fix it without a sleep and without loosening the comparison, run the step 20 times on the remote machine, then push once.
+- 2026-12-22T15:02Z The coordinator's report: run 51072780593 failed in the touchpad job, the twice-equal check on both renderers (log 2 had one more event, a move to the window's middle, first). The four compositor parts passed. Investigating.

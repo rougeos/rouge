@@ -5,7 +5,7 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T13:24Z
+updated: 2026-12-22T15:03Z
 preview: canvas kit/t343-autocorrect-rule: Text fields: autocorrect
 ---
 
@@ -219,3 +219,4 @@ Lean: 1
   - The landed tree is the run's tree plus what main gained meanwhile: the scroll curve's default (T404, four files of the compositor and its checks, green on main's own run) and documents. Main's run on the merge is the check of the two together.
   - The three renderer patches were already in main's pin; their files and notes are now beside the others.
   - The task stays open for one thing: which of the three variants is the default (As Measured today), the owner's to say in the thread.
+- 2026-12-22T15:03Z Main's run 51068646038 on the landing commit 21acae15 read by the coordinator: every job passed on arm64, x86_64 and macOS. On x86_64: 2,515 PASS lines over its six test jobs, no FAIL; the autocorrect part's 15 lines pass; 10 UNJUDGED, all the parts that need our compositor's binary, which x86_64 never gets (the documented gap, kit/docs/ci.md).

@@ -5,8 +5,9 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:00Z
+updated: 2026-12-22T15:01Z
 blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
+waiting: the owner
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
 
@@ -62,6 +63,10 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
 - 2026-12-22T14:59Z agent, state: seen
 - 2026-12-22T14:59Z owner: Also if possible: make battery icon slightly wider.
 - 2026-12-22T14:59Z agent, state: Working on it: a Wi-Fi of our own in the shape of macOS's (a wedge and two bands on one centre), with the set's round ends.
+- 2026-12-22T15:01Z agent, iteration 5: Wi-Fi redrawn, battery wider, in "Menu bar: on the laptop's screen":
+  - Wi-Fi: our own glyph in the macOS shape: a wedge and two bands on one centre, all on the same 90 degree angle. It is a filled shape like the sound icon, with our set's round ends, on its 24 unit grid. Still canvas only. I removed the two Wi-Fi knobs from the last round.
+  - Battery: wider. The body runs from 1 to 19.5 instead of 2 to 18, the same height as before, and the tip is a unit nearer. The bolt is re-centred. "Menu bar: battery levels" shows it at every level.
+  - Waiting for: the Wi-Fi and the battery's width. Also still open: the mark, the icon size, and the battery outline's weight.
 
 ## Done when
 
@@ -166,3 +171,7 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
 - 2026-12-22T14:15Z Pushed 9a1e609a [skip ci]: the battery's outline follows the icon context's stroke; a canvas knob Battery outline (1.75 default, 2.25, 2.5), at the coordinator's request, so that the battery can match the Wi-Fi's weight. Rendered once at 2.5 and charging, and looked at it.
 - 2026-12-22T14:59Z Owner, in the thread, 2026-12-22: "Wifi icon looks ridiculous. Take inspiration from macOS wifi icon, and adapt to our icon library."
 - 2026-12-22T15:00Z Owner, in the thread, 2026-12-22: "Also if possible: make battery icon slightly wider."
+- 2026-12-22T15:01Z Iteration 5 pushed (1c1aad2b, [skip ci]):
+  - Wi-Fi: a glyph of our own, a wedge and two bands on one centre (half angle 45 degrees, wedge 4.8, bands 2.8 thick, gaps 1.8, outer radius 14), filled, round ends; canvas only; the earlier Wi-Fi knobs removed;
+  - battery wider: body 1 to 19.5, tip at 22.5, bolt re-centred.
+  - Checked: tsc clean; all three entries rendered off screen at 1x and looked at, enlarged.

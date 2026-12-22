@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:00Z
+updated: 2026-12-22T15:01Z
 ---
 
 ## Goal
@@ -50,3 +50,5 @@ Who it hurts: anyone who compiles the framework without the release profile, and
 - 2026-12-22T15:00Z The guard seen to fail on the runner, at main's pin: 'debug check (arm64)' in run 51070372088 failed in 1m27s, the check itself 43 s.
   - Its line: error[E0027]: pattern does not mention fields clip_inset, clip_bands, at crates/rune-el/src/memo/verify/diff/visuals.rs:131:9.
   - Under the two minutes. It runs beside the build, so it adds nothing to the time to a verdict; about 1.5 runner-minutes a run.
+- 2026-12-22T15:01Z The guard failed on a runner at main's pin, as it must: job 'debug check (arm64)' of run 51070372088, 1m27s for the job and 43 s for its check stage, with the line error[E0027] 'pattern does not mention fields clip_inset, clip_bands' in the renderer's verify code. It runs beside the build, so it adds nothing before a verdict.
+  - The coordinator cancelled the rest of that run at 15:03Z: its remaining arm64 jobs would have checked nothing this branch changes, and each takes a turn from a landing under today's runner cap (T492). The branch gets its full run when its pin moves to the fixed renderer, after T444 lands.
