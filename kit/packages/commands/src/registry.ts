@@ -420,7 +420,8 @@ export class CommandRegistry {
 
   // ------------------------------------------------------------------ publication
 
-  /** What the window publishes to the core, and the inspect interface reports
+  /** What the window publishes to the core, and the inspect interface reports, its titles
+   *  written in the current language
    *  (`{"op":"commands"}`; docs/commands.md, "What the inspect interface reports"). */
   snapshot(): CommandsDocument {
     const commands = [...this.keymap.commands.values()].map((c) => {
@@ -428,7 +429,7 @@ export class CommandRegistry {
       const st = this.stateOf(c);
       return {
         id: c.id,
-        title: titleOf(c),
+        title: String(titleOf(c)),
         shortcuts: this.keymap.strokes(c.id, this.platform).map(strokeText),
         isEnabled: st.isEnabled,
         isClaimed: st.isClaimed,
@@ -440,7 +441,7 @@ export class CommandRegistry {
     return {
       platform: this.platform,
       commands,
-      menus: this.menus.map((m) => ({ title: m.title, items: this.resolveMenu(m.items) })),
+      menus: this.menus.map((m) => ({ title: String(m.title), items: written(this.resolveMenu(m.items)) })),
       errors: [...this.errors],
     };
   }
@@ -466,4 +467,11 @@ export interface CommandsDocument {
 
 function describeKey(e: KeyPress): string {
   return [e.cmd ? "Mod" : "", e.ctrl && !e.cmd ? "Ctrl" : "", e.alt ? "Alt" : "", e.shift ? "Shift" : "", e.key].filter(Boolean).join("+");
+}
+
+/** A drawn menu's items with their titles written as text, for the document. */
+function written(items: readonly ResolvedMenuItem[]): ResolvedMenuItem[] {
+  return items.map((it) => (it.kind === "separator" ? it : it.kind === "submenu"
+    ? { ...it, title: String(it.title), items: written(it.items) }
+    : { ...it, title: String(it.title) }));
 }

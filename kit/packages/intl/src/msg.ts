@@ -108,3 +108,7 @@ export const isMsg = (value: unknown): value is Msg => typeof value === "object"
 
 /** Text a prop of ours takes: a string, or a message formatted where it is shown. */
 export type Text = string | Msg;
+
+/** A text as it is written in the source, in English: for what must be the same in every
+ *  language (a test id, a key, a menu item's value), never for what is shown. */
+export const sourceOf = (text: Text): string => (typeof text === "string" ? text : text.message);

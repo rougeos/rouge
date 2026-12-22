@@ -266,7 +266,7 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
     : toolbar
     ? { h: bar.height + (layout === "divided" ? 1 : 0), ...(controls === "start" ? { pl: bar.lightCentre - 6, pr: TOOLBAR_INSET } : { pl: TOOLBAR_INSET, pr: bar.lightCentre - 6 }) }
     : undefined;
-  const light = (kind: "close" | "minimize" | "zoom", label: string, onPress?: () => void) => (
+  const light = (kind: "close" | "minimize" | "zoom", label: Text, onPress?: () => void) => (
     <WindowControl key={kind} kind={kind} isOff={!isActive && !hasGlyphs} hasGlyph={hasGlyphs} label={label}
       testID={testID && `${testID}-${kind}`} onPress={onPress} />
   );

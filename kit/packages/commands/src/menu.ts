@@ -1,7 +1,7 @@
 // Menus as data over commands (docs/commands.md, "Menus"): a tree of items, each a command, a
 // submenu, a separator, or a platform role. The menu bar, a menu button and a context menu are
 // drawn from a tree and the registry's state, so an item and its shortcut cannot disagree.
-import type { Text } from "@rouge-kit/intl";
+import { sourceOf, type Text } from "@rouge-kit/intl";
 import type { Command, InputOf } from "./command.ts";
 import { CloseWindow, Copy, Cut, Hide, Minimize, Paste, Quit, Redo, SelectAll, Settings, Undo, Zoom } from "./standard.ts";
 
@@ -90,7 +90,7 @@ export function valueOf(it: MenuItem): string {
   return "";
 }
 
-const slug = (title: Text) => (typeof title === "string" ? title : title.message).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const slug = (title: Text) => sourceOf(title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 /** The item with this value in a tree (items that share one run the same command alike). */
 export function itemAt(items: readonly MenuItem[], value: string): MenuItem | undefined {

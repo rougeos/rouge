@@ -7,7 +7,7 @@ import { isMenuItem, MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
 import { isInside, useHold, type Pt } from "./menu-hold.ts";
 import { MenuList } from "./menuList.tsx";
 import { PressableContext } from "./usePressable.ts";
-import type { Text } from "@rouge-kit/intl";
+import { sourceOf, type Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -67,11 +67,11 @@ const LiveTitle = tiwi.view`
  */
 export const MenuBar: FC<MenuBarProps> = props => {
   const { menus, defaultOpen, testID, title, onAction } = props;
-  const at = defaultOpen ? menus.findIndex((m) => m.title === defaultOpen) : -1;
+  const at = defaultOpen ? menus.findIndex((m) => sourceOf(m.title) === defaultOpen) : -1;
   const [open, setOpen] = useState<{ i: number; isByKeys: boolean } | null>(at >= 0 ? { i: at, isByKeys: false } : null);
   const refs = useRef<any[]>([]);
   const sizes = useRef<([number, number] | null)[]>([]);
-  const keyOf = (i: number) => `${testID}-${menus[i].title.toLowerCase()}`;
+  const keyOf = (i: number) => `${testID}-${sourceOf(menus[i].title).toLowerCase()}`;
   // Each title's size, read before a menu opens so the live areas are right in its first frame.
   const measure = () => { sizes.current = menus.map((_, i) => { const r = refs.current[i] ? native.rect(refs.current[i]) : null; return r ? [r[2], r[3]] : null; }); };
   const show = (i: number, isByKeys: boolean) => { measure(); setOpen({ i, isByKeys }); };
@@ -105,7 +105,7 @@ export const MenuBar: FC<MenuBarProps> = props => {
   return (
     <>
       {menus.map((m, i) => (
-        <TitleBox key={m.title} ref={(n: any) => { refs.current[i] = n; }} measure role="none" testID={`${keyOf(i)}-at`}>
+        <TitleBox key={sourceOf(m.title)} ref={(n: any) => { refs.current[i] = n; }} measure role="none" testID={`${keyOf(i)}-at`}>
           <PressableContext.Provider value={{ isOpen: open?.i === i, popup: "menu", testID: keyOf(i), onPress: () => { if (!hold.isOurs()) show(i, false); }, onTrack: (e) => { if (e.phase === "down") pressed.current = i; hold.onTrack(e); } }}>
             {title(m)}
           </PressableContext.Provider>
@@ -128,7 +128,7 @@ export const MenuBar: FC<MenuBarProps> = props => {
             if (!s || !(s[0] > 0)) return undefined;
             return (
               <LiveTitle
-                key={m.title}
+                key={sourceOf(m.title)}
                 overlay={{ anchor: `${keyOf(j)}-at`, side: "bottom", align: "start", gap: -s[1], margin: 0, restore: false }}
                 style={{ w: s[0], h: s[1] }}
                 role="none"

@@ -542,7 +542,7 @@ export const List: FC<ListProps> = props => {
   const byKey = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const s = useSelectable({
     order, disabled, rowHeight, mode: selectionMode, selected, defaultSelected, onSelectionChange,
-    text: (k) => byKey.get(k)?.title ?? "",
+    text: (k) => String(byKey.get(k)?.title ?? ""),
   });
   const isPreview = useFocusPreview();
   const isFocused = s.focused || !!forced.forceState?.includes("focus") || isPreview;
@@ -564,8 +564,9 @@ export const List: FC<ListProps> = props => {
         next.set(it.id, old);
         return old.rec;
       }
+      // Rows are data the core draws: their text is made now (formatting in the core is a later stage).
       const rec: Rec = {
-        key: it.id, title: it.title, name: it.badge && it.badgeLabel ? `${it.title}, ${it.badgeLabel}` : it.title, subtitle: it.subtitle ?? "", hasSubtitle: !!it.subtitle, glyph: it.icon ?? null, hasIcon: !!it.icon,
+        key: it.id, title: String(it.title), name: it.badge && it.badgeLabel ? `${it.title}, ${it.badgeLabel}` : String(it.title), subtitle: String(it.subtitle ?? ""), hasSubtitle: !!it.subtitle, glyph: it.icon ?? null, hasIcon: !!it.icon,
         accessory: it.accessory != null ? String(it.accessory) : "", hasAccessory: it.accessory != null && it.accessory !== "",
         avatar: it.avatar ?? "", hasAvatar: !!it.avatar, badge: it.badge ? String(it.badge) : "", hasBadge: !!it.badge,
         isSelected: isOn, sel, band, isCursor, ink: isOn ? rowInk(family) : "none",

@@ -708,7 +708,7 @@ export function checkUnwrapped(code, id) {
   }
   const diagnostics = [];
   unwrappedTextPass({ code, id, program, diagnostics });
-  return diagnostics;
+  return diagnostics.sort((a, b) => a.line - b.line || a.column - b.column);
 }
 
 /** The pass on its own: `{ code, messages, diagnostics }`, the code unchanged when nothing was found. */
