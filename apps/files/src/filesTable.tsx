@@ -15,7 +15,8 @@ const rowKey = (entry: FolderEntry) => entry.name;
 const COLUMNS: readonly TableColumn<FolderEntry>[] = [
   {
     id: "name", title: t`Name`, value: rowKey, isSortable: true,
-    filledIcon: entry => {
+    isIconFilled: true,
+    icon: entry => {
       if (entry.kind === "directory") {
         return folder;
       }
