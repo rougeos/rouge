@@ -879,7 +879,16 @@ What a client can and cannot do today:
     session pauses, and after 10 s in any case, in one line of the log: a level's whole range is
     about 4 s of repeats. The compositor sees the session's pause and activation (through
     libseat), not logind's sleep signal; a sleep that does not pause the session is what the
-    bound covers.
+    bound covers. The check shortens the bound with `ROUGE_COMPOSITOR_TEST_REPEAT_LIMIT_MS`,
+    which is read only with `--headless` and `ROUGE_COMPOSITOR_TEST_INPUT=1` (as the check's other
+    knobs): the screen backend never reads it, so nothing a user's process sets changes the bound
+    on the real session.
+  - Not checked by a machine, so the laptop's trial does it by hand: the releases sent when the
+    session pauses (hold a level key, switch to another virtual terminal and back: no repeat is
+    left, the window under it got no release of that key, and the bar's Caps Lock is right), and
+    a keyboard unplugged (hold a level key on an outside keyboard and unplug it: the repeat ends
+    at once). The rule those releases share with the ordinary release is unit-tested
+    (`state.rs`, `release_decision`); the screen backend's two paths that call it are not.
   - For a piece that does not read, at most 32 key lines wait; past that the oldest goes, in one
     line of the log until the piece's queue empties again. A key pressed while no such piece runs
     (between its starts) is lost: nothing but the levels' own services owns them, so nothing

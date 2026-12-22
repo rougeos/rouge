@@ -1239,16 +1239,12 @@ impl Comp {
     /// repeat ends with it. One decision for the ordinary release and for
     /// the releases made when the session pauses (udev.rs).
     pub fn release_is_kept(&mut self, code: smithay::input::keyboard::Keycode) -> bool {
-        if self.vt_keys.remove(&code) {
-            return true;
+        let repeating = self.key_repeat.as_ref().map(|r| r.code);
+        let (kept, stop) = release_decision(&mut self.vt_keys, &mut self.system_keys, repeating, code);
+        if stop {
+            self.key_repeat_stop();
         }
-        if self.system_keys.remove(&code).is_some() {
-            if self.key_repeat.as_ref().is_some_and(|r| r.code == code) {
-                self.key_repeat_stop();
-            }
-            return true;
-        }
-        false
+        kept
     }
 
     /// Whether the system keys are kept from clients now: a piece that takes
@@ -1556,6 +1552,26 @@ impl Comp {
             self.recent_input.push_back((serial, c.id()));
         }
     }
+}
+
+/// The release of `code`, decided from the keys whose press was kept: whether
+/// it is kept too (it was a VT key or a system key, now forgotten), and
+/// whether the repeat of the key repeating (`repeating`) ends with it. A pure
+/// function, so that the rule the ordinary release and the pause's releases
+/// share is tested alone (below).
+fn release_decision(
+    vt_keys: &mut std::collections::HashSet<smithay::input::keyboard::Keycode>,
+    system_keys: &mut std::collections::HashMap<smithay::input::keyboard::Keycode, crate::feed::SystemKey>,
+    repeating: Option<smithay::input::keyboard::Keycode>,
+    code: smithay::input::keyboard::Keycode,
+) -> (bool, bool) {
+    if vt_keys.remove(&code) {
+        return (true, false);
+    }
+    if system_keys.remove(&code).is_some() {
+        return (true, repeating == Some(code));
+    }
+    (false, false)
 }
 
 /// The keyboard's repeat, told to clients, and used for the system keys
@@ -2469,3 +2485,45 @@ impl OutputHandler for Comp {}
 impl smithay::wayland::pointer_constraints::PointerConstraintsHandler for Comp {}
 
 delegate_dispatch2!(Comp);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::feed::SystemKey;
+    use smithay::input::keyboard::Keycode;
+    use std::collections::{HashMap, HashSet};
+
+    #[test]
+    fn a_kept_press_keeps_its_release_once_and_ends_its_repeat() {
+        // T555, the outside readings' item 5: one rule for every release.
+        let (vt, vol, mute, a) = (Keycode::new(67 + 8), Keycode::new(115 + 8), Keycode::new(113 + 8), Keycode::new(30 + 8));
+        let mut vts: HashSet<Keycode> = [vt].into();
+        let mut sys: HashMap<Keycode, SystemKey> = [(vol, SystemKey::VolumeUp), (mute, SystemKey::Mute)].into();
+        // A key nobody kept goes to the client.
+        assert_eq!(release_decision(&mut vts, &mut sys, Some(vol), a), (false, false));
+        // A kept VT key: kept, no repeat touched.
+        assert_eq!(release_decision(&mut vts, &mut sys, Some(vol), vt), (true, false));
+        // A system key that is not the one repeating: kept, the repeat goes on.
+        assert_eq!(release_decision(&mut vts, &mut sys, Some(vol), mute), (true, false));
+        // The repeating one: kept, and its repeat ends.
+        assert_eq!(release_decision(&mut vts, &mut sys, Some(vol), vol), (true, true));
+        // Each is forgotten: a second release of the same code is the client's.
+        for code in [vt, vol, mute] {
+            assert_eq!(release_decision(&mut vts, &mut sys, None, code), (false, false));
+        }
+        assert!(vts.is_empty() && sys.is_empty());
+    }
+
+    #[test]
+    fn the_pause_releases_keep_what_was_kept_and_forward_the_rest() {
+        // T555, item 5: the releases the session's pause sends for every held
+        // key (udev.rs), through the same rule: a held VT key and a held
+        // system key are not forwarded, an ordinary key is.
+        let (vt, vol, a, b) = (Keycode::new(59 + 8), Keycode::new(225 + 8), Keycode::new(30 + 8), Keycode::new(48 + 8));
+        let mut vts: HashSet<Keycode> = [vt].into();
+        let mut sys: HashMap<Keycode, SystemKey> = [(vol, SystemKey::BrightnessUp)].into();
+        let held = [a, vt, vol, b];
+        let forwarded: Vec<Keycode> = held.into_iter().filter(|&c| !release_decision(&mut vts, &mut sys, Some(vol), c).0).collect();
+        assert_eq!(forwarded, [a, b]);
+    }
+}
