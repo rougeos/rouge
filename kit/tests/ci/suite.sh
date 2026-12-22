@@ -23,15 +23,8 @@ build)
   # The native module (as build-addon.sh builds it locally), the virtual pointer the session
   # needs, and the headless scrolling tool of the conformance suite. /usr/bin/time reports the
   # largest single process's memory (the renderer's main crate).
-  # scroll_trace is built in the module's own cargo call (T418): built in a call of its own, the
-  # renderer's backend was compiled a second time (cargo resolves another set of the shared
-  # crates' features for it), 1m18s of this job. In one call it is compiled once. The module is
-  # then built from the same code with the same features: the call names the backend, so its
-  # `default` feature is on too, which is only `hunspell`, already on, and which no code reads.
-  # Its file differs from a module built alone by its symbols' hashes only (compared on the
-  # remote build machine, cargo -v: the backend's arguments differ by that one cfg).
-  stage build "/usr/bin/time -v -o /src/build/ci-logs/build-time.txt crates/node-host/build-addon.sh -- -p kit-backend-rune --lib --example scroll_trace \
-    && cargo build --release -p vinput \
+  stage build "/usr/bin/time -v -o /src/build/ci-logs/build-time.txt crates/node-host/build-addon.sh \
+    && cargo build --release -p vinput && cargo build --release -p kit-backend-rune --example scroll_trace \
     && ls -la target/addon/kit_node_host.node target/release/vinput target/release/examples/scroll_trace" || failed=1
   # What the unit job's cargo needs, so that it runs offline (tests/ci/cargo-offline.sh).
   stage cargo-offline "bash tests/ci/cargo-offline.sh pack target/cargo-offline.tar.zst" || failed=1

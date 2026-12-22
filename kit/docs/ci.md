@@ -54,7 +54,7 @@ started from the prepared image when there is one.
 
 | Job | What it runs |
 | --- | --- |
-| build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh -- -p kit-backend-rune --lib --example scroll_trace` (the module and the scrolling tool in one cargo call, T418), `cargo build --release -p vinput`; hands the three files to the other jobs |
+| build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh`, `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace`; hands the three files to the other jobs |
 | unit-pictures: unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros` (offline, below), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged |
 | behaviour-1, -2, -3 | the behaviour checks in three shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
@@ -238,10 +238,10 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 | `menus` (until T125 `menus24`, the menus again at 24 pt rows; now the menu bar, the select, the one row size and the tooltip), `desktop` | about 33 s and 35 s (`menus24`) | 1 (`menus`), 2 (`desktop`) |
 | `tables` | about 30 s | 1 |
 | `prototypes` | 92 to 96 s | 1 |
-| `settled`, `prototypes-settled` | 33 s and 40 s | 1 |
+| `settled`, `prototypes-settled` | 33 s and 40 s | 2 (`settled`, since T418), 1 |
 | `lists` (54 of its 111 checks glide, about 4.3 s each) | 259 to 290 s; 308 s on 2026-12-18 | 2 |
 | `caret` (the caret's height, from T048) | 24 s | 2 |
-| `switch` (the switch thumb's curve, frame by frame, from T147) | about 35 s, estimated | 2 |
+| `switch` (the switch thumb's curve, frame by frame, from T147) | about 35 s, estimated; 28 s on 2026-12-22 | 3 (since T418) |
 | `fade` (the scroll fade's length and edges, from T149 and T167) | not measured yet | 2 |
 | `canvas-pan` (a content-sized entry pans, from T159) | not measured yet | 2 |
 | `blur` | 24 to 28 s | 2 |
@@ -293,6 +293,14 @@ The parts that use our compositor (`painter`, `shape`, `patches`, `focus-at-star
 shard 2, the one job that fetches it, so it is fetched once. Shard 2 then holds about 590 s of
 parts and shard 3 about 520 s. A new part goes in the shorter of the two. Both come in under
 conformance once each job's set-up (about a minute) is added.
+
+Evened again on 2026-12-22 (T418), when the cuts to conformance and the pictures had made the
+shards the last jobs of a run: shard 1 was 12m04s and ended runs, against 10m10s and 10m34s
+(run 50971817578). `switch` (28 s) went to shard 3 and `settled` (33 s) to shard 2; moving
+`tasks` (1m29s) to shard 2 instead overshot (shard 2 12m16s, run 50975446325). After it: 12m20s,
+10m56s and 10m54s (run 50980006574), on a runner about 1.2 times slower than the first; shard 1
+stays the longest by about a minute, and no part of it is small enough to move without
+overshooting another shard. A new part goes in shard 3, or in 2 if it needs the compositor.
 
 T359 also cut the caret checks' time without changing what they check. They had sent their
 keys one call a key, each followed by a fixed 0.25 s: 408 keys in the selection's shape alone.
@@ -357,25 +365,32 @@ build job still adds a 24 GB swap file (a few seconds) so that a heavier rendere
 instead of failing, and frees disk only if a runner image ever comes with less than 40 GB free
 (the runners had 89 GB free on x86_64 and 106 GB on arm64).
 
-| Job (arm64) | Time |
-| --- | --- |
-| build, cold (no renderer artifact) | 11m39s: native module 6m16s, `scroll_trace` 3m35s, packing and uploading the renderer under a minute |
-| build, warm | 5m33s to 5m56s: artifact download 75 s, unpack 6 s, container 70 s, our own crates 2m45s |
-| unit | 1m33s to 2m48s |
-| pictures | 2m29s to 3m08s |
-| behaviour shards (before the split: one job, 14m20s to 16m07s) | 3m46s to 6m04s |
-| conformance | 9m15s to 10m16s |
-| whole run, push to the last arm64 result, warm | 14m02s to 14m55s, median 14m47s (five runs); before the split 19m12s to 28m04s, median 20m48s (eleven runs, two on `main` that waited 4 and 9 minutes for the previous `main` run) |
+| Job (arm64) | 2026-12-17 | 2026-12-22, after T418 (run 50980006574; before it, T416's run 50971817578) |
+| --- | --- | --- |
+| build, cold (no renderer artifact) | 11m39s: native module 6m16s, `scroll_trace` 3m35s, packing and uploading the renderer under a minute | not measured |
+| build, warm | 5m33s to 5m56s: artifact download 75 s, unpack 6 s, container 70 s, our own crates 2m45s | 4m01s (run 50975446325; 4m00s before): artifact download 17 s, unpack 6 s, container 26 s, the module 1m25s and `scroll_trace` 1m18s. In one cargo call, 3m47s and 2m36s (run 50980006574), not kept |
+| unit | 1m33s to 2m48s | in unit-pictures: 1m48s, of which the task tool's tests 1m07s |
+| pictures | 2m29s to 3m08s | in unit-pictures: 6m48s, of which the snapshots 5m56s (6m15s), the prototypes at scale 2 213 s |
+| unit-pictures, one job since T152 | | 9m20s (9m15s); the runner was about 1.2 times slower than T416's, so the prototypes' scale 1 (70 s and their checks) saved about 1.5 minutes at the same speed |
+| behaviour shards (before the split: one job, 14m20s to 16m07s) | 3m46s to 6m04s | 12m20s, 10m56s, 10m54s (12m04s, 10m10s, 10m34s) |
+| conformance | 9m15s to 10m16s | 10m44s (12m50s); `clean-install` 23 s (118 to 158 s) |
+| whole run, push to the last arm64 result, warm | 14m02s to 14m55s, median 14m47s (five runs); before the split 19m12s to 28m04s, median 20m48s (eleven runs, two on `main` that waited 4 and 9 minutes for the previous `main` run) | 17.0 min (17.3); 16.8 min on T418's first iteration (run 50975446325). The median of the week's runs was 18.1 (perf-review/2026-12-22.md) |
+
+On 2026-12-22 the verdict is bounded by the build (3m47s) and the longest shard (12m20s), not
+by conformance any more. The three shards hold about 33 minutes of work: evened perfectly that
+is about 11 minutes each, so a verdict of 15 minutes needs a fourth shard (two more runners a
+run, one on each architecture, and about a minute of set-up each) or less work in the shards.
 
 Only the build differs between a cold and a warm run; the test jobs do the same work either way.
 x86_64 is about the same (build 14m12s cold, 4m54s to 8m42s warm; conformance 8m43s to 9m43s).
 Setting up the container took 40 to 70 s per job when everything was installed in it, most of it
 `dnf`, and up to 26 minutes when a mirror was slow; from the prepared image it takes 18 to 31 s
-(44 s for the x86_64 build, whose image is the larger; run 50221625545). `scroll_trace` built in
-a cargo call of its own compiled the backend crate a second time (cargo resolves the backend's
-features differently when the call names it), 1m18s of a warm build (run 50975446325); built in
-the module's call it is compiled once (T418). The same happens locally, where `run.sh` builds it
-alone when no `KIT_SCROLL_TRACE` is given.
+(44 s for the x86_64 build, whose image is the larger; run 50221625545). In a warm build the
+module takes 1m25s and `scroll_trace` 1m18s (run 50975446325): cargo compiles the backend crate
+a second time for the example (the call names the backend, so its `default` feature is on, which
+changes the crate's hash), and links the example with thin LTO. Both in one cargo call took
+2m36s (run 50980006574): the second compile is a few seconds, the cost is the two links, and
+one call saved 7 s, so it was not kept (T418).
 
 ## The prepared image
 
