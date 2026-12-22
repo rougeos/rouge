@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. Fix: a kept app's start window no longer flashes while the app loads** (T569). Before, at
+  a visible start, a first render without a `<Window>` (a root that returns null while it reads
+  its data, the commonest pattern) hid the start window, and the `<Window>` showed it again. Now a
+  visible start's window stays until the first `<Window>` claims it, and a close the person makes
+  meanwhile is told to that `<Window>`. An app that relied on `render(null)` to hide the window at
+  a visible start uses `<Window isShown={false}>` (new: `isShown`, default true; turned true, it
+  shows the window). A windowless start is unchanged.
+
 - **Note. Fix: a window closed before the app's first render** (T569). An app that renders late,
   after preparing its data (Files reads its first folder first), needs no change. Before, a close
   the person made before the app's first `render()` was lost: a kept app's first `<Window>` counted

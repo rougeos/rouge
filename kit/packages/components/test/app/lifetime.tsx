@@ -20,7 +20,9 @@
 // and the moment it renders. A launch shows the window (an activate, an open, the action `show`;
 // the action `echo` shows nothing). LIFETIME_HOLD_MS
 // holds its first render that long, so that the person can close the window before the app has
-// drawn into it (T569). LIFETIME_KEY is a file that stands for a window kept in the app's
+// drawn into it (T569); with LIFETIME_NULL_FIRST, it first renders nothing. With LIFETIME_HIDDEN_START,
+// it wants no window for its start: its `<Window>` is hidden (isShown false) and the start's own
+// launch shows nothing; the next launch shows it. LIFETIME_KEY is a file that stands for a window kept in the app's
 // database (D501), as Files keeps one: written as a window opens, before the first render too,
 // and removed when the person's close retires it (`onClose`, or `closing` with `closed`).
 import { appendFileSync, rmSync, writeFileSync } from "node:fs";
@@ -43,6 +45,7 @@ const BUTTONS = Number(process.env.LIFETIME_ROWS ?? 0);
 const LISTED: readonly ListItem[] = Array.from({ length: Number(process.env.LIFETIME_LIST ?? 0) }, (_, i) => ({ id: `r${i}`, title: `Row ${i + 1}` }));
 const ROWS = Array.from({ length: BUTTONS || 40 }, (_, i) => `Row ${i + 1}`);
 const KEY = process.env.LIFETIME_KEY ?? "";
+const HIDDEN_START = process.env.LIFETIME_HIDDEN_START === "1";
 
 const note = (line: object) => {
   if (OUT) appendFileSync(OUT, JSON.stringify({ ...line, at: Date.now() }) + "\n");
@@ -95,9 +98,11 @@ const RowText = tiwi.text`
 let setOpenFromSocket: (isOpen: boolean) => void = () => {};
 let closes = 0;
 let isRendered = false;
+let launches = 0;
 
 const App: FC = () => {
   const [isOpen, setOpen] = useState(!isWindowlessStart());
+  const [isShown, setShown] = useState(!HIDDEN_START);
 
   useEffect(() => {
     setOpenFromSocket = setOpen;
@@ -110,7 +115,9 @@ const App: FC = () => {
       onLaunch((launch) => {
         note({ event: "launch", launch });
         if (launch.kind === "action" && launch.name !== "show") return;
+        if (HIDDEN_START && ++launches === 1) return;
         keepWindow();
+        setShown(true);
         setOpen(true);
       }),
     [],
@@ -121,6 +128,7 @@ const App: FC = () => {
 
   return (
     <Window
+      isShown={isShown}
       onClose={() => {
         closes++;
         note({ event: "window-closed" });
@@ -192,5 +200,8 @@ const start = () => {
   render(<App />);
 };
 const hold = Number(process.env.LIFETIME_HOLD_MS ?? 0);
+// LIFETIME_NULL_FIRST: a first render of nothing at once, as an app that reads its data before
+// its window's content renders; the `<Window>` comes after the hold.
+if (process.env.LIFETIME_NULL_FIRST === "1") render(null);
 if (hold > 0) setTimeout(start, hold);
 else start();
