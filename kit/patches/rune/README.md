@@ -72,6 +72,13 @@ Proposed now, beside the two above:
   its first buffer committed with the configure's ack, as the GPU surface does. With a GPU
   nothing changes. Its check: the spike on the CPU painter (`OS_PAINTER=cpu`), where with the
   patch off `os.surface.bound` reports no native popups and every popup step fails.
+- `popup-fitted-open.patch` (T535, P3): `PopupHost::open_fitted(spec, max, content)` opens a
+  popup at the size its content takes. The content is laid out first, without painting, in the
+  runtime the popup then keeps, and the popup is asked for at that size. Before it, a caller
+  learned the size by laying a copy of the content out in its window and reading it back, which
+  arrives a window frame later (18.8 ms of the 30 ms a popup cost over an in-window menu, on
+  lavapipe). Applies alone or with the other two. Its check: the spike's
+  `os.surface.steps` line, with "opened" within a few ms of the view and no "sized" wait.
 
 ## Moving to a newer upstream
 

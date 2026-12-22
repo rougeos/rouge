@@ -53,6 +53,8 @@ fn tracing() -> bool {
 
 /// What the view asked for in its last run: an anchored overlay and its element.
 struct Wanted {
+    /// The key of the element it is anchored to.
+    anchor: String,
     overlay: Overlay,
     content: El,
 }
@@ -134,7 +136,7 @@ pub(crate) fn want(id: NodeId, o: &Overlay, content: El, measured: El) -> El {
             s.since.insert(id, Instant::now());
             eprintln!("kit: overlay-step id={id} view ms=0.00 wall={:.1}", crate::now_ms());
         }
-        s.wanted.insert(id, Wanted { overlay: o.clone(), content });
+        s.wanted.insert(id, Wanted { anchor: anchor.clone(), overlay: o.clone(), content });
     });
     let key = anchor;
     measured.opacity(0.0).inert().on_layout_any(move |r, tx: &mut Tx| {
@@ -247,6 +249,20 @@ fn placement(o: &Overlay, anchor: [f32; 4], size: [f32; 2], window: (f32, f32)) 
         .parent_size(window.0, window.1)
 }
 
+/// How an overlay's popup is asked for, at `asked`.
+fn spec(o: &Overlay, asked: PopupPlacement) -> PopupSpec {
+    PopupSpec::new(asked)
+        .grab(PopupGrabPolicy::PreferGrab)
+        .dismiss_on_escape(false)
+        .native_shadow(false)
+        .shadow_insets(MARGIN)
+        .return_focus_on_dismiss(o.restore)
+}
+
+/// The largest a popup is measured at before it opens, in points: past its window, within any
+/// screen (the compositor shortens it to the usable area, and `fit` lets it scroll).
+const FITTED_MAX: (f32, f32) = (2048.0, 2048.0);
+
 /// What a popup draws: the overlay's element inside the margin its shadow needs, with an overlay
 /// layer of its own for what the element puts in one.
 fn root(content: El, inset: f32) -> El {
@@ -259,7 +275,27 @@ fn root(content: El, inset: f32) -> El {
 fn sync(s: &mut State, opening_only: bool) {
     let Some(host) = s.host.as_mut() else { return };
     for (&id, w) in &s.wanted {
-        let (Some(size), Some(anchor)) = (s.sizes.get(&id).copied(), s.anchors.get(&id).copied()) else { continue };
+        let Some(anchor) = s.anchors.get(&id).copied() else { continue };
+        let Some(size) = s.sizes.get(&id).copied() else {
+            // Not measured yet: the renderer lays the content out in the popup's own runtime and
+            // opens the popup at the size it takes (P3), without waiting for the window's copy.
+            if !s.shown.contains_key(&id) && !opening_only {
+                let spec = spec(&w.overlay, placement(&w.overlay, anchor, [1.0, 1.0], s.window));
+                let (outcome, fitted) = host.open_fitted(&spec, FITTED_MAX, w.content.clone());
+                if let PopupOutcome::Native(handle) = outcome {
+                    if let Some(t) = s.since.get(&id).filter(|_| tracing()) {
+                        eprintln!("kit: overlay-step id={id} opened ms={:.2} fitted={}x{}", t.elapsed().as_secs_f64() * 1e3, fitted.0, fitted.1);
+                    }
+                    let inset = host.effective_shadow_insets(handle.id());
+                    host.set_content(handle.id(), root(w.content.clone(), inset));
+                    let asked = placement(&w.overlay, anchor, [fitted.0, fitted.1], s.window);
+                    s.shown.insert(id, Shown { popup: handle.id(), asked });
+                } else if let PopupOutcome::FallbackInWindow(reason) = outcome {
+                    eprintln!("kit: overlay {id}: no popup ({reason:?})");
+                }
+            }
+            continue;
+        };
         let asked = placement(&w.overlay, anchor, size, s.window);
         match s.shown.get_mut(&id) {
             Some(sh) => {
@@ -273,13 +309,7 @@ fn sync(s: &mut State, opening_only: bool) {
                 }
             }
             None => {
-                let spec = PopupSpec::new(asked)
-                    .grab(PopupGrabPolicy::PreferGrab)
-                    .dismiss_on_escape(false)
-                    .native_shadow(false)
-                    .shadow_insets(MARGIN)
-                    .return_focus_on_dismiss(w.overlay.restore);
-                match host.open(&spec) {
+                match host.open(&spec(&w.overlay, asked)) {
                     PopupOutcome::Native(handle) => {
                         if let Some(t) = s.since.get(&id).filter(|_| tracing()) {
                             eprintln!("kit: overlay-step id={id} opened ms={:.2}", t.elapsed().as_secs_f64() * 1e3);
@@ -324,8 +354,18 @@ pub(crate) fn after_build(cx: &Cx<Host>, root_el: El) -> El {
             s.anchors.remove(&id);
             s.since.remove(&id);
         }
-        // What changed in this view is shown in the popups already open; a new one opens once
-        // the window's layout has given its size and its anchor's place (`want`).
+        // A new one's anchor, from the window's last layout: its trigger was laid out before
+        // the press that opens it.
+        let new: Vec<(NodeId, String)> = s.wanted.iter().filter(|(id, _)| !s.shown.contains_key(id) && !s.anchors.contains_key(id)).map(|(id, w)| (*id, w.anchor.clone())).collect();
+        for (id, key) in new {
+            if let Some(r) = cx.window_layout(&key) {
+                s.anchors.insert(id, r);
+                trace(id, "anchored-at-view");
+            }
+        }
+        // What changed in this view is shown in the popups already open; a new one opens now,
+        // laid out in its own runtime (P3), or once the window's layout has given its size and
+        // its anchor's place (`want`).
         sync(s, false);
         s.wanted.iter().find(|(_, w)| w.overlay.modal).map(|(id, _)| *id)
     });
