@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:33Z
+updated: 2026-12-22T18:43Z
 ---
 
 ## Goal
@@ -39,3 +39,9 @@ The fix is in the framework, not in the generated files: an app says its window'
   - Docs: changes.md (Act), app-structure.md, shell-surfaces.md, protocol.md, environment.md, making-an-app.md.
   - Remote job 20261222-183123-2b8b submitted.
 - 2026-12-22T18:33Z Built on its branch, its remote job running. The fields, the order (a flag, then the field, then the environment, then the default) and one check for each way of starting are in. The restore of a size the app kept is its own task (T565). The base's play list and Files' own check still pass the flags, which keep working; their coordinators are told.
+- 2026-12-22T18:43Z Remote job 20261222-183123-2b8b at cd56453d passed, 124 s.
+  - cargo check --locked of the node host finished; addon built; type check passed; the launcher's node tests 26, 26 pass.
+  - lifetime, launches, template and prototype-windows: 84 PASS, no FAIL, no UNJUDGED.
+  - New lines, all PASS: lifetime.sway.declared.{start 520x340, flag 600x400, windowless 520x340, reopen 520x340}; lifetime.ours.declared.{start and reopen 520x340 undecorated, flag 520x340 decorated}; launches.activated.declared-size 520x340.
+  - Our compositor built there; the lifetime part run again under it: the same lines PASS.
+  - Waiting for the coordinator's word for the workflow run.

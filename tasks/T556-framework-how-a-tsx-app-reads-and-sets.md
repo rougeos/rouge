@@ -5,7 +5,7 @@ status: in-progress
 owner: painter agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:28Z
+updated: 2026-12-22T18:41Z
 ---
 
 ## Goal
@@ -50,3 +50,9 @@ What is not known: what Settings needs first (the apps coordinator's list), what
   - The volume's monitor (PipeWire's own pw-dump --monitor): 0 wakeups in 10 s at rest, 0.9 MB private, and it saw a volume change made elsewhere; the sound server itself 0 at rest.
   - Not yet good enough to write down: the 2 wakeups a second come from the D-Bus library's threads, in both ways, and must be found before a number is given; the probe set no MALLOC_ARENA_MAX as the launcher does, so the memory is overstated; the package's import was measured as a dynamic import, which a bundled app does not do. A third job fixes the three.
   - Crates: 102 in the module's closure, 88 in the helper's; every licence MIT or Apache-2.0 or ISC or Unicode-3.0, or a choice that includes one of those. Module 1.79 MB, helper 1.65 MB, stripped, release.
+- 2026-12-22T18:41Z Third job (20261222-182856-a031), five runs a mode, with the launcher's malloc setting and the package imported as a bundle does:
+  - The app that asks for neither: no module mapped, no child, 0 wakeups in 10 s, private memory within the runs' spread (+0.2 MB against a spread of 1.8 MB).
+  - The module: +2.1 MB private, 4 more threads, the first value 3.9 ms after the call (median).
+  - The helper: the app +0.8 MB and 0 wakeups; the helper 3.7 MB private and 4 threads; the first value 7.1 ms after the spawn.
+  - The 2 wakeups a second, in both: one thread of the D-Bus library's thread pool for blocking work (the blocking crate), which wakes every 500 ms. A fourth job (20261222-184054-c918) reads why it does not end, and tries the same library on a Tokio runtime instead.
+  - The volume's monitor: 0 wakeups at rest again; its memory differed between runs (0.9 and 2.8 MB) because the measure may have read the shell around it; measured again, three times, without one.

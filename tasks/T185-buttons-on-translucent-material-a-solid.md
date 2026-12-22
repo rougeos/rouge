@@ -5,7 +5,7 @@ status: in-progress
 owner: t185-material-buttons
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T18:18Z
+updated: 2026-12-22T18:44Z
 preview: canvas kit/t185-dark-buttons: Buttons on a material
 ---
 
@@ -232,3 +232,5 @@ Lean: 1
   - Two checks failed, both fixed in b40d8806: the light segment's blind test (shadow-xs darkens the track 9 levels, the new shadow 38: threshold 8 raised to 20), and window-layout's light inset (the card's line-1 hairline over white is #e5e5e5, the chrome's tone, so the card shows a device pixel further in; the check now allows that one pixel when the hairline is the chrome's tone). The inset fix was tried on a local render of both window layout entries.
   - Everything else passed: unit tests 61, material-buttons 119 PASS, checks.mjs on the prototypes and the components, toolbar-size.
 - 2026-12-22T18:18Z The coordinator read the sample (18:17Z) and gave its word for the workflow run. Merged origin/main (3d16cefd) and pushed 7fe07d02 with [x86_64-now]; cargo's lock untouched. Owed before landing: the app-grid launcher's picture explained, ci pictures against main compared with the 181, each job's conclusion and the two checks' lines on both architectures.
+- 2026-12-22T18:44Z Step 2 is on main as 3365bb2c, from run 51134071792 at 7fe07d02, read by the coordinator: every job that ran passed on both architectures; unit and pictures 837 PASS and 18 KNOWN on each; the material-buttons and window-layout lines pass, the two edited checks included; no FAIL. One line is unjudged on x86_64 (the canvas switching, on a runner 1.5 times slower than its reference), which passed on arm64.
+  - Pictures against main: 186 of 808 differ, each an entry with a light window chrome or buttons on the material. The launchers' faint difference (at most 3 levels in dark, 6 in light, over the whole panel) is the panel's blur of the windows behind it.

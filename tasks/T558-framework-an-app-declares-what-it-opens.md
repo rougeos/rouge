@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:33Z
+updated: 2026-12-22T18:38Z
 ---
 
 ## Goal
@@ -55,3 +55,7 @@ Two parts, the first small:
   - The bound for a start by the bus is to be measured before step 4.
   - Open: the refusal after the check (a deferred reply), and defaults by kind of file.
   - Building after T561.
+- 2026-12-22T18:38Z From the apps coordinator: Files' reopen check expects today's temporary behaviour (an undeclared folder is delivered and ignored) and will fail once the launcher refuses first. Its update lands with this task, in the same commit, written here and read by the apps coordinator before the landing.
+- 2026-12-22T18:38Z From the apps coordinator (#2798): apps/files/test/reopen.py, lines 130–140, expects today's delivery of an open to Files.
+  - T558's branch must change it with the refusal: a named refusal, no Files callback, the same view, while Files declares nothing.
+  - Files' own declaration stays the apps' task.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:32Z
+updated: 2026-12-22T18:35Z
 ---
 
 ## Goal
@@ -100,3 +100,6 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Press to first frame: window 23.1 ms, popup 52.7 ms, +29.6 ms (1.8 frames at 60 Hz).
   - Only failure: the in-window menu not closing on a desktop press (T560).
 - 2026-12-22T18:32Z The popup's menu never closed when its rows changed: the check misjudged it (the window's copy of a popup's menu is not in the inspect tree). A popup is now judged open from the backend's trace; the earlier 'closed' readings on the popup path were empty and are real from this run on, all passing. Press to first frame: 23.1 ms in the window, 52.7 ms as a popup (1.8 frames more). The design for the same-frame size is written (the host lays the content out in the popup's own runtime before asking for the popup) and accepted; it removes the 19 ms wait for the window's next frame, leaving about 12 ms on the software painter.
+- 2026-12-22T18:35Z P0 written: kit/patches/rune/proposed/popup-cpu-frames.patch (commit f03f8adc), applied after P1.
+  - On Linux with no live GPU, a popup is painted on the CPU into wl_shm buffers, the window's own kind; its runtime set to the CPU renderer; its first buffer committed with the configure's ack.
+  - Not compiled yet. Remote run 20261222-183507-59ec builds it and runs the spike on both painters.
