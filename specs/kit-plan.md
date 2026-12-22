@@ -141,6 +141,8 @@ Placed on 2026-12-21, in this order after what is already in work:
 - **A flick glides with Reduce Motion on (T469), started 2026-12-22 on the owner's answer:** "Glide as usual: the glide is the person's own gesture, not an animation we start". A small fix by the scroll agent beside the toolkit experiment; a person with the setting on has lists that stop dead today.
 - **Two allocator pools for every app of ours (T522), queued 2026-12-22:** found in T486: an app's process holds about 50 MB less private memory with the C library's pools limited to two, with frames as quick. It only improves a brick, but it is 50 MB an app on every machine for one setting: measured first among such work, then set where it costs no start time (with the base system's coordinator).
 
+- **The base table: primary text, a small vertical inset, an icon tone by row (T523, with T521's filled icons), being built 2026-12-22:** asked by the owner in the Files design round. It is placed ahead of other polish because the first real Files window is being built on this table now, and a control's case is fixed in the library, not around it in the app. One branch and one run for both tasks.
+
 ## Waiting
 
 - **Type-ahead across a window opening (T455):** keys typed after the key that opens a window go to that window. The compositor's half of T444; design first, both outside readers. After T444 is on main.
