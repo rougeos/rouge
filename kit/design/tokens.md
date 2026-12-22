@@ -225,7 +225,7 @@ Exactly, as `corner-continuous` draws it: at a nominal radius r, each corner is 
 
 ## Shadows and elevation
 
-Every shadow token has a light value and a dark value (T142). The light values are Tailwind's defaults and our own, unchanged. Values are offset x, offset y, blur, spread and colour, in points.
+Every shadow token has a light value and a dark value (T142). The light values are Tailwind's defaults and our own, unchanged, but the window's two, which were sized against macOS's in T155. Values are offset x, offset y, blur, spread and colour, in points.
 
 | Level | Token | Light | Dark | Used by |
 | --- | --- | --- | --- | --- |
@@ -239,8 +239,8 @@ Every shadow token has a light value and a dark value (T142). The light values a
 | 2 | `shadow-xl` | 0 20 25 −5 black 10%, 0 8 10 −6 black 10% | 1 outline black 70%, 0 12 20 −4 black 50%, 0 4 8 −3 black 35% | (none yet) |
 | 3 | `shadow-floating` | inset 0.5 hairline black 20%, 0 24 72 black 28%, 0 8 24 black 16% | inset 0.5 hairline white 20%, 1 outline black 85%, 0 16 48 black 50%, 0 4 12 black 35% | Floating panels over content |
 | 4 | `shadow-dialog` | 0 24 80 black 32%, 0 8 24 black 18% | 1 outline black 90%, 0 16 56 black 55%, 0 4 14 black 40% | Dialogs |
-| 4 | `shadow-window` | as `shadow-dialog` | 1 outline black 90%, 0 18 41 black 73% | The active window (sized against macOS's, T155) |
-| 3 | `shadow-window-inactive` | as `shadow-lg` | 1 outline black 85%, 0 7 17 black 49% | An inactive window (sized against macOS's, T155) |
+| 4 | `shadow-window` | 0 18 41 black 42% | 1 outline black 90%, 0 18 41 black 73% | The active window (sized against macOS's, T155) |
+| 3 | `shadow-window-inactive` | 0 7 17 black 24% | 1 outline black 85%, 0 7 17 black 49% | An inactive window (sized against macOS's, T155) |
 
 An "outline" is a `0 0 0 N` layer: a ring N points wide just outside the surface's edge.
 
@@ -273,22 +273,22 @@ Our dark values follow that measurement:
 | `shadow-floating` | 6 → 13.4 | 24.1 → 54.8 | 7.9 → 16.6 |
 | `shadow-dialog` | 6 → 13.8 | 25.6 → 55 | 7.9 → 16.8 |
 
-In light, every token draws the same pixels as before on all three grounds. (The window's dark values were changed afterwards, in T155: see below.) The dark ground has only about 30 levels to give, so the outline separates there mostly through the light rim inside it.
+In light, every token draws the same pixels as before on all three grounds. (The window's values were changed afterwards, in T155, dark first and then light: see below.) The dark ground has only about 30 levels to give, so the outline separates there mostly through the light rim inside it.
 
-**The window's shadow against macOS's** (T155). The owner found the dark window shadows too small beside macOS's. Measured in the macOS test VM (macOS 27.0.1 at 1x): a titled AppKit window captured with its shadow, which a window capture keeps as alpha, selected (key) and with a second window taking the selection. Ours measured the same way, on the snapshot of the canvas entry "Window shadows: macOS's size, before and after" (each window alone on white), by `packages/components/test/shadows-window-macos.mjs`. Opacity of the shadow below the window's bottom edge, at 2, 4, 8, 16, 24, 32, 48 and 64 pt, and where it falls under 2%:
+**The window's shadow against macOS's** (T155). The owner found the dark window shadows too small beside macOS's; the light ones were then sized the same way, when the owner chose them (2026-12-22: "Keep dark, and take the proposed light too; We'll tweak further later."). Measured in the macOS test VM (macOS 27.0.1 at 1x): a titled AppKit window captured with its shadow, which a window capture keeps as alpha, selected (key) and with a second window taking the selection. Ours measured the same way, on the snapshot of the canvas entry "Window shadows: macOS's size, before and after" (each window alone on white), by `packages/components/test/shadows-window-macos.mjs`. Opacity of the shadow below the window's bottom edge, at 2, 4, 8, 16, 24, 32, 48 and 64 pt, and where it falls under 2%:
 
 | | macOS | ours before T155 | ours now |
 | --- | --- | --- | --- |
 | Dark, selected | .56 .54 .49 .39 .27 .18 .05 .01; 55 pt | .56 .49 .42 .35 .30 .25 .15 .08; 88 pt | .58 .56 .51 .40 .28 .18 .05 .01; 56 pt |
 | Dark, not selected | .34 .31 .22 .06 .01 0 0 0; 20 pt | .36 .29 .25 .17 .11 .05 .01 0; 41 pt | .36 .32 .23 .07 .01 0 0 0; 21 pt |
-| Light, selected | .32 .31 .28 .22 .16 .10 .03 .01; 52 pt | .33 .31 .28 .23 .17 .14 .09 .05; 83 pt | unchanged |
-| Light, not selected | .16 .15 .11 .03 .01 0 0 0; 17 pt | .10 .08 .05 .01 0 0 0 0; 13 pt | unchanged |
+| Light, selected | .32 .31 .28 .22 .16 .10 .03 .01; 52 pt | .33 .31 .28 .23 .17 .14 .09 .05; 83 pt | .33 .32 .29 .23 .16 .10 .03 0; 51 pt |
+| Light, not selected | .16 .15 .11 .03 .01 0 0 0; 17 pt | .10 .08 .05 .01 0 0 0 0; 13 pt | .18 .16 .11 .04 0 0 0 0; 18 pt |
 
-On macOS the sides carry about 60% of the bottom's opacity and the top about 20% (a downward offset), and the first pixel outside the edge is a rim: 95 to 98% in dark (86 to 90% for a window not selected), 20 to 42% in light. One blurred layer, no spread, fits each macOS profile within 0.002 (root mean square, every pixel to 100 pt): dark selected 0 18 41 at 73%, not selected 0 7 17 at 49%; light selected 0 18 41 at 42%, not selected 0 7 17 at 24%. So our dark window shadows are now the 1 pt outline (macOS's rim, which still earns its place: it is the edge on a dark ground) and that one layer. Our dark shadow before was not smaller than macOS's: it reached further (88 pt against 55) but was fainter near the window, and the window not selected had twice macOS's reach, so the step from the selected window to the others was weak. Now both are as large and as dark as macOS's, and the step is macOS's: 56 pt against 21.
+On macOS the sides carry about 60% of the bottom's opacity and the top about 20% (a downward offset), and the first pixel outside the edge is a rim: 95 to 98% in dark (86 to 90% for a window not selected), 20 to 42% in light. One blurred layer, no spread, fits each macOS profile within 0.002 (root mean square, every pixel to 100 pt): dark selected 0 18 41 at 73%, not selected 0 7 17 at 49%; light selected 0 18 41 at 42%, not selected 0 7 17 at 24%. So our dark window shadows are now the 1 pt outline (macOS's rim, which still earns its place: it is the edge on a dark ground) and that one layer, and our light ones that one layer alone (macOS's light rim, 20 to 42%, is not drawn: the window's own hairline is the edge on a light ground). Our dark shadow before was not smaller than macOS's: it reached further (88 pt against 55) but was fainter near the window, and the window not selected had twice macOS's reach, so the step from the selected window to the others was weak. Now both are as large and as dark as macOS's, and the step is macOS's: 56 pt against 21.
 
 What else macOS changes with the selection (measured, ours not changed): the window controls turn gray; the title's ink goes from about 158 to 93 (dark, on a 39 bar); the content a level darker (32 to 30); the light rim inside the edge from about 61 to 55 at the top and 54 to 48 at the bottom (dark); the outside rim from 98% to 90%.
 
-The light window shadow is as far from macOS's as the dark one was (it reaches 83 pt against 52, and the window not selected is fainter than macOS's), but it is not changed: the light values the same fit gives (0 18 41 at 42%, and 0 7 17 at 24%) are behind the entry's switch for the owner to decide.
+The light window shadow was as far from macOS's as the dark one had been: it reached 83 pt against 52, and the window not selected was fainter than macOS's. It is now the layer the same fit gives (0 18 41 at 42%, and 0 7 17 at 24%), within .02 of macOS's at every distance measured; so the selected window's shadow is smaller than before (51 pt against 83) and the other window's darker and a little larger (18 pt against 13). Since both appearances now use the same offsets and blurs, the largest reach of a window shadow is 59 points in both (it was 104 in light), and the compositor asks each window's shadow piece with room for 59 points (`SHADOW_REACH_MAX`, `desktop/compositor/src/frames.rs`).
 
 Its cost: none measured. Dragging a window of the Materials desktop (`tests/bench/window_drag.py`, pressed on the title bar's empty part), median per frame, before and after T155, interleaved runs:
 
@@ -301,6 +301,15 @@ Its cost: none measured. Dragging a window of the Materials desktop (`tests/benc
 | GPU, 1x | light, the same | 3.3, 3.3, 3.3 | 3.3, 3.3, 3.5 |
 
 On the GPU every frame of the drag came at 16.7 ms (60 a second) before and after; the VM reports no GPU time of its own and has no scale 2. At rest a window draws no frames.
+
+The light values (2026-12-22) cost less than light's before: one layer instead of two, reaching 59 points instead of 104. The same drag on the CPU painter (remote machine, the Materials app built with each theme in turn, interleaved, light, median encode per frame):
+
+| Painter | Case | before (ms) | after (ms) |
+| --- | --- | --- | --- |
+| CPU (remote machine), scale 1 | light, encode | 23.27, 23.46, 22.91 | 21.54, 21.78, 22.12 |
+| CPU, scale 2 | light, encode | 55.76, 56.12, 55.45 | 52.07, 53.59, 51.85 |
+
+(These are lower than the table above's, taken on 2026-12-18 with another build of the renderer and the app; only each row's before and after compare.) The GPU painter was not measured for the light change: it draws the same kind of shadow, one layer over a smaller area instead of two, so there is nothing for it to lose. The compositor's shadow piece is smaller too: 309 pixels a side at scale 2 and radius 18 instead of 489, 0.38 MB instead of 0.96.
 
 **Cost.** A shadow costs about the same in both appearances. The geometries are no larger in dark, and the other appearance's layers are not drawn. On the Materials desktop, dragging a window on the CPU painter, the median encode per frame was the same before and after, interleaved runs in dark (T142):
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings packaging agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T14:46Z
+updated: 2026-12-22T16:43Z
 parent: T489
 ---
 
@@ -32,3 +32,10 @@ Try a synthetic provider under Flatpak with standard input and output only. Use 
 - 2026-12-22T13:31Z checked: Make the local trial repeatable and report what is needed to test signed version changes.
 - 2026-12-22T13:40Z The package trial is part of branch kit/settings-provider-trial at 17ead84e. Waiting for Kit run 51071191695 before landing. The coordinator will check the results.
 - 2026-12-22T14:46Z Waiting on the same runner queue as T489. The trial passed in isolation. The arm64 build passed and tests remain in the queue.
+- 2026-12-22T15:12Z The matching T489 run was executing its five remaining jobs at 15:11 UTC. Waiting for the final verdict.
+- 2026-12-22T15:22Z One unrelated framework check in T489 failed in the same millisecond as in T348. The package trial waits for a green run. No new push.
+- 2026-12-22T15:32Z 15:32 UTC check of Kit run 51071191695 on 17ead84e. Eight jobs passed. Only behaviour-2 failed, at the T348 check with both events at 38 ms.
+  - The final arm64 behaviour verdict was still queued. Skipped the conditional rerun because the run had not finished.
+- 2026-12-22T15:42Z At 15:42 UTC Kit run 51071191695 completed with only the T348 failure and the aggregate verdict. The trial branch remained at 17ead84e. GitHub accepted one failed-jobs-only rerun under T492.
+- 2026-12-22T16:03Z The failed-job retry was still queued at 16:03 UTC. No delivery verdict or new push.
+- 2026-12-22T16:43Z The signed deployment stages were also verified in a running native test host. The earlier workflow retry remains queued one hour after GitHub accepted it.

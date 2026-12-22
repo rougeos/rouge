@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-22T13:29Z
+updated: 2026-12-22T15:45Z
 ---
 
 ## Goal
@@ -31,3 +31,4 @@ Mandatory follow-up task before wiring any sign-in, unlock, or approval consumer
   - R-b: add unit test for getrandom(2) wrapper (partial reads, EINTR, error propagation)
   - R-c: bound fixed-size scalar array heap amplification (compact storage or shared per-message element/byte budget for nested numeric arrays)
   - R-d: document Linux-only n6_a3 tests in README or make them portable to macOS
+- 2026-12-22T15:45Z Added D227 / T528 namespace rename from os-coordinator (#2268): rename io.rouge.Biometrics to com.rougeos.Biometrics (bus name, D-Bus interface, object path if applicable, D-Bus policy file, D-Bus activation file, systemd unit BusName, allowed-paths, README, and tests) as part of T477 before opening the service to any consumer. Service user names (rouge-apple-*) stay unchanged.

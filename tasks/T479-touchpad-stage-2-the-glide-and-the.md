@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:47Z
+updated: 2026-12-22T15:22Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -85,3 +85,5 @@ Lean: 1
   - test_axis is refused without the test input: headless-check's touchpad step, remote run 20261222-144300-e765, PASS.
   - The check stays one run by hand (the coordinator's call). The compositor's README says how, its size and time, and when to run it.
   - The write-up adds how a sandboxed app's toolkit would be known (from documentation, not tried; the worst case is a wrong factor for that one client) and what a client of no known toolkit gets (the plain values).
+- 2026-12-22T15:21Z Desktop run 51085653913 on 3869946e is green on all four parts, nothing failed. test_axis is refused without the test input on both renderers. The branch is ready for the coordinator to land.
+- 2026-12-22T15:22Z The stage's branch landed on main as 02beba63 (run 51085653913 read by the coordinator: the four parts green; the refusal of the test request without the test input seen on the gpu renderer in part 2, and reported on the cpu one in part 4). Landed with a run on main, since the window shadows change had touched the same check file minutes before. Stage 3 waits on the owner's answer.

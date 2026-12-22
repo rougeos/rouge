@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:01Z
+updated: 2026-12-22T16:56Z
 parent: T484
 ---
 
@@ -35,3 +35,13 @@ Support the filled variant for a column without changing existing rows or the si
   - pictures before and after the change, components at scale 1 and 2, prototypes and code examples at scale 2: 630 before, 634 after; every one of the 630 byte-identical, the 4 new ones the new entry's (light, dark, two scales);
   - looked at the entry at scale 1, dark: the filled glyphs sit in the outline's place and size and take the selection's ink (accent ink on the accent, primary on the tint, secondary on the gray); the spreadsheet, image and audio files keep their outlines.
   - checks.mjs passes at scale 1 and reports a failure at scale 2, not yet read; rerun next with its failure lines.
+- 2026-12-22T15:30Z Landed together with T523 on the same branch; one workflow run for both: https://github.com/rougeos/rouge/actions/runs/51096458417 (arm64). The row check now leaves a table row's leading icon out of the text band, as a list row's.
+- 2026-12-22T15:35Z The coordinator's remarks (#2230), commit 44596fb4 [skip ci]:
+  - the rule for a selected row's icon written down exactly (entry note, prop doc, changes.md, components.md): on the accent its ink, on the tint the primary ink, on a gray fill its own tone;
+  - a picture check of the three, test/table-icon-ink.mjs, in the pictures stage;
+  - changes.md says both props are opt-in.
+  - Proof on the remote machine: run 20261222-153513-0ece.
+- 2026-12-22T16:15Z Run 51096458417 on 24483282 read by the coordinator: arm64 green but two jobs. behaviour-4: the stored assistive tree of the tables, as the agent predicted. behaviour-3, not predicted: the four files.secondary-columns lines, a check that still holds the older rule (other columns lighter than the name) which the owner's later word on the table's text replaced; the prototypes' part had not been run before the push.
+  - Ruling: the check is brought to the new rule (every column primary, the old expectation seen to fail), anything else holding the old rule is found and fixed, and the landing is on this run plus remote proof of behaviour-3 and behaviour-4 whole at the merged head. Anything else red there means a second run.
+- 2026-12-22T16:55Z Proof at 995462e4, remote 20261222-162227-cd1c: everything green (see T523's log). Ready for the coordinator to land.
+- 2026-12-22T16:56Z Landed on main as 8197b0d9, with T523, on run 51096458417 (red only on two checks that held the old rule) plus remote proof 162227-cd1c of the fixed checks: behaviour-3 whole 584 PASS, behaviour-4 whole 457 PASS, assistive three passes, pictures and table-icon-ink 36 PASS, nothing failed or unjudged. The proven head was merged with main from before the pin moved to l; main's next run covers the combination.

@@ -5,8 +5,8 @@ status: in-progress
 owner: Files window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T15:04Z
-waiting: the owner
+updated: 2026-12-22T16:16Z
+blocked: Waiting on shared Kit landing and coordinated verification. The owner settled contrast in T523.
 parent: T117
 preview: canvas kit/files-window: Browse Home
 ---
@@ -43,11 +43,13 @@ Begin the real app in apps/files using Kit. Reuse the Files design for browsing 
 - 2026-12-22T15:00Z agent, iteration 4: Folders now come first in both sort directions. The scrolling list has 8 pt of padding at the top and bottom, up from 4 pt.
   - Try clicking Name and scrolling the short Home list. Bounce is enabled even when all rows fit.
   - your turn: Does this leave enough space around the list?
+- 2026-12-22T15:10Z owner: Ok yeah that's pretty good. At least good enough to implement a first version. The rest will be UI tweaks later.
+- 2026-12-22T15:10Z agent, state: Design approved for the first version. I’ll keep this layout for implementation.
 
 ## Done when
 
-- [ ] A focused preview is available with Home, all entries and opening subfolders. The owner approves the design.
-- [ ] A real read-only listing uses the folder cache. Verify the window from the workspace after design approval.
+- [x] A focused preview is available with Home, all entries and opening subfolders. The owner approves the design.
+- [x] A real read-only listing uses the folder cache. Verify the window from the workspace after design approval.
 
 ## Log
 
@@ -98,3 +100,53 @@ Begin the real app in apps/files using Kit. Reuse the Files design for browsing 
   - Sent the proposed values to the Kit coordinator and table agent.
 - 2026-12-22T15:00Z Signed the shared preview 27488466 and Files 47680d6e. Type check passed. Off-screen Home shows five folders first in light and dark. No interaction or workflow checks during design.
 - 2026-12-22T15:04Z Waiting on owner feedback for iteration 4. Kit confirmed the proposed 8 pt inset and the separate Files row height. Both listeners are active.
+- 2026-12-22T15:10Z The owner, 2026-12-22, approving iteration 4
+  - “Ok yeah that's pretty good. At least good enough to implement a first version. The rest will be UI tweaks later.”
+  - Apps/Files, Browse Home on kit/files-window at 47680d6e. The 980 × 600 window uses a 200 pt sidebar, 26 pt table rows and an 8 pt vertical inset inside the scrolling list.
+  - The table bounces when short. Both columns use full foreground. Folders sort first in either direction and show filled accent icons. Files use neutral filled icons. The sidebar keeps outlines.
+  - Notified Kit and Apps immediately on receipt. Verification and landing remain open.
+- 2026-12-22T15:10Z checked: A focused preview is available with Home, all entries and opening subfolders. The owner approves the design.
+- 2026-12-22T15:11Z Checking the approved design against shared Table work and preparing Linux coverage with a generated Home. T492 still limits workflow concurrency. No workflow requested.
+- 2026-12-22T15:12Z The 15:10 UTC approval started a fresh coordinator turn without a chat prompt. The backup received it at 15:10:38 and the coordinator wake was accepted at 15:10:40. The Files agent acknowledged it at 15:10:43. Both board and agentcom subscriptions were live again.
+  - Checked the approved light and dark renders at 47680d6e. Assigned real-window checks on a generated Home. Kit confirmed the 8 pt inset and the two icon options.
+- 2026-12-22T15:12Z Replaced the temporary Table work with the shared changes from b8fbef7e after merging main into the Files branch. Resolved the changes log by retaining both entries. No active Kit workflow for this branch.
+- 2026-12-22T15:13Z Signed and pushed b490c248 with the skip marker. Added files-home in shard 1 and registered the 18 unit checks. Started targeted Linux preflight 20261222-151317-1f5e.
+  - The headless check records each drawn frame through opening Documents and exercises the watch using created and removed files.
+- 2026-12-22T15:13Z The approved design and verification scope are recorded on main in d470c034. Split cache checks into T483 so that the window work can proceed in parallel.
+- 2026-12-22T15:14Z All 18 Files checks passed locally. App type checking and shard partition passed, 58 parts in 4 shards. Coordinating invalidation and ambiguous filename handling with T483.
+- 2026-12-22T15:15Z Both remote slots are busy. Continued locally with startup and frame-trace review. Exact restores now wait only for their saved folder while the sidebar can load separately.
+  - The frame check reads painted positions, checks the complete settled child order and rejects any return to Home after the first change. It records second press to changed draw.
+- 2026-12-22T15:16Z Cancelled the superseded queued preflight after about three minutes without a slot. 20261222-151610-1ed2 replaces it on aaf8d7fc with the stronger frame check and independent restore.
+  - All twelve Files modules passed Kit’s component and controller structure rules. No CI workflow started.
+- 2026-12-22T15:17Z Integrated reviewed cache commit 012a2bf3. Existing readers can retain a complete listing only after rendering one. A fresh visit ignores the stale snapshot.
+  - Off-screen comparisons with shared Table found 90% primary ink where the approved iteration used full white and black. Asked Kit to preserve the approved contrast.
+- 2026-12-22T15:18Z Signed 5d80ace8 on the integrated cache. Workspace type check passed. All 22 local unit checks passed, including the hook test for an existing reader and a new visit during the same refresh.
+- 2026-12-22T15:19Z T523 now asks the owner about the shared Table’s 90% primary ink versus the approved full white in dark and black in light. Both original previews are preserved for comparison. The Linux check is still queued behind two jobs.
+- 2026-12-22T15:21Z Built the real bundle at 5d80ace8, 317 KiB in 256 ms with zero warnings. The Linux run has waited five minutes for a slot. Added a check on the median brightness of each rendered window to verify that switching appearance changes the picture.
+- 2026-12-22T15:22Z Linux preflight started at about 15:21 UTC. Signed 8a42e906 adds the brightness checks for the next pass. The lock covers all 19 workspace packages.
+  - A separate startup probe held the Home read while restoring Documents from real SQLite using the folder cache. Documents was ready at the render call and the first subscriber saw the same snapshot. The probe replaced the renderer and measured no paint time.
+- 2026-12-22T15:22Z checked: A real read-only listing uses the folder cache. Verify the window from the workspace after design approval.
+- 2026-12-22T15:22Z Linux run 20261222-151610-1ed2 passed on aaf8d7fc. 18 unit checks and 13 real window checks passed. The files-home part took three seconds.
+  - Opening the hinted Documents folder took 4.69 ms from the second button press to the first changed draw in this trace. Both changed draws showed .private and Guide.md in order. The trace measures drawn frames, excluding compositor presentation.
+  - Generated Home covered dotfiles, both appearances, selection, both sort directions, watcher changes, back, forward and search. Next preflight adds T526 with the reviewed cache and rendered brightness checks.
+- 2026-12-22T15:23Z Merged T526 at 66b038a0. Signed 44d88cc9 adds a mounted-window check for four distinct Linux names, including a literal escape and a valid replacement character. Pushed with CI skipped after checking the branch. Started Linux preflight 20261222-152326-8691.
+- 2026-12-22T15:24Z Linux preflight 20261222-152326-8691 failed before the window check. The remote arm64 slot uses FUSE for the checkout. Python and Node both wrote byte FF and read EF BF BD in probe 20261222-152356-afed, collapsing the second generated folder into the first.
+  - Retrying with a generated Home in the Linux container’s temporary memory filesystem. The normal target stays under build/ on native Linux.
+- 2026-12-22T15:24Z Pushed signed a4099354 with CI skipped. Linux preflight 20261222-152432-d011 runs the same checks with FILES_TEST_ROOT pointing at a disposable native folder for the generated fixtures.
+- 2026-12-22T15:25Z All 24 Linux unit checks now pass on the native mount. The latest combined fixture matches the shared Table preview byte for byte in both modes. The workspace type check and all 23 applicable macOS checks passed, with the Linux-only byte test skipped there.
+- 2026-12-22T15:25Z Combined Linux arm64 preflight 20261222-152432-d011 passed on kit/files-window at a4099354. It took 61 seconds, with six seconds for the window checks.
+  - 24 unit and 26 real window checks passed. All four ambiguous names had distinct accessible labels and keys. Each opened its own marker and stayed selected on Back.
+  - Median brightness in dark and light was 18 and 255. Time from second press to complete child draw was 3.58 ms on this run. Shard partition passed again, 58 parts in four shards.
+  - Waiting for T523’s contrast answer and shared Kit landing before the coordinated workflow.
+- 2026-12-22T15:25Z blocked: Waiting on shared Table T521 and T523, including the contrast answer, and the coordinator’s verification run.
+- 2026-12-22T15:46Z Fast-forwarded the local branch to signed 021d986d after Linux passed 26 unit and 26 mounted checks and correct first changed draws on 30/30 normal and 30/30 changed favorite opens. Keeping the approved layout. T523 has a question from the owner about macOS black and white, sent to Kit.
+- 2026-12-22T15:47Z The owner selected option 1 in T523 at 15:47 UTC. Files uses the same primary color at 90% as the sidebar. The shared Table already matches. No further design answer is needed.
+- 2026-12-22T15:47Z blocked: Waiting for the shared Table changes in T521 and T523 to reach main before the combined Files workflow.
+- 2026-12-22T15:47Z The owner, 2026-12-22 at 15:47 UTC, answering T523, selected option 1, “The table uses the library's primary text color, like the sidebar (90%; macOS is at 85%)”.
+  - Both off-screen Browse Home renders at 66963f2d matched the shared Table baseline byte for byte. No local contrast override. The remaining Kit gates are shared Table integration and namespace alignment.
+- 2026-12-22T15:47Z blocked: Waiting on shared Kit landing and coordinated verification. The owner settled contrast in T523.
+- 2026-12-22T15:51Z The shared Table has yet to land on main. Watching that landing locally before bringing it into kit/files-window and checking the final differences. No additional remote jobs.
+- 2026-12-22T16:03Z Kit confirmed the shared Table run 51096458417 is in progress at 16:03 UTC. Five workflows running across the account and four in the queue. No further Apps change is needed for the Table while that run continues.
+- 2026-12-22T16:13Z Kit’s Table agent confirmed at 16:12 UTC that the shared branch is complete. Kit will review the workflow and one last targeted check before landing. Files is waiting on that landing only before integrating main.
+- 2026-12-22T16:16Z Kit reports two shared check failures in T521 and T523. The prototype expected a dimmer second column and the stored accessibility tree came from a different scale. Kit is verifying the corrected checks.
+  - Reviewed Files at 66963f2d. No test assumes dimmer text. Only the document icons use the secondary tone.

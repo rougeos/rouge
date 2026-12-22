@@ -47,8 +47,11 @@
 // box and the ink the outline takes, as `Icon` draws a filled glyph; a glyph with no twin keeps
 // its outline. One choice for the column, a constant of the row's template. Its tone is chosen
 // by row (`iconTone`; owner, the same round: "The folders should be a different colors than the
-// files."): primary, secondary (the default) or the accent, from a fixed set, never a free color;
-// on a selected row the icon takes the row's ink, whatever its tone.
+// files."): primary, secondary (the default) or the accent, from a fixed set, never a free color.
+// On a selected row: on the accent (with the focus) the icon takes the selection's ink, as the
+// text; on the tint the primary ink, as the text; on a gray fill (the fill look, the accent
+// without the focus, any look in an inactive window) it keeps its own tone, as a gray selection
+// changes no ink (test/table-icon-ink.mjs holds the three).
 //
 // Every cell's text is in the primary ink (owner, 2026-12-22, T484, T523: "Let's have the table
 // content text be white, not grey (change base component)."), which ends the lighter columns the
@@ -95,7 +98,8 @@ export interface TableColumn<T> {
    *  outline; a glyph that has no filled twin keeps its outline. Default: the outline. */
   readonly isIconFilled?: boolean;
   /** The ink of a row's icon at rest: `secondary` (the default), `primary`, or `accent` (a
-   *  folder beside documents). On a selected row the icon takes the row's ink, whatever its tone. */
+   *  folder beside documents). Selected: on the accent the selection's ink, on the tint the
+   *  primary ink, on a gray fill (no focus, or the fill look) its own tone. */
   readonly iconTone?: (row: T) => "primary" | "secondary" | "accent";
   /** The separator at the column's end can be dragged to change its width (`onColumnResize`).
    *  Needs `width`, which the app then keeps: the table stores nothing. Not the last column,
@@ -203,7 +207,11 @@ export interface TableProps<T> {
    *  table fills its area edge to edge (a window's content card), the area's edge its own. */
   readonly isFramed?: boolean;
   /** When its rows fit, a drag still stretches the table and springs it back (`bounce-always-y` on
-   *  its rows). Off by default: a table with nothing to scroll does not move. */
+   *  its rows). Off by default: a table with nothing to scroll does not move, and a bouncing one
+   *  takes a trackpad scroll its page could use (T523, measured: a short table set in a 500 pt
+   *  page, two fingers over it toward the end; with this on the table stretched 21 pt and the page
+   *  did not move, without it the page scrolled 120 pt; a mouse wheel scrolls the page either
+   *  way). */
   readonly shouldBounce?: boolean;
   /** The table takes the keyboard focus as it appears, as a field's `shouldAutoFocus` does: in
    *  the window's first frame or mounted later, the first element that asks, only when nothing in

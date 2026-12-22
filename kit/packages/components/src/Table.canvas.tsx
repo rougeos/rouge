@@ -557,7 +557,7 @@ export const TableEdges = entry("Table: edges", () => (
 export const TableFilledIcons = entry("Table: filled icons", () => (
   <Preview>
     <Stack3>
-      <IconNote>A column with isIconFilled draws its icons as their filled twins, in the outline's place, size and ink; a glyph with no filled twin keeps its outline (the spreadsheet, the image and the audio file here). iconTone gives a row's icon its ink at rest: the accent (the folders), primary (the application) or secondary (the default). On a selected row the icon takes the selection's ink, whatever its tone. The rows' text is primary; the rows have an 8 pt inset above the first and below the last. Focused from the keyboard, then the accent unfocused.</IconNote>
+      <IconNote>A column with isIconFilled draws its icons as their filled twins, in the outline's place, size and ink; a glyph with no filled twin keeps its outline (the spreadsheet, the image and the audio file here). iconTone gives a row's icon its ink at rest: the accent (the folders), primary (the application) or secondary (the default). Selected, on the accent the icon takes the selection's ink and on the tint the primary ink, as the text does; on a gray fill (the fill look, the accent without the focus) it keeps its own tone, so a selected folder stays in the accent. The rows' text is primary; the rows have an 8 pt inset above the first and below the last. Focused from the keyboard, then the accent unfocused.</IconNote>
       {ICON_ROWS.map((row) => (
         <Row4 key={row.caption}>
           {ICON_CASES.map((c) => (

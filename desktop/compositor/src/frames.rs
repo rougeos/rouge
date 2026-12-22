@@ -58,10 +58,10 @@ use crate::{
 };
 
 /// The most a shadow may reach outside its window, in points: the design's
-/// largest, the active window's in light (`shadow-window`, `0 24px 80px`:
-/// 24 + 80 below the window; T329). Each window's shadow piece is asked
-/// with room for it.
-pub const SHADOW_REACH_MAX: u32 = 104;
+/// largest, the active window's (`shadow-window`, `0 18px 41px` in light and
+/// dark: 18 + 41 below the window; T155, T329). Each window's shadow piece is
+/// asked with room for it.
+pub const SHADOW_REACH_MAX: u32 = 59;
 
 /// The shadow made in code, when there is no piece: how far it reaches
 /// (points), and how dark it is at the window's edge, active and inactive.
