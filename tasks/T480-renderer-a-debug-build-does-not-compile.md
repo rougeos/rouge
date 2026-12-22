@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:46Z
+updated: 2026-12-22T16:50Z
 ---
 
 ## Goal
@@ -57,3 +57,4 @@ Who it hurts: anyone who compiles the framework without the release profile, and
 - 2026-12-22T16:46Z Merged main twice (the pin 0642cfaf, then the remote tool of T540); head 8da98f9b, pushed [skip ci].
   - The patch is out of proposed/: kit/patches/rune/verify-clip-inset-bands.patch, noted as the fork's f3f5be97 (pin-2026-12-22k), in the pin since 0642cfaf, with its row in the table of checks.
   - The guard's debug check at the merged head is waiting for a slot on the remote machine (run 20261222-164200-8a7d, since 16:42Z).
+- 2026-12-22T16:50Z Waiting on the remote machine, not my own work: run 20261222-164200-8a7d has waited since 16:42Z, with both slots busy and three runs queued before it (at 16:52Z).

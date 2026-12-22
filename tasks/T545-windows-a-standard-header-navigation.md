@@ -5,7 +5,7 @@ status: in-progress
 owner: header navigation agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:47Z
+updated: 2026-12-22T16:49Z
 ---
 
 ## Goal
@@ -32,3 +32,18 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
 ## Log
 
 - 2026-12-22T16:47Z started
+- 2026-12-22T16:49Z The study: how other systems show where you are in a window's header, from their published guidelines and their behavior seen from outside (no code or artwork taken)
+  - macOS System Settings: the content's toolbar holds Back and Forward chevrons and the page's title beside them. Command-[ and Command-] walk a history. A page change swaps the content and the title in place; the bar gets a line and a material once content scrolls under it.
+  - Right: the page's title is always on the line of the window's controls.
+  - Wrong for someone lost: the title names only this page, never its parent, and Back follows history, not the hierarchy, so it can jump to an unrelated area. Many details open as sheets instead of pages, so there are two ways in and out.
+  - Finder: Back and Forward joined in the toolbar, then the folder's name as the window's title; Command-[ and Command-], Command-Up for the enclosing folder; the full path only in an optional path bar at the bottom or a Command-click on the title.
+  - Right: one stable place for back and forward, keys every Mac user knows. Wrong: Back is history, and where you are inside the hierarchy is hidden by default.
+  - iOS and iPadOS navigation bars: Back at the start, labeled with the previous page's title (cut to Back when it does not fit), the page's title centered or large, the large title folding into the bar on scroll. The page slides in from the end; a swipe from the start edge goes back, following the finger. No forward; a long press on Back lists the whole stack.
+  - Right: you read where Back goes before you press it, and Back is the hierarchy. Wrong: only the parent is named, deeper levels need the hidden long press, and the slide is an entrance animation.
+  - Windows 11 Settings: a navigation pane at the start, and a path of crumbs as the page's large heading (System > Display > Advanced), each crumb but the last a way back to it; a Back arrow in the title bar; Alt+Left, Backspace and the mouse's back button go back. A long path collapses its first crumbs into an ellipsis.
+  - Right: the whole path is visible and every level is one click away. Wrong: the heading is both a title and a set of links, so it is hard to tell what is pressable; Back sits far from the path and follows history.
+  - GNOME, libadwaita navigation views: the header bar holds a Back button at the start (an icon, its tooltip the previous page's title) and the page's title centered, with a subtitle when needed. Pages push with a slide; Back is Alt+Left, the mouse's back button, a touchpad or touch swipe, and Escape by default. The header gets a shadow only once content scrolls under it.
+  - Right: every way back that people try works, and the header is quiet at rest. Wrong: Escape going back surprises people who press it to cancel, and the parent is named only in a tooltip.
+  - The web and Android: breadcrumbs as a line of links above a page's title (where you are, in the hierarchy); the browser's Back and Forward (history). Android once kept Up (to the parent, in the app's bar) apart from Back (history, the system's).
+  - What it adds: Up and Back are two different questions. For Settings, where the sidebar resets the place, the hierarchy is what a lost person needs.
+  - What I take into the options: Back means the parent here, not history; the parent's name or the path should be readable without a hover; the title changes in place with the library's CrossFade and the content does not slide (no entrance animation); the header is the content's color at rest and blurs what scrolls under it (as the Messages header); the keys are Command-[ and Command-], the mouse's back button and a swipe where the platform gives them; Escape stays Cancel.

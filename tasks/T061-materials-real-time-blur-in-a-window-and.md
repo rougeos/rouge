@@ -5,7 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T16:46Z
+updated: 2026-12-22T16:55Z
 preview: canvas kit/t061-frost: Materials
 ---
 
@@ -278,3 +278,4 @@ Lean: 1
   - Main merged again (9cf5bcb7; it brought a renderer pin move).
   - One batched remote job, 20261222-164316-b95b: build, type check, pictures suite, behaviour shard 3, and window-edge before/after the fix with the light chrome at #e5e5e5 and #ececec and on T168's fault (circular corners).
 - 2026-12-22T16:46Z Main merged again for the new remote tool (592049d9; it brings only kit/tests/tools/remote and its doc under kit/). The job 20261222-164316-b95b on 9cf5bcb7 was started by the older tool and waits outside the new line; kept, not resubmitted.
+- 2026-12-22T16:55Z Waiting on the remote machine since 16:43Z: job 20261222-164316-b95b is fourth of the runs waiting outside the line, with seven in it, on two slots.
