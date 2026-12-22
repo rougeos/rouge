@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:47Z
+updated: 2026-12-22T21:07Z
 ---
 
 ## Goal
@@ -173,3 +173,5 @@ What is not known yet and comes first, as a short written design: where each val
   - The check now times from the change, reads the screen first, and polls up to 1.5 s. That this was the runner's failure is not proven.
   - Remote job db26 passed (black after 0.81 s). Kit run 51165580935 started at 674fce9d.
 - 2026-12-22T20:47Z The last remote job before the run changed the coordinator's reading: with no tree read before it, black still came 0.81 s after the key. So the first pill of a session is itself late (later ones take about 0.2 s). The check's 1.5 s bound stands for this landing; the lateness is T577, placed before T573. Run 51165580935 at 674fce9d is going.
+- 2026-12-22T21:07Z Run 51165580935 at 674fce9d failed, read by the coordinator: behaviour-1 (arm64) 415 PASS and one failing line, menubar.caps-lock-pill: the pill's point still white at 1.51 s, the words in the tree after 1.83 s, still white after that. Every other job and every other bar line passed.
+  - On the hosted runner the first pill is more than 1.8 s late or not drawn at all. The check's bound stays. T577 now blocks the bar's landing: the cause is found and removed first.

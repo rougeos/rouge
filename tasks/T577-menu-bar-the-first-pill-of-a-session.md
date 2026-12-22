@@ -5,7 +5,7 @@ status: in-progress
 owner: bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:01Z
+updated: 2026-12-22T21:07Z
 ---
 
 ## Goal
@@ -37,3 +37,4 @@ The cause is not known. The agent's guess, not checked: the session's first shap
 - 2026-12-22T21:01Z The V8 tick-profile job gave nothing: Node refuses --prof in NODE_OPTIONS.
   - The 725 ms thread is node-MainThread, the launcher's isolate; the app's worker spent 5 ms.
   - The replacement profile job (an in-process inspector preload) is ready. The remote machine refuses it: 14 GB free, 15 needed. Told the coordinator.
+- 2026-12-22T21:07Z Now blocks T555's landing: on the hosted runner the first pill was still not black 1.8 s after the change (run 51165580935). Asked for: the profile's result, and a diagnosis reading that says whether the runner's case is very late or never.
