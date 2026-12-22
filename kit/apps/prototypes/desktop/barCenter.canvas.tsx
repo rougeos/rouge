@@ -130,7 +130,7 @@ const NOTES = [
     "Around the notch, the panel now comes out and goes back with the same code and the same curve as in the bar (the 0.3 s spring and its fades); the two sides beside the notch move as the item does.",
   ],
   [
-    "The four new overlays, one family with volume and brightness: the same pill, the icon in the same place, then a level or a few words. Keyboard light: a level. Microphone: Microphone Off or On. Caps Lock: On or Off (Off's icon dim). Output: the device's name and its kind's icon, no level.",
+    "The four new overlays, one family with volume and brightness: the same pill, the icon in the same place, then a level or a few words. Keyboard light: a level. Microphone: Microphone Off or On. Caps Lock: On or Off (On's arrow filled, Off's drawn as an outline). The icons are filled, as you asked at 15:39. Output: the device's name and its kind's icon, no level.",
     "Reduced motion: nothing grows; the pill appears at its place, its content fading in over 0.1 s, and fades out over 0.2 s, with no blur.",
     "Kept as accepted: the 0.3 s spring with a bounce of 0.15, the start from half the pill's size, its size, place and ends, 1.5 s, 1 s at rest. New, mine: 2 s for words, the panel's lower row, the pointer sending the pill back, the reduced form, the entry's key repeat (0.4 s, then every 0.1 s) and the 0.4 s of Volume, then Brightness.",
   ],
