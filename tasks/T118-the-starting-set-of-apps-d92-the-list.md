@@ -5,9 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-22T03:27Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T13:19Z
 ---
 
 ## Goal
@@ -46,10 +44,14 @@ Notes would exercise local storage and the shared framework Flatpak. Messages al
 
 Lean: 1
 
+## Answer
+
+- 2026-12-22T13:18Z option 1: Files first; Yes for files. Remember the design goal: speed, speed, speed. We should have heuristics and other techniques to preload subfolders or other likely folders (maybe based on first click of double click, or cursor position) so that it feels instant in most cases. Same for new window open. We can even watch for directory changes so that our temporary cache is up to date.
+
 ## Done when
 
 - [ ] An order of building and a task per app, agreed with the owner.
-- [ ] The shared architecture for apps with libraries and adapters proposed to the owner (Q209).
+- [x] The shared architecture for apps with libraries and adapters proposed to the owner (Q209).
 
 ## Log
 
@@ -77,3 +79,6 @@ Lean: 1
 - 2026-12-22T03:27Z The app plan, ownership and packaging clarification are on main in 528313cf. Checked the 35 local links in changed lines and the board format. AGENTS.md is 29,570 bytes.
   - Kit has started the workspace move in T244. The OS team has started the signed distribution proposal in T245. The development image can use its own framework while that work continues.
   - The app choice is still with the owner.
+- 2026-12-22T13:18Z answered: option 1 (Files first); Yes for files. Remember the design goal: speed, speed, speed. We should have heuristics and other techniques to preload subfolders or other likely folders (maybe based on first click of double click, or cursor position) so that it feels instant in most cases. Same for new window open. We can even watch for directory changes so that our temporary cache is up to date.
+- 2026-12-22T13:19Z Received the owner’s choice of Files first. The area listener recorded it one second after the task changed. The coordinator resumed only when the owner wrote in chat. T117 is starting with the folder cache and the existing Files design.
+- 2026-12-22T13:19Z checked: The shared architecture for apps with libraries and adapters proposed to the owner (Q209).

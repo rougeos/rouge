@@ -1,11 +1,11 @@
 ---
 id: T117
 title: Files app: nothing is hidden, and a folder opens instantly (D90, D91)
-status: queued
+status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-22T03:16Z
+updated: 2026-12-22T13:22Z
 ---
 
 ## Goal
@@ -36,3 +36,7 @@ When the app is built: a design for each (Q205, Q206), with the OS coordinator w
 - 2026-12-18T22:46Z Held, not worked on: the owner, 2026-12-18, "Actual apps will also be a different coordinator."
   - This task waits for the apps coordinator; the kit coordinator only keeps the watch on the area until then.
 - 2026-12-22T03:16Z assigned: apps coordinator
+- 2026-12-22T13:19Z started
+- 2026-12-22T13:19Z The owner, 2026-12-22, answering T118
+  - “Yes for files. Remember the design goal: speed, speed, speed. We should have heuristics and other techniques to preload subfolders or other likely folders (maybe based on first click of double click, or cursor position) so that it feels instant in most cases. Same for new window open. We can even watch for directory changes so that our temporary cache is up to date.”
+- 2026-12-22T13:22Z T485 found that Kit exits when the last window closes. Measuring a second open in a warm process would miss this cost. Separate the time to get the first directory listing from time to the first frame that contains the right rows.
