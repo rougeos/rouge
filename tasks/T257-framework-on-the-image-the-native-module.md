@@ -5,7 +5,7 @@ status: done
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T09:05Z
+updated: 2026-12-22T08:52Z
 ---
 
 ## Goal
@@ -448,6 +448,7 @@ Lean: 1
   - The background app itself came with stage 3, whose sizes are in this log above.
 - 2026-12-21T09:05Z checked: The desktop's background installed as a piece with its generated declaration;
 - 2026-12-21T09:05Z done
+- 2026-12-22T08:52Z t257-image: the root-workspace pin is named (main at 152a5462, T244 stage 2). Preparing the element changes for the new layout, the resolver, and G7's lower-corner check; no push before the kit coordinator's 'pin: go'.
 
 ## Result
 

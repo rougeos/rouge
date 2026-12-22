@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:10Z
+updated: 2026-12-22T08:25Z
 ---
 
 ## Goal
@@ -90,3 +90,11 @@ The renderer update at its gate (T042) changes part of this: it samples letters 
   - the part image-fonts (shard 3), with the workflow steps that carry the fonts as an artifact keyed by digest;
   - the patch file proposed/fallback-query-sans-serif.patch, with its note;
   - the language request (intl to the renderer to the text engine), with its tests.
+- 2026-12-22T08:21Z The part image-fonts at the current pin (no patch), remote machine, df96ddfb, image sha256:decb18f361ae...:
+  - It fails first, as it should: FAIL image-fonts.page.ar, .he (DejaVu Sans), .th (FreeSerif), .hi (FreeSans), and the same four in image-fonts.first. Every one is a same-pixels identification.
+  - PASS: page.ja, zh-hans, zh-hant, ko, emoji.
+  - The part takes 16 s once the fonts are there. Reading the image took 79 s, and the packed fonts are 120 MB.
+  - The react test of the language request (language.test.mjs), intl's 50 tests and kit-core's protocol tests pass.
+- 2026-12-22T08:22Z The one renderer patch (the script fallback asks for sans-serif) is on our fork as 32f51fd9, tag pin-2026-12-22e, pushed by the coordinator after reading it: one line in the fontconfig query, a comment and a changelog line.
+  - The agent moves the pin on its branch, merges main and runs both architectures; the landing is on that run, with the image-fonts lines and the count of pictures that differ.
+- 2026-12-22T08:25Z Pin moved on kit/t371-fonts to 32f51fd9 (tag pin-2026-12-22e, the sans-serif patch, pushed to the fork by the coordinator), with origin/main merged. Head 48e26867, pushed with [x86_64] for the full run on both architectures.

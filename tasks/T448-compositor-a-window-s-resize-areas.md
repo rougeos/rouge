@@ -5,7 +5,8 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:10Z
+updated: 2026-12-22T08:39Z
+blocked: On main (b77a9d70). Waiting on the owner's trial on the laptop, through the Mac coordinator's compositor swap.
 ---
 
 ## Goal
@@ -23,10 +24,10 @@ The values (how far along an edge the diagonal reaches, how far inside the outli
 ## Done when
 
 - [x] The hit test is a pure function of the window's outline (its rectangle and its corner radius, for a framed window and for a shaped one), with unit tests seen to fail first: the notch, points along the curve, the reach along each edge, a window too small for its corners, a maximized window (no grips).
-- [ ] The cursor shown and the resize started agree everywhere (one function decides both); the checks under the headless compositor show a diagonal resize started from the notch and from beside the corner.
-- [ ] The desktop workflow green on the exact head; README and the window rules' doc say the rule and its values.
+- [x] The cursor shown and the resize started agree everywhere (one function decides both); the checks under the headless compositor show a diagonal resize started from the notch and from beside the corner.
+- [x] The desktop workflow green on the exact head; README and the window rules' doc say the rule and its values.
 - [ ] The owner has tried it on the laptop and said it is right; their words recorded here.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -55,3 +56,26 @@ The values (how far along an edge the diagonal reaches, how far inside the outli
 - 2026-12-22T08:10Z On the build machine at e1163a2a: corner_grips and cursors pass on pixman and gles (104 T448 lines, 0 failed), clippy clean.
   - The unit tests: 79 of 80 passed; the one failure was feed::tests::a_hang_up_drops_the_end_even_with_nothing_to_write, the known intermittent one (T446), not this change.
   - Pushed d802fd75 (README and window-frames.md say the rule and its values; the step's time); desktop run 51007547152 started.
+- 2026-12-22T08:20Z checked: The cursor shown and the resize started agree everywhere (one function decides both); the checks under the headless compositor show a diagonal resize started from the notch and from beside the corner.
+- 2026-12-22T08:20Z checked: The desktop workflow green on the exact head; README and the window rules' doc say the rule and its values.
+- 2026-12-22T08:20Z The desktop workflow is green on the exact head d802fd75, run 51007547152: four parts, 81 of 81 steps, PASS: 0 failed in each.
+  - Unit tests 80 passed, the ten grips tests among them; clippy clean.
+  - 104 PASS lines of T448 (corner_grips on pixman and gles, and the cursor's shape over the notch and beside the corners at 1x, 2x and 1.5x on both), no FAIL.
+  - One UNJUDGED line, not this change's: gles frame time with six windows, one fullscreen, on a loaded runner (part 3).
+  - corner_grips took 16.5 s (pixman) and 16.7 s (gles) on the runner; its table entry says 26.
+  - Ready for the coordinator; the owner's trial on the laptop is what remains.
+- 2026-12-22T08:25Z Merged origin/main (T370, T446 and others) and set corner_grips' step time to the measured 17 (a09d53ac).
+  - At the coordinator's asking (T450 will change FRAME_RADIUS), the checks now take the frame's and the shaped windows' radius as one value each (FRAME_RADIUS, SHAPE_RADIUS at the top of the step) and compute the notch, the point 1 inside the curve, the points beside the corners and the reach from it; grips.rs's unit tests give the radius explicitly and use no FRAME_RADIUS.
+  - The build machine refused the run (14 GB free, 15 needed), so the desktop workflow was started by hand on the head.
+- 2026-12-22T08:38Z The desktop workflow is green on the exact head 1fb25729 (main merged, checks taking the radius as one value), run 51010331049: four parts, 81 of 81 steps, PASS: 0 failed in each.
+  - Unit tests 82 passed; 104 PASS lines of T448, no FAIL; the one UNJUDGED line is gles frame time with six windows on a loaded runner, not this change's.
+  - corner_grips: 16.5 s pixman, 16.7 s gles.
+  - Removed what this task put on the build machine: build/t448-libs on both slots (114 MB on slot 2).
+- 2026-12-22T08:39Z On main as b77a9d70 (2026-12-22), landed by the coordinator from kit/t448-resize-corners 1fb25729 on desktop run 51010331049, read: 82 unit tests passed; each of the four parts 'PASS: 0 failed'; 104 PASS lines of this task and no FAIL.
+  - The three conditions' lines read on both renderers: a press one point inside each corner's curve reaches the client and resizes nothing; a window in front wins over the notch of the one behind; a drag from a maximized window's bar, 2 points from its top, takes it out of the zoom.
+  - One UNJUDGED line in the run, not this change's: the gles frame time on a loaded runner.
+  - The Mac coordinator has the commit for its compositor swap on the laptop. Not verified: how it feels on a real trackpad, which is the owner's to say.
+- 2026-12-22T08:39Z checked: The owner has tried it on the laptop and said it is right; their words recorded here.
+- 2026-12-22T08:39Z blocked: On main (b77a9d70). Waiting on the owner's trial on the laptop, through the Mac coordinator's compositor swap.
+- 2026-12-22T08:39Z checked: Checked by the coordinator and on main.
+- 2026-12-22T08:39Z Correction: the coordinator ticked 'The owner has tried it on the laptop' by mistake (it meant the item below it) and has unticked it. The owner has not tried it yet.

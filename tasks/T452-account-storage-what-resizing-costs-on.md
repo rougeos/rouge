@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T08:03Z
+updated: 2026-12-22T08:38Z
 ---
 
 ## Goal
@@ -34,3 +34,15 @@ The result is a recommendation to the owner; nothing in the account service chan
 - 2026-12-22T08:01Z started
 - 2026-12-22T08:02Z Coordinator: started at the owner's word (2026-12-21: 'Let's wait to see what the research shows then'), with a research agent on the build machine. Three experiments continuing spec 31's series: E9 (the built design on an aged folder: what a shrink moves and how far it gets in its 10 s), E10 (a limit by simple quota on a sparse image: is the error at the write, how far real use overshoots, whether an accepted write can still be lost, whether freed space returns, what snapshots cost), E11 (what the 5-second loop does and what events could replace the timer). Nothing in the account service changes in this task. T050's question goes back to the owner's inbox with the numbers
 - 2026-12-22T08:03Z Research agent: started. Plan: E9 (shrink cost, aged against young folders), E10 (simple quotas in place of resizing), E11 (what the 5 s loop does, and what could wake it instead), on the OrbStack build machine, kernel 7.2.12, btrfs-progs 7.1 (simple quotas are supported there). Results as new scripts in the disk-full experiments.
+- 2026-12-22T08:11Z E9 smoke runs work (12 GiB partition, folder grown to 10.2 GiB). First look, aged at 50 %: the sign-out ladder climbs from used + 128 MiB to 2 GiB above it, and one no-budget sign-out kept the whole 10 GiB (every rung refused). Running the full matrix now: young and aged, 20/50/80 %, 5 runs each.
+- 2026-12-22T08:27Z E9 measured (build machine, kernel 7.2.12; 12 GiB partition, folder grown to 10.2 GiB; 5 runs a kind).
+  - Young folders shrink to their target at sign-out in 0.02 to 3 s, moving at most 1.6 GiB.
+  - Aged folders (55 to 63 GiB written; ageing plateaus after 2 to 3 sessions) close at about 2 GiB above the target at 20 % use, 2 to 4.5 GiB above or not at all at 50 %, and never at 80 %: 0 of 20 shrinks there gave anything back, a second person's sign-in included.
+  - A sign-out moved up to 12 GiB inside the folder for that, and hit the 10 s budget twice.
+  - The cause is chunk packing (1 GiB data chunks left partly used), not the budget. E10 parts a and b ran; c, d and e next.
+- 2026-12-22T08:38Z E10 so far (build machine, kernel 7.2.12, btrfs-progs 7.1; simple quotas made by mkfs, since this machine refuses the quota ioctl).
+  - (a) every write mode gets 'No space left on device' (ENOSPC, not EDQUOT) at the write at the limit, mmap a SIGBUS; nothing accepted was lost.
+  - (b) the image can exceed the limit by 124 % (tiny files with xattrs: metadata counted once, stored twice); snapshots 7.6 %; large files 1 %.
+  - (c) E1's failure (critical space allocation error, read-only, a write accepted then gone) with margins of 0, 256 MiB and 1 GiB; one run with 3 GiB of margin (150 % of the limit) survived.
+  - (d) 30 cycles of write, delete, trim leaked 2 GiB on the partition, about 68 MiB a cycle, still growing.
+  - Remaining: d with async discard, e (cost), c with discard=sync and single metadata.
