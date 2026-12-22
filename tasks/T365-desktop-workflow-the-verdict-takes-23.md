@@ -5,7 +5,7 @@ status: in-progress
 owner: desktop checks agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:15Z
+updated: 2026-12-22T00:26Z
 ---
 
 ## Goal
@@ -46,3 +46,5 @@ The cut: the two renderers run as two jobs side by side, and the check's own ste
   - The temporary comparison is reverted (b365458e); main merged into the branch with the decoder kept (the file equals main plus exactly the decoder change).
   - Pushed f43d89c8: --shard K/N in the check (the (renderer, step) pairs shared out by measured time, each in exactly one part by construction) and the workflow as four parts side by side, unit tests and clippy in the first. The protocol and faults steps wait for their first frame within the second they slept.
   - Most fixed sleeps are left: they prove something does not happen in a time, or wait out the compositor's own timers (1 s ping rate, 10 s quiet time, 5 s stalled-client drop, ping timeouts).
+- 2026-12-22T00:24Z Run 50933242678 (f43d89c8, the four parts) waited for runners: created 00:15:52, its first job started 00:22:23 and three still queued at 00:24 (the organization at its 60-job limit). Its wall time will not be the verdict time; I read the verdict from the jobs' own start and end.
+- 2026-12-22T00:26Z Main's desktop run 50930896918 on c0b83dbb failed in the pixman job (gles passed): the check's first step, the refusal of a control socket outside the runtime folder, did not exit within its 10 s. The same check passed on the branch's run. Given to the compositor agent to find the cause (what runs before the refusal at start), with the next main run to be read for a repeat.

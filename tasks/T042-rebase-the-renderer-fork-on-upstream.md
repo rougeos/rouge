@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T00:22Z
+updated: 2026-12-22T00:24Z
 ---
 
 ## Goal
@@ -421,3 +421,8 @@ Lean: 1
   - T369's branch (check scroll-points) merged into kit/t042-rebase; the pin moved to 1ae1efae: c162f9a4, full run with x86_64, macOS and painter asked.
   - A probe without the fix (kit/t042-check-fixes 48a8d8e8) runs to see scroll-points fail at the port.
 - 2026-12-22T00:22Z How the fork's patched branch moves, ruled by the coordinator on the port agent's two options: patched takes the port's tree by a merge that keeps the port's tree exactly (first parent the port, second the old line), pushed as a fast-forward, no force; the pin stays the port's commit and gets its pin- tag; the old line stays reachable by its tags. The next rebase starts from patched's first parent. The coordinator makes both pushes at the landing.
+- 2026-12-22T00:24Z Port branch after the gate: 47e99a4c, run 50934254766 asking for x86_64, macOS and painter.
+  - Found while reading the port's module: it linked libwayland-client (main's links only libc, libm, libgcc_s). On main the renderer's winit had turned on wayland-backend's dlopen for kit's own Wayland client; upstream's own Wayland code does not. Fixed in kit-backend-rune (wayland-backend's dlopen feature).
+  - The fork's patched follows the move by a merge that keeps the port's tree (the coordinator chose this); README steps 1 and 8 written, tried in a local clone (the diff against 1ae1efae is empty, the push is a fast-forward), eb4c0646.
+  - The probe run without the scroll fix was cancelled (the organization was at its job limit): the README row says the factor of 12 was read in both places at the port, and T369 saw its check fail at the old pin.
+  - The waits here are on runners: 34 jobs were queued at 00:22.
