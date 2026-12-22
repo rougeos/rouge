@@ -26,6 +26,39 @@ def rollup(pid):
     return out
 
 
+def kinds(pid):
+    """Private dirty and Pss by kind of mapping, in kB."""
+    out, name = {}, None
+    for line in open(f"/proc/{pid}/smaps"):
+        parts = line.split()
+        if re.match(r"^[0-9a-f]+-[0-9a-f]+ ", line):
+            path = parts[5] if len(parts) > 5 else ""
+            base = os.path.basename(path)
+            if path == "[heap]":
+                name = "heap"
+            elif path.startswith("[stack"):
+                name = "stacks"
+            elif path == "":
+                name = "anon"
+            elif base == "node" or base.startswith("node"):
+                name = "node binary"
+            elif base.endswith(".node"):
+                name = "kit native module"
+            elif "/fonts/" in path or base.endswith((".ttf", ".otf", ".ttc")):
+                name = "fonts"
+            elif base.startswith("memfd:") or path.startswith("/memfd"):
+                name = "memfd"
+            elif ".so" in base:
+                name = "libraries"
+            else:
+                name = "other files"
+            continue
+        if name and parts and parts[0] in ("Private_Dirty:", "Pss:"):
+            d = out.setdefault(name, {"pd": 0, "pss": 0})
+            d["pd" if parts[0] == "Private_Dirty:" else "pss"] += int(parts[1])
+    return out
+
+
 def cpu_ms(pid):
     f = open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()
     return (int(f[11]) + int(f[12])) * 1000 / CLK
@@ -80,30 +113,37 @@ def cold(args):
         a = App(painter=args.painter, size="800x600", n=10 + i)
         f = a.wait_first_frame()
         m = wait_line(a.err_path, r"t486: first frame drawn at ([\d.]+)")
+        time.sleep(0.5)
+        frames = [float(x) for x in re.findall(r"t486: launch frame \d+ drawn at ([\d.]+)", open(a.err_path, errors="replace").read())]
+        after = [x for x in frames if x >= f["ms"]]
         runs.append({"react_first_frame_ms": round(f["ms"] - a.spawn_ms, 1),
                      "drawn_ms": round(float(m.group(1)) - a.spawn_ms, 1) if m else None,
+                     "content_frame_ms": round(after[0] - a.spawn_ms, 1) if after else None,
+                     "frames_ms": [round(x - a.spawn_ms, 1) for x in frames],
                      "process_cpu_ms": f["processCpuMs"]})
         a.stop()
         time.sleep(0.3)
-    return {"runs": runs, "drawn_ms": summary([r["drawn_ms"] for r in runs if r["drawn_ms"] is not None]),
+    return {"runs": runs, "content_frame_ms": summary([r["content_frame_ms"] for r in runs if r["content_frame_ms"] is not None]) if any(r["content_frame_ms"] for r in runs) else None, "drawn_ms": summary([r["drawn_ms"] for r in runs if r["drawn_ms"] is not None]),
             "react_first_frame_ms": summary([r["react_first_frame_ms"] for r in runs])}
 
 
-def kept(args, release):
-    fifo = os.path.join(RUN, f"t486-{os.getpid()}-{int(release)}.fifo")
+def kept(args, release, arenas=None):
+    fifo = os.path.join(RUN, f"t486-{os.getpid()}-{int(release)}-{arenas}.fifo")
     if os.path.exists(fifo):
         os.remove(fifo)
     os.mkfifo(fifo)
     env = {"KIT_T486_KEEP": "1", "KIT_T486_FIFO": fifo}
     if release:
         env["KIT_T486_RELEASE"] = "1"
-    a = App(painter=args.painter, size="800x600", n=30 + int(release), env=env)
+    if arenas:
+        env["MALLOC_ARENA_MAX"] = str(arenas)
+    a = App(painter=args.painter, size="800x600", n=30 + int(release) + (2 if arenas else 0), env=env)
     a.wait_first_frame()
     pid = a.p.pid
     w = os.open(fifo, os.O_WRONLY)
     say = lambda s: os.write(w, (s + "\n").encode())  # noqa: E731
     time.sleep(3)
-    out = {"open": rollup(pid), "open_idle": idle(pid), "windows_open": windows_of(pid)}
+    out = {"open": rollup(pid), "open_kinds": kinds(pid), "open_idle": idle(pid), "windows_open": windows_of(pid)}
     reopens, closes = [], []
     for i in range(args.repeat):
         mark = len(open(a.err_path, errors="replace").read())
@@ -120,7 +160,12 @@ def kept(args, release):
         if i == 0:
             time.sleep(1)
             out["closed"] = rollup(pid)
+            out["closed_kinds"] = kinds(pid)
             out["closed_idle"] = idle(pid)
+            say("trim")
+            time.sleep(1)
+            out["closed_trimmed"] = rollup(pid)
+            out["closed_trimmed_kinds"] = kinds(pid)
         mark = len(open(a.err_path, errors="replace").read())
         say("open")
         m = wait_line(a.err_path, r"t486: frame 1 after open: ([\d.]+) ms", after=mark)
@@ -166,8 +211,12 @@ def main():
     ap.add_argument("--painter", default="cpu")
     ap.add_argument("--repeat", type=int, default=7)
     ap.add_argument("--out")
+    ap.add_argument("--only")
     args = ap.parse_args()
-    res = {"painter": args.painter, "cold": cold(args), "keep": kept(args, False), "release": kept(args, True), "helper": helper(args)}
+    if args.only == "second":
+        res = {"painter": args.painter, "cold": cold(args), "keep": kept(args, False), "keep_arenas2": kept(args, False, 2)}
+    else:
+        res = {"painter": args.painter, "cold": cold(args), "keep": kept(args, False), "release": kept(args, True), "helper": helper(args)}
     text = json.dumps(res, indent=1)
     print(text)
     if args.out:

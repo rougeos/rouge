@@ -24,6 +24,7 @@ pub(crate) fn release() -> bool {
 static ASKED: Mutex<Option<(String, Instant)>> = Mutex::new(None);
 static FIRST: AtomicBool = AtomicBool::new(false);
 static AFTER: AtomicU32 = AtomicU32::new(0);
+static LAUNCH_FRAMES: AtomicU32 = AtomicU32::new(0);
 
 fn now_ms() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64() * 1000.0).unwrap_or(0.0)
@@ -34,6 +35,10 @@ pub(crate) fn drawn() {
     if !FIRST.swap(true, Ordering::Relaxed) {
         let launched = std::env::var("KIT_LAUNCHED_AT").ok().and_then(|v| v.parse::<f64>().ok());
         eprintln!("t486: first frame drawn at {:.1} ({} ms after launch)", now_ms(), launched.map(|l| format!("{:.1}", now_ms() - l)).unwrap_or("?".into()));
+    }
+    let n = LAUNCH_FRAMES.fetch_add(1, Ordering::Relaxed);
+    if n < 8 {
+        eprintln!("t486: launch frame {} drawn at {:.1}", n + 1, now_ms());
     }
     let asked = ASKED.lock().unwrap().clone();
     if let Some((what, at)) = asked {
@@ -63,6 +68,9 @@ pub(crate) fn start() {
                     ("hide", _) => h.app.hide(),
                     ("close", _) => h.app.close(),
                     ("activate", Some(t)) => h.app.activate(t.to_string()),
+                    // SAFETY: glibc's malloc_trim takes the bytes to keep at the top and returns
+                    // whether memory was given back.
+                    ("trim", _) => eprintln!("t486: trimmed {}", unsafe { libc::malloc_trim(0) }),
                     _ => eprintln!("t486: unknown request {line}"),
                 }
             }
