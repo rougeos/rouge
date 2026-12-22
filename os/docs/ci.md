@@ -107,8 +107,11 @@ Each image job restores, then saves when needed, these entries (`ARCH` is `x86_6
 | Family | Key | Holds | Saved |
 | --- | --- | --- | --- |
 | Our elements | `own-ARCH-KERNEL-ACCOUNTS-<hash of os/>` | the artifacts of `os/tools/own-elements`, about 0.4 GB | when the key missed; the two newest per ref are kept |
-| Our kernel | `own-ARCH-kernel-<hash of what builds it>` | the kernel and its relink kit, about 0.1 GB | when the key missed |
+| Our kernel | `own-ARCH-kernel-<hash of what builds it>` (`kernel.yml` saves in the same family under a name of its own, `KERNEL_YML_KEY` in `os/tools/ci-keys`) | the kernel and its relink kit (`own-elements ... kernel`), about 0.1 GB | when the key missed |
 | Node | `own-ARCH-node-<hash of what builds it>` | `rouge/nodejs.bst` ([node.md](node.md)), about 0.04 GB stored (140 to 180 MB on disk) | when the key missed, and Node is in the local cache |
+| The framework's native module | `own-ARCH-kit-<hash of what builds it>` | `kit/node-host.bst` (`own-elements ... kit`) | when the key missed, and the module is in the local cache |
+| The framework's build tools | `own-ARCH-kitbuild-<hash of what builds them>` | `kit/tools/*.bst` (`own-elements ... kitbuild`), needed only to build | when the key missed, and they are in the local cache |
+| A hardware variant's kernel | `own-aarch64-vkernel-NAME-<hash of what builds it>` | the variant's kernel and relink kit (`own-elements ... kernel NAME`) | by the variant job only (`base.yml` run by hand with `variant`), when the key missed |
 | freedesktop-sdk's missing artifacts | `fdsdk-ARCH-<pin>-run-<run>-<attempt>` | what the public cache lists but cannot serve, built here; cumulative, about 2.9 GB | when a run built any freedesktop-sdk element |
 | Every freedesktop-sdk artifact used | `fdsdk-all-ARCH-<pin>-run-<run>-<attempt>` (the first, plain `fdsdk-all-ARCH-<pin>`) | every other freedesktop-sdk artifact the build used, about 3.75 GB | when nothing for this pin was restored; and on `main` again when a run pulled at least `FDSDK_ALL_RESAVE_MIN` (10) elements the entry lacked |
 
