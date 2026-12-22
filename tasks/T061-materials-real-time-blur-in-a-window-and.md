@@ -5,7 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T17:34Z
+updated: 2026-12-22T17:39Z
 preview: canvas kit/t061-frost: Materials
 ---
 
@@ -294,3 +294,4 @@ Lean: 1
   - T168's fault (corners circular) fails 15 checks before and after the fix, light and dark, at all three scales.
   - Sent to the coordinator; waiting for the go for the landing run.
 - 2026-12-22T17:34Z The proof ran at last (remote 171450-b7be, 833 s) and passed: build, type check, the pictures suite whole (614 PASS, 0 FAIL), behaviour shard 3 whole (584 PASS, 0 FAIL). The card's line measured as the mean over two degrees each side: worst point 1.04 to 1.07 on both interim chromes, against 1.11 to 1.18 with the single crossing. T168's fault is still caught: 15 checks fail with it, before and after. The coordinator gave the go for the second landing run, on the head merged with main, both architectures side by side.
+- 2026-12-22T17:39Z Landing run 51125261281 on 6a861fe5 ([x86_64-now]), after merging main (66700f26; only changes.md conflicted, both sides kept; tsc clean).
