@@ -386,6 +386,9 @@ def cases(sign):
                                 + [(0.006 + 0.001 * i, {"dy": 0.0}) for i in range(3)], 0.2, stops("together")),
         "caught-bunched-no-gap": chain(flick(s), glide(s, cut=0.2), [(0.001 * (i + 1), {"dy": s * 1500 * FRAME}) for i in range(4)]
                                        + [(0.006 + 0.001 * i, {"dy": 0.0}) for i in range(3)], 0.003, stops("together")),
+        # The same 100 points with a wheel's high-resolution value on each frame (8 120ths a point,
+        # a wheel's 15 points a click), which the protocol gives wheels only.
+        "distance-v120": chain([(i * 0.010, {"dy": s * 4.0, "v120_y": s * 32.0}) for i in range(25)], 0.4, stops("together")),
         # The same 100 points from another source.
         "distance-continuous": chain([(i * 0.010, {"dy": s * 4.0, "source": "continuous"}) for i in range(25)], 0.4,
                                      [(0.0, {"stop_x": True, "stop_y": True, "source": "continuous"})]),
