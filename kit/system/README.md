@@ -14,7 +14,7 @@ the app's user. (So it is not a service for the outside-review rule of
 
 Lines of JSON on its standard output, one a message.
 
-- The first line is `{"protocol":1,"family":"power"}`. The package refuses a helper of another
+- The first line is `{"family":"power","protocol":1}`. The package refuses a helper of another
   number, and does not start it again: its values stay unknown, and the reason is on the app's
   standard error.
 - Then a line for a source each time what it holds changes:

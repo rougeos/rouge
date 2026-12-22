@@ -118,8 +118,8 @@ one process per family (`power`, `sound`), started at the family's first watch a
 its last. An app that reads no source starts nothing and loads nothing more. A helper that ends shows its
 values as unknown, and is started again after a pause.
 
-The helper is found through `KIT_SYSTEM_HELPER`, else beside the framework's native module, else
-in a checkout's `kit/system/target/release`. Not found, the values stay unknown, and the app's
+The helper is found through `KIT_SYSTEM_HELPER`, else beside the framework's native module
+(`KIT_ADDON`), else, in a checkout, in `kit/system/target/release`. Not found, the values stay unknown, and the app's
 standard error says why, once.
 
 ## Checks

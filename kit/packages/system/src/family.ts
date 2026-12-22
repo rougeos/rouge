@@ -2,7 +2,7 @@
 // last (D228, kit/system/README.md). Nothing is loaded or started for an app that watches nothing:
 // Node's child-process module is taken at the first start.
 //
-// The lines: the helper's first is {"protocol":1,"family":…}; a helper of another number is
+// The lines: the helper's first is {"family":…,"protocol":1}; a helper of another number is
 // refused, and nothing it writes after is read, however its output is cut into chunks
 // (readHelper). Each later line is {"source":…,"state":"unknown"|"noService"|"value","value":…}. When
 // the helper ends, every value of its family is unknown again, and it is started again after a
@@ -67,17 +67,24 @@ function answerAll(family: Family, result: WriteResult): void {
 
 const families = new Map<string, Family>();
 
-/** The helper's path: KIT_SYSTEM_HELPER; else beside the framework's native module, where the
- *  framework installs it; else, in a checkout, kit/system's build. */
+/** Where the helper may be, in order: KIT_SYSTEM_HELPER; beside the framework's native module
+ *  (KIT_ADDON), where the framework installs it; and kit/system's own build, found from this
+ *  file's place in a checkout (packages/system/src), as the React package finds the native
+ *  module's. Elsewhere (an installed package) that last one names no file, and is passed over. */
+export function helperCandidates(env: NodeJS.ProcessEnv): string[] {
+  const { dirname, join } = process.getBuiltinModule("node:path");
+  const { fileURLToPath } = process.getBuiltinModule("node:url");
+  const here = dirname(fileURLToPath(import.meta.url));
+  return [
+    env.KIT_SYSTEM_HELPER,
+    env.KIT_ADDON ? join(dirname(env.KIT_ADDON), "kit-system") : undefined,
+    join(here, "../../../system/target/release/kit-system"),
+  ].filter((p): p is string => !!p);
+}
+
 function helperPath(): string | undefined {
   const { existsSync } = process.getBuiltinModule("node:fs");
-  const { dirname, join } = process.getBuiltinModule("node:path");
-  const candidates = [process.env.KIT_SYSTEM_HELPER];
-  const addon = process.env.KIT_ADDON;
-  if (addon) {
-    candidates.push(join(dirname(addon), "kit-system"), join(dirname(addon), "../../system/target/release/kit-system"));
-  }
-  return candidates.find((p): p is string => !!p && existsSync(p));
+  return helperCandidates(process.env).find((p) => existsSync(p));
 }
 
 function log(text: string): void {

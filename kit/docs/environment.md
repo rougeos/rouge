@@ -18,6 +18,8 @@ the backend, whatever the app.
 | Variable | Read by | What it does |
 | --- | --- | --- |
 | `KIT_ADDON` | `packages/react/node/addon.mjs` | The native module's path. Default: `target/addon/kit_node_host.node` of the workspace (`crates/node-host/build-addon.sh` writes it). The launcher sets it for the app's worker. |
+| `KIT_SYSTEM_HELPER` | `packages/system/src/family.ts` | The system values' helper, `kit-system` (`system/README.md`). Default: `kit-system` beside the native module (`KIT_ADDON`), else, in a checkout, `system/target/release/kit-system`. |
+| `KIT_SYSTEM_TOOLS` | `system/helper/src/sound.rs` | The folder the helper's sound family takes the sound server's tools from (`pw-dump`, `wpctl`). Default `/usr/bin`. Its checks point it at stand-ins. |
 | `KIT_THREAD` | `packages/cli/node/launch.mjs` | Where a production bundle's JavaScript runs: `worker` (the default, D76) or `interface` (`docs/threads.md`). `kit-react start --interface`, `--worker` and `--single` choose the same way. Dev mode always uses a worker. |
 | `KIT_TITLE` | `launch.mjs` | The window's title. Default `kit`. |
 | `KIT_TITLE_BAR` | `crates/core/src/backend.rs` (`TitleBar::from_env`) | `hidden`: open the window without its title bar, the app drawing its own bar (docs/protocol.md, "The window's title bar"). Default `shown`. `kit-react start` and `dev` set it from `--title-bar`, or else from `kit.titleBar` in the app's package.json (T561); `launch` from its `titleBar` option. Set by hand, it counts only where neither says. |
