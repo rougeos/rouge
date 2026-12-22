@@ -1,11 +1,11 @@
 ---
 id: T443
 title: Compositor: nothing is drawn again after the session was paused and resumed (console switch, sleep) on Nvidia
-status: in-progress
+status: done
 owner: resume agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:39Z
+updated: 2026-12-22T09:55Z
 ---
 
 ## Goal
@@ -24,8 +24,8 @@ Why it matters: after closing and opening a lid, or any sleep, a person would se
 
 ## Done when
 
-- [ ] After a console switch and back, and after a sleep, the desktop is on the screen again on the lab PC under the Nvidia driver, read by a picture through the KVM
-- [ ] A check of the session test (G group) switches console and back and judges the screen after, on the drivers the VM has
+- [x] After a console switch and back, and after a sleep, the desktop is on the screen again on the lab PC under the Nvidia driver, read by a picture through the KVM
+- [x] A check of the session test (G group) switches console and back and judges the screen after, on the drivers the VM has
 
 ## Log
 
@@ -79,3 +79,45 @@ Why it matters: after closing and opening a lid, or any sleep, a person would se
   - The scanout dump is 99.2% near black: the console.
   - The journal has 'session active again' and no 'session taken back'.
   - So the VM with virtio-gpu shows the same fault as the Nvidia PC. The full run with the fix's pin (aa58988a) is 51002066856, in progress.
+- 2026-12-22T08:31Z t257-image: the console-switch step passes in the VM with the fix's pin aa58988a. Run 51002066856, every job green, G7 all checks.
+  - The control socket answered in 0.3 s after the switch; the scanout matched G7-opened exactly (mean difference 0.0, 0% near black).
+  - The journal has 'session taken back' and 'the first frame after the session's return is on the screen, 14 ms after it', and no page flip lost.
+  - The step adds 13 s to G7, written in os/docs/ci.md. Ready for the OS coordinator's merge.
+- 2026-12-22T08:32Z OS coordinator: the image branch's full run is read (51002066856 on 1460afb8: every job green, 52.4 min; G7 passes with the five console-switch checks true in the job's own log; the earlier run on the old pin failed on the graphics job, as it had to). Merged to main with the pin aa58988a. Next: main's run, then a console switch and a real sleep on the lab PC
+- 2026-12-22T08:32Z The image's full run with the resume fix's pin passed: run 51002066856 on base/kit-resume 1460afb8, 37 jobs, none not green (read by the coordinator).
+  - G7's console switch on the fixed pin, as the image agent reports and the kept results show: the control socket answers 0.3 s after the return; the frame count grows; the picture before and after is the same; what is on screen is the desktop, 0% near black (99% on the old pin); the journal says 'session taken back' and 'the first frame after the session's return is on the screen, 14 ms after it', with no page flip lost.
+  - The coordinator looked at G7's picture after the return: the desktop whole, five windows and the strip.
+  - Told to the OS coordinator as checked and ready to merge. Still not verified: a real display. The lab machine (a console switch, then sleep) and the laptop are next; the task stays open until one of them has shown it.
+- 2026-12-22T08:33Z Resume agent: the session test's console-switch step is green with the fix, read by its author. Image run 51002066856 on base/kit-resume pins aa58988a; every job passed.
+  - The control socket answered in 0.3 s after the return. drawn and flips each grew by the one frame drawn on return.
+  - The socket's picture is unchanged in 393 still areas.
+  - The scanout dump matches the earlier one (mean difference 0.0, 0% near black; the red run had 124.8 and 99%).
+  - The journal has the fix's lines in order: 'session taken back: ... the kernel's state of Virtual-1 is ours: the first frame is a page flip', then the first frame queued 8 ms after the return and on the screen 14 ms after it. No 'page flip lost'.
+  - The step is not on main until the OS coordinator merges base/kit-resume. The test PC and the laptop confirm once main's published image holds the pin.
+- 2026-12-22T08:33Z t257-image: base/kit-resume merged to main as bc56c706 by the OS coordinator (pins aa58988a; G7's console switch in every build).
+- 2026-12-22T08:34Z base/kit-resume is merged into main by the OS coordinator as bc56c706 (the desktop's elements at aa58988a; G7's console switch in every build). The published image holds it in about two hours; the lab machine's console switch and sleep follow.
+- 2026-12-22T08:57Z Proof on a real display, from the Mac coordinator (2026-12-22T08:55Z; relayed, not read by the kit coordinator): on the laptop, with the trial compositor built from main at 152a5462, a console switch away and back two seconds later passes. The journal's own lines: 'session paused: the screen and input are given back', 'session active again', 'session taken back: input resumed, the screen activated, every buffer drawn again; … the first frame is a page flip', 'the first frame after the session's return is on the screen, 13 ms after it'. Frames went on, none overdue, and a picture read back whole.
+  - Not tried there yet: sleep and wake (a lid close). The Mac coordinator has been asked for it.
+  - Still to come on the lab machine under the vendor's driver: the OS coordinator's console switch and sleep, on the published image with pin aa58988a.
+- 2026-12-22T08:58Z Sleep on the laptop will not be tried for now (Mac coordinator, 2026-12-22T08:58Z): the laptop runs our system from outside its own disk, and a suspend would take that disk away from under the running system. Recorded: console switch proven on the laptop's real display, sleep not tried there. Real sleep and wake is the lab machine's to show first (OS coordinator), on the published image with pin aa58988a.
+- 2026-12-22T09:54Z OS coordinator, on the lab PC (RTX 5080, Nvidia's driver, kernel 7.4.0) from main's published image of bc56c706 (run 51011698480 read: every job green), with the desktop running:
+  - console switch (chvt 1, 2 s, back): the journal has 'session paused', 'session active again', 'session taken back', and the first frame on the screen 5 ms after the return; the KVM's picture shows the desktop whole (background, strip, Tasks, Demo).
+  - real sleep (rtcwake -m freeze -s 20, s2idle): rc 0; the same lines after 'PM: suspend exit', first frame on the screen 1 ms after the return; the KVM's picture shows the desktop whole; no failed unit.
+  - Before the fix the same two steps left the console's text on the screen until the session was restarted. Pictures kept locally (build/lab/shots/t443-fixed-*)
+- 2026-12-22T09:54Z t257-image: main's run on bc56c706 is read green by the OS coordinator; the published dev image holds the fix (pin aa58988a).
+  - On the lab PC (Nvidia): after a console switch, the first frame was on the screen 5 ms after the return.
+  - After a real 20 s sleep, it was there 1 ms after the return.
+  - base/kit-resume is deleted.
+- 2026-12-22T09:55Z checked: After a console switch and back, and after a sleep, the desktop is on the screen again on the lab PC under the Nvidia driver, read by a picture through the KVM
+- 2026-12-22T09:55Z checked: A check of the session test (G group) switches console and back and judges the screen after, on the drivers the VM has
+- 2026-12-22T09:55Z done
+
+## Result
+
+After a console switch and after a real sleep, the desktop is back on the screen on a real machine under the vendor's driver.
+
+Seen by the OS coordinator on the lab machine through the KVM's picture, from main's published image (2026-12-22): the first frame is on the screen 5 ms after a console switch back, and 1 ms after waking from a 20-second sleep; no unit failed. Before the fix both left the console's text on the screen until the session was restarted.
+
+Also proven on the laptop's own display by the Mac coordinator (console switch; sleep is not tried there, since the laptop runs our system from outside its own disk).
+
+The session test of every image build now switches console and back and judges the screen after (13 s more).

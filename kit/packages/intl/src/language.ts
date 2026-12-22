@@ -48,13 +48,27 @@ const fromEnvironment = (): Language => {
 };
 
 let current: Language = fromEnvironment();
+const listeners = new Set<(language: Language) => void>();
 
 export const currentLanguage = (): Language => current;
 
 /** For checks and tools; an app's language comes from `KIT_LANG` (and later from the system). */
 export function setLanguage(language: Language) {
+  if (language === current) return;
   current = language;
+  for (const listener of listeners) listener(language);
 }
+
+/** Calls `listener` with each new language; returns what stops it. The renderer uses it to keep
+ *  the text engine in the app's language. */
+export function onLanguageChange(listener: (language: Language) => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** The language as a BCP 47 tag, for code that is not ours (the text engine): the pseudo-language
+ *  is English. */
+export const languageTag = (language: Language): string => (language === "pseudo-long" ? "en" : language);
 
 //
 // The pseudo-language.

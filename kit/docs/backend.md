@@ -18,6 +18,11 @@ where the code still leans on things only Rune does, and what is left on Rune's 
   (`inspect.rs`) with its review requests (`review.rs`), the tree described for them
   (`describe.rs`) and style overrides (`overrides.rs`). Its dependencies are serde and
   serde_json. Its tests run with no window and no display.
+- `crates/autocorrect` (`kit-autocorrect`): ours, and names no renderer and no dictionary. The
+  rule that corrects a typed word, its word lists (`data/`, under their own licences) and their
+  loader, which reads them off the asking thread (its README; docs/proposals/autocorrect.md).
+  Its one dependency is flate2. The caller says which words the user's dictionary accepts: in
+  kit, the renderer's `accepted_in`, from stage 3.
 - `crates/backend-rune` (`kit-backend-rune`): the only crate that names Rune. It turns the
   core's tree into Rune elements each time Rune runs its view (`view.rs`, `paint.rs`,
   `motion.rs`, `live.rs`, `icons.rs`), turns Rune's callbacks into the core's events
@@ -91,7 +96,7 @@ given in `KIT_INSPECT`, answered with `{"ok": …}` or `{"error": "…"}`.
 | --- | --- |
 | `{"op":"tree"}` | The tree as the platform's accessibility sees it: nodes with `id` (our `id` prop), `role` (our role names), `label`, `value`, `bounds` `[x, y, w, h]` in window points, `states`, `misspelled` (a text field's words marked as misspelled, in order; absent when none) and `children`. |
 | `{"op":"commands"}` | The window's commands as its registry last published them ([commands.md](commands.md)): the platform, each command with its `id`, `title`, `shortcuts`, `isEnabled`, `isClaimed`, `isChecked`, `handlers` and `hasConflict`, the menus as drawn, and the last errors. `null` for an app that has no command registry. |
-| `{"op":"act","id":S,"action":"press"\|"focus"}` | Perform an accessibility action on a node by id. |
+| `{"op":"act","id":S,"action":"press"\|"focus"}` | Perform an accessibility action on a node by id, on the node as it is once the app has answered every event sent before the request (T440): it first waits, up to 2 s, until the app has answered them and every batch it sent is applied, then acts. A refusal ("target declined action") is retried while an answer is outstanding and for 200 ms after, within the 2 s; its error then says which: "still refused N ms after the app had answered every earlier event", or "the app had not answered after N ms: E events unanswered, B batches not applied". |
 | `{"op":"snapshot","path":P}` | Write a PNG of the window as the backend drew it. |
 | `{"op":"idle","timeout":S}` | Wait until no animation or rebuild is pending and no image element is loading its picture, or the timeout. |
 | `{"op":"frames"}` | The number of frames presented so far. |
@@ -398,9 +403,8 @@ carry (`patches/rune/README.md`).
   overshoots; `u` is the speed a glide reaches the end with (`a` 0.31), or the fingers' speed
   when they lift past the end while still pulling (`a` 0.273, the renderer's
   `ScrollPhysics::lift_carry`: a native list's, fitted on its returns under real fingers, T331),
-  zero after a held drag. The earlier 0.31 for a lift stays a switch away: the protocol's request
-  `{"op":"lift-return","lift":"native"|"earlier"}` (core `LiftReturn`, default `Native`) sets it
-  for the process, and the canvas's "Glide and stretch" entry has the switch.
+  zero after a held drag. There is no switch for it since the owner chose the native one (T331,
+  2026-12-22).
 - **Mouse wheel on macOS:** 10 points a line, at once (AppKit's); elsewhere the renderer's own.
 
 The values, how each was read and checked against AppKit, and the replay checks that hold them

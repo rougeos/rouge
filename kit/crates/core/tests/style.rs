@@ -1,6 +1,6 @@
 //! Style properties: decoding the compiler's output, merging, conditional parts, inheritance.
 
-use kit_core::bindings::{interpolate, visible_rows};
+use kit_core::bindings::{interpolate, visible_range, visible_rows};
 use kit_core::props::{Axis, BindTarget, Props};
 use kit_core::role::Role;
 use kit_core::style::*;
@@ -215,6 +215,13 @@ fn bindings_interpolate_and_clamp() {
     assert_eq!(interpolate(&b[1], 200.0), -100.0);
     assert_eq!(visible_rows(0.0, 280.0, 28.0), (0, 10));
     assert_eq!(visible_rows(290.0, 280.0, 28.0), (10, 21));
+    // What the app is told (T471): the same in the middle; at the end of a list whose rows are
+    // taller than the estimate, the last rows a viewport holds, never a first row past the last.
+    assert_eq!(visible_range(290.0, 280.0, 28.0, 600), (10, 21));
+    assert_eq!(visible_range(12536.0, 500.0, 20.0, 600), (574, 600));
+    assert_eq!(visible_range(24016.5, 515.0, 40.0, 600), (586, 600));
+    assert_eq!(visible_range(100.0, 280.0, 28.0, 5), (0, 5));
+    assert_eq!(visible_range(0.0, 280.0, 28.0, 0), (0, 0));
 }
 
 #[test]

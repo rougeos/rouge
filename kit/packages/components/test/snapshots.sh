@@ -60,3 +60,15 @@ limited 300 node packages/components/test/window-edge.mjs "$out/window-edge"
 # byte for byte (T289; apps/canvas/test/display-scale.mjs).
 limited 300 node packages/canvas/node/cli.mjs snapshot apps/canvas --only "Lab/Display scale/*" --out "$out/display-scale" --scale 2
 limited 60 node apps/canvas/test/display-scale.mjs "$out/display-scale"
+# The bar's black pills keep their longer end and today's pill its own, and the liquid scene's pill
+# is the element's at the hand-over, at scale 1 and 2 (T347; test/pill-ends.mjs). At scale 2 the
+# stills are the prototypes' pictures above.
+for scale in 1 2; do
+  limited 300 node packages/canvas/node/cli.mjs snapshot apps/canvas --only "Foundations/Shapes/Pill ends (compare)" --out "$out/pill-ends/scale-$scale" --scale "$scale"
+  stills=$out/prototypes/scale-$scale
+  if [ "$scale" = 1 ]; then
+    stills=$out/pill-ends/stills-1
+    limited 300 node packages/canvas/node/cli.mjs snapshot apps/prototypes --only "Prototypes/Desktop/*the motion in stills (compare)" --out "$stills" --scale 1
+  fi
+  limited 60 node packages/components/test/pill-ends.mjs "$out/pill-ends/scale-$scale" "$scale" "$stills"
+done

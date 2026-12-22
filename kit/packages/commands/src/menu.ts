@@ -11,7 +11,7 @@ import { CloseWindow, Copy, Cut, Hide, Minimize, Paste, Quit, Redo, SelectAll, S
 
 /** What the platform does itself where the app handles nothing: the clipboard and editing in the
  *  focused text field, the app's and the window's own actions. */
-export type MenuRole = "undo" | "redo" | "cut" | "copy" | "paste" | "select-all" | "settings" | "hide" | "quit" | "close" | "minimize" | "zoom";
+export type MenuRole = "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll" | "settings" | "hide" | "quit" | "close" | "minimize" | "zoom";
 
 export type MenuItem =
   | { readonly kind: "command"; readonly command: Command; readonly input?: unknown; readonly title?: Text }
@@ -47,7 +47,7 @@ export type ResolvedMenuItem =
 //
 
 export const ROLE_COMMANDS: Record<MenuRole, Command> = {
-  "undo": Undo, "redo": Redo, "cut": Cut, "copy": Copy, "paste": Paste, "select-all": SelectAll,
+  "undo": Undo, "redo": Redo, "cut": Cut, "copy": Copy, "paste": Paste, "selectAll": SelectAll,
   "settings": Settings, "hide": Hide, "quit": Quit, "close": CloseWindow, "minimize": Minimize, "zoom": Zoom,
 };
 

@@ -38,28 +38,54 @@ shares no build with the renderer.
     (`v_half`: the speed given half the gain; 0, the gain at every speed). The second makes fast
     ones go further than the finger moved, as a flick does on macOS (T404): the factor grows
     toward `gain * top`, half of the growth at `v_grow`, squared so that it stays out of slow
-    strokes; `top` 1 is no growth. The default is linear, gain 1, `v_half` 0 and `top` 1: the
-    points libinput gives. A wheel's clicks, a continuous source and the stop at the end of a
-    finger scroll are sent as they come. Change the values on a running session through the
+    strokes; `top` 1 is no growth. The default is T404's curve, gain 1, `v_half` 130, `top` 2.5
+    and `v_grow` 5000: a slow stroke (10 mm/s) gets 0.45 of the points libinput gives, an
+    ordinary one (70 mm/s) 0.88, a brisk one (190 mm/s) 1.13 and a flick (480 mm/s) 1.71, toward
+    2.5. The owner tried it on the laptop and found fast scrolling better (relayed, 2026-12-22:
+    "Fast scrolling: yes better."); before it the default was linear, gain 1, `v_half` 0 and `top`
+    1, the points libinput gives. A wheel's clicks, a continuous source and the stop at the end
+    of a finger scroll are sent as they come. Change the values on a running session through the
     control socket (`set_scrolling`, below; the control socket must be on, as in the test image's
-    session), for example `gain 1, v_half 130` to damp slow strokes, with `top 2.5, v_grow 5000`
-    for flicks that go further:
+    session), for example back to linear:
 
     ```sh
     python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(sys.argv[2].encode()+b"\n"); print(s.makefile().readline())' \
-      "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control" '{"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}'
+      "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control" '{"cmd":"set_scrolling","gain":1,"v_half":0,"top":1}'
     ```
 
-    The values last until the compositor stops. They are not settled: the owner settles them by
-    trial on the hardware (T369, T404).
+    The values last until the compositor stops; `"gain":"default"` alone puts the default back.
+    The slow end is still the owner's to settle by trial on the hardware (T369, T404).
+  - Fingers resting on a touchpad (T449; `src/scroll.rs`, `Holds`): libinput's hold gesture
+    (fingers down without moving, which it reports about 40 ms after they land) is forwarded as
+    the pointer-gestures protocol's hold (`zwp_pointer_gestures_v1`, version 3, Smithay's), begin
+    with its finger count and end with its cancelled flag, to the pointer's focus. That is how an
+    app stops a glide when fingers come down on the pad; our apps stop one for two fingers, not
+    for one (`kit/docs/scrolling.md`).
+    - Only holds of one or two fingers are forwarded. Three and more stay with the compositor
+      until its own gestures are designed. Swipes and pinches are not forwarded.
+    - One hold at a time: a client gets a begin, then exactly one end for it. Smithay keeps each
+      client's hold paired as the focus moves (a cancel when the pointer leaves the surface, and
+      no end with no begin). The compositor keeps which touchpad's hold is in progress, and the
+      latest begin wins: any begin, from that touchpad or another, ends the hold in progress
+      (cancelled) and starts its own, so nothing waits on an end that never comes. An end is
+      forwarded only from the touchpad whose hold is in progress. The hold in progress also ends
+      cancelled when a grab starts (a move, a resize, a menu, a drag), when its touchpad goes
+      away and when the session is paused; the touchpad's own end after that is dropped.
+    - While a client's menu holds the pointer, a begin is not forwarded if the pointer's focus is
+      another client's surface: a menu opened from the keyboard keeps the focus where the pointer
+      rested, until it moves. Over the menu's own client, holds go on, so a long menu that glides
+      still stops under resting fingers.
   - Touchpads (T370; `src/touchpad.rs`): tap to click, tap and drag, natural scrolling and
     disable while typing are applied through libinput to every touchpad (a device libinput can
-    tap on): at start, and to one plugged in later with the values in force then. All four are
-    on by default, our choice for every touchpad whatever libinput's own default for it (the
-    reasons are beside `Settings::DEFAULT`; a proposal, the owner's to settle): tap to click
-    because the owner asked for it, tap and drag with it, natural scrolling because our apps'
-    scrolling is designed for it, and disable while typing against a palm on the pad. Tap and
-    drag is off whenever tap to click is. Change them on a running session through the control
+    tap on): at start, and to one plugged in later with the values in force then. By default
+    tap to click, natural scrolling and disable while typing are on and tap and drag is off, our
+    choice for every touchpad whatever libinput's own default for it (the reasons are beside
+    `Settings::DEFAULT`; a proposal, the owner's to settle). Tap to click is on because the owner
+    asked for it. Tap and drag is off because with it on every single tap waits for a possible
+    second touch before its click: the owner found taps late on the laptop and better with it off
+    (2026-12-21). Natural scrolling is on because our apps' scrolling is designed for it, and
+    disable while typing against a palm on the pad. Tap and drag is off whenever tap to click
+    is. Change them on a running session through the control
     socket (`set_touchpad`, below), the same way as `set_scrolling`, for example
     `{"cmd":"set_touchpad","tap_to_click":false}`. Today they are forgotten when the session
     ends and every session starts from the defaults; keeping a person's choice comes with the
@@ -463,8 +489,8 @@ shares no build with the renderer.
   `test_radius`: the shape protocol is stage 4) and is not maximized or fullscreen. The shadow is
   the painter's nine-slice picture for the active or inactive state, placed as far outside the
   window as the painter says: each is asked with room for the design's largest reach,
-  `SHADOW_REACH_MAX` (104 points, the active window's token in light: `0 24px 80px`; T329), in the
-  protocol's 512 pixels a side (a radius up to 23 points at scale 2). Without a shadow piece (none
+  `SHADOW_REACH_MAX` (59 points, the active window's token: `0 18px 41px`; T329, T155), in the
+  protocol's 512 pixels a side (a radius up to 68 points at scale 2). Without a shadow piece (none
   yet, no painter, one refused, or a radius and scale over the bound), a plain shadow made in code,
   16 points deep: a window is never left without one. The corners (T377) depend on the renderer:
   - On OpenGL ES, the window's surfaces (its subsurfaces too) are cut to its rounded rectangle as
@@ -521,9 +547,9 @@ shares no build with the renderer.
     leaves the maximized state (for a client drawing its own frame, the place only: it chooses its
     own size, as before).
   - *Input.* The compositor answers every press on a frame itself, and the client sees none: a
-    drag on the bar moves the window; a press within 8 points outside the frame (`EDGE_BAND`), or on
-    the bar's top 4 points, resizes from that edge or corner; a double press on the bar (within
-    0.5 s) zooms it, or back; a button acts on a release inside it, and a release elsewhere does
+    drag on the bar moves the window; a press in the band along its rounded outline (the bar's
+    top 3 points included) resizes from that edge or corner (below, "Where a window resizes"); a
+    double press on the bar (within 0.5 s) zooms it, or back; a button acts on a release inside it, and a release elsewhere does
     nothing. Close asks the app to close; minimize waits for the dock (D202): it is drawn
     disabled (its inactive piece, on an active window too) and takes no press; zoom maximizes and
     back. The pointer over a frame is the
@@ -531,9 +557,10 @@ shares no build with the renderer.
   - *When the app does not answer*, moving, resizing and zooming still work, since they are the
     compositor's alone (the client's surface keeps its old size until it answers). Close on a
     window marked not answering is only logged; Force Quit is stage 5.
-  - *Shadow and corners.* The frame's radius is ours, not the app's: `FRAME_RADIUS` (10 points,
-    the design's window radius) in `src/decorations.rs`, the one place to change it (a painter's set
-    may carry it later). The painter's shadow goes around the whole frame, bar and content, for the
+  - *Shadow and corners.* The frame's radius is ours, not the app's: `FRAME_RADIUS` (18 points,
+    the design's window radius, as a shaped kit window's) in `src/decorations.rs`, the one place
+    to change it (a painter's set may carry it later; the bar's start and end pieces are as wide).
+    The painter's shadow goes around the whole frame, bar and content, for the
     active or inactive state; the bar's top corners are cut through the painter's corner mask, and
     the content's bottom corners as for a rounded window (`src/frames.rs`). A maximized window's
     frame is square and has no shadow. Until the mask and the shadow come, square, with the shadow
@@ -551,11 +578,48 @@ shares no build with the renderer.
   they enter, and sums with them are done in 64 bits. The drag region takes the primary button
   alone, with no other held and no grab in progress, and a popup above it wins. The radius drawn
   is bounded by half the window's smaller side; an explicit 0 is square. A shaped window also gets
-  the resize band outside its geometry. Maximized: no radius or shadow, the buttons and the drag
-  region still work; fullscreen: none of them. A window with a server frame ignores its shape. The
+  the resize band around its outline, at its own radius (below, "Where a window resizes").
+  Maximized: no radius or shadow, the buttons and the drag region still work; fullscreen: none of them. A window with a server frame ignores its shape. The
   shape is the toplevel's: it is cleared with it. The bounds (a radius above 32, a region of more
   than 64 rectangles, a second shape object, a request after the toplevel is gone) are protocol
   errors, logged in one line.
+- **Where a window resizes** (T448; `src/grips.rs`, one pure function, `grip`, that decides both
+  the cursor shown and the resize a press starts; the study, the measurements and the pictures in
+  [docs/proposals/resize-grips.md](docs/proposals/resize-grips.md)). For a server-framed window
+  (radius `FRAME_RADIUS`) and a shaped one (its own radius); a window that draws its own frame
+  gets none.
+  - The band is measured from the outline a person sees (the design's continuous corner, the curve
+    the window is cut with): along every edge, the bar's top included, from `inside` points inside
+    the outline to `out` points outside it.
+  - Each corner's square, `corner_reach` along each edge from the rectangle's corner (the curve's
+    span, 1.25 r, at least `corner_min`; at most a third of the side, never less than the span), is
+    the diagonal: from `corner_inside` points inside the curve to `out` past it, and the whole
+    notch between the curve and the rectangle's corner, so that a corner pushed into the screen's
+    corner can still be taken at its tip.
+  - A press in the band resizes, inside the window too: the client gets a leave as the pointer
+    enters it and no press or release (as macOS, Windows, KDE and GTK do). A frame's buttons and a
+    shaped window's are hit before it; the framework's toolbar controls are clear of it (a unit
+    test and the `grip_band` check read their places from the framework's sources).
+  - A maximized window has no grips (its bar is its bar to its edges); a fullscreen one no frame.
+  - The values, all changeable on a running session with `set_grips` (below, "Control socket"),
+    the defaults in `Grips::DEFAULT`:
+
+    | Value | Default | Where it comes from |
+    | --- | --- | --- |
+    | `out` | 4 points | macOS 27.0.1, measured in the macOS test VM: about 3.5 outside an edge; a half point more for a trackpad |
+    | `inside` | 3 points | the same measurement: 3 inside an edge |
+    | `corner_inside` | 6 points | macOS's corner reaches about 7 inside its curve; 6 keeps the framework's toolbar end control (8 points from the top and the end) 1.25 points clear at its smallest size |
+    | `corner_reach` | `"curve"`: 1.25 r, 22.5 points at r 18 | macOS's diagonal stops at 16 points, before its curve ends; ours covers the whole curve |
+    | `corner_min` | 12 points | a square or small corner's diagonal (other systems: 16 to 36) |
+
+    The other systems' values, from their documentation and sources, are in the proposal: none
+    reaches as far out as the 8 points beyond the rectangle that the first round used.
+  - To see them while tuning, `{"cmd":"set_grips","show":true}` tints every window's grips (edges
+    blue, the diagonal orange; `src/grips_show.rs`), each pixel asked of the same function; off at
+    every start and in every picture check but its own. It is drawn over the window's own popups,
+    which take their presses first: over a popup, the tint shows a grip that a press there does not
+    reach.
+
 - **What is drawn and hit follows the decoration mode a client committed.** A server frame, the
   buttons, the drag region and the radius read the decoration mode the client acknowledged and
   committed (`decorations::decorated`), never the one only asked for: a client asked to change that
@@ -665,7 +729,8 @@ shares no build with the renderer.
   the compositor lay out and draw everything again as often as it asks: that is accepted, as it
   is the same user, the socket is mode 0600, and the product session never passes `--control`
   (the test image's session does). The check's `test_click`, `test_key`, `test_motion`,
-  `test_scroll` and `test_focus` (the keyboard on a window by its id, mapped or not) answer only on
+  `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
+  `test/toolkits/`, docs/toolkits.md), `test_hold` and `test_focus` (the keyboard on a window by its id, mapped or not) answer only on
   the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`.
 
   | Request | Answer |
@@ -679,6 +744,8 @@ shares no build with the renderer.
   | `{"cmd":"set_touchpad","tap_to_click":true}` | any of the four set now (true or false), on every touchpad, or `"default":true` alone for the defaults. Answers as `touchpad`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"scrolling"}` | how a finger's travel becomes scroll distance: `gain`, `v_half`, `top`, `v_grow` (speeds in libinput's units a second), the `default` of each, and a note on the units |
   | `{"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}` | any of them set now, the others kept: `gain` above 0 and at most 10, `v_half` from 0 to 10000 (0: the gain at every speed), `top` from 1 to 5 (1: no growth), `v_grow` above 0 and at most 20000; or `"gain":"default"` alone for all the defaults. Answers as `scrolling`; anything else is refused with `ok: false` and changes nothing |
+  | `{"cmd":"grips"}` | where a window's frame resizes it (above, "Where a window resizes"): `out`, `inside`, `corner_inside`, `corner_reach` (points, or `"curve"`), `corner_min`, all in points, the `default` of each, and whether they are tinted (`show`) |
+  | `{"cmd":"set_grips","out":4,"inside":3,"corner_inside":6,"corner_reach":"curve","corner_min":12}` | any of them set now for every window, the others kept: `out` from 0 to 16, `inside` from 0 to 12, `corner_inside` from 0 to 24, `corner_reach` from 0 to 64 or `"curve"`, `corner_min` from 0 to 64; or `"default":true` without them for the defaults. `"show":true` (with either, or alone) tints every window's grips where a press resizes it, the edges blue and the corners' diagonal orange, each pixel asked of the rule; `"show":false` takes it away; off at every start. The cursor over a still pointer follows at once; held until the session ends, not saved. Answers as `grips`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"desktop_corners"}` | the desktop's rounded corners: `radius` in points (0: off), `corners` (`all` or `top`), the `area` they round (x, y, width, height in points), whether they are `drawn` now (false when off or under a full-screen window), `square_px` (each round corner's square, a side in the output's pixels at its scale, to crop a picture of exactly them), `scale` and `radius_max` |
   | `{"cmd":"feed"}` | the focused window's feed: `built`, the state lines built so far, and the `pieces` that have one (never a line's text) |
   | `{"cmd":"set_desktop_corners","radius":16,"corners":"top"}` | either or both set now: `radius` a whole number of points from 0 (off) to 64, or `"default"` (off); `corners` `"all"` or `"top"`. Answers as `desktop_corners`; anything else is refused with `ok: false` and changes nothing |
@@ -702,6 +769,13 @@ What a client can and cannot do today:
 - Every client that can open the Wayland socket gets every global. Nothing privileged is
   exposed: no screen capture (screencopy, image copy), no virtual keyboard or pointer, no input
   injection, no output management, no session lock.
+- **A touchpad's hold** (T449, pointer-gestures, offered to every client): a client that asks for
+  a hold object learns, while the pointer's focus is one of its surfaces, that fingers rest on the
+  touchpad without moving, whether one or two, and when they lift or start to move (the event
+  times are libinput's, in milliseconds). Scrolling does not tell that: a resting hand sends no
+  scroll. Delivery follows the pointer's focus, which a grab or a pointer lock can keep on a
+  surface the pointer is no longer over. While the focus is elsewhere the client gets nothing,
+  and no client can cause a hold. Holds of three or more fingers are not sent to any client.
 - layer-shell, with which a client can put a surface above or below every window and take the
   keyboard while it is there, is offered only on the shell's connections: those the compositor
   made itself for the processes it started (`--shell`). An ordinary client, connected through
@@ -1239,7 +1313,7 @@ line. A cursor's hot spot moved by a buffer offset (T382): a custom cursor drawn
 theme picture recognized at its new hot spot, and offsets at the integer's ends overflow nothing.
 
 Then the window shadow's reach (T329, `shadow_reach`), at scale 1 and 2, with the test painter's
-band: the design's reach (104 points) accepted and drawn all the way; a reach over the limit
+band: the design's reach (59 points) accepted and drawn all the way; a reach over the limit
 refused by the painter, and the window has the shadow made in code all the same; and with no
 painter, that shadow, reaching no further than its own 16 points. The control socket's
 `test_shadow` (test input only) shows a window's shadow piece asked exactly as a frame asks it
@@ -1249,13 +1323,34 @@ design's tokens that way.
 
 Then scrolling (T369, `scrolling`), with the probe summing the `wl_pointer.axis` it receives and
 the control socket's `test_scroll` (test input only; each event may carry its own time,
-`time_us`, so a stroke's speed is exact): the feel read back, linear by default, where a finger's
-60 units arrive as 60 points and then its stop; at gain 0.5 and `v_half` 750, a stroke at 750
+`time_us`, so a stroke's speed is exact): the feel read back, T404's curve by default, where a
+finger's 60 units at 750 a second arrive as 52.82 points and then its stop, 20 at 250 a second
+as 13.21 and 400 at 5000 a second as 682.26, and a wheel's click untouched; set linear, the 60
+units arrive as 60 points; at gain 0.5 and `v_half` 750, a stroke at 750
 units a second gets a quarter and one at 250 an eighth; a wheel's click (15 points, one step) and
 a continuous source arrive as they came; with `top` 2 and `v_grow` 750 (T404), a stroke at 750
 units a second gets one and a half times its units and one at 250 1.1 times; values out of bounds
 refused, changing nothing; `v_half` set alone keeps the gain; and `"default"` puts the defaults
-back.
+back. Then a touchpad's hold (T449) with `test_hold` (`{"phase":"begin","fingers":2}`, then
+`{"phase":"end","cancelled":false}`; `"device"` names one of the check's touchpads, 0 by
+default), the probe holding a pointer-gestures hold object: the global is offered at version 3;
+a two-finger hold's begin and end, and a one-finger one's begin and cancel, reach the surface
+under the pointer as they came; none reaches it with the pointer elsewhere; a malformed hold is
+refused. The touchpad step checks that `test_hold` is refused without the test input.
+
+Then holds in progress (T449, `holds`), with probes that count what they get and say when a begin
+is still open or an event came out of order: two begins in a row (the first cancelled at the
+second) and an end with none in progress; the pointer leaving mid-hold and coming back before the
+end; a hold begun over no surface with a window mapped under the pointer before its end; a window
+mapped on top mid-hold; the surface destroyed mid-hold and a move grab and a menu's grab starting
+mid-hold, each read before the touchpad's end (the cancel has come, and the end adds nothing); a
+menu opened from the keyboard while the pointer rests on another client's window (neither gets
+the hold; that window gets them again once the menu is gone and the pointer has moved); two
+touchpads' holds overlapping (the latest begin wins); three and four fingers; a time of 2^64 - 1
+microseconds. In each, no client is left with a begin open and none gets an end with no begin or
+another surface's hold. Seen to fail: without the menu's `cancel_hold` its check had a begin left
+open, and without the menu rule the other window got the hold. A pause of the session cannot be
+made headless: the unit tests of `Holds` cover what it does.
 
 Then the touchpads' settings (T370, `touchpad`): read back, all on by default and no device
 headless; one or two set keep the others; wrong values refused, changing nothing; `default` puts
@@ -1408,3 +1503,20 @@ whole output compiles a variant of its own (about 68 ms on a runner, against the
 timings. Each step then starts from a copy of Mesa's shader cache as that warm-up left it, and
 from nothing an earlier step compiled: the order of the steps, which the parts change whenever a
 step is added or weighed again, cannot change a step's timings.
+
+### Other toolkits: a check run by hand
+
+`test/toolkits/` runs real GTK 4, Qt 6 (Widgets and Quick), Firefox and Chromium windows under the
+headless backend and reads each one's own scroll position. It tells how far each toolkit's content
+moves for a finger's movement, and whether it adds a glide of its own to the compositor's.
+The findings and how to run it are in `docs/toolkits.md` (T479).
+
+- **What it takes**: Fedora's prebuilt packages, unpacked without root by `fetch.sh`: 456 MB
+  downloaded in about 50 s, 1.4 GB unpacked. A window starts in 1.6 to 3 s. One toolkit with
+  three cases takes 13 to 15 s, so all five take about 75 s plus the download.
+- **Where**: by hand, on the remote build machine (`kit/tests/tools/remote`), in the kit
+  container. Not in the desktop workflow: that is too much download for every run while nothing
+  is built on it yet.
+- **When**: at a release of one of these toolkits, and with any change to how the compositor
+  scrolls other toolkits' windows.
+- It drives the windows with `test_axis`, test input only.

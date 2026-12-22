@@ -2,12 +2,12 @@
 id: T194
 title: Desktop: overlays for a system change (volume, brightness and the like)
 status: in-progress
-owner: overlays agent
+owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T07:31Z
-blocked: waiting for the owner's answer
+updated: 2026-12-22T15:36Z
 waiting: the owner
+preview: canvas kit/t194-unified-overlays: Desktop: overlays and now playing as one (try); Desktop: overlays and now playing as one, in stills (try); Desktop: overlays and now playing as one, every overlay (try)
 ---
 
 ## Goal
@@ -35,6 +35,55 @@ If yes, the next step is the real overlay as a piece of the desktop on our compo
 3. Not yet (I'll write what to change)
 
 Lean: 2
+
+## Answer
+
+- 2026-12-22T13:40Z option 2: Yes for volume and brightness; show me the other four in that form first; Also: we will need to build this as a unified system with the now playing, as they are mutually exclusive.
+
+## Thread
+
+- 2026-12-22T14:02Z agent, iteration 1: Iteration 1: the six overlays in your pill, and the overlays and now playing as one system in the middle of the bar.
+  - The middle holds one thing at a time: nothing, the indicator, or the pill. A change takes the middle for 1.5 s after the last change (2 s for words), then gives it back to what holds it by then.
+  - Recommended hand-over: the item becomes the pill (the panel's motion: the pill grows out of the item's box, the item fades into it). Switch: the item steps aside instead.
+  - Panel out (hover, or Panel: Held out): the change shows in the panel's lower row in place of the position. Switch: it waits for the panel to close.
+  - The four new ones: keyboard light (a level), Microphone On/Off, Caps Lock On/Off, the output device's name. Same pill, same width, icon in the same place.
+  - To try: Playing, then Volume Up, Hold Volume Up, Volume then Brightness, Caps Lock, Output; Panel: Held out, then Volume Up; Next or Nothing while the pill shows. Both screens, the notch included.
+  - Not verified: the live motion itself (I can only render held moments off-screen), and the reduced-motion switch live.
+  - your turn: is 'the item becomes the pill' the right hand-over, and do the four new overlays read as one family with volume and brightness?
+- 2026-12-22T15:22Z owner: I'm not sure why, but the now playing previous/next tracks (without notch) looks glitchy. Could we maybe have the title and artist as two different crossblurfade so that they don't animate when one doens't change?
+- 2026-12-22T15:22Z agent, state: seen
+- 2026-12-22T15:22Z agent, state: working on it: the title and the artist each in their own cross-blur-fade, in this entry
+- 2026-12-22T15:23Z agent, iteration 2: Iteration 2: the title and the artist now each have their own cross-blur-fade (the standard CrossFade, held), in the bar and in the panel.
+  - Next goes Salt and Cedar, then Tidewater (same artist: only the title changes, the artist stays still), then another artist (both change).
+  - One thing I can't remove this way: the item stays centered in the bar, so when the title's width changes the artist beside it moves sideways at once. If that is part of the glitch, I can pin the item's width while it changes, or put the artist first.
+  - Not verified: the live cross-fade itself (I only render still frames).
+  - your turn: is Previous / Next calm now, and is the sideways move of the artist acceptable?
+- 2026-12-22T15:24Z owner: I think there's something glitchy with the core crossblurfade control, or with our layout: when the title changes, it's width changes instantly instead of animating.
+  - Also, I think you misunderstood when I said the overlays and now playing needed to be one system: I don't want to have the now playing disappear when an overlay appears, and I want to keep the previous anmation of overlays starting from 50% width.
+  - But expanding now playing should be exclusive with the overlay.
+- 2026-12-22T15:24Z agent, state: seen
+- 2026-12-22T15:25Z agent, state: seen; working on it: the indicator stays in the bar, the pill grows from half its size again, only the panel and the pill exclude each other; the title's width animated
+- 2026-12-22T15:28Z agent, iteration 3: Iteration 3, after your note of 15:24 (sorry for the misreading).
+  - The indicator now stays in the bar whatever happens, and every overlay grows from half its size, as you accepted. The 'item becomes the pill' motion and its switch are gone.
+  - What excludes each other is the space under the bar: the panel or the pill, never both.
+  - A change with the panel out shows in the panel's lower row, in place of the position (switch: it waits until the panel has gone, then the pill).
+  - The pointer over the item while the pill shows: the pill goes back at once, and the panel comes out once it has gone (0.3 s).
+  - Around the notch, a new track's title waits for the pill to go back.
+  - Title width: the title and the artist each have their own cross-blur-fade, and each box now takes its new width on the control's spring instead of at once (it was set to jump; the control itself animates by default).
+  - To try: Playing, then Volume Up and Next together; hover the item while the pill shows; Panel: Held out, then Volume Up.
+  - Not verified: the live motion (I only render still frames).
+  - your turn: is the panel / pill exclusion right as described, and does Previous / Next look smooth now?
+- 2026-12-22T15:29Z owner: - The layout change on text change is still instant. I said I wanted it animated.
+  - The expand now playing animation is completely different in Notch mode, there's no reason why. It should be the same code.
+- 2026-12-22T15:29Z agent, state: seen
+- 2026-12-22T15:30Z agent, state: seen; looking at the width on a text change and the notch's expansion
+- 2026-12-22T15:36Z agent, iteration 4: Iteration 4, after your note of 15:29.
+  - Width on a title change: it now moves. Only the cross-fade's own box was on a spring before; the boxes around it (the title's place, the item, its centering) jumped. Now they all follow the cross-fade's spring (0.35 s, bounce 0.15), so the text's edge, the artwork and the level slide. In the panel too.
+  - Notch: the panel now comes out and goes back with the same code as the bar (one shared piece for the item and the two sides) and the same 0.3 s spring and fades. Before, the notch used its own eased curve with a fade to black.
+  - Stills: a new last row shows the panel coming out in the bar and around the notch side by side.
+  - To try: Previous / Next on the 1440 screen, then hover the item on both screens.
+  - Not verified: the live motion; I can only render still frames. Your older now-playing and notch entries are unchanged.
+  - Your turn: does the title change slide smoothly now, and does the notch's panel feel the same as the bar's?
 
 ## Done when
 
@@ -89,3 +138,39 @@ Lean: 2
   - Answer: yes, it is on main since 2026-12-21 (commit 1a4bb9a1, task T344). The code is kit/apps/prototypes/desktop/grownOverlay.canvas.tsx with nowPlayingGrowth.tsx beside it; the canvas entries are 'Desktop: overlay with the now-playing motion (compare)' and the same 'in stills'.
   - The owner's word on it in T344's thread: 'That's pretty good! Let's go with this for now.' The pill's longer, smoother ends asked for in the same message are T347, waiting on the owner.
 - 2026-12-22T07:31Z asked: The overlay that reuses the now-playing motion is on main since 2026-12-21 (task T344). In your canvas it is under Prototypes: 'Desktop: overlay with the now-playing motion (compare)'; T344's Open Preview shows it alone. You said of it then: 'That's pretty good! Let's go with this for now.' Is that also the answer here: every system overlay (volume, brightness, keyboard light, microphone, output device, caps lock) is that pill, growing out of the bar with the now-playing motion? If yes, the next step is the real overlay as a piece of the desktop on our compositor, with made-up values first. (1: Yes: that pill for every system overlay; build it as a piece of the desktop; 2: Yes for volume and brightness; show me the other four in that form first; 3: Not yet (I'll write what to change))
+- 2026-12-22T13:40Z answered: option 2 (Yes for volume and brightness; show me the other four in that form first); Also: we will need to build this as a unified system with the now playing, as they are mutually exclusive.
+- 2026-12-22T13:40Z The owner answered, 2026-12-22T13:40Z: option 2, "Yes for volume and brightness; show me the other four in that form first", and added: "Also: we will need to build this as a unified system with the now playing, as they are mutually exclusive."
+  - So: the pill that grows out of the bar with the now-playing motion is the overlay for volume and brightness. The other four (keyboard light, microphone, output device, caps lock) are shown in that form in a design round before they are accepted. And the overlay and the now-playing indicator become one system, one thing in the bar's center that is either the one or the other: that is designed in the same round, before the real piece is built.
+- 2026-12-22T13:47Z assigned: t194-overlays
+- 2026-12-22T13:47Z Design round started (overlays and now playing as one): branch kit/t194-unified-overlays from origin/main (b24ca6d9); a new entry in kit/apps/prototypes/desktop/.
+- 2026-12-22T14:02Z preview: canvas kit/t194-unified-overlays: Desktop: overlays and now playing as one (try); Desktop: overlays and now playing as one, in stills (try); Desktop: overlays and now playing as one, every overlay (try)
+- 2026-12-22T14:02Z Iteration 1 built on kit/t194-unified-overlays (a198bf80, pushed with [skip ci]):
+  - Three entries: 'Desktop: overlays and now playing as one (try)' (live, two screens), '..., in stills (try)', '..., every overlay (try)'.
+  - New: bar-center.ts (types and every value), useBarCenter.ts (the rules, a controller), barCenter.tsx, barOverlay.tsx, overlayContent.tsx, nowPlayingPosition.tsx (moved out of the panel).
+  - The indicator, the notch, the panel and the hover hook take an optional part for the system; their own entries and the T344 entries draw as before (pictures byte for byte, trees equal but for node ids).
+  - Type check clean; the three entries rendered off-screen at scale 1 and 2, light and dark, none failed.
+- 2026-12-22T15:22Z Owner, 2026-12-22T15:22Z, in the thread:
+  - "I'm not sure why, but the now playing previous/next tracks (without notch) looks glitchy. Could we maybe have the title and artist as two different crossblurfade so that they don't animate when one doens't change?"
+- 2026-12-22T15:23Z Iteration 2 (d42e8cd9, pushed with [skip ci]), after the owner's 15:22Z note:
+  - In this entry the title and the artist each have their own CrossFade (the library's, held), keyed by their own text: a new track of the same artist cross-fades the title only.
+  - A new mode of NowPlayingTitle's switch ('separate'), set by this entry only; the now-playing entries keep theirs and draw as before (pictures byte for byte).
+  - Type check clean; the entries rendered off-screen at scale 1 and 2, none failed.
+- 2026-12-22T15:25Z Owner, 2026-12-22T15:24Z, in the thread:
+  - "I think there's something glitchy with the core crossblurfade control, or with our layout: when the title changes, it's width changes instantly instead of animating."
+  - "Also, I think you misunderstood when I said the overlays and now playing needed to be one system: I don't want to have the now playing disappear when an overlay appears, and I want to keep the previous anmation of overlays starting from 50% width."
+  - "But expanding now playing should be exclusive with the overlay."
+- 2026-12-22T15:27Z Iteration 3 (730534d8, pushed with [skip ci]), after the owner's 15:24Z note:
+  - The indicator stays in the bar whatever happens; every overlay grows from half its size, as in T344. The hand-over switch and the item's growing into the pill are gone.
+  - One system now means the space under the bar: the panel or the pill, never both. A change with the panel out shows in its lower row (or waits, the switch); the pointer over the item while the pill shows sends the pill back, and the panel comes out once it has gone (0.3 s).
+  - Around the notch, a new track's title waits for the pill to go back.
+  - The title and the artist's CrossFades now take their new width on the control's spring (resize animated) instead of at once.
+  - Existing entries unchanged (pictures byte for byte). Type check clean; rendered at scale 1 and 2, light and dark, none failed.
+- 2026-12-22T15:30Z Owner, 2026-12-22T15:29Z, on iteration 3:
+  - "The layout change on text change is still instant. I said I wanted it animated."
+  - "The expand now playing animation is completely different in Notch mode, there's no reason why. It should be the same code."
+- 2026-12-22T15:36Z Iteration 4 (4a765a92), after the owner's note of 15:29:
+  - Width on a text change: the item's box in the bar's middle and the title's own box now move on the cross-fade's spring (0.35 s, bounce 0.15). Before, only the cross-fade's box sprang; the boxes around it took the new width at once, which is what was seen.
+  - The notch: the panel now comes out with the item's code (new shared nowPlayingAway.tsx, used by the bar's item and the notch's two sides) and, in this entry, the bar's 0.3 s spring and fades instead of the notch's eased curve.
+  - The owner's existing now-playing, notch and T344 entries render the same pictures and trees as before.
+  - Not verified: the live motion (only held frames render here).
+- 2026-12-22T15:36Z The width jump the owner saw was not the prototype's setting alone: the cross-fade control animates only its own box, and the boxes around it took the new size at once. Fixed in the round's entry by asking for motion on those boxes; the gap in the control is its own task, T532.

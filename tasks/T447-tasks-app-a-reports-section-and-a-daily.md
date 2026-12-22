@@ -5,7 +5,7 @@ status: in-progress
 owner: reports agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:56Z
+updated: 2026-12-22T13:53Z
 waiting: the owner
 preview: canvas kit/t447-reports: Tasks: reports; Tasks: reports, an area missing; Tasks: reports, a long report; Tasks: reports, fields that are wrong; Tasks: reports, none yet
 ---
@@ -30,6 +30,13 @@ The section is a visual change, so it is designed with the owner first in the fo
   - Look at the switch above the window: one after the other, or one area at a time (I lean to one after the other); the five entries show the states.
   - Unsure: in Reports the task filter and the search are drawn disabled, not hidden; and each report's own first heading is left out, since the area's name is drawn above it.
   - your turn: which layout, and what to change
+- 2026-12-22T13:52Z owner: One area at a time is fine.
+- 2026-12-22T13:52Z agent, state: seen
+- 2026-12-22T13:52Z agent, state: working on it: one area at a time, the switch removed
+- 2026-12-22T13:53Z agent, iteration 2: One area at a time: the areas in a segmented control above the report, the coordinator at the row's end; the switch is gone.
+  - The area you pick stays when you select another day; an area with no report that day says so. Close the preview and open it again to see it.
+  - Still open from iteration 1: in Reports the task filter and search are drawn disabled (not hidden), and each report's own first heading is left out.
+  - your turn: yes, or what to change
 
 ## Done when
 
@@ -53,3 +60,10 @@ The section is a visual change, so it is designed with the owner first in the fo
 - 2026-12-22T07:56Z The task tool's day command is on main (f7be124a), landed by the coordinator after running its 56 tests and trying it on the day's board.
   - Iteration 1 of the Reports section looked at by the coordinator in the agent's off-screen render (the main entry, light): the row under All Tasks, the days newest first with their areas, the day's reports one after the other with task ids as links. The toolbar's status filter and search stay drawn above it; the agent asks the owner about them.
   - The first real report exists: reports/2026-12-21/kit.md.
+- 2026-12-22T11:10Z Waiting on the owner's answer to iteration 1 since it was posted (about 3.5 hours); the design round cannot go on without it.
+  - Nothing of this task runs on the Mac meanwhile; tools/task day is on main.
+- 2026-12-22T12:02Z Branch kit/t447-reports pushed to origin, head 7e60adc9 ([skip ci]: the design round's work, no run wanted yet).
+- 2026-12-22T13:52Z The owner settled the layout of a day, 2026-12-22T13:52Z, answering iteration 1:
+  - "One area at a time is fine."
+  - So a day shows one area's report under a segmented control of the areas; the one-after-the-other layout goes.
+- 2026-12-22T13:53Z Iteration 2 posted (a8bee1ef, pushed with [skip ci]): one area at a time, the area kept across days; looked at off-screen in light and dark.

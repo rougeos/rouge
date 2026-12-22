@@ -128,19 +128,73 @@ impl Inspector for RuneInspector {
             Action::Press => "click",
             Action::Focus => "focus",
         };
+        // An act names the node as it is once the app has answered every event sent before it,
+        // as a person sees it before aiming (T440). The renderer only queues a press and hands
+        // it to the app; until the app's answer is applied its tree is the one from before, and
+        // a press on a control that answer enables is refused: two acts back to back, the first
+        // enabling the second's control, failed that way. So the act first waits, up to
+        // `ANSWER_WAIT`, until the app has answered every event (busy.rs: its pong) and every
+        // batch it sent is applied, and acts anyway when that runs out.
+        //
+        // A refusal is then retried while an answer is outstanding, and for `REFUSED_FOR` after
+        // none is (a commit can follow the pong that answered its event), within `ANSWER_WAIT`.
+        // That is sound because a refusal changes nothing: the renderer checks the node before it
+        // queues anything. A refusal that outlasts both is the answer, with what was waited for.
+        const ANSWER_WAIT: Duration = Duration::from_secs(2);
+        const REFUSED_FOR: Duration = Duration::from_millis(200);
+        let start = Instant::now();
+        let waited = || {
+            let mut o = crate::busy::outstanding();
+            let mut asked: Option<Instant> = None;
+            while o != (0, 0) && start.elapsed() < ANSWER_WAIT {
+                // The app is asked itself, so that the wait is the app's answer time (a few ms),
+                // not the watchdog's pace: a check's presses in a row keep their own pace.
+                if o.0 > 0 && asked.is_none_or(|t| t.elapsed() >= Duration::from_millis(50)) {
+                    crate::busy::ask();
+                    asked = Some(Instant::now());
+                }
+                std::thread::sleep(Duration::from_millis(2));
+                o = crate::busy::outstanding();
+            }
+            o
+        };
+        let mut o = waited();
+        let mut answered_at = (o == (0, 0)).then(Instant::now);
         // Rune acts on a node of a given tree revision; ours acts by id on the current tree. When
         // the tree changes between reading the revision and acting (an animation, a commit),
         // Rune refuses the stale revision and we try again with the new one.
-        let mut last = String::new();
-        for _ in 0..20 {
+        let mut stale = 0;
+        loop {
             let rev = self.call("tree", json!({}), Duration::from_secs(20))?.get("revision").cloned().unwrap_or(json!(0));
-            match self.call("action", json!({"revision": rev, "key": id, "action": a}), Duration::from_secs(20)) {
+            let e = match self.call("action", json!({"revision": rev, "key": id, "action": a}), Duration::from_secs(20)) {
                 Ok(_) => return Ok(()),
-                Err(e) if e.contains("stale tree revision") => last = e,
-                Err(e) => return Err(e),
+                Err(e) => e,
+            };
+            if e.contains("stale tree revision") {
+                stale += 1;
+                if stale >= 20 {
+                    return Err(e);
+                }
+                continue;
+            }
+            if !e.contains("declined action") {
+                return Err(e);
+            }
+            let quiet = answered_at.map(|t| t.elapsed()).unwrap_or_default();
+            if start.elapsed() >= ANSWER_WAIT || (o == (0, 0) && quiet >= REFUSED_FOR) {
+                return Err(match o {
+                    (0, 0) => format!("{e} (still refused {} ms after the app had answered every earlier event)", quiet.as_millis()),
+                    (ev, b) => format!("{e} (the app had not answered after {} ms: {ev} events unanswered, {b} batches not applied)", start.elapsed().as_millis()),
+                });
+            }
+            std::thread::sleep(Duration::from_millis(10));
+            o = waited();
+            if o == (0, 0) {
+                answered_at.get_or_insert_with(Instant::now);
+            } else {
+                answered_at = None;
             }
         }
-        Err(last)
     }
 
     fn appearance(&self, dark: Option<bool>) -> Result<(), String> {

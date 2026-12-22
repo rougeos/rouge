@@ -79,10 +79,18 @@
 //!                                                the order they came ("-": none)
 //!   pointer                                      "enter E buttons B at X Y" seen so far (X Y: the last
 //!                                                enter or motion, surface-local)
+//!   leaves                                       "leaves L": pointer leaves seen so far
 //!   scrolled                                     "axis H V stops S discrete DH DV sources A,B": the
 //!                                                scroll received since the start or the last
 //!                                                scrolled-reset (axis values summed; "-": no source)
 //!   scrolled-reset                               the scroll received forgotten; "ok"
+//!   hold                                         a pointer-gestures hold object on the pointer (T449),
+//!                                                once (asked again, the same one): "ok", or "no gestures"
+//!                                                when none is offered
+//!   held                                         "begins B ends E cancelled C fingers F open O wrong W":
+//!                                                the holds seen since `hold` (F: the last begin's fingers,
+//!                                                0 none; O: 1 while a begin has had no end; W: begins
+//!                                                while one was open and ends with none open)
 //!   configures                                   "configures N": the toplevel's configures seen in all
 //!   serial                                       "serial N": the last button or key event's serial
 //!                                                (`popup ... grab last` uses it)
@@ -213,6 +221,10 @@ use wayland_client::{
     },
 };
 use wayland_protocols::{
+    wp::pointer_gestures::zv1::client::{
+        zwp_pointer_gesture_hold_v1::{self, ZwpPointerGestureHoldV1},
+        zwp_pointer_gestures_v1::ZwpPointerGesturesV1,
+    },
     wp::cursor_shape::v1::client::{
         wp_cursor_shape_device_v1::{self, WpCursorShapeDeviceV1},
         wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
@@ -252,6 +264,8 @@ struct State {
     decorations: u32,
     kde_modes: u32,
     enters: u32,
+    /// Pointer leaves seen (`pointer`).
+    leaves: u32,
     buttons: u32,
     /// Do not acknowledge configures (`noack on`).
     noack: bool,
@@ -273,6 +287,12 @@ struct State {
     axis_stops: u32,
     axis_discrete: [i32; 2],
     axis_sources: Vec<String>,
+    /// The holds received (T449): begins, ends, of them cancelled, and the
+    /// last begin's fingers.
+    hold: Option<ZwpPointerGestureHoldV1>,
+    holds: (u32, u32, u32, u32),
+    hold_open: bool,
+    hold_wrong: u32,
     pings: u32,
     closes: u32,
     presented: u32,
@@ -1185,6 +1205,10 @@ fn main() {
                 let (x, y) = cx.state.pointer_at;
                 format!("enter {} buttons {} at {} {}", cx.state.enters, cx.state.buttons, x.round(), y.round())
             }
+            ["leaves"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("leaves {}", cx.state.leaves)
+            }
             ["scrolled"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 let st = &cx.state;
@@ -1193,6 +1217,22 @@ fn main() {
                     st.axis[0], st.axis[1], st.axis_stops, st.axis_discrete[0], st.axis_discrete[1],
                     if st.axis_sources.is_empty() { "-".to_string() } else { st.axis_sources.join(",") }
                 )
+            }
+            ["hold"] if cx.state.hold.is_some() => "ok".into(),
+            ["hold"] => {
+                match (cx.globals.bind::<ZwpPointerGesturesV1, _, _>(&cx.qh, 3..=3, ()), cx.state.pointer.clone()) {
+                    (Ok(m), Some(p)) => {
+                        cx.state.hold = Some(m.get_hold_gesture(&p, &cx.qh, ()));
+                        cx.roundtrip();
+                        "ok".into()
+                    }
+                    _ => "no gestures".into(),
+                }
+            }
+            ["held"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let (b, e, c, f) = cx.state.holds;
+                format!("begins {b} ends {e} cancelled {c} fingers {f} open {} wrong {}", u8::from(cx.state.hold_open), cx.state.hold_wrong)
             }
             ["scrolled-reset"] => {
                 cx.dispatch_for(Duration::from_millis(100));
@@ -1900,6 +1940,27 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
 }
 
 delegate_noop!(State: WlCompositor);
+delegate_noop!(State: ZwpPointerGesturesV1);
+
+impl Dispatch<ZwpPointerGestureHoldV1, ()> for State {
+    fn event(st: &mut Self, _: &ZwpPointerGestureHoldV1, ev: zwp_pointer_gesture_hold_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match ev {
+            zwp_pointer_gesture_hold_v1::Event::Begin { fingers, .. } => {
+                st.holds.0 += 1;
+                st.holds.3 = fingers;
+                st.hold_wrong += u32::from(st.hold_open);
+                st.hold_open = true;
+            }
+            zwp_pointer_gesture_hold_v1::Event::End { cancelled, .. } => {
+                st.holds.1 += 1;
+                st.holds.2 += u32::from(cancelled != 0);
+                st.hold_wrong += u32::from(!st.hold_open);
+                st.hold_open = false;
+            }
+            _ => {}
+        }
+    }
+}
 delegate_noop!(State: WpCursorShapeManagerV1);
 delegate_noop!(State: WpCursorShapeDeviceV1);
 delegate_noop!(State: wayland_client::protocol::wl_subcompositor::WlSubcompositor);
@@ -2037,6 +2098,7 @@ impl Dispatch<WlPointer, ()> for State {
                     st.release_serial = serial;
                 }
             }
+            wl_pointer::Event::Leave { .. } => st.leaves += 1,
             wl_pointer::Event::Motion { surface_x, surface_y, .. } => st.pointer_at = (surface_x, surface_y),
             wl_pointer::Event::Axis { axis: WEnum::Value(a), value, .. } => {
                 st.axis[usize::from(a == wl_pointer::Axis::VerticalScroll)] += value;

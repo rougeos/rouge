@@ -75,6 +75,10 @@
    circular arcs, the default. */
 @utility corner-continuous { --ui-corner: continuous; }
 @utility corner-circular { --ui-corner: circular; }
+/* A pill's longer, smoother end, from the theme's corner smoothing values
+   (corner-smoothing-bar-pill): with corner-continuous on a pill, each end runs 1 + s times the
+   half height and eases into the straight edge. Theme values only. */
+@utility corner-smoothing-* { --ui-corner-smoothing: --value(--corner-smoothing-*); }
 
 /* A scrolling element's scroll bar: room its track leaves at each end, from the element's edge
    (a bar laid over the list, a rounded corner), as a scroll indicator inset does, and how much

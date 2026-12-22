@@ -1,12 +1,11 @@
 ---
 id: T370
 title: Touchpad settings in the compositor: tap to click and the like, changeable on a running session
-status: in-progress
+status: done
 owner: resume agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:57Z
-blocked: the coordinator: the work is on main; what is left is the trial on the laptop through the Mac coordinator, with an image whose pin holds it (the pin after the one now building)
+updated: 2026-12-22T09:08Z
 ---
 
 ## Goal
@@ -25,7 +24,7 @@ Part of T271 (D200: the compositor owns trackpad feel).
 
 - [x] Tap to click, tap and drag, natural scrolling and disable-while-typing are applied to every touchpad at start and at hot-plug; the defaults are written down with their reasons and are the owner's to change
 - [x] Each can be changed on a running session by one command, and read back; a check with a virtual touchpad or, where the headless backend has no device, a unit check of the mapping from setting to the library's call
-- [ ] Tried on the hardware through the Mac coordinator; landed on main
+- [x] Tried on the hardware through the Mac coordinator; landed on main
 
 ## Log
 
@@ -63,3 +62,19 @@ Part of T271 (D200: the compositor owns trackpad feel).
   - Parts 2, 3 and 4: 'PASS: 0 failed'.
   - Not run: part 1's clippy and headless steps, stopped by the unit test failure.
   - Next: merge main once T446 is on it, then one run on that head.
+- 2026-12-22T08:11Z Resume agent: main merged (d3e610a5, with T446). Desktop run 51005926072 on that exact head is green, read line by line.
+  - Unit tests: 72 passed, among them the new default test.
+  - Clippy: clean.
+  - Headless check: parts 1 to 4 each 'PASS: 0 failed'; no FAIL or UNJUDGED line.
+  - The touchpad step reads back the new default on both renderers.
+  - Ready for the coordinator. The trial on the laptop is the Mac coordinator's.
+- 2026-12-22T08:12Z On main as c1a10f11 (2026-12-22), landed by the coordinator from kit/t370-tap-drag-off d3e610a5 on desktop run 51005926072, read: 72 unit tests passed with the_default_taps_to_click_without_tap_and_drag among them; parts 1 and 2 'PASS: 0 failed' with no FAIL or UNJUDGED line.
+  - Not verified: a tap on real hardware with the default. The Mac coordinator has the commit for its compositor swap on the laptop; the task closes on the owner's word.
+- 2026-12-22T08:57Z Live on the laptop (Mac coordinator, 2026-12-22T08:55Z): the trial compositor from main at 152a5462 applies tap to click on and tap and drag off out of the box, at start and when the touchpad comes back after a console switch. The owner's trial is what is left.
+- 2026-12-22T09:08Z checked: Tried on the hardware through the Mac coordinator; landed on main
+- 2026-12-22T09:08Z The owner, 2026-12-22, on the laptop (relayed by the Mac coordinator): 'Tap to click works.' With tap and drag off by default, out of the box, on the compositor built from main at 152a5462.
+- 2026-12-22T09:08Z done
+
+## Result
+
+Tap to click is on and tap and drag is off by default on every touchpad, each changeable on a running session. The owner tried it on the laptop: 'Tap to click works.'
