@@ -39,7 +39,12 @@ config:
     HOME="$PWD" FONTCONFIG_FILE="$PWD/check.conf" fc-conflist > conflist.txt 2> err.txt
     HOME="$PWD" FONTCONFIG_FILE="$PWD/check.conf" fc-match sans-serif >> conflist.txt 2>> err.txt || true
     cat conflist.txt err.txt
-    grep -q "^+ $PWD/52-rouge-fonts.conf:" conflist.txt
+    # Listed as read (the sandbox has no grep).
+    listed=no
+    while IFS= read -r line; do
+      case "$line" in "+ $PWD/52-rouge-fonts.conf:"*) listed=yes ;; esac
+    done < conflist.txt
+    test "$listed" = yes
     test ! -s err.txt
 
   install-commands:
