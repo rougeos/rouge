@@ -75,3 +75,4 @@ Stage 1 of the localization build plan (kit/docs/proposals/localization.md, sect
   - Stage 1 is ready for the coordinator to read and land.
 - 2026-12-22T00:44Z checked: The Tasks app converted: its strings table and its hand-made English plurals gone, its checks and pictures unchanged, and a pseudo-language run of its entries with every visible text bracketed
 - 2026-12-22T00:46Z Stage 1 landed on main as 53e531bf (from kit/t170-intl at 97932bdf; kit run 50932728747 green on arm64 and x86_64, pictures unchanged, the pseudo-language check passing). The coordinator read the package's interface and README, the reconciler and style-transform changes, and the run.
+- 2026-12-22T00:46Z Run 50932728747 passed on x86_64 as well: every job is green on both architectures.

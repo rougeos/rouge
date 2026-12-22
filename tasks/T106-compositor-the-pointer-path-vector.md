@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T00:45Z
+updated: 2026-12-22T00:46Z
 parent: T101
 ---
 
@@ -112,3 +112,13 @@ Lean: 1
 - 2026-12-22T00:45Z Owner, 2026-12-22, in conversation with the coordinator, after having chosen real bitmaps on 2026-12-21: 'I'm actually kind of changing my mind: unless we think there are cases where we wouldn't be able to match, having simple color squares would make it easier to debug when the cursor replacement is not working.'
   - The coordinator's answer: there are such cases, listed in docs/cursors.md ('Pictures from our theme'): a size we do not ship (a toolkit's own resize, or a viewport at a scale such as 1.25), a frame with any pixel changed (a toolkit that tints or shadows it), a cursor in another buffer kind, the first frames before the painter has drawn ours, the switch that turns recognition off after a fault, and a program that draws the theme's picture inside its own window (a recorder, a remote desktop, a game's software cursor), which the compositor never sees. In each of those a person would be left with a colored square as their cursor.
   - So the shipped theme stays the real bitmaps, by the owner's own condition, and the wish behind it (a miss must be obvious) is met another way, proposed to the owner: a debug switch on the running compositor that marks every cursor drawn as sent, and every one recognized, so that a miss shows at a glance, with the reason in the log. Being built with the review fixes; the owner can still ask for squares as the shipped theme or as a second theme for development.
+- 2026-12-22T00:46Z Both outside readings are back, each run from an empty folder outside the repository.
+  - The first (correctness; it declined the security reading, which was not pressed): 4 findings, one medium (a recognized busy cursor published without its spinner while the spinner sheet is prepared), three low.
+  - The second (the ways in): 7 findings. It found no way for a client to make the compositor draw something misleading: exact size, whole buffer, normal transform, a hash keyed at each start and our own hot spot each held.
+  - high: the read of client memory has a barrier after the copy but not before it, so the store that arms the protection against a truncated pool could be moved past the copy by the compiler; a truncated pool would then end the compositor. The function is older than this change and guards every read of client memory.
+  - medium: the theme loader would hang on a FIFO or read a device without end; a recognized cursor could stay the client's bitmap if the renderer drops its buffer after import.
+  - low: unchecked offset sums in the Xcursor reader; a crafted theme file that makes the start hash gigabytes; frame callbacks and buffer release for a recognized cursor surface; a debug line written every frame.
+  - All eleven given to the agent: confirmed against the code first, a check seen failing where a check can show it, then the fix, one push. The coordinator merges on that head's run.
+- 2026-12-22T00:46Z Review findings received: the first reader's four (correctness) and the second reader's seven (security), plus the debug mark the owner asked for (a mark on each cursor showing whether it was recognized).
+  - All go in one push: each with a check first, seen failing where a check can show it; then the local suite, the run, and a line per finding to the coordinator.
+  - Done so far: finding 1 (the two parts of the progress cursor published together; the path cannot be reached today, so no check can fail) and finding 2 (an ambiguous picture is refused at load; its unit test failed first).
