@@ -313,7 +313,8 @@ Which exits give the event:
 | --- | --- |
 | the person closed the last window | `"closed"` |
 | the app was asked to quit with its window open (Quit, the Dock, its own call) | `"quit"` |
-| SIGTERM, SIGHUP or SIGINT (a session ending on Linux, an update, a closed terminal, Ctrl-C) | `"ended"`; a second signal of the three while the app waits ends it at once. Under Node a signal the process was started with ignored (`nohup`) is not ignored: Node sets it back to its default before the framework's code runs, so it gives `"ended"` too |
+| SIGTERM, SIGHUP or SIGINT (a session ending on Linux, an update, a closed terminal, Ctrl-C) | `"ended"`; a second signal of the three while the app waits ends it at once. |
+| SIGHUP to an app started with it ignored (`nohup`) | `"ended"` all the same: the runtime (Node) sets an inherited ignored signal back to its default as it starts, before the framework's code runs, so a hang-up ends the app as it did before, now with the event |
 | a crash, SIGKILL, a power cut | none |
 | a failed start (T384's exit, `start-failure.mjs`): nothing of the app ran | none |
 | the bound itself, or a second signal | none (it is the end of the event) |
