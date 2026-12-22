@@ -138,6 +138,8 @@ Placed on 2026-12-21, in this order after what is already in work:
 - **The redraw of a blurred card on every caret blink (T476), started 2026-12-22:** a fix in the renderer fork, proven by a count of blur passes and a byte-identical picture suite; every window with a blurred header and a focused field pays for it today, so it goes ahead of work that only improves a brick.
 - **The framework-level touchpad probe (T510), queued 2026-12-22:** split from stage 1 (T478); after T478's first parts and the held input (T444) are on main.
 
+- **A flick glides with Reduce Motion on (T469), started 2026-12-22 on the owner's answer:** "Glide as usual: the glide is the person's own gesture, not an animation we start". A small fix by the scroll agent beside the toolkit experiment; a person with the setting on has lists that stop dead today.
+
 ## Waiting
 
 - **Type-ahead across a window opening (T455):** keys typed after the key that opens a window go to that window. The compositor's half of T444; design first, both outside readers. After T444 is on main.
