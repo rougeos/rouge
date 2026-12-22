@@ -5,7 +5,8 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T16:46Z
+updated: 2026-12-22T16:48Z
+waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -265,6 +266,10 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-22T16:45Z owner: Doesn't work, still waits for the full end of the animation.
 - 2026-12-22T16:45Z agent, state: seen
 - 2026-12-22T16:46Z agent, state: looking into it: finding what really holds the focus back
+- 2026-12-22T16:48Z agent, iteration 28: Locking: the field's focus, second try
+  - The desktop behind the lock screen kept the keyboard focus until it was removed, at the very end. It is now removed as soon as the screen is in place (it is fully covered by then), about 1.3 s after Lock again, and the field can take the focus. The first try is undone.
+  - live now; sign in, Lock again, then type as soon as the screen settles
+  - waiting for: whether the field is ready then
 
 ## Done when
 

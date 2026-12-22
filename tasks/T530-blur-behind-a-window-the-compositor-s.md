@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:42Z
+updated: 2026-12-22T16:54Z
 ---
 
 ## Goal
@@ -45,3 +45,4 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - Design doc updated with the rulings: stage 1 ours, stage 2 ext-background-effect; no version claims about other desktops; how 'seen' is computed; a transparent surface; pixman numbers first with the frozen-during-move alternative; the matching tolerance proposed; names proposed for the framework's half (isWindowMaterial, material:).
 - 2026-12-22T16:34Z First remote build (20261222-161659-0f56, after the machine's outage): one error, the scene's element macro takes no path in its bound; fixed. One batched job started (20261222-163351-d924): build, unit tests, then test/material-look.py for pictures and timings on both renderers at scale 1 and 2.
 - 2026-12-22T16:42Z Waiting on the remote machine's queue since 16:34Z for one batched job (20261222-163351-d924: build, unit tests, pictures and timings); the queue holds about ten jobs. Nothing else of B to do without its result.
+- 2026-12-22T16:54Z Batched job 20261222-163351-d924 failed to compile: five errors (Smithay's GLES frame takes its program as an argument at our pin; an empty Weak has no default). Fixed; next job 20261222-165423-a3fe. Added a mode where a material is kept frozen while it moves and made again 150 ms after (set_material freeze), for the pixman pictures the coordinator asked to compare.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t185-material-buttons
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T16:39Z
+updated: 2026-12-22T16:50Z
 preview: canvas kit/t185-dark-buttons: Buttons on a material: solid and raised (try)
 ---
 
@@ -207,3 +207,9 @@ Lean: 1
   - Not done: verification (checks, workflow run) waits for the coordinator's word.
 - 2026-12-22T16:38Z The owner declared the design right in the thread at 16:37Z: 'Ok. Ship it.' (read by the coordinator in the task file), after 'No, I prefered the previous version. Just forget about that specific 3d effect. The shadow is enough.' The coordinator's ruling on scope: it ships as the default for controls on a window's material (toolbar, header, sidebar) in every app, set by a context from the window's chrome and read by the button, the joined group, the icon button and the segmented control; nothing changes on content or opaque surfaces; what the entry does not show (the search field and text fields on the material, a select's trigger, states not drawn) stays as today and is listed for the owner as follow-ups. Verification starts on the parts that do not need T061; the merge and the #e5e5e5 chrome token wait for T061 on main.
 - 2026-12-22T16:39Z The coordinator's word, 16:38Z: it ships as the default on any window's material (a library context set by the window's chrome, read by Button, JoinedButtons, IconButton, SegmentedControl; nothing changes on content or opaque surfaces); start now on the library change, the checks, the entry kept as reference without its switch, and changes.md; the chrome gray after T061 is on main; every push [skip ci], one batched remote job, the workflow run on the coordinator's word.
+- 2026-12-22T16:50Z Library change written (not yet committed):
+  - material-context.ts: OnMaterial, set by the window frame on the unified layout's bar and body; the content card, popovers and dialogs set it back. No export, no prop.
+  - Button (light, not bare), IconButton (base, filled or bare), JoinedButtons and SegmentedControl read it; button-surface.ts and the trial's variants are gone.
+  - Tokens: material-control, -pressed, -on-pressed, material-segment, shadow-material-control (theme.css, tokens.md).
+  - The entry keeps its rows on and off the material, without the switch; test/material-buttons.mjs measures them, and runs each check on the off row (today's look), which must fail it.
+  - changes.md has its Note. Type-check clean; an off-screen render is running.
