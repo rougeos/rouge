@@ -475,15 +475,27 @@ type Launch =
 
 - **Where they come from.** The app's own start is its first launch (`activate`, or `open` with
   `kit-react start --open PATH`, repeatable, made absolute); `--windowless` gives none. A later
-  `kit-react start` of the running app hands its launch over and ends with 0. Any program of the
+  `kit-react start` of the running app hands its launch over and ends with 0. On a system whose
+  image ships the app's unit, a start from outside it (a terminal) has the user manager start the
+  unit and hands its launch to it, so that the installed app always runs in its unit; a build of
+  your own of such an app runs under its `.Devel` id (`kit-react dev`). Any program of the
   person's session may make the same calls on the bus (`org.freedesktop.Application`: `Activate`,
   `Open`, `ActivateAction`): the launcher and the dock will.
 - **What is checked first**, by the framework before any of the app's code sees a call
   (`kit_core::launch`): a sandboxed caller, another user's and one whose process cannot be read are
-  refused; at most 10 calls a second from one caller; an open carries at most 64 local `file:`
-  URIs of at most 4,096 bytes, each made an absolute, normalised path (nothing on disk is read);
-  an action is one the app exports, with its input. A refusal is answered to the caller as an
-  error with its name (`io.rouge.Launch.TooMany` and so on) and named in the app's log.
+  refused; at most 10 calls a second from one caller and 50 from all; an open carries at most 64
+  local `file:` URIs, each naming an absolute path of at most 4,096 bytes once decoded (a bad
+  escape, an escaped slash, a NUL or a raw blank refused); an action is one the app exports, with
+  its input. A refusal is answered to the caller as an error with its name
+  (`io.rouge.Launch.TooMany` and so on) and named in the app's log, at most once a second for each
+  kind.
+- **Paths come as given**, decoded but not resolved: `/a/b/../c` is passed on as it is, and `..`,
+  `.` and repeated slashes are the file system's to resolve when the app opens the path (a link on
+  the way makes `/a/link/../x` another file than `/a/x`). Compare paths the app has opened, never
+  their text.
+- **While the app ends** (from the start of `closing`), a call is answered
+  `io.rouge.Launch.Ending` and does not reach it; a `kit-react start` that gets that answer starts
+  the app again.
 - **What the app does with one.** A window that is open has been brought forward already. An app
   that runs without a window opens it in its handler (it renders its `<Window>`). An `open` names
   paths the person asked to see: the app shows them, and never runs or hands to another program
@@ -499,9 +511,12 @@ type Launch =
   No action may delete, send, write or change a setting: a launch is something any program of
   the session can ask.
 - **A second start that cannot hand its launch over** says why in one line and ends with 1,
-  having sent nothing: the name held by a program that is not the app (on the image, a process
-  outside the app's own unit `app-<id>.service`; elsewhere, another user's), or an app that does
-  not answer within 2 s.
+  having sent nothing: the name held by a program that is not the app (a sandboxed app's, always;
+  on the image, a process outside the app's own unit `app-<id>.service`; elsewhere, another
+  user's). An app that does not answer within 2 s may have the launch: the start says so, and
+  never sends it again.
+- **An id's unit name** (`app-<id>.service`, the id escaped as systemd escapes it) must fit
+  systemd's 255 bytes: `kit-react` refuses a longer one when the app is built or started.
 - **The activation token** a launch carries is kept for the window it brings forward or opens. Our
   compositor has no activation protocol yet (T511): until it has, the token is dropped, and the
   window takes the keyboard by the compositor's rule of today.

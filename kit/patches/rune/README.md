@@ -194,9 +194,14 @@ upstream reaches us without a type error in an app.
   (`call`, `expected_method_signature`, `introspect_methods`) and its `CallContext::sender`,
   `MethodError::custom` for a refusal, `call` (GetNameOwner, GetConnectionCredentials with its
   `ProcessFD` as `Value::Fd`, and the three calls a second start forwards), `pump_incoming` with
-  `poll_until`, `PollSource` and `Wakeup` on a thread of ours, `Value` and `VarDict`. What a move
+  `poll_until`, `PollSource` and `Wakeup` on a thread of ours, `Value` and `VarDict`,
+  `Decoder::remaining` (a body's size before it is decoded), `Header::destination`,
+  `Connection::unique_name`, and `StartUnit` on the user manager as one more `call`. What a move
   must keep: a method call is handled on the thread that pumps the connection, before anything
-  else sees it, and an error returned there is the reply; descriptors are passed (`ProcessFD`).
+  else sees it, and an error returned there is the reply; descriptors are passed (`ProcessFD`); a
+  call's body can be measured before it is decoded. What it does not give: a bound below the
+  protocol's 128 MiB on a message it reads, which a call is read whole to before it is
+  dispatched (proposals/app-lifetime.md, section 4, "What these checks cannot enforce", item 5).
   The checks: `launches` (behaviour, shard 2) and kit-core's `launch` unit tests. We do not use
   the renderer's own single instance (`rune-shell`'s `single_instance`).
 

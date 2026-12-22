@@ -425,8 +425,8 @@ runs (the test app, a window of 40 rows). The room, about 40 %, is for the x86_6
 figure the first workflow run gives, and for the framework's own growth; what the bound is there
 to catch is the allocator's pools coming back, which put the same process at about 88 MB.
 `launches` (T486: launches that reach a running app, on the session bus of the shard's session)
-took 13 s in the same container before its waits were cut (three pauses of 1.1 s remain, past
-the rate a caller is held to: the figure is in the next run). It is in shard 2 beside `lifetime`, and needs no compositor: the bus is
+took 8 s on the remote build machine's container, with its 22 checks (13 s before its waits were
+cut; three pauses of 1.1 s remain, past the rate a caller is held to). It is in shard 2 beside `lifetime`, and needs no compositor: the bus is
 the same under ours. The session sets `KIT_NEW_INSTANCE=test` (tests/lib/session.sh), so that
 every other check's starts of one app are processes of their own; `launches` unsets it.
 

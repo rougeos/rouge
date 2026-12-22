@@ -350,7 +350,18 @@ the app starts windowless and waits.
 an app that is already running hands its launch to the first process on the bus and exits 0, once
 it has checked the owner (below, "A name taken first"); a refused or silent owner ends it with 1
 and one line. There is no terminal in the product (pillar 6); on development images it is
-how the strip and agents start apps. A flag `--new-instance`, for development and tests only,
+how the strip and agents start apps.
+
+**On the image, a start from a terminal goes through the unit.** When the image ships the app's
+unit and the start is not in that unit's group, it does not ask for the name itself: it asks the
+user manager to start the unit (`StartUnit`, mode `replace`; a unit already running is left as it
+is), waits for the name to be owned (at most 10 s), and hands its launch to the owner, checked as
+below. So the app on the image always runs in its own unit, however it is started, and two starts
+from terminals meet the same process. If the user manager refuses, the start says so with the
+unit's name and sends nothing. A developer who runs a build of their own of an app the image ships
+runs it with `kit-react dev`, under its `.Devel` id, which has no unit; `--new-instance` is for
+tests. **(Built; the image's side is checked by T519's image test, the container has no user
+manager.)** A flag `--new-instance`, for development and tests only,
 starts a second process beside the first, with no bus name (built: refused for an app that runs
 without a window, but in dev mode or under the test harness).
 
@@ -377,7 +388,7 @@ through the portal, whose backend is ours and is unsandboxed.
 | Call | What a caller can cause | Bounds |
 | --- | --- | --- |
 | `Activate` | The app's window shown or raised. It takes the keyboard only with a valid activation token (section 5) | Requests collapse to the latest (the renderer's window requests already do **(R)** `rune-host/src/app/handle.rs`); at most one window opened per call |
-| `Open` | The app shows these paths: Files lists a folder, or shows a file in its folder | `file://` only (other schemes refused, unless the app declares them); at most 64 URIs and 4,096 bytes each; each made absolute and normalised, never followed as a command; the app reads a path as data and never runs or opens what it names with another program |
+| `Open` | The app shows these paths: Files lists a folder, or shows a file in its folder | Local `file:` URIs only (`file:///path`, `file://localhost/path`; other schemes and hosts refused, unless the app declares them); at most 64 URIs; each names an absolute path of at most 4,096 bytes once its escapes are decoded (a URI as sent at most 16 + 3 × 4,096 bytes); refused: a bad escape (anything but `%` and two hexadecimal digits), an escaped slash or NUL, a raw character a URI must escape (a blank, a control character, `"`, `<`, `>`, `\`, `^`, a backtick, `{`, `|`, `}`), a query or a fragment, bytes that are not UTF-8. Raw characters beyond ASCII are taken (an IRI's). The path is passed on **as given**: `.`, `..` and repeated slashes are the file system's to resolve, on the app's thread (`/a/link/../x` is not `/a/x` when `link` is a link); never followed as a command; the app reads a path as data and never runs or opens what it names with another program |
 | `ActivateAction` | One action the app's declaration exports, with an input of the declared type | An action not exported is refused; the input is checked against its declared type; no action that deletes, sends, writes or changes a setting may be exported (a review rule for the declaration, like the destructive button's mark, D213) |
 
 **What a caller can never reach this way:** the app's data or database, any command that is not
@@ -386,11 +397,24 @@ anything the caller could not have done by launching the app itself.
 
 **Refused callers.** The framework answers only unsandboxed callers: it reads the caller's
 process from the bus (`GetConnectionCredentials`, which on the session bus gives `ProcessFD`
-beside `ProcessID`, so that a reused number cannot pass **(T512)**) and refuses a caller in a
-Flatpak scope (`app-flatpak-*.scope`, spec 32, section 1.1). A sandboxed caller's connection is
-its bus proxy's, a process of Flatpak's that runs inside the app's own scope (T512;
-`os/docs/service.md`): so the refusal reads the caller's control group, through the process
-descriptor, and never its executable, which is the proxy's and says nothing of the app. This
+beside `ProcessID`, so that a reused number cannot pass **(T512)**) and refuses a sandbox's
+process, told two ways, either enough:
+
+- any part of its control group names a Flatpak's scope (`app-flatpak-*.scope`, spec 32,
+  section 1.1, or an older Flatpak's `flatpak-*.scope`), the group read through the process
+  descriptor;
+- its root holds `/.flatpak-info` (`/proc/<pid>/root/.flatpak-info`, the file Flatpak puts in
+  every sandbox and the portal itself reads), through the same process number, checked again
+  against the descriptor once read. A process whose root cannot be read is refused as
+  `UnknownCaller`: a host process of the same user has a root that can be read, unless it made
+  itself unreadable (not dumpable), and is then refused the same way.
+
+A sandboxed caller's connection is its bus proxy's, a process of Flatpak's that runs inside the
+app's own sandbox (T512; `os/docs/service.md`): so the refusal reads the caller's group and root,
+never its executable, which is the proxy's and says nothing of the app. A proxy that Flatpak could
+not place in a scope of its own still has the sandbox's root. Whether every way Flatpak starts a
+process (a sub-sandbox through `flatpak-spawn --sandbox` among them) gives a proxy with that root
+is checked on the image **(T519; section 8, base system, item 4)**; the container has no Flatpak. This
 restricts and grants nothing, so it fits D183. An app that wants sandboxed apps to reach it opens a portal of
 ours, never its bus name.
 
@@ -403,21 +427,52 @@ What our launchers do (the launcher, the dock, the forwarding `kit-react start`)
 any path or token:
 
 - ask the bus for the name's owner's credentials, take its process descriptor, and read that
-  process's control group through it;
-- compare it with the unit the image ships for that id (`app-<id>.service` in `app.slice`,
-  section 4 below). Only if they match is the call sent, with its paths and its token;
+  process's control group and root through it, as for a caller;
+- refuse a sandbox's process always, the image's unit or not;
+- where the image ships the app's unit, compare the owner's group with that unit's group, whole:
+  `/user.slice/user-<uid>.slice/user@<uid>.service/app.slice/app-<id>.service`, nothing above or
+  below it. Only if they match is the call sent, with its paths and its token;
 - if they differ, send nothing, and tell the person that the app could not be opened because
   another program holds its name, naming that program as D88 asks (its unit, or the app a Flatpak
   scope names), with a way to end it; once it is ended, the image's unit is started again.
 
 What it protects against, said exactly: a mistake or a confused program of the person's own (a
 development build or a second copy left running with the same id), and a sandboxed app whose own
-id is the same as ours (a Flatpak may own its id, and its scope is `app-flatpak-<id>-<n>.scope`,
-not the image's unit). It is not a defence against a hostile unsandboxed program: that program is
-the person as far as our services can tell (D183), can already read every path Files can, and
+id is the same as ours (a Flatpak may own its id; it is refused as a sandbox's process, with or
+without the image's unit). It is not a defence against a hostile unsandboxed program: that program
+is the person as far as our services can tell (D183), can already read every path Files can, and
 could place itself in a group named after the app (spec 32, section 1). The trust level stays
 "the person's own programs"; the owner's condition that no unauthorized program runs outside a
 sandbox (Q170, T276) is what narrows it.
+
+**What these checks cannot enforce**, so that nothing here is claimed beyond them:
+
+1. That the process in the app's unit runs the image's program. The image's folder of units is
+   read-only, but the user manager reads the person's own folders first
+   (`~/.config/systemd/user`, `$XDG_RUNTIME_DIR/systemd/user`): a program of the person can write
+   a unit or a drop-in of the same name, reload, and run in exactly that group. The read-only
+   folder decides only whether the check is made, which no program can turn off.
+2. That a caller cannot get a new bucket of the rate. A program of the person can make groups
+   (`systemd-run --user`) or move its process between calls, since the group is read at each
+   call. The bound for all callers together (50 a second) and the bound on the table (256 callers)
+   are what hold then.
+3. That every sandboxed caller is refused, by the group alone: Flatpak makes its scope as a best
+   effort. The sandbox's root (`/.flatpak-info`) is the second sign; the image test of T519 checks
+   both on the ways Flatpak starts a process.
+4. That a name is not taken first where the image ships no unit for the app (a development
+   system, the tests). There the owner must be the same user and not a sandbox's process, and
+   nothing more.
+5. That a caller cannot make the app read a large message. The bus library reads a whole message
+   before it is dispatched, up to the protocol's 128 MiB, and has no setting for less (read in
+   `rune-dbus`, `src/connection.rs` and `src/message.rs`); the bus bounds what one connection may
+   send (dbus-daemon's session default is the same, dbus-broker's 16 MiB). What the framework
+   bounds is what it decodes: no part of a body is decoded before its size is checked (at most
+   64 URIs at their bound and 16 KiB of platform data), and the platform data is decoded only for
+   a call that passed every other check. A lower bound on reading would be a fork patch of the
+   bus library, not made in this step.
+6. That an exported action does nothing destructive: that is a review rule for the declaration
+   (D213), not a check the framework can make. `kit-react start` has no flag for an action, so an
+   action is reachable only by a call; an unsandboxed caller could make that call anyway.
 
 **Paths a caller could not read.** An unsandboxed caller is the person and could read any path
 Files can; a sandboxed caller is refused. So `Open` lends no reading to anyone. What Files shows
@@ -425,16 +480,23 @@ of a path is shown to the person, never answered to the caller.
 
 **Rate.** The renderer queues each request onto the drawing loop and collapses window requests.
 Beyond that, at most 10 calls a second from one caller (its control group, so that connecting
-again does not reset it) are acted on; the rest are answered with the error
-`io.rouge.Launch.TooFast`, never dropped silently, and named in the app's log at most once a
-second **(built; checked by `launches.refused.too-fast`)**. Every refusal is an error with a short
+again does not reset it) and 50 from all callers together are acted on, the table of callers
+holding at most 256; the rest are answered with the error `io.rouge.Launch.TooFast`, never dropped
+silently **(built; checked by `launches.refused.too-fast` and kit-core's tests)**. A caller refused
+for who it is (`UnknownCaller`, `OtherUser`, `Sandboxed`) is remembered by its unique name on the
+bus, which the bus never gives to another connection: its next calls are refused without its
+process being read again (at most 256 remembered, the oldest forgotten first). The app's log gets
+at most one line a second for each kind of refusal, the next one saying how many were not
+written; text from outside in a line (a group's name, an error's text) has its control characters
+escaped and is cut to 256 bytes. Every refusal is an error with a short
 name under `io.rouge.Launch.` (`UnknownCaller`, `OtherUser`, `Sandboxed`, `TooFast`, `TooMany`,
 `TooLong`, `NotAFile`, `BadPath`, `UnknownAction`, `BadInput`).
 
 **On the image, said exactly.** The forwarding start compares the owner with the unit only when the
 image ships the app's unit: when `/usr/lib/systemd/user/app-<id>.service` exists. That folder is
-part of the image's read-only system, so no program of the person can make it so, and no variable
-of the environment decides it. Elsewhere (a development system, the tests' container) the owner
+part of the image's read-only system, so no program of the person can add or remove the file, and
+no variable of the environment decides whether the check is made (what the check then cannot tell
+is item 1 above). Elsewhere (a development system, the tests' container) the owner
 must be the same user, and nothing more.
 
 ### Starting on demand, and races
@@ -455,6 +517,7 @@ SystemdService=app-io.rouge.Files.service
 
 # /usr/lib/systemd/user/app-io.rouge.Files.service
 [Service]
+Type=exec
 Slice=app.slice
 ExecStart=/usr/bin/kit-react start --app /usr/lib/rouge/apps/files --windowless
 # Only for an app that runs without a window: saves the launcher's one new start (step 1).
@@ -472,6 +535,15 @@ StartLimitIntervalSec=60
   to the stand-in's name started its unit, whose control group was
   `.../user@1000.service/app.slice/…`, and with `Exec=/bin/false` the bus did not start it by
   itself **(T512)**.
+- The unit is `Type=exec`, not `Type=dbus`: systemd stops a `Type=dbus` unit when its name goes,
+  and the app lets its name go at the start of `closing`, which must run to its end. So the unit is
+  active once the app's program has started, before the app owns its name; nothing waits on the
+  unit's being active. A caller reaches the app by its name, through the bus's service file,
+  whose start the bus holds until the name is owned; the launcher and the dock never use
+  `systemctl`, and a terminal's start through the unit (above) waits for the name, not the unit.
+  There is no `BusName=` either: with `Type=exec` it would only say what the name is.
+  A quit ends the process with 0 and the unit is inactive, not restarted; a stop by the user
+  manager (the end of the session, an update) runs `closing` with its reason (section 6).
 - The unit has no `@instance`: one process per app. Whether spec 32's naming takes a unit without
   one (`app-<id>.service`) is for the OS coordinator (A: the freedesktop naming allows it for an
   activated service).
@@ -491,10 +563,16 @@ Races:
   name first thing when `closing` begins, so the next call starts the unit again; systemd starts
   it once the stopping process has gone: a call sent 0.5 s into the stand-in's stop was held and
   answered by a new process 2.5 s later, and a plain start during a stop waited and ended active
-  **(T512)**. A `kit-react start` that reaches the ending process asks for the name again, up to
-  eight times 50 ms apart, and becomes the app **(built; `launches.quitting`, without a unit)**. A
-  call that reaches the app between its quit and the start of its `closing` is taken and lost with
-  the process: that is a few milliseconds of the app's own thread. For a kept app, closing the last window is no longer a quit, so
+  **(T512)**. From the start of `closing`, every call the app reads is answered
+  `io.rouge.Launch.Ending` (the launch did not reach it), checked again just before a launch is
+  given to the app, and `closing` waits for the name's release to be confirmed (at most 50 ms of
+  its 200). A `kit-react start` asks for the name again only when its call is known not to have
+  reached the app (the name had gone, or `Ending`), for at most a second, with one last ask after
+  the last wait, and becomes the app **(built; `launches.quitting` and `launches.ending`, without a
+  unit)**. A call that had no answer, or whose connection ended after it was sent, may have
+  reached the app: the start says so and never sends it again, so that a launch is never given
+  twice. A call taken just before `closing` began is the app's, as any launch, and lost with the
+  process if the quit was asked first: that is a few milliseconds of the app's own thread. For a kept app, closing the last window is no longer a quit, so
   this race is only on a quit or the end of the session.
 
 ## 5. Coming to the front
@@ -634,6 +712,26 @@ Each a task to create, in the area named.
 3. A check in the image's tests: an activated app runs in its unit in `app.slice`, a second
    activation reaches the same process, a Flatpak app's `Activate` works the same way (T091's test
    app), and a sandboxed caller is refused by one of ours.
+4. For T519, the sandboxed caller's refusal on each way Flatpak starts a process, since the
+   container has no Flatpak. With the image's test app `APP` (T091's), Files running, and the
+   app allowed to see the name (an override for the test only):
+
+   ```sh
+   flatpak override --user --talk-name=io.rouge.Files APP
+   # The app's own process: its proxy runs in its scope and its sandbox.
+   flatpak run --command=gdbus APP call --session --dest io.rouge.Files \
+     --object-path /io/rouge/Files --method org.freedesktop.Application.Activate {}
+   # A sub-sandbox: a proxy of its own, which Flatpak may not put in a scope of its own.
+   flatpak run --command=flatpak-spawn APP --sandbox gdbus call --session --dest io.rouge.Files \
+     --object-path /io/rouge/Files --method org.freedesktop.Application.Activate {}
+   # Where each proxy ran: its group, and whether its root holds the sandbox's file.
+   for p in $(pgrep -u "$USER" xdg-dbus-proxy); do cat /proc/$p/cgroup; ls /proc/$p/root/.flatpak-info; done
+   flatpak override --user --reset APP
+   ```
+
+   Each call expects the error `io.rouge.Launch.Sandboxed`, and Files' log one line for it. A call
+   answered otherwise (or `UnknownCaller` for a proxy whose root cannot be read) is a finding for
+   the kit coordinator before Files is shipped.
 
 ## 9. The smallest build
 
@@ -694,6 +792,16 @@ served by our backend on the renderer's bus client, not by `single_instance` (se
 (D225, Q5); and the Flatpak caller's refusal is checked by kit-core's unit tests, since the
 container cannot make a Flatpak's scope. The part `launches` checks the rest, each refusal by its
 error's name.
+
+Two outside readings were worked on the same branch, each fix after a check seen to fail without
+it **(M)**: paths passed as given, decoded exactly, an escaped slash refused; the owner never a
+sandbox's process and, with the image's unit, exactly its group; a sandbox told by its root too;
+the rate bounded for all callers and in memory; refused callers remembered; one log line a second
+for each kind of refusal, its outside text escaped; a body measured before it is decoded; a
+process that cannot serve owns no name; `Ending` from the start of `closing`, and a launch sent
+again only when it is known not to have reached the app; on the image, a start from a terminal
+through the unit; an id whose unit name is over 255 bytes refused. kit-core's `launch` tests are
+19, the part `launches` 22 checks.
 
 **Step 3. The image's files (os):** section 8, base system, items 1 and 3. Files is then started on
 first use from the launcher on the image.

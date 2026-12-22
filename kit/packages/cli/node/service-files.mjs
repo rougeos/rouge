@@ -77,7 +77,10 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       "",
       "[Service]",
       // Not Type=dbus: systemd stops such a unit when its name goes, and the app lets its name go
-      // first thing in its closing (200 ms) so that a launch then starts it again.
+      // first thing in its closing (200 ms) so that a launch then starts it again. So the unit is
+      // active once the program has started, before the name is owned: nothing waits on the unit.
+      // A caller reaches the app by its name, through the bus's service file (the bus holds the
+      // call until the name is owned), and a start through the unit waits for the name.
       "Type=exec",
       "Slice=app.slice",
       `ExecStart=${start}${kept ? " --windowless" : ""}`,

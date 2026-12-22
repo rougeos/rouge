@@ -41,6 +41,9 @@ Each entry says what changed, and one of:
     in its handler.
   - What a caller may send is checked before the app sees it; a refusal is an error with its name
     for the caller. Not on macOS yet.
+  - An `open`'s paths come as given, decoded but not resolved (`/a/b/../c` stays so): compare
+    paths the app has opened, never their text.
+  - An id whose unit name (`app-<id>.service`, escaped) is over 255 bytes is refused.
 
 - **New. An app that runs without a window** (T486, D225; docs/app-structure.md, "An app that runs
   without a window").
