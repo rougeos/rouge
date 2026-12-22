@@ -10,7 +10,7 @@ import { build } from "esbuild";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createElement as h, useEffect, useState } from "react";
+import { StrictMode, createElement as h, useEffect, useLayoutEffect, useState } from "react";
 
 mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursive: true });
 const dir = mkdtempSync(fileURLToPath(new URL("../node_modules/.test-", import.meta.url)));
@@ -48,8 +48,8 @@ const turns = async (n = 20) => {
 const seen = [];
 let shown = false;
 
-// As the test app (components/test/app/lifetime.tsx) and Files: onLaunch registered in an effect;
-// a launch shows the window but the action `echo`.
+// As the test app (components/test/app/lifetime.tsx): onLaunch registered in an effect; a launch
+// shows the window but the action `echo`.
 const App = () => {
   const [isOpen, setOpen] = useState(true);
   useEffect(
@@ -64,6 +64,24 @@ const App = () => {
   shown = isOpen;
   if (!isOpen) return null;
   return h(Window, { onClose: () => { seen.push("close"); setOpen(false); } }, h("view", {}));
+};
+
+// An app that removes its `<Window>` in its first commit (a layout effect's update, rendered
+// before the close can be told): the wait ends, and a launch after it is handled and shows it.
+const Removed = () => {
+  const [isGone, setGone] = useState(false);
+  useLayoutEffect(() => setGone(true), []);
+  useEffect(
+    () =>
+      onLaunch((l) => {
+        seen.push(l.kind === "action" ? l.name : l.kind);
+        setGone(false);
+      }),
+    [],
+  );
+  shown = !isGone;
+  if (isGone) return null;
+  return h(Window, { onClose: () => { seen.push("close"); setGone(true); } }, h("view", {}));
 };
 
 // As Files (apps/files/src/startFiles.tsx): onLaunch registered at the process's scope, just after
@@ -112,14 +130,35 @@ if (!order) {
       assert.equal(r.status, 0, r.err);
       assert.deepEqual(JSON.parse(r.out), { seen: ["activate", ...want], shown: isShown, asked: wantAsked });
     });
+    // Strict mode (development): every layout effect runs twice at mount, so the first claim is
+    // released before it told the close, and the second tells it: once, the window not asked for.
+    test(`held ${o}, under StrictMode`, () => {
+      const r = run(o, "strict");
+      assert.equal(r.status, 0, r.err);
+      assert.deepEqual(JSON.parse(r.out), { seen: want, shown: isShown, asked: wantAsked });
+    });
   }
+  // The `<Window>` that was to be told removed before it told: nobody is told (no `<Window>` is
+  // left), the launches go on, and one that shows the app opens one window.
+  test("held activate,windowclosed,activate, the <Window> removed before it told", () => {
+    const r = run("activate,windowclosed,activate", "removed");
+    assert.equal(r.status, 0, r.err);
+    assert.deepEqual(JSON.parse(r.out), { seen: ["activate"], shown: true, asked: [true] });
+  });
+  test("held activate,windowclosed, the <Window> removed before it told", () => {
+    const r = run("activate,windowclosed", "removed");
+    assert.equal(r.status, 0, r.err);
+    assert.deepEqual(JSON.parse(r.out), { seen: [], shown: false, asked: [] });
+  });
 } else {
   // The window the start opened is shown (KIT_WINDOWLESS unset). The held events come at the
   // connection, in the first render(), before its first commit (as T569's trace has them).
   if (style === "files") {
     filesOpen();
     onLaunch(filesHandler);
-  } else render(h(App));
+  } else if (style === "strict") render(h(StrictMode, {}, h(App)));
+  else if (style === "removed") render(h(Removed));
+  else render(h(App));
   for (const e of order.split(",")) {
     if (e === "windowclosed") send(JSON.stringify({ t: "windowclosed" }));
     else if (e.startsWith("action:")) send(JSON.stringify({ t: "launch", kind: "action", name: e.slice(7) }));

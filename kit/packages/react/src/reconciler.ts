@@ -69,6 +69,14 @@ interface ThreadWindow {
   /** The person closed the window the process started with before any `<Window>` had it: the
    *  next one mounted is that window, closed (T569). */
   closedUnclaimed: boolean;
+  /** The launches after such a close wait (endCloseHold): for the next commit, or for the
+   *  `<Window>` that tells it (`teller`) and the commit after. */
+  closeHold: "none" | "commit" | "told";
+  teller?: WindowClaim;
+  /** Whether a commit has been made: a close after one waits for none. */
+  hasCommitted: boolean;
+  /** Called once, after the next commit. */
+  afterCommit: (() => void)[];
   connected: boolean;
   dispatch?: (json: string) => void;
   mounted?: Mounted;
@@ -79,7 +87,7 @@ const thread: ThreadWindow = ((globalThis as any).__kitWindow ??= {});
 for (const [k, v] of Object.entries({
   nextId: 1, seq: 0, shared: {}, nextBytes: 1, notifyNext: false, presentedWaiters: new Map(), commitListeners: new Set(),
   stats: {}, windowClosed: false, connected: false, windows: new Set(), windowShown: process.env.KIT_WINDOWLESS !== "1",
-  closedUnclaimed: false,
+  closedUnclaimed: false, closeHold: "none", hasCommitted: false, afterCommit: [],
 } satisfies Omit<ThreadWindow, "stats"> & { stats: object })) if (!(k in thread)) (thread as any)[k] = v;
 for (const [k, v] of Object.entries(statsInit)) if (!(k in thread.stats)) (thread.stats as any)[k] = v;
 
@@ -286,35 +294,31 @@ const traceWindow = process.env.KIT_TRACE_WINDOW
   ? (what: string, fields: object = {}) => log(JSON.stringify({ event: "trace-window", side: "app", what, at: wall(), ...fields }))
   : () => {};
 
-/** Called once, after the next commit (claimWindow). */
-const afterCommit: (() => void)[] = [];
-/** Whether a commit has been made: an early close that comes after one waits for no commit. */
-let hasCommitted = false;
 /**
- * An early close (windowClosedByPerson) holds the launches that come after it: "commit" until
- * the next commit, whose `<Window>` takes the close if it has one; "told" from that `<Window>`'s
- * claim until its onClose has run and rendered. Then they are handled in order.
+ * The rule of an early close (T569). The person closed the window the process started with
+ * before any `<Window>` had it: the launches after that close wait until the app has been told.
+ * The telling is done by the first `<Window>` that stays mounted (its onClose, then the commit
+ * that follows). The wait ends when that commit is made, or at once when the commit after the
+ * close has no `<Window>`, or when the one that was to be told is removed before it was.
+ *
+ * Kept on the thread's object with the rest of the window's state, so that two copies of this
+ * module (a dev reload) agree on it.
  */
-let closeHold: "none" | "commit" | "told" = "none";
-
-/** The commit after an early close has none of the app's `<Window>`: the launches go on. One
- *  that shows the app asks for a window again, so the close is not given to the next one. */
-function releaseWithoutWindow() {
-  if (closeHold !== "commit") return;
-  closeHold = "none";
-  if (waitingShows() > 0) thread.closedUnclaimed = false;
-  traceWindow("released", { told: false });
+function endCloseHold(told: boolean) {
+  thread.closeHold = "none";
+  thread.teller = undefined;
+  // Not told: a launch that shows the app asks for a window again, so the next `<Window>` is
+  // not given the close; with none, the next one is.
+  if (!told && waitingShows() > 0) thread.closedUnclaimed = false;
+  traceWindow("released", { told });
   releaseLaunches();
 }
 
 /**
- * A `<Window>` is mounted: its claim, or undefined when another is (one window, for now). The
- * window the process started with, closed by the person before any `<Window>` had it (before the
- * app drew into it): this one is that window, and is told it was closed, after its mount, as at
- * any close (T569). The launches that came after that close (a second start, an action) wait
- * until the close has been told and its render committed, then are handled in order: one that
- * shows the app opens a window again, as after any close, and the window is never mapped in
- * between.
+ * A `<Window>` is mounted: its claim, or undefined when another is (one window, for now). After
+ * an early close (above), this one is that window, and is told it was closed, after its mount,
+ * as at any close. The close stays the thread's until a claim has really told it: one removed in
+ * the same commit (strict mode's second mount) leaves it to the next.
  */
 export function claimWindow(closed: () => void): WindowClaim | undefined {
   if (thread.windows.size > 0) {
@@ -323,29 +327,34 @@ export function claimWindow(closed: () => void): WindowClaim | undefined {
     return undefined;
   }
   const isClosed = thread.closedUnclaimed;
-  thread.closedUnclaimed = false;
   const claim = { isOpen: !isClosed, closed };
   thread.windows.add(claim);
   traceWindow("claim", { windowShown: thread.windowShown, closedBefore: isClosed });
   if (isClosed) {
     holdLaunches();
-    closeHold = "told";
+    thread.closeHold = "told";
+    thread.teller = claim;
     queueMicrotask(() => {
+      if (thread.teller !== claim) return;
+      thread.closedUnclaimed = false;
       closed();
-      afterCommit.push(() => {
-        closeHold = "none";
-        traceWindow("released", { told: true });
-        releaseLaunches();
-      });
+      thread.afterCommit.push(() => endCloseHold(true));
     });
   }
   scheduleFlush();
   return claim;
 }
 
-/** A `<Window>` is removed: its window closes. */
+/** A `<Window>` is removed: its window closes. The one that was to be told of an early close, removed
+ *  before it was: the next claimed in this commit tells it, or the wait ends (endCloseHold). */
 export function releaseWindow(claim: WindowClaim) {
   thread.windows.delete(claim);
+  if (thread.teller === claim) {
+    thread.teller = undefined;
+    queueMicrotask(() => {
+      if (thread.closeHold === "told" && thread.teller === undefined && thread.closedUnclaimed) endCloseHold(false);
+    });
+  }
   scheduleFlush();
 }
 
@@ -369,9 +378,9 @@ function windowClosedByPerson() {
   // waited for once the app has committed without one.
   if (open.length === 0 && thread.windowShown) {
     thread.closedUnclaimed = true;
-    if (!hasCommitted) {
+    if (!thread.hasCommitted) {
       holdLaunches();
-      closeHold = "commit";
+      thread.closeHold = "commit";
     }
   }
   // A launch still waiting for the app's first handler (it is starting), that asked to show it,
@@ -655,7 +664,7 @@ function handle(m: any, traced = false) {
     // A launch after such a close waits until the `<Window>` has been told (claimWindow). Once
     // the app has committed with no `<Window>`, one that shows the app asks for a window again:
     // the next one is not given the close.
-    if (thread.closedUnclaimed && closeHold === "none" && m.kind !== "action") thread.closedUnclaimed = false;
+    if (thread.closedUnclaimed && thread.closeHold === "none" && m.kind !== "action") thread.closedUnclaimed = false;
     const { t: _, ...launch } = m;
     return runLaunch(launch as Launch);
   }
@@ -891,10 +900,11 @@ const hostConfig: any = {
   },
   resetAfterCommit: () => {
     commitDone();
-    for (const f of afterCommit.splice(0)) queueMicrotask(f);
-    hasCommitted = true;
-    // After the commit's layout effects: a `<Window>` of this commit has claimed the close.
-    if (closeHold === "commit") queueMicrotask(releaseWithoutWindow);
+    for (const f of thread.afterCommit.splice(0)) queueMicrotask(f);
+    thread.hasCommitted = true;
+    // After the commit's layout effects: a `<Window>` of this commit has claimed the close, or
+    // none has and the wait ends.
+    if (thread.closeHold === "commit") queueMicrotask(() => thread.closeHold === "commit" && endCloseHold(false));
     const dt = performance.now() - commitStart;
     stats.commitPhaseMs += dt;
     stats.lastCommitPhaseMs = dt;
