@@ -218,6 +218,7 @@ function flush(force = false) {
     // jump, T291).
     pendingAnimate = undefined;
     syncWindow();
+    armRelease();
     return;
   }
   const seq = ++thread.seq;
