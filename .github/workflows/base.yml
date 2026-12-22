@@ -188,7 +188,11 @@ jobs:
         - arch: x86_64
           runner: ubuntu-24.04
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 300
+    # 360, the most a hosted runner allows: with nothing in GitHub's cache an
+    # x86_64 job is Node (113 min), what freedesktop-sdk's cache cannot serve
+    # (111 min), the kernel and our elements, and at 300 it was cut before
+    # its saves (run 51089909796, task T538).
+    timeout-minutes: 360
     # actions: write, for the housekeeping of GitHub's cache after a save
     # (os/tools/gh-cache); a pull request from a fork gets a read-only token
     # whatever this says, and its jobs never save or delete.
