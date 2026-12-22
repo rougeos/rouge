@@ -5,7 +5,7 @@ status: in-progress
 owner: resume agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:03Z
+updated: 2026-12-22T07:39Z
 ---
 
 ## Goal
@@ -69,3 +69,13 @@ Why it matters: after closing and opening a lid, or any sleep, a person would se
 - 2026-12-22T07:03Z The fix is on main as aa58988a, from head 4ba224d4 on desktop run 50994566557, read by the coordinator: 70 unit tests pass with the four new ones, the four headless parts report 0 failed, and no check is unjudged.
   - Not verified yet: an actual return on a display device. No check of ours had one until now.
   - The proof in order: the console-switch step in the image's session test, shown red on the old pin and then run on this one (the image agent, on its branch); then a console switch and a sleep on the test PC and on the laptop, once their images hold this pin.
+- 2026-12-22T07:38Z t257-image: the console-switch step read red on 8af969d2 (run 50995311478); all five checks failed as the fault predicts.
+  - The control socket timed out after the switch.
+  - The scanout was 99% near black: the console.
+  - The journal had 'session active again' but no 'session taken back'.
+  - Then 1460afb8: the five pins at aa58988a (the fix), and G7's Japanese field clicked only in a placed window. Full run 51002066856.
+- 2026-12-22T07:39Z Resume agent: the session test's console-switch step, read red on the old pin by its author (run 50995311478, the image at 8af969d2). All five checks are false, as the fault predicts.
+  - The control socket timed out after the switch.
+  - The scanout dump is 99.2% near black: the console.
+  - The journal has 'session active again' and no 'session taken back'.
+  - So the VM with virtio-gpu shows the same fault as the Nvidia PC. The full run with the fix's pin (aa58988a) is 51002066856, in progress.

@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:36Z
+updated: 2026-12-22T08:10Z
 ---
 
 ## Goal
@@ -65,3 +65,28 @@ The renderer update at its gate (T042) changes part of this: it samples letters 
   - Fix agreed with the coordinator: two small commits on our renderer fork (a script's own fallback before the symbol fonts; the fallback query asks for a generic family), and in the framework the app's language is passed to the text engine.
   - The image lacks no face: nothing is asked of the OS side.
   - Not covered yet: a person with an English interface who reads Japanese gets the default Han forms until the system has a list of preferred languages.
+- 2026-12-22T07:55Z Measured with the renderer patched in a box on the remote machine, on the image's own fonts (rouge-dev sha256:6d055e58...). The patch: the fallback query asks for sans-serif.
+  - Hebrew at 400, 500 and 600: Noto Sans Hebrew Regular, Medium and Bold (same pixels). Before: DejaVu Sans.
+  - Arabic at 400, 500 and 600: Noto Sans Arabic Regular, Medium and Bold. Before: DejaVu Sans.
+  - Thai at 400, 500 and 600: Noto Sans Thai Regular, Medium and Bold (same pixels). Before: FreeSerif.
+  - Devanagari at 500 and 600: Noto Sans Devanagari Medium and Bold. Before: FreeSans.
+  - Devanagari at 400: the probe cannot tell. Its reference picture draws each candidate face as the line's first font, and there Noto Sans Devanagari places the i-sign differently from the line drawn by fallback. Every face is about 0.13 off, and FreeSans comes out nearest. The drawn line has Noto's letterforms.
+  - So the symbol-family patch is not needed on the image: with the query fixed, DejaVu Sans no longer comes first for Hebrew or Arabic.
+  - The probe's query helper (queries.py) now asks the renderer's current question: its samples, sans-serif, FcDefaultSubstitute, FcFontSort. --no-family asks the old one.
+- 2026-12-22T07:57Z Measured by the framework agent with the patch, on the image's own fonts (its messages, 2026-12-22T07:55Z and 07:57Z): one patch is enough. With the fallback query asking for a sans-serif family, Hebrew, Arabic, Thai and Devanagari are each drawn in their own Noto Sans face at every weight tried; before, in DejaVu Sans, FreeSerif and FreeSans.
+  - The second patch (a script's fallback before the symbol families) is dropped: the agent's earlier reading was wrong, and nothing fails without it.
+  - The probe's reference pictures are now drawn the real way, through fallback, so that a match is the same pixels.
+  - Noted, no task: with a Devanagari face as the interface font itself, the i-sign is placed after its consonant instead of before. No app can reach that today (an element chooses only mono or italic, and the interface font is always Inter). It becomes a fault to fix the day an app or a setting can choose a family.
+- 2026-12-22T08:10Z The probe on the image's fonts, before and after the sans-serif patch, the references now drawn by fallback. Image: rouge-dev sha256:decb18f361ae... (latest on 2026-12-22).
+  - With the patch, every line of the page is same pixels in the face we intend (Japanese at 500 nearest, 0.006 against 0.118). That is 27 of 27 named, all four CJK, emoji, and:
+  - Arabic: Noto Sans Arabic Regular, Medium, Bold at 400, 500, 600 (before: DejaVu Sans).
+  - Hebrew: Noto Sans Hebrew Regular, Medium, Bold (before: DejaVu Sans).
+  - Thai: Noto Sans Thai Regular, Medium, Bold (before: FreeSerif).
+  - Devanagari: Noto Sans Devanagari Regular, Medium, Bold (before: FreeSans).
+  - Drawn alone (--only ar,he,th,hi), the same, 12 of 12.
+  - The symbol-family patch is dropped (coordinator, 2026-12-22): nothing on the image needs it.
+  - The fonts are spread over 12 of the image's 103 layers (252 MB compressed). Pulling the whole image and keeping only the fonts took 81 to 84 s on the remote. What is kept packs to 112 MB with zstd.
+  - Committed on kit/t371-fonts (df96ddfb, [skip ci]):
+  - the part image-fonts (shard 3), with the workflow steps that carry the fonts as an artifact keyed by digest;
+  - the patch file proposed/fallback-query-sans-serif.patch, with its note;
+  - the language request (intl to the renderer to the text engine), with its tests.

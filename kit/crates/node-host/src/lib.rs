@@ -254,6 +254,13 @@ pub fn painter_answer(serial: u32, batch: Option<String>, a: f64, b: f64, reason
     backend().painter_answer(serial, answer)
 }
 
+/// JavaScript thread: the app has finished what it does on `closing` (its handlers have settled):
+/// the process may end now, before the bound (kit_core::backend::CLOSING_BOUND).
+#[napi]
+pub fn closing_done() {
+    backend().closing_done()
+}
+
 /// Marks an inherited descriptor close-on-exec (`FD_CLOEXEC`), so that no program the process
 /// starts holds it: a shell piece's display connection and the compositor's feed
 /// (docs/shell-surfaces.md, "What a piece hands its children"). The launcher calls it in the main

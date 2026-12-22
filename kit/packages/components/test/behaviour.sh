@@ -14,7 +14,7 @@ kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
   canvas-reload windows inline-text table-columns shell shell-feed images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling shell-appearance patches blur min-size focus-at-start assistive session-start
-  fallback-fonts template scroll-points flick drawn-on word-breaks gpu-pictures pseudo-entries start-failures live-query window-size back-to-back)
+  fallback-fonts template scroll-points flick drawn-on word-breaks gpu-pictures pseudo-entries start-failures live-query window-size closing back-to-back)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -51,6 +51,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry feedProbe.tsx --
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry painterProbe.tsx --css app.css --out dist/painterProbe.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry focusAtStart.tsx --css app.css --out dist/focusAtStart.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry images.tsx --css app.css --out dist/images.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry closing.tsx --css app.css --out dist/closing.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry pictures.tsx --css app.css --out dist/pictures.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry picturesBench.tsx --css app.css --out dist/picturesBench.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry painter.tsx --css app.css --out dist/painter.mjs
@@ -176,6 +177,9 @@ if want scroll-points; then part timeout 300 python3 packages/components/test/sc
 # A window takes the size it is asked, on sway and on our compositor, and a size below its minimum
 # is given the minimum and said in its log (T410).
 if want window-size; then part timeout 180 python3 packages/components/test/window_size.py || failed=$((failed + $?)); fi
+# The app's last moment as its process ends: a write held in onClosing is on disk after a close
+# and after SIGTERM, SIGINT or SIGHUP; a handler that never returns is ended at the bound (T432).
+if want closing; then part timeout 180 python3 packages/components/test/closing.py || failed=$((failed + $?)); fi
 # A flick under our compositor goes as far when the app reads its movements late (a frame's worth
 # together, or all at once after the lift) as when it reads them at once (T404). UNJUDGED without
 # the compositor's binary, FAIL on main.

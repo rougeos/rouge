@@ -8336,8 +8336,8 @@ def scrolling(renderer, target, work):
 def touchpad(renderer, target, work):
     """T370 (D200): the touchpads' settings are read and set through the
     control socket (`touchpad`, `set_touchpad`): the defaults read back
-    (tap to click, tap and drag, natural scrolling and disable while typing,
-    all on), one set alone keeps the others, wrong values are refused and
+    (tap to click, natural scrolling and disable while typing on, tap and
+    drag off: T370), one set alone keeps the others, wrong values are refused and
     change nothing, and `default` puts the defaults back. The headless
     backend has no device, so none is listed; what each setting does on a
     device is the unit tests' (touchpad.rs)."""
@@ -8346,14 +8346,17 @@ def touchpad(renderer, target, work):
     name = f"{renderer}: touchpad"
     comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-touchpad")
     names = ("tap_to_click", "tap_and_drag", "natural_scrolling", "disable_while_typing")
-    on = {n: True for n in names}
+    on = dict({n: True for n in names}, tap_and_drag=False)
     try:
         t = ask(ctl, {"cmd": "touchpad"}).get("touchpad", {})
         check(t.get("settings") == on and t.get("default") == on and t.get("devices") == [],
-              f"{name}: the settings read back, all on by default, no device headless: {t}")
-        r = ask(ctl, {"cmd": "set_touchpad", "tap_to_click": False})
+              f"{name}: the settings read back, the defaults (tap and drag off, the rest on), no device headless: {t}")
+        r = ask(ctl, {"cmd": "set_touchpad", "tap_and_drag": True})
+        check(r.get("ok") and r["touchpad"]["settings"] == dict(on, tap_and_drag=True),
+              f"{name}: tap_and_drag set on alone, the others kept: {r}")
+        r = ask(ctl, {"cmd": "set_touchpad", "tap_and_drag": False, "tap_to_click": False})
         check(r.get("ok") and r["touchpad"]["settings"] == dict(on, tap_to_click=False),
-              f"{name}: tap_to_click set off alone, the others kept: {r}")
+              f"{name}: tap_and_drag back off and tap_to_click off: {r}")
         r = ask(ctl, {"cmd": "set_touchpad", "natural_scrolling": False, "disable_while_typing": False})
         check(r.get("ok") and r["touchpad"]["settings"] == dict(on, tap_to_click=False, natural_scrolling=False, disable_while_typing=False),
               f"{name}: two set at once: {r}")
@@ -8364,7 +8367,7 @@ def touchpad(renderer, target, work):
         check(t["settings"] == dict(on, tap_to_click=False, natural_scrolling=False, disable_while_typing=False),
               f"{name}: a refused set changes nothing: {t['settings']}")
         r = ask(ctl, {"cmd": "set_touchpad", "default": True})
-        check(r.get("ok") and r["touchpad"]["settings"] == on, f"{name}: default puts them all back on: {r}")
+        check(r.get("ok") and r["touchpad"]["settings"] == on, f"{name}: default puts the defaults back: {r}")
     finally:
         stop(comp, log)
 

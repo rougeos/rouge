@@ -186,7 +186,7 @@ says which reason applied to each.
 against the build's 4m17s on `main`'s run 50978377463, so no time to a verdict, and about 1.6
 runner-minutes a run). It hands the binary to `behaviour-2`, the shard that holds every part that
 runs under it (`painter`, `shape`, `patches`, `focus-at-start`, `session-start`, `scroll-points`,
-`window-size`, `flick`). Every arm64 test job leaves `required` beside it, so a part that needs it
+`window-size`, `flick`, `closing`). Every arm64 test job leaves `required` beside it, so a part that needs it
 and finds none fails; only x86_64, which never gets it, prints UNJUDGED. A branch that changes
 only the compositor starts no kit run (the `desktop` workflow checks it); those parts run under
 the changed compositor on `main`.
@@ -324,6 +324,11 @@ process (behaviour.py), `prototypes`, `prototypes-settled` and `tasks` (1m29s). 
 in shard 3, or in 2 if it needs the compositor. The parts that came to `main` meanwhile were
 placed by their times in `main`'s run 50980107498: `flick` (12 s) and `window-size` (4 s), which
 need the compositor, in shard 2; `start-failures` (6 s) and `live-query` (3 s) in shard 3.
+`back-to-back` (T440: two presses back to back, by the inspect interface and by real input) took
+36 s in behaviour-3 (arm64) of run 51002286077, from the last line of `live-query` to its own
+last line, and is in shard 3.
+`closing` (T432: what runs as an app's process ends, 14 short app starts) needs the compositor
+too and is in shard 2: about 2 s in run 50991951164.
 
 T359 also cut the caret checks' time without changing what they check. They had sent their
 keys one call a key, each followed by a fixed 0.25 s: 408 keys in the selection's shape alone.

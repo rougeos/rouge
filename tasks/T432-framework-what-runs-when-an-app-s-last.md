@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:13Z
+updated: 2026-12-22T07:39Z
 ---
 
 ## Goal
@@ -115,3 +115,7 @@ With apps keeping their working state in the database (D501), an app must have o
   - The guard stays in the code.
   - Remote run at d6117a2f: 14 PASS, 0 FAIL; canvas-control passes. Waiting for the coordinator's word to merge main (T244 stage 2 lands first).
 - 2026-12-22T07:13Z Plan from the coordinator (#1607): at 'T432: merge', merge origin/main and origin/kit/t433-burst-check as it then stands (both change reconciler.ts), push with [x86_64], send the run. T433 lands first, then T432 on that run. Waiting on it.
+- 2026-12-22T07:39Z Merged for landing, as planned (#1607, #1620):
+  - origin/main a23c79a5 (T244 stage 2): conflicts in node-host's lib.rs, platform.ts, behaviour.sh, the shards file and changes.md, each resolved by keeping both sides (closing goes in shard 2 beside main's new shell-feed in shard 3).
+  - T433's merged head 82e6710c: reconciler.ts merged cleanly (T433 changes notifyOnNextCommit, T432 the closing event; no overlap). changes.md: both entries kept, T432's first.
+  - Pushed 31259511 with [x86_64]; the macOS job comes with the Rust change, and our compositor is built in every run since T437.

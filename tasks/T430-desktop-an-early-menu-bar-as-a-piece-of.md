@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:21Z
+updated: 2026-12-22T07:38Z
 blocked: Waiting for the owner's word on the bar's design in the thread (iterations 1 and 2: the battery's percentage, its icon's steps, the clock's form). The laptop trial waits for the image with desktop pin aa58988a.
 waiting: the owner
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
@@ -104,3 +104,6 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - This is a try, not the behaviour check: that waits for the owner's word on the design.
 - 2026-12-22T07:18Z Iteration 2 posted in the thread: the bar's start shows the focused app's name from the compositor's feed; a case of stacked marks in every case; iteration 1's questions (percentage, the icon's steps, the clock's form) are still the owner's. Waiting for the owner; no remote runs meanwhile.
 - 2026-12-22T07:21Z blocked: Waiting for the owner's word on the bar's design in the thread (iterations 1 and 2: the battery's percentage, its icon's steps, the clock's form). The laptop trial waits for the image with desktop pin aa58988a.
+- 2026-12-22T07:38Z Merged origin/main (T244 stage 2, one npm workspace at the root) into kit/t430-menubar, 85cabe26:
+  - The bar is a workspace of the root package.json and its lock; npm ci at the root and tsc are clean.
+  - The preview's entry draws as before (off-screen render looked at).

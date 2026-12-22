@@ -130,7 +130,15 @@ click. Now:
   `kit: the app's JavaScript thread has stopped …` and `{"event":"app-gone",…}`, and draws the
   window busy for good;
 - the canvas's control API logs `{"event":"control-closed",…}` when its record and socket go
-  with the thread.
+  with the thread, or as the process ends (`onClosing`).
+
+**When the process ends** (T432). In every model the renderer ends the process itself once its
+last window has closed or it has quit, and nothing of the app's thread runs after that: not its
+`exit` handlers, not `beforeExit`. The one thing that runs is the app's `onClosing` handlers,
+for at most 200 ms ([app-structure.md](app-structure.md#when-the-process-ends);
+`crates/backend-rune/src/closing.rs`). The backend catches SIGTERM, SIGHUP and SIGINT for it,
+since Node gives signals only to the main thread, which in the worker model is held in the
+drawing loop: before, a signal killed the process there with no word.
 
 **When the app cannot load** (T384). A start whose app never loads ends at once, with one line
 that names the file and says why (`kit-react start: …` or `kit-react dev: …`) and a failing exit
