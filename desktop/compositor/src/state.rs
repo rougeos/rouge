@@ -354,6 +354,9 @@ impl Comp {
         let primary_selection_state = PrimarySelectionState::new::<Self>(&dh);
         let fractional_scale_state = FractionalScaleManagerState::new::<Self>(&dh);
         let viewporter_state = ViewporterState::new::<Self>(&dh);
+        // No `wp_single_pixel_buffer`: Smithay draws its buffers as solid
+        // colours, which the rounded corners' program does not cut
+        // (render.rs, `Rounded`; T377). Offering it needs that path first.
         let presentation_state = PresentationState::new::<Self>(&dh, clock.id() as u32);
         let cursor_shape_state = CursorShapeManagerState::new::<Self>(&dh);
         // The painter's protocol: the shell's processes only (painter.rs).

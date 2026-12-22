@@ -651,13 +651,17 @@ impl<R: Renderer, E: RenderElement<R>> RenderElement<R> for Snapped<E> {
 
 /// The rounded rectangle a window's surfaces are cut to (frames.rs,
 /// `Round`), in the output's pixels of the pass: its rectangle, its
-/// nominal radius (the design's continuous corner), and which corners are
-/// round (top-left, top-right, bottom-right, bottom-left).
+/// nominal radius (the design's continuous corner), which corners are
+/// round (top-left, top-right, bottom-right, bottom-left), and how dark the
+/// layer over a window that is not answering is (0: none), which in the
+/// corners is applied by the program to what it draws, so that the corner
+/// is cut once.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RoundClip {
     pub rect: Rectangle<i32, Physical>,
     pub radius: f64,
     pub corners: [bool; 4],
+    pub dim: f32,
 }
 
 impl RoundClip {
@@ -673,7 +677,9 @@ impl RoundClip {
         if side <= 0 || self.radius <= 0.0 {
             return Vec::new();
         }
-        let (x0, y0, x1, y1) = (loc.x, loc.y, loc.x + size.w - side, loc.y + size.h - side);
+        // (Saturating: `place` saturates at the far ends of the coordinates.)
+        let (x0, y0) = (loc.x, loc.y);
+        let (x1, y1) = (loc.x.saturating_add(size.w - side), loc.y.saturating_add(size.h - side));
         [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
             .into_iter()
             .zip(self.corners)
@@ -691,6 +697,24 @@ impl RoundClip {
 pub struct Rounded<E> {
     inner: E,
     clip: RoundClip,
+    /// The cut of the last frame, when it was another: its squares and
+    /// this one's are damaged (nothing else shows the change).
+    was: Option<RoundClip>,
+    /// Where, in the squares, a surface of the same window in front of
+    /// this one is opaque (output pixels): not drawn there, so that only
+    /// the surface seen is cut.
+    hidden: Vec<Rectangle<i32, Physical>>,
+    /// Drawn outside the squares only (the dark layer: in the squares the
+    /// program darkens what it draws).
+    outside_only: bool,
+}
+
+/// Rectangles moved by `-at`, saturating.
+fn relative(rects: impl IntoIterator<Item = Rectangle<i32, Physical>>, at: Point<i32, Physical>) -> Vec<Rectangle<i32, Physical>> {
+    rects
+        .into_iter()
+        .map(|r| Rectangle::new((r.loc.x.saturating_sub(at.x), r.loc.y.saturating_sub(at.y)).into(), r.size))
+        .collect()
 }
 
 impl<E: Element> Element for Rounded<E> {
@@ -719,15 +743,17 @@ impl<E: Element> Element for Rounded<E> {
     }
 
     fn damage_since(&self, scale: Scale<f64>, commit: Option<CommitCounter>) -> DamageSet<i32, Physical> {
-        self.inner.damage_since(scale, commit)
+        let d = self.inner.damage_since(scale, commit);
+        let Some(was) = self.was.filter(|w| *w != self.clip) else { return d };
+        let geo = self.inner.geometry(scale);
+        let mut all: Vec<Rectangle<i32, Physical>> = d.into_iter().collect();
+        let own = Rectangle::from_size(geo.size);
+        all.extend(relative(was.squares().into_iter().chain(self.clip.squares()), geo.loc).into_iter().filter_map(|s| s.intersection(own)));
+        DamageSet::from_slice(&all)
     }
 
     fn opaque_regions(&self, scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
-        let at = self.inner.geometry(scale).loc;
-        let squares = self.clip.squares().into_iter().map(|mut s| {
-            s.loc -= at;
-            s
-        });
+        let squares = relative(self.clip.squares(), self.inner.geometry(scale).loc);
         Rectangle::subtract_rects_many(self.inner.opaque_regions(scale), squares).into_iter().collect()
     }
 
@@ -750,7 +776,15 @@ impl<R: RoundDraw, E: RenderElement<R>> RenderElement<R> for Rounded<E> {
         opaque_regions: &[Rectangle<i32, Physical>],
         cache: Option<&smithay::utils::user_data::UserDataMap>,
     ) -> Result<(), R::Error> {
-        R::draw_round(&self.inner, frame, src, dst, damage, opaque_regions, &self.clip, cache)
+        if self.outside_only {
+            let squares = relative(self.clip.squares(), dst.loc);
+            let outside = Rectangle::subtract_rects_many(damage.iter().copied(), squares);
+            if outside.is_empty() {
+                return Ok(());
+            }
+            return self.inner.draw(frame, src, dst, &outside, opaque_regions, cache);
+        }
+        R::draw_round(&self.inner, frame, src, dst, damage, opaque_regions, &self.clip, &self.hidden, cache)
     }
 
     fn underlying_storage(&self, _renderer: &mut R) -> Option<smithay::backend::renderer::element::UnderlyingStorage<'_>> {
@@ -769,6 +803,7 @@ pub trait RoundDraw: Renderer + Sized {
         damage: &[Rectangle<i32, Physical>],
         opaque_regions: &[Rectangle<i32, Physical>],
         clip: &RoundClip,
+        hidden: &[Rectangle<i32, Physical>],
         cache: Option<&smithay::utils::user_data::UserDataMap>,
     ) -> Result<(), Self::Error>;
 }
@@ -785,6 +820,7 @@ impl RoundDraw for PixmanRenderer {
         damage: &[Rectangle<i32, Physical>],
         opaque_regions: &[Rectangle<i32, Physical>],
         _clip: &RoundClip,
+        _hidden: &[Rectangle<i32, Physical>],
         cache: Option<&smithay::utils::user_data::UserDataMap>,
     ) -> Result<(), Self::Error> {
         e.draw(frame, src, dst, damage, opaque_regions, cache)
@@ -832,6 +868,7 @@ uniform mat3 to_px;
 uniform vec4 rect;
 uniform float radius;
 uniform vec4 corners;
+uniform float dim;
 
 float sd_continuous(vec2 p, vec2 hs, float r) {
     float m = min(hs.x, hs.y);
@@ -857,6 +894,11 @@ void main() {
 #else
     color = color * alpha;
 #endif
+
+    // The dark layer of a window that is not answering, over what is drawn
+    // here (premultiplied "over"): in the corners it is drawn by this
+    // program, so that the corner is cut once.
+    color = vec4(color.rgb * (1.0 - dim), color.a * (1.0 - dim) + dim);
 
     vec2 px = (to_px * vec3(gl_FragCoord.xy, 1.0)).xy;
     vec2 hs = rect.zw * 0.5;
@@ -888,6 +930,7 @@ pub fn round_program(r: &mut GlesRenderer) -> bool {
         UniformName::new("rect", UniformType::_4f),
         UniformName::new("radius", UniformType::_1f),
         UniformName::new("corners", UniformType::_4f),
+        UniformName::new("dim", UniformType::_1f),
     ];
     match r.compile_custom_texture_shader(ROUND_FRAG, &names) {
         Ok(p) => {
@@ -953,17 +996,11 @@ impl RoundDraw for GlesRenderer {
         damage: &[Rectangle<i32, Physical>],
         opaque_regions: &[Rectangle<i32, Physical>],
         clip: &RoundClip,
+        hidden: &[Rectangle<i32, Physical>],
         cache: Option<&smithay::utils::user_data::UserDataMap>,
     ) -> Result<(), Self::Error> {
         use smithay::backend::renderer::gles::{Uniform, UniformValue};
-        let squares: Vec<Rectangle<i32, Physical>> = clip
-            .squares()
-            .into_iter()
-            .map(|mut s| {
-                s.loc -= dst.loc;
-                s
-            })
-            .collect();
+        let squares = relative(clip.squares(), dst.loc);
         let program = frame.egl_context().user_data().get::<RoundProgram>().cloned();
         let to_px = if program.is_some() && !squares.is_empty() { fragment_to_pixels(frame) } else { None };
         let (Some(program), Some(to_px)) = (program, to_px) else {
@@ -971,6 +1008,9 @@ impl RoundDraw for GlesRenderer {
         };
         let inside: Vec<Rectangle<i32, Physical>> =
             damage.iter().flat_map(|d| squares.iter().filter_map(move |s| d.intersection(*s))).filter(|r| !r.is_empty()).collect();
+        // Not where a surface in front of it is opaque: that one is seen,
+        // and cut, alone.
+        let inside = if hidden.is_empty() { inside } else { Rectangle::subtract_rects_many(inside, relative(hidden.iter().copied(), dst.loc)) };
         let outside = Rectangle::subtract_rects_many(damage.iter().copied(), squares.iter().copied());
         if !outside.is_empty() {
             e.draw(frame, src, dst, &outside, opaque_regions, cache)?;
@@ -985,6 +1025,7 @@ impl RoundDraw for GlesRenderer {
             Uniform::new("rect", [r.loc.x as f32, r.loc.y as f32, r.size.w as f32, r.size.h as f32]),
             Uniform::new("radius", clip.radius as f32),
             Uniform::new("corners", [on(0), on(1), on(2), on(3)]),
+            Uniform::new("dim", clip.dim),
         ];
         // Nothing in the squares is opaque any more: blending stays on.
         let opaque: Vec<Rectangle<i32, Physical>> = Rectangle::subtract_rects_many(opaque_regions.iter().copied(), squares.iter().copied());
@@ -1351,31 +1392,41 @@ fn window_framed<R>(
     // surface of its tree (subsurfaces too, not its popups) cut to the
     // rectangle, and to what the mode lets be seen; the dark layer the same.
     if let Some(round) = &f.round {
-        let rect = placed(round.rect);
-        let clip = RoundClip {
-            rect,
-            radius: round.radius as f64 * scale,
-            corners: if round.bottom_only { [false, false, true, true] } else { [true; 4] },
+        let dim = if f.dim_round.is_some() { crate::frames::STUCK_DIM } else { 0.0 };
+        let clip_of = |rect: Rectangle<i32, Logical>, radius: u32, bottom_only: bool| RoundClip {
+            rect: placed(rect),
+            radius: radius as f64 * scale,
+            corners: if bottom_only { [false, false, true, true] } else { [true; 4] },
+            dim,
         };
+        let clip = clip_of(round.rect, round.radius, round.bottom_only);
+        let was = round.was.map(|(rect, radius, bottom_only)| clip_of(rect, radius, bottom_only));
         let cut = match f.clip {
             Some(c) => round.rect.intersection(c).map(placed).unwrap_or_default(),
-            None => rect,
+            None => clip.rect,
         };
         if let Some((at, buf)) = &f.dim_round {
             let geo = placed(*at);
             let src = Rectangle::from_size((1.0, 1.0).into());
             match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), buf, Some(crate::frames::STUCK_DIM), Some(src), Some(at.size), Kind::Unspecified) {
-                Ok(e) => out.push(OutElems::RoundedLayer(Rounded { inner: Snapped { inner: e, geo }, clip })),
+                Ok(e) => out.push(OutElems::RoundedLayer(Rounded { inner: Snapped { inner: e, geo }, clip, was, hidden: Vec::new(), outside_only: true })),
                 Err(e) => tracing::warn!("frame: {e:?}"),
             }
         }
         if !cut.is_empty() {
-            out.extend(
-                tree(r)
-                    .into_iter()
-                    .filter_map(|e| CropRenderElement::from_element(e, scale, cut))
-                    .map(|e| OutElems::Rounded(Rounded { inner: e, clip })),
-            );
+            // Front to back: each surface is hidden, in the squares, where
+            // one in front of it is opaque.
+            let squares = clip.squares();
+            let mut opaque: Vec<Rectangle<i32, Physical>> = Vec::new();
+            for e in tree(r).into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, cut)) {
+                let hidden = opaque.clone();
+                let at = e.geometry(Scale::from(scale)).loc;
+                for o in e.opaque_regions(Scale::from(scale)) {
+                    let o = Rectangle::new((o.loc.x.saturating_add(at.x), o.loc.y.saturating_add(at.y)).into(), o.size);
+                    opaque.extend(squares.iter().filter_map(|s| s.intersection(o)));
+                }
+                out.push(OutElems::Rounded(Rounded { inner: e, clip, was, hidden, outside_only: false }));
+            }
         }
         memory(r, out, &f.shadow);
         if let Some((at, buf)) = &f.backdrop {
@@ -1575,6 +1626,7 @@ impl Comp {
     /// spin.
     pub fn after_frame(&mut self, drawn: bool) {
         self.render_failures = 0;
+        self.frames_shown();
         self.last_empty_pass = (!drawn).then(Instant::now);
         if drawn {
             if let Some(t) = self.callbacks_timer.take() {

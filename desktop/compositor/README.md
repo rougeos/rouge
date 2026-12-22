@@ -387,18 +387,34 @@ shares no build with the renderer.
   - On OpenGL ES, the window's surfaces (its subsurfaces too) are cut to its rounded rectangle as
     they are drawn, in a shader (`src/render.rs`, `Rounded`): the design's continuous corner
     (a superellipse spanning 1.25 times the radius, as `corner-continuous` draws it), at the
-    radius times the scale in device pixels, anti-aliased, whatever the buffer (shared memory,
-    dmabuf, through a viewport) and whatever the scale. Only the squares at the corners go
-    through that program, in the frame's own pass; nothing is copied, and the painter's mask
-    is not asked. A stuck window's dark layer is cut the same.
+    radius times the scale in device pixels, anti-aliased, whatever the buffer (shared memory
+    in ARGB or XRGB, dmabuf, through a viewport) and whatever the scale. Only the squares at the
+    corners go through that program, in the frame's own pass; nothing is copied, and the
+    painter's mask is not asked.
+    - In a corner, only the surface that is seen is cut: a surface is not drawn where one of the
+      same window in front of it is opaque. Two translucent surfaces over each other in a corner
+      are each cut, so their edge there is a little darker than one surface's would be.
+    - A stuck window's dark layer is drawn outside the corners, and in them by the same program
+      over what it draws, so that the corner is cut once.
+    - A change of the cut (the window's geometry, its radius) damages the old and the new
+      corners' squares, not the whole output. A window that starts or stops being cut is drawn in
+      full once.
+    - Limits: a buffer of `wp_single_pixel_buffer` would be drawn as a solid colour, which the
+      program does not cut; the compositor does not offer that protocol (`src/state.rs`). An
+      external texture (a dmabuf that only the GPU's external sampler reads) takes the same
+      program's external variant in Smithay, which the headless check cannot reach: only a real
+      GPU can show it.
   - On pixman (the mask path), the window's surfaces are drawn cut to three rectangles, and
     each corner from a copy of the client's pixels there multiplied by the painter's corner
-    mask, remade when the window commits (pixman cannot clip by a picture). A window whose
-    buffer is not shared memory shown whole (a dmabuf, a viewport's crop or scale, a buffer
-    transform) keeps square corners, and the log says so once for it ("cannot round its
-    corners"). Without the mask, square corners.
+    mask, remade when the window commits or its geometry changes (pixman cannot clip by a
+    picture). A window keeps square corners, and the log says so once for it ("cannot round its
+    corners"), when its buffer is not shared memory in ARGB or XRGB, is transformed, cropped or
+    scaled by a viewport, or does not hold its geometry's corners, or when a subsurface reaches
+    one of its corners (the copies are of the root's pixels only). Without the mask, square
+    corners.
   - The control socket's `windows` answer gives, for a window with a shape object,
-    `radius_drawn`: the radius its corners are drawn with, 0 where they are square.
+    `radius_drawn`: the radius its corners were drawn with in the last frame, 0 where they were
+    square.
 
   Subsurfaces outside the window's geometry are cut away on a framed window; its popups are not
   cut.

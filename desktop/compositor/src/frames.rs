@@ -219,6 +219,9 @@ pub struct Round {
     pub rect: Rectangle<i32, Logical>,
     pub radius: u32,
     pub bottom_only: bool,
+    /// The last frame's cut, when it was another (its rectangle where the
+    /// window is now): both are damaged (render.rs, `Rounded`).
+    pub was: Option<(Rectangle<i32, Logical>, u32, bool)>,
 }
 
 /// What a window is rounded and shadowed by: its radius, the rectangle the
@@ -245,7 +248,8 @@ pub struct WinFrame {
     shadow_made: Option<(i32, i32, bool)>,
     /// Which mask and which commit the corners were copied from.
     /// (And whether they were darkened: its app not answering.)
-    corners_from: Option<(Key, u64, CommitCounter, bool)>,
+    /// (And the geometry they were cut at.)
+    corners_from: Option<(Key, u64, CommitCounter, bool, Rectangle<i32, Logical>)>,
     corners: Option<([MemoryRenderBuffer; 4], i32)>,
     /// A server frame's pieces.
     pub(crate) bar: crate::decorations::BarCopies,
@@ -256,7 +260,16 @@ pub struct WinFrame {
     dim_px: Option<MemoryRenderBuffer>,
     /// How it was cut in the last frame (its radius and corners), so that
     /// a change is drawn in full.
-    round_was: Option<(u32, bool, Point<i32, Logical>)>,
+    /// How it was cut in the last frame drawn on the output, and in the
+    /// one being prepared (radius, bottom only, the rectangle relative to
+    /// the window): a picture or a timing pass prepares a frame that the
+    /// output's damage tracker never sees, so the first is moved on only
+    /// after the output's frame (`frames_shown`).
+    round_shown: Option<(u32, bool, Rectangle<i32, Logical>)>,
+    round_now: Option<(u32, bool, Rectangle<i32, Logical>)>,
+    /// The radius its corners were drawn with in the last frame (0:
+    /// square), for the control socket's `radius_drawn`.
+    pub drawn: u32,
     /// Whether the log has said that its corners cannot be rounded.
     told_square: bool,
 }
@@ -301,24 +314,34 @@ impl Comp {
                     Some(Shape { radius, shadow: Rectangle::new(self.space.element_location(w)?, crate::shape::geometry(w).size), bottom_only: false, dim: stuck })
                 }),
             };
+            data.borrow_mut().frame.drawn = 0;
             if let Some(shape) = shape {
                 self.shadow_and_corners(w, data, shape, scale, s120, &mut frame);
             }
             // A change of how it is cut in a shader shows in no element's
-            // damage (the same surfaces, the same commits): drawn in full.
-            // (A change of size moves the element, which the damage
-            // tracker follows.)
-            let round_now = frame.round.and_then(|r| Some((r.radius, r.bottom_only, r.rect.loc - self.space.element_location(w)?)));
-            if data.borrow().frame.round_was != round_now {
-                self.backend.redraw_all();
-                data.borrow_mut().frame.round_was = round_now;
+            // own damage (the same surfaces, the same commits): its old and
+            // new corners are damaged (render.rs, `Rounded`), the rectangle
+            // kept relative to the window. A window that starts or stops
+            // being cut is drawn in full (its elements are not `Rounded`
+            // on both sides of the change).
+            if let Some(loc) = self.space.element_location(w) {
+                let rel = |rect: Rectangle<i32, Logical>, d: Point<i32, Logical>| Rectangle::new(rect.loc + d, rect.size);
+                let round_now = frame.round.map(|r| (r.radius, r.bottom_only, rel(r.rect, Point::default() - loc)));
+                let shown = data.borrow().frame.round_shown;
+                if shown != round_now {
+                    match (&mut frame.round, shown) {
+                        (Some(round), Some((radius, bottom_only, rect))) => round.was = Some((rel(rect, loc), radius, bottom_only)),
+                        _ => self.backend.redraw_all(),
+                    }
+                }
+                data.borrow_mut().frame.round_now = round_now;
             }
             frame.clip = self.mode_clip(w);
             frame.backdrop = self.mode_backdrop_draw(w);
             frame.offset = self.mode_offset(w);
             if stuck {
                 spinning |= self.stuck_prepare(w, data, scale, s120, &mut frame);
-            } else if !data.borrow().frame.dim.is_empty() {
+            } else if !data.borrow().frame.dim.is_empty() || data.borrow().frame.dim_px.is_some() {
                 data.borrow_mut().frame.stuck_ended();
             }
             if frame.draws() {
@@ -520,12 +543,13 @@ impl Comp {
             let mut wd = data.borrow_mut();
             wd.frame.corners = None;
             wd.frame.corners_from = None;
-            frame.round = Some(Round { rect: g, radius: r, bottom_only });
+            wd.frame.drawn = r;
+            frame.round = Some(Round { rect: g, radius: r, bottom_only, was: None });
             return;
         }
         // Else the mask path, for a buffer it can read.
         let surface = tl.wl_surface().clone();
-        if let Some(why) = mask_refusal(&surface) {
+        if let Some(why) = mask_refusal(&surface, geo, r as i32) {
             let mut wd = data.borrow_mut();
             wd.frame.corners = None;
             wd.frame.corners_from = None;
@@ -544,12 +568,13 @@ impl Comp {
             let commit = with_renderer_surface_state(&surface, |s| s.current_commit()).unwrap_or_default();
             match mask {
                 Some((mask, number)) => {
-                    let from = (key.clone(), number, commit, stuck);
+                    let from = (key.clone(), number, commit, stuck, geo);
                     if wf.corners_from.as_ref() != Some(&from) {
                         wf.corners = corner_copies(&surface, geo.loc, geo.size, r as i32, &mask, side as i32, stuck);
                         wf.corners_from = Some(from);
                     }
                     if let Some((bufs, n)) = &wf.corners {
+                        wf.drawn = r;
                         let ri = r as i32;
                         let (x0, y0, x1, y1) = (g.loc.x, g.loc.y, g.loc.x + g.size.w - ri, g.loc.y + g.size.h - ri);
                         let src = Rectangle::from_size((*n as f64, *n as f64).into());
@@ -577,6 +602,19 @@ impl Comp {
                     wf.corners_from = None;
                     wf.corners = None;
                 }
+            }
+        }
+    }
+}
+
+impl Comp {
+    /// After a frame drawn on the output: how each window was cut in it is
+    /// what the next frame's change is measured from.
+    pub fn frames_shown(&mut self) {
+        for w in self.space.elements() {
+            if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
+                let mut d = d.borrow_mut();
+                d.frame.round_shown = d.frame.round_now;
             }
         }
     }
@@ -666,30 +704,61 @@ fn place_slices(slices: &[(MemoryRenderBuffer, i32, i32)], _n: i32, a: i32, b: i
         .collect()
 }
 
-/// Why the mask path cannot round a surface's corners, if it cannot: its
-/// buffer is not shared memory (a dmabuf), is transformed, is cropped or
-/// scaled by a viewport, or has a buffer scale over 4. None too when it
-/// has no buffer yet (nothing is drawn).
-pub fn mask_refusal(surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) -> Option<&'static str> {
+/// Why the mask path cannot round a surface's corners at its geometry
+/// `geo` (from the surface's origin) and radius `r`, if it cannot: its
+/// buffer is not shared memory in ARGB or XRGB (a dmabuf, another format),
+/// is transformed, is cropped or scaled by a viewport, has a buffer scale
+/// over 4, does not hold the geometry's corners (a small root with the
+/// content in subsurfaces), or a subsurface reaches a corner (the copies
+/// are of the root's pixels only). None too when it has no buffer yet
+/// (nothing is drawn).
+pub fn mask_refusal(
+    surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
+    geo: Rectangle<i32, Logical>,
+    r: i32,
+) -> Option<&'static str> {
     use smithay::backend::renderer::{BufferType, buffer_type};
-    with_renderer_surface_state(surface, |s| {
+    use smithay::reexports::wayland_server::protocol::wl_shm::Format;
+    let buffer = with_renderer_surface_state(surface, |s| {
         let buffer = s.buffer()?;
         if !matches!(buffer_type(buffer), Some(BufferType::Shm)) {
-            return Some("its buffer is not shared memory");
+            return Some(Err("its buffer is not shared memory"));
         }
         if s.buffer_transform() != Transform::Normal {
-            return Some("its buffer is transformed");
+            return Some(Err("its buffer is transformed"));
         }
         let (size, view) = (s.buffer_size()?, s.view()?);
         if view.src != Rectangle::from_size(size.to_f64()) || view.dst != size {
-            return Some("its buffer is cropped or scaled by a viewport");
+            return Some(Err("its buffer is cropped or scaled by a viewport"));
         }
         if !(1..=4).contains(&s.buffer_scale()) {
-            return Some("its buffer scale is over 4");
+            return Some(Err("its buffer scale is over 4"));
         }
-        None
+        if geo.loc.x < 0 || geo.loc.y < 0 || geo.loc.x.saturating_add(geo.size.w) > size.w || geo.loc.y.saturating_add(geo.size.h) > size.h {
+            return Some(Err("its geometry reaches outside its buffer"));
+        }
+        Some(Ok((**buffer).clone()))
     })
-    .flatten()
+    .flatten()?;
+    let buffer = match buffer {
+        Ok(b) => b,
+        Err(why) => return Some(why),
+    };
+    let format = smithay::wayland::shm::with_buffer_contents(&buffer, |_, _, d| d.format).ok();
+    if !matches!(format, Some(Format::Argb8888 | Format::Xrgb8888)) {
+        return Some("its buffer is neither ARGB nor XRGB");
+    }
+    // A subsurface (with its own) reaching one of the corners' squares.
+    let (x1, y1) = (geo.loc.x.saturating_add(geo.size.w).saturating_sub(r), geo.loc.y.saturating_add(geo.size.h).saturating_sub(r));
+    let squares = [(geo.loc.x, geo.loc.y), (x1, geo.loc.y), (geo.loc.x, y1), (x1, y1)].map(|(x, y)| Rectangle::<i32, Logical>::new((x, y).into(), (r, r).into()));
+    let reaches = smithay::wayland::compositor::get_children(surface).iter().any(|child| {
+        let at = smithay::wayland::compositor::with_states(child, |st| {
+            st.cached_state.get::<smithay::wayland::compositor::SubsurfaceCachedState>().current().location
+        });
+        let bbox = smithay::desktop::utils::bbox_from_surface_tree(child, at);
+        squares.iter().any(|s| s.overlaps(bbox))
+    });
+    reaches.then_some("a subsurface reaches one of its corners")
 }
 
 /// The client's pixels at the four corners of its geometry, multiplied by
