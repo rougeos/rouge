@@ -50,29 +50,49 @@ fn inside(r: Rectangle<i32, Logical>, p: Point<f64, Logical>) -> bool {
 /// radius in points (bounded here by half the smaller side), `bar` the
 /// bar's rectangle if it has one, `resizable` false while maximized.
 pub fn grip(rect: Rectangle<i32, Logical>, radius: f64, bar: Option<Rectangle<i32, Logical>>, resizable: bool, p: Point<f64, Logical>) -> Option<Part> {
-    // Today's rule, from the rectangle alone (T448 replaces it).
-    let _ = radius;
+    let (w, h) = (rect.size.w as f64, rect.size.h as f64);
+    if w <= 0.0 || h <= 0.0 {
+        return None;
+    }
     let (x0, y0) = (rect.loc.x as f64, rect.loc.y as f64);
-    let (x1, y1) = (x0 + rect.size.w as f64, y0 + rect.size.h as f64);
+    let (x1, y1) = (x0 + w, y0 + h);
     if !(p.x >= x0 - EDGE_BAND && p.x < x1 + EDGE_BAND && p.y >= y0 - EDGE_BAND && p.y < y1 + EDGE_BAND) {
         return None;
     }
     let in_bar = bar.is_some_and(|b| inside(b, p));
+    if !resizable {
+        return in_bar.then_some(Part::Bar);
+    }
+    // Outside the outline: outside the rectangle (half open, as a pixel's
+    // place is), or in it and outside the curve (its corner's notch).
+    let (hx, hy) = (w / 2.0, h / 2.0);
+    let r = radius.max(0.0).min(hx.min(hy));
+    let in_rect = p.x >= x0 && p.x < x1 && p.y >= y0 && p.y < y1;
+    let outside = !in_rect || crate::corners::sd_continuous(p.x - x0 - hx, p.y - y0 - hy, hx, hy, r) > 0.0;
+    if !outside && !(in_bar && p.y < y0 + TOP_GRIP) {
+        return in_bar.then_some(Part::Bar);
+    }
+    // The corner zones, along each side from the rectangle's corner.
+    let m = hx.min(hy);
+    let span = if r >= m { m } else { (1.25 * r).min(m) };
+    let reach = |side: f64| ((1.25 * r).max(CORNER_MIN) + EDGE_BAND).min(side / 3.0).max(span);
+    let (rx, ry) = (reach(w), reach(h));
     let mut edges = 0;
-    if p.x < x0 {
+    if p.x < x0 + rx {
         edges |= LEFT;
-    } else if p.x >= x1 {
+    } else if p.x >= x1 - rx {
         edges |= RIGHT;
     }
-    if p.y < y0 + if in_bar { TOP_GRIP } else { 0.0 } {
+    if p.y < y0 + ry {
         edges |= TOP;
-    } else if p.y >= y1 {
+    } else if p.y >= y1 - ry {
         edges |= BOTTOM;
     }
-    if edges != 0 {
-        return resizable.then_some(Part::Edges(edges));
-    }
-    in_bar.then_some(Part::Bar)
+    // A point outside the rectangle has the side it is out of (its zone
+    // starts at the rectangle's edge); one in a notch is within the span
+    // of both of its corner's sides, so the diagonal. Past the corner
+    // zones, a side alone.
+    (edges != 0).then_some(Part::Edges(edges))
 }
 
 #[cfg(test)]
