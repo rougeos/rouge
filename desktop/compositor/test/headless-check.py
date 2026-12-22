@@ -6788,6 +6788,133 @@ def shadow_reach(renderer, target, work):
         case("none", scale, None, made_in_code("no painter"))
 
 
+def corners_any(renderer, target, work):
+    """T377: a window with a declared radius has round corners whatever its
+    buffer. On GLES they are cut in a shader as the window's surfaces are
+    drawn; pixman keeps the mask path (a copy of the client's pixels at each
+    corner times the painter's mask), which needs a shared-memory buffer
+    shown whole, and says so in its log when it cannot round.
+
+    The buffer here goes through a viewport. That stands in for a dmabuf,
+    which the headless backend cannot be given (it offers linux-dmabuf only
+    with a hardware render node); the mask path refuses both for the same
+    reason (not shared memory shown whole), and the shader never looks at
+    the buffer. At 1 (a buffer of twice the size, shrunk by the viewport),
+    1.5, 1.75 and 2 (a buffer of the scale's size, shown one for one):
+    - on GLES, a pixel just inside each corner of the window's rectangle,
+      outside the curve, is what is behind the window, and one inside the
+      curve is the window's; on pixman the corners stay the window's;
+    - the shadow is drawn (a point out of the window's left edge);
+    - `radius_drawn` says what is drawn: the radius on GLES, 0 on pixman,
+      whose log says once that it cannot round this window.
+    On GLES, a shared-memory window's corners drawn by the shader and by
+    pixman's mask path (both in this job) are compared pixel by pixel at 1
+    and 2; the largest difference is printed (MEASURE) and bounded."""
+    rt = os.path.join(work, renderer + "-corners-any")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    BACK, BLACK, C1, R = (40, 46, 58), (0, 0, 0), (0x33, 0x55, 0xaa), 16
+    W, H = 300, 200
+    seq = [0]
+
+    def text(log):
+        log.flush()
+        return open(log.name, errors="replace").read()
+
+    def comp_at(r, scale):
+        seq[0] += 1
+        args = ("--no-shell-folders", "--shell", f"{tp} --set a") + (("--scale", str(scale)) if scale != 1 else ())
+        return start(r, target, rt, f"{renderer}-ca{seq[0]}-{r}", env, args)
+
+    def opened(ctl, cenv, line):
+        pr = Probe(target, cenv)
+        pr(line)
+        w = window(ctl)
+        ask(ctl, {"cmd": "test_click", "x": w["x"] + W // 2, "y": w["y"] + H // 2})
+        # The radius through the shape protocol, as kit's apps declare it.
+        pr(f"shape radius {R}")
+        pr("shape commit")
+        return pr, w
+
+    def shape_of(ctl, i):
+        w = next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i), {})
+        return w.get("shape") or {}
+
+    def corners_px(w, scale, d):
+        """Device pixels `d` in from each corner of the window's rectangle."""
+        x0, y0 = round(w["x"] * scale), round(w["y"] * scale)
+        x1, y1 = round((w["x"] + w["width"]) * scale) - 1, round((w["y"] + w["height"]) * scale) - 1
+        return [(x0 + d, y0 + d), (x1 - d, y0 + d), (x0 + d, y1 - d), (x1 - d, y1 - d)]
+
+    for scale in (1, 1.5, 1.75, 2):
+        comp, ctl, cenv, log = comp_at(renderer, scale)
+        pr = None
+        try:
+            pr, w = opened(ctl, cenv, f"toplevel {W} {H} 3355aa fractional")
+            k = 2 if scale == 1 else scale
+            bw, bh = round(W * k), round(H * k)
+            got = pr(f"view 0 0 {bw} {bh} {W} {H} {bw} {bh}")
+            w = window(ctl)
+            mid = (int((w["x"] - 3) * scale), int((w["y"] + H // 2) * scale))
+            pic = lambda: png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+            shadow = wait_for(lambda: close(pixel(pic(), *mid), BLACK), 5)
+            time.sleep(0.3)
+            rows = pic()
+            outside = [pixel(rows, *q) for q in corners_px(w, scale, 2)]
+            inside = [pixel(rows, *q) for q in corners_px(w, scale, int(R * scale / 2))]
+            s = shape_of(ctl, w["id"])
+            what = f"{renderer} at {scale}: a window drawn through a viewport ({bw}x{bh} shown at {W}x{H} points)"
+            check(got == "ok" and shadow, f"{what}: its shadow is drawn ({pixel(rows, *mid)} 3 points out of its left edge) (T377)")
+            if renderer == "gles":
+                check(all(close(c, BACK) for c in outside) and all(close(c, C1) for c in inside),
+                      f"{what}: outside each corner's curve, what is behind it: {outside}; inside, the window: {inside} (T377)")
+                check(s.get("radius_drawn") == R, f"{what}: radius_drawn is the radius drawn: {s.get('radius_drawn')} (T377)")
+            else:
+                said = text(log).count("cannot round")
+                check(all(close(c, C1) for c in outside) and s.get("radius_drawn") == 0 and said == 1,
+                      f"{what}: pixman keeps square corners {outside}, radius_drawn {s.get('radius_drawn')}, and says so once in its log ({said}) (T377)")
+        finally:
+            if pr:
+                pr.close()
+            stop(comp, log)
+
+    if renderer != "gles":
+        return
+    # The shader's corner against the mask path's, the same shared-memory
+    # window over the same background, at 1 and 2.
+    for scale in (1, 2):
+        pics = {}
+        for r in ("gles", "pixman"):
+            comp, ctl, cenv, log = comp_at(r, scale)
+            pr = None
+            try:
+                pr, w = opened(ctl, cenv, f"toplevel {W} {H} 3355aa")
+                mid = (int((w["x"] - 3) * scale), int((w["y"] + H // 2) * scale))
+                pic = lambda: png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+                wait_for(lambda: close(pixel(pic(), *mid), BLACK) and close(pixel(pic(), *corners_px(w, scale, 2)[0]), BACK), 5)
+                time.sleep(0.3)
+                pics[r] = (pic(), window(ctl), shape_of(ctl, w["id"]).get("radius_drawn"))
+            finally:
+                if pr:
+                    pr.close()
+                stop(comp, log)
+        (a, wa, ra), (b, wb, rb) = pics["gles"], pics["pixman"]
+        side = math.ceil(1.25 * R * scale) + 2
+        worst, at = 0, None
+        for (cx, cy), (sx, sy) in zip(corners_px(wa, scale, 0), ((1, 1), (-1, 1), (1, -1), (-1, -1))):
+            for j in range(-2, side):
+                for i in range(-2, side):
+                    x, y = cx + sx * i, cy + sy * j
+                    d = max(abs(p - q) for p, q in zip(pixel(a, x, y), pixel(b, x, y)))
+                    if d > worst:
+                        worst, at = d, (x, y, pixel(a, x, y), pixel(b, x, y))
+        print(f"MEASURE gles at {scale}: the shader's corners against the mask path's (pixman), {side}x{side} device pixels a corner: "
+              f"largest difference {worst} of 255{f' at {at}' if at else ''} (T377)", flush=True)
+        check(wa == wb and ra == rb == R and worst <= 40,
+              f"gles at {scale}: the shader's corners are the mask path's within 40 of 255 (largest {worst}), radius_drawn {ra} and {rb} (T377)")
+
+
 def stuck(renderer, target, work):
     """D202 point 2: a window whose app is not answering is darkened, with a
     spinner, and moves from anywhere in it (not fullscreen); with the styled
@@ -7569,7 +7696,7 @@ def main():
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, cursors, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, corners_any, cursors, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     else:
