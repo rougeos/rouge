@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T03:29Z
+updated: 2026-12-22T03:44Z
 ---
 
 ## Goal
@@ -345,3 +345,12 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - G7: drawnOn, the typed keys read back, a Japanese double-click on the demo's new field, ours reading the cursor theme; the cursor step's room; the strip's zone wait and timing; the first windows' places in order.
   - main merged in (T320).
 - 2026-12-22T03:29Z G7, for the next pin (kit coordinator's ruling on the strip's zone): the strip starts with KIT_SHELL_TRACE=1 from an /etc/rouge/shell.d copy of its piece file, and the evidence gives its start beside ours' (ours' lines on it, its traced surface, first-frame lines, usable area, READY), in the journal's monotonic time. Committed locally, not pushed.
+- 2026-12-22T03:38Z kit/t299-demo-ja run 50961717861: the jobs that count passed (arm64 build, unit-pictures, conformance, three behaviour shards); x86_64 green so far. Reported to the kit coordinator for landing.
+- 2026-12-22T03:42Z kit/t299-demo-ja merged with main after localization stage 2: head 0b97b98f.
+  - Remote machine on that head: tsc clean, lock check clean, the demo's 18 conformance checks pass, and the Japanese field's double-click reads 東京X東京東京東京.
+  - Reported to the kit coordinator for landing.
+- 2026-12-22T03:43Z The next pin's commit is named: main at 3c5ef172, with the scroll fix, the touchpad's settings, cursor recognition, the hot-spot fix, the renderer update, localization stage 2 and the demo's Japanese field (landed on a merged head checked on the build machine: type check, lock check, 18 conformance checks, the double-click). The rounded corners are not in it; they come with the pin after, once seen on a real GPU. The image agent pushes once, no job named.
+- 2026-12-22T03:44Z Pushed base/kit-pins 9edc853c at 03:43:46Z with no job named: full run 50965668633.
+  - The five pins at 3c5ef172: the renderer update, cursor recognition and the theme flag, the hot-spot fix, touchpad settings, localization stage 2 and the demo's Japanese field.
+  - node-host's run-time dependencies and licence step for the renderer update; the --cursor-theme line; G7's new readings (drawnOn, typed keys read back, Japanese double-click, cursor recognition, the strip's trace) and its fixes.
+  - The branch's first push was 22:44:05Z on 2026-12-21.

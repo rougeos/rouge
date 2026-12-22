@@ -5,7 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:24Z
+updated: 2026-12-22T03:42Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
 ---
@@ -89,3 +89,4 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - The new rule on localized text applies to the prototype's words (now in a local strings table); asked the coordinator whether to convert now or after the owner's choice.
 - 2026-12-22T03:24Z The prototype keeps its words in a local table of strings, from before the localization package was on main. Ruled by the coordinator: it is converted to the localized form once the owner has chosen the organization, as the first step of verification, not in the middle of the round (it touches every file the owner is looking at, with nothing they would see change). Screens added during the round are written localized from the start.
 - 2026-12-22T03:24Z Coordinator: the text is converted to localized form (Tr, t, no strings table) once the owner has chosen the organization, as the first step of verification. New screens added in the round are written localized from the start.
+- 2026-12-22T03:42Z Sent the apps coordinator (T398, pages owned by system components) the design's model and search's static fields; told the coordinator the contribution model leaves the layout as it is.

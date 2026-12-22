@@ -80,6 +80,7 @@ reference; the parts dated in their text are records.
 | [proposals/controls-inventory.md](proposals/controls-inventory.md) | Which controls to build next: SwiftUI's standard controls and its fancier pieces (the animated number, symbol effects, gauges) against the library and the renderer, in six groups for the owner to choose from (T177, 2026-12-18) |
 | [proposals/drag-constraints.md](proposals/drag-constraints.md) | How an app declares where a dragged element may go, after Floating UI: an ordered list of small constraints the interface thread evaluates, the place it gives sent back to the app, fourteen cases written with it, the migration of `follow`; for the owner's choice (D206, T135, 2026-12-21) |
 | [proposals/interface-thread-code.md](proposals/interface-thread-code.md) | Whether code the app writes can run on the interface thread (JavaScript worklets, Rust functions): our threads, what others do, five ways with their costs, and a spike measuring calls on the main thread's own JavaScript engine; for the owner's choice (D206, T135, 2026-12-21) |
+| [proposals/hybrid-components.md](proposals/hybrid-components.md) | Hybrid apps: components written in Rust inside an app and used typed from TSX; what a developer writes, three places the component could run, four ways to produce its TypeScript types, loading and shipping its native part, the path to an all-Rust app, a prototype of the type generation; for the owner's choice (T395, 2026-12-22) |
 
 ## The design language
 

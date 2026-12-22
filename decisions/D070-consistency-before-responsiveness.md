@@ -18,6 +18,10 @@ Where the framework must choose between showing a frame late and showing a frame
 
 **Status:** decided on 2026-12-15 by the owner, as a principle for the app framework. Where exactly it applies beyond lists is being worked out (Q85).
 
+**Application to SQLite, 2026-12-21.** The owner confirmed that a successful local commit must be visible synchronously in the next render. Identical live requests share work automatically. A list and its count should change together on the first update after a click (T391, T396).
+
+> The sync part is really important, as it gives UI apps a much better feel when everything updates in a single cycle after a click.
+
 ## Context
 
 The React side of the framework runs the app's JavaScript on a worker thread while the renderer draws on the main thread (D59, spec 13 section 4). That keeps drawing and animation going while JavaScript is busy, and it also means the two can disagree for a moment. The owner met the first visible case in the canvas: scrolling a list of 10,000 rows showed blank spaces that filled in afterwards, because scrolling did not wait for the rows React had yet to render. Told that the fix could be an asynchronous list made as good as possible, or a design in which the frame waits, the owner chose.

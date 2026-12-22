@@ -17,6 +17,7 @@ import type { CompiledStyle, HostNode, KeyDownEvent, TrackEvent } from "@rouge-k
 import { tiwi } from "@rouge-kit/style";
 import type { FC, ReactNode, Ref } from "react";
 import { PressableContext, usePressable } from "./usePressable.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -24,7 +25,7 @@ import { PressableContext, usePressable } from "./usePressable.ts";
 
 export interface PressableProps {
   /** Its accessible name. */
-  readonly label: string;
+  readonly label: Text;
   /** Its role, where it is not a button. */
   readonly role?: "button" | "tab";
   /** Takes no input and is skipped by Tab. */

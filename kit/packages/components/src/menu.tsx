@@ -5,6 +5,7 @@ import { MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
 import { useAnchorKey, useHold } from "./menu-hold.ts";
 import { MenuList } from "./menuList.tsx";
 import { PressableContext } from "./usePressable.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -12,7 +13,7 @@ import { PressableContext } from "./usePressable.ts";
 
 export interface MenuProps {
   /** The popup's accessible name (usually the trigger's). */
-  readonly label: string;
+  readonly label: Text;
   readonly entries: MenuEntry[];
   /** Along the trigger's bottom edge: its start (default), centre or end. */
   readonly align?: "start" | "center" | "end";

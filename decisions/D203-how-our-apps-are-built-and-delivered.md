@@ -9,6 +9,7 @@ superseded_by: []
 refined_by: [D191]
 refines: [D21, D73]
 specs:
+  - specs/10-reactive-data.md
   - specs/13-app-framework.md
   - specs/03-app-model.md
   - specs/17-first-party-apps.md
@@ -19,9 +20,7 @@ specs:
 
 Our own apps live in this repository, in a top-level `apps` folder. Apps installed from the store
 share one copy of the app framework, which we deliver and sign as a Flatpak that apps depend on.
-The desktop's own pieces, Settings and Files ship in the OS image, not as Flatpaks. They are
-written in TSX for now, with Node in the image, and move to Rust later, "when we've built
-confidence". How the app store is delivered is not decided.
+The desktop's own pieces, Settings and Files ship in the OS image, not as Flatpaks. They can start in TSX with Node in the image. The owner named Files and the store as candidates for a later Rust rewrite. How the app store is delivered remains open.
 
 **Status:** decided on 2026-12-21 by the owner, on a proposal by the desktop's coordinator that
 the base system's coordinator had read and agreed with. The answer came in two parts the same day
@@ -95,6 +94,12 @@ The owner confirmed the source layout and distribution on 2026-12-21 (T118).
 
 The individual apps and the shared framework are separate packages. The registry format, signing process and trust setup remain open in T245.
 
+The owner also clarified the language choice for apps (2026-12-21, T392).
+
+> Apps can be JS for now if it helps with quick iteration time, but the core apps, mainly files and store, might end up being rewritten in rust at some point so that we don't have to ship node outside of flatpak.
+
+This explains the aim behind a possible rewrite. It sets no date and leaves the store's packaging open. The [data model](../specs/10-reactive-data.md) describes how to preserve existing user data across a change of language.
+
 ## How it is read
 
 - **1.** Our apps live in this repository, in a top-level `apps` folder beside `kit/`, the
@@ -117,7 +122,7 @@ The individual apps and the shared framework are separate packages. The registry
   desktop" is read as shipped with the OS, which carries the desktop; that is the coordinator's
   reading, stated to the owner in the question asked back on T244. **Files** ships in the image
   too ("Files yes").
-- **Rust, and when.** The first answer named pure Rust for what the image ships, so that Node is
+- **Rust, and when (original direction on T244, qualified above for apps in T392).** The first answer named pure Rust for what the image ships, so that Node is
   not needed outside the Flatpak's dependencies. The second set the order: what ships in the image
   is written in TSX for now, with Node in the image, and moves to Rust later ("We'll move things
   to Rust later when we've built confidence"). No work on the Rust interface is started for this
