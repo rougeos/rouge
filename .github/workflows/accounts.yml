@@ -64,7 +64,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.mode == 'full' && (inputs.parts || '["O","A","B-power","B-restart","B-frontend","CDE","F","P-power-1","P-power-2","P-power-3","P-kill-1","P-kill-2"]') || '["O","short-1","short-2","short-3"]') }}
+        part: ${{ fromJSON(inputs.mode == 'full' && (inputs.parts || '["O","A","B-power","B-restart","B-frontend","CDE","F","P-power-1","P-power-2","P-power-3","P-kill-1","P-kill-2"]') || '["O","short-1","short-2","short-3","CT"]') }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Harness rules
@@ -129,16 +129,16 @@ jobs:
           # (185 s), which ran in O. O ended last in every run, 4 to 8
           # minutes after the next job (base runs 50801208804 to
           # 50915238670); each part boots a machine of its own. CT, the
-          # containers (task T215; 389 s in base run 50943916461, before
-          # CT9 was added), goes in short-1, the shortest job after a build
-          # (21.6 minutes in base run 50953214811, short-2 22.0, short-3
-          # 23.6, O 24.8).
-          short-1) args=(--parts P-power,A,F4,CT --short) ;;
+          # containers (task T215; 414 s in base run 50960151244), is a job
+          # of its own after a build, so that it lengthens none of these
+          # (in short-1 it made that job 32.1 minutes, against 21.6 to 24.8
+          # for the others), and in O with mode full.
+          short-1) args=(--parts P-power,A,F4 --short) ;;
           short-2) args=(--parts B-power,F,B-frontend --short) ;;
           short-3) args=(--parts P-kill,CDE,B-restart,SV --short) ;;
           # The ordinary path, then the Flatpak tests (F1 to F3, F5 to F7,
-          # spec 03); after a build F4, SV and CT are in short-1 and short-3,
-          # by hand (mode full) here.
+          # spec 03); after a build F4 and SV are in short-1 and short-3 and
+          # CT in a job of its own, by hand (mode full) here.
           O) if [ "${{ inputs.mode }}" = full ]; then args=(--parts O,FP,F4,SV,CT); else args=(--parts O,FP); fi ;;
           *) args=(--parts "${{ matrix.part }}") ;;
         esac
@@ -203,6 +203,19 @@ jobs:
           python3 -c 'import json,sys; [print(r["id"], r["result"]) for r in json.load(open(sys.argv[1]))]' "$f"
         done | tee out/all-results.txt
         { echo '```'; cat out/stress-results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        # CT writes no stress line: each of its tests must have a result
+        # whenever it ran (its own job, or O with mode full).
+        ct_ran=
+        case "${{ inputs.mode }}" in full) ct_in="CT O" ;; *) ct_in="CT" ;; esac
+        if [ -z '${{ inputs.parts }}' ]; then ct_ran=1; fi
+        for p in $(echo '${{ inputs.parts }}' | tr -d '[]" ' | tr ',' ' '); do
+          for q in $ct_in; do if [ "$p" = "$q" ]; then ct_ran=1; fi; done
+        done
+        if [ -n "$ct_ran" ]; then
+          for t in CT1 CT2 CT3 CT4 CT5 CT6 CT7 CT8 CT9; do
+            grep -q "^$t " out/all-results.txt || missing="$missing $t"
+          done
+        fi
         if [ -n "$missing" ]; then echo "parts with no result:$missing" | tee -a out/stress-results.txt; exit 1; fi
         if grep -v '^#' out/stress-results.txt | grep -vq 'verdict=pass '; then echo "a part did not pass"; exit 1; fi
         # Every judged test must pass (O22 included since Q144 was closed: spec 26 section 6.6); O27 and F8

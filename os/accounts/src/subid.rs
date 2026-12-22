@@ -235,6 +235,8 @@ pub fn note_given(records: &[Record]) -> Res<()> {
 /// the list, and put it on the list, in one step under the list's lock (two
 /// creations at once never choose the same ID). An error if no ID is free
 /// or the list cannot be read or written: the account is then not created.
+/// An ID reserved by a creation that failed stays reserved until the next
+/// start (only root can ask for a creation, and the block holds 1023).
 pub fn take(used: &[u32]) -> Res<u32> {
     with_list(|l| {
         let mut all = l.given()?;

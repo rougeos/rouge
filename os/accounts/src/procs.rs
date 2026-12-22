@@ -99,44 +99,77 @@ fn systemctl(args: &[&str]) {
 
 /// End every program of the user: SIGTERM to the user's slice and to every
 /// process with the user's ID or a subordinate ID of the user's, up to 5
-/// seconds' grace, then SIGKILL, then the slice is stopped. Returns how many
-/// processes were running.
+/// seconds' grace, then SIGKILL, then the slice is stopped and listed once
+/// more; anything started meanwhile is ended the same way, within the same
+/// 15 seconds. Returns how many processes were running.
 pub fn end_programs(ids: Ids) -> Result<usize, String> {
-    let uid = ids.uid;
+    struct Real(Ids, Instant);
+    impl Ending for Real {
+        fn list(&mut self) -> Result<Vec<i32>, String> { pids_of(self.0) }
+        fn systemctl(&mut self, args: &[&str]) { systemctl(args) }
+        fn signal(&mut self, pids: &[i32], sig: i32) { signal(self.0, pids, sig) }
+        fn now(&self) -> Duration { self.1.elapsed() }
+        fn pause(&mut self) { std::thread::sleep(Duration::from_millis(50)) }
+    }
+    end_with(&mut Real(ids, Instant::now()), ids.uid)
+}
+
+/// What the ending loop does to the system (a fake one in the tests).
+trait Ending {
+    fn list(&mut self) -> Result<Vec<i32>, String>;
+    fn systemctl(&mut self, args: &[&str]);
+    fn signal(&mut self, pids: &[i32], sig: i32);
+    fn now(&self) -> Duration;
+    fn pause(&mut self);
+}
+
+fn end_with(e: &mut dyn Ending, uid: u32) -> Result<usize, String> {
     let slice = format!("user-{uid}.slice");
-    let first = pids_of(ids)?;
-    systemctl(&["kill", "--kill-whom=all", "--signal=SIGTERM", &slice]);
-    signal(ids, &first, libc::SIGTERM);
+    let user = format!("user@{uid}.service");
+    let first = e.list()?;
+    e.systemctl(&["kill", "--kill-whom=all", "--signal=SIGTERM", &slice]);
+    e.signal(&first, libc::SIGTERM);
     // The grace and the limit are counted from here, after the first
     // systemctl call (which may take up to 10 s); the limit is only met
     // after a listing that followed the SIGKILL.
-    let start = Instant::now();
-    let mut killed = false;
+    let start = e.now();
+    let mut termed: Vec<i32> = first.clone();
+    let (mut killed, mut stopped) = (false, false);
     loop {
-        let pids = pids_of(ids)?;
+        let pids = e.list()?;
         if pids.is_empty() {
-            break;
+            if stopped {
+                return Ok(first.len());
+            }
+            // Nothing is left in it, so this returns at once; then one more
+            // listing, for anything it started meanwhile (a socket's or a
+            // timer's activation), which goes round this loop again.
+            e.systemctl(&["stop", &user, &slice]);
+            stopped = true;
+            continue;
         }
-        if killed && start.elapsed() > Duration::from_secs(15) {
-            return Err(format!("processes of uid {uid} or its subordinate IDs still running after 15 s: {pids:?}"));
+        stopped = false;
+        let since = e.now().saturating_sub(start);
+        if killed && since > Duration::from_secs(15) {
+            return Err(if pids.iter().all(|p| !first.contains(p)) {
+                format!("processes of uid {uid} or its subordinate IDs started during the sign-out: {pids:?}")
+            } else {
+                format!("processes of uid {uid} or its subordinate IDs still running after 15 s: {pids:?}")
+            });
         }
-        if !killed && start.elapsed() > Duration::from_secs(5) {
-            systemctl(&["kill", "--kill-whom=all", "--signal=SIGKILL", &slice]);
+        if !killed && since > Duration::from_secs(5) {
+            e.systemctl(&["kill", "--kill-whom=all", "--signal=SIGKILL", &slice]);
             killed = true;
         }
         if killed {
-            signal(ids, &pids, libc::SIGKILL);
+            e.signal(&pids, libc::SIGKILL);
+        } else {
+            let new: Vec<i32> = pids.iter().copied().filter(|p| !termed.contains(p)).collect();
+            e.signal(&new, libc::SIGTERM);
+            termed.extend(new);
         }
-        std::thread::sleep(Duration::from_millis(50));
+        e.pause();
     }
-    // Nothing is left in it, so this returns at once.
-    systemctl(&["stop", &format!("user@{uid}.service"), &slice]);
-    // Anything started meanwhile (a socket's or a timer's activation).
-    let left = pids_of(ids)?;
-    if !left.is_empty() {
-        return Err(format!("processes of uid {uid} or its subordinate IDs started during the sign-out: {left:?}"));
-    }
-    Ok(first.len())
 }
 
 #[cfg(test)]
@@ -182,5 +215,53 @@ mod tests {
     fn a_proc_that_cannot_be_read_is_an_error() {
         let ids = Ids { uid: 1000, sub: None };
         assert!(pids_in(std::path::Path::new("/nonexistent-proc-for-test"), ids).is_err());
+    }
+
+    /// A fake system: `listings` are given in turn (the last one again and
+    /// again), and each pause moves the clock on by a second.
+    struct Fake {
+        listings: Vec<Vec<i32>>,
+        at: usize,
+        clock: u64,
+        did: Vec<String>,
+    }
+
+    impl Ending for Fake {
+        fn list(&mut self) -> Result<Vec<i32>, String> {
+            let l = self.listings[self.at.min(self.listings.len() - 1)].clone();
+            self.at += 1;
+            Ok(l)
+        }
+        fn systemctl(&mut self, args: &[&str]) { self.did.push(args.join(" ")) }
+        fn signal(&mut self, pids: &[i32], sig: i32) {
+            if !pids.is_empty() {
+                self.did.push(format!("signal {sig} {pids:?}"))
+            }
+        }
+        fn now(&self) -> Duration { Duration::from_secs(self.clock) }
+        fn pause(&mut self) { self.clock += 1 }
+    }
+
+    fn fake(listings: &[&[i32]]) -> Fake {
+        Fake { listings: listings.iter().map(|l| l.to_vec()).collect(), at: 0, clock: 0, did: vec![] }
+    }
+
+    #[test]
+    fn a_process_started_during_the_stop_is_ended_too() {
+        // First listing, then empty, then the stop starts 77, which ends.
+        let mut f = fake(&[&[10], &[], &[77], &[], &[]]);
+        assert_eq!(end_with(&mut f, 1000), Ok(1));
+        assert_eq!(f.did.iter().filter(|d| d.starts_with("stop")).count(), 2, "{:?}", f.did);
+        assert!(f.did.contains(&format!("signal {} [77]", libc::SIGTERM)), "{:?}", f.did);
+    }
+
+    #[test]
+    fn a_process_that_outlives_the_bound_is_an_error() {
+        let mut f = fake(&[&[], &[77]]);
+        let e = end_with(&mut f, 1000).unwrap_err();
+        assert!(e.contains("started during the sign-out"), "{e}");
+        assert!(f.clock > 15 && f.did.iter().any(|d| d.contains("SIGKILL")), "{:?}", f.did);
+        let mut f = fake(&[&[10]]);
+        assert!(end_with(&mut f, 1000).unwrap_err().contains("still running after 15 s"));
     }
 }
