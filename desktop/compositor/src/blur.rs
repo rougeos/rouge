@@ -1147,12 +1147,12 @@ fn programs(r: &mut GlesRenderer) -> bool {
     }
     let off = || UniformName::new("off", UniformType::_2f);
     let made = (|| -> Result<Programs, String> {
-        let down = r.compile_custom_texture_shader(&shader(DOWN), &[off()]).map_err(|e| e.to_string())?;
-        let up = r.compile_custom_texture_shader(&shader(UP), &[off()]).map_err(|e| e.to_string())?;
-        let last = r.compile_custom_texture_shader(&shader(LAST), &[off(), UniformName::new("sat", UniformType::_1f)]).map_err(|e| e.to_string())?;
+        let down = r.compile_custom_texture_shader(shader(DOWN), &[off()]).map_err(|e| e.to_string())?;
+        let up = r.compile_custom_texture_shader(shader(UP), &[off()]).map_err(|e| e.to_string())?;
+        let last = r.compile_custom_texture_shader(shader(LAST), &[off(), UniformName::new("sat", UniformType::_1f)]).map_err(|e| e.to_string())?;
         let cut = r
             .compile_custom_texture_shader(
-                &shader(CUT),
+                shader(CUT),
                 &[UniformName::new("to_px", UniformType::Matrix3x3), UniformName::new("rect", UniformType::_4f), UniformName::new("radii", UniformType::_4f)],
             )
             .map_err(|e| e.to_string())?;
@@ -1468,7 +1468,7 @@ pub mod cpu {
         let m = hs.0.min(hs.1);
         let pill = r >= m;
         let e = if pill { m } else { (1.25 * r).min(m) };
-        let n: f32 = if pill { 2.143_546_9 } else { 2.828_427_1 };
+        let n: f32 = if pill { 2.143_546_9 } else { 2.828_427 };
         let q = (hs.0 - p.0.abs(), hs.1 - p.1.abs());
         let v = (e - q.0, e - q.1);
         if v.0 <= 0.0 || v.1 <= 0.0 || e <= 0.0 {

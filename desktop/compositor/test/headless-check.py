@@ -9986,7 +9986,8 @@ def materials(renderer, target, work):
     is that colour, so each picture is known in advance: the client's tint
     over the colour with its saturation raised (blur.rs, SATURATION), where
     the blur is drawn; the tint over the colour itself where it is not.
-    Light, dark and off at scale 1 and 2; the set pending until a commit;
+    Light, dark and off at scale 1, 2 and 1.5, with the window's corner band
+    (the test painter's corners, as the product's); the set pending until a commit;
     a rectangle's own corners; a popup; the bounds as protocol errors; a
     client gone; the idle line; the bound on a client with many materials;
     and (pixman) one blur's time at scale 2, recorded and not judged. Each
@@ -9994,6 +9995,7 @@ def materials(renderer, target, work):
     BG = (0x40, 0x70, 0xa0)
     LIGHT, DARK = "ccffffff", "c21e1e1e"
     probe_bin = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
     size0 = SIZE
 
     def saturate(c):
@@ -10017,7 +10019,8 @@ def materials(renderer, target, work):
         SIZE = (round(size0[0] * scale), round(size0[1] * scale))
         try:
             comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-material-s{scale}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
-                                         ("--no-shell-folders", "--scale", str(scale), "--shell", f"{probe_bin} --connect {sock}"))
+                                         ("--no-shell-folders", "--scale", str(scale), "--shell", f"{probe_bin} --connect {sock}",
+                                          "--shell", f"{tp} --set s --design-shadow"))
         finally:
             SIZE = size0
         return rt, listener, comp, ctl, cenv, log
@@ -10079,7 +10082,25 @@ def materials(renderer, target, work):
                 p("material win commit")
                 ok, got = becomes(cx, cy, on)
                 check(ok, f"{name}: {look}: committed, the tint over the saturated blur: {got}, want {on} (picture)")
-                if look == "light":
+                if look == "dark":
+                    # The window's corner band: where the window's own edge
+                    # and the material's cut are both anti-aliased, the
+                    # saturated blur (bluer than the background here) must
+                    # not show past the tint. A rim of it is a cut that is
+                    # not where the window's corner is drawn.
+                    rows = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+                    x0, y0, n = round(w["x"] * scale), round(w["y"] * scale), round(12 * scale)
+                    blue = max(rows[y][x * 4 + 2] for y in range(y0, y0 + n) for x in range(x0, x0 + n))
+                    seen = f"{name}: dark: the corner band's bluest pixel {blue}, the background's {BG[2]} (corners)"
+                    if renderer == "pixman" and scale != int(scale):
+                        # Recorded, not judged: on the cpu painter at a
+                        # fractional scale the window's corners come from
+                        # the painter's pieces resampled, soft already
+                        # without the material (T563).
+                        print(f"    NOTE {seen}, recorded", flush=True)
+                    else:
+                        check(blue <= BG[2] + 6, seen)
+                if look == "light" and scale != 1.5:
                     # The idle line: at rest, no frame and no blur.
                     time.sleep(0.3)
                     f0, b0 = frames(ctl), stats()["blurs"]
@@ -10179,7 +10200,7 @@ def materials(renderer, target, work):
             stop(comp, log)
             listener.close()
 
-    for scale in (1, 2):
+    for scale in (1, 2, 1.5):
         run_at(scale)
 
 

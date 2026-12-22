@@ -228,15 +228,19 @@ slower CPU than the build machine's for pixman.
 - What a developer writes names neither. Ruled: nothing new for developers; the users are the
   library's own window frame and, later, the root of a menu's own surface (T535). Built only once
   T061 is on `main`, on top of it.
-- Proposed names, for the coordinator's ruling before they are written:
-  - `isWindowMaterial`, a boolean prop of the core's view vocabulary (a predicate, as the
-    component rules ask): "this element's material is the window's". The backend turns the
-    element's rounded rectangle into the window's `set_rects`. Not exported by the components'
-    public props; the frame and a menu's root set it.
-  - `material:`, a style variant at the rank of `dark:` and `inactive:` (a platform state the
-    styles read, as those two are): on when the compositor draws the material behind the window.
-    The chrome's class is then `bg-chrome material:bg-material`: opaque by default, translucent
-    only when the blur is there, so a compositor that does not offer it never shows a bare tint.
+- The names, as ruled (written on `kit/t530-material-app`):
+  - `isWindowMaterial`, a boolean prop of the core's view vocabulary: "this element's background
+    is the window's material". After each frame the backend tells the compositor the marked
+    elements' rectangles as drawn (whole points, at most 16, radius 0: the compositor cuts them
+    to the window's outline). The frame sets it on an app window's unified layout.
+  - `translucent:`, a style variant at the rank of `dark:` and `inactive:` (a platform state the
+    styles read): on when the compositor says it draws the blur. The chrome's class is
+    `bg-chrome translucent:bg-material`: opaque by default, translucent only when the blur is
+    there, so a compositor that does not offer it never shows a bare tint.
+- The renderer accessor (`rune::wayland_surface()`, and a popup's, for T535) is one patch,
+  checked against the renderer at the pin before the coordinator lands it on the fork; until
+  the pin carries it, the app's branch builds against a patched copy (a temporary `[patch]`
+  that never lands).
 
 ## 10. Open
 
