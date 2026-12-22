@@ -47,4 +47,4 @@ The orchestrator's observations, none decided.
 
 - The vision: [specs/00-vision.md](../specs/00-vision.md).
 - Open design: tracker Q165; board task T112.
-- Refined by D501 (restoring work in apps: the app's side, and apps and windows after a restart), the apps coordinator's record.
+- Refined by [D501](D501-restoring-work-in-apps.md) (restoring work in apps: the app's side, and apps and windows after a restart), the apps coordinator's record.
