@@ -5,7 +5,7 @@ status: in-progress
 owner: app-launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:41Z
+updated: 2026-12-22T20:04Z
 ---
 
 ## Goal
@@ -58,3 +58,23 @@ Their guess, not confirmed: the window's close reaches the reconciler before the
   - Head and lines sent to the kit coordinator.
 - 2026-12-22T19:40Z checked: The fix, with the kept window state consistent after such a close
 - 2026-12-22T19:41Z The fix passed its remote job with every case the coordinator asked for: eight new lines on each compositor that fail on main and pass at the fix, among them a close and a second start both before the first render (one window, shown at the render) and an app that is not kept, which is now told of its close. The word for the workflow run is given.
+- 2026-12-22T19:42Z Workflow run 51152090826 started at b357b800 (main merged, ecc6c8b1; the lifetime part's 39 s in kit/docs/ci.md). The head was sent to the apps coordinator, for early.py to be tried before the landing.
+- 2026-12-22T19:44Z The apps coordinator's review found two things in the fix, both accepted by the coordinator: a launch that is only an action cleared a close no window had claimed, and a second start before the first render let a close go untold. Ruled: an action that shows nothing leaves the close standing; every close is told once, with no exception. Both get cases by both routes; the run in flight no longer decides the landing.
+- 2026-12-22T19:48Z The two points of the apps coordinator's review (#2925), as the kit coordinator settled them (#2926):
+  - an action held with an early close no longer clears it; an activate held after the close no longer skips its onClose.
+  - Change 2bff8452 (pushed [skip ci], so the run in flight is not cancelled):
+  - launches after an early close are held until the first <Window> has been told (onClose, once) and that render committed, then reach onLaunch in order;
+  - the window is never asked for in between, so nothing flashes: it is mapped once, when a launch shows it.
+  - Checks: held-start and held-bus now assert onClose exactly once and before every launch; new held-echo and held-show, by the launcher's start and the bus's (an action has only the bus's route); a react unit test of the four held orders against a fake host.
+  - Remote job 20261222-194834-5665.
+- 2026-12-22T19:59Z Job 20261222-194834-5665 at 2bff8452: lifetime 45 PASS, 0 FAIL in each round; launches and closing 39 PASS, 0 FAIL; react unit tests 16 of 16.
+  - Its comparison with main did not run: git could not check out in that slot, which is also why it ended with exit 128.
+  - The apps coordinator found a gap (#2971): Files registers onLaunch before the first commit, so a second activate reached it before the close was told.
+  - c3e25ba1 fixes it: launches are held from the close itself, and a commit with no <Window> releases them. The unit test now covers Files' order.
+  - Job 20261222-195941-a21a.
+- 2026-12-22T20:01Z The fix is in its third form (c3e25ba1): an early close holds the launches that come after it until the app has been told, by its first commit's window or not at all when that commit has none. Found by the apps side: Files registers its launch handler before its first commit, and the second form let an activate reach it before the close was told.
+  - The apps side's probe with the real Files start passes on c3e25ba1 (8 of 8 unit cases, 4 of 4 Files sequences); it failed on the second form.
+  - Read whole by the coordinator, design accepted, three cases asked before the run: the hold must end when the holding window is unmounted before it was told; strict mode's double mount; three pieces of state that should live with the rest.
+- 2026-12-22T20:04Z Job 20261222-195941-a21a passed at c3e25ba1: react unit tests 20 of 20; lifetime 45 PASS, 0 FAIL in each round; launches and closing 39 PASS, 0 FAIL.
+  - Landing head 52a06db3 (main merged), pushed with [x86_64-now]: kit workflow run 51156778952; the desktop run 51156778871 passed.
+  - Head sent to the apps coordinator for early.py.

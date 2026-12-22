@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:40Z
+updated: 2026-12-22T20:06Z
 ---
 
 ## Goal
@@ -133,3 +133,22 @@ What is not known yet and comes first, as a short written design: where each val
   - Head 74dd2c5d sent to the coordinator.
 - 2026-12-22T19:39Z Correction: the compositor branch's head is 983b3aff.
 - 2026-12-22T19:40Z The second security reading's new fault (a stale record of a kept key swallowing a later release) is fixed by construction: one record of where each press went, written at every press and read at its release. The coordinator read the change in the key handling whole; four unit tests fail without it. At today's Smithay pin the seat itself absorbs the second press, so the fault could not occur through it; the record keeps that true if Smithay changes. Job passed: 109 unit tests, headless on both painters. The desktop workflow is started on 983b3aff for the landing.
+- 2026-12-22T19:42Z Framework side: the Caps Lock pill in the running bar, kit/t555-bar-regions at 76f9bf5a, main merged.
+  - Remote job 20261222-194032-f817 passed: npm ci, the addon, tsc, and the behaviour checks shell and menubar.
+  - New checks: menubar.passes-presses-under-the-bar and menubar.caps-lock-pill; menubar.shown reads the 126 pt surface.
+  - Not done: the frame-time measure of the taller surface, and the owner's look on the real desktop.
+- 2026-12-22T19:42Z The framework side is written: the Caps Lock pill shows in the running bar, centered under it, growing out of the bar as in the prototype the owner accepted; the bar's surface is taller with presses passing through under the bar. Its remote job passed (the pill shown, changed in place and gone; a button under the surface still pressed). Before its run the coordinator asked for the frame-time cost of the taller surface on both painters, and for the pill's place rounded to a whole point. Known limit: the bar cannot read Reduce Motion yet.
+- 2026-12-22T19:51Z The compositor's side is on main as 939fa83e, after the coordinator read the desktop run 51151782600 (109 unit tests, the key steps on both painters, 2,524 PASS, 0 FAIL). No piece on main takes the keys yet, so nothing changes for a person until the bar's half lands.
+- 2026-12-22T19:57Z Fault of mine on the remote build machine: job 20261222-194907-2129 ran 'git worktree prune' inside slot 2's container.
+  - That pruned slot 2's own worktree metadata: every job since then on slot 2 fails at once with 'gitfile does not point to a valid repository' (three other agents' jobs included).
+  - Reported to the coordinator with the cause and the repair (recreate the slot's worktree on the host); no more remote jobs from me until it is repaired.
+  - The frame-cost measure is not yet run.
+- 2026-12-22T20:05Z The frame-cost measure, remote job 20261222-195944-ebf1, at 2560x1600 and scale 1.75, a window moving under the bar's clear part; median / worst ms a frame:
+  - pixman: 28 pt bar 4.05 / 7.84, 126 pt bar 7.42 / 11.89.
+  - gles on llvmpipe: 28 pt bar 0.23 / 5.75, 126 pt bar 0.27 / 3.06.
+  - Drawn in full, the medians: pixman 4.38 against 4.81, gles 3.32 against 4.09.
+  - The bar's buffer: 502 KB against 2.26 MB, worked out.
+  - Sent to the coordinator to decide; on the CPU painter the clear part costs.
+- 2026-12-22T20:06Z The bar's taller surface, measured (2560x1600 at scale 1.75, a window moving under its clear part): on the CPU painter 4.05 ms a frame with the 28 pt bar and 7.42 ms with the 126 pt one; on the GPU painter 0.23 against 0.27 ms, within noise.
+  - Decided by the coordinator: the bar lands with its 126 pt surface and the cost said in its README; the compositor is to draw only the part of a piece's surface that it has drawn into (T573). The grow-on-show alternative is not taken: it would put a wait in every overlay's first frame.
+  - The pill now sits on a whole point.
