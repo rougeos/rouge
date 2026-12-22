@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:56Z
+updated: 2026-12-22T05:03Z
 waiting: the owner
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
@@ -68,3 +68,4 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - The compositor was a binary already on that machine (built 2026-12-21 14:51 UTC), older than main: it has no 'scale' request, so the usable area was not read; the reservation is for the behaviour check after the design.
 - 2026-12-22T04:56Z The piece starts on Linux: built on the remote build machine from the branch and started as the only shell piece of our compositor, headless, at the laptop's scale. The coordinator looked at its picture: 49 pixels of black along the top (28 points at 1.75) with the clock at its end; no name (no feed yet) and no battery (none on that machine), as expected. First frame 1.1 s after its start, on the software GPU.
   - Not read there: the space it reserves (the compositor on that machine is an older build); that goes in the behaviour check after the owner's word.
+- 2026-12-22T05:03Z The compositor's side of the focus feed is on kit/t431-desktop-corners (df182928), not on main yet: the form agreed, a title cut at 512 characters and an app id at 255, the piece's end shut for writing. The bar's reader matches it (opened read-only, never writes).

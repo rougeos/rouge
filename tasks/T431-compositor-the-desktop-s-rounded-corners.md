@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:53Z
+updated: 2026-12-22T05:02Z
 ---
 
 ## Goal
@@ -25,7 +25,7 @@ And one thing a bar needs: which window has the focus (its app and its title), g
 
 ## Done when
 
-- [ ] With the setting on, the desktop's corners are round at any scale on both renderers, above the wallpaper and the windows and under the shell's overlays; a full-screen window is whole; off is today's picture exactly. Unit checks and the headless check, and the frame's cost measured.
+- [x] With the setting on, the desktop's corners are round at any scale on both renderers, above the wallpaper and the windows and under the shell's overlays; a full-screen window is whole; off is today's picture exactly. Unit checks and the headless check, and the frame's cost measured.
 - [ ] A piece of the shell learns the focused window's app and title as it changes; a process that is not a piece of the shell cannot.
 - [ ] Tried by the owner on the laptop through the trial compositor; their words recorded; the defaults set from what they settle on.
 - [ ] Checked by the coordinator and on main.
@@ -44,3 +44,9 @@ And one thing a bar needs: which window has the focus (its app and its title), g
   - Frame drawn in full at 1: pixman 0.62 ms on against 0.29-0.36 ms off; gles 1.18-1.36 on against 0.99-1.21 off.
   - Unit checks: the Rust coverage agrees with the shader's formula to under half a level; clippy is clean.
   - Found on the way, not mine: in the shrink way on pixman, the right and bottom edges land up to a pixel and a half from where gles puts them; noted in the README.
+- 2026-12-22T05:02Z checked: With the setting on, the desktop's corners are round at any scale on both renderers, above the wallpaper and the windows and under the shell's overlays; a full-screen window is whole; off is today's picture exactly. Unit checks and the headless check, and the frame's cost measured.
+- 2026-12-22T05:02Z Step 1 is green on desktop run 50976000370 (head 00183563): all four parts pass, 132 corner checks.
+  - On the runner, the frame drawn in full at 1: pixman 0.46 ms with the corners against 0.45 off; gles 2.99 against 2.66.
+  - The corners are within 1 of 255 of the curve at 1, 1.75 and 2 on both renderers; in the shrink way the largest difference is 48 and 49.
+  - Turning them on or off draws the output once in full (every element below moves in the scene's order). After that a frame is not whole: two pointer moves damage 912 pixels.
+  - Step 2 pushed: dfd4752d (the checks alone, seen failing on the base) and df182928 (the feed). On the build machine, focus_feed passes on both renderers, and shell, pieces and pieces_review are unchanged.

@@ -1,11 +1,11 @@
 ---
 id: T393
 title: Live queries with different table dependencies can miss a refresh
-status: in-progress
+status: done
 owner: live-query agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:43Z
+updated: 2026-12-22T05:05Z
 parent: T392
 ---
 
@@ -44,3 +44,9 @@ Small case from source review, to reproduce in a check
   - table dependencies are named by hand; a view hides the tables it reads (T393's counts_view). A check in development of the tables a statement really reads would catch a missing one.
   - a nested transaction that throws, is caught by the outer one, and the outer commits: the inner's partial writes are committed. The reference app does the same (it reuses the outer transaction, with no savepoint).
   - a bigint parameter makes the key's JSON.stringify throw (on main too).
+- 2026-12-22T05:04Z Run 50974460153 of the kit workflow on 613aabf6 (main merged at that time): green on every arm64 job. Shard jobs: behaviour-1 12m32s, -2 10m52s, -3 10m49s. For the coordinator to land.
+- 2026-12-22T05:05Z done
+
+## Result
+
+A live query's key now names its tables with its SQL and parameters, so two readers that name different tables no longer share work or miss a write, and rows are cached by table, column set and id. Each fault had a test that failed on main first. On main at 2744505b, read by the coordinator on run 50974460153.
