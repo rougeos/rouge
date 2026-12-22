@@ -501,7 +501,10 @@ sandbox (Q170, T276) is what narrows it.
    app. Refused callers are bounded instead: at most 100 questions about callers a second, for all
    of them (`MAX_QUESTIONS_PER_SECOND`, twice the calls the rate takes, so that callers within it
    never meet it), and a caller refused for who it is (another user's, a sandbox's) is not asked
-   about again.
+   about again. A program of the same person that floods calls it knows will be refused uses up
+   those 100 questions a second, and honest launches are answered `TooFast` meanwhile. The same
+   person can do worse by other means (end the app, take its name), which is why this is a limit
+   and not a fault.
 8. That the descriptor names the process that sends. `ProcessFD` names the process that
    connected, not one that was handed the socket later, and its group is read at each call, as it
    is then.

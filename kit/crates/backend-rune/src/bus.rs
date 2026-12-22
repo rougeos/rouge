@@ -416,7 +416,8 @@ impl Application {
             return Err(NotTaken::Refused(why, String::new()));
         }
         // Every caller that is not remembered costs a question: all of them together, at most
-        // MAX_QUESTIONS_PER_SECOND a second.
+        // MAX_QUESTIONS_PER_SECOND a second. One is counted even when closing has begun and no
+        // question is then asked (read() answers Ending first): harmless, the count only bounds.
         self.questions.lock().unwrap().allow(Instant::now()).map_err(|why| NotTaken::Refused(why, String::new()))?;
         let read = self.read(unique).ok_or(NotTaken::Ending)?;
         let cgroup = read.caller().map(|c| c.cgroup.clone()).unwrap_or_default();
