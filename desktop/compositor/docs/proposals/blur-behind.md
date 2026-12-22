@@ -192,9 +192,12 @@ slower CPU than the build machine's for pixman.
   So the bound is per frame and over every client together (blur.rs):
   - at most 32 materials blurred a frame (`BLURS_MAX`); more are drawn without, one log line;
   - at most two outputs' worth of area read and blurred a frame (`AREA_OUTPUTS`); past it a
-    material keeps its last picture (moved with its box) or is drawn without, and is owed: it is
-    blurred before the others in the next frames, so no material starves. One blur always goes
-    ahead, so a material larger than the budget still gets its picture;
+    material keeps its last picture (moved with its box) or is drawn without, and is owed. The
+    owed go first in the next frames, the longest owed first, as far as the budget goes. So a
+    client that keeps changing what is behind its own materials, every frame, cannot keep
+    another's blur from being served: an owed blur waits at most as many frames as the owed area
+    ahead of it takes budgets. One blur always goes ahead, so a material larger than the budget
+    still gets its picture;
   - at most four outputs' worth of pixels held in kept pictures, all materials together
     (`KEPT_OUTPUTS`, 64 MB at 2560x1600); past it the pictures of materials not in the frame go
     first, oldest first, then a material is drawn without. Pictures not used for a second go.
