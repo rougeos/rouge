@@ -1,4 +1,4 @@
-"""The inspect interface on a shell surface (T543, docs/protocol.md, "Inspect"), under the headless
+"""The inspect interface on a shell surface (T543, docs/backend.md, "The inspect interface"), under the headless
 session's compositor (sway): a top bar of test/app/shell.tsx (SHELL_TEST_MODE=inspect, 40 high,
 #c02040) holding a text, a button that counts presses, and from the first press a square that
 fades in over 3 s; beside it an ordinary window of the same app.

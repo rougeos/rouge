@@ -93,7 +93,7 @@ impl Action {
 }
 
 /// The requests that take a window take a shell surface in an app of shell surfaces
-/// (`docs/protocol.md`, "Inspect"; T543): `surface`, the surface's name. Without one they take
+/// (`docs/backend.md`, "The inspect interface"; T543): `surface`, the surface's name. Without one they take
 /// the window, or in an app of shell surfaces the one surface shown, and answer an error when
 /// none or several are. A `surface` in an app with a window is an error.
 pub trait Inspector: Send + Sync {

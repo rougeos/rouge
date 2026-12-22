@@ -332,7 +332,7 @@ impl Inspector for RuneInspector {
 
     fn snapshot(&self, path: &str, area: Option<[f32; 4]>, surface: Option<&str>) -> Result<(), String> {
         // The renderer draws no overlay to a picture of its own: a shell surface's picture is
-        // what the display shows there (kitapp.surface_picture, docs/protocol.md; T543).
+        // what the display shows there (kitapp.surface_picture, docs/backend.md; T543).
         if let Some(o) = overlay_for(surface)? {
             return Err(format!(
                 "snapshot of shell surface {o}: the app draws no picture of a shell surface; take what the display shows there (kitapp.surface_picture)"

@@ -119,7 +119,7 @@ class Inspect:
         return self.call("tree")
 
     # `surface`: in an app of shell surfaces, the surface's name; without one, the one shown
-    # (docs/protocol.md, "Inspect"; T543).
+    # (docs/backend.md, "The inspect interface"; T543).
     def act(self, id, action="press", surface=None):
         return self.call("act", id=id, action=action, **on(surface))
 
@@ -428,7 +428,7 @@ def surface_picture(app, surface, rect, path):
     (`[x, y, width, height]` on the display, which the caller knows from where it placed the
     surface: no request tells a surface's place on the display), checked against the surface's
     size in the inspect tree. Not the app's own render of the surface: the renderer draws no
-    picture of one (docs/protocol.md, "Inspect"; T543). Waits for the surface to be idle first."""
+    picture of one (docs/backend.md, "The inspect interface"; T543). Waits for the surface to be idle first."""
     app.inspect.idle(5, surface=surface)
     node = find(app.tree(), surface)
     if node is None or node.get("role") != "shellSurface":
