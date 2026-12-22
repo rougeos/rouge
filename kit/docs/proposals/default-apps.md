@@ -39,11 +39,15 @@ it while the saved choice stays the same. So two cases are written out, each wit
 (apps coordinator):
 - **A second capable app is installed after the first.** The kind then has no effective default
   unless the person or the image chose one, and the next open asks with the chooser. It does not
-  stay silently on the first app.
+  stay silently on the first app. This is our rule, not GIO's answer: asked for a kind's default
+  with no saved choice, GIO still names one app (OS coordinator, reading). So the entry point
+  computes it (a saved choice in the person's file or the image's list, else how many installed
+  apps declare the kind), and never reads it from GIO's default.
 - **An explicitly chosen app is removed while another is installed.** The saved choice stays in
-  the person's file: GIO skips a default that names an app no longer installed, and keeps its
-  line (OS coordinator, seen on the image). The next open asks before another app is used, and
-  a reinstall brings the choice back. That reinstall is a check of the desktop's suite.
+  the person's file: its line stays after the app is removed (OS coordinator, seen on the
+  image). That GIO then skips it is the OS coordinator's reading, not tried yet: the image had no
+  cache, so no app was listed for any kind. The next open asks before another app is used, and a
+  reinstall brings the choice back. That reinstall is a check of the desktop's suite.
 
 An `[Added Associations]` line is never taken as proof that an app can open a kind. `gio mime`
 writes one beside each default it sets, and it stays after the default moves on (OS
@@ -112,6 +116,11 @@ act, through this entry point or the portal (apps and OS coordinators).
   the image has the portal's frontend and no backend today (OS coordinator, read on the image),
   so the backend is ours to build, and the frontend's configuration naming it is a task of area
   `os`.
+- **When the chooser asks differs between the two paths.** For our entry point, the rule above
+  decides. For a sandboxed caller the portal's frontend decides, by its own rule (a default, how
+  often it was used, how many candidates). We choose which backend draws the chooser, but not
+  when the frontend asks: that would take a patch to the frontend, which is not carried (OS
+  coordinator).
 
 ## Settings
 
@@ -125,12 +134,17 @@ again after a change made elsewhere. How far this page goes is the owner's (T572
 
 ## What must never be reachable this way
 
-- **Opening never runs the file.** No app may declare an executable, a script or a desktop
-  entry as a kind it opens. `kit.opens` refuses them when the declaration is read, as it refuses
-  a malformed kind. T564's lint refuses them for every app in the image, whichever toolkit wrote
-  its entry (proposed by the OS coordinator; I lean yes, in both places).
-  - The kinds: `application/x-executable`, `application/x-sharedlib`, `application/x-shellscript`,
-    `application/x-desktop`, `application/vnd.flatpak.ref`, and their subclasses.
+- **Opening never runs the file.** A kind cannot tell an editor from a runner: a text editor
+  rightly opens a shell script to edit it, and a store rightly opens a Flatpak reference to show
+  the app, the person confirming. So (OS coordinator, narrowing its first proposal):
+  - T564's lint refuses, for the image's entries only, `application/x-executable`,
+    `application/x-sharedlib` and `application/x-desktop`: nothing in an image should handle
+    those. It reads the image's entries only; a Flatpak the person installs is not in it, and
+    what it does with a script stays inside its sandbox.
+  - `kit.opens` refuses the same three for our apps.
+  - Scripts and store references may be declared. "Opening never runs a file, and never
+    installs anything without the person" is then a rule for the app that receives it, reviewed
+    for each app of ours that declares such a kind.
 - **A sandboxed app** opens a local file only by a descriptor it already holds (the portal's
   `OpenFile`), never by a path (OS coordinator, from upstream's behaviour).
 - **No app can make itself the default.** No portal call sets one, and the person's
@@ -172,7 +186,7 @@ Two others were weighed and set aside:
   - the MIME cache (T564);
   - the portal frontend's configuration naming our chooser, once the design is accepted;
   - the image's defaults list and its two lint lines, when two apps declare one kind;
-  - the lint refusing the kinds above;
+  - the lint refusing the three kinds above, for the image's entries;
   - trying, on the image, what `OpenURI` does with no backend, and the rule that a Flatpak
     exports only files named after its id. Both are the OS coordinator's reading, not tried;
   - what GIO answers for a kind with a second capable app installed, once T564 gives the image
@@ -185,11 +199,11 @@ Two others were weighed and set aside:
   - the entry point and its outcomes;
   - the chooser, and the portal's chooser backend;
   - the writer of the person's choice: the platform's tool, started with checked arguments;
-  - `kit.opens` refusing the kinds that run something.
+  - `kit.opens` refusing the three kinds that only run.
 
 ## Steps, when it is built
 
-1. `kit.opens` refuses the kinds that run something (small, on T558's branch or after it).
+1. `kit.opens` refuses the three kinds that only run (small, on T558's branch or after it).
 2. The entry point with the effective default from the files above, the bus and `Exec` routes,
    and the outcomes. Its checks:
    - a default set, an only candidate, none, a stale default;
