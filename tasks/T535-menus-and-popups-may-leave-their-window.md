@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:23Z
+updated: 2026-12-22T18:32Z
 ---
 
 ## Goal
@@ -95,3 +95,8 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Found on the way: today's in-window menu does not close on a press on the desktop under our compositor (T560).
 - 2026-12-22T18:11Z Coordinator's rulings on a to d (#2728): a accepted as the popup path's checks; b a fault to name first; c (+36 ms) goes to the owner, P3 required before the default, its design in half a page before P0's code; the bound for the default is one frame on a real GPU. The in-window menu not closing on a desktop press is T560, sent with its line and steps.
 - 2026-12-22T18:23Z Remote run 20261222-181003-9a34: the rows step in the window passes (130 to 193 pt, stays open). In a popup it grows 130 to 226 pt; the 'closed' reading was the check's: the window's copy of a popup's menu takes no input and is not in the inspect tree, so is_open was false on that path from the start. Fixed: a popup is judged open from the backend's trace (opened, not closed or dismissed since). Also a name clash in the check stopped both paths after their last step. Run 20261222-182326-69cf has the fixes and the step-by-step timing.
+- 2026-12-22T18:31Z Remote run 20261222-182326-69cf: every popup-path check passes, b included. Rows added while it is open: the popup grows from 130 to 226 pt and stays open. The window path's rows step passes too (130 to 193 pt).
+  - Steps, medians: press to the view 21.7 ms (window path 18.8); from the view, the window's frame with the measured copy at 1.6 ms, its size read at 20.4 ms (the next frame), opened at 20.7, first frame at 30.5.
+  - Press to first frame: window 23.1 ms, popup 52.7 ms, +29.6 ms (1.8 frames at 60 Hz).
+  - Only failure: the in-window menu not closing on a desktop press (T560).
+- 2026-12-22T18:32Z The popup's menu never closed when its rows changed: the check misjudged it (the window's copy of a popup's menu is not in the inspect tree). A popup is now judged open from the backend's trace; the earlier 'closed' readings on the popup path were empty and are real from this run on, all passing. Press to first frame: 23.1 ms in the window, 52.7 ms as a popup (1.8 frames more). The design for the same-frame size is written (the host lays the content out in the popup's own runtime before asking for the popup) and accepted; it removes the 19 ms wait for the window's next frame, leaving about 12 ms on the software painter.

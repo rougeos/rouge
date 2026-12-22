@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:24Z
+updated: 2026-12-22T18:31Z
 ---
 
 ## Goal
@@ -32,3 +32,9 @@ The fix is in the framework, not in the generated files: an app says its window'
   - Each way of starting is a kit-react start that reads the declaration, the unit's included, so the generated files need no window flag.
   - Waiting for the coordinator's word on the names before building.
 - 2026-12-22T18:24Z The fields are settled between the agent and the coordinator: kit.size, [width, height] in points like kit.minSize and at least it on each side, and kit.titleBar, shown or hidden; a malformed value is refused naming the field. The order for each value: the flag, then the field, then the environment (the title bar only, as today), then the framework's default (1000 by 760, shown). Every start goes through the launcher, so the generated files carry no window flag. One check for each way of starting.
+- 2026-12-22T18:31Z Built on kit/t561-window-manifest, cd56453d, pushed [skip ci].
+  - kit.size and kit.titleBar are read and checked in declaration.mjs. The launcher takes the flag, then the field, then KIT_TITLE_BAR, then kit's default (windowOf).
+  - Kit's template and the Files and Messages prototypes moved to the fields, with their checks (template/test/check.py, prototypes/test/windows.py) reading kit.size. The Tasks app declares them too.
+  - Checks: the launcher's node tests (fields, order, malformed values, no window flag in the service files); lifetime.sway.declared.{start, flag, windowless, reopen}; lifetime.ours.declared.{start, reopen, flag}; launches.activated.declared-size.
+  - Docs: changes.md (Act), app-structure.md, shell-surfaces.md, protocol.md, environment.md, making-an-app.md.
+  - Remote job 20261222-183123-2b8b submitted.

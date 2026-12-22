@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:27Z
+updated: 2026-12-22T18:32Z
 ---
 
 ## Goal
@@ -73,3 +73,4 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - malloc_trim(0) at a close: 1.7 to 6.0 ms (median 3.7 ms over 10). It gave back 19.5 MB of private memory at cycle 120.
   - The next open after a trim: median 54.0 ms, against 56.3 ms for the ten opens before without one. No cost seen.
   - This job forced no garbage collection, so its private memory (96 MB at cycle 1, 188 to 213 MB later, falling at each major collection) is not comparable with job 2's; its malloc figures are (in use 30.2 to 46.4 MB, 41 MB held free).
+- 2026-12-22T18:32Z Its run was cancelled while it waited in the queue (about 20 jobs at once for the whole repository, eight runs waiting). It is checked with three other landings in one run on a combined branch (kit/train-1222a, run 51137026675), which the coordinator reads and lands from.
