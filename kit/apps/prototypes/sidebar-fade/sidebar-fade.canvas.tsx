@@ -227,8 +227,6 @@ const Compare: FC<CompareProps> = props => {
         <Stack>
           <Line><Label>At rest</Label><SegmentedControl options={[0, 2, 4, 8].map((v) => ({ value: `${v}`, label: `${v}` }))} value={`${k.min}`} onChange={(v) => setKnobs({ min: Number(v) })} label="At rest" size="small" testID="sf-min" /></Line>
           <Line><Label>Grows over</Label><SegmentedControl options={[48, 96, 160].map((v) => ({ value: `${v}`, label: `${v}` }))} value={`${k.reveal}`} onChange={(v) => setKnobs({ reveal: Number(v) })} label="Grows over" size="small" testID="sf-reveal" /></Line>
-        </Stack>
-        <Stack>
           <Line><Label>Scroll bar ends</Label><SegmentedControl options={BAR_ENDS} value={k.bar} onChange={(v) => setKnobs({ bar: v })} label="Scroll bar ends" size="small" testID="sf-bar" /></Line>
         </Stack>
       </Controls>
@@ -247,7 +245,7 @@ const Compare: FC<CompareProps> = props => {
   );
 };
 
-const SIZE: [number, number] = [2 * W + 24 + 96, 2 * H + 420];
+const SIZE: [number, number] = [2 * W + 24 + 96, 2 * H + 520];
 export const SidebarScrollFade = entry("Sidebar: scroll fade (compare)", () => <Compare />, { group: GROUP, size: SIZE });
 export const SidebarScrollFadeMiddle = entry("Sidebar: scroll fade, scrolled to the middle", () => <Compare at={{ row: "s3-r0" }} />, { group: GROUP, size: SIZE });
 export const SidebarScrollFadeEnd = entry("Sidebar: scroll fade, scrolled to the end", () => <Compare at="end" />, { group: GROUP, size: SIZE });
