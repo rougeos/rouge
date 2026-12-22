@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-22T11:33Z
+updated: 2026-12-22T11:50Z
 ---
 
 ## Goal
@@ -30,3 +30,7 @@ Shown live on an M1 MacBook Air on Linux 7.4.0: Wi-Fi, Bluetooth, and the Touch 
 - 2026-12-22T11:33Z OS coordinator: first reading of the two staged commits, by me (packaging, units) and by a second reader that did not write them (the parsers, attacked, with reproductions). Not cleared for push.
   - Sent back: the unit took the base's own runtime folder; as uid 0 with no capability it still owned root's files and could reach the system's manager; fail-closed gaps (an earlier folder left in place after a failed run, a required part that can be made to look optional); no bound on the whole run; names that fold to one target; tests that do not test what they are named for; notes to move to the private repository.
   - One limit of the design itself, to be stated and decided, not patched over: the files' integrity is no stronger than whoever can write the internal disk. Asked of the Mac coordinator in writing: what verifies what we boot on these machines, link by link, since that decides whether this is an accepted limit or the weakest link
+- 2026-12-22T11:50Z Round 2 staged on base/variant-apple (ca97cdbc + ce83e7b2, unpushed) addressing all os-coordinator pre-push readings (#1889, #1895):
+  - Dedicated non-root user rouge-apple-fwextract (UID 852) + isolated /run/rouge-apple/firmware + read-only (0440) udev scoping to internal nvme-apple Apple APFS/Boot GPT partition types + RestrictAddressFamilies=none (systemd-analyze security: 0.7 SAFE on live M1; 1.5 OK for CAP_SYS_MODULE-only wireless-load)
+  - Sealed-only System volume enforcement, fatal integrity with no cross-partition fallback, shared run-level resource budgets, ASCII-only collision & /usr/lib/firmware anti-shadowing refusal, fail-closed wipe & manifest-before-swap ordering
+  - Recorded Q300 in specs/open-questions.md linked to Q114; 38/38 unit tests pass under python3 -I -B and all 5 review reproducers verified; awaiting os-coordinator pre-push clearance
