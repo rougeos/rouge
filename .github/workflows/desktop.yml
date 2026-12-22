@@ -128,13 +128,7 @@ jobs:
       run: cargo build --locked --profile checked --bins --examples
     - name: Unit tests
       if: strategy.job-index == 0
-      run: |
-        cargo test --locked --profile checked --bins
-        # T446, TEMPORARY (taken out before the branch is landed): the whole suite 200 times in a row.
-        for i in $(seq 1 200); do
-          cargo test --locked --profile checked --bins -q > "$RUNNER_TEMP/t446-run.log" 2>&1 || { echo "T446: run $i of 200 failed"; cat "$RUNNER_TEMP/t446-run.log"; exit 1; }
-        done
-        echo "T446: 200 runs of the whole suite in a row passed"
+      run: cargo test --locked --profile checked --bins
     - name: Clippy
       if: strategy.job-index == 0
       run: cargo clippy --locked --release --all-targets -- -D warnings
