@@ -25,8 +25,10 @@
 //!   are what they were at the frame before; while they change, nothing (the smaller when one
 //!   must lag); and from the opaque form to the translucent one, nothing first, a frame before
 //!   the translucent form is painted, so that no translucent pixel is ever declared opaque.
-//! The renderer clears it at its own configures (a window opened with alpha: none opaque), so it
-//! is told again after every drawn frame.
+//! The renderer leaves the region to us (`rune::wayland_host_owns_opaque_region`, the fork's
+//! patch `host-opaque-region`): it is told only when it changes. Something that may move the
+//! material (a batch of the app's applied, a new size) clears it before that frame is drawn, so
+//! that the clear goes with that frame's own commit (`layout_may_change`).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -70,8 +72,22 @@ pub(crate) fn after_build(h: &Host) {
         return;
     }
     PARTS.with(|m| m.borrow_mut().retain(|id, _| h.tree.nodes.get(id).is_some_and(|n| n.props.is_window_material)));
-    if let Some(env) = h.env.get() {
-        SIZE.with(|c| c.set((env.width, env.height)));
+    if let Some(env) = h.env.get()
+        && SIZE.with(|c| c.replace((env.width, env.height))) != (env.width, env.height)
+    {
+        // A new size: the material may move in the frame being built.
+        layout_may_change();
+    }
+}
+
+/// What the app changed may move the material in the frame about to be drawn (a batch applied,
+/// a new size): while it is translucent, the opaque region is cleared now, on the window's
+/// thread before that frame is drawn, so that the clear goes with that frame's commit; it is
+/// declared again once two frames agree (`frame_drawn`).
+pub(crate) fn layout_may_change() {
+    #[cfg(target_os = "linux")]
+    if crate::shape::active() {
+        wl::clear_opaque();
     }
 }
 
@@ -283,8 +299,8 @@ mod wl {
         cleared: bool,
         /// The window's size and the material's rectangles at the frame before.
         last: Option<((f32, f32), Vec<[i32; 4]>)>,
-        /// The opaque region as last told (re-told after every frame: the renderer clears it).
-        opaque: Vec<[i32; 4]>,
+        /// The opaque region as last told; None: not yet.
+        opaque: Option<Vec<[i32; 4]>>,
     }
 
     /// The compositor's answer: whether it draws the blur.
@@ -333,6 +349,10 @@ mod wl {
             // that draws the window, while it is open.
             let id = unsafe { ObjectId::from_ptr(WlSurface::interface(), surface_ptr.as_ptr().cast()) }.ok()?;
             let surface = WlSurface::from_id(&conn, id).ok()?;
+            // The window's opaque region is ours from now on (the renderer sets it no more).
+            if !rune::wayland_host_owns_opaque_region(true) {
+                eprintln!("kit: the window is not transparent; its material keeps the opaque form's region");
+            }
             let material = manager.get_material(&surface, &qh, ());
             // The compositor's answer comes with the bind: read it now, so that the first
             // frames already know which form to paint.
@@ -368,7 +388,7 @@ mod wl {
                 drawn: false,
                 cleared: false,
                 last: None,
-                opaque: Vec::new(),
+                opaque: None,
             })
         }
     }
@@ -382,8 +402,12 @@ mod wl {
     }
 
     impl Marked {
-        /// The window's opaque region, set for its next commit (a frame is asked by the caller).
-        fn set_opaque(&mut self, rects: Vec<[i32; 4]>) {
+        /// The window's opaque region, set for its next commit (a frame is asked by the caller);
+        /// whether it changed.
+        fn set_opaque(&mut self, rects: Vec<[i32; 4]>) -> bool {
+            if self.opaque.as_ref() == Some(&rects) {
+                return false;
+            }
             if rects.is_empty() {
                 self.surface.set_opaque_region(None);
             } else {
@@ -394,7 +418,12 @@ mod wl {
                 self.surface.set_opaque_region(Some(&region));
                 region.destroy();
             }
-            self.opaque = rects;
+            self.opaque = Some(rects);
+            true
+        }
+
+        fn has_opaque(&self) -> bool {
+            self.opaque.as_ref().is_some_and(|o| !o.is_empty())
         }
     }
 
@@ -455,7 +484,7 @@ mod wl {
             } else if changed == Some(false) {
                 // The opaque form is painted from the next frame: the whole window a frame later.
                 want = true;
-                marked.opaque.clone()
+                marked.opaque.clone().unwrap_or_default()
             } else if !marked.drawn {
                 super::opaque(frame.size, frame.radius, &[])
             } else if steady {
@@ -463,14 +492,12 @@ mod wl {
             } else {
                 Vec::new()
             };
-            if marked.drawn && !steady && !marked.opaque.is_empty() {
-                // Changing: none now, and a frame once it holds still.
+            if marked.drawn && !steady {
+                // Changing (or just cleared): none now, and a frame to see it hold still.
                 want = true;
             }
-            if marked.drawn && steady && opaque != marked.opaque {
-                want = true;
-            }
-            marked.set_opaque(opaque);
+            // A new region goes out with a commit: one frame for it.
+            want |= marked.set_opaque(opaque);
             marked.last = Some(now);
             let rects = current();
             if marked.told.as_ref() != Some(&rects) {
@@ -484,9 +511,23 @@ mod wl {
         })
     }
 
+    /// While translucent with an opaque region: none, now (`super::layout_may_change`).
+    pub(super) fn clear_opaque() {
+        MARKED.with(|m| {
+            let Ok(mut m) = m.try_borrow_mut() else { return };
+            let Some(marked) = m.as_mut() else { return };
+            if marked.drawn && marked.has_opaque() {
+                // The frame the change is for carries it: none asked here.
+                let _ = marked.set_opaque(Vec::new());
+                marked.last = None;
+                let _ = marked.conn.flush();
+            }
+        })
+    }
+
     /// What was last told, and the compositor's answer.
     pub(super) fn told() -> Option<(Vec<[i32; 5]>, bool, Vec<[i32; 4]>)> {
-        MARKED.with(|m| m.borrow().as_ref().map(|m| (m.told.clone().unwrap_or_default(), m.drawn, m.opaque.clone())))
+        MARKED.with(|m| m.borrow().as_ref().map(|m| (m.told.clone().unwrap_or_default(), m.drawn, m.opaque.clone().unwrap_or_default())))
     }
 }
 

@@ -33,7 +33,7 @@ Linux:
     python3 packages/components/test/material.py     # after building test/app/appWindow.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import os, shutil, sys, tempfile
+import os, shutil, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -211,6 +211,64 @@ def run_divided(scale, work):
         stop(comp, log, log_path, f"compositor-material-divided-{scale}.log")
 
 
+def run_jump(scale, work):
+    """A panel of material that jumps 200 points in one frame over a part declared opaque: every
+    sampled frame shows, in the newly covered strip, the content as it was or the material as it
+    is at rest; nothing stale, nothing dark."""
+    name = f"kit-material-jump-{scale}"
+    comp, log, log_path, rt, ctl = start(scale, work, name)
+    tag = f"material.jump.scale-{scale}"
+    a = None
+    try:
+        a = open_app(80 + scale, rt, name, {"APP_WINDOW_LAYOUT": "jump"})
+        a.inspect.idle(3)
+        win = (window(ctl) or [{}])[0]
+        x0, y0 = win.get("x", 0), win.get("y", 0)
+
+        # Pictures of a part only (the control's `rect`), so that frames are sampled quickly: the
+        # window from (100, 140) to (460, 340) in its points.
+        box = (100, 140, 360, 200)
+
+        def shot():
+            r = [round((x0 + box[0]) * scale), round((y0 + box[1]) * scale), round(box[2] * scale), round(box[3] * scale)]
+            return png_rows(ask(ctl, {"cmd": "picture", "rect": r})["png"])
+
+        def px(rows, x, y):
+            X, Y = round((x - box[0]) * scale), round((y - box[1]) * scale)
+            return tuple(rows[Y][X * 4:X * 4 + 3])
+
+        def told_opaque():
+            m = a.inspect.call("window").get("material") or {}
+            return m if m.get("drawn") and m.get("opaque") else None
+        m = wait_for(told_opaque, 10, 0.1) or (a.inspect.call("window").get("material") or {})
+        time.sleep(0.3)
+        rest = shot()
+        panel, content = px(rest, 140, 230), px(rest, 340, 230)
+        check(f"{tag}.declared", bool(m.get("opaque")) and panel != content, {"material": m, "panel": panel, "content": content})
+        f0 = ask(ctl, {"cmd": "frames"}).get("frames", 0)
+        a.inspect.act("win-new")
+        bad, frames_seen, n, t_end = [], set(), 0, time.time() + 1.5
+        while time.time() < t_end:
+            f = ask(ctl, {"cmd": "frames"}).get("frames", 0)
+            rows = shot()
+            n += 1
+            frames_seen.add(f)
+            for x in (250, 300, 340, 400, 430):
+                for y in (200, 230, 260, 290):
+                    c = px(rows, x, y)
+                    if all(max(abs(c[k] - ref[k]) for k in range(3)) > 4 for ref in (content, panel)):
+                        bad.append({"frame": f, "at": [x, y], "pixel": c})
+        moved = px(shot(), 340, 230)
+        check(f"{tag}.no-stale", not bad and max(abs(moved[k] - panel[k]) for k in range(3)) <= 4,
+              {"bad": bad[:12], "n_bad": len(bad), "pictures": n, "frames": sorted(frames_seen)[:30], "since": f0, "panel": panel, "content": content, "after": moved})
+    except Exception as e:  # noqa: BLE001
+        check(f"{tag}.ran", False, repr(e))
+    finally:
+        if a:
+            a.stop()
+        stop(comp, log, log_path, f"compositor-material-jump-{scale}.log")
+
+
 def run_elsewhere():
     """The session's compositor, which has no material protocol: nothing asked, opaque."""
     a = None
@@ -245,6 +303,7 @@ def main():
         for scale in (1, 2):
             run(scale, work)
             run_divided(scale, work)
+            run_jump(scale, work)
         run_elsewhere()
     finally:
         shutil.rmtree(work, ignore_errors=True)

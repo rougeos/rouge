@@ -36,6 +36,28 @@ const SearchBox = tiwi.view`
   shrink
 `;
 
+// The material check's panel (material.py, APP_WINDOW_LAYOUT=jump): a part of the window that
+// is the material, over the content, which jumps 200 points at each press of the bar's button.
+const JumpLeft = tiwi.view`
+  absolute
+  left-[40px]
+  top-[150px]
+  w-[200px]
+  h-[120px]
+  bg-chrome
+  translucent:bg-material
+`;
+
+const JumpRight = tiwi.view`
+  absolute
+  left-[240px]
+  top-[150px]
+  w-[200px]
+  h-[120px]
+  bg-chrome
+  translucent:bg-material
+`;
+
 const Readout = tiwi.text`
   text-xs
   text-secondary
@@ -45,8 +67,10 @@ const Readout = tiwi.text`
 // Component.
 //
 
-// A check's choice (material.py): the divided layout, whose frame is not the window's material.
-const LAYOUT = process.env.APP_WINDOW_LAYOUT === "divided" ? "divided" : "unified";
+// A check's choice (material.py): the divided layout, whose frame is not the window's material;
+// `jump`, the same with a panel of material that jumps.
+const MODE = process.env.APP_WINDOW_LAYOUT ?? "unified";
+const LAYOUT = MODE === "divided" || MODE === "jump" ? "divided" : "unified";
 
 const AppWindow: FC = () => {
   const [size, setSize] = useState<ControlSize>("large");
@@ -69,6 +93,7 @@ const AppWindow: FC = () => {
           <Readout role="status" testID="win-presses" aria-label={`presses=${presses}`}>{`presses=${presses}`}</Readout>
           <Readout role="status" testID="win-searched" aria-label={`search=${search}`}>{`search=${search}`}</Readout>
         </Body>
+        {MODE === "jump" && (presses % 2 === 0 ? <JumpLeft isWindowMaterial testID="jump" /> : <JumpRight isWindowMaterial testID="jump" />)}
       </WindowContent>
     </WindowFrame>
   );
