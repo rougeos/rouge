@@ -5,7 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T17:17Z
+updated: 2026-12-22T17:39Z
 preview: canvas kit/t061-frost: Materials
 ---
 
@@ -288,3 +288,10 @@ Lean: 1
   - Submitted once with --proof on the coordinator's word: 20261222-171450-b7be.
 - 2026-12-22T17:15Z The cause of the three lost jobs: the agent's script was in the session's shared scratch folder under a common name, and another agent wrote a file of the same name over it. The script now lives in the agent's own worktree, its first line is checked before submitting, and job 171450-b7be is submitted. Every agent at work is told the rule.
 - 2026-12-22T17:17Z Which file overwrote the agent's script: the remote tool's own test files, extracted to the shared scratch folder under the same plain name at the times of the three runs. Its author removed them and keeps its files in its own worktree.
+- 2026-12-22T17:34Z Proof run 20261222-171450-b7be on 592049d9 passed (833 s).
+  - Build, type check, pictures suite 614 PASS / 0 FAIL, behaviour shard 3 584 PASS / 0 FAIL.
+  - window-edge passes with the light chrome at #e5e5e5 and #ececec, before and after the ±2° mean. Worst after: 1.07; before: 1.18.
+  - T168's fault (corners circular) fails 15 checks before and after the fix, light and dark, at all three scales.
+  - Sent to the coordinator; waiting for the go for the landing run.
+- 2026-12-22T17:34Z The proof ran at last (remote 171450-b7be, 833 s) and passed: build, type check, the pictures suite whole (614 PASS, 0 FAIL), behaviour shard 3 whole (584 PASS, 0 FAIL). The card's line measured as the mean over two degrees each side: worst point 1.04 to 1.07 on both interim chromes, against 1.11 to 1.18 with the single crossing. T168's fault is still caught: 15 checks fail with it, before and after. The coordinator gave the go for the second landing run, on the head merged with main, both architectures side by side.
+- 2026-12-22T17:39Z Landing run 51125261281 on 6a861fe5 ([x86_64-now]), after merging main (66700f26; only changes.md conflicted, both sides kept; tsc clean).

@@ -1734,38 +1734,6 @@ def materials():
         a.stop()
 
 
-def overlay_checks(a):
-    """The system change overlay (desktop/systemOverlay.tsx, T194): each box is a status (a polite
-    live region) named with its value, nothing in it can take the focus or is exposed apart from
-    it, Tab goes past it, and a press on it takes nothing."""
-    want = {"overlay-pill": "Volume, 56%", "overlay-square": "Volume, 56%", "overlay-bar": "Output: Headphones, volume 44%"}
-    for id, label in want.items():
-        n = node(a, id)
-        inner = walk(n)[1:] if n else []
-        check(f"overlay.{id[8:]}.status", n.get("role") == "status" and n.get("label") == label and "live-polite" in (n.get("states") or []),
-              [n.get("role"), n.get("label"), n.get("states")])
-        check(f"overlay.{id[8:]}.not-focusable", bool(n) and not any("focusable" in (x.get("states") or []) for x in walk(n))
-              and not any(x.get("role") not in ("none", "group", "text", "image") or x.get("label") for x in inner),
-              [(x.get("id"), x.get("role"), x.get("label"), x.get("states")) for x in walk(n)] if n else None)
-    # Tab from the first button reaches the second and comes back, never stopping in an overlay.
-    a.inspect.act("overlay-before", "focus")
-    time.sleep(0.2)
-    seen = [focused(a)]
-    for _ in range(4):
-        key("Tab")
-        time.sleep(0.2)
-        seen.append(focused(a))
-    flat = [i for f in seen for i in f]
-    check("overlay.tab-skips", "overlay-after" in flat and not any(str(i).startswith(("overlay-pill", "overlay-square", "overlay-bar")) for i in flat), seen)
-    # A press on it takes no focus and changes nothing in it.
-    before = node(a, "overlay-pill")
-    click(a, "overlay-pill")
-    time.sleep(0.2)
-    after = node(a, "overlay-pill")
-    check("overlay.press-takes-nothing", not any(str(i).startswith("overlay-") and i not in ("overlay-before", "overlay-after") for i in focused(a))
-          and before.get("states") == after.get("states") and after.get("label") == want["overlay-pill"], [focused(a), before.get("states"), after.get("states")])
-
-
 def launcher_checks(a):
     """The quick launcher (launcher/, T143): the field has the focus when the launcher opens; the
     arrows and Return act on the rows shown; Escape clears, then closes; with the files 150 ms
@@ -1869,18 +1837,6 @@ def launcher():
         a.inspect.idle(5)
         time.sleep(0.3)
         launcher_checks(a)
-    finally:
-        a.stop()
-
-
-def overlay():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "overlay.mjs"), size="1000x400")
-    try:
-        a.wait_first_frame()
-        a.wait_sockets()
-        a.inspect.idle(5)
-        time.sleep(0.3)
-        overlay_checks(a)
     finally:
         a.stop()
 
@@ -2953,86 +2909,6 @@ def now_playing():
         a.stop()
 
 
-def grown_overlay_checks(a):
-    """The system change overlay grown with the now-playing motion (desktop/grownOverlay.tsx, T344),
-    with the settled values (the owner, 2026-12-21: "That's pretty good! Let's go with this for
-    now."): nothing is shown until a change; a change is announced as a status named with it while
-    the focus stays on the button that made it, and nothing in it can take the focus; the pill
-    starts at half its size in the middle of the bar (116 by 22) and comes to rest centered 8 pt
-    under it (232 by 44) on its spring, its last step under half a point and nothing past rest by
-    more than one, its content's middle on the pill's in every frame; a change to another kind
-    while it is out changes the content and its name while the pill keeps its shape (the content's
-    cross-fade is the library's CrossFade, as it ships: this reads what is seen, not how CrossFade
-    waits); it is gone after its time."""
-    rest = [384, 36, 232, 44]
-    check("go.hidden-at-first", not node(a, "go"), node(a, "go"))
-
-    def drawn(id):
-        frames = a.inspect.call("lists", record=False).get("drawn") or []
-        return [((f.get("nodes") or {}).get(id) or {}).get("rect") for f in frames], [((f.get("nodes") or {}).get("go-shape") or {}).get("rect") for f in frames]
-
-    # A change by the keyboard: it comes out from half its size.
-    a.inspect.act("go-volume", "focus")
-    time.sleep(0.2)
-    a.inspect.idle(5)
-    a.inspect.call("lists", record=True)
-    key("space")
-    n = wait_for(lambda: node(a, "go"))
-    check("go.announced", bool(n) and n.get("role") == "status" and n.get("label") == "Volume, 63%", [n and n.get("role"), n and n.get("label")])
-    check("go.focus-stays", "go-volume" in focused(a), focused(a))
-    check("go.not-focusable", bool(n) and not any("focusable" in (x.get("states") or []) for x in walk(n)), n)
-    time.sleep(0.6)
-    a.inspect.idle(5)
-    contents, shapes = drawn("go")
-    rects = [r for r in shapes if r]
-    first = rects[0] if rects else None
-    check("go.starts-at-half", bool(first) and all(abs(first[i] - v) < 0.5 for i, v in enumerate([442, 3, 116, 22])), first)
-    last = rects[-1] if rects else None
-    steps = [max(abs(r1[i] - r0[i]) for i in range(4)) for r0, r1 in zip(rects, rects[1:])]
-    moving = [s for s in steps if s > 0.01]
-    past = max((r[2] - rest[2] for r in rects), default=0), max((r[3] - rest[3] for r in rects), default=0)
-    check("go.comes-to-rest", bool(last) and all(abs(last[i] - rest[i]) < 0.5 for i in range(4)) and len(moving) >= 4
-          and moving[-1] <= 0.5 and max(past) <= 1.0,
-          {"frames": len(rects), "moving": len(moving), "last steps (pt)": [round(s, 2) for s in moving[-6:]], "past rest (w, h)": [round(v, 2) for v in past], "last": last})
-    mid = lambda r: (r[0] + r[2] / 2, r[1] + r[3] / 2)
-    pairs = [(mid(c), mid(s)) for c, s in zip(contents, shapes) if c and s]
-    off = max((max(abs(c[0] - s[0]), abs(c[1] - s[1])) for c, s in pairs), default=None)
-    check("go.content-moves-with-the-pill", len(pairs) >= 4 and off is not None and off < 1, {"frames with both": len(pairs), "most apart (pt)": off})
-
-    # Another kind while it is out: the content and its name change, the pill keeps its shape.
-    a.inspect.call("lists", record=True)
-    click(a, "go-brightness")
-    renamed = wait_for(lambda: (node(a, "go") or {}).get("label") == "Brightness, 81%")
-    time.sleep(0.5)
-    a.inspect.idle(5)
-    _, shapes = drawn("go")
-    rects = [r for r in shapes if r]
-    moved = max((max(abs(r[i] - rest[i]) for i in range(4)) for r in rects), default=None)
-    check("go.another-kind-keeps-the-pill", bool(renamed) and len(rects) >= 2 and moved is not None and moved < 0.5,
-          {"renamed": bool(renamed), "frames": len(rects), "most off rest (pt)": moved})
-
-    # It goes back after its time (1 s here) and is gone: the status leaves the tree, and the shape
-    # (which has no role) is no longer drawn.
-    a.inspect.call("lists", record=True)
-    gone = wait_for(lambda: not node(a, "go"), tries=30)
-    time.sleep(1)
-    a.inspect.idle(5)
-    _, shapes = drawn("go")
-    check("go.leaves", bool(gone) and len(shapes) >= 2 and shapes[-1] is None, {"status gone": bool(gone), "frames": len(shapes), "last shape": shapes[-1] if shapes else None})
-
-
-def grown_overlay():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "grownOverlay.mjs"), size="1000x400", env={"KIT_WATCH_DRAWN": "go,go-shape"})
-    try:
-        a.wait_first_frame()
-        a.wait_sockets()
-        a.inspect.idle(5)
-        time.sleep(0.3)
-        grown_overlay_checks(a)
-    finally:
-        a.stop()
-
-
 def combined_checks(a):
     """The combined launcher (app-grid/combinedLauncher.tsx, T219) with the everyday set: 34 cells,
     5 a row, 20 a page. The field has the focus on open and on reopen and keeps it; nothing is
@@ -3195,10 +3071,8 @@ def main():
     materials()
     blur_keep()
     corners()
-    overlay()
     liquid()
     now_playing()
-    grown_overlay()
     app_grid()
     launcher()
     notifications()

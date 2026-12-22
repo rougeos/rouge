@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:13Z
+updated: 2026-12-22T17:35Z
 ---
 
 ## Goal
@@ -76,3 +76,4 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Popup path: the popup is placed and leaves the window (menu at y 524 to 654, window bottom at 534); a press on the window's button and one on the desktop close it, the button not pressed; the window closing with it open ends the app cleanly in 20 ms.
   - But the popup's first frame came about 5 s after the view asked for it, every time: the popup host's events and the view's second pass waited for a later frame. So opens, keys, hover, press and longer failed on that path. Fix: the host's waker steps the popups on the tree's thread, and the overlay's measured size runs the view again at once.
 - 2026-12-22T17:13Z Remote run 20261222-165915-47b9: the popup path's Escape and keys now pass (Down, Return picks the first row in the popup, through P1). Still about 5 s from the view to the popup: the trace shows the size known 17 to 24 ms after the view, but the popup opened only at the next input event (the check's retry press). The anchor's place was read with the view's layout read, which did not run the view again. Next: the anchor read after layout from the measured copy's handler (Tx::read_layout), which runs the view again; a trace line for each view.
+- 2026-12-22T17:35Z Remote run 20261222-171310-8b59: on the popup path the handlers now all work through P1: keys (Down, Return), hover (the pointer's row, then Return), a press on a row, Escape, a press on the window (closes, presses nothing), a press on the desktop, the window closing. The trace shows why the popup still waited about 5 s: its size and its anchor were known 22 ms after the view, but the window does not run its view again for a layout, so it opened at the next input. Next run (20261222-173537-f920): the popup opens from the read after the layout itself.

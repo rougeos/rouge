@@ -20,6 +20,7 @@
     "kit/apps/prototypes",
     "kit/apps/dev-strip",
     "kit/apps/shell-background",
+    "kit/apps/shell-menubar",
     "kit/apps/shell-painter",
     "kit/apps/tasks",
     "kit/apps/web-demo",

@@ -5,7 +5,7 @@ status: in-progress
 owner: shell surfaces agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:34Z
+updated: 2026-12-22T17:41Z
 ---
 
 ## Goal
@@ -61,3 +61,4 @@ Wanted: a shell app's inspect tree describes each surface's content as a window'
 - 2026-12-22T17:12Z The new part ten times at 2 CPUs and ten at 4 (remote job 170523-5d5d): 260 of 260 lines pass; at rest idle answers in 0.016 to 0.025 s, right after a press it answers not idle in all 20 rounds, and idle comes 2.51 to 2.54 s later. The comment now says what the second read guards: the renderer's own wakes between two loop turns; the app's batches are counted until applied. The task id is out of the error text. The coordinator gave the go for the one workflow run.
 - 2026-12-22T17:14Z Coordinator's go: one workflow run, 51119854283 on 2b2a4f4a (6968c044 merged with main, cleanly). The pinned rounds of 170523-5d5d already had the reorder (880314ed is in 6968c044).
 - 2026-12-22T17:34Z Landed on main as 18a7c982, on run 51119854283 (head 2b2a4f4a, every job green; arm64 and macOS). The coordinator read the six arm64 test logs: 0 FAIL, 0 UNJUDGED; the new part's 13 lines pass in 5 s. Open: the menu bar's checks move to text once the bar (T430) is on main.
+- 2026-12-22T17:41Z Cleanup after landing: the local copy of the renderer at the pin (457 MB) is removed. On the remote slots no entry of this task's own remains; the suite's shared outputs are left for the next run to rewrite. Items 1 and 3 start on kit/t543-bar-text, from main at 3f948386 (the menu bar, T430).
