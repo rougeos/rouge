@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:23Z
+updated: 2026-12-22T14:28Z
 ---
 
 ## Goal
@@ -57,3 +57,10 @@ Could you look at the enterprise's settings for Actions (the budget, and the hos
 - 2026-12-22T13:55Z Measured at 13:54Z: 13 runs of the repository queued and none in progress, on either architecture (framework, compositor and base system; main's own run among them, back to waiting after its arm64 jobs). GitHub's public status page shows no incident. So it is no longer about three runners at once: at this reading no job of ours had one.
 - 2026-12-22T14:09Z Read at 14:10Z, read only: no run has moved since 14:01Z (13 waiting; the one that ran was the live database fix's short first job). The repository has Actions enabled. The organization reads as plan enterprise with 1 seat and 0 filled seats, which the coordinator cannot interpret with confidence. The organization's Actions policy and its billing figures need an administrator's scope that the agents' token does not have; the coordinator did not ask for more scope.
 - 2026-12-22T14:23Z answered: You're the one who asked me to move to enterprise, own that decision and if things are not panning out like you wanted, investigate online and find answers before asking me to do things.
+- 2026-12-22T14:28Z The owner, 2026-12-22T14:23Z, in this task: "You're the one who asked me to move to enterprise, own that decision and if things are not panning out like you wanted, investigate online and find answers before asking me to do things."
+  - Taken: the move was our recommendation (T424, option 2), and the question here asked the owner to look before we had measured or read anything. Investigated, read only:
+  - Measured from GitHub's job records (396 jobs of the 40 latest runs; a job counted while a runner held it): at once, all labels together, 23 at 12:40Z, 86 at 13:10Z, 41 at 13:20Z; then 5 at 13:30Z, 6 at 13:40Z, 7 at 13:50Z, 7 at 14:00Z, 8 at 14:10Z, 8 at 14:20Z, 10 at 14:25Z. So runners are not stopped: the number of jobs at once fell to 5 at the plan change and has risen by about one every ten minutes since. Every job that ran was on GitHub's own runner group; nothing was refused, jobs wait and then run, in the order they were queued, about 40 to 50 minutes later.
+  - What my earlier readings got wrong: 'no run moved' and 'none in progress' came from the 30 latest runs' states; the base system's long jobs held the few runners there were. And 'about three x86_64 runners' was a moment, not the limit.
+  - Read in GitHub's documentation: the limit of jobs at once on standard runners is 20 (Free), 40 (Pro), 60 (Team), 500 (Enterprise); a trial of the enterprise plan does not include the increased job concurrency and includes 3,000 minutes of standard runners; an organization added to a trial enterprise may have 'certain features' disabled; the number that applies to an account is shown in the enterprise's settings (Policies, Actions, Runners, GitHub-hosted runners, 'All jobs usage'); GitHub Support can raise it. Nothing documented explains 5 rising to 10: no ramp for a new account is written anywhere I found.
+  - What I cannot read: whether the enterprise is a trial, and the number on that page (both need a scope the token does not have; not asked for).
+  - What we do with what there is: about 10 jobs at once and rising is enough to clear the queue in a few hours if nothing is wasted. Runs are landed in the order of what they unblock; nothing is pushed or re-run to move a run; no new x86_64 run that is not a landing.
