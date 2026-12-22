@@ -30,14 +30,24 @@ for (const [key, p] of Object.entries(JSON.parse(readFileSync(lock, "utf8")).pac
 }
 console.log(`stand-in: ${n} outside packages from package-lock.json`);
 JS
-out=$(node "$t/tree/os/files/kit-launcher/node-modules.mjs" "$t/tree" "$t/tools" 2>&1)
+# The OS coordinator's file and the way it is called: if it moves or its arguments change, this
+# says so by name (they tell the kit coordinator in the same commit; T257).
+file=os/files/kit-launcher/node-modules.mjs
+usage="//   node node-modules.mjs WORKSPACE_DIR TOOLS_NODE_MODULES"
+if [ ! -f "$t/tree/$file" ]; then
+  echo "FAIL image-resolver: $file is not in $rev's tree (moved? the OS coordinator owns it)"; exit 1
+fi
+if ! grep -qxF "$usage" "$t/tree/$file"; then
+  echo "FAIL image-resolver: $file no longer says it is called as '${usage#//   }': its arguments may have changed; read it and update this script"; exit 1
+fi
+out=$(node "$t/tree/$file" "$t/tree" "$t/tools" 2>&1)
 code=$?
 ms=$(( ($(date +%s%N) - start) / 1000000 ))
 printf '%s\n' "$out" | grep -v '^    at ' | sed 's/^/  /'
 if [ "$code" -eq 0 ]; then
-  echo "PASS image-resolver: the image's resolver accepts $rev's tree ($ms ms)"
+  echo "PASS image-resolver: $file accepts $rev's tree ($ms ms)"
 else
   msg=$(printf '%s\n' "$out" | grep -m1 '^Error: ' || printf '%s\n' "$out" | tail -1)
-  echo "FAIL image-resolver: ${msg#Error: } ($ms ms)"
+  echo "FAIL image-resolver: $file refuses $rev's tree: ${msg#Error: } ($ms ms)"
 fi
 exit "$code"
