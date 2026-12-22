@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:06Z
+updated: 2026-12-22T21:11Z
 ---
 
 ## Goal
@@ -207,3 +207,4 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - New: the change test is quadratic in the surfaces behind a material; a blur that fails is retried and logged every frame and can keep frames coming; what is kept of the elements behind is unbounded; the rounded outline is applied once for each overlapping part.
   - Unchanged and already told to the owner: a client can tell from its frame timing when something behind it changes; the reader adds roughly where, and how much of it windows in front cover. No pixel reaches a client.
   - The coordinator's ruling, since a second failed look questions the design: the scheduling gets smaller, not more fixes. No rotation (the shell's pieces, the focused window, then front to back, at most 64; the rest drawn without and costing nothing); no turns per client (oldest owed first); the whole per-frame transition a pure function, tested by simulating frames on random arrangements with the reader's as named cases. One limit is accepted and written down: an app with 64 material surfaces in front of a window denies that window its blur while they stay there, the shell and the focused window excepted.
+- 2026-12-22T21:11Z Second look (reader two) on the readers' round: do not merge as it is. S3 to S6 and C2 gone; S1, S2 not (past 64 materials: the rotation), N1 to N6 new. The coordinator changed the design to a smaller one (#3103): no rotation (taking part a pure function of the scene: shell, focused, front to back, 64), no turns by client, the whole frame's transition pure (step), simulated frames in the tests; N3, N4, N6, C1 fixed in it; README limits for N2 and N5. The app half parked.

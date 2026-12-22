@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:09Z
+updated: 2026-12-22T21:13Z
 ---
 
 ## Goal
@@ -247,3 +247,14 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - cycles and list-cycles PASS.
   - Files 37.8/39.6/43.2/47.2 MB at closes 1/10/30/60, 0 failures, next open 22.6/30.9 ms (median/p95).
   - The head went to the coordinator for the reconciler review and the run's word.
+- 2026-12-22T21:11Z Main merged (80fb7976): the conflicts were with T569's early-close code in reconciler.ts and with changes.md, both resolved.
+  - A claim told of an early close holds no collection.
+  - The collection is armed after a flush with nothing to send as well.
+  - A collection that finds host nodes still there is due again at the next commit (e0d44d14).
+  - isClosed() is renamed hasNoWindow(). The rest room is written beside its fourteen runs (worst +9.2 MB).
+  - Waiting for kit/t569-null-first-commit to push its merge of main; then I merge it and run one job on the merged tree.
+- 2026-12-22T21:13Z Merged kit/t569-null-first-commit (20d8ca8f) as 88325d81. The conflict was in claimWindow: a claim that opens nothing (told of an early close, or isShown false) holds no collection due. Read for the three cases:
+  - A visible start before the first claim arms nothing: syncWindow waits for the first claim, and the window stays shown.
+  - A <Window isShown={false}> at a start hides the window, marks one collection due and arms it; its content is not mounted, so it runs once. Harmless.
+  - A close of the unclaimed start window marks it due at once. The next commit arms it, and the claim later told of the close does not hold it; it runs once the tree is released.
+  - Job 20 (remote run 20261222-211258-9479) is on the merged tree.

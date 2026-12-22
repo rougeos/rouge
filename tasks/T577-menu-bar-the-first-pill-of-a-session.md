@@ -5,7 +5,7 @@ status: in-progress
 owner: bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:07Z
+updated: 2026-12-22T21:11Z
 ---
 
 ## Goal
@@ -38,3 +38,9 @@ The cause is not known. The agent's guess, not checked: the session's first shap
   - The 725 ms thread is node-MainThread, the launcher's isolate; the app's worker spent 5 ms.
   - The replacement profile job (an in-process inspector preload) is ready. The remote machine refuses it: 14 GB free, 15 needed. Told the coordinator.
 - 2026-12-22T21:07Z Now blocks T555's landing: on the hosted runner the first pill was still not black 1.8 s after the change (run 51165580935). Asked for: the profile's result, and a diagnosis reading that says whether the runner's case is very late or never.
+- 2026-12-22T21:10Z Profile job 20261222-210240-3046 (in-process V8 profiler): the app's JS worker was idle during the late first pill (1193 of 1203 ms idle).
+  - The 699 ms is on a native thread spawned unnamed from the process's main thread, so it inherits the name node-MainThread. The drawing thread waits on it (no frame from 104 to 892 ms).
+  - Which library owns it is not known, nor why only the first bar of a session.
+  - Proposed to the coordinator: gdb stacks in the job's container, at 2 CPUs with the session's first bar.
+- 2026-12-22T21:11Z The profile: no JavaScript is busy (the app's isolate idle 1193 of 1203 ms). A native thread spends about 0.7 s while the drawing thread waits, only in the first bar of a session.
+  - The coordinator's guess, to be refuted in the next job: the software GL driver compiling a pipeline first used by the pill, cached on disk afterwards. Test: the driver's shader disk cache off (every round late) and kept from an earlier session (the first on time); then the threads' stacks.
