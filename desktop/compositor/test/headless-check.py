@@ -9865,6 +9865,13 @@ def touchpad_replay(renderer, target, work):
     moved right and down by the motion's amounts, two clicks (the tap's and
     the press's); and the pinch, left out by the replay, which counts it.
 
+    Both logs start from the same state: before each replay the pointer is
+    put at the window's middle, and the probe's `log` starts with a
+    roundtrip, so the move there is read before the log begins (on run
+    51072780593 the second log began with that move: the check had started
+    the log before the probe had read it). `log-stop` ends with a roundtrip
+    too, so each log holds every event sent before it.
+
     Not in the four parts: its tools are built in their own workspace, by the
     workflow's touchpad job, which runs this step by name (`--only
     touchpad_replay --touchpad-target DIR`)."""
@@ -9888,9 +9895,14 @@ def touchpad_replay(renderer, target, work):
         centre = (w["x"] + 300, w["y"] + 200)
         runs = []
         for i in range(2):
+            # The same known state before each replay: the pointer at the
+            # window's middle, and the client has read the move there (`log`
+            # starts with a roundtrip, so nothing sent before it is logged).
             ask(ctl, {"cmd": "test_motion", "x": centre[0], "y": centre[1]})
             path = os.path.join(rt, f"probe-{i}.jsonl")
             check(pr(f"log {path}") == "ok", f"{name}: the probe's log {i + 1} started")
+            seen = pr("pointer")
+            check(seen.endswith(" at 300 200"), f"{name}: before replay {i + 1} the client has the pointer at the window's middle: {seen}")
             r = subprocess.run([os.path.join(tools, "rouge-touchpad-replay"), trace, "--socket", ctl],
                                capture_output=True, text=True, timeout=60)
             pr("log-stop")

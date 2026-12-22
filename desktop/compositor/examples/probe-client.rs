@@ -86,7 +86,8 @@
 //!   scrolled-reset                               the scroll received forgotten; "ok"
 //!   log FILE / log-stop                          the probe log (T478, desktop/touchpad/docs/probe-log.md):
 //!                                                every pointer event from now written to FILE, a line each
-//!                                                as it is read; log-stop reads what is queued and closes it
+//!                                                as it is read (after a roundtrip: nothing sent before it);
+//!                                                log-stop reads all that was sent before it and closes it
 //!   hold                                         a pointer-gestures hold object on the pointer (T449),
 //!                                                once (asked again, the same one): "ok", or "no gestures"
 //!                                                when none is offered
@@ -1683,9 +1684,16 @@ fn main() {
             ["pid"] => format!("pid {}", std::process::id()),
             // The probe log (T478): every pointer event from now, written to
             // FILE as it is read; `log-stop` reads what is still queued and
-            // closes it.
+            // closes it. Both start with a roundtrip: the compositor writes a
+            // client's events in order, so once the answer to our sync has
+            // come, every event it sent before it (a move the check made
+            // before asking for the log, the replay's last events) has been
+            // read and dispatched. So a log starts after everything sent
+            // before `log`, and holds everything sent before `log-stop`,
+            // whatever the timing of the compositor's flushes.
             ["log", file] => match std::fs::File::create(file) {
                 Ok(mut f) => {
+                    cx.roundtrip();
                     let head = serde_json::json!({"k": "probe", "v": 1, "writer": "probe-client", "level": "protocol", "clock": "monotonic", "times": "ms", "wl_pointer": cx.state.pointer.as_ref().map(|p| p.version())});
                     let _ = writeln!(f, "{head}");
                     cx.state.log = Some(f);
@@ -1695,7 +1703,7 @@ fn main() {
                 Err(e) => format!("error {e}"),
             },
             ["log-stop"] => {
-                cx.dispatch_for(Duration::from_millis(200));
+                cx.roundtrip();
                 cx.state.log = None;
                 "ok".into()
             }
