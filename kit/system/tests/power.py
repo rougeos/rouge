@@ -124,21 +124,6 @@ try:
     tell(fake, fake_out, {"display": {"Percentage": 58}})
     report(out.next(1.0) is None, "no-line-without-a-change")
 
-    # At rest: no line, and not one wakeup of any of the helper's threads in 10 seconds.
-    time.sleep(1.0)
-    before = wakeups(helper.pid)
-    line = out.next(10.0)
-    after = wakeups(helper.pid)
-    woke = {t: after[t] - before[t] for t in before if t in after and after[t] != before[t]}
-    report(line is None and not woke and set(before) == set(after), "rest-0-wakeups",
-           f"{len(before)} threads, {sum(woke.values())} wakeups in 10 s"
-           + (f" (by thread: {woke}, threads before {sorted(before)}, after {sorted(after)})" if woke or set(before) != set(after) else "")
-           + (f"; a line: {line}" if line else ""))
-    with open(f"/proc/{helper.pid}/status") as f:
-        status = dict(l.split(":", 1) for l in f if ":" in l)
-    print(f"INFO power.helper-memory: resident {status['VmRSS'].strip()}, anonymous {status['RssAnon'].strip()}, "
-          f"threads {status['Threads'].strip()}", flush=True)
-
     # The battery goes: what only a battery says is not known.
     tell(fake, fake_out, {"battery": None})
     v = value(out.json())
@@ -181,33 +166,46 @@ try:
         return {p: sum(after[p][t] - before[p][t] for t in before[p] if t in after[p]) for p in pids}, \
             {p: (len(before[p]), len(after[p])) for p in pids}
 
+    def memory(pid):
+        with open(f"/proc/{pid}/status") as f:
+            status = dict(l.split(":", 1) for l in f if ":" in l)
+        return f"resident {status['VmRSS'].strip()}, anonymous {status['RssAnon'].strip()}, threads {status['Threads'].strip()}"
+
+    # The battery back, so that the app's first value is one with a level.
+    tell(fake, fake_out, {"display": {"IsPresent": True, "Percentage": 57}, "battery": {"Capacity": 91}})
+    v = value(out.json())
+    report(v and v["isPresent"] and v["percentage"] == 57.0, "battery-back", json.dumps(v))
+
+    idle = subprocess.Popen(["node", app_js, "none"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=app_env)
+    report(Lines(idle).next(10.0) == "app: ready", "app-none-ready")
     app = subprocess.Popen(["node", app_js, "watch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=app_env)
     app_out = Lines(app)
-    seen = [app_out.next(10.0) for _ in range(2)]
-    line = app_out.next(5.0)
-    shown = json.loads(line) if line else None
-    report(seen[0] == "app: ready" and json.loads(seen[1] or "{}").get("kind") == "value"
-           and shown is None or (shown or {}).get("kind") == "value", "app-value", f"{seen} {line}")
+    ready, line = app_out.next(10.0), app_out.next(10.0)
+    shown = json.loads(line) if line else {}
+    report(ready == "app: ready" and shown.get("kind") == "value" and shown["value"].get("percentage") == 57,
+           "app-value", f"{ready!r}, {line}")
     tell(fake, fake_out, {"display": {"Percentage": 41}})
     line = app_out.next(5.0)
     report(line is not None and json.loads(line).get("value", {}).get("percentage") == 41, "app-change", str(line))
+
+    # At rest, all at once for 10 seconds: the app, its helper, the first helper (no app reads
+    # it but this script), and the app that watches nothing. Not one wakeup of any thread.
     time.sleep(1.0)
     kids = children(app.pid)
-    woke, threads = at_rest([app.pid] + kids)
-    report(len(kids) == 1 and all(n == 0 for n in woke.values()) and app_out.next(0.1) is None, "app-rest-0-wakeups",
-           f"app {woke.get(app.pid)} wakeups ({threads.get(app.pid)} threads), helper "
-           + (f"{woke.get(kids[0])} ({threads.get(kids[0])} threads)" if kids else f"none of {kids}"))
+    pids = {"app": app.pid, "its helper": kids[0] if kids else None, "a helper alone": helper.pid, "an app watching nothing": idle.pid}
+    woke, threads = at_rest([p for p in pids.values() if p])
+    report(len(kids) == 1 and all(n == 0 for n in woke.values()) and app_out.next(0.1) is None and out.next(0.1) is None,
+           "rest-0-wakeups", ", ".join(f"{k} {woke.get(p)} wakeups ({threads.get(p, ('-', '-'))[1]} threads)" for k, p in pids.items()))
+    if kids:
+        print(f"INFO power.helper-memory: {memory(kids[0])}", flush=True)
+    idle_kids = children(idle.pid)
+    report(not idle_kids, "app-none-starts-nothing", f"{len(idle_kids)} children")
+    print(f"INFO power.app-memory: watching {memory(app.pid)}; watching nothing {memory(idle.pid)}", flush=True)
     app.stdin.close(); app.wait(5)
+    time.sleep(0.2)
     report(not any(os.path.exists(f"/proc/{k}") and open(f"/proc/{k}/stat").read().split()[2] != "Z" for k in kids),
            "app-ends-its-helper")
-
-    app = subprocess.Popen(["node", app_js, "none"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=app_env)
-    report(Lines(app).next(10.0) == "app: ready", "app-none-ready")
-    time.sleep(1.0)
-    woke, threads = at_rest([app.pid])
-    kids = children(app.pid)
-    report(not kids and woke[app.pid] == 0, "app-none-starts-nothing", f"{len(kids)} children, {woke[app.pid]} wakeups ({threads[app.pid]} threads)")
-    app.stdin.close(); app.wait(5)
+    idle.stdin.close(); idle.wait(5)
 
     # The input closed: the helper ends at once.
     t = time.monotonic()

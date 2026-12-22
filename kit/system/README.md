@@ -58,6 +58,7 @@ cd kit/system
 cargo build --release --locked              # target/release/kit-system, and the stand-in
 cargo test --release --locked               # the value's rules (helper/src/power.rs)
 python3 tests/power.py target/release       # the family against the stand-in, on a private bus
+                                            # (and an app's side: needs `npm ci` at the root)
 python3 tests/licences.py --metadata        # the crates against the list below
 ```
 
@@ -65,7 +66,11 @@ python3 tests/licences.py --metadata        # the crates against the list below
   `tests/power.py` starts a private bus, the stand-in and the helper, and checks each case: no
   service, a value, a change, what is not known as null, the battery device gone, no battery, the
   service going and coming back, the bus going, no bus at all, the input closed; and at rest no
-  line and not one wakeup of any of the helper's threads in 10 seconds.
+  line and not one wakeup of any of the helper's threads in 10 seconds. Then an app's side
+  (`tests/app.mjs`: Node with the package, after `npm ci` at the repository's root): the app
+  starts its helper, sees a change, and neither wakes in 10 seconds at rest; the app's end ends
+  its helper; and an app that imports the package and watches nothing starts no process and does
+  not wake.
 - `tests/licences.py` holds the crates to the list below. Without `--metadata` it reads only the
   lock and this file, with no network (the unit job); with it, it also compares each licence with
   the one cargo reads from the crate itself.
@@ -85,11 +90,12 @@ What is asked for, and nothing more:
 - `futures-lite` 2 (already one of zbus's): to merge two streams of messages.
 - `serde_json` 1: the lines.
 
-zbus's `tokio` feature turns on more of Tokio than the helper uses: `fs`, `io-util`, `net`,
-`process`, `rt-multi-thread`, `signal` (through `signal-hook-registry`) and `tracing`. zbus asks
-for them in its own manifest for its socket, its address forms and its process launcher, and
-offers no finer choice; the code is compiled, but the helper starts none of it but the Unix
-socket, and builds no multi-threaded runtime.
+zbus's `tokio` feature turns on more of Tokio than the helper uses. zbus's own manifest asks Tokio
+for `rt`, `rt-multi-thread`, `net`, `time`, `fs`, `io-util`, `process`, `sync` and `tracing`
+(and `process` brings `signal-hook-registry`), and zbus offers no finer choice. The helper uses the
+Unix socket of `net` and a runtime of one thread; the multi-threaded runtime, the files, the
+processes and the rest are compiled in and never started. Measured: 2 threads at rest, the
+runtime's and the input's.
 
 The list of record. `tests/licences.py` fails when a crate of `Cargo.lock` is not here at its
 version, when one here is not in the lock, or when a licence offers no MIT, Apache-2.0, ISC, BSD
