@@ -29,6 +29,159 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. Fix: a text in a `CrossFade` longer than its room ends in an ellipsis** (T547). Before, it
+  was drawn past its box, and an author had to pass `className="shrink"` (and still saw it drawn
+  past, since its text did not shrink). Now the box, its layer and its text shrink by default, at
+  rest and while a change plays (both texts are cut to the box). Remove a `shrink` passed for
+  this. An element shown in a `CrossFade` does not shrink below its own size, and
+  `AnimatedNumber` is unchanged (its digits never truncate).
+  - For a row's author: while the text grows into all the room it has, the box and what follows
+    it (a header's button) pass the room's end by the spring's own overshoot, 0.63% of the way,
+    under a point for a title, for a few frames. Where a row clips its content, give it a point
+    of room or do not clip it.
+
+- **Note. A removed element's descendants let go of their handlers** (T541). Nothing to change.
+  When a part of a screen was removed (a window's content closed, a list's row, a dialog), its
+  outermost element was forgotten, but every element inside it stayed reachable with its props:
+  about 1.7 MB of private memory a cycle in a kept app opening and closing a window of 1,000
+  buttons. Now each is forgotten after the commit that removes it.
+  - What an author can see: an event already on its way to an element inside a removed part (a
+    press, a key, a scroll that crossed the removal) no longer calls that element's handler, as
+    it already did not for the part's outermost element. A ref the app kept to a removed element
+    still names it, as before; a measure of it answers nothing.
+
+- **Note. Buttons on a window's material changed look** (T185; `material-context.ts`, the
+  `material-control` tokens in `design/theme.css`). Nothing to change in an app.
+  - The owner, 2026-12-22: "Ok. Ship it."
+  - On the unified window's chrome (its bar, its sidebar, what is beside the content card), the
+    light text button, the icon button (filled or bare), joined buttons and the segmented
+    control are drawn in light as an opaque white with a short shadow, in dark as a translucent
+    white that brightens when pressed, with a faint light top edge and no dark ring.
+  - The window frame sets it; there is no prop for it. On the content card, in a popover or a
+    dialog, and in a divided window, nothing changes.
+  - Unchanged on the material for now: the search field and text fields, a select's trigger, the
+    base and bare text buttons, and the light and accent icon buttons.
+  - An app that draws its own button on the chrome with `tiwi(Pressable)` does not get the look:
+    start from `bg-material-control`, `active:bg-material-control-pressed`,
+    `open:bg-material-control-pressed` and `shadow-material-control`, or use a `Button` or an
+    `IconButton`.
+
+- **Act. An app's window size and title bar go in its package.json: `kit.size`, `kit.titleBar`**
+  (T561; docs/shell-surfaces.md, "The app's id"; docs/app-structure.md, "The window's first size
+  and its title bar").
+  - What to do: move `--size WxH` and `--title-bar hidden` from your `start` and `dev` scripts to
+    the `kit` section: `"size": [W, H], "titleBar": "hidden"`. Every way of starting the app then
+    has them: `kit-react start` and `dev`, the unit and the desktop entry the image ships (which
+    carry no window flag), a start by the session's bus, and a window a kept app opens again.
+    Until you move them, a start that is not your script opens at 1000 by 760 with a title bar.
+  - `size` is the window's first size, at least `minSize` on each side; an app that keeps its last
+    size (D501) will restore that over it, once kit has the call for it.
+  - The flags still go over the fields, for development. A malformed field or flag is refused at
+    the start, with a message naming it.
+  - A check that read `--size` from your `start` script (as Files' `test/check.py` does) reads
+    `kit.size` instead. Kit's template and prototypes have moved.
+
+- **Act. One material: `bg-material` with `backdrop-material`; `frosted-1`, `frosted-2` and
+  `blur-popup` are removed** (T061, the owner's choice in its design round). A menu, a popup, a
+  bar or a panel with something of its own behind it is painted `bg-material` over
+  `backdrop-material`: white at 80% (`#1e1e1e` at 76% in dark) over a 30 pt blur with the
+  backdrop's saturation raised 2.4 times; the two always go together. Replace
+  `bg-frosted-2 backdrop-blur-popup` (and `bg-frosted-1` with a blur) by
+  `bg-material backdrop-material`. None of the apps under `apps/` used the removed names.
+- **Note. A window's content is `window-content`, and the chrome is the material made opaque**
+  (T061). `WindowContent`'s card is `bg-window-content` (white; `#040404` in dark, where it was
+  surface-1's `#121212`); a bar over that content takes its colour at 80%
+  (`bg-window-content/80`). `surface-1` is unchanged for cards and panels. `bg-chrome` is now white
+  in light and `#181818` in dark (it was `#ececec` / `#262626`): a window's chrome shows the
+  material, opaque, until the compositor can blur behind windows (T530). An app that paints its
+  own sidebar or root with `bg-chrome` (Tasks, the dev strip) follows with no change.
+- **Note. The menu bar, an early version** (T430; `apps/shell-menubar`). Nothing to change.
+  - A new shell piece: a black band 28 pt high along the top of the screen, its height reserved,
+    never taking the keyboard. At its start, the system menu's place (the icon set's asterisk, a
+    placeholder that opens nothing yet) and the focused app's name; at its end, the battery when
+    the machine has one, then the date and time.
+  - The name comes from the compositor's feed (`readsShellFeed`). Our apps are named from a small
+    table in the bar (`focusedAppName.tsx`); any other app is shown by the id its window gave. An
+    app that wants its name there sets the same `kit.id` it already declares; a new app of ours
+    gets its line in that table until the shell reads installed declarations.
+  - `kit/tests/lib/kitapp.py`: `App` takes `pass_fds`, descriptors the app inherits (the bar's
+    check hands it a feed that way). A check that starts an app needs nothing new.
+  - Its check is the behaviour part `menubar` (shard 1).
+
+- **Note. A Sidebar with `scrollFade`: its rows start on the content panel's top line, and its
+  scroll bar ends 2 points inside the panel's lines** (T298; `packages/components/src/sidebar.tsx`,
+  `FADE_TOP_INSET`, `FADE_BAR_INSET`). Nothing to change.
+  - The owner, 2026-12-22: "Let's go for Lines -2 for now." and "Let's do 0 for now."
+  - The list's content inset above its first row is 0 (it was 4), so the first section's title
+    sits 4 points higher. In the unified layout the bar's thumb stops 2 points below the
+    content card's top line and 2 points above its bottom line (it was on the lines), which is
+    10 points above the window's bottom. A Sidebar without `scrollFade` is unchanged.
+
+- **Note. What surrounds an animated size follows only when given the same spring** (T532;
+  docs/protocol.md, "Motion"). A `CrossFade` (with `resize` animated) or an `AnimatedNumber` moves
+  its own size on `spring-settle`, and what is beside it in the same row follows. A box around it
+  (a row centered in a wider box, a wrapper between it and its row) takes its new size and place
+  at once unless the box is given `spring-settle` too: give it that spring where it should follow.
+
+- **New. A table's icon column can draw its icons filled** (T521; `table.tsx`, `TableColumn`).
+  - Set `isIconFilled: true` on the column that has `icon` (the first): its icons are drawn as
+    their filled twins, in the outline's place, size and ink, on a selection too. A glyph with no
+    filled twin keeps its outline. Without it nothing changes. Canvas: "Table: filled icons".
+
+- **Act. Removed: `TableColumn.tone`** (T523; `table.tsx`). Every cell of a table is now in the
+  primary ink (the owner, 2026-12-22, in the Files round: "Let's have the table content text be
+  white, not grey (change base component)."), which reverses the lighter columns of 2026-12-18.
+  - What to do: delete `tone: "secondary"` from your columns; the type checker names each one.
+  - A selected row keeps its ink and a disabled row its dimmed text, as before.
+
+- **New. A table's icons can take a tone by row: `TableColumn.iconTone`** (T523).
+  - `iconTone: (row) => "primary" | "secondary" | "accent"` on the column that has `icon`: the
+    icon's ink at rest, `secondary` by default (today's look). A fixed set, never a free color.
+  - On a selected row: on the accent (with the focus) the icon takes the selection's ink and on
+    the tint the primary ink, as the text does; on a gray fill (the fill look, the accent without
+    the focus, an inactive window) it keeps its own tone, so a selected folder stays in the accent.
+  - Both are opt-in: an app's table keeps outline icons in the secondary ink until its column
+    sets `isIconFilled` and `iconTone` (kit's Files prototype has not, and stays as it was).
+    Canvas: "Table: filled icons".
+
+- **Note. A table's rows have an 8 pt inset above the first and below the last** (T523; the owner,
+  2026-12-22: "The table should have a little bit of y padding (change base component).", then
+  "More y padding.").
+  - It is inside the scrolling content: the rows scroll under the header through it, Home and End
+    and the keyboard's move to the first or the last row show it, and the scroll bar's track keeps
+    its ends. It is not a prop: an app that added its own padding around a table's rows drops it.
+  - Row heights do not change (20, 24 and 28 pt by size). Pictures of tables move down 8 pt.
+
+- **New. A shell piece's inspect tree holds its content, and the requests take a surface** (T543;
+  `crates/backend-rune`, `docs/backend.md`, "The inspect interface"). For the authors of shell
+  pieces and of their checks.
+  - `tree`: each `shellSurface` node now holds the surface's content, as a window's tree does
+    (roles, test ids, labels, states, bounds in the surface's points). A check finds a test id or
+    reads a text in a piece with `find`, instead of reading the display's pixels.
+  - `act`, `idle`, `drawn` and `snapshot` take `"surface"`, the surface's name
+    (`app.inspect.idle(5, surface="menu-bar")` in `kitapp`). Without one they take the one surface
+    shown, and answer an error when none or several are. Name the surface in a piece's checks, so
+    that a second surface in the same app does not break them.
+  - On a surface, `act` sends a press only, as a pointer press at the node; `focus` answers an
+    error. `snapshot` answers an error: a surface's picture is what the display shows there,
+    `kitapp.surface_picture(app, surface, rect, path)`, at the place the check gave the surface.
+
+- **New. Launches that reach the running app** (T486, D225; docs/app-structure.md, "Launches").
+  - On Linux an app with an id and a window is one process: it owns its id on the session bus. A
+    second `kit-react start` of it hands the running process its launch and ends with 0, instead
+    of starting a second process. Who starts an app twice on purpose (a check, a script) passes
+    `--new-instance`; the test harness's session sets `KIT_NEW_INSTANCE=test` for every check.
+  - `onLaunch(launch => …)` from `@rouge-kit/react` gives each launch: `activate`, `open` with
+    absolute paths (`kit-react start --open PATH`, or `Open` on the bus), or `action` with one of
+    the actions the app declares in `kit.actions`. The start's own launch comes first.
+  - An app whose window is open has it brought forward; an app that runs without a window opens it
+    in its handler.
+  - What a caller may send is checked before the app sees it; a refusal is an error with its name
+    for the caller. Not on macOS yet.
+  - An `open`'s paths come as given, decoded but not resolved (`/a/b/../c` stays so): compare
+    paths the app has opened, never their text.
+  - An id whose unit name (`app-<id>.service`, escaped) is over 255 bytes is refused.
+
 - **Note. Fix: a live query first read inside a transaction that fails no longer shows the undone
   write** (T509; `packages/live-query`). Nothing to change in an app's code, and a query may
   still be created (`useLiveQuery`, `LiveDb.entry`) while a write is open.
@@ -59,6 +212,23 @@ Each entry says what changed, and one of:
   - The owner, 2026-12-22: "Ok yeah the held strategy is good. Ship it."
   - In this repository, the now-playing prototype's title was the one user; it now uses the
     control with no prop. There is no `apps/` folder on `main` yet, so no app uses it.
+
+- **New. An app that runs without a window** (T486, D225; docs/app-structure.md, "An app that runs
+  without a window").
+  - Declare `"runsWithoutWindow": true` in the `kit` section of the app's `package.json`. The
+    person's close of its window then closes the window and leaves the process, with everything
+    the app holds (a cache, live queries, watches), so that its next window opens at once.
+  - Render the window's content inside a `<Window onClose={…}>` from `@rouge-kit/react`. Rendered,
+    the window opens; removed, it closes. In `onClose` the person has closed it: remove the
+    `<Window>` (and retire the window, D501). One window at a time for now.
+  - `onClosing` then gets `"quit"` and `"ended"`, never `"closed"`. `kit-react start --windowless`
+    starts the app with no window, and `isWindowlessStart()` says so.
+  - Who: our own system apps (Files first). An app without the field sees no change, and a
+    `<Window>` in it only renders its content.
+  - Not yet: a launch that reaches the running app (opening a folder in it), several windows, a
+    status icon for apps that are not ours. They come as the next steps of
+    `docs/proposals/app-lifetime.md`, section 9.
+
 - **Note. Fix: a virtual list that does not move no longer tells its app its range again** (T471;
   `crates/backend-rune/src/rows.rs`, `report_range`). Nothing to change.
   - Before, a `VirtualList` or a `TemplateList` sent `onRange`'s event again at every build of
@@ -71,6 +241,7 @@ Each entry says what changed, and one of:
     first row is never past its last: a list whose rows are taller than their estimate told
     `[627, 600]` before. The range is empty only for an empty list (`0, 0`).
   - Checked by the behaviour part `range` (`packages/components/test/range.py`).
+
 - **New. A text area corrects a typing slip on Linux** (T343; D216, D221;
   `crates/autocorrect/README.md`).
   - By default a `TextArea` corrects (`spelling="correct"`), a `TextInput` only marks misspelled
@@ -110,6 +281,25 @@ Each entry says what changed, and one of:
     is still as tall as the line.
   - It is the framework's one look (a constant of the core, `theme::SELECTION_RADIUS`), not a
     prop or a token: an app's pictures of a selection change at its corners only.
+
+- **Note. A click or a key right after another waits for the app's answer to the first** (T444;
+  docs/threads.md, "Input in order"). Nothing to change; the renderer's pin moves to j for it.
+  On Linux only for now: on macOS nothing is held yet.
+  - Two clicks in one burst, the first enabling the control the second lands on, now both land;
+    so does Space then Tab. Before, the second was judged against the tree from before the
+    app's answer, and lost.
+  - Typing does not wait when the app answers at once. A field whose change handler takes long
+    gets the keys typed meanwhile in order, at the pace of its answers; a held key's repeats
+    come one an answer.
+  - Two clicks made 600 ms apart are two single clicks even when the app's answer let both go
+    at once: clicks are counted by when they were made.
+  - An input waits for the app's answer to the input before it, never for the events sent
+    because something scrolled, loaded or was laid out: a list that sends its ranges without
+    pause does not hold the keys typed beside it. `act` and `idle` wait the same way.
+  - Checks: the inspect interface's `idle` waits for the app's answers and for held input
+    (docs/backend.md). The test pointer tool (`tests/tools/vinput`) has a keyboard whose keys
+    repeat (`key CODE down|up`).
+
 - **Note. A behaviour part is a file of its own** (T436). A part of
   `packages/components/test/behaviour.sh` is now a file in `packages/components/test/parts/`,
   `NNN-NAME.sh`, that declares its name and shard (`part NAME SHARD`), may build its test app

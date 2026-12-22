@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-22T14:43Z
+updated: 2026-12-22T17:48Z
 ---
 
 ## Goal
@@ -73,3 +73,8 @@ Requires explicit per-method caller authorization (peer UID / seat checks), os-c
   - Verified locally in BuildStream (bst -o arch aarch64 -o variant apple build variants/apple/fwextract.bst variants/apple/biometrics.bst via build/locks/heavy): biometrics.bst (57a8ff62, 40s, all 4 test suites + ELF/anti-mock guards, 463,728 B) and fwextract.bst (10e1b85e, 1s, 58/58 tests) both SUCCESS, 0 disallowed paths; handed to os-coordinator for pre-push clearance.
 - 2026-12-22T14:43Z Coordinator: the Mac coordinator's fix read and cleared for push: 16e136c2 (the ownership check takes the owner it requires as a value, 0 in production, the other constructor in tests only; no chown in the test) and 51ec6472 (the two pins). Its local BuildStream build of both elements passed, and found a third fault no run had reached: the extractor's element pinned a commit older than the unit files its own test checks. The variant build is started again
 - 2026-12-22T14:43Z OS coordinator cleared 16e136c2 and 51ec6472; pushed fast-forward to base/variant-apple and dispatched base.yml run 51085814323 (variant=apple, variant-only=true).
+- 2026-12-22T16:59Z Combined variant=apple CI run 51085814323 on base/variant-apple (51ec6472) passed 100% green (97.1 min cold Linux 7.4.0 kernel; vkernel cache saved 0.15 GB).
+  - variant-check apple: pass; service-check users: pass (rouge-apple-biometrics 851:851, rouge-apple-fwextract 852:852); bootc lint: 17 passed, 1 skipped; seal-variant: pass.
+  - Exact owned files for variants/apple/biometrics.bst (2: usr/libexec/rouge/variants/apple/biometrics, usr/share/licenses/rouge-biometrics-apple/LICENSE) and variants/apple/config.bst (11) verified in owners-apple-aarch64.json.
+  - Handed to os-coordinator for merge onto main; downloading image-apple-aarch64 for cold-boot bare-metal M1 verification.
+- 2026-12-22T17:48Z Merged onto main as 22ec87f5 by os-coordinator (#2640). Remaining verification before marking done: bare-metal M1 cold-boot check of D-Bus activation + root-only policy on 51ec6472.

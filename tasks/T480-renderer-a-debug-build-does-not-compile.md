@@ -1,11 +1,11 @@
 ---
 id: T480
 title: Renderer: a debug build does not compile since the port (two fields missing in the verify code)
-status: in-progress
+status: done
 owner: t317-spell
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:41Z
+updated: 2026-12-22T17:48Z
 ---
 
 ## Goal
@@ -20,9 +20,9 @@ Who it hurts: anyone who compiles the framework without the release profile, and
 
 ## Done when
 
-- [ ] The fix as a patch for the fork under kit/patches/rune/proposed/, with its note: the two fields named in the verify code's pattern and compared as its other fields are (not skipped with ..), and a debug check of the renderer's crate passing with it on the remote machine.
-- [ ] A guard so that it cannot come back unseen: the cheapest step that compiles the verify code (a debug check of the one crate, or of the native module), in the kit workflow, with its measured time; if it costs more than about two minutes, say so before adding it.
-- [ ] Pushed to the fork by the coordinator on top of its head, tagged; main's pin moved to it by a branch whose full run is read. It goes after the held input (T444) has landed, since the fork's head already holds that commit.
+- [x] The fix as a patch for the fork under kit/patches/rune/proposed/, with its note: the two fields named in the verify code's pattern and compared as its other fields are (not skipped with ..), and a debug check of the renderer's crate passing with it on the remote machine.
+- [x] A guard so that it cannot come back unseen: the cheapest step that compiles the verify code (a debug check of the one crate, or of the native module), in the kit workflow, with its measured time; if it costs more than about two minutes, say so before adding it.
+- [x] Pushed to the fork by the coordinator on top of its head, tagged; main's pin moved to it by a branch whose full run is read. It goes after the held input (T444) has landed, since the fork's head already holds that commit.
 
 ## Log
 
@@ -54,3 +54,28 @@ Who it hurts: anyone who compiles the framework without the release profile, and
   - The coordinator cancelled the rest of that run at 15:03Z: its remaining arm64 jobs would have checked nothing this branch changes, and each takes a turn from a landing under today's runner cap (T492). The branch gets its full run when its pin moves to the fixed renderer, after T444 lands.
 - 2026-12-22T16:41Z The coordinator: this no longer waits on the held input (T444). Main's renderer pin moved to pin-2026-12-22l with the scroll landing (61ff9802), and that pin holds this task's fix (f3f5be97). What is left is the guard: the branch merges main, the debug check passes at the merged head on the remote machine, then one workflow run.
 - 2026-12-22T16:41Z Main's renderer pin moved to pin-2026-12-22l (0642cfaf) with the scroll landing, and it holds the fix (f3f5be97). Merging main into the branch now; then the guard once on the remote machine at the merged head.
+- 2026-12-22T16:46Z Merged main twice (the pin 0642cfaf, then the remote tool of T540); head 8da98f9b, pushed [skip ci].
+  - The patch is out of proposed/: kit/patches/rune/verify-clip-inset-bands.patch, noted as the fork's f3f5be97 (pin-2026-12-22k), in the pin since 0642cfaf, with its row in the table of checks.
+  - The guard's debug check at the merged head is waiting for a slot on the remote machine (run 20261222-164200-8a7d, since 16:42Z).
+- 2026-12-22T16:50Z Waiting on the remote machine, not my own work: run 20261222-164200-8a7d has waited since 16:42Z, with both slots busy and three runs queued before it (at 16:52Z).
+- 2026-12-22T17:04Z The guard passes at the merged head 8da98f9b (pin 0642cfaf) on the remote machine (run 20261222-170143-d53f, as a proof on the coordinator's word, after the old tool's run was stopped):
+  - cargo check --locked -p kit-node-host, dev profile, empty cargo home and target, 4 cargo jobs: exit 0, Finished in 48 s. Peak memory 2.7 GB.
+- 2026-12-22T17:05Z The guard passes on the remote machine at the head merged with main (8da98f9b, pin 0642cfaf): the dev-profile check of the native module finishes in 48 s. The coordinator read the workflow's change (one arm64 job, no cache), told the OS coordinator, and gave the go for the one run.
+- 2026-12-22T17:06Z Main merged again (8197b0d9 and after). The one workflow run, on the coordinator's go: head 12efb89a with [debug], run 51118089540.
+- 2026-12-22T17:17Z The guard green on the runner: 'debug check (arm64)' in run 51118089540 (head 12efb89a, pin 0642cfaf) passed in 2m17s.
+  - Its line: Finished dev profile [unoptimized + debuginfo] target(s) in 1m 25s.
+  - That is slightly over the two minutes, because the earlier 1m27s was a run that stopped at the error; a full check costs 85 s. It runs beside the build, so it adds no time to a verdict: about 2.3 runner-minutes a run.
+  - kit/docs/ci.md corrected with these times (bf2957ad, [skip ci]).
+- 2026-12-22T17:47Z Run 51118089540 (head 12efb89a) passed whole. Every job succeeded on arm64, macOS and x86_64, with the debug check at 2m17s. Only box image was skipped, as it is when a prepared image exists. Head to land: bf2957ad (one Markdown commit on top, [skip ci]).
+- 2026-12-22T17:48Z checked: The fix as a patch for the fork under kit/patches/rune/proposed/, with its note: the two fields named in the verify code's pattern and compared as its other fields are (not skipped with ..), and a debug check of the renderer's crate passing with it on the remote machine.
+- 2026-12-22T17:48Z checked: A guard so that it cannot come back unseen: the cheapest step that compiles the verify code (a debug check of the one crate, or of the native module), in the kit workflow, with its measured time; if it costs more than about two minutes, say so before adding it.
+- 2026-12-22T17:48Z checked: Pushed to the fork by the coordinator on top of its head, tagged; main's pin moved to it by a branch whose full run is read. It goes after the held input (T444) has landed, since the fork's head already holds that commit.
+- 2026-12-22T17:48Z done
+
+## Result
+
+A debug build of the framework compiles again, and a job of the kit workflow checks it on every run of main.
+
+The fix is in the renderer's pin since 0642cfaf. The guard landed as 46e3a8d4: the job "debug check (arm64)" compiles the native module without the release profile, beside the build, so it adds no time to a verdict.
+
+Read by the coordinator on run 51118089540 (every job green, 20 jobs): the check passed in 1m25s, 2m17s for the job. On the pin before the fix it failed, as it should (run 51070372088).

@@ -14,6 +14,8 @@
 #![recursion_limit = "256"]
 
 mod autocorrect;
+#[cfg(target_os = "linux")]
+mod bus;
 mod busy;
 mod closing;
 mod drags;
@@ -25,6 +27,7 @@ mod icons;
 mod image;
 mod inspect;
 mod keys;
+mod launches;
 mod live;
 mod motion;
 mod multiline;
@@ -119,8 +122,11 @@ pub(crate) fn emit(e: Event) {
     rows::note_event(&e);
     let s = SINK.lock().unwrap().clone();
     if let Some(s) = s {
-        busy::sent(&e);
-        s(e)
+        let counted = busy::sent(&e);
+        s(e);
+        if counted {
+            busy::trail();
+        }
     }
 }
 
@@ -295,6 +301,16 @@ fn run_loop(w: WindowSpec) {
     // An app of shell surfaces opens no window: its tree waits in the app's state until the
     // first surface is mounted (shell.rs).
     let app = if w.shell { app.windowless() } else { app };
+    // An app that runs without a window keeps its process and its state when its window closes,
+    // and gives back the window's drawing parts until it opens one again (closing.rs; T486). It
+    // starts with none when asked (`kit-react start --windowless`).
+    closing::RUNS_WITHOUT_WINDOW.store(w.runs_without_window, std::sync::atomic::Ordering::Relaxed);
+    closing::WINDOW_OPEN.store(!w.shell && !(w.runs_without_window && w.starts_windowless), std::sync::atomic::Ordering::Relaxed);
+    let app = match (w.runs_without_window, w.starts_windowless) {
+        (true, true) => app.windowless().release_gpu_when_closed(),
+        (true, false) => app.keep_running().release_gpu_when_closed(),
+        (false, _) => app,
+    };
     // The window's frame first: on Linux it may ask the compositor (shape.rs), which the
     // platform's frame hooks then need to know.
     let app = platform::apply(window::apply(app, w.title_bar, w.shell), w.platform).args(rune_args(&w)).on_frame_encoded(|f: &rune::FrameEncoded| {
@@ -379,8 +395,34 @@ impl Backend for RuneBackend {
     }
 
     fn set_sink(&self, sink: EventSink) {
-        *SINK.lock().unwrap() = Some(sink);
+        launches::connected(|| *SINK.lock().unwrap() = Some(sink));
         busy::connected();
+    }
+
+    fn claim(&self, id: Option<&str>, own: Option<kit_core::launch::Launch>, is_single: bool) -> kit_core::backend::Claim {
+        let actions = match kit_core::launch::parse_actions(&std::env::var("KIT_ACTIONS").unwrap_or_default()) {
+            Ok(a) => a,
+            Err(e) => {
+                eprintln!("kit: KIT_ACTIONS: {e}: the app exports no action");
+                Vec::new()
+            }
+        };
+        #[cfg(target_os = "linux")]
+        let claim = match id {
+            Some(id) if is_single => bus::claim(id, own.as_ref(), actions),
+            _ => kit_core::backend::Claim::First,
+        };
+        #[cfg(not(target_os = "linux"))]
+        let claim = {
+            let _ = (id, is_single, actions);
+            kit_core::backend::Claim::First
+        };
+        if claim == kit_core::backend::Claim::First
+            && let Some(own) = own
+        {
+            launches::deliver(own);
+        }
+        claim
     }
 
     fn closing_done(&self) {
@@ -476,6 +518,28 @@ impl Backend for RuneBackend {
                 json!(true)
             }
             Request::Drags => drags::report(),
+            Request::Window { open } => {
+                if !closing::RUNS_WITHOUT_WINDOW.load(std::sync::atomic::Ordering::Relaxed) {
+                    return Err("only an app that declares kit.runsWithoutWindow opens and closes its window".into());
+                }
+                let h = HANDLE.get().ok_or("not running")?;
+                // Behind the batches sent before it, on the drawing thread: the window's first
+                // frame draws them. The renderer applies the request after this handler.
+                let app = h.app.clone();
+                closing::WINDOW_OPEN.store(open, std::sync::atomic::Ordering::Relaxed);
+                h.app.update_if(move |_, _| {
+                    if open {
+                        // A launch's activation token is for this window; dropped until the
+                        // compositor can be handed it (launches.rs, T511).
+                        let _ = launches::take_token();
+                        app.open()
+                    } else {
+                        app.close()
+                    }
+                    false
+                });
+                json!(true)
+            }
             Request::Launch { launch } => {
                 platform::set_launch(launch);
                 json!(true)

@@ -5,7 +5,7 @@ status: done
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T15:02Z
+updated: 2026-12-22T18:53Z
 ---
 
 ## Goal
@@ -473,6 +473,26 @@ Lean: 1
   - tests/data/NOTICE is build-time only and does not ship.
   - No pin is asked for today.
 - 2026-12-22T15:02Z Pin 3f53d06b on main as 65d8a8a5. Next pin: autocorrect's data NOTICE under /usr/share/licenses/<element>/data/<set>/NOTICE.
+- 2026-12-22T18:06Z For the pin after 3f948386 (kit coordinator, #2703): its workspace holds apps/files and the material's renamed tokens.
+  - Before that push: compare the npm lock's outside packages against today's 127 and the offline inputs, and tell the kit and apps coordinators the difference.
+  - Files goes into the image only on the apps coordinator's word (T519), from their packaging list.
+- 2026-12-22T18:18Z A commit that is green on main could not be pinned by the image, for the second time: the image's package resolver refuses a folder under apps/ with no package file, which npm and kit's checks skip, and the Files merge added such a folder for Settings' tests. The apps coordinator fixed the tree (kit/t559-files-image). The coordinator asked for a guard: kit's own checks run the image's resolver on a clean copy of the workspace, so such a tree is red on its branch. Given to the spell agent, since the image's agent did not answer; both land on one run.
+- 2026-12-22T18:20Z The kit coordinator asked the spell-check agent for a guard, on branch kit/t257-resolver-guard (from kit/t559-files-image), now at 3bb6b898 [skip ci]. It makes 'green on main' mean 'the image's resolver accepts the tree'.
+  - kit/tests/ci/image-resolver.sh [REV]: git archive of REV into a temp folder, a stand-in tools folder with one package.json per outside package in package-lock.json, then that tree's own os/files/kit-launcher/node-modules.mjs run on it. It prints PASS, or FAIL with the resolver's message. If the file is missing or its usage line changes, it says so by name (the OS coordinator's request).
+  - It runs as the stage image-resolver in the unit suite, beside cargo-lock. The OS coordinator agreed to the shape.
+  - Which job runs it: the unit-pictures test job, on both architectures, after the build. On a branch, the build runs when the plan finds a changed file under the workflow's paths: kit/ (not its prose), apps/ (not *.md), the root package.json and package-lock.json, tools/task, the workflow, and the two compositor protocols. So a change under apps/ alone starts it; a change to os/ alone does not.
+  - The remote check (red on main, green on the branch) is waiting for a slot.
+- 2026-12-22T18:25Z The guard proven on the remote machine (run 20261222-182024-0ee0), head 3bb6b898; docs at 4a3a1149, all [skip ci].
+  - On the branch: PASS image-resolver: os/files/kit-launcher/node-modules.mjs accepts HEAD's tree (344 ms). That is 21 of the workspace's packages linked and 125 from the stand-in.
+  - On origin/main (ac2210f5): FAIL image-resolver: os/files/kit-launcher/node-modules.mjs refuses FETCH_HEAD's tree: workspace apps/settings: no package.json (171 ms).
+  - kit/docs/ci.md: the stage in the unit row of the checks' table, with its time and why it exists.
+  - No workflow run yet: the kit coordinator gives one for the fix and the guard together.
+- 2026-12-22T18:25Z The guard is written (kit/t257-resolver-guard): a stage of kit's unit suite copies the commit's tree clean, builds a stand-in for the build tools from the lock, and runs the image's own resolver on it. On the remote machine it fails on main's tree with the resolver's message (apps/settings has no package file) and passes with the apps coordinator's fix, in 0.2 to 0.4 s. It names the resolver's file if it moves or its arguments change, as the OS coordinator asked. Its one workflow run is given.
+- 2026-12-22T18:27Z Main merged into the guard branch (no conflicts); the one run for the fix and the guard together: run 51135823742 on 97f60cb7, [x86_64-now].
+  - The lock's 127 outside paths are 125 top-level packages and 2 nested copies of @oxc-project/types 0.161.0 (under rolldown and @rolldown/binding-wasm32-wasi). The stand-in holds the 125, as the resolver links only the tools folder's top level.
+- 2026-12-22T18:32Z Its run was cancelled while it waited in the queue (about 20 jobs at once for the whole repository, eight runs waiting). It is checked with three other landings in one run on a combined branch (kit/train-1222a, run 51137026675), which the coordinator reads and lands from.
+- 2026-12-22T18:32Z The kit coordinator cancelled run 51135823742 and put the guard with the apps' fix (97f60cb7) on one train, kit/train-1222a (run 51137026675), which they read and land from themselves. Nothing more to push from the guard branch.
+- 2026-12-22T18:53Z The image's agent has written nothing since about 18:06Z and reads no message; no command of its own is running. Nothing waits on it now: its pin's commit rides the OS coordinator's integration branch unchanged, and the resolver guard went to another agent. If the combined image run fails in something of the desktop's and it is still silent, the coordinator puts another agent on the branch.
 
 ## Result
 

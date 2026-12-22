@@ -1,11 +1,11 @@
 ---
 id: T495
 title: Restore the Files window’s working state from SQLite
-status: in-progress
+status: done
 owner: Files state agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T16:26Z
+updated: 2026-12-22T18:05Z
 parent: T117
 ---
 
@@ -19,7 +19,7 @@ Build the storage and test it against fixtures separately from the preview desig
 
 - [x] Two windows reopened in reverse order recover their own data. Retire a closed window without forgetting one that quit.
 - [x] Show an edit is available immediately after commit. Verify rollback, reopening after interruption, and safe handling of unavailable folders and newer schemas.
-- [ ] Integrate with the actual app after the relevant design and Kit work. Check the result on main.
+- [x] Integrate with the actual app after the relevant design and Kit work. Check the result on main.
 
 ## Log
 
@@ -56,3 +56,14 @@ Build the storage and test it against fixtures separately from the preview desig
 - 2026-12-22T15:47Z Signed 66963f2d on kit/files-window changes the id and private path to com.rougeos.Files. In a generated Home both fresh launch and explicit restore matched SQLite’s actual open file against the manifest id, with only the new private location created.
   - A separate fixture with old development data preserved the old bytes and directory contents after both opens. Workspace type checking and 25 local tests passed, one Linux-only test skipped. Kit still emits an advisory about the old namespace until T533. The bundle builds.
 - 2026-12-22T16:26Z Kit reports the live-query rollback repair T509 on main at 1f3eed42. The Files app uses the same API. Recheck the failed-transaction case with that version during the shared Table integration.
+- 2026-12-22T17:00Z Confirmed the T509 repair is an ancestor of 60b35564. The 25 applicable Files unit checks passed after the merge, including the failed first transaction and rollback cases. A check from main is still outstanding.
+- 2026-12-22T17:00Z blocked: The remaining check needs the Files app on main after T484.
+- 2026-12-22T17:59Z unblocked: Merged to main at 02a85204 after all jobs passed in 51116698218, including the x86_64 retry. Checking a clean install of that commit.
+- 2026-12-22T18:00Z Verified all 26 unit checks on arm64 Linux at 02a85204 after a clean install. Two windows reopened in reverse order, rollback and a failed first transaction preserved the saved view, and a killed process restored its last committed change.
+- 2026-12-22T18:05Z checked: Integrate with the actual app after the relevant design and Kit work. Check the result on main.
+- 2026-12-22T18:05Z done
+
+## Result
+
+The Files window database is on main at 02a85204. On Linux I checked that session end preserved the selected file and descending order, a fresh launch used a separate key, and closing that window retired only its own key. SQLite integrity passed.
+Explicit restore keys work in tests. Relaunch into a saved window by the desktop still needs T423 and T426.

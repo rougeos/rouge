@@ -10,7 +10,8 @@ import { log } from "./platform.ts";
 
 /** Why the process is about to end: the person closed the app's last window; the app was asked
  *  to quit with its windows open (its Quit command, the Dock, its own call); or the system ended
- *  it (the session ending, an update restarting it, a terminal closed). */
+ *  it (the session ending, an update restarting it, a terminal closed). An app that runs without
+ *  a window (`kit.runsWithoutWindow`) never gets `closed`: its window's close leaves its process. */
 export type ClosingReason = "closed" | "quit" | "ended";
 
 /** What an app runs as its process ends. It may return a promise; the wait ends when it settles. */

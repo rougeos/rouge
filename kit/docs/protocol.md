@@ -76,6 +76,37 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   of its own moves its size and place on the curve of the box it is in, or else of the first of
   its siblings that asks, so a dot pushed by a growing spacer travels with it instead of jumping
   to where it ends up. Its paint still lands at once.
+- **Following a size that animates** (T532). That exception goes no further: an element takes a
+  curve from the box it is in or from a sibling, never from deeper inside. So when a child's size
+  moves on a spring (a `CrossFade`, an `AnimatedNumber`), what is beside it in the same row
+  follows, but a box around it, sized by its content, takes its new size and place at once, and
+  so does everything outside that box. The author says what follows: the box around is given the
+  same spring, and what is in it then follows that box.
+
+  ```tsx
+  // A row centered in a box of fixed width. This one jumps: it takes its new width and place
+  // at once, and the two words with it.
+  const Jumps = tiwi(Row)`items-center gap-2`;
+  // This one follows: the row and the words move on the text's curve.
+  const Follows = tiwi(Row)`items-center gap-2 spring-settle`;
+
+  <Follows><Words>by</Words><CrossFade>{title}</CrossFade><Words>now</Words></Follows>
+  ```
+
+  Measured on that example (`packages/components/test/cross_fade.py`, `cross-fade.follow.*`):
+  with the spring, the row and both words are, in every frame, at the share of their way that the
+  text's box has grown (within 0.01); without it, the row and the word before jump the whole way
+  in the first frame, and the word after jumps back by its way and then slides. A box between the
+  text and its row is the same case: given the spring, what is after it follows.
+
+  Not done, and why: an ancestor following a descendant's size on its own. Stated from the style
+  alone, the rule needed a definition per axis of "sized by its content", a case for stretched
+  children, a limit on which curves start and a pass both ways, and it still moved things nobody
+  asked to move (a column of toasts, a box holding a spring that moves only by transforms).
+  Stated after layout ("a box follows the child whose frame changed in this commit") it is one
+  sentence, but only the renderer has both frames, after it lays out, so it would be a patch on
+  our fork carried through each rebase. The next renderer move (T385) reads whether upstream grows
+  such a thing.
 - **Entering and leaving.** An element with an `enter` style plays it when it is added in an
   animated batch; one with an `exit` style plays it when it is removed, and is drawn until it
   ends. Both run on the element's motion curve if it has one, otherwise on the design's dialog
@@ -236,8 +267,9 @@ A style's text-field parts: `caret` (the caret's colour), `ph` (the placeholder'
 ### The window's title bar
 
 A window opens with the platform's title bar unless the app asks for it hidden, where the window
-is opened: `titleBar: "hidden"` (`kit-react start --title-bar hidden`, `launch({ titleBar })`,
-`KIT_TITLE_BAR=hidden`; `kit_core::backend::WindowSpec::title_bar`). It is asked for there, and
+is opened: `"titleBar": "hidden"` in the `kit` section of its package.json (T561), or, for
+development, `kit-react start --title-bar hidden`, `launch({ titleBar })` or `KIT_TITLE_BAR=hidden`
+(`kit_core::backend::WindowSpec::title_bar`). It is asked for there, and
 not from the app's tree, because the window exists before the app's script has run, and some
 platforms choose a window's frame only when they create it. The app then draws its own bar at
 the top of its content, marks what moves the window (`moves_window`), and says where the
@@ -371,6 +403,8 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `error` | `message` |
 | `ping` | `seq`: answer with `pong(seq)` on reaching it. Worker model only, and only while events wait for the app (docs/threads.md, "Busy state") |
 | `closed` | |
+| `windowclosed` | The person closed the window of an app that runs without one (`kit.runsWithoutWindow`; docs/app-structure.md, "An app that runs without a window"): the window is gone and the process goes on, with no `closing`. Never sent to any other app |
+| `launch` | A launch reached the app (docs/app-structure.md, "Launches"): its start's own, or one handed to it on the session bus, checked first by `kit_core::launch`. `kind` is `activate`; `open` with `paths`, absolute and normalised; or `action` with `name` and, for an action that takes one, `input`. The React client gives it to `onLaunch`, holding those that come before the first handler |
 | `closing` | `reason` (`closed`, `quit`, `ended`): the process is about to end; answer with `closingDone()` when the app's handlers have settled, or it ends at the bound (200 ms; docs/app-structure.md, "When the process ends") |
 
 ### Merged events
@@ -410,6 +444,7 @@ The host does not merge: a client in another language receives every event.
 | `{"op":"marks"}` | Start-up marks from the backend, as wall-clock milliseconds, for measurements. |
 | `{"op":"launch","launch":"native"\|"chosen"}` | How fast a flick's glide starts, for the whole process: `native` (the default) or the launch first chosen (docs/scrolling.md). Used by the canvas's scrolling entry. |
 | `{"op":"drags"}` | The delay of the recent drags (below, "Drag delay"); `native.drags()`. |
+| `{"op":"window","open":true\|false}` | An app that runs without a window opens or closes it, after the batches sent before the request are applied, so that the window's first frame draws them; the React client sends it as its `<Window>` is rendered or removed. Returns `true`; an error for any other app. |
 
 ### Drag delay
 

@@ -41,6 +41,26 @@ pub struct WindowSpec {
     /// to the display ([`crate::shell`]). Where none can be had, the process exits with
     /// [`crate::shell::UNAVAILABLE_EXIT`].
     pub shell: bool,
+    /// The app runs without a window (`kit.runsWithoutWindow` in its declaration;
+    /// docs/app-structure.md, "An app that runs without a window"): the person's close of its
+    /// window closes the window and leaves the process ([`crate::protocol::Event::WindowClosed`]),
+    /// and the app opens and closes its window itself ([`crate::protocol::Request::Window`]).
+    pub runs_without_window: bool,
+    /// With `runs_without_window`, the process starts with no window (`kit-react start
+    /// --windowless`): the app opens one when it wants it.
+    pub starts_windowless: bool,
+}
+
+/// What [`Backend::claim`] found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Claim {
+    /// This process is the app's: it goes on to open its window.
+    First,
+    /// The app already runs, and has this start's launch: the start ends, successfully.
+    Forwarded,
+    /// The app's name is held by a process that was not handed the launch, or that did not take
+    /// it: the start ends with this line and a failing status.
+    Refused(String),
 }
 
 /// The window's title bar (docs/protocol.md, "The window's title bar").
@@ -277,6 +297,14 @@ pub trait Backend: Sync {
     /// The app has finished what it does on [`crate::protocol::Event::Closing`]: the process may
     /// end now, before [`CLOSING_BOUND`].
     fn closing_done(&self) {}
+
+    /// Before any of the app's code runs (docs/app-structure.md, "Launches"): with `is_single`,
+    /// the app becomes its id's one process, or hands `own` (this start's launch) to the one that
+    /// is; as the first, `own` is the app's first launch event. Without a backend of its own:
+    /// the first, and no launch.
+    fn claim(&self, _id: Option<&str>, _own: Option<crate::launch::Launch>, _is_single: bool) -> Claim {
+        Claim::First
+    }
 
     /// Renders a tree off screen, with no window (`crate::picture`, `docs/pictures.md`):
     /// `batch` holds the whole tree's operations, its top-level elements appended to the root.

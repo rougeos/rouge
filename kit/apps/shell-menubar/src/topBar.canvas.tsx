@@ -1,0 +1,371 @@
+// The menu bar on the canvas (T430): the bar's own components over fakes of its three controllers,
+// on a screen of the laptop's size (1463 by 915 points: 2560 by 1600 pixels at 1.75). Under the
+// bar, the wallpaper in a rounded area on black, as the Desktop prototype's black bar has it
+// (T133): on the laptop that area's corners are the compositor's (T431) and the wallpaper the
+// background's; here they are drawn by the entry, at 16 pt, to show the bar as it will sit.
+//
+// The design was settled with the owner in T430's thread on 2026-12-22 ("Ok that's good. Ship it.
+// Icon size 16."): the status icons at 16 pt, the asterisk as the system menu's placeholder, the
+// battery drawn to its level (batteryStatus.tsx). Wi-Fi and sound can be put beside the battery,
+// as the owner judged the icons' scale with them: those two are the canvas's only, as the bar has
+// no network or sound item yet. Sound is the set's filled twin; Wi-Fi is a glyph of our own, its
+// shape the owner's over several rounds (below).
+import type { FC } from "react";
+import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
+import { volume2, wifi, type FilledIcon } from "@rouge-kit/icons";
+import { Icon, SegmentedControl } from "@rouge-kit/components";
+import { fake, Fakes, type Fake } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import { BatteryStatus } from "./batteryStatus.tsx";
+import { TopBar } from "./topBar.tsx";
+import { useBattery, type Battery } from "./useBattery.ts";
+import { useClock } from "./useClock.ts";
+import { useFocusedApp, type FocusedApp } from "./useFocusedApp.ts";
+
+//
+// Types.
+//
+
+type Case = "tasks" | "none" | "long" | "marks" | "charging" | "full" | "low" | "noBattery";
+type Wallpaper = "dark" | "light";
+type Extras = "shown" | "hidden";
+
+interface State {
+  readonly label: string;
+  readonly app: FocusedApp | undefined;
+  readonly battery: Battery | undefined;
+}
+
+//
+// Constants.
+//
+
+const GROUP = "Desktop/Menu bar";
+const SCREEN: [number, number] = [1463, 915];
+
+/** Thursday, January 15, 2026, 4:40 PM in UTC: the prototype's fixed clock. */
+const NOW = Date.UTC(2026, 0, 15, 16, 40);
+
+const TASKS: FocusedApp = { appId: "io.rouge.Tasks", title: "Tasks" };
+
+// Each case's focused app and battery. Made up: no real window or machine.
+const CASES: Readonly<Record<Case, State>> = {
+  tasks: { label: "Tasks focused", app: TASKS, battery: { level: 82, state: "discharging" } },
+  none: { label: "No focused app", app: undefined, battery: { level: 82, state: "discharging" } },
+  long: {
+    label: "A long app name",
+    app: { appId: "org.example.ReallyQuiteLongApplicationNameThatKeepsGoingOnAndOnForTheSakeOfIt", title: "Untitled" },
+    battery: { level: 64, state: "discharging" },
+  },
+  marks: {
+    label: "An app id of stacked marks",
+    // A window may set any app id: one letter under a pile of combining marks above and below,
+    // which the name's box must clip (T431's review).
+    app: { appId: "Z" + "\u0300\u0301\u0302\u0303\u0304\u0306\u0307\u0308\u030a\u030b\u0316\u0317\u0318\u0319\u031c\u031d\u031e\u031f".repeat(6), title: "" },
+    battery: { level: 64, state: "discharging" },
+  },
+  charging: { label: "Charging", app: TASKS, battery: { level: 46, state: "charging" } },
+  full: { label: "Full, on power", app: TASKS, battery: { level: 100, state: "full" } },
+  low: { label: "Low battery", app: TASKS, battery: { level: 8, state: "discharging" } },
+  noBattery: { label: "No battery", app: TASKS, battery: undefined },
+};
+
+// Wi-Fi as a fan: a wedge and two bands on one centre, all on the same angle either side of
+// straight up, as filled shapes on the 24 unit grid. The wedge's corners are rounded at 0.9; each
+// band ends in a half circle, as a stroke's round cap. It is centred, top to bottom, on the filled
+// speaker's middle, 12.0 (its body runs from 2.69 to 21.31): the owner first asked for its point on
+// the speaker's bottom edge ("The wifi icon is too wide, and still not tall enough. I want the
+// bottom edge to align with the speaker's bottom edge."), then, once it was shorter, "It's a
+// little too low. Center it vs the sound." Bands 3.6 thick with gaps of
+// 2.4, and a wedge of 5, not much more than a band ("Have the wifi icon be just a little less
+// tall. Take the height from the lower band, which shouldn't be that much taller than the
+// others."; it was 7, reaching 19): so it reaches 16.6 up from its centre. Its half angle is 38
+// degrees, which keeps the width the owner asked for at 33 degrees and a reach of 19 ("Make it a
+// little wider."): 0.8 to 23.2 wide with its round ends.
+const SPEAKER_MIDDLE = (2.692 + 21.311) / 2;
+const ROUND = 0.9;
+const DEGREES = 38;
+const BAND = 3.6;
+const GAP = 2.4;
+const WEDGE = 5;
+
+const n = (x: number, y: number) => `${x.toFixed(3)} ${y.toFixed(3)}`;
+
+/** The Wi-Fi glyph. */
+const fan = (): FilledIcon => {
+  const half = DEGREES * Math.PI / 180;
+  const [sin, cos] = [Math.sin(half), Math.cos(half)];
+  const cx = 12;
+  // From the top of the outer band, `reach` above the fan's centre, to the rounded point's lowest
+  // edge, `ROUND` below the centre of its rounding, which is `ROUND / sin` above the fan's centre.
+  const reach = WEDGE + 2 * GAP + 2 * BAND;
+  const cy = SPEAKER_MIDDLE + (reach + ROUND / sin - ROUND) / 2;
+  const at = (r: number, angle: number) => n(cx + r * Math.sin(angle), cy - r * Math.cos(angle));
+  const [band, gap, wedge] = [BAND, GAP, WEDGE];
+
+  const bandPath = (mid: number): string => {
+    const h = band / 2;
+    const outer = mid + h;
+    const inner = mid - h;
+    return `M${at(outer, -half)}A${outer} ${outer} 0 0 1 ${at(outer, half)}`
+      + `A${h} ${h} 0 0 1 ${at(inner, half)}A${inner} ${inner} 0 0 0 ${at(inner, -half)}`
+      + `A${h} ${h} 0 0 1 ${at(outer, -half)}Z`;
+  };
+
+  // A smaller sector, moved up so that its sides are `ROUND` inside the wedge's, grown by `ROUND`
+  // all round.
+  const ay = cy - ROUND / sin;
+  const r = wedge - ROUND - ROUND / sin;
+  const left = { x: cx - r * sin, y: ay - r * cos };
+  const right = { x: cx + r * sin, y: ay - r * cos };
+  const wedgePath = `M${n(cx - ROUND * cos, ay + ROUND * sin)}`
+    + `L${n(left.x - ROUND * cos, left.y + ROUND * sin)}`
+    + `A${ROUND} ${ROUND} 0 0 1 ${n(left.x - ROUND * sin, left.y - ROUND * cos)}`
+    + `A${r + ROUND} ${r + ROUND} 0 0 1 ${n(right.x + ROUND * sin, right.y - ROUND * cos)}`
+    + `A${ROUND} ${ROUND} 0 0 1 ${n(right.x + ROUND * cos, right.y + ROUND * sin)}`
+    + `L${n(cx + ROUND * cos, ay + ROUND * sin)}`
+    + `A${ROUND} ${ROUND} 0 0 1 ${n(cx - ROUND * cos, ay + ROUND * sin)}Z`;
+
+  return {
+    name: "wifi-fan",
+    o: wifi.o,
+    f: wedgePath + bandPath(wedge + gap + band / 2) + bandPath(wedge + 2 * gap + 1.5 * band),
+  };
+};
+
+const WIFI_FAN = fan();
+
+/** The battery's levels shown side by side, each charging and not. */
+const LEVELS: readonly number[] = [0, 5, 20, 50, 100];
+
+const CASE_ORDER: readonly Case[] = ["tasks", "none", "long", "charging", "full", "low", "noBattery"];
+
+/** Every case: the laptop's entry's, and the ones only a review needs to see. */
+const EVERY_CASE: readonly Case[] = ["tasks", "none", "long", "marks", "charging", "full", "low", "noBattery"];
+
+/** The fakes that make a case: the clock fixed in UTC, the app and the battery as the case says. */
+const fakesOf = (state: State): readonly Fake[] => [
+  fake(useFocusedApp, () => ({ app: state.app })),
+  fake(useClock, () => ({ now: NOW, offset: 0 })),
+  fake(useBattery, () => ({ battery: state.battery })),
+];
+
+//
+// Props.
+//
+
+interface ScreenProps {
+  readonly state: State;
+  readonly wallpaper: Wallpaper;
+  /** The screen's height, in points: the whole screen, or a strip of its top. */
+  readonly height: number;
+  /** Puts Wi-Fi and sound beside the battery, to judge the scale (the canvas's only). */
+  readonly hasExtras: boolean;
+}
+
+//
+// Style.
+//
+
+const Page = tiwi.view`
+  flex
+  flex-col
+  gap-3
+`;
+
+const ScreenBox = tiwi.view`
+  flex
+  flex-col
+  w-[1463px]
+  overflow-hidden
+  bg-black
+`;
+
+// The wallpaper in its rounded area under the bar, its corners at 16 pt with continuous curvature:
+// always the screen's height less the bar's, so that a strip of the screen's top shows the area's
+// top corners only.
+const Area = tiwi.view`
+  shrink-0
+  h-[887px]
+  rounded-[16px]
+  corner-continuous
+  overflow-hidden
+
+  ${{
+    wallpaper: {
+      dark: `
+        bg-linear-to-br
+        from-[#3d4a5c]
+        via-[#5b4a6b]
+        to-[#8a6a52]
+      `,
+      light: `
+        bg-linear-to-br
+        from-[#dce6f0]
+        via-[#ece3ef]
+        to-[#f4e6d6]
+      `,
+    },
+  }}
+`;
+
+const Levels = tiwi.view`
+  flex
+  flex-row
+  gap-2
+`;
+
+// One battery on the bar's black, in its ink.
+const Cell = tiwi.view`
+  flex
+  flex-col
+  items-center
+  justify-center
+  gap-1
+  w-[64px]
+  h-[48px]
+  bg-black
+  text-white/90
+`;
+
+const CellLabel = tiwi.text`
+  text-[10px]
+  text-white/60
+`;
+
+const Controls = tiwi.view`
+  flex
+  flex-row
+  flex-wrap
+  items-center
+  gap-4
+`;
+
+const Control = tiwi.view`
+  flex
+  flex-row
+  items-center
+  gap-2
+`;
+
+const Label = tiwi.text`
+  text-xs
+  text-secondary
+`;
+
+const Note = tiwi.text`
+  text-xs
+  text-tertiary
+  whitespace-normal
+  w-[1463px]
+`;
+
+//
+// Component.
+//
+
+const Screen: FC<ScreenProps> = props => {
+  const { state, wallpaper, height, hasExtras } = props;
+  const extras = hasExtras ? (
+    <>
+      <Icon icon={WIFI_FAN} isFilled label="Wi-Fi" />
+      <Icon icon={volume2} isFilled label="Sound" />
+    </>
+  ) : undefined;
+
+  return (
+    <ScreenBox role="none" style={{ h: height }}>
+      <Fakes fakes={fakesOf(state)}>
+        <TopBar status={extras} />
+      </Fakes>
+      <Area role="none" $wallpaper={wallpaper} />
+    </ScreenBox>
+  );
+};
+
+//
+// Entries.
+//
+
+export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
+  const k = useKnobs({
+    state: knob<Case>("tasks", CASE_ORDER),
+    wallpaper: knob<Wallpaper>("dark", ["dark", "light"]),
+    extras: knob<Extras>("hidden", ["hidden", "shown"]),
+  });
+  return (
+    <Page>
+      <Screen
+        state={CASES[k.state]}
+        wallpaper={k.wallpaper}
+        height={SCREEN[1]}
+        hasExtras={k.extras === "shown"}
+      />
+      <Controls>
+        <Control>
+          <Label>Case</Label>
+          <SegmentedControl
+            label="Case"
+            options={CASE_ORDER.map((c) => ({ value: c, label: CASES[c].label }))}
+            value={k.state}
+            size="small"
+            testID="menu-bar-case"
+            onChange={(v) => setKnobs({ state: v })}
+          />
+        </Control>
+        <Control>
+          <Label>Wallpaper</Label>
+          <SegmentedControl
+            label="Wallpaper"
+            options={[{ value: "dark", label: "Dark" }, { value: "light", label: "Light" }]}
+            value={k.wallpaper}
+            size="small"
+            testID="menu-bar-wallpaper"
+            onChange={(v) => setKnobs({ wallpaper: v })}
+          />
+        </Control>
+      </Controls>
+      <Controls>
+        <Control>
+          <Label>Wi-Fi and sound</Label>
+          <SegmentedControl
+            label="Wi-Fi and sound"
+            options={[{ value: "hidden", label: "Hidden" }, { value: "shown", label: "Shown" }]}
+            value={k.extras}
+            size="small"
+            testID="menu-bar-extras"
+            onChange={(v) => setKnobs({ extras: v })}
+          />
+        </Control>
+      </Controls>
+      <Note>
+        The early menu bar: the system menu's mark and the focused app's name at its start, the battery and the clock at its end, on the black band of the Desktop prototype. Wi-Fi and sound are here only to judge the icons' scale: the bar has no such items yet. The system menu opens nothing yet, and the app's menus come later, in the room left for them. The corners under the bar are drawn here as the compositor will draw them on the laptop.
+      </Note>
+    </Page>
+  );
+}, { group: GROUP, size: [SCREEN[0] + 48, SCREEN[1] + 180], padding: 24, background: "sunken" });
+
+export const States = entry("Menu bar: every case", () => (
+  <Page>
+    {EVERY_CASE.flatMap((c) => [
+      <Label key={`${c}-label`}>{CASES[c].label}</Label>,
+      <Screen key={`${c}-dark`} state={CASES[c]} wallpaper="dark" height={64} hasExtras={false} />,
+      <Screen key={`${c}-light`} state={CASES[c]} wallpaper="light" height={64} hasExtras={false} />,
+    ])}
+  </Page>
+), { group: GROUP, size: [SCREEN[0] + 48, EVERY_CASE.length * (18 + 2 * 64 + 3 * 12) + 48], padding: 24, background: "sunken" });
+
+export const BatteryLevels = entry("Menu bar: battery levels", () => (
+  <Page>
+    <Levels>
+      {LEVELS.flatMap((level) => [false, true].map((isCharging) => (
+        <Cell key={`${level}-${isCharging}`}>
+          <Fakes fakes={[fake(useBattery, () => ({ battery: { level, state: isCharging ? "charging" : "discharging" } }))]}>
+            <BatteryStatus />
+          </Fakes>
+          <CellLabel>{`${level}%${isCharging ? " +" : ""}`}</CellLabel>
+        </Cell>
+      )))}
+    </Levels>
+  </Page>
+), { group: GROUP, size: [10 * 64 + 9 * 8 + 48, 48 + 48], padding: 24, background: "sunken" });

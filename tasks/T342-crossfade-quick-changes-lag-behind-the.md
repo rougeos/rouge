@@ -1,11 +1,11 @@
 ---
 id: T342
 title: CrossFade: quick changes lag behind (the default waits for the fade in progress)
-status: in-progress
+status: done
 owner: cross-fade agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T16:23Z
+updated: 2026-12-22T16:58Z
 preview: canvas kit/t342-cross-fade-quick: Blur cross-fade
 ---
 
@@ -132,3 +132,9 @@ The round's preview now lets the owner compare the three. This task takes the an
 - 2026-12-22T16:23Z checked: The owner's comparison in T313's preview is recorded here (own fade, CrossFade wait, CrossFade interrupt)
 - 2026-12-22T16:23Z checked: CrossFade's default under quick changes is what the owner chose, with a behaviour check that sends three changes inside one fade and reads that the last content is the one entering at once
 - 2026-12-22T16:23Z checked: D214's record says what changed from its first version and why
+- 2026-12-22T16:58Z done
+
+## Result
+
+On main as 0e89b4c1: CrossFade keeps up with quick changes, and whileChanging is removed. Main's run 51111452443 (61d1c92b) is green on arm64, x86_64 and macOS, read by the coordinator: behaviour 332, 359, 584 and 457 PASS, pictures 672, conformance 252, nothing failed, nothing unjudged.
+Its 23 cross-fade lines pass there (quick changes continue to the latest with no extra layers, a flood stays readable, nothing leaks).

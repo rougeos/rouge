@@ -1,0 +1,364 @@
+import { constants, watch, type FSWatcher } from "node:fs";
+import { lstat, open, readdir, type FileHandle } from "node:fs/promises";
+import { basename, isAbsolute, join, resolve } from "node:path";
+import { byteNames, nameBytes } from "./byteNames.ts";
+
+export interface FolderEntry {
+  readonly label?: string;
+  readonly name: string;
+  readonly kind: "directory" | "file" | "symlink" | "other";
+}
+
+export interface FolderSnapshot {
+  readonly entries: readonly FolderEntry[];
+  readonly error?: string;
+}
+
+// Budgets cover all hints and idle windows. A visible folder always gets a full listing.
+const MAX_FOLDERS = 16;
+const MAX_ENTRIES = 20_000;
+const MAX_READS = 3;
+const RETRY_MS = 2_000;
+
+class Folder {
+  readonly listeners = new Set<() => void>();
+  snapshot?: FolderSnapshot;
+  watcher?: FSWatcher;
+  retry?: NodeJS.Timeout;
+  stamp?: string;
+  pending?: { promise: Promise<void>; resolve: () => void };
+  reading = false;
+  dirty = false;
+  isStale = false;
+  hasWaitingReader = false;
+}
+
+// One cache per Files process. Home is a trusted absolute directory. Only canonical
+// Home-relative keys enter the cache. Never traverse a link for a navigation hint.
+export class FolderCache {
+  private readonly home: string;
+  private readonly folders = new Map<string, Folder>();
+  private reads = 0;
+  private closed = false;
+
+  constructor(home: string) {
+    if (!isAbsolute(home)) {
+      throw new TypeError("Expected an absolute Home path");
+    }
+    this.home = resolve(home);
+  }
+
+  // A reader already displaying this folder may keep the last complete listing
+  // until the replacement is ready. Never offer it as the first frame of a visit.
+  get(path: string, isCurrentReader = false): FolderSnapshot | undefined {
+    const folder = this.folders.get(path);
+    if (folder?.isStale && !isCurrentReader) {
+      // Even a refresh returning identical rows must wake a waiting reader.
+      folder.hasWaitingReader = true;
+      return undefined;
+    }
+    return folder?.snapshot;
+  }
+
+  subscribe(path: string, listener: () => void): () => void {
+    const folder = this.acquire(path);
+    const notify = () => listener();
+    folder.listeners.add(notify);
+    this.trim();
+    if (!folder.snapshot || !folder.watcher) {
+      this.request(folder);
+    }
+    return () => {
+      folder.listeners.delete(notify);
+      this.trim();
+    };
+  }
+
+  preload(path: string): Promise<void> {
+    const folder = this.acquire(path);
+    this.trim();
+    if (!this.folders.has(path) || (folder.snapshot && folder.watcher && !folder.pending)) {
+      return Promise.resolve();
+    }
+    return this.request(folder);
+  }
+
+  // A window may open in the same turn as a rename, before the watch fires.
+  // Validate the pinned folder's identity and timestamps, even if an earlier
+  // read was already in flight. Ordinary hints skip this check.
+  async prepareForOpen(path: string): Promise<void> {
+    const folder = this.acquire(path);
+    this.trim();
+    if (folder.pending) {
+      await folder.pending.promise;
+      if (!folder.watcher) {
+        return;
+      }
+    }
+    if (this.folders.get(path) === folder) {
+      await this.request(folder);
+    }
+  }
+
+  close(): void {
+    this.closed = true;
+    this.folders.forEach((folder, path) => this.drop(path, folder));
+  }
+
+  private acquire(path: string): Folder {
+    if (this.closed) {
+      throw new Error("Folder cache closed");
+    }
+    const invalid = path && path.split("/").some(part => !part || part === "." || part === "..");
+    if (path.includes("\0")) {
+      for (const part of path.split("/")) {
+        if (part.includes("\0")) {
+          nameBytes(part);
+        }
+      }
+    }
+    if (invalid) {
+      throw new TypeError("Expected a Home-relative path");
+    }
+    const folder = this.folders.get(path) ?? new Folder();
+    this.folders.delete(path);
+    this.folders.set(path, folder);
+    return folder;
+  }
+
+  private drop(path: string, folder: Folder): void {
+    this.folders.delete(path);
+    clearTimeout(folder.retry);
+    folder.watcher?.close();
+    folder.pending?.resolve();
+  }
+
+  private trim(): void {
+    let entries = 0;
+    this.folders.forEach(folder => {
+      entries += folder.snapshot?.entries.length ?? 0;
+    });
+    // Prefer retaining Home while no window is open.
+    const idle = [...this.folders].filter(([, folder]) => !folder.listeners.size);
+    idle.sort(([a], [b]) => Number(!a) - Number(!b));
+    for (const [path, folder] of idle) {
+      if (entries <= MAX_ENTRIES && this.folders.size <= MAX_FOLDERS) {
+        break;
+      }
+      entries -= folder.snapshot?.entries.length ?? 0;
+      this.drop(path, folder);
+    }
+  }
+
+  private request(folder: Folder): Promise<void> {
+    if (!folder.watcher && folder.snapshot) {
+      folder.isStale = true;
+    }
+    if (!folder.pending) {
+      let resolve!: () => void;
+      const promise = new Promise<void>(done => { resolve = done; });
+      folder.pending = { promise, resolve };
+    }
+    const { promise } = folder.pending;
+    this.pump();
+    return promise;
+  }
+
+  private pump(): void {
+    while (this.reads < MAX_READS) {
+      const ready = [...this.folders].filter(([, folder]) => folder.pending && !folder.reading);
+      const next = ready.find(([, folder]) => folder.listeners.size) ?? ready.at(-1);
+      if (!next) {
+        return;
+      }
+      const [path, folder] = next;
+      this.reads++;
+      folder.reading = true;
+      void this.refresh(path, folder).finally(() => {
+        this.reads--;
+        folder.reading = false;
+        this.pump();
+      });
+    }
+  }
+
+  // On Linux keep a directory descriptor through watch setup and enumeration.
+  // A rename between path checks must not redirect speculation through a link.
+  private async directory(path: string): Promise<{ name: string; handle?: FileHandle }> {
+    if (process.platform === "linux") {
+      const flags = constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_RDONLY;
+      let handle = await open(this.home, flags);
+      try {
+        for (const part of path ? path.split("/") : []) {
+          const parent = handle;
+          const prefix = `/proc/self/fd/${parent.fd}/`;
+          const target = part.startsWith("\0") ? Buffer.concat([Buffer.from(prefix), nameBytes(part)]) : prefix + part;
+          handle = await open(target, flags);
+          await parent.close();
+        }
+        return { name: `/proc/self/fd/${handle.fd}`, handle };
+      } catch (error) {
+        await handle.close();
+        throw error;
+      }
+    }
+    let current = this.home;
+    for (const part of path ? path.split("/") : []) {
+      current = join(current, part);
+      const info = await lstat(current);
+      if (!info.isDirectory()) {
+        throw Object.assign(new Error(), { code: info.isSymbolicLink() ? "ELOOP" : "ENOTDIR" });
+      }
+    }
+    return { name: current };
+  }
+
+  private async refresh(path: string, folder: Folder): Promise<void> {
+    const present = () => this.folders.get(path) === folder;
+    const changed = (event: string, name: string | null, watchedName: string) => {
+      if (!present()) {
+        return;
+      }
+      folder.isStale = true;
+      folder.dirty = true;
+      this.request(folder);
+      // Moving a parent need not send events to watches on its descendants.
+      // A self-rename can arrive as "change" on macOS or name the watch
+      // descriptor on Linux. In either case recheck the subtree.
+      const self = !name || name.includes("\uFFFD") || name === watchedName || name === basename(path);
+      if (self || event === "rename") {
+        const prefix = path ? path + "/" : "";
+        const child = prefix + name;
+        this.folders.forEach((item, key) => {
+          const affected = self ? key.startsWith(prefix) : key === child || key.startsWith(child + "/");
+          if (key !== path && affected) {
+            item.isStale = true;
+            item.dirty = true;
+            this.request(item);
+          }
+        });
+      }
+    };
+    clearTimeout(folder.retry);
+    // Linux need not report an unwatched intermediate directory moving.
+    // Reopen deep paths periodically through the same no-follow traversal.
+    // On macOS also cover missed events during watch setup.
+    const verifyPath = process.platform === "darwin" || path.includes("/");
+    const checkStamp = !folder.dirty && folder.watcher;
+    folder.dirty = false;
+    let snapshot: FolderSnapshot;
+    let handle: FileHandle | undefined;
+    try {
+      const directory = await this.directory(path);
+      handle = directory.handle;
+      if (!present()) {
+        return;
+      }
+      const { dev, ino, mtimeNs, ctimeNs } = handle
+        ? await handle.stat({ bigint: true })
+        : await lstat(directory.name, { bigint: true });
+      if (!present() || folder.dirty) {
+        return;
+      }
+      const stamp = `${dev}:${ino}:${mtimeNs}:${ctimeNs}`;
+      if (checkStamp && !folder.isStale && stamp === folder.stamp) {
+        folder.pending?.resolve();
+        folder.pending = undefined;
+        if (verifyPath) {
+          this.retry(path, folder);
+        }
+        return;
+      }
+      folder.stamp = stamp;
+      folder.isStale = true;
+      // Reattach by path after a rename. Watch before enumerating so a change
+      // during the read forces another pass before listeners see the result.
+      folder.watcher?.close();
+      folder.watcher = undefined;
+      try {
+        if ([...this.folders.values()].filter(item => item.watcher).length < MAX_FOLDERS) {
+          const watchedName = basename(directory.name);
+          const watcher = watch(directory.name, { persistent: false }, (event, name) => {
+            changed(event, name, watchedName);
+          });
+          folder.watcher = watcher;
+          watcher.on("error", () => {
+            if (folder.watcher === watcher && present()) {
+              watcher.close();
+              folder.watcher = undefined;
+              this.retry(path, folder);
+            }
+          });
+        }
+      } catch {
+        // Watch limits must not prevent reading a folder.
+      }
+      // Keep the common path on Node's string reader. A replacement character
+      // could be literal or decoded from an invalid byte. Re-read only then,
+      // taking both names and kinds from the same byte enumeration.
+      const decoded = await readdir(directory.name, { withFileTypes: true });
+      const raw = process.platform === "linux" && decoded.some(item => item.name.includes("\uFFFD"))
+        ? await readdir(directory.name, { withFileTypes: true, encoding: "buffer" })
+        : undefined;
+      const names = raw && byteNames(raw);
+      const items = raw ?? decoded;
+      // Most changes keep the same names at the same indices. Only build
+      // an index when an insertion, deletion or move shifts the later rows.
+      const previous = folder.snapshot;
+      let byName: Map<string, FolderEntry> | undefined;
+      let isUnchanged = previous?.entries.length === items.length && !previous.error;
+      const entries = items.map((item, index): FolderEntry => {
+        const name = names ? names[index].name : decoded[index].name;
+        const label = names && names[index].label !== name ? names[index].label : undefined;
+        const kind = item.isDirectory() ? "directory" : item.isFile() ? "file" : item.isSymbolicLink() ? "symlink" : "other";
+        const old = previous?.entries[index];
+        if (old?.name === name && old.kind === kind && old.label === label) {
+          return old;
+        }
+        isUnchanged = false;
+        if (old && previous && old.name !== name) {
+          byName ??= new Map(previous.entries.map(row => [row.name, row]));
+        }
+        const moved = byName?.get(name);
+        if (moved?.kind === kind && moved.label === label) {
+          return moved;
+        }
+        return label ? { name, kind, label } : { name, kind };
+      });
+      snapshot = isUnchanged && previous ? previous : { entries };
+    } catch (error) {
+      folder.watcher?.close();
+      folder.watcher = undefined;
+      snapshot = { entries: [], error: (error as NodeJS.ErrnoException).code ?? "EIO" };
+    } finally {
+      await handle?.close();
+    }
+    if (!present() || folder.dirty) {
+      return;
+    }
+    const shouldNotify = folder.snapshot !== snapshot || folder.hasWaitingReader;
+    folder.isStale = false;
+    folder.hasWaitingReader = false;
+    folder.snapshot = snapshot;
+    folder.pending?.resolve();
+    folder.pending = undefined;
+    if (!folder.watcher || verifyPath) {
+      this.retry(path, folder);
+    }
+    this.trim();
+    if (shouldNotify) {
+      folder.listeners.forEach(listener => listener());
+    }
+  }
+
+  private retry(path: string, folder: Folder): void {
+    clearTimeout(folder.retry);
+    folder.retry = setTimeout(() => {
+      if (folder.listeners.size || folder.watcher) {
+        this.request(folder);
+      } else {
+        this.drop(path, folder);
+      }
+    }, RETRY_MS).unref();
+  }
+}

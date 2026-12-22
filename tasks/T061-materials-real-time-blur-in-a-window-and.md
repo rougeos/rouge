@@ -5,7 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T16:43Z
+updated: 2026-12-22T18:16Z
 preview: canvas kit/t061-frost: Materials
 ---
 
@@ -124,7 +124,7 @@ Lean: 1
 
 - [ ] Frame cost of in-window blur measured in the four setups, with a canvas entry (a bar over scrolling content, a popup).
 - [ ] A design note for blur behind the window: the protocol, the compositor's part, the fallback; Q96 updated.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -277,3 +277,34 @@ Lean: 1
   - Fix (3df7b9e6): each corner point is the mean of nine crossings over ±2°; the bound stays 0.2. On that run's pictures: light 0.94-1.11, dark 0.91-1.07.
   - Main merged again (9cf5bcb7; it brought a renderer pin move).
   - One batched remote job, 20261222-164316-b95b: build, type check, pictures suite, behaviour shard 3, and window-edge before/after the fix with the light chrome at #e5e5e5 and #ececec and on T168's fault (circular corners).
+- 2026-12-22T16:46Z Main merged again for the new remote tool (592049d9; it brings only kit/tests/tools/remote and its doc under kit/). The job 20261222-164316-b95b on 9cf5bcb7 was started by the older tool and waits outside the new line; kept, not resubmitted.
+- 2026-12-22T16:55Z Waiting on the remote machine since 16:43Z: job 20261222-164316-b95b is fourth of the runs waiting outside the line, with seven in it, on two slots.
+- 2026-12-22T17:03Z On the coordinator's word: the old-tool job 20261222-164316-b95b stopped; the same job resubmitted once with --proof as 20261222-170341-36c4, on 592049d9.
+- 2026-12-22T17:10Z The proof job resubmitted with the new remote tool (170341-36c4) failed after 55 s in the tool's own container set-up, before the agent's command ran (permission errors on the job's source link). Resubmitted once more. The tool's agent is asked to find the cause: likely the shared job script rewritten by an older copy of the tool while this run waited.
+- 2026-12-22T17:11Z Proof job 20261222-170341-36c4 failed in the remote tool's own container set-up (permission denied on /src, runuser as non-root) before the script ran. Resubmitted once on the coordinator's word: 20261222-170943-1b36, first in the line.
+- 2026-12-22T17:11Z Correction: the 55 s failure was not the tool. The agent's command held the remote tool's own job script instead of its own (the same bytes as the copy on the machine), so the set-up script ran a second time inside the container and failed; the agent's stages never ran, in this job or the one before. The agent is told to stop the third copy and submit its own script. The tool gets a guard that names this mistake.
+- 2026-12-22T17:14Z The remote proof jobs 164316-b95b, 170341-36c4 and 170943-1b36 never ran my script. Its file in the session's shared scratchpad (job.sh) had been overwritten by another session with the remote tool's own job.sh.
+  - The script now lives in the worktree's gitignored build/ under its own name, its decoded first line checked.
+  - Submitted once with --proof on the coordinator's word: 20261222-171450-b7be.
+- 2026-12-22T17:15Z The cause of the three lost jobs: the agent's script was in the session's shared scratch folder under a common name, and another agent wrote a file of the same name over it. The script now lives in the agent's own worktree, its first line is checked before submitting, and job 171450-b7be is submitted. Every agent at work is told the rule.
+- 2026-12-22T17:17Z Which file overwrote the agent's script: the remote tool's own test files, extracted to the shared scratch folder under the same plain name at the times of the three runs. Its author removed them and keeps its files in its own worktree.
+- 2026-12-22T17:34Z Proof run 20261222-171450-b7be on 592049d9 passed (833 s).
+  - Build, type check, pictures suite 614 PASS / 0 FAIL, behaviour shard 3 584 PASS / 0 FAIL.
+  - window-edge passes with the light chrome at #e5e5e5 and #ececec, before and after the ±2° mean. Worst after: 1.07; before: 1.18.
+  - T168's fault (corners circular) fails 15 checks before and after the fix, light and dark, at all three scales.
+  - Sent to the coordinator; waiting for the go for the landing run.
+- 2026-12-22T17:34Z The proof ran at last (remote 171450-b7be, 833 s) and passed: build, type check, the pictures suite whole (614 PASS, 0 FAIL), behaviour shard 3 whole (584 PASS, 0 FAIL). The card's line measured as the mean over two degrees each side: worst point 1.04 to 1.07 on both interim chromes, against 1.11 to 1.18 with the single crossing. T168's fault is still caught: 15 checks fail with it, before and after. The coordinator gave the go for the second landing run, on the head merged with main, both architectures side by side.
+- 2026-12-22T17:39Z Landing run 51125261281 on 6a861fe5 ([x86_64-now]), after merging main (66700f26; only changes.md conflicted, both sides kept; tsc clean).
+- 2026-12-22T17:57Z Landing run 51125261281 on 6a861fe5 passed: every job green on arm64 and x86_64 (build, macOS, compositor, conformance, unit-pictures, behaviour 1-4).
+  - window-edge 18/18 on both architectures, identical readings; worst card point 1.11 against 1.00 (bound 0.2).
+  - Reported to the coordinator for landing.
+- 2026-12-22T17:58Z Landed on main as bacd3199, on run 51125261281 (head 6a861fe5, both architectures side by side, every job green). The coordinator read eight test logs: 0 FAIL, 0 UNJUDGED; the pictures and unit job 717 PASS on each architecture; the window edge's 18 lines pass on each, and the card's hairline reads the same on arm64 and x86_64 (round the corner 0.91 to 1.11 px against 1.00 on the straight edges, bound 0.2).
+  - One conflict at the landing: main had removed the earlier overlay explorations (T194), which this branch still changed; they stay removed. The coordinator searched the merged tree for the removed token names: none left in code.
+  - Open: the owner's look in their canvas after its rebuild, and main's run on the merged tree (51129720537, and 51129742704 on the apps' merge on top of it).
+- 2026-12-22T18:00Z Landed on main by the coordinator (bacd3199, run 51125261281). Leftovers reported to the coordinator; the task stays open for the owner's look and main's run.
+- 2026-12-22T18:00Z From the agent's closing report, what is not done and who has it:
+  - The frame cost of the material on a GPU is not measured. On the cpu painter a frame of the windows' bench costs 20 to 24 ms with the material against 10 to 12 ms opaque (the agent's figures, passed to the blur's agent, T530).
+  - In light, the chrome is white and so is the content card, and the toolbar's white buttons sit on white, until the buttons' step 2 (T185) puts the owner's #e5e5e5 in the light chrome token. That step started when this landed.
+  - Leftovers for the weekly sweep: two picture folders in the agent's worktree (353 MB) and the proof job's logs on the remote machine.
+- 2026-12-22T18:16Z checked: Checked by the coordinator and on main.
+- 2026-12-22T18:16Z Read on main's run 51129720537: green on both architectures. The coordinator looked at the desktop's material entry from the Mac's renderer, light and dark. Kept open for the owner's look in their rebuilt canvas, and for the frame cost on a GPU, which the laptop will give.

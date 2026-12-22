@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-22T14:43Z
+updated: 2026-12-22T17:48Z
 ---
 
 ## Goal
@@ -60,3 +60,10 @@ Shown live on an M1 MacBook Air on Linux 7.4.0: Wi-Fi, Bluetooth, and the Touch 
 - 2026-12-22T14:43Z Local BuildStream build of variants/apple/fwextract.bst caught that pinning eae5b7b4 failed test_n5_n13_systemd_units_hardening because the unit hardening lines it checks landed in the next commit 27c81566.
   - Updated fwextract.bst pin to 27c81566 in unpushed commit 51ec6472; local BuildStream build of variants/apple/fwextract.bst (10e1b85e, 1s, 58/58 unit tests + shebang/import guard) and variants/apple/config.bst (05fca556) both SUCCESS with 0 disallowed paths; handed to os-coordinator for pre-push clearance.
 - 2026-12-22T14:43Z OS coordinator cleared 16e136c2 and 51ec6472; pushed fast-forward to base/variant-apple and dispatched base.yml run 51085814323 (variant=apple, variant-only=true).
+- 2026-12-22T16:59Z Combined variant=apple CI run 51085814323 on base/variant-apple (51ec6472) passed 100% green (97.1 min cold Linux 7.4.0 kernel; vkernel cache saved 0.15 GB).
+  - variant-check apple: pass (196702 generic -> 196781 variant; same 191215, replaced 5486, generated 1, derived 1, variant 5564).
+  - service-check users: pass (rouge-example 850:850, rouge-apple-biometrics 851:851, rouge-apple-fwextract 852:852).
+  - kernel-check: 7.4.0-rouge-apple, 16 KiB, 7010 options, 0 missing; bootc lint: 17 passed, 1 skipped; seal-variant: 860/860 module deps, 11/11 required storage modules, UKI digest matches.
+  - Exact owned files for variants/apple/fwextract.bst (7) and variants/apple/config.bst (11) verified in owners-apple-aarch64.json.
+  - Handed to os-coordinator for merge onto main; downloading image-apple-aarch64 for cold-boot bare-metal M1 verification.
+- 2026-12-22T17:48Z Merged onto main as 22ec87f5 by os-coordinator (#2640). Remaining verification before marking done: bare-metal M1 cold-boot check of 51ec6472 (systemd-analyze blame for udev-settle + fwextract, early-boot firmware warnings, automatic Wi-Fi/BT/Touch ID bring-up).

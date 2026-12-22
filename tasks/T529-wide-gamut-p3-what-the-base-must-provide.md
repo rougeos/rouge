@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T16:08Z
+updated: 2026-12-22T17:22Z
 ---
 
 ## Goal
@@ -44,3 +44,4 @@ It waits behind the bricks: nothing here loses data or breaks a boot.
   - 5. HDR is not asked; note it if the reading turns it up
 - 2026-12-22T16:07Z Coordinator: two facts read on the lab PC while runs waited (main's dev image): lcms2 is already in the image (liblcms2.so.2.0.19, from freedesktop-sdk), so point 2 of the desktop's list needs nothing new; and the image has edid-decode but no tool that lists a connector's DRM properties (no modetest, no drm_info), so the table needs one brought in or a few lines of our own. To know for the table: the lab PC's only screen is the KVM's capture input, so its EDID describes the KVM, not a panel: the lab can show what the driver exposes, not what a wide-gamut screen reports. Nothing else done; the task stays queued
 - 2026-12-22T16:08Z Coordinator: the tool for the table is the desktop's T537: a read-only request on the compositor's control socket that lists each connector's properties (with its CRTC's and primary plane's) and what the EDID says of gamut and bit depth. When it is on main and in a pin, I read it on the lab PC
+- 2026-12-22T17:22Z Coordinator: the desktop's tool is on main (b5a4aa8a, its T537): on the compositor's control socket, {"cmd":"display_properties"} answers for each connected output the connector's, CRTC's and primary plane's properties with values and ranges, and the screen's color data from its EDID, with nothing that names a screen. Not yet seen on a real screen by anyone. It reaches an image with the next desktop pin; the lab reading (which properties the proprietary driver exposes) is done then. To settle when the table is written: property names of a driver are public kernel interface and belong in the table; what a particular Apple panel reports is an observation of that hardware and stays with the Mac work's private notes

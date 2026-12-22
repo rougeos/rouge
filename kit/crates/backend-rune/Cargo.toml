@@ -45,6 +45,9 @@ libc = "0.2"
 # from its XML (libc, above, gives memfd for the pieces' buffers). Both are in the lock already
 # (the renderer's windowing uses them).
 [target.'cfg(target_os = "linux")'.dependencies]
+# The app's name on the session bus and its launches (src/bus.rs; T486): the renderer's own
+# client, in the lock already.
+rune-dbus.workspace = true
 wayland-client = "0.31"
 wayland-scanner = "0.31"
 # The window's shape on our compositor (src/shape.rs): its protocol names xdg-shell's toplevel,

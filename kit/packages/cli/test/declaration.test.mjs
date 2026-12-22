@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { APP_ID_NAMESPACE, appIdProblem, readDeclaration, applyDeclaration } from "../node/declaration.mjs";
+import { APP_ID_NAMESPACE, DEFAULT_SIZE, appIdProblem, readDeclaration, applyDeclaration, windowOf } from "../node/declaration.mjs";
 
 test("ids follow Flatpak's rules for an application id", () => {
   for (const ok of ["io.rouge.Dock", "io.rouge.shell_background", "org.example.App-Name", "a.b.c"]) assert.equal(appIdProblem(ok), undefined, ok);
@@ -30,7 +30,7 @@ function withApp(kit, f) {
 
 test("the declaration is read and checked", () => {
   assert.deepEqual(withApp(undefined, readDeclaration), {});
-  assert.deepEqual(withApp({ id: "io.rouge.Dock", name: "Dock", hasWindow: false }, readDeclaration), { id: "io.rouge.Dock", name: "Dock", hasWindow: false, hasSurfaces: true, readsShellFeed: false });
+  assert.deepEqual(withApp({ id: "io.rouge.Dock", name: "Dock", hasWindow: false }, readDeclaration), { id: "io.rouge.Dock", name: "Dock", hasWindow: false, hasSurfaces: true, readsShellFeed: false, runsWithoutWindow: false });
   assert.equal(withApp({ id: "io.rouge.Painter", hasWindow: false, hasSurfaces: false }, readDeclaration).hasSurfaces, false);
   assert.throws(() => withApp({ hasSurfaces: false }, readDeclaration), /hasSurfaces is false only/);
   assert.throws(() => withApp({ hasWindow: false, hasSurfaces: "no" }, readDeclaration), /hasSurfaces must/);
@@ -47,6 +47,43 @@ test("the declaration is read and checked", () => {
     assert.throws(() => withApp({ minSize: bad }, readDeclaration), /kit.minSize must be \[width, height\]/, JSON.stringify(bad));
   }
   assert.throws(() => withApp({ hasWindow: false, minSize: [100, 100] }, readDeclaration), /minSize is for an app with a window/);
+  // An app that runs without a window (T486), only with a window to close.
+  assert.equal(withApp({ id: "io.rouge.Files", runsWithoutWindow: true }, readDeclaration).runsWithoutWindow, true);
+  assert.equal(withApp({ id: "io.rouge.Tasks" }, readDeclaration).runsWithoutWindow, false);
+  assert.throws(() => withApp({ runsWithoutWindow: "yes" }, readDeclaration), /runsWithoutWindow must/);
+  assert.throws(() => withApp({ hasWindow: false, runsWithoutWindow: true }, readDeclaration), /runsWithoutWindow is for an app with a window/);
+});
+
+test("the window's first size and title bar are declared, and checked (T561)", () => {
+  const decl = withApp({ id: "io.rouge.Files", minSize: [680, 360], size: [980, 600], titleBar: "hidden" }, readDeclaration);
+  assert.deepEqual([decl.size, decl.titleBar], [[980, 600], "hidden"]);
+  assert.equal(withApp({ titleBar: "shown" }, readDeclaration).titleBar, "shown");
+  const none = withApp({ id: "io.rouge.Tasks" }, readDeclaration);
+  assert.deepEqual([none.size, none.titleBar], [undefined, undefined]);
+  for (const bad of [[980], [980, 600, 1], ["980", 600], [980.5, 600], [0, 600], [980, 10001], "980x600", {}]) {
+    assert.throws(() => withApp({ size: bad }, readDeclaration), /kit.size must be \[width, height\]/, JSON.stringify(bad));
+  }
+  assert.throws(() => withApp({ minSize: [680, 360], size: [600, 600] }, readDeclaration), /kit.size \[600,600\] is smaller than kit.minSize/);
+  assert.throws(() => withApp({ minSize: [680, 360], size: [700, 300] }, readDeclaration), /kit.size .* is smaller than kit.minSize/);
+  assert.equal(withApp({ minSize: [680, 360], size: [680, 360] }, readDeclaration).size[0], 680);
+  for (const bad of ["Hidden", "none", true, ""]) {
+    assert.throws(() => withApp({ titleBar: bad }, readDeclaration), /kit.titleBar must be "shown" or "hidden"/, JSON.stringify(bad));
+  }
+  assert.throws(() => withApp({ hasWindow: false, size: [100, 100] }, readDeclaration), /kit.size is for an app with a window/);
+  assert.throws(() => withApp({ hasWindow: false, titleBar: "hidden" }, readDeclaration), /kit.titleBar is for an app with a window/);
+});
+
+test("a flag goes over the declaration, the declaration over the environment, then kit's default (T561)", () => {
+  const decl = { size: [980, 600], titleBar: "hidden" };
+  assert.deepEqual(windowOf(decl), { size: [980, 600], titleBar: "hidden" });
+  assert.deepEqual(windowOf(decl, { size: "640x480", titleBar: "shown" }), { size: [640, 480], titleBar: "shown" });
+  assert.deepEqual(windowOf(decl, {}, "shown"), { size: [980, 600], titleBar: "hidden" });
+  assert.deepEqual(windowOf({}, {}, "hidden"), { size: DEFAULT_SIZE, titleBar: "hidden" });
+  assert.deepEqual(windowOf({}), { size: [1000, 760], titleBar: undefined });
+  for (const bad of ["980", "980x", "x600", "980x600x1", "0x600", "980x10001", "-1x600", "980.5x600", " 980x600"]) {
+    assert.throws(() => windowOf({}, { size: bad }), /--size: expected WIDTHxHEIGHT/, bad);
+  }
+  assert.throws(() => windowOf({}, { titleBar: "none" }), /--title-bar: expected "shown" or "hidden"/);
 });
 
 test("the launcher's environment follows the declaration", () => {
@@ -68,7 +105,17 @@ test("the launcher's environment follows the declaration", () => {
     assert.equal(process.env.KIT_MIN_SIZE, "840x420");
     applyDeclaration({ id: "io.rouge.Tasks" });
     assert.equal(process.env.KIT_MIN_SIZE, undefined);
+    assert.equal(process.env.KIT_RUNS_WITHOUT_WINDOW, undefined);
+    applyDeclaration({ id: "io.rouge.Files", runsWithoutWindow: true });
+    assert.equal(process.env.KIT_RUNS_WITHOUT_WINDOW, "1");
+    applyDeclaration({ id: "io.rouge.Tasks", runsWithoutWindow: false });
+    assert.equal(process.env.KIT_RUNS_WITHOUT_WINDOW, undefined);
   } finally {
     process.env = saved;
   }
+});
+
+test("an id whose unit name would be over systemd's 255 bytes is refused when the app is built or started", () => {
+  assert.throws(() => withApp({ id: `io.rouge.a${"-b".repeat(60)}` }, readDeclaration), /255/);
+  assert.equal(withApp({ id: `io.rouge.${"a".repeat(230)}` }, readDeclaration).id.length, 239);
 });
