@@ -455,7 +455,9 @@ kept, 18.7 MB. Their cycles take about 8 s and 3 s on the remote machine's conta
 of the buttons' in T541's runs), and each settled read about 1 s more.
 `launches` (T486: launches that reach a running app, on the session bus of the shard's session)
 took 8 s on the remote build machine's container, with its 22 checks (13 s before its waits were
-cut; three pauses of 1.1 s remain, past the rate a caller is held to). It is in shard 2 beside `lifetime`, and needs no compositor: the bus is
+cut; three pauses of 1.1 s remain, past the rate a caller is held to), and 52 s with T558's 67
+(20261222-214819-3838): a start by the bus that refused waits out its 30 s before it ends, and
+that wait is shared with the part's other checks of the start by the bus, which run meanwhile. It is in shard 2 beside `lifetime`, and needs no compositor: the bus is
 the same under ours. The session sets `KIT_NEW_INSTANCE=test` (tests/lib/session.sh), so that
 every other check's starts of one app are processes of their own; `launches` unsets it.
 

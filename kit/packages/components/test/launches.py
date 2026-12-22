@@ -712,6 +712,8 @@ def exec_line(work):
 
     wait_for(lambda: owner_pid() is None, 10, 0.05)
     # Not running: a kind it does not declare starts nothing.
+    if os.path.exists(launches_out):
+        os.remove(launches_out)
     code, said = run(note)
     # None of the app's code ran: its bundle writes `evaluated` as it is evaluated.
     evaluated = os.path.exists(launches_out) and '"evaluated"' in open(launches_out).read()

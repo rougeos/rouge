@@ -905,8 +905,9 @@ mod tests {
     #[test]
     fn a_stuck_judging_that_comes_back_frees_its_place() {
         fn back_fs(path: &str) -> std::io::Result<PathKind> {
+            // Long past the four waits of 100 ms, so that all four are still stuck at the fifth.
             if path.starts_with("/late/") {
-                std::thread::sleep(Duration::from_millis(400));
+                std::thread::sleep(Duration::from_millis(2000));
             }
             Ok(PathKind::Folder)
         }
@@ -916,7 +917,8 @@ mod tests {
             assert!(matches!(judge.check_uris_with(vec!["file:///late/x".into()], within, back_fs), Err(Refusal::Stalled { path: Some(_) })));
         }
         assert_eq!(judge.check_uris_with(vec!["file:///a".into()], within, back_fs), Err(Refusal::Stalled { path: None }));
-        std::thread::sleep(Duration::from_millis(600));
+        assert_eq!(judge.stuck.load(Ordering::Acquire), MAX_STUCK);
+        std::thread::sleep(Duration::from_millis(2500));
         assert_eq!(judge.stuck.load(Ordering::Acquire), 0);
         assert_eq!(judge.check_uris_with(vec!["file:///a".into()], within, back_fs), Ok(launch::Launch::Open { paths: vec!["/a".into()] }));
     }
