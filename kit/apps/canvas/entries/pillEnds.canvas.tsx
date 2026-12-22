@@ -423,9 +423,10 @@ const OtherRow: FC<OtherRowProps> = props => {
 const PillEndsPage: FC = () => {
   const k = useKnobs({
     mode: knob<Mode>("linked", MODES.map(m => m.value)),
-    smoothing: knob<number>(0.5),
-    run: knob<number>(1.5),
-    exponent: knob<number>(3),
+    // The owner's value for the bar's black pills (2026-12-22): smoothing 0.25.
+    smoothing: knob<number>(0.25),
+    run: knob<number>(1.25),
+    exponent: knob<number>(2.5),
     zoom: knob<string>("2", ZOOMS.map(z => z.value)),
     show: knob<string>("all", SHOWS.map(s => s.value)),
     short: knob<string>("eased", SHORTS.map(s => s.value)),
