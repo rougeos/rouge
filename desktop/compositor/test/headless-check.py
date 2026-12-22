@@ -2169,6 +2169,8 @@ def server_frames(renderer, target, work):
         check((w1b["x"] - w1["x"], w1b["y"] - w1["y"]) == (40, 30) and b1 == b0,
               f"{name}: a drag on the bar moves the window by (40,30): {(w1b['x'] - w1['x'], w1b['y'] - w1['y'])}, {b1 - b0} button events to the app (move)")
         w1 = w1b
+        ok = wait_for(lambda: close(at(pic(ctl), scale, *points(w1)["end"]), ACTIVE), 3)
+        check(ok, f"{name}: and its frame stays active (move, T560)")
 
         # An edge outside the content resizes from it.
         ask(ctl, {"cmd": "test_drag", "x": w1["x"] + w1["width"] + 3, "y": w1["y"] + 100, "to_x": w1["x"] + w1["width"] + 43, "to_y": w1["y"] + 100})
@@ -2182,10 +2184,17 @@ def server_frames(renderer, target, work):
         check((r2["height"], r2["y"]) == (r["height"] + 20, r["y"] - 20), f"{name}: a drag on the bar's top edge resizes from the top: {r2['height']} at {r2['y']} (resize)")
         w1 = r2
 
-        # Double press on the bar: zoom, and back.
+        # Double press on the bar: zoom, and back. Its first press comes
+        # within half a second of the bar drag above, and is still a first
+        # press: a press that became a move is none (T560: it was, the first
+        # press zoomed, and the second fell on the desktop where the bar had
+        # been, which made the window inactive).
         sx, sy = points(w1)["middle"]
-        for _ in range(2):
-            ask(ctl, {"cmd": "test_click", "x": sx, "y": sy})
+        ask(ctl, {"cmd": "test_click", "x": sx, "y": sy})
+        first = byid(ctl, id1)
+        ask(ctl, {"cmd": "test_click", "x": sx, "y": sy})
+        check(not first.get("maximized") and first.get("focused"),
+              f"{name}: the first press of a double press soon after a drag on the bar does not zoom, and the window keeps the focus: maximized {first.get('maximized')}, focused {first.get('focused')} (double press, T560)")
         p1("frame 500")
         time.sleep(0.2)
         m = byid(ctl, id1)
