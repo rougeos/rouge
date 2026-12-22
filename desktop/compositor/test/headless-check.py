@@ -53,6 +53,7 @@ FRAME_P95_BOUND_MS = {"pixman": 5.0, "gles": 16.7}
 failures = []
 SLEPT = {"fixed": 0.0, "poll": 0.0}  # per step, for its time (main)
 DECODED = {"n": 0, "s": 0.0}
+LAST_PNG = [None, None]  # png_rgba's last picture and its decoding
 
 
 def check(ok, what):
@@ -104,28 +105,48 @@ def png_rgba(data):
         elif kind == b"IDAT":
             idat += body
         pos += 12 + n
+    if data == LAST_PNG[0]:  # the same picture again (a wait for a still screen)
+        w, h, rows = LAST_PNG[1]
+        return w, h, list(rows)
     raw = zlib.decompress(idat)
     stride, bpp = w * 4, 4
-    rows, prev, i = [], bytearray(stride), 0
+    assert len(raw) >= h * (1 + stride), "short image data"
+    # Each row's filter undone a channel (every 4th byte) at a time, with the
+    # loops in C where the filter allows it (None, Sub, Up). The same bytes
+    # as undoing it a byte at a time (T365: that took most of the check's time).
+    from itertools import accumulate
+    from operator import add
+    low = (255).__and__
+    rows, prev, i = [], bytes(stride), 0
     for _ in range(h):
-        f, line = raw[i], bytearray(raw[i + 1:i + 1 + stride])
+        f, line = raw[i], raw[i + 1:i + 1 + stride]
         i += 1 + stride
-        for x in range(stride):
-            a = line[x - bpp] if x >= bpp else 0
-            b = prev[x]
-            c = prev[x - bpp] if x >= bpp else 0
-            if f == 1:
-                line[x] = (line[x] + a) & 255
-            elif f == 2:
-                line[x] = (line[x] + b) & 255
-            elif f == 3:
-                line[x] = (line[x] + (a + b) // 2) & 255
-            elif f == 4:
-                p = a + b - c
-                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
-                line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
-        rows.append(bytes(line))
+        if f == 2:
+            line = bytes(map(low, map(add, line, prev)))
+        elif f in (1, 3, 4):
+            out = bytearray(stride)
+            for ch in range(bpp):
+                got, a, c = [], 0, 0
+                if f == 1:
+                    got = map(low, accumulate(line[ch::bpp]))
+                elif f == 3:
+                    for v, b in zip(line[ch::bpp], prev[ch::bpp]):
+                        a = (v + ((a + b) >> 1)) & 255
+                        got.append(a)
+                else:
+                    for v, b in zip(line[ch::bpp], prev[ch::bpp]):
+                        pa, pb = b - c, a - c  # p - a and p - b, p = a + b - c
+                        pc = abs(pa + pb)
+                        pa, pb = abs(pa), abs(pb)
+                        a = (v + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+                        c = b
+                        got.append(a)
+                out[ch::bpp] = bytes(got)
+            line = bytes(out)
+        rows.append(line)
         prev = line
+    LAST_PNG[:] = [data, (w, h, rows)]
+    rows = list(rows)
     DECODED["n"] += 1
     DECODED["s"] += time.monotonic() - t0
     return w, h, rows
