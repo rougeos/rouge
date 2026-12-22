@@ -38,12 +38,16 @@ function render() {
   act(() => r.unmount());
 }
 
+const series = {};
 function median(f) {
   const t = [];
-  for (let i = 0; i < WARM + RUNS; i++) {
+  const all = (series[f.name] = []);
+  const n = Number(process.env.KIT_SPEED_SERIES || 0);
+  for (let i = 0; i < Math.max(WARM + RUNS, n); i++) {
     const t0 = performance.now();
     f();
-    if (i >= WARM) t.push(performance.now() - t0);
+    all.push(Math.round((performance.now() - t0) * 10) / 10);
+    if (i >= WARM && i < WARM + RUNS) t.push(performance.now() - t0);
   }
   t.sort((p, q) => p - q);
   return Math.round(t[RUNS >> 1] * 100) / 100;
@@ -51,4 +55,4 @@ function median(f) {
 
 const jsMs = median(loop);
 const reactMs = median(render);
-console.log(JSON.stringify({ jsMs, reactMs, node: process.version, arch: process.arch }));
+console.log(JSON.stringify({ jsMs, reactMs, node: process.version, arch: process.arch, ...(process.env.KIT_SPEED_SERIES ? { series } : {}) }));
