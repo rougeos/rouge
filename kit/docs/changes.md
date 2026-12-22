@@ -229,6 +229,25 @@ Each entry says what changed, and one of:
     is still as tall as the line.
   - It is the framework's one look (a constant of the core, `theme::SELECTION_RADIUS`), not a
     prop or a token: an app's pictures of a selection change at its corners only.
+
+- **Note. A click or a key right after another waits for the app's answer to the first** (T444;
+  docs/threads.md, "Input in order"). Nothing to change; the renderer's pin moves to j for it.
+  On Linux only for now: on macOS nothing is held yet.
+  - Two clicks in one burst, the first enabling the control the second lands on, now both land;
+    so does Space then Tab. Before, the second was judged against the tree from before the
+    app's answer, and lost.
+  - Typing does not wait when the app answers at once. A field whose change handler takes long
+    gets the keys typed meanwhile in order, at the pace of its answers; a held key's repeats
+    come one an answer.
+  - Two clicks made 600 ms apart are two single clicks even when the app's answer let both go
+    at once: clicks are counted by when they were made.
+  - An input waits for the app's answer to the input before it, never for the events sent
+    because something scrolled, loaded or was laid out: a list that sends its ranges without
+    pause does not hold the keys typed beside it. `act` and `idle` wait the same way.
+  - Checks: the inspect interface's `idle` waits for the app's answers and for held input
+    (docs/backend.md). The test pointer tool (`tests/tools/vinput`) has a keyboard whose keys
+    repeat (`key CODE down|up`).
+
 - **Note. A behaviour part is a file of its own** (T436). A part of
   `packages/components/test/behaviour.sh` is now a file in `packages/components/test/parts/`,
   `NNN-NAME.sh`, that declares its name and shard (`part NAME SHARD`), may build its test app
