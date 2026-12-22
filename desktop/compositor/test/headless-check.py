@@ -10641,6 +10641,28 @@ def materials(renderer, target, work):
                   f"({s2['blurs'] - s1['blurs']} blurs, {s2['failed'] - s1['failed']} failures); tried again at a new size: {bool(tried)} (failing)")
             p.close()
             probes.remove(p)
+            # Failing everywhere: six materials failing every frame are 16
+            # failures in a row by the third frame; then none is drawn and
+            # the clients are told (state 0), until the check's switch is off.
+            six = [new(f"toplevel 160 100 {LIGHT}") for _ in range(6)]
+            for q, _ in six:
+                q("material win rects 0 0 160 100 0")
+                q("material win commit")
+            wait_for(lambda: stats()["kept"] >= 6, 3)
+            told = lambda: sum("failed in a row and none was drawn" in l for l in open(logname, errors="replace"))
+            t0 = told()
+            ask(ctl, {"cmd": "set_material", "on": True, "fail": True})
+            ask(ctl, {"cmd": "bench", "frames": 6, "reblur": True}, timeout=120)
+            off = wait_for(lambda: not ask(ctl, {"cmd": "material"})["drawn"], 3)
+            t1 = told()
+            ask(ctl, {"cmd": "set_material", "on": True, "fail": False})
+            back = wait_for(lambda: ask(ctl, {"cmd": "material"})["drawn"] and stats()["kept"] >= 1, 3)
+            check(bool(off) and t1 - t0 == 1 and bool(back),
+                  f"{name}: blurs failing everywhere: drawn turned off {bool(off)}, said {t1 - t0} times; "
+                  f"back once the check's switch is off: {bool(back)} (failing everywhere)")
+            for q, _ in six:
+                q.close()
+                probes.remove(q)
             # The bounds where they enter, as protocol errors.
             for cmds, word in ((["material win ints 1 2 3"], "too_many"),
                                (["material win rects " + " ".join(["0 0 10 10 0"] * 17)], "too_many"),

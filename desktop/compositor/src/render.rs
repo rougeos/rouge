@@ -123,6 +123,9 @@ pub struct SceneInput<'a> {
     /// The window the compositor's own grab moves or resizes (blur.rs, the
     /// move rule).
     pub grabbed: Option<&'a Window>,
+    /// The window with the keyboard's focus (its popups' included): its
+    /// materials take part before others' (schedule.rs, `taking_part`).
+    pub focused: Option<Window>,
 }
 
 /// A `SceneInput` from `Comp`'s fields, so that its backend (which holds
@@ -150,6 +153,7 @@ macro_rules! scene_input {
             grip_tints: &$c.grip_tints,
             material: $c.material_global.drawn,
             grabbed: $c.grab_window.as_ref(),
+            focused: $c.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| $c.window_of(&f)),
         }
     }};
 }
@@ -1444,7 +1448,7 @@ where
         };
         match frame {
             None => out.extend(w.render_elements::<WaylandSurfaceRenderElement<R>>(r, render_loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface)),
-            Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale, s.material, s.grabbed == Some(w)),
+            Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale, s.material, s.grabbed == Some(w), s.focused.as_ref() == Some(w)),
         }
     }
     if front_full {
@@ -1491,6 +1495,7 @@ fn window_framed<R>(
     scale: f64,
     material: bool,
     grabbed: bool,
+    focused: bool,
 ) where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
@@ -1514,6 +1519,9 @@ fn window_framed<R>(
         // window, another window or the desktop (blur.rs).
         if material && let Some(mut m) = crate::blur::MaterialElement::new(popup.wl_surface(), crate::blur::parts_px(popup.wl_surface(), at, scale), None) {
             m.grabbed = grabbed;
+            if focused {
+                m.rank = m.rank.min(1);
+            }
             out.push(OutElems::Material(m));
         }
     }
@@ -1534,6 +1542,9 @@ fn window_framed<R>(
         });
         let mut m = crate::blur::MaterialElement::new(surface, crate::blur::parts_px(surface, render_loc, scale), outline)?;
         m.grabbed = grabbed;
+        if focused {
+            m.rank = m.rank.min(1);
+        }
         Some(m)
     };
     let memory = |r: &mut R, out: &mut Vec<OutElem<R>>, slices: &[crate::frames::Slice]| {

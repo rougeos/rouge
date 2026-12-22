@@ -602,16 +602,19 @@ shares no build with the renderer.
   off, and a renderer that cannot make the blur's programs turns it off itself). Offered is not
   drawn in every frame: past the bounds below, a part is the tint over what is behind, for a time.
   - Where several parts or the window's outline meet, each pixel is covered once: its share is
-    1 − Π(1 − cᵢ·o), each part's coverage cᵢ cut by the outline's o, on both painters. The
+    o·(1 − Π(1 − cᵢ)), the parts' coverages cᵢ joined and then cut by the outline's o, on both
+    painters (on OpenGL ES, every part at once in one pass at the edges, at most 16). The
     straight edges sit on whole pixels (the one rule of `frames::edge`), so two parts side by side
     meet with no seam at any scale; only the curves are anti-aliased.
   - A material in front of another blurs the other's picture of the frame before: when the one
     behind changes, the one in front is a frame late, and that frame is asked for. A material in
     front does not hide what is behind it from the one behind (C3): its opaque part is known only
     once it is decided, so the one behind is blurred whole, a cost bounded like any other.
-  - The scheduling is one pure function (`src/schedule.rs`): every frame's materials are planned
-    first, then decided (kept, blurred, put off or drawn without), then drawn; nothing is stamped
-    during the walk.
+  - The scheduling is pure (`src/schedule.rs`): which materials take part is a function of the
+    scene (`taking_part`), and the frame's whole transition is another (`step`: kept, blurred,
+    put off or drawn without, which pictures go, whose damage changes, whether another frame is
+    wanted). The prepass only observes and then carries out its actions; a failed blur is an
+    input of the next step. Simulated frames over random scenes test its bounds.
   - OpenGL ES: a dual filter (down then up by halves, as many levels as the deviation needs),
     then the saturation, drawn live, also while a window moves.
   - pixman: the same blur on the CPU. As a move starts, a window's material is chosen live or
@@ -622,9 +625,10 @@ shares no build with the renderer.
   - A blur is kept and made again only when what is behind it changes where it is read; at rest
     nothing is drawn. Whether it changed is one walk of the elements behind, however many of
     them commit.
-  - A blur that fails is drawn without. After three failures in a row a material is not tried
-    again until its size or the scale changes, and the log says so at most once a second, with
-    a count (the check's `set_material` `fail` makes every blur fail).
+  - A blur that fails draws what the material drew before. After three failures in a row a
+    material is drawn without until its size or the scale changes; the log says so once a
+    streak, with a count. After 16 in a row and none drawn, none is drawn and the clients are
+    told (the check's `set_material` `fail` makes every blur fail).
 - **Where a window resizes** (T448; `src/grips.rs`, one pure function, `grip`, that decides both
   the cursor shown and the resize a press starts; the study, the measurements and the pictures in
   [docs/proposals/resize-grips.md](docs/proposals/resize-grips.md)). For a server-framed window
@@ -1058,15 +1062,31 @@ What a client can and cannot do today:
 - **The material** (T530, `rouge_material_v1`; for the two outside readers, the design's
   section 8). A client can make the compositor read and blur what is behind its own surfaces, and
   learns one bit: whether the blur is offered.
-  - Nothing of the pixels behind comes back to it (S7). What remains is timing: a client could
-    time its own frames against the blurs others cause. It is larger on the cpu painter, where a
-    blur takes milliseconds, and limited by the per-client turn below.
-  - Its cost is bounded over all clients together, for each output: at most 64 materials planned
-    a frame (`PLANNED_MAX`, the longest unplanned first, in turns by client), at most 32 blurs
-    done (`BLURS_MAX`), at most two outputs' worth of area read and blurred (`AREA_OUTPUTS`; one
-    region is never more than one output, so the oldest always fits).
-  - The owed blurs are served oldest first across clients, one client at a time in turn, and no
-    client takes more than half a frame's area while another is owed.
+  - Nothing of the pixels behind comes back to it (S7): no pixel and no color reaches it.
+  - What it can learn is timing. From how long its own frames take to come, a client can tell
+    when something behind it changes, roughly where (which of its materials are blurred again),
+    and how much of it is covered by windows in front. It is larger on the cpu painter, where a
+    blur takes milliseconds.
+  - Which materials take part is a pure function of the scene, at most 64 a frame
+    (`PLANNED_MAX`): the shell's first, then the focused window's and its popups', then the
+    others front to back. The others are drawn without their blur: no picture, no frame asked,
+    nothing owed.
+  - The limit that follows, stated and accepted: an app that puts 64 material surfaces in front
+    of another window denies that window its blur while they are in front, the shell's and the
+    focused window's excepted. There is no fairness by app.
+  - Its cost is bounded over all clients together, for each output: at most 32 blurs a frame
+    (`BLURS_MAX`) and two outputs' worth of area read and blurred (`AREA_OUTPUTS`). Among the
+    materials that want a blur, the oldest claim goes first (back to front within one), until
+    either bound; one region is never more than one output, so the first always fits.
+  - A material owed a blur gets it within 32 frames; a scene where nothing changes stops asking
+    for frames within a stated number of them (schedule.rs, its header and its tests).
+  - A blur that fails draws what the material drew before; after three in a row the material is
+    drawn without until its size or the scale changes. The log says so once a streak, with its
+    count. After 16 failures in a row and none drawn, the blur is taken as failing everywhere:
+    none is drawn, and the clients are told (state 0).
+  - Every rectangle list made from a client's (its pieces seen, its inside, its edges, the
+    cpu blur's) stops past 64 pieces; what is behind a material is recorded as its first 256
+    elements and a fingerprint of the rest, where a change past the cap is a change.
   - The kept pictures and the passes' scratch together hold at most four outputs' worth of pixels
     (`KEPT_OUTPUTS`). An idle picture gives way only to a blur that is then done; otherwise the
     material is drawn without its blur and asks for no frame. The scratch is freed when no
@@ -1344,7 +1364,9 @@ client's tint over the colour with its saturation raised, or not, within 4. The 
 until a commit. A rectangle's own corners are cut; the window's corner band shows no blur past the
 tint (recorded, not judged, on pixman at any scale but 1, T563). A popup's material, and six
 protocol errors (not whole rectangles, 17 of them, a radius of 33 and of -1, a second object, a
-request after the surface is gone). A client gone leaves no picture kept, and a second at rest
+request after the surface is gone). A blur failing every frame is tried three times and given
+up until its size changes; six failing at once are taken as failing everywhere, the clients told,
+and back once the check's switch is off. A client gone leaves no picture kept, and a second at rest
 draws no frame and no blur. Eight materials of about an output each are blurred at most twice a
 frame, within four outputs held, and then rest. Two parts side by side show no seam (scale 1 and
 1.5), a material over another settles to the blur of the other's tint, a part one point from the

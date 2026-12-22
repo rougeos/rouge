@@ -1,131 +1,196 @@
-//! Which materials are planned and blurred in a frame (T530; docs/proposals/blur-behind.md,
-//! section 8). Two pure functions: `select` (which materials are planned at all) and `decide`
-//! (which of the planned are blurred, which keep their picture, which are owed, which go
-//! without, which pictures not drawn go, and whether another frame is wanted). blur.rs plans
-//! every selected material first, then asks `decide`, then draws, back to front; nothing here
-//! touches a renderer, a surface or a clock, so that every arrangement is a unit case below.
+//! A frame's materials: which take part, and what happens to each (T530;
+//! docs/proposals/blur-behind.md, section 8). Two pure functions: `taking_part` (which of the
+//! frame's materials are considered at all) and `step` (the whole frame's transition: from the
+//! state the frames before left and what the renderer observed this frame, the next state and
+//! the frame's actions). blur.rs observes, calls them, and carries the actions out; nothing
+//! here touches a renderer, a surface or a clock, so that frames in a row are simulated in the
+//! unit cases below.
 //!
-//! The bounds, for one output's pass (the compositor keeps one cache per output's pass):
-//! - **Planned**: at most `PLANNED_MAX` materials a frame, chosen in turns across clients,
-//!   the longest unplanned first. With N materials on the output, each is planned within
-//!   ceil(N / `PLANNED_MAX`) frames, whatever any client does.
-//! - **Blurred**: at most `BLURS_MAX` blurs made a frame, and at most `Caps::budget` of area
-//!   read. Past either, a material is owed.
-//! - **Turns**: the materials that want a blur queue per client, the owed first, the longest
-//!   owed first, then front to back. Each round gives each client one turn, in the order of
-//!   their queues' heads. While another client still has a turn to take, a client takes at
-//!   most half the budget. A client stopped at the half stays stopped for the frame, even when
-//!   the other queues then empty: area can be left unspent, and what it wanted is owed and goes
-//!   first in the next frame. Safe, not work-conserving; reopening stopped clients would need a
-//!   second pass with its own end, more than the rule is worth.
-//! - **The oldest always goes**: one region is at most one output (cut to it), and the budget
-//!   is two, so the head with the oldest claim fits in a frame's first turn. So each frame
-//!   resolves the longest owed material, and a material owed is resolved (blurred, or drawn
-//!   without for memory) within as many frames as materials were planned when it became
-//!   owed: at most `PLANNED_MAX`. A later material, of any client, never goes ahead of it.
-//! - **Memory**: the pictures held after the frame are at most `Caps::kept_max`. A picture
-//!   not drawn this frame (idle) is evicted only for a blur that is then made. A material
-//!   with no room for its picture is drawn without it and is not owed: it asks for no frame.
-//! - **Another frame** is wanted when a material is owed, when a picture that changed in this
-//!   frame is behind a material that did not blur after it (that one sees the change in the
-//!   next frame), or (`select`) when a material not planned has no picture.
+//! - **Taking part**: the shell's materials first, then the focused window's (and its popups'),
+//!   then the others front to back; at most `PLANNED_MAX`. A pure function of the scene's order:
+//!   it changes only when the scene does (focus moved, a window raised, one opened or closed).
+//!   The others are drawn without: no picture, no state, never owed, no frame asked, O(1) each.
+//!   Entering or leaving is one change of what that material draws, in that frame.
+//! - **Wanting a blur**: a material taking part and seen whose picture does not show what is
+//!   behind it now (`In::stale`, the renderer's observation), or that is owed. Not one frozen by
+//!   pixman's move rule, nor one given up.
+//! - **The order**: the oldest claim first, a claim being the frame a material became owed (this
+//!   frame for one not owed); within one claim, back to front, so that a material is blurred
+//!   after what is behind it and sees it new. Blurs are taken in that order while there are
+//!   fewer than `BLURS_MAX` and the area read stays within `Scene::budget`; at the first that
+//!   does not fit, the rest are owed (`Defer`). So a later claim never goes ahead of an earlier
+//!   one, and nothing is skipped over.
+//! - **The bound**: one region is at most one output (cut to it) and the budget is two, so the
+//!   first two of the order always fit. A material owed since frame f is behind, in the order,
+//!   only materials owed since f or earlier: at most `PLANNED_MAX` of them, a set that only
+//!   shrinks (a material owed later has a later claim). Two of them are resolved each frame
+//!   (blurred, or drawn without for memory), so it is resolved by frame f + `PLANNED_MAX` / 2:
+//!   within 32 frames, whatever any client does, as long as it takes part.
+//! - **Settling**: with nothing changing (no commit, no move, no change of focus or stacking), a
+//!   material is blurred again only when a material behind it got a new picture after its own.
+//!   Back to front within a claim, N materials stacked one over another and wanting (none owed)
+//!   are each blurred once, after everything behind it (two at least a frame, back to front,
+//!   each seeing the new pictures behind it): the frame that blurs the front one asks for no
+//!   other. That is frame 1 when they all fit in one frame's budget, frame ceil(N / 2) when each
+//!   reads a whole output (two a frame). Any scene of materials taking part ends within
+//!   33 × (D + 1) frames, D its stacking depth (at most 63), as each owed material is blurred
+//!   within 32 frames and blurring a material can make stale only those in front of it; with
+//!   pictures that fail, (33 × `FAILS_MAX` + 1) × (D + 1) (each is given up after `FAILS_MAX`).
+//! - **Memory**: the pictures held are at most `Scene::kept_max`, counted with the new picture
+//!   before it is made, so that the bound holds within the frame too (OpenGL ES makes a new
+//!   picture beside the old one; when the two do not fit, the old one goes first). Over the
+//!   bound on entry, idle pictures go first, then the
+//!   owed ones', then pictures kept, the back first. A picture not drawn this frame (idle) is
+//!   evicted only for a blur that is then made. A material with no room for its picture is drawn
+//!   without it (`Without`) and is not owed: it asks for no frame.
+//! - **Failures** are inputs: a blur that failed draws what it drew before (nothing in front sees
+//!   a change; but for a blur whose old picture had to go first for room, `drop_first`) and asks
+//!   a frame (blur.rs); its material's next step counts it. After
+//!   `FAILS_MAX` in a row it is given up (`GivenUp`): drawn without, asking nothing, until its
+//!   picture's size or the scale changes.
+//! - **Damage**: a material's damage changes (`Actions::bump`) only when it is blurred or when
+//!   what it draws changes (`In::look`, or its picture gone); never for what other materials do.
+//! - **Another frame** is wanted when a material is owed, or when a material kept as it is has
+//!   one behind it whose damage changed this frame (it sees the change in the next frame).
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
 
-/// The most materials planned in a frame (their seen part, their backdrop, whether it
-/// changed: work for every element behind each).
+/// The most materials taking part in a frame.
 pub const PLANNED_MAX: usize = 64;
 /// The most blurs made in a frame.
 pub const BLURS_MAX: usize = 32;
+/// The blurs of one material that may fail in a row before it is given up, until its size or
+/// the scale changes.
+pub const FAILS_MAX: u32 = 3;
 
-/// A material of the frame, as `select` sees it, front to back.
-#[derive(Clone, Copy, Debug)]
-pub struct Candidate {
-    /// Its client (a number for this frame; only compared).
-    pub client: u32,
-    /// The frame it was last planned in; None: never.
-    pub planned: Option<u64>,
-}
-
-/// Which materials are planned this frame: at most `max`, a turn for each client in a round,
-/// the clients in the order of their longest unplanned material (never planned first), and
-/// each client's own longest unplanned first, front to back between equals.
-pub fn select(cands: &[Candidate], max: usize) -> Vec<bool> {
-    let key = |i: usize| (cands[i].planned.map_or(0, |f| f + 1), i);
-    let mut queues: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
-    for (i, c) in cands.iter().enumerate() {
-        queues.entry(c.client).or_default().push(i);
-    }
-    let mut queues: Vec<VecDeque<usize>> = queues
-        .into_values()
-        .map(|mut q| {
-            q.sort_by_key(|&i| key(i));
-            q.into()
-        })
-        .collect();
-    let mut out = vec![false; cands.len()];
+/// Which of a frame's materials take part, given each one's rank in the frame's order, front to
+/// back (0: the shell's, 1: the focused window's, 2: any other): by rank, then front to back,
+/// the first `max`. Three passes over the materials: O(1) each.
+pub fn taking_part(ranks: &[u8], max: usize) -> Vec<bool> {
+    let mut out = vec![false; ranks.len()];
     let mut taken = 0;
-    while taken < max {
-        let mut heads: Vec<(u64, usize, usize)> = queues.iter().enumerate().filter_map(|(q, v)| v.front().map(|&i| (key(i).0, i, q))).collect();
-        if heads.is_empty() {
-            break;
-        }
-        heads.sort_unstable();
-        for (_, i, q) in heads {
+    for rank in 0..=2u8 {
+        for (i, r) in ranks.iter().enumerate() {
             if taken == max {
-                break;
+                return out;
             }
-            queues[q].pop_front();
-            out[i] = true;
-            taken += 1;
+            if (*r).min(2) == rank {
+                out[i] = true;
+                taken += 1;
+            }
         }
     }
     out
 }
 
-/// A planned material that is seen, as `decide` sees it. Front to back: `behind` names
-/// later items.
-#[derive(Clone, Debug, Default)]
-pub struct Item {
-    /// Its client (a number for this frame; only compared).
-    pub client: u32,
-    /// The area its blur reads (its seen box and the blur's reach, cut to the output): at
-    /// most the output's.
-    pub area: i64,
-    /// The bytes of the picture its blur makes.
-    pub bytes: usize,
-    /// Its picture does not show what is behind it now (or it has none).
-    pub stale: bool,
+/// A picture's size (pixels) and the scale it was made at (its bits): a material given up stays
+/// given up until this changes.
+pub type Fit = (i32, i32, u64);
+
+/// What the frames before left of one material.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Mat {
     /// Owed since this frame (a blur it should have had and did not).
     pub owed: Option<u64>,
-    /// The bytes of the picture it has now; 0: none.
-    pub pic: usize,
-    /// Its picture may be drawn this frame as it is, moved with it (when not blurred).
-    pub reusable: bool,
-    /// Its picture is kept on purpose while the compositor moves its window (pixman's move
-    /// rule): not blurred, not owed.
+    /// Its blurs that failed in a row, and the fit it was given up at.
+    pub fails: u32,
+    pub given_up: Option<Fit>,
+    /// Its picture is one kept through a move (pixman's move rule): made again once it ends.
     pub frozen: bool,
-    /// The items behind it within the region its blur reads.
-    pub behind: Vec<usize>,
-}
-
-/// A kept picture of a material not drawn this frame.
-#[derive(Clone, Copy, Debug)]
-pub struct Idle {
-    pub bytes: usize,
-    /// The frame it was last drawn in.
+    /// The move under way's choice (true: frozen), and the grab it was made in.
+    pub choice: Option<(bool, u64)>,
+    /// The frame it was last drawn in (which idle picture goes first).
     pub used: u64,
 }
 
-/// The frame's caps.
-#[derive(Clone, Copy, Debug)]
-pub struct Caps {
-    /// The frame's number.
+/// Every material's state across frames.
+#[derive(Clone, Debug)]
+pub struct State<K> {
+    pub mats: HashMap<K, Mat>,
+}
+
+impl<K> Default for State<K> {
+    fn default() -> Self {
+        State { mats: HashMap::new() }
+    }
+}
+
+/// A material taking part, as the renderer observed it this frame. Front to back.
+#[derive(Clone, Debug, Default)]
+pub struct In<K> {
+    pub key: K,
+    /// Some of it is seen (on the output, not hidden by what is opaque in front).
+    pub seen: bool,
+    /// The area its blur reads (its seen box and the blur's reach, cut to the output): at most
+    /// the output's; and the bytes of the picture it makes, and its fit.
+    pub area: i64,
+    pub bytes: usize,
+    pub fit: Fit,
+    /// Its picture does not show what is behind it now: it has none, its box or scale or mask
+    /// changed, or what is behind changed where its blur reads (the renderer's record).
+    pub stale: bool,
+    /// The bytes of the picture it has now (0: none), and whether that picture may be drawn
+    /// this frame as it is, moved with it (same size, scale and mask).
+    pub pic: usize,
+    pub reusable: bool,
+    /// Its box moved since its picture was made.
+    pub moved: bool,
+    /// pixman's move rule: the compositor's own grab moves its window, and its last blurs were
+    /// slow (`blur::FREEZE_OVER_MS`).
+    pub grabbed: bool,
+    pub slow: bool,
+    /// Its last frame's blur: None, none was made; Some(false), it failed.
+    pub last: Option<bool>,
+    /// What it drew last frame, and what it draws now but for the picture's content (its place,
+    /// parts, outline and seen part): fingerprints, 0 for nothing.
+    pub drew: u64,
+    pub look: u64,
+    /// The materials behind it within the region its blur reads (indices of later items).
+    pub behind: Vec<usize>,
+}
+
+impl<K> In<K> {
+    /// A material with nothing observed yet (not seen); the caller sets what it observed.
+    pub fn new(key: K) -> In<K> {
+        In {
+            key,
+            seen: false,
+            area: 0,
+            bytes: 0,
+            fit: (0, 0, 0),
+            stale: false,
+            pic: 0,
+            reusable: false,
+            moved: false,
+            grabbed: false,
+            slow: false,
+            last: None,
+            drew: 0,
+            look: 0,
+            behind: Vec::new(),
+        }
+    }
+}
+
+/// One frame.
+#[derive(Clone, Debug)]
+pub struct Scene<'a, K> {
     pub frame: u64,
-    /// The most area read by its blurs.
+    /// The most area read by its blurs, and the most bytes its pictures may hold.
     pub budget: i64,
-    /// The most bytes the pictures may hold after it.
     pub kept_max: usize,
+    /// pixman: the picture holds its coverage (the move rule applies).
+    pub masked: bool,
+    /// The grabs started so far, and pixman's rule forced (None: by `In::slow`).
+    pub move_no: u64,
+    pub freeze: Option<bool>,
+    /// Every material blurred again (the check's timing).
+    pub again: bool,
+    pub mats: &'a [In<K>],
+    /// The pictures held by materials not drawn this frame (not in it, or not seen): their
+    /// bytes. A key here and not in `mats` keeps its state.
+    pub idle: &'a [(K, usize)],
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -134,136 +199,265 @@ pub enum Decision {
     Keep,
     /// Blurred now.
     Blur,
-    /// Owed: its picture kept (moved with it) when reusable, else none this frame.
+    /// Owed: its picture kept (moved with it) when reusable and there is room, else none.
     Defer,
     /// Drawn without its blur, for the pictures' bound; not owed.
     Without,
+    /// Drawn without, its blurs having failed `FAILS_MAX` times in a row; not owed.
+    GivenUp,
+    /// Taking part but not seen: draws nothing; its picture, if any, is idle.
+    Hidden,
 }
 
-#[derive(Debug, Default)]
-pub struct Outcome {
+/// The frame's actions, for each item of `Scene::mats`, and for the frame.
+#[derive(Clone, Debug)]
+pub struct Actions<K> {
     pub decisions: Vec<Decision>,
-    /// The idle pictures that go (index in `idle`), each with the item it made room for; None:
-    /// the bound was passed already on entry (it shrank).
-    pub evicted: Vec<(usize, Option<usize>)>,
+    /// Its picture is dropped (none is drawn, none kept).
+    pub drop: Vec<bool>,
+    /// Its picture is kept as it was through a move (pixman), moved with it.
+    pub frozen: Vec<bool>,
+    /// A blur's old picture goes before the new one is made (no room for both): a blur that
+    /// then fails draws nothing.
+    pub drop_first: Vec<bool>,
+    /// Its damage changes; and what it draws now (`In::drew` of the next frame).
+    pub bump: Vec<bool>,
+    pub drew: Vec<u64>,
+    /// The idle pictures that go.
+    pub evicted: Vec<K>,
     /// Another frame is wanted.
     pub again: bool,
-    /// The area read, the blurs made.
+    /// The area read, the blurs made, the most bytes held at once in the frame.
     pub spent: i64,
     pub blurs: usize,
-    /// The bytes the pictures hold after the frame, idle ones included.
     pub held: usize,
-    /// For each item, whether it has a picture after the frame (for `Defer`: whether its
-    /// reusable picture stays; it may go when the bound was passed on entry).
-    pub keeps: Vec<bool>,
+    /// Counted for the control socket.
+    pub deferred: usize,
+    pub without: usize,
+    pub given_up: usize,
+    pub frozen_moves: u64,
+    pub live_moves: u64,
 }
 
-/// The frame's decisions (the module's rules).
-pub fn decide(items: &[Item], idle: &[Idle], caps: Caps) -> Outcome {
-    let n = items.len();
-    let wanting = |it: &Item| !it.frozen && (it.stale || it.owed.is_some());
-    let mut d: Vec<Option<Decision>> = items.iter().map(|it| (!wanting(it)).then_some(Decision::Keep)).collect();
+impl<K> Default for Actions<K> {
+    fn default() -> Self {
+        Actions {
+            decisions: Vec::new(),
+            drop: Vec::new(),
+            frozen: Vec::new(),
+            drop_first: Vec::new(),
+            bump: Vec::new(),
+            drew: Vec::new(),
+            evicted: Vec::new(),
+            again: false,
+            spent: 0,
+            blurs: 0,
+            held: 0,
+            deferred: 0,
+            without: 0,
+            given_up: 0,
+            frozen_moves: 0,
+            live_moves: 0,
+        }
+    }
+}
+
+/// What a material draws, as a fingerprint: its look with a picture, or nothing.
+fn drawing(look: u64, has_picture: bool) -> u64 {
+    if has_picture { look.max(1) } else { 0 }
+}
+
+/// The frame's transition (the module's rules).
+pub fn step<K: Hash + Eq + Clone>(mut state: State<K>, scene: &Scene<'_, K>) -> (State<K>, Actions<K>) {
+    use Decision::*;
+    let mats = scene.mats;
+    let n = mats.len();
+    let frame = scene.frame;
+    {
+        let keep: HashSet<&K> = mats.iter().map(|m| &m.key).chain(scene.idle.iter().map(|(k, _)| k)).collect();
+        state.mats.retain(|k, _| keep.contains(k));
+    }
+    let mut a = Actions::<K> { frozen: vec![false; n], drop_first: vec![false; n], ..Default::default() };
+    let mut d: Vec<Option<Decision>> = vec![None; n];
+    let mut owed: Vec<Option<u64>> = vec![None; n];
+    for (i, m) in mats.iter().enumerate() {
+        let e = state.mats.entry(m.key.clone()).or_default();
+        match m.last {
+            Some(true) => e.fails = 0,
+            Some(false) => {
+                e.fails = e.fails.saturating_add(1);
+                if e.fails >= FAILS_MAX && e.given_up.is_none() {
+                    e.given_up = Some(m.fit);
+                    a.given_up += 1;
+                }
+            }
+            None => {}
+        }
+        if e.given_up.is_some_and(|f| f != m.fit) {
+            e.given_up = None;
+            e.fails = 0;
+        }
+        if !m.seen {
+            d[i] = Some(Hidden);
+            continue;
+        }
+        if e.given_up.is_some() {
+            d[i] = Some(GivenUp);
+            continue;
+        }
+        if scene.masked {
+            if e.choice.is_some_and(|(_, mv)| mv != scene.move_no || !m.grabbed) {
+                e.choice = None;
+            }
+            if m.grabbed && m.reusable && m.moved && e.choice.is_none() {
+                let f = scene.freeze.unwrap_or(m.slow);
+                e.choice = Some((f, scene.move_no));
+                if f {
+                    a.frozen_moves += 1;
+                } else {
+                    a.live_moves += 1;
+                }
+            }
+            a.frozen[i] = !scene.again && m.reusable && m.grabbed && e.choice.is_some_and(|(f, _)| f);
+        }
+        let stale = scene.again || m.stale || e.frozen;
+        let wanting = !a.frozen[i] && (stale || e.owed.is_some());
+        if !wanting {
+            d[i] = Some(Keep);
+        }
+        owed[i] = e.owed;
+    }
     // What each holds if nothing is blurred: a wanting material its reusable picture (it is
-    // then owed with it), the others theirs.
-    let mut held: Vec<usize> = items.iter().map(|it| if !wanting(it) || it.reusable { it.pic } else { 0 }).collect();
-    let mut order: Vec<usize> = (0..idle.len()).collect();
-    order.sort_by_key(|&k| (idle[k].used, k));
-    let mut order = VecDeque::from(order);
-    let mut idle_held: usize = idle.iter().map(|i| i.bytes).sum();
-    let mut total: usize = held.iter().sum::<usize>() + idle_held;
-    let mut out = Outcome::default();
+    // then owed with it), one kept its own; the others none (a hidden one's is idle).
+    let mut held: Vec<usize> = (0..n)
+        .map(|i| match d[i] {
+            Some(Keep) => mats[i].pic,
+            None if mats[i].reusable => mats[i].pic,
+            _ => 0,
+        })
+        .collect();
+    let used = |k: &K| state.mats.get(k).map_or(0, |e| e.used);
+    let mut order: Vec<usize> = (0..scene.idle.len()).collect();
+    order.sort_by_key(|&k| (used(&scene.idle[k].0), k));
+    let mut order = std::collections::VecDeque::from(order);
+    let mut idle_held: usize = scene.idle.iter().fold(0usize, |s, (_, b)| s.saturating_add(*b));
+    let mut total: usize = held.iter().fold(idle_held, |s, b| s.saturating_add(*b));
+    let kept_max = scene.kept_max;
+    let mut evict = |total: &mut usize, idle_held: &mut usize, a: &mut Actions<K>| -> bool {
+        let Some(k) = order.pop_front() else { return false };
+        let b = scene.idle[k].1;
+        *total = total.saturating_sub(b);
+        *idle_held = idle_held.saturating_sub(b);
+        a.evicted.push(scene.idle[k].0.clone());
+        true
+    };
     // Over the bound on entry: the idle go, then the owed ones' pictures, then pictures kept,
     // the back first.
-    while total > caps.kept_max {
-        let Some(k) = order.pop_front() else { break };
-        total -= idle[k].bytes;
-        idle_held -= idle[k].bytes;
-        out.evicted.push((k, None));
-    }
+    while total > kept_max && evict(&mut total, &mut idle_held, &mut a) {}
     for i in (0..n).rev() {
-        if total <= caps.kept_max {
+        if total <= kept_max {
             break;
         }
         if held[i] > 0 && d[i].is_none() {
-            total -= held[i];
+            total = total.saturating_sub(held[i]);
             held[i] = 0;
         }
     }
     for i in (0..n).rev() {
-        if total <= caps.kept_max {
+        if total <= kept_max {
             break;
         }
-        if held[i] > 0 && d[i] == Some(Decision::Keep) {
-            total -= held[i];
+        if held[i] > 0 && d[i] == Some(Keep) {
+            total = total.saturating_sub(held[i]);
             held[i] = 0;
-            d[i] = Some(Decision::Without);
+            d[i] = Some(Without);
         }
     }
-    // The turns.
-    let claim = |i: usize| (items[i].owed.unwrap_or(caps.frame), i);
-    let mut queues: BTreeMap<u32, VecDeque<usize>> = BTreeMap::new();
+    // The order: the oldest claim first; within a claim, back to front.
     let mut wants: Vec<usize> = (0..n).filter(|&i| d[i].is_none()).collect();
-    wants.sort_by_key(|&i| claim(i));
+    wants.sort_by_key(|&i| (owed[i].unwrap_or(frame), std::cmp::Reverse(i)));
+    let mut peak = total;
     for i in wants {
-        queues.entry(items[i].client).or_default().push_back(i);
-    }
-    let mut spent_by: BTreeMap<u32, i64> = BTreeMap::new();
-    let mut done: Vec<u32> = Vec::new();
-    let half = caps.budget / 2;
-    'rounds: loop {
-        let mut heads: Vec<((u64, usize), u32)> =
-            queues.iter().filter(|(c, q)| !done.contains(*c) && !q.is_empty()).map(|(c, q)| (claim(q[0]), *c)).collect();
-        if heads.is_empty() {
+        let m = &mats[i];
+        let area = m.area.max(0);
+        if a.blurs >= BLURS_MAX || a.spent.saturating_add(area) > scene.budget {
             break;
         }
-        heads.sort_unstable();
-        for (_, c) in heads {
-            if out.blurs >= BLURS_MAX {
-                break 'rounds;
-            }
-            let Some(&i) = queues.get(&c).and_then(|q| q.front()) else { continue };
-            let others = queues.iter().any(|(o, q)| *o != c && !done.contains(o) && !q.is_empty());
-            let a = items[i].area;
-            let mine = spent_by.get(&c).copied().unwrap_or(0);
-            if out.spent + a > caps.budget || (others && mine + a > half) {
-                done.push(c);
-                continue;
-            }
-            if let Some(q) = queues.get_mut(&c) {
-                q.pop_front();
-            }
-            let need = total - held[i] + items[i].bytes;
-            if need > caps.kept_max.saturating_add(idle_held) {
-                // No room even with every idle picture gone: none goes for it.
-                total -= held[i];
-                held[i] = 0;
-                d[i] = Some(Decision::Without);
-                continue;
-            }
-            while total - held[i] + items[i].bytes > caps.kept_max {
-                let Some(k) = order.pop_front() else { break };
-                total -= idle[k].bytes;
-                idle_held -= idle[k].bytes;
-                out.evicted.push((k, Some(i)));
-            }
-            total = total - held[i] + items[i].bytes;
-            held[i] = items[i].bytes;
-            d[i] = Some(Decision::Blur);
-            out.spent += a;
-            *spent_by.entry(c).or_default() += a;
-            out.blurs += 1;
+        // No room even with every idle picture and its own old one gone: none goes for it.
+        if total.saturating_sub(held[i]).saturating_add(m.bytes) > kept_max.saturating_add(idle_held) {
+            total = total.saturating_sub(held[i]);
+            held[i] = 0;
+            d[i] = Some(Without);
+            continue;
         }
+        // The new picture is made beside the old one, both counted; where the two do not fit
+        // with every idle picture gone, the old one goes first.
+        while total.saturating_add(m.bytes) > kept_max && evict(&mut total, &mut idle_held, &mut a) {}
+        if total.saturating_add(m.bytes) > kept_max {
+            total = total.saturating_sub(held[i]);
+            held[i] = 0;
+            a.drop_first[i] = true;
+        }
+        peak = peak.max(total.saturating_add(m.bytes));
+        total = total.saturating_sub(held[i]).saturating_add(m.bytes);
+        held[i] = m.bytes;
+        d[i] = Some(Blur);
+        a.spent = a.spent.saturating_add(area);
+        a.blurs += 1;
     }
-    let decisions: Vec<Decision> = d.into_iter().map(|x| x.unwrap_or(Decision::Defer)).collect();
-    // A picture that changed this frame, seen by a material in front that did not blur
-    // after it (drawing is back to front): that one is stale at the next frame.
-    let changed = |b: usize| decisions[b] == Decision::Blur || (items[b].pic > 0 && held[b] == 0);
-    out.again = decisions.contains(&Decision::Defer)
-        || (0..n).any(|j| decisions[j] != Decision::Blur && items[j].behind.iter().any(|&b| b < n && changed(b)));
-    out.held = total;
-    out.keeps = held.iter().map(|h| *h > 0).collect();
-    out.decisions = decisions;
-    out
+    let decisions: Vec<Decision> = d.into_iter().map(|x| x.unwrap_or(Defer)).collect();
+    // What each draws, and the next state.
+    for (i, m) in mats.iter().enumerate() {
+        let e = state.mats.entry(m.key.clone()).or_default();
+        let dec = decisions[i];
+        let (drop, has) = match dec {
+            Blur => (false, true),
+            Keep => (false, m.pic > 0),
+            Defer => (held[i] == 0, held[i] > 0),
+            Without | GivenUp => (true, false),
+            Hidden => (false, false),
+        };
+        match dec {
+            Blur => {
+                e.owed = None;
+                e.frozen = false;
+                e.used = frame;
+            }
+            Keep => {
+                if a.frozen[i] {
+                    e.frozen = true;
+                    e.owed = None;
+                }
+                e.used = frame;
+            }
+            Defer => {
+                e.owed.get_or_insert(frame);
+                e.used = frame;
+                a.deferred += 1;
+            }
+            Without => {
+                e.owed = None;
+                e.used = frame;
+                a.without += 1;
+            }
+            GivenUp => {
+                e.owed = None;
+                e.used = frame;
+            }
+            Hidden => e.owed = None,
+        }
+        if dec != Keep {
+            a.frozen[i] = false;
+        }
+        let now = drawing(m.look, has);
+        a.bump.push(dec == Blur || now != m.drew);
+        a.drew.push(now);
+        a.drop.push(drop);
+    }
+    a.again = decisions.contains(&Defer) || (0..n).any(|i| decisions[i] == Keep && mats[i].behind.iter().any(|&j| j < n && a.bump[j]));
+    a.held = peak.max(total);
+    a.decisions = decisions;
+    (state, a)
 }
 
 #[cfg(test)]
@@ -273,221 +467,9 @@ mod tests {
     /// One output of 1000x1000 pixels: its area, and its bytes.
     const OUT: i64 = 1_000_000;
     const OUT_BYTES: usize = 4_000_000;
-
-    fn caps(frame: u64) -> Caps {
-        Caps { frame, budget: 2 * OUT, kept_max: 4 * OUT_BYTES }
-    }
-
-    fn item(client: u32, outputs: f64) -> Item {
-        Item {
-            client,
-            area: (outputs * OUT as f64) as i64,
-            bytes: (outputs * OUT_BYTES as f64) as usize,
-            stale: true,
-            ..Default::default()
-        }
-    }
-
-    /// The caller's part, as blur.rs does it: what a decision leaves for the next frame in a
-    /// scene where nothing else changes.
-    fn step(items: &mut [Item], out: &Outcome, frame: u64) {
-        let changed: Vec<bool> = (0..items.len()).map(|b| out.decisions[b] == Decision::Blur || (items[b].pic > 0 && !out.keeps[b])).collect();
-        for (j, it) in items.iter_mut().enumerate() {
-            let seen_change = out.decisions[j] != Decision::Blur && it.behind.iter().any(|&b| changed[b]);
-            match out.decisions[j] {
-                Decision::Keep => {}
-                Decision::Blur => {
-                    it.pic = it.bytes;
-                    it.reusable = true;
-                    it.owed = None;
-                }
-                Decision::Defer => {
-                    it.owed.get_or_insert(frame);
-                }
-                Decision::Without => it.owed = None,
-            }
-            if !out.keeps[j] {
-                it.pic = 0;
-                it.reusable = false;
-            }
-            it.stale = it.pic == 0 || seen_change;
-        }
-    }
-
-    /// The idle pictures left after a frame.
-    fn left(idle: &[Idle], out: &Outcome) -> Vec<Idle> {
-        idle.iter().enumerate().filter(|(k, _)| !out.evicted.iter().any(|(e, _)| e == k)).map(|(_, i)| *i).collect()
-    }
-
-    /// Frames until no other is wanted; panics past `limit`.
-    fn settle(items: &mut [Item], idle: &[Idle], limit: u64) -> (u64, Vec<Outcome>) {
-        let mut outs = Vec::new();
-        let mut idle = idle.to_vec();
-        for f in 1..=limit {
-            let o = decide(items, &idle, caps(f));
-            let again = o.again;
-            idle = left(&idle, &o);
-            step(items, &o, f);
-            outs.push(o);
-            if !again {
-                return (f, outs);
-            }
-        }
-        panic!("still asking for frames after {limit}");
-    }
-
-    /// Reader two's S1: 4 back pictures of 0.8 outputs, a middle one of 0.9 that cannot fit
-    /// beside them, 15 thin strips in front whose regions together pass the budget. Before:
-    /// the middle one evicted the strips every frame, which blurred again, for ever. Now the
-    /// middle one goes without, nothing kept is evicted for it, and the scene settles.
-    #[test]
-    fn s1_twenty_static_surfaces_settle() {
-        let mut items: Vec<Item> = Vec::new();
-        for _ in 0..15 {
-            let mut f = item(3, 0.01);
-            f.area = (0.17 * OUT as f64) as i64;
-            items.push(f);
-        }
-        items.push(item(2, 0.9));
-        for _ in 0..4 {
-            items.push(item(1, 0.8));
-        }
-        let (frames, outs) = settle(&mut items, &[], 8);
-        assert!(frames <= 5, "settled in {frames}");
-        let last = outs.last().unwrap();
-        assert_eq!(last.blurs, 0);
-        assert!(!last.again);
-        assert!(outs.iter().all(|o| o.held <= caps(0).kept_max));
-        // A quiet frame after: nothing blurred, nothing asked.
-        let o = decide(&items, &[], caps(99));
-        assert_eq!(o.blurs, 0);
-        assert!(!o.again);
-    }
-
-    /// S1 (eviction before it is known to free enough): with idle pictures too small to make
-    /// room, none is evicted.
-    #[test]
-    fn s1_no_eviction_that_does_not_admit() {
-        let mut back = item(1, 1.0);
-        back.stale = false;
-        back.pic = 32 * OUT_BYTES / 10;
-        let big = item(2, 1.0);
-        let idle = [Idle { bytes: OUT_BYTES / 4, used: 1 }, Idle { bytes: OUT_BYTES / 4, used: 2 }];
-        let o = decide(&[big, back], &idle, caps(5));
-        assert_eq!(o.decisions[0], Decision::Without);
-        assert!(o.evicted.is_empty());
-        assert!(!o.again);
-    }
-
-    /// S1 (the reserve bypassed by the first material): the budget holds whatever the order,
-    /// and the owed go first.
-    #[test]
-    fn s4_budget_holds_with_owed_behind() {
-        let mut a = item(1, 1.0);
-        a.owed = Some(1);
-        let mut b = item(2, 1.0);
-        b.owed = Some(2);
-        let c = item(3, 1.0);
-        let o = decide(&[c, a, b], &[], caps(5));
-        assert!(o.spent <= 2 * OUT);
-        assert_eq!(o.decisions, vec![Decision::Defer, Decision::Blur, Decision::Blur]);
-    }
-
-    /// Reader two's S2: 32 tiny materials of one client behind a victim of another. Before,
-    /// the victim was past the count of materials seen, for good. Now it is served in the
-    /// first frame (one turn per client), and the 32 within two.
-    #[test]
-    fn s2_thirty_two_tiny_behind_a_victim() {
-        let mut items = vec![item(9, 0.5)];
-        for _ in 0..32 {
-            items.push(item(1, 0.000_001));
-        }
-        let o = decide(&items, &[], caps(1));
-        assert_eq!(o.decisions[0], Decision::Blur);
-        assert_eq!(o.blurs, BLURS_MAX);
-        let (frames, _) = settle(&mut items, &[], 4);
-        assert!(frames <= 3);
-    }
-
-    /// S2 (an owed material past the count keeps the budget): owed materials of one client
-    /// take at most half while another waits, and the victim's owed blur is served first.
-    #[test]
-    fn s2_owed_do_not_hold_the_budget() {
-        let mut items = Vec::new();
-        for k in 0..2 {
-            let mut big = item(1, 1.0);
-            big.owed = Some(k);
-            items.push(big);
-        }
-        let mut victim = item(2, 0.6);
-        victim.owed = Some(5);
-        items.push(victim);
-        let o = decide(&items, &[], caps(6));
-        assert_eq!(o.decisions, vec![Decision::Blur, Decision::Defer, Decision::Blur]);
-    }
-
-    /// Reader two's S3 and C4: a frozen picture (a move by the compositor's grab) is not
-    /// blurred, not owed, takes no budget, and asks for no frame, also when it was owed.
-    #[test]
-    fn s3_c4_frozen_is_free_and_quiet() {
-        let mut f = item(1, 1.0);
-        f.frozen = true;
-        f.owed = Some(1);
-        f.pic = OUT_BYTES;
-        f.reusable = true;
-        let mut other = item(2, 1.0);
-        other.owed = Some(3);
-        let o = decide(&[f.clone(), other], &[], caps(4));
-        assert_eq!(o.decisions, vec![Decision::Keep, Decision::Blur]);
-        assert_eq!(o.spent, OUT);
-        let o = decide(&[f], &[], caps(5));
-        assert!(!o.again);
-    }
-
-    /// The coordinator's fairness rule: however many materials another client keeps changing,
-    /// a client's owed material is served in its first turn.
-    #[test]
-    fn owed_served_whatever_another_client_does() {
-        let mut items: Vec<Item> = (0..40).map(|_| item(1, 0.3)).collect();
-        let mut victim = item(2, 1.0);
-        victim.owed = Some(10);
-        items.push(victim);
-        for it in items.iter_mut().take(40) {
-            it.owed = Some(1);
-        }
-        let o = decide(&items, &[], caps(11));
-        assert_eq!(o.decisions[40], Decision::Blur);
-        assert!(o.spent <= 2 * OUT);
-    }
-
-    /// The coordinator's case: 100 clients of one material each: every one is planned by the
-    /// second frame.
-    #[test]
-    fn hundred_clients_all_planned_by_frame_two() {
-        let mut cands: Vec<Candidate> = (0..100).map(|c| Candidate { client: c, planned: None }).collect();
-        let mut ever = [false; 100];
-        for f in 1..=2u64 {
-            let s = select(&cands, PLANNED_MAX);
-            assert_eq!(s.iter().filter(|x| **x).count(), PLANNED_MAX);
-            for (i, x) in s.iter().enumerate() {
-                if *x {
-                    ever[i] = true;
-                    cands[i].planned = Some(f);
-                }
-            }
-        }
-        assert!(ever.iter().all(|x| *x));
-    }
-
-    /// One client's many materials do not take another's planning.
-    #[test]
-    fn select_takes_turns() {
-        let mut cands: Vec<Candidate> = (0..200).map(|_| Candidate { client: 1, planned: None }).collect();
-        cands.push(Candidate { client: 2, planned: Some(7) });
-        let s = select(&cands, PLANNED_MAX);
-        assert!(s[200]);
-        assert_eq!(s.iter().filter(|x| **x).count(), PLANNED_MAX);
-    }
+    /// The prepass's caps for one output (blur.rs: `AREA_OUTPUTS`, `KEPT_OUTPUTS`).
+    const BUDGET: i64 = 2 * OUT;
+    const KEPT: usize = 4 * OUT_BYTES;
 
     /// A small generator (xorshift), so the randomized cases repeat.
     struct Rng(u64);
@@ -508,121 +490,482 @@ mod tests {
         }
     }
 
-    fn random_scene(rng: &mut Rng) -> (Vec<Item>, Vec<Idle>) {
-        let n = 1 + rng.below(PLANNED_MAX as u64) as usize;
-        let clients = 1 + rng.below(6) as u32;
-        let mut items: Vec<Item> = (0..n)
-            .map(|_| {
-                let outputs = [0.000_01, 0.01, 0.1, 0.4, 0.8, 1.0][rng.below(6) as usize] * (0.5 + rng.unit() / 2.0);
-                let mut it = item(rng.below(clients as u64) as u32, outputs);
-                it.stale = rng.below(3) > 0;
-                it.pic = if rng.below(2) == 0 { it.bytes } else { 0 };
-                it.stale |= it.pic == 0;
-                it.reusable = it.pic > 0 && rng.below(2) == 0;
-                it.owed = (rng.below(4) == 0).then(|| rng.below(50));
-                it
-            })
-            .collect();
-        for (j, it) in items.iter_mut().enumerate() {
-            for b in j + 1..n {
-                if rng.below(8) == 0 {
-                    it.behind.push(b);
+    /// One material of the simulated scene, with the renderer's side of it as blur.rs keeps
+    /// it: its picture, its element's damage count, and the record its picture was made from.
+    #[derive(Clone, Debug)]
+    struct Sim {
+        rank: u8,
+        /// In outputs.
+        size: f64,
+        /// What is behind it but materials changes every frame (a video, a typing window).
+        changing: bool,
+        /// Its first blurs that fail (u32::MAX: all of them).
+        fail_first: u32,
+        // The renderer's side.
+        pic: usize,
+        version: u64,
+        record: Option<(Vec<(usize, u64)>, u64)>,
+        outside: u64,
+        drew: u64,
+        tries: u32,
+        last: Option<bool>,
+    }
+
+    impl Sim {
+        fn new(size: f64) -> Sim {
+            Sim { rank: 2, size, changing: false, fail_first: 0, pic: 0, version: 0, record: None, outside: 0, drew: 0, tries: 0, last: None }
+        }
+        fn area(&self) -> i64 {
+            (self.size * OUT as f64) as i64
+        }
+        fn bytes(&self) -> usize {
+            (self.size * OUT_BYTES as f64) as usize
+        }
+    }
+
+    /// A scene: materials front to back (index = place), each with the materials behind it
+    /// within its region (by id, later in the order), and an order that may change.
+    struct World {
+        sims: Vec<Sim>,
+        /// overlap[a][b]: material b is behind a (when later in the order) within a's region.
+        overlap: Vec<Vec<bool>>,
+        /// The scene's order, front to back, as ids into `sims`.
+        order: Vec<usize>,
+        state: State<usize>,
+        frame: u64,
+        kept_max: usize,
+    }
+
+    /// What one frame did, for the checks.
+    #[derive(Default)]
+    struct Seen {
+        asked: bool,
+        blurs: usize,
+        bumps: Vec<usize>,
+        blurred_not_stale: Vec<usize>,
+        bumped_unchanged: Vec<usize>,
+        owed_too_long: Vec<(usize, u64)>,
+        spent: i64,
+        held: usize,
+        decisions: Vec<(usize, Decision)>,
+    }
+
+    impl World {
+        fn new(sims: Vec<Sim>, overlap: Vec<Vec<bool>>) -> World {
+            let order = (0..sims.len()).collect();
+            World { sims, overlap, order, state: State::default(), frame: 0, kept_max: KEPT }
+        }
+
+        fn stacked(n: usize, size: f64) -> World {
+            World::new((0..n).map(|_| Sim::new(size)).collect(), vec![vec![true; n]; n])
+        }
+
+        fn record_of(&self, id: usize, taking: &[usize]) -> (Vec<(usize, u64)>, u64) {
+            let pos = self.order.iter().position(|&x| x == id).unwrap();
+            let behind = taking.iter().filter(|&&b| self.order.iter().position(|&x| x == b).unwrap() > pos && self.overlap[id][b]).map(|&b| (b, self.sims[b].version)).collect();
+            (behind, self.sims[id].outside)
+        }
+
+        /// One frame: what changed outside, then taking part, the step, and its actions
+        /// carried out back to front, as blur.rs does.
+        fn frame(&mut self) -> Seen {
+            self.frame += 1;
+            let f = self.frame;
+            for s in self.sims.iter_mut() {
+                if s.changing {
+                    s.outside += 1;
                 }
             }
+            let ranks: Vec<u8> = self.order.iter().map(|&id| self.sims[id].rank).collect();
+            let part = taking_part(&ranks, PLANNED_MAX);
+            let mut seen = Seen::default();
+            // Leaving the 64: the picture goes, one change of what it draws.
+            for (k, &id) in self.order.iter().enumerate() {
+                if !part[k] {
+                    let s = &mut self.sims[id];
+                    s.pic = 0;
+                    s.record = None;
+                    s.last = None;
+                    if s.drew != 0 {
+                        s.drew = 0;
+                        s.version += 1;
+                        seen.bumps.push(id);
+                    }
+                }
+            }
+            let taking: Vec<usize> = self.order.iter().enumerate().filter(|(k, _)| part[*k]).map(|(_, &id)| id).collect();
+            let stale: Vec<bool> = taking.iter().map(|&id| self.sims[id].pic == 0 || self.sims[id].record.as_ref() != Some(&self.record_of(id, &taking))).collect();
+            let ins: Vec<In<usize>> = taking
+                .iter()
+                .enumerate()
+                .map(|(t, &id)| {
+                    let s = &self.sims[id];
+                    In {
+                        key: id,
+                        seen: true,
+                        area: s.area(),
+                        bytes: s.bytes(),
+                        fit: (1, 1, 1),
+                        stale: stale[t],
+                        pic: s.pic,
+                        reusable: s.pic > 0,
+                        last: s.last,
+                        drew: s.drew,
+                        look: 7,
+                        behind: (t + 1..taking.len()).filter(|&b| self.overlap[id][taking[b]]).collect(),
+                        ..Default::default()
+                    }
+                })
+                .collect();
+            let scene = Scene { frame: f, budget: BUDGET, kept_max: self.kept_max, masked: false, move_no: 0, freeze: None, again: false, mats: &ins, idle: &[] };
+            let (state, acts) = step(std::mem::take(&mut self.state), &scene);
+            self.state = state;
+            seen.spent = acts.spent;
+            seen.held = acts.held;
+            seen.blurs = acts.blurs;
+            let mut failed = false;
+            // Back to front.
+            for t in (0..taking.len()).rev() {
+                let id = taking[t];
+                seen.decisions.push((id, acts.decisions[t]));
+                match acts.decisions[t] {
+                    Decision::Blur => {
+                        if !stale[t] {
+                            seen.blurred_not_stale.push(id);
+                        }
+                        let record = self.record_of(id, &taking);
+                        let s = &mut self.sims[id];
+                        s.tries += 1;
+                        if acts.drop_first[t] {
+                            s.pic = 0;
+                            s.record = None;
+                        }
+                        if s.tries <= s.fail_first {
+                            s.last = Some(false);
+                            failed = true;
+                            // What it drew before, if it still has it.
+                            if s.pic == 0 && s.drew != 0 {
+                                s.drew = 0;
+                                s.version += 1;
+                                seen.bumps.push(id);
+                            }
+                            continue;
+                        }
+                        s.last = Some(true);
+                        s.pic = s.bytes();
+                        s.record = Some(record);
+                    }
+                    d => {
+                        self.sims[id].last = None;
+                        if acts.drop[t] {
+                            self.sims[id].pic = 0;
+                            self.sims[id].record = None;
+                        }
+                        if d == Decision::Keep && !stale[t] {
+                            let record = self.record_of(id, &taking);
+                            self.sims[id].record = Some(record);
+                        }
+                    }
+                }
+                if acts.bump[t] {
+                    let s = &mut self.sims[id];
+                    s.version += 1;
+                    seen.bumps.push(id);
+                    if acts.decisions[t] != Decision::Blur && acts.drew[t] == s.drew {
+                        seen.bumped_unchanged.push(id);
+                    }
+                }
+                self.sims[id].drew = acts.drew[t];
+            }
+            for (&id, m) in &self.state.mats {
+                if let Some(o) = m.owed
+                    && f - o > PLANNED_MAX as u64 / 2
+                {
+                    seen.owed_too_long.push((id, f - o));
+                }
+            }
+            seen.asked = acts.again || failed;
+            seen
         }
-        let idle = (0..rng.below(5)).map(|_| Idle { bytes: (rng.unit() * OUT_BYTES as f64) as usize, used: rng.below(50) }).collect();
-        (items, idle)
+
+        /// Frames until none is asked; panics past `limit`.
+        fn settle(&mut self, limit: u64) -> u64 {
+            for k in 1..=limit {
+                let s = self.frame();
+                check(&s, self.kept_max);
+                assert!(s.blurred_not_stale.is_empty(), "frame {k}: blurred with nothing changed: {:?}", s.blurred_not_stale);
+                if !s.asked {
+                    return k;
+                }
+            }
+            panic!("still asking for frames after {limit}");
+        }
     }
 
-    /// How deep materials stack over materials (0: none over another).
-    fn depth(items: &[Item]) -> usize {
-        let mut d = vec![0usize; items.len()];
-        for j in (0..items.len()).rev() {
-            d[j] = items[j].behind.iter().map(|&b| d[b] + 1).max().unwrap_or(0);
-        }
-        d.into_iter().max().unwrap_or(0)
+    /// The caps, a frame's bumps, and the owed bound.
+    fn check(s: &Seen, kept_max: usize) {
+        assert!(s.spent <= BUDGET, "area {} over {}", s.spent, BUDGET);
+        assert!(s.blurs <= BLURS_MAX);
+        assert!(s.held <= kept_max, "held {} over {}", s.held, kept_max);
+        assert!(s.bumped_unchanged.is_empty(), "damage with nothing drawn differently: {:?}", s.bumped_unchanged);
+        assert!(s.owed_too_long.is_empty(), "owed past the bound: {:?}", s.owed_too_long);
     }
 
-    /// The coordinator's invariants, over random frames: the area read is at most the budget;
-    /// at most `BLURS_MAX` blurs; the pictures held at most the bound; nothing evicted unless
-    /// the material it made room for is then blurred (or the bound was passed on entry); a
-    /// scene where nothing changes asks no frame after `PLANNED_MAX` × (its depth + 1) frames;
-    /// a material owed is resolved within `PLANNED_MAX` frames, whatever another client does.
+    /// Reader two's S1: 98 static surfaces stacked on one spot, each a material. 64 take
+    /// part and settle; the 34 others hold nothing and cost nothing; then nothing is asked.
     #[test]
-    fn invariants_hold_over_random_frames() {
+    fn ninety_eight_static_stacked_settle() {
+        let mut w = World::stacked(98, 0.0001);
+        let frames = w.settle(4);
+        assert!(frames <= 2, "settled after {frames}");
+        let s = w.frame();
+        assert!(!s.asked && s.bumps.is_empty() && s.blurs == 0);
+        assert_eq!(w.state.mats.len(), PLANNED_MAX);
+        assert_eq!(w.sims.iter().filter(|s| s.pic > 0).count(), PLANNED_MAX);
+    }
+
+    /// N materials of a whole output stacked, nothing changing: each blurred once, back to
+    /// front, two a frame; the frame that blurs the front one, frame ceil(N / 2), asks no other.
+    /// Small ones all fit in frame 1.
+    #[test]
+    fn stacked_whole_outputs_settle_in_half_their_count() {
+        for n in [1usize, 2, 3, 4, 6, 64] {
+            let mut w = World::stacked(n, 1.0);
+            w.kept_max = usize::MAX;
+            let frames = w.settle(200);
+            assert_eq!(frames as usize, n.div_ceil(2), "{n} stacked: frames");
+            assert!(w.sims.iter().all(|s| s.tries == 1), "{n} stacked: each blurred once: {:?}", w.sims.iter().map(|s| s.tries).collect::<Vec<_>>());
+        }
+        for n in [1usize, 2, 3, 4, 6, 32] {
+            let mut w = World::stacked(n, 2.0 / 32.0);
+            assert_eq!(w.settle(10), 1, "{n} small stacked: frames");
+        }
+    }
+
+    /// A video behind four stacked materials of a whole output: each is blurred within two
+    /// frames of its last, none starves, and the frames end once the video stops.
+    #[test]
+    fn a_video_behind_four_stacked() {
+        let mut w = World::stacked(4, 1.0);
+        w.kept_max = usize::MAX;
+        for s in w.sims.iter_mut() {
+            s.changing = true;
+        }
+        let mut last = [0u64; 4];
+        for f in 1..=60u64 {
+            let s = w.frame();
+            check(&s, w.kept_max);
+            assert!(s.asked);
+            for (id, d) in &s.decisions {
+                if *d == Decision::Blur {
+                    assert!(f - last[*id] <= 2, "material {id} blurred at {f}, last at {}", last[*id]);
+                    last[*id] = f;
+                }
+            }
+            assert!(last.iter().all(|l| f - l < 2), "frame {f}: {last:?}");
+        }
+        for s in w.sims.iter_mut() {
+            s.changing = false;
+        }
+        let frames = w.settle(10);
+        assert!(frames <= 3, "after the video: {frames} frames");
+    }
+
+    /// Reader two's S1, second case: 65 static materials side by side, one owed in the first
+    /// frame: it is blurred within the bound and the scene goes quiet; the 65th takes no part.
+    #[test]
+    fn sixty_five_with_one_deferred() {
+        let n = 65;
+        let mut sims: Vec<Sim> = (0..n).map(|_| Sim::new(0.03)).collect();
+        // The first 64 fill the budget but one: 2 outputs read past 64 × 0.03.
+        sims[0].size = 0.2;
+        let mut w = World::new(sims, vec![vec![false; n]; n]);
+        let first = w.frame();
+        check(&first, w.kept_max);
+        assert!(first.decisions.iter().any(|(_, d)| *d == Decision::Defer), "some deferred");
+        let frames = w.settle(PLANNED_MAX as u64);
+        assert!(frames <= 3, "settled after {frames}");
+        assert!(w.sims[..64].iter().all(|s| s.pic > 0));
+        assert_eq!(w.sims[64].pic, 0);
+        assert!(!w.state.mats.contains_key(&64));
+    }
+
+    /// Reader two's S2, first case: 63 other materials, two of them whole outputs that change
+    /// every frame in front, and a victim of two materials behind them all. One of the victim's
+    /// takes part and is blurred within the bound every time it is owed; the other takes none.
+    #[test]
+    fn sixty_three_clients_and_a_victim_with_two() {
+        let n = 65;
+        let mut sims: Vec<Sim> = (0..n).map(|_| Sim::new(0.0001)).collect();
+        for s in sims.iter_mut().take(2) {
+            s.size = 1.0;
+            s.changing = true;
+        }
+        sims[63].size = 0.5;
+        sims[64].size = 0.5;
+        let mut overlap = vec![vec![false; n]; n];
+        for row in overlap.iter_mut().take(2) {
+            row[63] = true;
+            row[64] = true;
+        }
+        let mut w = World::new(sims, overlap);
+        for _ in 0..200 {
+            let s = w.frame();
+            check(&s, w.kept_max);
+        }
+        assert!(w.sims[63].pic > 0, "the victim's first is blurred");
+        assert_eq!(w.sims[64].tries, 0, "the victim's second takes no part");
+    }
+
+    /// Reader two's S2, second case: 127 connections, each a whole output changing every
+    /// frame, and a victim behind them. Unfocused, it takes no part (the README's limit).
+    /// Focused, it takes part first and is blurred within the bound every time it is owed.
+    #[test]
+    fn a_hundred_twenty_seven_connections() {
+        for focused in [false, true] {
+            let n = 128;
+            let mut sims: Vec<Sim> = (0..n).map(|_| Sim::new(1.0)).collect();
+            // The video is behind them all, the victim's included.
+            for s in sims.iter_mut() {
+                s.changing = true;
+            }
+            if focused {
+                sims[127].rank = 1;
+            }
+            let mut w = World::new(sims, vec![vec![true; n]; n]);
+            w.kept_max = usize::MAX;
+            let mut blurred = 0;
+            for _ in 0..300 {
+                let s = w.frame();
+                check(&s, w.kept_max);
+                blurred += s.decisions.iter().filter(|(id, d)| *id == 127 && *d == Decision::Blur).count();
+            }
+            if focused {
+                assert!(blurred >= 300 / (PLANNED_MAX / 2 + 1), "the focused victim blurred {blurred} times in 300 frames");
+            } else {
+                assert_eq!(blurred, 0);
+                assert_eq!(w.sims[127].pic, 0);
+            }
+        }
+    }
+
+    /// Reader two's two orders that broke "a later one never goes ahead": each decided in one
+    /// frame, the blurs are a prefix of the order (oldest claim first), and none is skipped.
+    #[test]
+    fn a_later_claim_never_goes_ahead() {
+        let item = |owed: Option<u64>, area: f64| -> (In<usize>, Option<u64>) {
+            (In { seen: true, stale: true, area: (area * OUT as f64) as i64, bytes: 1, ..Default::default() }, owed)
+        };
+        // A: one client's two owed since frame 1, a newer one, a third: the two, then the newer.
+        // B: three owed (1, 2, 3) of 0.7 and a newer one of 0.5: the first two only.
+        let cases: [(Vec<(In<usize>, Option<u64>)>, Vec<Decision>); 2] = [
+            // Within the newer claim, back to front: the last one goes first.
+            (vec![item(Some(1), 0.6), item(Some(1), 0.6), item(None, 0.6), item(None, 0.6)], vec![Decision::Blur, Decision::Blur, Decision::Defer, Decision::Blur]),
+            (vec![item(Some(1), 0.7), item(Some(2), 0.7), item(Some(3), 0.7), item(None, 0.5)], vec![Decision::Blur, Decision::Blur, Decision::Defer, Decision::Defer]),
+        ];
+        for (k, (items, want)) in cases.into_iter().enumerate() {
+            let mut state = State::default();
+            let mats: Vec<In<usize>> = items
+                .iter()
+                .enumerate()
+                .map(|(i, (m, o))| {
+                    state.mats.insert(i, Mat { owed: *o, ..Default::default() });
+                    In { key: i, ..m.clone() }
+                })
+                .collect();
+            let scene = Scene { frame: 10, budget: BUDGET, kept_max: KEPT, masked: false, move_no: 0, freeze: None, again: false, mats: &mats, idle: &[] };
+            let (_, a) = step(state, &scene);
+            assert_eq!(a.decisions, want, "case {}", ["A", "B"][k]);
+        }
+    }
+
+    /// A frozen picture (pixman's move rule) is not blurred, not owed, reads nothing, and asks
+    /// for no frame, also when it was owed.
+    #[test]
+    fn frozen_is_free_and_quiet() {
+        let mut state = State::default();
+        state.mats.insert(0, Mat { owed: Some(1), choice: Some((true, 4)), ..Default::default() });
+        let m = In { key: 0, seen: true, stale: true, area: OUT, bytes: 10, pic: 10, reusable: true, grabbed: true, moved: true, look: 3, drew: 3, ..Default::default() };
+        let mats = [m];
+        let scene = Scene { frame: 5, budget: BUDGET, kept_max: KEPT, masked: true, move_no: 4, freeze: None, again: false, mats: &mats, idle: &[] };
+        let (state, a) = step(state, &scene);
+        assert_eq!(a.decisions, vec![Decision::Keep]);
+        assert!(a.frozen[0] && !a.again && a.spent == 0 && !a.bump[0]);
+        assert!(state.mats[&0].owed.is_none() && state.mats[&0].frozen);
+    }
+
+    /// A blur that fails: counted; after `FAILS_MAX` in a row the material is given up, drawn
+    /// without, asking nothing, until its fit changes.
+    #[test]
+    fn failing_blurs_are_given_up_until_the_fit_changes() {
+        let mut w = World::stacked(3, 0.1);
+        w.sims[2].fail_first = u32::MAX;
+        let frames = w.settle(20);
+        assert!(frames <= 2 * FAILS_MAX as u64 + 2, "settled after {frames}");
+        assert_eq!(w.sims[2].tries, FAILS_MAX);
+        assert!(w.state.mats[&2].given_up.is_some());
+        let s = w.frame();
+        assert!(!s.asked && s.blurs == 0);
+    }
+
+    /// Random scenes, more than 64 materials included, stacked and overlapping, some changing
+    /// every frame, some whose pictures fail, with focus changes and raises between frames;
+    /// then left alone. Every frame: the area and the bytes within their caps (the bytes at
+    /// their peak), no damage with nothing drawn differently, no material blurred with nothing
+    /// changed for it, none owed past the bound. Left alone, frames end within the bound.
+    #[test]
+    fn random_scenes_hold_the_rules() {
         let mut rng = Rng(0x5eed_1234_abcd_0001);
-        for _case in 0..2000 {
-            let (mut items, mut idle) = random_scene(&mut rng);
-            let c = Caps { frame: 100, budget: 2 * OUT, kept_max: (rng.unit() * 5.0 * OUT_BYTES as f64) as usize };
-            let entry: usize = items.iter().map(|it| it.pic).sum::<usize>() + idle.iter().map(|i| i.bytes).sum::<usize>();
-            let o = decide(&items, &idle, c);
-            assert!(o.spent <= c.budget);
-            assert!(o.blurs <= BLURS_MAX);
-            assert!(o.held <= c.kept_max, "held {} over {}", o.held, c.kept_max);
-            for (_, why) in &o.evicted {
-                match why {
-                    Some(i) => assert_eq!(o.decisions[*i], Decision::Blur),
-                    None => assert!(entry > c.kept_max),
+        for _case in 0..300 {
+            let n = 1 + rng.below(100) as usize;
+            let sims: Vec<Sim> = (0..n)
+                .map(|_| {
+                    let mut s = Sim::new([0.0001, 0.01, 0.1, 0.4, 0.8, 1.0][rng.below(6) as usize]);
+                    s.changing = rng.below(6) == 0;
+                    s.fail_first = [0, 0, 0, 1, 2, u32::MAX][rng.below(6) as usize];
+                    s
+                })
+                .collect();
+            let overlap: Vec<Vec<bool>> = (0..n).map(|_| (0..n).map(|_| rng.below(3) == 0).collect()).collect();
+            let mut w = World::new(sims, overlap);
+            w.kept_max = [KEPT, KEPT / 3, usize::MAX][rng.below(3) as usize];
+            for _ in 0..40 {
+                if rng.below(4) == 0 {
+                    // A raise: one goes to the front.
+                    let k = rng.below(n as u64) as usize;
+                    let id = w.order.remove(k);
+                    w.order.insert(0, id);
                 }
-            }
-            // Settling, with nothing else changing.
-            let limit = PLANNED_MAX as u64 * (depth(&items) as u64 + 1);
-            let mut settled = false;
-            for f in 101..101 + limit {
-                let o = decide(&items, &idle, Caps { frame: f, ..c });
-                assert!(o.spent <= c.budget && o.blurs <= BLURS_MAX && o.held <= c.kept_max);
-                let again = o.again;
-                idle = left(&idle, &o);
-                step(&mut items, &o, f);
-                if !again {
-                    settled = true;
-                    break;
+                if rng.below(4) == 0 {
+                    // The focus moves.
+                    for s in w.sims.iter_mut() {
+                        s.rank = 2;
+                    }
+                    let k = rng.below(n as u64) as usize;
+                    w.sims[k].rank = 1;
                 }
+                let s = w.frame();
+                check(&s, w.kept_max);
+                assert!(s.blurred_not_stale.is_empty(), "blurred with nothing changed: {:?}", s.blurred_not_stale);
             }
-            assert!(settled, "not settled within {limit} frames");
+            // Left alone.
+            for s in w.sims.iter_mut() {
+                s.changing = false;
+            }
+            let depth = PLANNED_MAX as u64;
+            w.settle((33 * FAILS_MAX as u64 + 1) * (depth + 1));
         }
     }
 
-    /// An owed material of client 0 against a client that changes everything behind its own
-    /// materials every frame and adds new ones: resolved within `PLANNED_MAX` frames.
+    /// Taking part: the shell's, then the focused window's, then front to back.
     #[test]
-    fn owed_resolved_within_the_bound_against_any_client() {
-        let mut rng = Rng(0x0dd_ba11_0002);
-        for _case in 0..500 {
-            let mut items: Vec<Item> = Vec::new();
-            let n_other = rng.below(PLANNED_MAX as u64 - 1) as usize;
-            for _ in 0..n_other {
-                let mut it = item(1 + rng.below(4) as u32, 0.2 + rng.unit() * 0.8);
-                it.owed = (rng.below(2) == 0).then(|| rng.below(10));
-                items.push(it);
-            }
-            let mut victim = item(0, 0.2 + rng.unit() * 0.8);
-            victim.owed = Some(5);
-            items.insert(rng.below(items.len() as u64 + 1) as usize, victim);
-            let v = items.iter().position(|it| it.client == 0).unwrap();
-            let c = Caps { frame: 10, budget: 2 * OUT, kept_max: usize::MAX };
-            let mut served = false;
-            for f in 10..10 + PLANNED_MAX as u64 {
-                let o = decide(&items, &[], Caps { frame: f, ..c });
-                if o.decisions[v] == Decision::Blur || o.decisions[v] == Decision::Without {
-                    served = true;
-                    break;
-                }
-                // The others: owed ones that were served come back stale (newer), the rest stay owed.
-                for (i, it) in items.iter_mut().enumerate() {
-                    if i == v {
-                        continue;
-                    }
-                    if o.decisions[i] == Decision::Defer {
-                        it.owed.get_or_insert(f);
-                    } else {
-                        it.owed = None;
-                    }
-                    it.stale = true;
-                    it.area = (rng.unit().max(0.01) * OUT as f64) as i64;
-                }
-            }
-            assert!(served, "the victim was not served within {PLANNED_MAX} frames");
-        }
+    fn taking_part_by_rank_then_order() {
+        let mut ranks = vec![2u8; 70];
+        ranks[69] = 0;
+        ranks[68] = 1;
+        let t = taking_part(&ranks, PLANNED_MAX);
+        assert!(t[69] && t[68]);
+        assert_eq!(t.iter().filter(|x| **x).count(), PLANNED_MAX);
+        assert!(t[..62].iter().all(|x| *x) && !t[62] && !t[67]);
     }
 }

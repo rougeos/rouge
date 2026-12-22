@@ -146,8 +146,8 @@ impl Backend {
             Backend::Headless(h) => &mut h.shrink,
             Backend::Udev(u) => &mut u.shrink,
         };
-        shrink.blur_gles.fail = fail;
-        shrink.blur_pixman.fail = fail;
+        shrink.blur_gles.set_fail(fail);
+        shrink.blur_pixman.set_fail(fail);
     }
 
     /// A move or resize by the pointer is under way (blur.rs, `Cache::held`).
@@ -159,12 +159,13 @@ impl Backend {
         shrink.blur_pixman.set_held(held, move_no);
     }
 
-    /// Whether the blur's programs could not be made (blur.rs, `Cache::failed`):
+    /// Whether the blur's programs could not be made, or it failed everywhere (blur.rs,
+    /// `Cache::failed`):
     /// the clients are then told it is not drawn.
     pub fn material_failed(&self) -> bool {
         match self {
-            Backend::Headless(h) => h.shrink.blur_gles.failed,
-            Backend::Udev(u) => u.shrink.blur_gles.failed,
+            Backend::Headless(h) => h.shrink.blur_gles.failed || h.shrink.blur_pixman.failed,
+            Backend::Udev(u) => u.shrink.blur_gles.failed || u.shrink.blur_pixman.failed,
         }
     }
 
