@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:14Z
+updated: 2026-12-22T04:19Z
 ---
 
 ## Goal
@@ -78,3 +78,7 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
   - The same flick's travel changes with when the app reads it. Read a frame late (25 ms), it goes 1.2 to 2.3 times as far; read all at once after the lift, 0.8 to 0.97 times. The check fails on frames for all three strokes, and on burst for the medium one.
   - Sent at their own pace, the shortest flick travelled 972 points, where the model of our scrolling, with the movements' own times, gives 2099. A flick of six movements: 1352 against 1650. The app reads late even then, because it is drawing its own scroll.
   - The patched run is going (20261222-041435-51a3; the first one stopped at a missing tool on the machine).
+- 2026-12-22T04:19Z The first form of the renderer patch (remote run 20261222-041435-51a3) was not good enough. A flick sent at its own pace now travels about as the model says (the shortest: 1904 points against 2099). But read late, it went 0.76 to 1.9 times as far.
+  - The cause: it estimated the compositor's clock from the shortest delay seen so far. While that minimum is still being learned, the last movements of a flick get squeezed together, and the launch weighs them most.
+  - The patch now takes the compositor's time as the monotonic clock, which is what compositors use (the input library's clock), and gives no time when the stamp is not on that clock (ahead of it, or more than a second behind).
+  - Run again: 20261222-041913-dd9d.
