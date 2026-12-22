@@ -5,7 +5,7 @@ status: in-progress
 owner: t185-material-buttons
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T12:59Z
+updated: 2026-12-22T16:05Z
 waiting: the owner
 preview: canvas kit/t185-dark-buttons: Buttons on a material: solid and raised (try)
 ---
@@ -50,6 +50,29 @@ Lean: 1
   - C: Quiet: white at 17%, brighter when pressed; no edge, no shadow.
   - Reference: today's raised dark, the one with the outline, kept for comparison.
   - your turn: which dark version, or what to change
+- 2026-12-22T15:37Z agent, iteration 2: The background changed: every button now sits on the material you settled today in T061, not the old frost.
+  - That is white at 80% in light, #1e1e1e at 76% in dark, the 30 pt blur with stronger colors, and the window's content at #040404 in dark. Otherwise you would be judging the buttons on a background that is going away.
+  - The candidates are as in iteration 1: A: macOS (white 25%, faint top edge, soft shadow), B: Lifted (opaque gray, no black ring), C: Quiet (white 17%, nothing else), and the Reference with the outline.
+  - In light, the white raised buttons stand out a little less on the whiter material over the light part of the wallpaper; worth a glance too.
+  - your turn: which dark version, or what to change
+- 2026-12-22T15:42Z owner: Let's pull the actual window material choices I made with the other agent so that I can review the buttons on the actual material we'll use.
+- 2026-12-22T15:42Z agent, state: working on it: putting the buttons on the window chrome you chose at 15:41 (the material made opaque until the compositor blurs)
+- 2026-12-22T15:43Z agent, iteration 3: The buttons are now on the window chrome you chose at 15:41 in T061: the material made opaque, white in light and #181818 in dark, with the content at #040404.
+  - A new switch at the top, Behind the window, opens on that; Blurred shows the material as it will be once the compositor blurs (T530).
+  - Dark: A, B and C all read on #181818, none with the black ring; only the Reference row has it.
+  - Light: one problem. On the opaque white chrome, the raised white buttons are white on white, shown only by their faint shadow (look at the rows in light).
+  - Today's gray fills (first option of the button switch) still read on white; the raised white look only works over the blurred material.
+  - your turn: which dark version; and for light on the opaque white chrome, keep today's gray fill until the blur, or something else?
+- 2026-12-22T16:02Z owner: I like the A style for dark mode. The segmented control also needs to be updated.
+  - In light mode however:
+  - Without the blur this doesn't work. So we'll need to tweak the shade of the solid background until transparency lands.
+  - Could the icons also get a little 3d effects through their border like you did in dark mode?
+- 2026-12-22T16:02Z agent, state: working on it: A in dark, the segmented control to match, and a few light shades with the 3D edge
+- 2026-12-22T16:05Z agent, iteration 4: Dark is A everywhere now, and the segmented control follows it: its track is drawn like an A button and the selected segment is a little brighter on it, with the same edge and no black ring.
+  - Light, on the opaque white chrome: three solid shades for the buttons and the segmented track, each with the 3D edge (a white top edge and a short soft shadow under it). The selected segment stays white with that edge.
+  - To look at: the rows compare Today's, A with white (iteration 3), and A with #f2f2f2, #ebebeb and #e3e3e3, each with a segmented control at the end. The switch under them sets the Files windows; it opens on #ebebeb.
+  - your turn: which light shade, and is the 3D edge right (stronger, softer)?
+- 2026-12-22T16:05Z agent: I read "the icons ... through their border" as the buttons' edges, as in dark. If you meant the glyphs inside the buttons, tell me and I'll try that instead.
 
 ## Done when
 
@@ -102,3 +125,24 @@ Lean: 1
   - Checked: type check clean; off-screen render at scale 2 in light and dark, read: the ring shows only on the reference row; light rows identical across candidates.
 - 2026-12-22T12:59Z preview: canvas kit/t185-dark-buttons: Buttons on a material: solid and raised (try)
 - 2026-12-22T12:59Z Iteration 1 posted in the thread (preview: kit/t185-dark-buttons, the entry Buttons on a material: solid and raised (try)). Waiting on the owner's choice.
+- 2026-12-22T15:35Z Still waiting on the owner's answer to iteration 1 (posted 12:59Z); the task is in the owner's inbox, listeners running.
+- 2026-12-22T15:37Z Committed 0ad53ae7 on kit/t185-dark-buttons, [skip ci]: at the coordinator's word, the entry is on the material the owner settled today (T061, D226) instead of the old frost.
+  - White at 80% in light, #1e1e1e at 76% in dark, 30 pt blur, saturation 2.4; window content #040404 in dark. Values copied from kit/t061-frost.
+  - The preview-only contentFill on WindowChrome is taken from kit/t061-frost's 01ad5fae unchanged (same base blobs), so the branches merge cleanly.
+  - Checked: type check clean; off-screen render at scale 2 in light and dark, read: candidates still distinct in dark, no ring but on the reference; in light the white raised buttons stand out less on the whiter material over the light wallpaper part.
+- 2026-12-22T15:37Z Plan, from the coordinator: when T061 lands on main, merge main into kit/t185-dark-buttons, drop the copied contentFill lines and the literal material values for main's tokens (window-content, the material token and its utility), resolving the two library files to main's side.
+- 2026-12-22T15:43Z The owner in the thread, 2026-12-22T15:42Z: "Let's pull the actual window material choices I made with the other agent so that I can review the buttons on the actual material we'll use."
+  - Committed f7e27acb on kit/t185-dark-buttons, [skip ci]: a Behind the window switch, opening on the chrome the owner chose in T061 at 15:41Z (the material made opaque until T530: white in light, #181818 in dark, content #040404 in dark), and Blurred (the material over the wallpaper).
+  - Checked: type check clean; off-screen render at scale 2, light and dark, read.
+  - Dark: all three candidates read on #181818; only the reference has the ring.
+  - Light: on the opaque white chrome the raised white buttons are white on white, shown only by their faint shadow; put to the owner as a question.
+- 2026-12-22T16:02Z The owner in the thread, 2026-12-22, answering iteration 3:
+  - "I like the A style for dark mode. The segmented control also needs to be updated."
+  - "In light mode however: Without the blur this doesn't work. So we'll need to tweak the shade of the solid background until transparency lands."
+  - "Could the icons also get a little 3d effects through their border like you did in dark mode?"
+  - Settled: dark is A (white at 25%, brighter when pressed, faint light top edge, soft short shadow). Open: the segmented control in A's style; light's solid shade on the opaque chrome, with a 3D edge.
+- 2026-12-22T16:05Z Committed cf4bf683 on kit/t185-dark-buttons, [skip ci]: iteration 4.
+  - Dark: A only (B and C removed). The segmented control follows A: track white 25% with A's edge, selected segment white 20% over it with the same edge, no ring.
+  - Light on the opaque chrome: three opaque shades for buttons and the segmented track, #f2f2f2 / #ebebeb / #e3e3e3, pressed #e6e6e6 / #dedede / #d6d6d6, on one rung further; 3D edge: inset 0.5 pt white top at 90% and 0 0.5 1 black 25%, in place of shadow-xs; the selected segment stays white with that edge.
+  - The trial's context now also reaches segmentedControl.tsx (default unchanged); the entry's own switches are outside it.
+  - Checked: type check clean; off-screen render at scale 2, light and dark, read: dark rows identical and ringless but for today's; the three light shades stand out on the white chrome, the edge shows as a soft shadow under each.

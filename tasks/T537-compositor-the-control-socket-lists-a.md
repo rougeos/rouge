@@ -1,0 +1,27 @@
+---
+id: T537
+title: Compositor: the control socket lists a display's color properties
+status: queued
+owner: display scale agent
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T16:08Z
+---
+
+## Goal
+
+The OS coordinator's table for wide gamut (T529) and the desktop's color study (T531) both need to know what a screen and its driver offer: the image has no tool that lists a connector's display properties, and the compositor already holds the device.
+
+So the compositor's control socket answers one more question: for each connector, its properties as the kernel gives them (name, kind, value, range or choices), the same for its CRTC and primary plane, and what the screen's EDID says of its gamut and bit depth.
+
+It reads and changes nothing. It is for the control socket only, which is a development and test interface; nothing a client of the session can ask.
+
+## Done when
+
+- [ ] The request and its answer, documented in the compositor's README beside the other control requests
+- [ ] A step of the headless check on the virtual device, with its measured time; what a real device adds is read on a machine by the OS coordinator
+- [ ] No device's name, id or figure in a tracked file or a task log
+
+## Log
+
+- 2026-12-22T16:08Z assigned: display scale agent

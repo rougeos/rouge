@@ -5,7 +5,7 @@ status: in-progress
 owner: t042-rebase
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:00Z
+updated: 2026-12-22T14:59Z
 ---
 
 ## Goal
@@ -20,8 +20,8 @@ Measured by the held-input agent in Messages with its thread at the end: 9,164 R
 
 - [x] The cause confirmed and measured on main first: Range events a second and the process's CPU time over 10 idle seconds, for a list at its end and one in its middle, in Messages and in a small example.
 - [x] Fixed in the library: a list that is not moving sends no Range, at its end or anywhere; an empty range (first past last) is handled on purpose, not by accident.
-- [ ] A check that fails before the fix: an idle list at its end sends no Range event and the app's process uses next to no CPU over a few seconds; in a part and a shard.
-- [ ] Checked by the coordinator and on main; the apps' coordinator told.
+- [x] A check that fails before the fix: an idle list at its end sends no Range event and the app's process uses next to no CPU over a few seconds; in a part and a shard.
+- [x] Checked by the coordinator and on main; the apps' coordinator told.
 
 ## Log
 
@@ -71,3 +71,26 @@ Measured by the held-input agent in Messages with its thread at the end: 9,164 R
   - Main's crates (remote 20261222-125459-0233): 8 FAIL, among them range.template.typing (14 x [627, 600] for 14 keys), range.template.end ([655, 600]), range.template.typing.sent ([629, 601]).
   - The fix, the commit before the last change of order (remote 20261222-125112-440e): every check passed but range.template.end, which saw nothing because the template list opens at its end. The check now reaches the end from the middle; its rerun on the remote was lost (the machine's queue), so the workflow judges it.
   - Pushed with [x86_64], main merged: d8a76d3a, run 51063511027.
+- 2026-12-22T13:03Z Settled, 13:03Z: the 190 a second (up to 1,228 in one second) belonged to the held-input branch alone. Its hold rebuilt the tree after each answer from the app, and each build sent the list's Range again, which made the hold wait again. main has no such loop. What is main's, and what this task fixes: one Range for each build of the list with an unchanged range, and the empty range past the end. The check rebuilds the tree several times at rest and expects no Range event.
+- 2026-12-22T13:14Z Run 51063511027 on d8a76d3a (main merged): every arm64 job and macOS passed; the part range ran in shard 3, 12 PASS, 32 s. x86_64 running.
+- 2026-12-22T13:14Z checked: A check that fails before the fix: an idle list at its end sends no Range event and the app's process uses next to no CPU over a few seconds; in a part and a shard.
+- 2026-12-22T14:49Z Run 51063511027 on d8a76d3a passed, every job, on both architectures and macOS. Its x86_64 jobs (second attempt, after the runners' plan change) passed: unit-pictures, conformance, behaviour-1 to -4 and the build.
+- 2026-12-22T14:50Z Run 51063511027 on d8a76d3a read by the coordinator: every job passed on arm64, x86_64 (second attempt, after the mass cancel) and macOS; the range part's own lines read on both architectures: 12 PASS each, no Range event told at rest in the middle or at the end, none while typing, idle CPU 0.3 to 0.7% under its bound of 2.0.
+  - Not landed as it is: main gained the autocorrect work after the branch's base, the changes file conflicts, and one source file is merged from both sides, so the landing tree is one no run has seen. A new run is about two hours at today's runner cap (T492).
+  - An exception, argued: the agent merges main, proves the merged head on the remote machine at CI speed (the build, the core tests, the range and autocorrect parts and the list parts that share that file), and the coordinator lands that head; main's own run is then the full check of the combination, read by the coordinator.
+- 2026-12-22T14:52Z The coordinator's argued exception (14:50Z): main gained the autocorrect work (T343) after this branch's base, so the tree to land is one no workflow run has seen, and a new run is two hours at today's queue.
+  - Merged origin/main (b11b4ff7) into the branch: bfe59dc8, pushed with [skip ci]. changes.md keeps both 2026-12-22 entries; ci.md's range row now says 32 s on arm64.
+  - view.rs merged by git from both sides: the same function, build_inner, in hunks about 70 lines apart (ours in the virtual list's branch and the imports, main's in the field's spelling and its focus handler), sharing no variable.
+  - Checks of the merged head on the remote machine, run 20261222-145118-d64f: the build as the workflow's, the type check, kit-core's and kit-autocorrect's tests, and the behaviour parts range, autocorrect, spelling, lists and template.
+- 2026-12-22T14:54Z range.virtual.typing.sent passes either way: it asks for at most two ranges, none past the last row.
+  - What it sees: the virtual list tells nothing, since a VirtualList cannot follow its end (shouldFollowEnd is the TemplateList's only), so a row added at its end leaves the rows in view and the range unchanged. The template list follows its end and tells one range, [578, 601].
+  - The tightened form, for the next change to the check (the coordinator's ruling): the virtual list tells nothing; the template list tells exactly one range, ending at 601.
+- 2026-12-22T14:58Z The merged head bfe59dc8, checked on the remote machine (run 20261222-145118-d64f), passed:
+  - build, type check, and the kit-core and kit-autocorrect tests;
+  - range 12 PASS, lists 115, template 5, spelling 14: the same counts as workflow run 51063511027 on both architectures;
+  - autocorrect 15 PASS, a part that came with main.
+  - Sent to the coordinator for landing.
+- 2026-12-22T14:59Z Landed on main as 439e5c54 (the merged head bfe59dc8; the tree on main under kit/ and desktop/ is the branch's, byte for byte). The coordinator read: the branch's run 51063511027, green on both architectures and macOS, with the range part's 12 lines on each; and the remote proof of the merged head (the build, the type check, the core and autocorrect tests; range 12, lists 115, template 5, spelling 14, autocorrect 15, no failure).
+  - The landing commit starts no run of its own: the next landing of the day's batch starts one run on main for the lot (T492), which the coordinator reads. Until then main at this commit has been seen whole by no workflow run.
+  - Left for later: the check range.virtual.typing.sent passes either way; its tightened form is in the log above.
+- 2026-12-22T14:59Z checked: Checked by the coordinator and on main; the apps' coordinator told.

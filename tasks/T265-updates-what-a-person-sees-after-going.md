@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T12:41Z
+updated: 2026-12-22T15:41Z
 ---
 
 ## Goal
@@ -151,3 +151,4 @@ Lean: 1
   - A plain 'rouge-update' then installed nothing and said why in two lines, naming '--again'. That is the owner's first rule seen on hardware: the version gone back from is not installed again by itself.
   - 'rouge-update --again' brought it back with nothing downloaded; after the restart the machine ran it, nothing set aside.
   - Two things a person would trip on, both for later stages: every version reads '0.1', so only the digest tells them apart (the version scheme, T325), and after '--again' the status line says 'the version kept to go back to' for a version one is going forward to
+- 2026-12-22T15:41Z Coordinator: nothing runs on this task now. Stage A is on main and was tried on the lab PC. Stage B (the going-back rules that need an order between versions, Q129 and Q172 b, and the status wording after --again) waits for T325 to merge: that branch changes the same command (versions shown, the same-files rule) and adds the helper that orders versions, which stage B builds on. T325's run is on its last job

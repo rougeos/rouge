@@ -28,7 +28,7 @@ while (( $# )); do
   esac
 done
 if [[ -z $dir ]]; then
-  main=$(git -C "$kit" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' | head -1) || true
+  main=$(git -C "$kit" worktree list --porcelain 2>/dev/null | awk '/^worktree / { if (!n++) print substr($0, 10) }') || true
   [[ -n $main ]] || die "not in a git checkout: give --dir PATH"
   dir=$main/tasks
 fi
