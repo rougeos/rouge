@@ -66,7 +66,8 @@ The default sound output (`SoundOutput`), which `useSystemWrite` also sets:
 | `volume` | on the scale volume controls show: 1 is full, above 1 amplified |
 | `isMuted` | |
 
-`noService` when no sound server or session manager answers.
+`noService` when no sound server or session manager answers. `unknown` too when the server holds
+more outputs than the helper keeps (256) and the default is one it did not keep.
 
 ## Setting a value
 
@@ -103,7 +104,8 @@ refused one show the same way. `useSystemWrite` gives `set`, `isPending`, and `r
 write's, until the next:
 
 - `{ kind: "refused", detail }`: the service said no, `detail` in its own words;
-- `{ kind: "unavailable" }`: nothing to write to (no service, no output, the tool missing);
+- `{ kind: "unavailable" }`: nothing to write to (no service, no output, the tool missing or not
+  answering);
 - `{ kind: "invalid" }`: not a value the source takes (a volume outside 0 to 1).
 
 A write made while another of its kind is waiting replaces it: dragging a slider sends the last

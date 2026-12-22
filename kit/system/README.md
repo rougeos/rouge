@@ -63,20 +63,41 @@ vector and never through a shell, and links no library of theirs:
 
 - `pw-dump --monitor --no-colors` to follow it. Its output is another program's, read as
   untrusted text (`helper/src/dump.rs`): an object over 1 MB is skipped whole, one that does not
-  parse is skipped, both are counted on standard error, nothing panics. What it says of an object
-  is merged by id (its info's props and params, the default metadata by key), so a change that
-  names only what changed is read right; the default output is the one the session manager's
-  `default` metadata names. When it ends (the server went away), the value is `noService` and it
-  is started again after a pause, 1 second doubled to 60. Not installed, the value is
-  `noService` and nothing is started again.
+  parse is skipped, both are counted on standard error, nothing panics. Only what the source
+  reads is kept: the `default` metadata's one entry for the default output, and of each node its
+  names, its loudest channel's gain and its mute; every other object (clients, ports, links,
+  devices) is dropped as it is read. What it says of a node or that metadata is merged by id, so
+  a change that names only what changed is read right; the default output is the one the
+  session manager's `default` metadata names. At most 256 nodes are kept (a desktop's server has
+  some tens, but any local program can make it hold more): past that a new node is not kept,
+  and a default output that is not among those kept is `unknown`, not absent, until the monitor
+  starts again. When it ends (the server went away), the value is `noService` and it is started
+  again after a pause, 1 second doubled to 60. Not installed, the value is `noService` and
+  nothing is started again.
 - `wpctl set-volume ID VOL` and `wpctl set-mute ID 0|1` to set it, the id being the default
   output's integer id and the volume a number from 0 to 1 written with three decimals, both
   checked before the tool is run. One write runs at a time; those that wait run in the order they
   came, and one is replaced by a later write of its own kind (volume, mute) only. A refusal is
-  the tool's first line that is not the server's own log line.
+  the tool's first line that is not the server's own log line. A tool that has not ended after
+  2 seconds is ended, its write answered `unavailable` ("the session manager's tool did not
+  answer in 2 s"), and the next write goes on; against a server that answers it takes 4 to 6 ms
+  (20 runs, PipeWire 1.6.12 on aarch64).
 
 With no session manager (no `default` metadata) the value is `noService`: the server answers, but
 nothing says which output is the default.
+
+### What a family costs at rest
+
+Measured on the remote build machine (aarch64), the helper alone, after 10 seconds with no
+wakeup:
+
+| Family | Threads | Resident | Anonymous | Beside it |
+| --- | --- | --- | --- | --- |
+| `power` | 2 | 5.4 MB | 2.4 MB | nothing |
+| `sound`, a server of 122 objects (17 outputs and inputs) | 3 | 9.1 MB | 6.4 MB | its monitor, `pw-dump`: 6.9 MB, 2.6 MB anonymous |
+
+The sound helper's memory does not grow with the server: with the stand-ins, 400 clients of
+100 KB and 300 more nodes (40 MB of objects) left its anonymous memory at 3.5 MB, as before them.
 
 ## How it is built and checked
 

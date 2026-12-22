@@ -591,17 +591,18 @@ mod tests {
         let mut m = Model::default();
         m.apply(defaults("speakers"));
         m.apply(node(1, "speakers", 1.0, false));
-        for id in 2..=(MAX_NODES as u64 + 10) {
+        // Ids apart from the metadata's (33): the server numbers all its objects in one series.
+        for id in 1000..(1000 + MAX_NODES as u64 + 10) {
             m.apply(node(id, &format!("flood-{id}"), 1.0, false));
         }
         assert_eq!(m.nodes.len(), MAX_NODES);
         // The default is among those kept: its value.
         assert_eq!(m.line()["value"]["name"], json!("speakers output"));
         // The default names one that was not kept: not known, rather than no output.
-        m.apply(json!({ "id": 33, "metadata": [ { "subject": 0, "key": "default.audio.sink", "value": { "name": format!("flood-{}", MAX_NODES + 5) } } ] }));
+        m.apply(json!({ "id": 33, "metadata": [ { "subject": 0, "key": "default.audio.sink", "value": { "name": format!("flood-{}", 1000 + MAX_NODES + 5) } } ] }));
         assert_eq!(m.line(), json!({ "source": SOURCE, "state": "unknown" }));
         // A node gone makes room again for a new one, but the missing ones stay unknown.
-        m.apply(json!({ "id": 2, "info": null }));
+        m.apply(json!({ "id": 1000, "info": null }));
         m.apply(node(9999, "late", 1.0, false));
         assert!(m.nodes.contains_key(&9999));
         assert_eq!(m.line()["state"], json!("unknown"));
