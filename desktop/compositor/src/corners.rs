@@ -1,0 +1,302 @@
+//! The desktop's rounded corners (T431; kit/docs/screen-corners.md, the
+//! canvas's "black bar" desktop): the wallpaper, the windows and the pieces
+//! of the desktop in an area of their own, its corners rounded with the
+//! design's continuous curve, black outside them.
+//!
+//! - **The area** is the output less the space reserved at its top edge
+//!   (the bar): its sides and bottom are the output's, so a strip or a dock
+//!   at the bottom is inside it and cut by its bottom corners. With nothing
+//!   reserved at the top it is the whole output.
+//! - **Drawn as black over the scene**, not as a clip of it: one small
+//!   picture a round corner, in the output's own pixels, each pixel black
+//!   with an alpha of one less the rounded rectangle's coverage there. Over
+//!   what is under it that is the picture a clip gives (what is under it,
+//!   times the coverage), on pixman and OpenGL ES alike, at any scale. The
+//!   coverage is the one render.rs's shader cuts a window with
+//!   (`sd_continuous`, the same formula and anti-aliasing; a unit check
+//!   holds the two together).
+//! - **Where in the scene** (render.rs, `content`): above the windows, their
+//!   shadows, the bottom and background layers and the top layer's other
+//!   surfaces; under the overlay layer, the top layer's surfaces that
+//!   reserve space at the top edge (the bar, and its popups), and the
+//!   pointer. A full-screen front window is drawn whole: no corners then.
+//! - **Off by default** (radius 0): no element at all, today's picture.
+//!   Set on a running session with the control socket's
+//!   `set_desktop_corners`; there is no session configuration for it yet
+//!   (the desktop's settings, when they exist).
+//! - **Input is unchanged**: a press in the black reaches what is under it.
+//!
+//! The pictures are made once for a radius, a scale and an area, and kept:
+//! the same buffers frame after frame, so that the damage tracker draws them
+//! again only where something under them changed.
+
+use std::cell::RefCell;
+
+use smithay::{
+    backend::{allocator::Fourcc, renderer::element::memory::MemoryRenderBuffer},
+    utils::{Logical, Physical, Rectangle, Transform},
+};
+
+use smithay::wayland::shell::wlr_layer::{Anchor, ExclusiveZone, LayerSurfaceCachedState};
+
+use crate::render::RoundClip;
+
+/// The largest radius, in points.
+pub const RADIUS_MAX: u32 = 64;
+
+/// The setting and the pictures made for it.
+#[derive(Default)]
+pub struct DesktopCorners {
+    /// The radius in points; 0: off.
+    pub radius: u32,
+    /// Only the area's top two corners are round.
+    pub top_only: bool,
+    /// The pictures last made, with what they were made for.
+    made: RefCell<Option<Made>>,
+    /// How many times pictures were made (a check that they are kept).
+    pub makes: std::cell::Cell<u64>,
+}
+
+struct Made {
+    key: (Rectangle<i32, Physical>, u64, bool),
+    pieces: Vec<Piece>,
+}
+
+/// A round corner's picture and the output pixels it is drawn on.
+#[derive(Clone)]
+pub struct Piece {
+    pub at: Rectangle<i32, Physical>,
+    pub buf: MemoryRenderBuffer,
+}
+
+impl DesktopCorners {
+    /// Which corners are round: top-left, top-right, bottom-right,
+    /// bottom-left.
+    pub fn corners(&self) -> [bool; 4] {
+        [true, true, !self.top_only, !self.top_only]
+    }
+
+    /// "all" or "top", as the control socket says it.
+    pub fn which(&self) -> &'static str {
+        if self.top_only { "top" } else { "all" }
+    }
+
+    /// The pictures for the area `area` (output pixels) at `scale`: none
+    /// when off. Made again only when the area, the scale, the radius or
+    /// the corners changed.
+    pub fn pieces(&self, area: Rectangle<i32, Physical>, scale: f64) -> Vec<Piece> {
+        if self.radius == 0 || area.is_empty() {
+            return Vec::new();
+        }
+        let radius = self.radius as f64 * scale;
+        let key = (area, radius.to_bits(), self.top_only);
+        let mut made = self.made.borrow_mut();
+        if let Some(m) = made.as_ref().filter(|m| m.key == key) {
+            return m.pieces.clone();
+        }
+        let clip = RoundClip { rect: area, radius, corners: self.corners(), dim: 0.0 };
+        let pieces: Vec<Piece> = clip.squares().into_iter().map(|at| Piece { at, buf: picture(&clip, at) }).collect();
+        *made = Some(Made { key, pieces: pieces.clone() });
+        self.makes.set(self.makes.get() + 1);
+        pieces
+    }
+}
+
+impl crate::state::Comp {
+    /// The points reserved at the output's top edge: where the corners'
+    /// area starts (0 with nothing reserved there: the whole output).
+    pub fn corners_top(&self) -> i32 {
+        (self.usable_rect().loc.y - self.output_rect().loc.y).max(0)
+    }
+
+    /// What the control socket's `desktop_corners` answers: the setting,
+    /// the area in points, whether the corners are drawn now (not under a
+    /// full-screen window), and each square's side in the output's pixels
+    /// at its scale (so that a picture of exactly them can be cropped).
+    pub fn corners_report(&self) -> serde_json::Value {
+        let d = &self.desktop_corners;
+        let out = self.output_rect();
+        let a = area(out, self.corners_top());
+        let scale = self.output.current_scale().fractional_scale();
+        let r = d.radius as f64 * scale;
+        let (w, h) = ((a.size.w as f64 * scale).round(), (a.size.h as f64 * scale).round());
+        let m = w.min(h) / 2.0;
+        let side = if d.radius == 0 { 0 } else { (((1.25 * r.min(m)).min(m).ceil() as i64) + 1).min((w / 2.0) as i64).min((h / 2.0) as i64) };
+        serde_json::json!({
+            "radius": d.radius,
+            "corners": d.which(),
+            "area": {"x": a.loc.x, "y": a.loc.y, "width": a.size.w, "height": a.size.h},
+            "drawn": d.radius > 0 && !self.mode_front_fullscreen(),
+            "square_px": side,
+            "scale": scale,
+            "radius_max": RADIUS_MAX,
+        })
+    }
+}
+
+/// Whether a layer surface reserves space at the output's top edge, the
+/// rule state.rs's zones use: an exclusive zone of more than 0, anchored to
+/// the top edge alone or to it and both sides. Such a surface (the bar) is
+/// drawn above the corners, and what it reserves is where the area starts.
+pub fn reserves_top(st: &LayerSurfaceCachedState) -> bool {
+    let a = st.anchor;
+    matches!(st.exclusive_zone, ExclusiveZone::Exclusive(n) if n > 0) && (a == Anchor::TOP || a == Anchor::TOP | Anchor::LEFT | Anchor::RIGHT)
+}
+
+/// The area: the output (`out`, its own origin at 0, 0) less `top` points
+/// reserved at its top edge.
+pub fn area(out: Rectangle<i32, Logical>, top: i32) -> Rectangle<i32, Logical> {
+    let top = top.clamp(0, out.size.h.max(0));
+    Rectangle::new((0, top).into(), (out.size.w.max(0), out.size.h.max(0) - top).into())
+}
+
+/// The black outside the rounded rectangle `clip` in the square `at`,
+/// premultiplied ARGB (each pixel's alpha one less the coverage at its
+/// centre).
+fn picture(clip: &RoundClip, at: Rectangle<i32, Physical>) -> MemoryRenderBuffer {
+    let (w, h) = (at.size.w.max(0) as usize, at.size.h.max(0) as usize);
+    let mut px = vec![0u8; w * h * 4];
+    for y in 0..h {
+        for x in 0..w {
+            let c = coverage(clip, at.loc.x as f64 + x as f64 + 0.5, at.loc.y as f64 + y as f64 + 0.5);
+            // Argb8888 in memory: B, G, R, A; black premultiplied is all
+            // zero but its alpha.
+            px[(y * w + x) * 4 + 3] = ((1.0 - c) * 255.0).round().clamp(0.0, 255.0) as u8;
+        }
+    }
+    MemoryRenderBuffer::from_slice(&px, Fourcc::Argb8888, (w as i32, h as i32), 1, Transform::Normal, None)
+}
+
+/// How much of the pixel centred at (`x`, `y`) (output pixels) the rounded
+/// rectangle covers, from 0 to 1: the shader's `sd_continuous` and its
+/// anti-aliasing (render.rs, `ROUND_FRAG`), in 64 bits.
+pub fn coverage(clip: &RoundClip, x: f64, y: f64) -> f64 {
+    let r = clip.rect;
+    let (hx, hy) = (r.size.w as f64 * 0.5, r.size.h as f64 * 0.5);
+    let (cx, cy) = (x - r.loc.x as f64 - hx, y - r.loc.y as f64 - hy);
+    let on = match (cx < 0.0, cy < 0.0) {
+        (true, true) => clip.corners[0],
+        (false, true) => clip.corners[1],
+        (false, false) => clip.corners[2],
+        (true, false) => clip.corners[3],
+    };
+    let d = if on { sd_continuous(cx, cy, hx, hy, clip.radius.min(hx.min(hy))) } else { (cx.abs() - hx).max(cy.abs() - hy) };
+    (0.5 - d).clamp(0.0, 1.0)
+}
+
+/// The signed distance from (`px`, `py`) (from the rectangle's centre) to
+/// a rounded rectangle of half sides `hx`, `hy` and nominal radius `r`: the
+/// design's continuous corner, a quarter superellipse of 1.25 r with
+/// exponent 2^1.5, or of the half shorter side with exponent 2.1435 once
+/// the corner reaches it (a pill).
+pub fn sd_continuous(px: f64, py: f64, hx: f64, hy: f64, r: f64) -> f64 {
+    let m = hx.min(hy);
+    let pill = r >= m;
+    let e = if pill { m } else { (1.25 * r).min(m) };
+    let n = if pill { 2.14354693 } else { 2.82842712 };
+    let (qx, qy) = (hx - px.abs(), hy - py.abs());
+    let (vx, vy) = (e - qx, e - qy);
+    if vx <= 0.0 || vy <= 0.0 || e <= 0.0 {
+        return (-qx).max(-qy);
+    }
+    let (ax, ay) = (vx / e, vy / e);
+    let f = (ax.powf(n) + ay.powf(n)).powf(1.0 / n);
+    let (gx, gy) = ((ax / f).powf(n - 1.0), (ay / f).powf(n - 1.0));
+    e * (f - 1.0) / (gx * gx + gy * gy).sqrt().max(1e-6)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn clip(w: i32, h: i32, r: f64) -> RoundClip {
+        RoundClip { rect: Rectangle::new((0, 0).into(), (w, h).into()), radius: r, corners: [true; 4], dim: 0.0 }
+    }
+
+    /// The shader's formula, as ROUND_FRAG writes it, in 32 bits as GLSL
+    /// computes it: the two agree to well under a level of 255.
+    fn shader_coverage(c: &RoundClip, x: f32, y: f32) -> f32 {
+        let r = c.rect;
+        let (hx, hy) = (r.size.w as f32 * 0.5, r.size.h as f32 * 0.5);
+        let (cx, cy) = (x - r.loc.x as f32 - hx, y - r.loc.y as f32 - hy);
+        let rad = (c.radius as f32).min(hx.min(hy));
+        let m = hx.min(hy);
+        let pill = rad >= m;
+        let e = if pill { m } else { (1.25 * rad).min(m) };
+        let n: f32 = if pill { 2.143_547 } else { 2.828_427 };
+        let (qx, qy) = (hx - cx.abs(), hy - cy.abs());
+        let (vx, vy) = (e - qx, e - qy);
+        let d = if vx <= 0.0 || vy <= 0.0 || e <= 0.0 {
+            (-qx).max(-qy)
+        } else {
+            let (ax, ay) = (vx / e, vy / e);
+            let f = (ax.powf(n) + ay.powf(n)).powf(1.0 / n);
+            let (gx, gy) = ((ax / f).powf(n - 1.0), (ay / f).powf(n - 1.0));
+            e * (f - 1.0) / (gx * gx + gy * gy).sqrt().max(1e-6)
+        };
+        (0.5 - d).clamp(0.0, 1.0)
+    }
+
+    #[test]
+    fn the_coverage_is_the_shaders() {
+        for (w, h, r) in [(1280, 767, 16.0 * 1.75), (2560, 1600, 32.0), (100, 40, 40.0), (1280, 800, 10.0)] {
+            let c = clip(w, h, r);
+            let mut worst = 0f64;
+            for y in 0..(r as i32 * 2).min(h) {
+                for x in 0..(r as i32 * 2).min(w) {
+                    let (fx, fy) = (x as f64 + 0.5, y as f64 + 0.5);
+                    worst = worst.max((coverage(&c, fx, fy) - shader_coverage(&c, fx as f32, fy as f32) as f64).abs());
+                }
+            }
+            assert!(worst < 0.5 / 255.0, "{w}x{h} r {r}: {worst}");
+        }
+    }
+
+    #[test]
+    fn inside_is_clear_outside_is_black_and_the_edge_is_between() {
+        let c = clip(400, 300, 20.0);
+        // The corner's own pixel is outside the curve; the middle is in.
+        assert_eq!(coverage(&c, 0.5, 0.5), 0.0);
+        assert_eq!(coverage(&c, 200.5, 150.5), 1.0);
+        // Along an edge away from the corners: covered.
+        assert_eq!(coverage(&c, 200.5, 0.5), 1.0);
+        // On the diagonal, somewhere it is between.
+        assert!((0..25).any(|i| {
+            let v = coverage(&c, i as f64 + 0.5, i as f64 + 0.5);
+            v > 0.0 && v < 1.0
+        }));
+        // A square corner is covered to its own pixel.
+        let top = RoundClip { corners: [true, true, false, false], ..c };
+        assert_eq!(coverage(&top, 0.5, 299.5), 1.0);
+        assert_eq!(coverage(&top, 0.5, 0.5), 0.0);
+    }
+
+    #[test]
+    fn pieces_are_the_round_corners_squares_made_once() {
+        let d = DesktopCorners { radius: 16, ..Default::default() };
+        let area = Rectangle::new((0, 33).into(), (1280, 767).into());
+        let p = d.pieces(area, 1.0);
+        assert_eq!(p.len(), 4);
+        // 1.25 r and a pixel.
+        assert!(p.iter().all(|p| p.at.size == (21, 21).into()));
+        assert_eq!((p[0].at.loc.x, p[0].at.loc.y), (0, 33));
+        assert_eq!((p[2].at.loc.x, p[2].at.loc.y), (1280 - 21, 800 - 21));
+        // The same buffers again, until something changes.
+        d.pieces(area, 1.0);
+        assert_eq!(d.makes.get(), 1);
+        d.pieces(area, 1.75);
+        assert_eq!(d.makes.get(), 2);
+        let top = DesktopCorners { radius: 16, top_only: true, ..Default::default() };
+        assert_eq!(top.pieces(area, 1.0).len(), 2);
+        assert!(DesktopCorners::default().pieces(area, 2.0).is_empty());
+    }
+
+    #[test]
+    fn the_area_is_the_output_under_what_is_reserved_at_the_top() {
+        let out = Rectangle::new((0, 0).into(), (1280, 800).into());
+        assert_eq!(area(out, 0), out);
+        assert_eq!(area(out, 33), Rectangle::new((0, 33).into(), (1280, 767).into()));
+        assert_eq!(area(out, 9999).size.h, 0);
+        assert_eq!(area(out, -5), out);
+    }
+}
