@@ -2,7 +2,8 @@
 // The canvas: shows the entries (`*.canvas.tsx`) found under folders, with hot reload, or
 // renders them to images with no window on screen (kit/apps/canvas/README.md).
 //
-//   kit-canvas [dev] [folder...] [--size WxH]          the canvas window (default folder: kit/)
+//   kit-canvas [dev] [folder...] [--size WxH]          the canvas window (default: kit/, and the
+//                                                     repository's apps/ when there is one)
 //   kit-canvas snapshot [folder...] --out DIR [--only PATTERN] [--scale N] [--timeout S]
 //   kit-canvas list [folder...]                       the entry files found, one per line
 //
@@ -11,6 +12,7 @@
 // file in the project where each change of entry and each hot update is recorded
 // (apps/canvas/src/recorder.ts); the launcher's variables apply.
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,7 +40,8 @@ for (let i = 0; i < argv.length; i++) {
     else opts[k] = argv[++i];
   } else folders.push(resolve(a));
 }
-if (folders.length === 0) folders.push(KIT);
+// By default the framework's entries, and those of the repository's apps (apps/, beside kit/).
+if (folders.length === 0) folders.push(KIT, ...[join(dirname(KIT), "apps")].filter((d) => existsSync(d)));
 
 function usage(code) {
   process.stderr.write("usage: kit-canvas [dev] [folder...] [--size WxH]\n       kit-canvas snapshot [folder...] --out DIR [--only PATTERN] [--scale N]\n       kit-canvas list [folder...]\n");

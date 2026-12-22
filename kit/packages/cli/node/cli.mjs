@@ -46,11 +46,14 @@ switch (cmd) {
     break;
   }
   case "create": {
-    const { createApp } = await import("./create.mjs");
+    const { createApp, APPS } = await import("./create.mjs");
+    const { dirname } = await import("node:path");
     const folder = own[0] && !own[0].startsWith("--") ? own[0] : undefined;
     try {
-      createApp({ folder, id: opt("--id"), name: opt("--name") });
-      process.stdout.write(`Created ${opt("--name")} (${opt("--id")}) in ${folder}. In that folder: npm run build, then npm start; npm run dev for hot reload (kit/docs/making-an-app.md).\n`);
+      const dir = createApp({ folder, id: opt("--id"), name: opt("--name") });
+      // A folder of apps/ is a package of the root's workspace: in the lock once installed.
+      const install = dirname(dir) === APPS ? "npm install at the repository's root (adds it to the lock); then in" : "In";
+      process.stdout.write(`Created ${opt("--name")} (${opt("--id")}) in ${folder}. ${install} that folder: npm run build, then npm start; npm run dev for hot reload (kit/docs/making-an-app.md).\n`);
     } catch (e) {
       process.stderr.write(`kit-react create: ${e.message}\n`);
       process.exit(1);

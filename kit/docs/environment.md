@@ -86,7 +86,7 @@ Set by `kit-canvas` (`packages/canvas/node`) or the canvas's dev scripts for the
 | --- | --- | --- |
 | `KIT_NODE` | `tests/lib/kitapp.py`, `apps/canvas/test/*.py` | The `node` to run apps with. Default: `node` on `PATH`. |
 | `KIT_VINPUT` | `tests/lib/session.sh` | The virtual pointer. Default `target/release/vinput`. |
-| `KIT_HOME` | `tests/lib/sync.sh` | The build machine's own copy of `kit/`. |
+| `KIT_HOME` | `tests/lib/sync.sh` | The build machine's own copy of `kit/` (default `~/rouge/kit`); the workspace's root files and `apps/` go in the folder above it. |
 | `KIT_RUN_NOTED` | `tests/lib/kitapp.py` | Set once a run's fonts and machine have been printed, so they are printed once. |
 | `KIT_ONLY` | `packages/components/test/behaviour.py` | The behaviour parts to run (`behaviour.sh --only` sets it). |
 | `KIT_MENU_ROW` | `packages/components/test/app/main.tsx` | The menu row size of the components' test app. |

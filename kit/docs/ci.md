@@ -9,7 +9,8 @@ with its next piece of work, and reads the result when it is ready. The workflow
 
 1. Work on a branch named `kit/<task id>-<slug>` (for example `kit/t061-menu-keys`), in your own
    worktree, and push it to `origin`. Only pushes that change something under `kit/` other than
-   its prose, `tools/task` or its tests, or the workflow start a run: a push that changes only
+   its prose, the repository's `package.json` or `package-lock.json`, an app under `apps/` other
+   than its prose, `tools/task` or its tests, or the workflow start a run: a push that changes only
    Markdown under `kit/` (docs, READMEs, `AGENTS.md`) or the canvas README's pictures starts none,
    so it needs no `[skip ci]`; the Tasks app's fixtures (`apps/tasks/fixture/*.md`) are test data
    and do start one. A new push cancels the run in progress on the same branch (never on
@@ -159,7 +160,8 @@ workflow's own token, not the agents' shared budget). Its lists:
 
 - **x86_64** (what differs between architectures): `tests/ci/box-base`, `setup-fedora.sh`,
   `box.sh`, `host-prepare.sh` and `renderer.sh`; `rust-toolchain.toml`, `Cargo.toml`,
-  `Cargo.lock` and `.cargo/`; `package.json` and `package-lock.json`;
+  `Cargo.lock` and `.cargo/`; the repository's `package.json` and `package-lock.json` (at its
+  root since T244);
   `crates/node-host/build-addon.sh` and every crate's `build.rs`; `.github/workflows/kit.yml`.
 - **macOS** (what the native module for macOS is compiled from): every `.rs` file and every
   `Cargo.toml` under `kit/`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`,

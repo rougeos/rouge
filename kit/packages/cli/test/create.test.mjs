@@ -3,16 +3,23 @@
 // part `template` (packages/cli/test/template.sh), which needs a display.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
-import { createApp, KIT, TEMPLATE } from "../node/create.mjs";
+import { APPS, createApp, KIT, TEMPLATE } from "../node/create.mjs";
 import { bundle } from "../node/build.mjs";
 
-// Inside kit/, where the packages are found; tests/run is the tests' own gitignored folder.
+// Inside kit/, where the packages are found too; tests/run is the tests' own gitignored folder.
 mkdirSync(join(KIT, "tests", "run"), { recursive: true });
 const ROOT = mkdtempSync(join(KIT, "tests", "run", "create-"));
-after(() => rmSync(ROOT, { recursive: true, force: true }));
+// And one in the repository's apps/, where our apps live, removed after.
+const SIBLING = join(APPS, `create-test-${process.pid}`);
+const hadApps = existsSync(APPS);
+after(() => {
+  rmSync(ROOT, { recursive: true, force: true });
+  rmSync(SIBLING, { recursive: true, force: true });
+  if (!hadApps) try { rmdirSync(APPS); } catch {} // only when empty
+});
 
 /** The files under `dir`, relative to it, without what a build or an install makes. */
 const walk = (dir) => {
@@ -63,6 +70,17 @@ test("a new app is the template with its own id, name, files and canvas group", 
   assert.ok(statSync(join(dir, "dist", "app.mjs")).size > 10_000);
 });
 
+test("an app in the repository's apps/ climbs to kit/ from there, and bundles", async () => {
+  const dir = createApp({ folder: SIBLING, id: "io.rouge.Sibling", name: "Sibling" });
+  assert.equal(dir, SIBLING);
+  assert.equal(JSON.parse(readFileSync(join(dir, "tsconfig.json"), "utf8")).extends, "../../kit/tsconfig.json");
+  const theme = readFileSync(join(dir, "src", "app.css"), "utf8").match(/@import "([^"]*design\/theme\.css)"/)[1];
+  assert.equal(theme, "../../../kit/design/theme.css");
+  assert.ok(existsSync(resolve(dir, "src", theme)));
+  await bundle({ entry: join(dir, "src", "main.tsx"), outfile: join(dir, "dist", "app.mjs"), css: join(dir, "src", "app.css") });
+  assert.ok(statSync(join(dir, "dist", "app.mjs")).size > 10_000);
+});
+
 test("the command line creates an app and says what to type next", () => {
   const folder = join(ROOT, "notes");
   const r = spawnSync(process.execPath, [join(KIT, "packages", "cli", "node", "cli.mjs"), "create", folder, "--id", "io.rouge.Notes", "--name", "Notes"], { encoding: "utf8" });
@@ -79,8 +97,9 @@ test("what is refused, each with its reason", () => {
   const refused = [
     [{ folder: undefined, id: "io.rouge.A", name: "A" }, /name the folder/],
     [{ folder: ROOT, id: "io.rouge.A", name: "A" }, /exists/],
-    [{ folder: join(dirname(KIT), "outside-kit-app"), id: "io.rouge.A", name: "A" }, /not inside the framework's folder/],
-    [{ folder: join(TEMPLATE, "inner"), id: "io.rouge.A", name: "A" }, /not inside the framework's folder/],
+    [{ folder: join(dirname(KIT), "outside-kit-app"), id: "io.rouge.A", name: "A" }, /not a folder of the repository's apps\//],
+    [{ folder: join(APPS, "group", "inner"), id: "io.rouge.A", name: "A" }, /not a folder of the repository's apps\//],
+    [{ folder: join(TEMPLATE, "inner"), id: "io.rouge.A", name: "A" }, /not a folder of the repository's apps\//],
     [{ folder: at("a"), id: "notes", name: "Notes" }, /not an application id: it has fewer than three/],
     [{ folder: at("b"), id: undefined, name: "Notes" }, /not an application id/],
     [{ folder: at("c"), id: "io.rouge.Notes", name: "" }, /not an app's name/],
