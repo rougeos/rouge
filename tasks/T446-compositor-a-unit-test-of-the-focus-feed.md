@@ -5,7 +5,7 @@ status: in-progress
 owner: resume agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:36Z
+updated: 2026-12-22T07:46Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ The coordinator's guess, to prove or refute: the tests run in parallel, and anot
 
 ## Done when
 
-- [ ] The cause is named from a reproduction, not a guess: the test made to fail on demand.
-- [ ] Said plainly: can the running compositor keep a dead feed end for ever, or only until the next thing it sends? If for ever, fixed in the compositor; if not, the test fixed so that it judges what is guaranteed.
-- [ ] The test passes 200 times in a row beside the tests that start processes; the desktop workflow green on the exact head.
+- [x] The cause is named from a reproduction, not a guess: the test made to fail on demand.
+- [x] Said plainly: can the running compositor keep a dead feed end for ever, or only until the next thing it sends? If for ever, fixed in the compositor; if not, the test fixed so that it judges what is guaranteed.
+- [x] The test passes 200 times in a row beside the tests that start processes; the desktop workflow green on the exact head.
 - [ ] Checked by the coordinator and on main.
 
 ## Log
@@ -45,3 +45,12 @@ The coordinator's guess, to prove or refute: the tests run in parallel, and anot
   - Headless check: parts 1 to 4 ran 21, 21, 18 and 19 of the 79 steps, each 'PASS: 0 failed'.
   - The 200-run loop is taken out again (head 7 lines below); a run on that exact head follows.
   - Not measured: how often main's version of the test failed in that same loop. The reproduction's rate (about 4% of closes with a forking thread) is from the scratch program.
+- 2026-12-22T07:46Z Resume agent: desktop run 51001913279 on the exact head 211317c2 (feed.rs's tests only against main; the 200-run loop taken out) is green.
+  - Unit tests: 71 passed.
+  - Clippy: clean.
+  - Headless check: parts 1 to 4 each 'PASS: 0 failed'.
+  - One UNJUDGED in part 3: the gles frame-time step, 'the machine is loaded' (mean 2.58 ms, p95 3.07 ms against a 16.7 ms bound, 4.0 free cores, waited 17% of the time). It is not judged, so it is not a pass. It is a drawing step this branch does not touch (the change is test code in feed.rs).
+  - Ready for the coordinator.
+- 2026-12-22T07:46Z checked: The cause is named from a reproduction, not a guess: the test made to fail on demand.
+- 2026-12-22T07:46Z checked: Said plainly: can the running compositor keep a dead feed end for ever, or only until the next thing it sends? If for ever, fixed in the compositor; if not, the test fixed so that it judges what is guaranteed.
+- 2026-12-22T07:46Z checked: The test passes 200 times in a row beside the tests that start processes; the desktop workflow green on the exact head.

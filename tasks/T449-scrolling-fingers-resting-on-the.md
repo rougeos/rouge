@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:45Z
+updated: 2026-12-22T07:46Z
 ---
 
 ## Goal
@@ -25,3 +25,7 @@ Wanted: fingers resting on the trackpad stop a glide at once on our desktop, thr
 - [ ] Measured: the time from fingers down to the glide's stop on the laptop, with the Mac hardware's coordinator; the number recorded here.
 - [ ] Read by both outside readers before it merges (a new thing a client can learn from the compositor).
 - [ ] The owner has tried it on the laptop; their words recorded here. Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-22T07:46Z started

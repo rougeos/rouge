@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:45Z
+updated: 2026-12-22T07:46Z
 ---
 
 ## Goal
@@ -27,3 +27,7 @@ The values (how far along an edge the diagonal reaches, how far inside the outli
 - [ ] The desktop workflow green on the exact head; README and the window rules' doc say the rule and its values.
 - [ ] The owner has tried it on the laptop and said it is right; their words recorded here.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-22T07:46Z started
