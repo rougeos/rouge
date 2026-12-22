@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:48Z
+updated: 2026-12-22T22:52Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -119,3 +119,7 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - The helper grows to 1,776,872 bytes on arm64 with sound (from 1,711,336). At rest it has 3 threads; under the real server it holds 9.1 MB resident and 6.4 MB anonymous, and the monitor 5.2 MB and 0.8 MB.
   - My scratch on that slot removed (169 MB and 219 MB). Head 61a4... pushed [skip ci] with the table's row; waiting for the coordinator's run.
 - 2026-12-22T22:48Z Correction: the head pushed with the table's row is 49031356, not 61a4.
+- 2026-12-22T22:52Z The coordinator's reading found a fault in the sound writes: one queued write of any kind, so a mute followed at once by a volume change, while a write ran, was answered superseded and lost.
+  - Fixed: the waiting writes run in the order they came, at most one per kind (volume, mute); a later write replaces only one of its own kind (1e9f64a8).
+  - New case sound.writes-wait-by-kind: volume, mute, volume, volume sent while a slowed stand-in tool runs; expected done, done, superseded, done, and the tool called for the first volume, the mute and the last volume in that order.
+  - Run 51190955405 on 78a63905 with x86_64 after arm64; the earlier one on 49031356 was replaced. A cleanup job for the other slot's leftovers waits in the line (20261222-225030-f806).

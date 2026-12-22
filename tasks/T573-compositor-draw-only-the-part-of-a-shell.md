@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:50Z
+updated: 2026-12-22T22:57Z
 ---
 
 ## Goal
@@ -70,3 +70,13 @@ More pieces will have clear margins (notifications, the control center, the laun
   - Pictures, the [] and null cases and the protocol error pass on both painters.
   - The frame cost at 1920x1080 and 3840x2160 is being measured (remote run 20261222-224958-d2e4).
   - Proposed renderer patch on the branch for the coordinator: kit/patches/rune/proposed/layer-surface-accessor.patch.
+- 2026-12-22T22:56Z Cost of a change of the number of parts (remote run 20261222-224958-d2e4; a wallpaper, a window, the bar 126 tall):
+  - CPU painter: 1920x1080, the pill's first and last frames 2.3 to 2.7 ms (a whole frame 1.5 ms); 3840x2160, 11 to 11.4 ms (a whole frame 4.4 ms).
+  - gles frame times are submissions only, not trusted.
+  - Unit tests 9/9 and clippy clean; the drawn step passes on both painters.
+  - Proposed to the coordinator: a constant set for the bar (its strip and the pill's largest box), so the number of parts never changes.
+- 2026-12-22T22:56Z Measured on the build machine, both painters: a change of the declared part repaints by itself, in both directions, with no new buffer; but a change in the number of parts repaints the whole output for one frame (the pill's part opening or closing: 2.5 ms at 1920x1080 and 11 ms at 3840x2160 on the CPU painter, against 1.5 and 4.4 ms for an ordinary whole frame).
+  - So the bar declares a constant set, its strip and the largest box its center ever takes: the number of parts never changes, no timing rule is needed during animations, and the cost is that the center's box (about 6% of the clear area) is still blended. The agent's proposal, accepted by the coordinator.
+  - A cure in the compositor for a changing number of parts waits until a piece needs one.
+- 2026-12-22T22:57Z The renderer patch that lets the framework name a shell piece's surface to the compositor was read whole by the coordinator against the fork's source: accepted as shaped (a call that lends the two pointers for its own length, the surface's teardown waiting meanwhile).
+  - Before it goes on the fork: one build against it on the build machine, and the compositor's answer when a declaration arrives for a surface it has just closed, which must not be a protocol error.

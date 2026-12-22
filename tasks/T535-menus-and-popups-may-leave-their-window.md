@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:50Z
+updated: 2026-12-22T22:58Z
 ---
 
 ## Goal
@@ -204,3 +204,15 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - 144b96eb: a merge of origin/main. Conflict in view.rs's focus handler: T560's close on focus loss kept, with no close when the keyboard went to one of the window's own popups (popups::has_popups).
   - Waiting from now on remote run 20261222-224936-4987, in the background. It also measures the native module with and without the feature, and removes its scratch at the end.
 - 2026-12-22T22:50Z The held macOS step now times npm ci and the bundle apart: the summary line gives npm ci's seconds on their own, and an npm ci failure prints FAIL os.mac: its app does not build. It stays held as a patch, uncommitted, with the feature default.
+- 2026-12-22T22:57Z Run 20261222-224936-4987 (5534366a and the merge): 31 of 36 PASS in the part.
+  - Now passing: longer and tree on the popup path.
+  - Still failing on the popup path: submenu, submenu-press, triangle, triangle-out, wider, follows. Still failing on the window path: wider.
+  - Cause found: a popup opened from inside the window's layout callback was asked for only when the next input came, about 3 s later. The display server then refused its grab (GrabRejected).
+  - The window path's wider is capped by the room the window leaves beside its menu (160 to 166 pt), so the check now allows that.
+  - Measures: the module is 38,340,736 bytes without the feature and 38,865,152 with it (+524,416 bytes, +1.4%).
+  - Popup against window, press to first frame: lavapipe 50.6 against 23.3 ms (+27.3); CPU painter 32.2 against 22.5 ms (+9.7). RSS with the menu open: +1.2 MB on lavapipe, +0.3 MB on the CPU painter.
+  - Fix f
+  - ollowing (anchors followed at the next poll): run 20261222-225721-5411, waiting in the background.
+- 2026-12-22T22:57Z Correction to the entry above: its last line reads "Fix following". Also seen in run 20261222-224936-4987: on lavapipe the press to the view takes 39.1 ms on the popup path against 19.0 in the window (P3's run had them about equal). To be explained once the checks pass.
+- 2026-12-22T22:58Z The agent's job on the popup path: 31 of 36 lines pass; the remaining five (submenu, the triangle, the wider menu) have one cause, a popup opened from inside the window's layout, asked for only at the next input and then refused its grab; a fix is under test. The module grows by 524 KB (1.4%).
+  - Measured, press to the menu's first frame, popup against in-window: 50.6 against 23.3 ms on the software GPU, 32.2 against 22.5 ms on the CPU painter. The coordinator asked for the cause before the default changes, and for a check that a window truly losing focus still closes its menu while the menu is a popup.

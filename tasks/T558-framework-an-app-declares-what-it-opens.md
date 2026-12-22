@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:51Z
+updated: 2026-12-22T22:58Z
 ---
 
 ## Goal
@@ -169,3 +169,9 @@ Two parts, the first small:
   - new checks: launches.from-bus.across-the-quiet-end (bursts of valid opens at four offsets around a 300 ms quiet time), launches.opens.no-database; the quiet end read at 2 s.
   - opens.md: the end, NoReply's limit, the unit's yielded start, the bursts.
   - Job 20261222-225115-66c6 runs it.
+- 2026-12-22T22:58Z Job 20261222-225115-66c6 at 58bc8aa4e:
+  - cargo check clean, with and without test-hooks; kit-core 90 of 90 (the stuck-judge test now passes); cli 41 of 41; typecheck and addon OK.
+  - launches 74 PASS, 1 FAIL, 42 s (was 52 s): quiet-end at 2016 ms, status 0, quiet_ms 2000; no-database passes.
+  - The FAIL was the check's own: across-the-quiet-end sent the refused call and ten valid ones to one process within a second, past the 10 a caller may send (MAX_PER_SECOND). Fixed in 4e069ce2a (nine), with an unused function removed.
+  - closing 12 PASS (ours UNJUDGED: no compositor in the slot).
+  - Job 20261222-225840-c1ea reruns launches.
