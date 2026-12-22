@@ -15,8 +15,6 @@ snap point where a gesture ends (a flick's, a slow lift's, a return's, a free pa
 is marked kept so that its step does not cut it. Touch screens share the path and are covered
 alike. Nothing changes for an app that does not set it, nor with Reduce Motion off.
 
-Against f3f5be97 (tag pin-2026-12-22k).
-
 diff --git a/crates/rune-runtime/src/runtime/scroll/free_pan.rs b/crates/rune-runtime/src/runtime/scroll/free_pan.rs
 index 605065c1..fff87a13 100644
 --- a/crates/rune-runtime/src/runtime/scroll/free_pan.rs
@@ -229,7 +227,7 @@ index 1255d8d9..d0b49a1f 100644
                      self.wheel_scroll_axes(gesture, x, y, ev, phased, start, sub_detent);
                  } else {
 diff --git a/crates/rune-runtime/src/scroll_physics.rs b/crates/rune-runtime/src/scroll_physics.rs
-index 3098f39c..3f5f3016 100644
+index 3098f39c..cccd5b84 100644
 --- a/crates/rune-runtime/src/scroll_physics.rs
 +++ b/crates/rune-runtime/src/scroll_physics.rs
 @@ -56,6 +56,13 @@ pub struct ScrollPhysics {
@@ -240,8 +238,8 @@ index 3098f39c..3f5f3016 100644
 +    /// runs as it does without it: the stretch past an end while the fingers pull, the glide after
 +    /// they lift, and the return from past an end. What the app or the runtime starts on its own
 +    /// (a scroll asked by code, a scroll into view, a wheel click's smooth step, a fling asked by
-+    /// code, a settle onto a snap point) is still cut short as before. Off in every preset: Reduce
-+    /// Motion stops a gesture's glide, as before.
++    /// code, a settle onto a snap point that no gesture ended at) is still cut short as before. Off
++    /// in every preset: Reduce Motion stops a gesture's glide, as before.
 +    pub glide_under_reduced_motion: bool,
  }
  
