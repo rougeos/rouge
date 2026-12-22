@@ -5,9 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T13:13Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T14:03Z
 ---
 
 ## Goal
@@ -52,12 +50,16 @@ Not tried yet either way: a real update between two images with different app ve
 1. Delete the account's copy at sign-in (Recommended)
 2. Change Flatpak to pick the newer copy
 
+## Answer
+
+- 2026-12-22T14:02Z option 1: Delete the account's copy at sign-in (Recommended)
+
 ## Done when
 
-- [ ] A VM trial at our Flatpak version: an app and its runtime carried by the installer are installed with no network and start at first sign-in
-- [ ] Proposed, with what was tried: where they are installed (per account or for the machine) and what that costs in disk and in D34
-- [ ] Proposed, with what was tried: what keeps a person from getting stuck when such an app is removed or broken
-- [ ] The proposal put to the desktop coordinator and, where it is a product choice, to the owner
+- [x] A VM trial at our Flatpak version: an app and its runtime carried by the installer are installed with no network and start at first sign-in
+- [x] Proposed, with what was tried: where they are installed (per account or for the machine) and what that costs in disk and in D34
+- [x] Proposed, with what was tried: what keeps a person from getting stuck when such an app is removed or broken
+- [x] The proposal put to the desktop coordinator and, where it is a product choice, to the owner
 
 ## Log
 
@@ -163,3 +165,9 @@ Not tried yet either way: a real update between two images with different app ve
 - 2026-12-22T00:46Z asked: The first trial is done, and your direction holds: core apps as Flatpaks inside the image work at our Flatpak version. What it showed: - A new account with no network has the apps at once, and nobody can remove or change the image's copies. - The image grows by about 50 MiB, not 1.4 GB, if the apps' runtime is built from the same freedesktop-sdk release as the base (99.8 % of its files are then already in the image). The installer grows by an estimated 20 to 50 MiB. - An app update goes into the account; removing it brings the image's copy back, data kept. - An OS update and a rollback: apps follow the image both ways. The one thing that does not come by itself is 'the newer copy runs'. Flatpak always runs the account's copy when there is one, even an older one, and does the same for the runtime under an app. Two ways to make your rule true: (1) A sweep at sign-in: an account's copy that is not newer than the image's is set aside (its data kept), and the store installs only into the account and only something newer. No change to Flatpak. An OS update takes a restart and a sign-in, so the sweep always runs before an app can start. (2) A change to Flatpak itself: it picks the newest copy at every start. Nothing to sweep, but it is a fourth patch of ours that changes what Flatpak means, to carry against every release. Not tried yet: a real update between two built images, Nvidia, and the store's permission (the second trial). Which way? (1: The sweep at sign-in, with the store's rule; 2: Change Flatpak to pick the newest at every start; 3: Hold: I want to see the second trial first)
 - 2026-12-22T13:13Z answered: Not really sure what you mean by "set aside"? Can't we just delete it? And then how would flatpak automatically launch the image version instead?
 - 2026-12-22T13:13Z asked: Core apps in the image: when the image's copy of an app is as new as, or newer than, the copy in a person's account, how does the image's copy come to run? You asked: 'Not really sure what you mean by "set aside"? Can't we just delete it? And then how would flatpak automatically launch the image version instead?' Yes: just delete it. 'Set aside' was my poor wording for 'uninstall the account's copy and keep the app's data'. Nothing more is meant. How Flatpak then starts the image's copy, with no change of ours: it looks for an app in the account's installation first, then in the image's. The first place that holds the app wins; no version is compared (read in its source and measured). So once the account's copy is gone, the next start is the image's copy. Measured in the trial: removing the account's copy brought the image's back, with the app's data kept. So the two ways are: (1) Delete at sign-in. At each sign-in, an account's copy that is not newer than the image's is uninstalled, data kept. An OS update takes a restart and a sign-in, so this always runs before an app can start. The store installs into the account only, and only something newer than the image's. No change to Flatpak. (2) Change Flatpak so that it compares the two copies at every start and runs the newer. Nothing to delete, but it is a fourth patch of ours that changes what Flatpak means, carried against every release. One consequence of (1): after going back to an older OS image, the copy that was deleted is not restored. The person runs the older image's copy until the store installs the newer one into the account again. Not tried yet either way: a real update between two images with different app versions. (1: Delete the account's copy at sign-in (Recommended); 2: Change Flatpak to pick the newer copy)
+- 2026-12-22T14:02Z answered: option 1 (Delete the account's copy at sign-in (Recommended))
+- 2026-12-22T14:03Z Coordinator: the owner's answer read here ('option 1: Delete the account's copy at sign-in'), recorded as D403, which refines D191; spec 03 and Q176 say the same. Building it is T515, queued behind a first app of ours that exists as a Flatpak. This task's own items: the trial, the two proposals and the questions to the owner are done; the second trial of D191 (the store's permission, Q212) stays open and is not part of this task's items
+- 2026-12-22T14:03Z checked: A VM trial at our Flatpak version: an app and its runtime carried by the installer are installed with no network and start at first sign-in
+- 2026-12-22T14:03Z checked: Proposed, with what was tried: where they are installed (per account or for the machine) and what that costs in disk and in D34
+- 2026-12-22T14:03Z checked: Proposed, with what was tried: what keeps a person from getting stuck when such an app is removed or broken
+- 2026-12-22T14:03Z checked: The proposal put to the desktop coordinator and, where it is a product choice, to the owner

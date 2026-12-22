@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-22T13:31Z
+updated: 2026-12-22T14:00Z
 ---
 
 ## Goal
@@ -66,3 +66,4 @@ Requires explicit per-method caller authorization (peer UID / seat checks), os-c
 - 2026-12-22T13:31Z Dispatched combined warm variant=apple CI run 50990960880 on base/variant-apple (29b686d2) covering both T462 and T463.
 - 2026-12-22T13:31Z Correction: combined warm variant=apple CI run ID on base/variant-apple (29b686d2) is 51070171278 (not 50990960880).
 - 2026-12-22T13:31Z OS coordinator: both commits are pushed (branch head 29b686d2) and the one variant build for this and the firmware extractor is started: run 51070171278. The run id first reported for it was an older run of another commit; the coordinator reads the right one
+- 2026-12-22T14:00Z Dispatched combined base.yml run 51076187875 (variant=apple, variant-only=true) on base/variant-apple commit ae8a74f5 after fixing fwextract.bst build-depends. In prior run 51070171278, biometrics.bst fetched 224ff9f2 cleanly (11s) and had not reached its build step before fwextract.bst halted the build.
