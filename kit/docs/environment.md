@@ -71,6 +71,7 @@ Set by `kit-canvas` (`packages/canvas/node`) or the canvas's dev scripts for the
 | `KIT_CANVAS_MODE` | `snapshot` or `agent`; unset, the interactive canvas. |
 | `KIT_CANVAS_FOLDERS` | The folders whose `*.canvas.tsx` files are shown (JSON). |
 | `KIT_CANVAS_ONLY` | In a snapshot run, the entries to render (patterns against "group/title" or id). |
+| `KIT_CANVAS_ONE_PER_FILE` | In a snapshot run, `1`: only the first entry of each file is rendered (`kit-canvas snapshot --one-per-file`); every entry file is still loaded and its errors reported. Set by the snapshot command. |
 | `KIT_CANVAS_STATE` | The file that keeps the canvas's settings between starts. |
 | `KIT_CANVAS_DARK` | `1`: the system is dark (the first value only, before any setting is kept). |
 | `KIT_CANVAS_CONTROL` | `off`: no agent control server (the canvas's own checks). |

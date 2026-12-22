@@ -322,6 +322,10 @@ pub struct Comp {
     pub shape_global: crate::shape::ShapeGlobal,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
+    /// The desktop's rounded corners (corners.rs): off until set.
+    pub desktop_corners: crate::corners::DesktopCorners,
+    /// The focused window, for the shell's pieces (feed.rs).
+    pub feed: crate::feed::Feed,
     /// Reduced motion: a stuck window's spinner holds one phase (frames.rs).
     /// From `ROUGE_REDUCED_MOTION=1` until the desktop's settings reach the
     /// compositor.
@@ -471,6 +475,8 @@ impl Comp {
             painter,
             shape_global,
             frame_draws: Default::default(),
+            desktop_corners: Default::default(),
+            feed: Default::default(),
             reduced_motion: std::env::var("ROUGE_REDUCED_MOTION").is_ok_and(|v| v == "1"),
             spin: Default::default(),
             bar_held: None,
@@ -1586,6 +1592,9 @@ impl CompositorHandler for Comp {
     }
 
     fn destroyed(&mut self, surface: &WlSurface) {
+        // The focused window's surface going (before its toplevel) is no
+        // focus (feed.rs).
+        self.feed_gone(surface);
         // A subsurface or popup going takes its pixels with it.
         if get_parent(surface).is_some() || self.popups.find_popup(surface).is_some() {
             self.schedule_redraw();
@@ -1628,6 +1637,8 @@ impl Comp {
         if !grabbed {
             self.focus_window(window);
         }
+        // It may have kept the keyboard while unmapped: no focus_changed.
+        self.feed_sync();
         // After its activation's configure: one configure with the fitted
         // size. It stays pending until a configure carrying it is
         // acknowledged (`fit_acked`), so that a configure sent or held back
@@ -1667,6 +1678,9 @@ impl Comp {
             return false;
         }
         self.space.unmap_elem(window);
+        if let Some(t) = window.toplevel() {
+            self.feed_gone(t.wl_surface());
+        }
         self.end_move_resize(window);
         self.mode_unmapped(window);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
@@ -1895,7 +1909,13 @@ impl XdgShellHandler for Comp {
         self.unmapped.push(window);
     }
 
+    /// The focused window's app id goes to the shell's pieces (feed.rs).
+    fn app_id_changed(&mut self, surface: ToplevelSurface) {
+        self.feed_changed(surface.wl_surface());
+    }
+
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        self.feed_gone(surface.wl_surface());
         // Its shape goes with the role (a new toplevel on the surface starts
         // without one), and so do a configure held back for it and a
         // resize's last commit, shown or not (the task's state list). The
@@ -2047,9 +2067,11 @@ impl XdgShellHandler for Comp {
         self.mode_ask(&surface, crate::mode::Ask::Unfullscreen);
     }
 
-    fn title_changed(&mut self, _surface: ToplevelSurface) {
-        // A server frame's title piece follows it.
+    fn title_changed(&mut self, surface: ToplevelSurface) {
+        // A server frame's title piece follows it, and so do the shell's
+        // pieces (feed.rs), if it has the focus.
         self.schedule_redraw();
+        self.feed_changed(surface.wl_surface());
     }
 }
 
@@ -2176,6 +2198,7 @@ impl SeatHandler for Comp {
         self.recent_input.retain(|(_, c)| Some(c) == id.as_ref());
         set_data_device_focus(&self.dh, seat, client.clone());
         set_primary_focus(&self.dh, seat, client);
+        self.feed_focus(focused);
     }
 }
 

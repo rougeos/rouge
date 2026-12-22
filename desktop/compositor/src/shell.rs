@@ -9,6 +9,9 @@
 //! another process could open, and no pid, executable or name is checked.
 //! Privileged globals (layer-shell today) are offered on those connections
 //! only, through `is_shell`.
+//! A piece whose file asks for it (`feed = yes`) is also handed the
+//! focused window's feed the same way, as `ROUGE_SHELL_FEED` (feed.rs); a
+//! `--shell` command never is.
 //!
 //! A shell process that exits or is killed is started again, at most
 //! `RESTARTS` times in `WINDOW`; after that it is left stopped, with one log
@@ -154,6 +157,9 @@ pub struct ShellProc {
     deaths: VecDeque<Instant>,
     /// Left stopped (it ended too often, or asked to be).
     pub stopped: bool,
+    /// It is handed the focused window's feed (`feed = yes` in its piece
+    /// file; a `--shell` command never is): feed.rs.
+    pub feed: bool,
     /// It keeps space from windows (`reserves = yes` in its piece file,
     /// `--shell-reserving`): READY=1 waits until one of its layer surfaces
     /// holds a non-zero exclusive zone in the layout, not for its first
@@ -165,19 +171,25 @@ impl ShellProc {
     /// A `--shell` (or `--shell-reserving`) command line, run by
     /// `/bin/sh -c 'exec ...'`.
     pub fn new(cmd: String, reserves: bool) -> Self {
-        Self::with(cmd.clone(), Launch::Sh(cmd), reserves)
+        Self::with(cmd.clone(), Launch::Sh(cmd), reserves, false)
     }
 
     /// A piece from a folder: a program and its arguments, run with no shell.
-    pub fn piece(name: String, argv: Vec<String>, reserves: bool) -> Self {
-        Self::with(name, Launch::Argv(argv), reserves)
+    pub fn piece(name: String, argv: Vec<String>, reserves: bool, feed: bool) -> Self {
+        Self::with(name, Launch::Argv(argv), reserves, feed)
     }
 
-    fn with(name: String, launch: Launch, reserves: bool) -> Self {
+    /// Its name in the logs.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn with(name: String, launch: Launch, reserves: bool, feed: bool) -> Self {
         Self {
             name,
             launch,
             reserves,
+            feed,
             child: None,
             generation: 0,
             watch: None,
@@ -212,6 +224,16 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     let (ours, theirs) = UnixStream::pair()?;
     let theirs = above_stdio(OwnedFd::from(theirs))?;
     let fd = theirs.as_raw_fd();
+    // The focused window's feed (feed.rs), the same way: for a piece whose
+    // file asks for it only (never a `--shell` command, `feed` is false).
+    let feed = match state.shell[i].feed {
+        true => {
+            let (ours, theirs) = crate::feed::pair()?;
+            Some((ours, above_stdio(theirs)?))
+        }
+        false => None,
+    };
+    let feed_fd = feed.as_ref().map(|(_, t)| t.as_raw_fd());
     // A failed start never reports the previous run's line.
     state.shell[i].partial.clear();
     state.shell[i].last_line.clear();
@@ -236,14 +258,20 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     };
     cmd.stdin(Stdio::null());
     cmd.env("WAYLAND_SOCKET", fd.to_string()).env("WAYLAND_DISPLAY", &state.socket_name);
+    match feed_fd {
+        Some(f) => cmd.env(crate::feed::ENV, f.to_string()),
+        None => cmd.env_remove(crate::feed::ENV),
+    };
     cmd.stderr(Stdio::piped());
     crate::session::unblock_signals_in_child(&mut cmd);
     // SAFETY: only async-signal-safe calls between fork and exec.
     unsafe {
         cmd.pre_exec(move || {
-            let flags = libc::fcntl(fd, libc::F_GETFD);
-            if flags < 0 || libc::fcntl(fd, libc::F_SETFD, flags & !libc::FD_CLOEXEC) < 0 {
-                return Err(std::io::Error::last_os_error());
+            for fd in std::iter::once(fd).chain(feed_fd) {
+                let flags = libc::fcntl(fd, libc::F_GETFD);
+                if flags < 0 || libc::fcntl(fd, libc::F_SETFD, flags & !libc::FD_CLOEXEC) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
             }
             // The shell process ends with us, should we die without our
             // clean exit (its connection would close too).
@@ -253,6 +281,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     }
     let mut child = cmd.spawn()?;
     drop(theirs);
+    let feed_ours = feed.map(|(ours, _theirs)| ours);
     let pid = child.id();
     let generation = state.shell[i].generation + 1;
     state.shell[i].generation = generation;
@@ -262,12 +291,13 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     // start counts as failed.
     // SAFETY: pidfd_open takes a pid and flags and returns a new descriptor.
     let pidfd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid as libc::pid_t, 0) };
-    let watch = if pidfd < 0 || fault(state, "watch") {
-        Err(if pidfd < 0 { std::io::Error::last_os_error() } else { std::io::Error::other("test fault") })
-    } else {
-        // SAFETY: a descriptor we were just given and own.
-        let pidfd = unsafe { OwnedFd::from_raw_fd(pidfd as i32) };
-        state
+    // SAFETY: a descriptor we were just given and own (closed on any way out).
+    let pidfd = (pidfd >= 0).then(|| unsafe { OwnedFd::from_raw_fd(pidfd as i32) });
+    let watch = match pidfd {
+        None => Err(std::io::Error::last_os_error()),
+        // (The descriptor is dropped, closed, with the arm.)
+        Some(_) if fault(state, "watch") => Err(std::io::Error::other("test fault")),
+        Some(pidfd) => state
             .handle
             .insert_source(Generic::new(pidfd, Interest::READ, Mode::Level), move |_, _, state| {
                 if state.shell[i].generation == generation {
@@ -276,7 +306,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
                 }
                 Ok(PostAction::Remove)
             })
-            .map_err(|e| std::io::Error::other(e.to_string()))
+            .map_err(|e| std::io::Error::other(e.to_string())),
     };
     let watch = match watch {
         Ok(t) => t,
@@ -305,6 +335,9 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
         None => (None, None),
     };
     tracing::info!("shell process `{}` started (pid {pid}): {}", state.shell[i].name, state.shell[i].launch.describe());
+    if let Some(f) = feed_ours {
+        state.feed_attach(i, generation, f);
+    }
     let p = &mut state.shell[i];
     p.child = Some(child);
     p.watch = Some(watch);
@@ -387,6 +420,7 @@ fn read_stderr(state: &mut Comp, i: usize) -> bool {
 /// The child ended (or could not start): start it again, unless it asked
 /// not to be or has ended too often.
 fn died(state: &mut Comp, i: usize, status: Option<std::process::ExitStatus>) {
+    state.feed_detach(i);
     // The rest of its standard error first: its last line says why.
     read_stderr(state, i);
     if !state.shell[i].partial.is_empty() {
@@ -454,6 +488,7 @@ fn died(state: &mut Comp, i: usize, status: Option<std::process::ExitStatus>) {
 /// On the compositor's clean exit: SIGTERM to each shell process, then
 /// SIGKILL to those still there after `GRACE`.
 pub fn stop_all(state: &mut Comp) {
+    state.feed_detach_all();
     let mut children: Vec<Child> = Vec::new();
     for p in state.shell.iter_mut() {
         p.stopped = true;

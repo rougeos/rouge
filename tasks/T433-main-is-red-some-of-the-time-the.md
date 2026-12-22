@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:37Z
+updated: 2026-12-22T06:22Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ A check that fails main some of the time is a fault either way: it hides the nex
 
 ## Done when
 
-- [ ] The cause named with a measurement: the control's fault under late frames, or the check's bound; reproduced on the remote machine, not guessed.
+- [x] The cause named with a measurement: the control's fault under late frames, or the check's bound; reproduced on the remote machine, not guessed.
 - [ ] Fixed where the fault is (the control, failing first; or the bound, with the readings that justify it), and the check passed 20 times in a row under the load that failed it.
 - [ ] Checked by the coordinator and on main; main's run green.
 
@@ -42,3 +42,15 @@ A check that fails main some of the time is a fault either way: it hides the nex
   - The control before the fix with the check judged, the whole part at 18 busy processes: 3 of 3 FAIL (least 0.0 to 0.07).
   - The fix at 18 busy (stream drawn every 20 to 25 ms): 15 of 16 never-blank PASS before the coordinator moved the bar to the 14-busy load; the one FAIL had a frame stall at a hand-over (least 0.016).
   - animated-number.per-place fails often at full load, before and after the fix (the +10 press lands late); left alone.
+- 2026-12-22T05:53Z At 14 busy processes (the pace main failed at, 18 to 21 ms), the fix gave never-blank 14 PASS in 15 runs, not 20 of 20; told the coordinator and waiting for its answer.
+  - The FAIL (run 14) is not a queue hand-over: rolls 144 ms apart; at place 4, a digit at rest, only the incoming digit drawn at 0.0 ink for 5 frames, and no leaving digit drawn at all.
+  - Also seen at that load, not part of this change: exit-visible.first-render FAILed twice in 15, and per-place once.
+- 2026-12-22T05:53Z The hand-over fix is written (a place's 120 ms now counts from the frame that was presented): under load its hand-overs are drawn 129 to 145 ms apart, from 1 to 103, and the check that failed 3 times of 3 fails once in 15.
+  - The one failure left is another shape: a digit that was at rest shows only its incoming digit at zero ink for five frames, with no leaving digit drawn. A person would see a blank place.
+  - The coordinator's ruling: measure before touching the check's bound. Up to 40 minutes with every frame and the control's own account of each place recorded, to tell an exit that was never made from one that ended too early. If the shape does not show again, the hand-over fix lands as it is and the rare shape becomes its own task.
+- 2026-12-22T05:58Z At 14 busy, 20 whole-part runs on the fix: never-blank 19 PASS, 1 FAIL (run 14). Now recording every frame, with the control's own account of each change of a place, for up to 40 minutes at 14 busy, to explain run 14's shape (coordinator's choice).
+- 2026-12-22T06:21Z Head 763745b6; full run 50982622469 passed on arm64 and x86_64. The rare shape of run 14 is explained in T349's log: a stalled frame during an incoming roll, the motion clock moving the incoming digit far less than the wall clock. Reported to the coordinator for landing as it is; nothing more committed.
+- 2026-12-22T06:21Z checked: The cause named with a measurement: the control's fault under late frames, or the check's bound; reproduced on the remote machine, not guessed.
+- 2026-12-22T06:22Z The measurement is back. The blank digit left after the hand-over fix is not the control's: the leaving digit was made and drawn, and after a stall of 112 or 170 ms in the drawing it jumped to its end in one frame while the entering digit had moved a third of its way.
+  - It showed 7 times in 70 repetitions while other jobs ran on the machine, and 0 in 110 without them.
+  - It is its own task (T442). The coordinator's ruling: no more hunting here; the check tells a stalled repetition from the others, reports a blank in a stalled one as a known failure of T442 and never as a pass, and the hand-over fix lands on its next run.

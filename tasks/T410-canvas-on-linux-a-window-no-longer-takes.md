@@ -5,7 +5,7 @@ status: done
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:46Z
+updated: 2026-12-22T05:47Z
 ---
 
 ## Goal
@@ -95,6 +95,9 @@ Who pays: every agent canvas request that changes the stage, a design round's pr
   - Left on the macOS test VM: ~/rouge-test/t410 (15 GB: a copied toolchain, the module's build, the probe); my session there is ended.
 - 2026-12-22T05:46Z checked: Checked by the coordinator and on main.
 - 2026-12-22T05:46Z done
+- 2026-12-22T05:47Z Cleaned up, as the coordinator asked:
+  - ~/rouge-test/t410 removed from the macOS test VM (checked gone), and my sessions there ended.
+  - The local fork branch t410-stale-configure deleted. Its change is on the fork as de03c1af.
 
 ## Result
 
