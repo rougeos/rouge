@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T03:17Z
+updated: 2026-12-22T03:22Z
 ---
 
 ## Goal
@@ -331,3 +331,6 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-22T03:17Z Japanese field for the image's word-break reading (kit coordinator's go, #1259): kit/t299-demo-ja at 7db7bc99, kit run 50961717861.
   - The demo's text screen gains a field testID ja-field holding 東京 five times; the demo's Field takes a localized label.
   - On the remote machine: tsc clean, the demo's conformance groups all pass, and a double-click on the field then X typed reads 東京X東京東京東京.
+- 2026-12-22T03:22Z The play image's full run on the scroll fix's pin (50951162474, 52e3d798) ended red after 70 minutes on one check of the graphics group; every other job passed (the OS coordinator's reading, with the log kept).
+  - The failing line: the pointer over the demo window's right edge showed no cursor at all. The coordinator's reading of the log, to be confirmed by the image agent: a third window (the Messages prototype, typed into by the step before) covers that spot, so the check looked under another window. If so, a fault of the check's order, not of the cursor work.
+  - A second finding in the same log: the session sent READY at its 2-second bound without the strip's reserved space; the first windows were placed on the whole screen and moved when the space arrived. The check passed on what happened afterwards, and its wait matched the wrong log line. Why the strip needs more than 2 seconds to reserve its space is being measured by the compositor agent.
