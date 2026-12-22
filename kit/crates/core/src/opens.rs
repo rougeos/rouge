@@ -149,13 +149,21 @@ impl MimeDb {
     }
 
     /// The kinds a file of this name may be: those of the weightiest globs that match it, the
-    /// longest of them; none when no glob does.
+    /// longest of them; none when no glob does. As the shared MIME-info specification says, the
+    /// globs that keep case are tried first, against the name as it is; only when none matches
+    /// are the others tried, against the name lowercased (`x.C` is C++, not C).
     pub fn kinds_of_name(&self, name: &str) -> Vec<String> {
         let lower = name.to_lowercase();
+        let found = self.best_globs(name, true);
+        let found = if found.is_empty() { self.best_globs(&lower, false) } else { found };
+        found.into_iter().map(|i| self.kinds[i as usize].to_string()).collect()
+    }
+
+    /// The kinds of the weightiest, then longest, globs of one case rule that match `subject`.
+    fn best_globs(&self, subject: &str, is_case_sensitive: bool) -> Vec<u32> {
         let mut best: Option<(u32, usize)> = None;
         let mut found: Vec<u32> = Vec::new();
-        for g in &self.globs {
-            let subject = if g.is_case_sensitive { name } else { lower.as_str() };
+        for g in self.globs.iter().filter(|g| g.is_case_sensitive == is_case_sensitive) {
             if !glob_matches(&g.pattern, subject) {
                 continue;
             }
@@ -173,7 +181,7 @@ impl MimeDb {
                 }
             }
         }
-        found.into_iter().map(|i| self.kinds[i as usize].to_string()).collect()
+        found
     }
 
     /// The kinds `kind` is a subclass of, from the database and the two implicit rules.

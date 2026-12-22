@@ -275,7 +275,10 @@ def plain(work):
             ("unreadable", "Unreadable", ("Open", f"['file://{base}/not-there']", "{}")),
             ("one-of-two", "KindNotOpened", ("Open", f"['file://{base}/d', 'file://{base}/note.txt']", "{}")),
         ]
-        for label, name, call in cases:
+        for i, (label, name, call) in enumerate(cases):
+            # Past the rate a caller is held to: twelve calls would be refused as too fast.
+            if i and i % (PER_SECOND - 1) == 0:
+                pause()
             code, said = gdbus(*call)
             check(f"launches.refused.{label}", code != 0 and f"com.rougeos.Launch.{name}" in said, {"status": code, "said": said[-200:]})
         # A caller whose connecting process is a zombie: its root cannot be read, so it is not known.
@@ -608,6 +611,8 @@ def from_bus(work):
         pid = wait_for(owner_pid, 10, 0.02)
         window = wait_for(lambda: pid and window_rect(pid), 10, 0.02)
         ms = round((time.monotonic() - t) * 1000)
+        # The window opens with the app's start; the launch is written as the app handles it.
+        wait_for(lambda: len([e for e in events() if e.get("event") == "launch"]) > before, 5, 0.02)
         got = [e["launch"] for e in events() if e.get("event") == "launch"][before:]
         fc = first_calls()[-1:]
         check("launches.from-bus.no-call", bool(window) and got == [{"kind": "activate"}] and bool(fc) and fc[0].get("came_ms") is None,
