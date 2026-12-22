@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T23:51Z
+updated: 2026-12-22T00:00Z
 ---
 
 ## Goal
@@ -305,3 +305,5 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - Read on the dev image: no /usr/share/icons/default, and the environment-d generator is present.
 - 2026-12-21T23:51Z Timing note (kit coordinator, #1022): a pin-move branch expected to be right the first time is pushed with no job named, so its first green run is the merge's.
   - base/kit-pins' first push named jobs; its wall time from first push to merge will be logged here.
+- 2026-12-22T00:00Z base/kit-pins run 50917466374 failed on G7's first-windows line only (T351: READY at the 2 s bound before the strip's zone on the CI VM); details on T351. Waiting on the coordinators.
+- 2026-12-22T00:00Z OS coordinator: base/kit-pins' first full run (50917466374) failed on one line, G7's first windows above the strip: on CI's VM the strip's zone came after the compositor's 2 s bound, so Demo was placed against the whole screen. The branch waits; the line stays judged; the fix is the desktop coordinator's to choose. Said to them: a fix that does not depend on timing over a longer bound, since the line runs on every run of main

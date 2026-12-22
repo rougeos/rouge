@@ -1,7 +1,9 @@
 # The compositor's checks (desktop/compositor/; T236): build, clippy with warnings as errors, and
 # the headless check with both renderers (pixman, and OpenGL ES on Mesa's llvmpipe), and the cursor
-# theme's check against its sources (desktop/cursor-theme/; T106). One arm64 job
-# on a standard hosted runner; no x86_64 job yet. It saves nothing to the Actions cache.
+# theme's check against its sources (desktop/cursor-theme/; T106). Two arm64 jobs
+# side by side on standard hosted runners, one a renderer (T365): each builds for itself (about a
+# minute, no slower than fetching a shared build), and the unit tests, clippy and the theme's
+# check run in the pixman job only. No x86_64 job yet. It saves nothing to the Actions cache.
 #
 # Named `desktop`, never `base`: the OS tools look for "the latest base run" by name.
 name: desktop
@@ -32,9 +34,13 @@ concurrency:
 
 jobs:
   compositor-arm64:
-    name: compositor (arm64)
+    name: compositor (arm64, ${{ matrix.renderer }})
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        renderer: [pixman, gles]
     defaults:
       run:
         working-directory: desktop/compositor
@@ -43,6 +49,7 @@ jobs:
       with:
         persist-credentials: false
     - name: The cursor theme matches its sources
+      if: matrix.renderer == 'pixman'
       # Renders nothing: the sources' hashes and the committed files against the manifest
       # (desktop/cursor-theme/theme.mjs). First, as it takes a second.
       working-directory: .
@@ -68,19 +75,23 @@ jobs:
       # The release profile with overflow checks on (Cargo.toml's [profile.checked]).
       run: cargo build --locked --profile checked --bins --examples
     - name: Unit tests
+      if: matrix.renderer == 'pixman'
       run: cargo test --locked --profile checked --bins
     - name: Clippy
+      if: matrix.renderer == 'pixman'
       run: cargo clippy --locked --release --all-targets -- -D warnings
-    - name: Headless check (pixman and OpenGL ES on llvmpipe)
+    - name: Headless check (${{ matrix.renderer }}${{ matrix.renderer == 'gles' && ' on llvmpipe' || '' }})
+      env:
+        RENDERER: ${{ matrix.renderer }}
       run: |
         mkdir -p ../../build
-        python3 -I test/headless-check.py --renderer all --target target/checked 2>&1 | tee ../../build/headless-check.log
+        python3 -I test/headless-check.py --renderer "$RENDERER" --target target/checked 2>&1 | tee ../../build/headless-check.log
         exit "${PIPESTATUS[0]}"
     - name: Keep the check's log
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        name: desktop-headless-check-arm64
+        name: desktop-headless-check-arm64-${{ matrix.renderer }}
         path: build/headless-check.log
         retention-days: 14
         if-no-files-found: ignore

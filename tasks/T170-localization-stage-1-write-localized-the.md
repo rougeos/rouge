@@ -5,7 +5,7 @@ status: in-progress
 owner: localization build agent (the checks agent)
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T23:48Z
+updated: 2026-12-22T00:06Z
 parent: T165
 ---
 
@@ -17,7 +17,7 @@ Stage 1 of the localization build plan (kit/docs/proposals/localization.md, sect
 
 - [x] The package @rouge-kit/intl: Tr, t, t.string, Plural, Select, Ordinal, the message value's type, a first useLocale
 - [x] The transform in the build plugin's pass: ids, the message, named values, the build errors (a value that is not a name, a shadowed t), proven on the list of cases taken from the existing library's own
-- [ ] The reconciler and our text props accept a message value; an English run time; a pseudo-language made from the English
+- [x] The reconciler and our text props accept a message value; an English run time; a pseudo-language made from the English
 - [ ] The Tasks app converted: its strings table and its hand-made English plurals gone, its checks and pictures unchanged, and a pseudo-language run of its entries with every visible text bracketed
 - [ ] AGENTS.md and kit/docs/component-style.md say that new text is written localized; the workflow run read by the coordinator; landed on main
 
@@ -43,3 +43,20 @@ Stage 1 of the localization build plan (kit/docs/proposals/localization.md, sect
   - The id is base64url(sha256(message + U+001F + context)), first 8 characters, pinned by a check against node:crypto.
   - Remote machine: 45 intl tests pass (14 package, 31 transform); the style package's tests pass; tsc is clean; the regenerated lock file matches.
 - 2026-12-21T23:48Z checked: The transform in the build plugin's pass: ids, the message, named values, the build errors (a value that is not a name, a shadowed t), proven on the list of cases taken from the existing library's own
+- 2026-12-21T23:56Z Step 3 on kit/t170-intl (150326db, 03bf7266):
+  - the reconciler takes a message value as text; host props aria-label and placeholder take one (HostText in @rouge-kit/react), and the library's text props the Tasks app uses are typed Text (string or message);
+  - template rows (data the core draws) are made text with String() for now: formatting in the core is a later stage;
+  - tsc clean on the remote machine.
+  - Step 4, first pass: the Tasks app converted (tasksToolbar, taskList, details, choice, designRound, thread, threadComposer, previewButton, newTaskDialog, markdown, tasks-state, format.ts, the canvas file), and the canvas's thread panel; apps/tasks/src/strings.ts removed with its hand-made English plurals.
+  - format.ts: every word and order is a message; month and day names stay messages until the core formats dates.
+  - Remote: tsc clean, lock unchanged, the app's 45 unit tests pass (controllers render through the transform).
+  - A pseudo check added to the app's behaviour checks (pseudo.every-text-bracketed); its first run is going on the remote machine.
+- 2026-12-22T00:06Z Step 4 done on the remote machine (45c7cd4f):
+  - the Tasks app's behaviour checks all pass, unchanged, and the new pseudo.every-text-bracketed passes (67 texts bracketed in the inbox, All Tasks, a file that cannot be read, an answered choice, a log, the New Task dialog);
+  - the pseudo check proved itself on its first run: it found the reasons a task file cannot be read (parse.ts) and a preview's, still in English, now messages;
+  - tsc clean; the app's 45 unit tests pass.
+  - Left as they are, for stage 2 (the library): the library's own words in packages/components/src/strings.ts (the check allows exactly those), and a command's title (commands.ts, read by the library's titleOf).
+  - Finding: the window's accessible name in the session is the renderer's default, not the app's; the check skips the window's root node.
+  - Step 5: component-style.md has a Text section; the review checklist and app-structure.md say new text is written localized. AGENTS.md's line is proposed to the coordinator.
+  - Workflow run started on 019fc9be with the x86_64 jobs (the lock file changed).
+- 2026-12-22T00:06Z checked: The reconciler and our text props accept a message value; an English run time; a pseudo-language made from the English

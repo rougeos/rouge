@@ -5,7 +5,7 @@ status: in-progress
 owner: board tool agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T23:48Z
+updated: 2026-12-21T23:58Z
 ---
 
 ## Goal
@@ -21,9 +21,9 @@ The aim, on agentcom's model: one command that blocks and exits when there is so
 ## Done when
 
 - [x] A proposal in a page, read by the coordinator before building: the commands, what each prints, where the listener keeps what it has already told, and what replaces each hand-made pipeline in AGENTS.md
-- [ ] tools/task listen (or the name agreed): blocks, and exits printing what needs its caller: a task the owner created or answered in the given areas, a message in a thread for an agent's task, a task with an agent at work and no log entry for a given time; nothing is lost between two runs, nothing is told twice, and no filter is needed for the caller's own new tasks
-- [ ] Read commands with no pipe needed, each with --json: what waits on the owner (the inbox), what is in progress with its owner, last entry's age, open items and whose turn, and what looks finished or abandoned
-- [ ] The tool's own tests cover each, including two listeners at once and a task file caught half written
+- [x] tools/task listen (or the name agreed): blocks, and exits printing what needs its caller: a task the owner created or answered in the given areas, a message in a thread for an agent's task, a task with an agent at work and no log entry for a given time; nothing is lost between two runs, nothing is told twice, and no filter is needed for the caller's own new tasks
+- [x] Read commands with no pipe needed, each with --json: what waits on the owner (the inbox), what is in progress with its owner, last entry's age, open items and whose turn, and what looks finished or abandoned
+- [x] The tool's own tests cover each, including two listeners at once and a task file caught half written
 - [ ] specs/14-task-board.md describes them; the sentences for AGENTS.md proposed to the coordinator; the three coordinators told how to move from their watch
 - [ ] Checked by the coordinator in its own session for a day; landed on main
 
@@ -44,3 +44,12 @@ The aim, on agentcom's model: one command that blocks and exits when there is so
   - new --as also from an environment variable (TASK_AS);
   - a first run says on stderr how many tasks it took as already told.
   - Proposal sent on to the os and mac coordinators, asking only what would stop them moving.
+- 2026-12-21T23:56Z Built on kit/t366-task-listen (not pushed yet): listen, inbox, status, new --as, listen --who.
+  - The os coordinator's points taken: a task named with --task rings quiet whatever its owner, at its own limit (--task T363:140).
+  - So the listener never writes a task file: it posts no 'seen' (a coordinator naming a task would otherwise mark the owner's message read for the agent); a design round's agent keeps thread wait.
+  - Tested against a copy of the board: a full pass over every area costs 0.25 s with start-up; 11 new tests pass, the whole suite (49) passes.
+- 2026-12-21T23:58Z Pushed 68ade039 to kit/t366-task-listen (signed): the tool, its tests (11 new, 49 in all, passing here) and specs/14-task-board.md.
+  - A kit run starts for the task tool's tests; reading it next.
+- 2026-12-21T23:58Z checked: tools/task listen (or the name agreed): blocks, and exits printing what needs its caller: a task the owner created or answered in the given areas, a message in a thread for an agent's task, a task with an agent at work and no log entry for a given time; nothing is lost between two runs, nothing is told twice, and no filter is needed for the caller's own new tasks
+- 2026-12-21T23:58Z checked: Read commands with no pipe needed, each with --json: what waits on the owner (the inbox), what is in progress with its owner, last entry's age, open items and whose turn, and what looks finished or abandoned
+- 2026-12-21T23:58Z checked: The tool's own tests cover each, including two listeners at once and a task file caught half written

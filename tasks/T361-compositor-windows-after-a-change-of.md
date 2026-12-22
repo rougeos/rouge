@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T23:56Z
+updated: 2026-12-21T23:59Z
 ---
 
 ## Goal
@@ -44,3 +44,6 @@ Not in this task: where a new window opens (the placement rule itself), and whet
   - A full headless run there finished, but its output was cut by my own filter, so its verdict is not known; the desktop workflow's run is the proof.
   - Part 2 written up, not built (coordinator, #973): the proposal's 6.4, 'Two windows side by side at a fractional scale', with a worked example at 1.5; the README points there.
 - 2026-12-21T23:56Z Added 2026-12-21 from the first run on real hardware (T351's log): when the usable area shrinks because a reserving surface arrives late, a window that no longer fits and that the person has not touched is fitted again once, by the same mechanism as at a change of scale. A window the person has moved or resized stays where they put it; whether those should move too stays a question for the owner.
+- 2026-12-21T23:59Z Coordinator (#1030), an addition from real hardware: on an Apple Silicon laptop the strip drew its first frame 5.5 s after the start, past T351's 2 s bound, so the first windows were placed against the whole screen and the Demo window's bottom sits behind the strip.
+  - Asked: when the usable area shrinks because a reserving surface arrives (or grows its zone), a window that no longer fits and that the person has not moved or resized is fitted again, once, by the same home and rule; a touched window stays; T351's READY rule unchanged.
+  - It fits the home mechanism as built (told the coordinator, #1037 or so). Checks first, in session_ready (case h).
