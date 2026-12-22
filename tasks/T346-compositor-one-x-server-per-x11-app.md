@@ -2,10 +2,10 @@
 id: T346
 title: Compositor: one X server per X11 app
 status: queued
-owner: unassigned agent
+owner: unassigned
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:10Z
+updated: 2026-12-22T04:58Z
 ---
 
 ## Goal
@@ -24,3 +24,7 @@ The X server's element on the image is the OS coordinator's, built against where
 - [ ] Two X11 apps run under our compositor on two X servers; a check shows that the first cannot list, read or send keys to the second's windows, and that copy and paste between them works through the compositor
 - [ ] Both outside readings before it merges (any local app reaches it), findings fixed test-first
 - [ ] The OS coordinator has the element's needs (version, options) and where it sits in the session
+
+## Log
+
+- 2026-12-22T04:58Z assigned: unassigned

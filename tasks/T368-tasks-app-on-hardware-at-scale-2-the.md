@@ -2,10 +2,10 @@
 id: T368
 title: Tasks app on hardware at scale 2: the list starts scrolled, its first row cut
 status: queued
-owner: unassigned agent
+owner: unassigned
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T23:58Z
+updated: 2026-12-22T04:58Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ Not known: whether it is the scale (2), or the slow start on that machine (the s
 ## Log
 
 - 2026-12-21T23:58Z The Mac coordinator checked: the dev apps' unit on that image does not set the inspect socket, so the tree cannot be read on the hardware. To be reproduced under the headless compositor at scale 2.
+- 2026-12-22T04:58Z assigned: unassigned

@@ -5,7 +5,9 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:36Z
+updated: 2026-12-22T05:31Z
+waiting: the owner
+preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
 
 ## Goal
@@ -26,6 +28,14 @@ Early means: what is true and cheap, nothing faked.
 
 A visual change: it is shown to the owner first, in the focused canvas and on the laptop, and its checks are written after the owner says the design is right.
 
+## Thread
+
+- 2026-12-22T04:46Z agent, iteration 1: The early menu bar, iteration 1: the Desktop prototype's black bar (28 pt, white at 90%), on a screen of the laptop's size (1463 by 915 points).
+  - At its start the focused app's name in semibold; at its end the battery and the clock ('Thu Jan 15 4:40 PM'), each 16 pt from the screen's edge. Nothing else is drawn: menus and status items come later, in the room left for them.
+  - Look at: the Case switch under the screen (no focused app, a long name, charging, low battery, no battery) and the Wallpaper switch; 'Menu bar: every case' shows them all on both wallpapers. The rounded area under the bar stands in for the compositor's corners (16 pt here).
+  - Two things not decided: the battery is the icon set's four steps (empty, low, medium, full) plus charging, not filled to its level, and has no percentage beside it; on power but not charging (full, or held at a charge limit) it shows its level's step.
+  - your turn: is the bar right as it is, or what to change (a percentage beside the battery, the clock's form, anything else)?
+
 ## Done when
 
 - [ ] A canvas entry shows the bar over fake data, and the task's preview opens it; the owner's remarks are answered in the task's thread.
@@ -43,3 +53,27 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - The laptop's framework is at 16fe7d76, before the localization package: the coordinator's ruling is to write the bar on main and try it on the laptop once the image takes the new pin.
   - The focus feed agreed with the compositor's agent (T431): a descriptor handed to shell pieces only (ROUGE_SHELL_FEED), JSON lines, the current focus first then one line a change.
   - Battery on the laptop: the generic power-supply files (type Battery, capacity, status), as the Mac coordinator read them.
+- 2026-12-22T04:46Z preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
+- 2026-12-22T04:46Z Canvas entries ready on kit/t430-menubar (203938f1): 'Menu bar: on the laptop's screen' (switches for the case and the wallpaper) and 'Menu bar: every case'.
+  - The piece: kit/apps/shell-menubar (id io.rouge.MenuBar), a ShellSurface 'menu-bar' at the top edge, thickness 28 (T390, merged from main), keyboard never.
+  - Controllers: useFocusedApp (the compositor's feed, T431), useClock and useBattery, both woken by one shared tick at each minute's start (minute.ts): the bar wakes once a minute.
+  - Checked: the type check of kit/ (tsc), and an off-screen render of both entries at scale 1 and 2, looked at (inks 16 pt from the edges, as the prototype).
+  - Preview set; iteration 1 posted. Waiting on the owner's answer in the thread.
+- 2026-12-22T04:46Z Iteration 1 is in the task's preview: the bar on a screen of the laptop's size, and every case side by side. The coordinator looked at its pictures before telling the owner: the prototype's black bar, the focused app's name at its start, the battery and the clock at its end.
+  - Accepted for the early version: our own apps' names come from a small table in the piece; any other app shows the id its window gives.
+  - Known limits: a plug-in or unplug shows within a minute; after a sleep the clock may show the old minute for up to a minute.
+- 2026-12-22T04:56Z The piece started on Linux, on the remote build machine: its bundle built from kit/t430-menubar (255 KiB, no warning), started as the only shell piece of our compositor, headless at 2560x400 pixels and scale 1.75 (the laptop's), pixman.
+  - The bar is drawn: 49 pixels of black (28 pt at 1.75) along the top, the clock at its end in the container's zone ('Tue Dec 22 4:55 AM'); no name (no feed yet) and no battery (none in the container), as expected.
+  - First frame 1118 ms after its start, drawn on llvmpipe.
+  - The compositor was a binary already on that machine (built 2026-12-21 14:51 UTC), older than main: it has no 'scale' request, so the usable area was not read; the reservation is for the behaviour check after the design.
+- 2026-12-22T04:56Z The piece starts on Linux: built on the remote build machine from the branch and started as the only shell piece of our compositor, headless, at the laptop's scale. The coordinator looked at its picture: 49 pixels of black along the top (28 points at 1.75) with the clock at its end; no name (no feed yet) and no battery (none on that machine), as expected. First frame 1.1 s after its start, on the software GPU.
+  - Not read there: the space it reserves (the compositor on that machine is an older build); that goes in the behaviour check after the owner's word.
+- 2026-12-22T05:03Z The compositor's side of the focus feed is on kit/t431-desktop-corners (df182928), not on main yet: the form agreed, a title cut at 512 characters and an app id at 255, the piece's end shut for writing. The bar's reader matches it (opened read-only, never writes).
+- 2026-12-22T05:25Z Feed security, kit side (T431, ruling 1b/1c), on kit/t431-feed-kit:
+  - Proof on Linux: Node v26 marks inherited descriptors close-on-exec at its own start, so no child of a piece held its display connection or the feed. But every child had WAYLAND_SOCKET and ROUGE_SHELL_FEED in its environment (the worker's copy).
+  - The check shell-feed, seen failing at 7d5f4713 (5 failures: the variables in every child, and the feed read by a piece that does not declare it).
+  - The fix at 0561db82: the launcher takes both in the main thread (close-on-exec natively, the feed's variable removed, neither in the worker's environment); kit.readsShellFeed writes feed = yes; shellFeed() in @rouge-kit/react gives the number. Checks running on the remote machine.
+- 2026-12-22T05:31Z Feed security fix, kit/t431-feed-kit 0561db82:
+  - On the remote machine: shell-feed passes all 12 (no variable and no descriptor in a child early and late, both close-on-exec in the piece, the feed only through shellFeed() and only when declared); shell passes; the CLI's unit tests 12 of 12.
+  - The full workflow run (with x86_64 and macOS) started.
+  - On the bar's branch, d3e9e607: the code says the focused app's id is a claim, drawn in a text element of its own.

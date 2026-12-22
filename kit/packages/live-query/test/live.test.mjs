@@ -1,0 +1,436 @@
+// Live queries (src/index.ts): the write path's transactions (T394), what identifies a query
+// (T393), and one click giving one consistent next render (T396). The source is compiled with
+// esbuild first (Node's type stripping refuses its parameter properties), and hooks are drawn
+// with react-test-renderer: no native host.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { build } from "esbuild";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { DatabaseSync } from "node:sqlite";
+import { Component, Fragment, Profiler, createElement as h, useLayoutEffect } from "react";
+import { act, create } from "react-test-renderer";
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+// Inside the package (gitignored by node_modules), so `react` resolves from kit's node_modules.
+mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursive: true });
+const dir = mkdtempSync(fileURLToPath(new URL("../node_modules/.test-", import.meta.url)));
+process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
+await build({
+  stdin: {
+    contents: 'export * from "./src/index.ts"; export { openSqliteSync } from "@rouge-kit/react/platform";',
+    resolveDir: fileURLToPath(new URL("..", import.meta.url)),
+    loader: "ts",
+  },
+  outfile: join(dir, "live.mjs"),
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  external: ["react", "react/*", "bun:sqlite", "bun:jsc", "node:*"],
+  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
+  logLevel: "error",
+});
+const { LiveDb, setDb, useLiveQuery, openSqliteSync } = await import(pathToFileURL(join(dir, "live.mjs")).href);
+
+const ITEMS = "CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT); CREATE TABLE other (id INTEGER PRIMARY KEY);";
+const count = (db, table = "items") => db.raw.get(`SELECT count(*) AS n FROM ${table}`).n;
+
+/** A database in memory, its statements seen: `execs` lists what went through `exec`, and a
+ *  query whose SQL is in `failing` throws when it runs. */
+function database(schema = ITEMS) {
+  const raw = openSqliteSync(":memory:");
+  const execs = [];
+  const failing = new Set();
+  const db = new LiveDb({
+    ...raw,
+    all: (sql, params) => {
+      if (failing.has(sql)) {
+        throw new Error(`refresh failed: ${sql}`);
+      }
+      return raw.all(sql, params);
+    },
+    exec: (sql) => {
+      execs.push(sql);
+      raw.exec(sql);
+    },
+  });
+  db.raw.exec(schema);
+  return { db, execs, failing };
+}
+
+/** Draws `element` over `db`; returns the renderer. */
+function draw(db, element) {
+  setDb(db);
+  let r;
+  act(() => { r = create(element); });
+  return r;
+}
+
+const insert = (db, name) => db.run("INSERT INTO items (name) VALUES (?)", [name], ["items"]);
+
+// T394: transactions.
+
+test("a transaction after a failed begin opens its own, rolls back on error, and later edits publish", () => {
+  const file = join(dir, "locked.db");
+  const db = new LiveDb(openSqliteSync(file));
+  db.raw.exec(ITEMS);
+  // Another connection holds the write lock: BEGIN IMMEDIATE fails at once.
+  const other = new DatabaseSync(file);
+  other.exec("BEGIN IMMEDIATE");
+  assert.throws(() => db.transaction(() => insert(db, "never")), /locked|busy/i);
+  other.exec("ROLLBACK");
+  other.close();
+
+  const e = db.entry("SELECT id, name FROM items", [], ["items"]);
+  let calls = 0;
+  const off = db.subscribe(e, () => calls++);
+  assert.throws(() => db.transaction(() => { insert(db, "abandoned"); throw new Error("abandoned"); }), /abandoned/);
+  assert.equal(count(db), 0, "the failed transaction's write was rolled back");
+  assert.equal(calls, 0, "a rollback publishes nothing");
+
+  db.transaction(() => insert(db, "kept"));
+  assert.equal(calls, 1, "the next transaction publishes once, after its commit");
+  assert.deepEqual(e.result.map((r) => r.name), ["kept"]);
+  off();
+  db.raw.close();
+});
+
+test("a failure in the transaction or at its commit rolls back, throws, and publishes nothing", () => {
+  const { db, execs } = database(`
+    CREATE TABLE parent (id INTEGER PRIMARY KEY);
+    CREATE TABLE child (id INTEGER PRIMARY KEY, parent INTEGER REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED);`);
+  const e = db.entry("SELECT id FROM child", [], ["child"]);
+  let calls = 0;
+  db.subscribe(e, () => calls++);
+  // The foreign key is checked at COMMIT, which fails and leaves the transaction open.
+  assert.throws(() => db.transaction(() => db.run("INSERT INTO child (parent) VALUES (9)", [], ["child"])), /FOREIGN KEY/);
+  assert.equal(execs.at(-1), "ROLLBACK");
+  assert.equal(count(db, "child"), 0);
+  assert.throws(() => db.transaction(() => { db.run("INSERT INTO child (parent) VALUES (NULL)", [], ["child"]); throw new Error("in the transaction"); }), /in the transaction/);
+  assert.equal(count(db, "child"), 0);
+  assert.equal(calls, 0);
+  // Nested transactions are one: an error inside rolls back the outer one.
+  assert.throws(() => db.transaction(() => {
+    db.run("INSERT INTO child (parent) VALUES (NULL)", [], ["child"]);
+    db.transaction(() => { throw new Error("nested"); });
+  }), /nested/);
+  assert.equal(count(db, "child"), 0);
+  db.transaction(() => db.run("INSERT INTO child (parent) VALUES (NULL)", [], ["child"]));
+  assert.equal(calls, 1);
+  assert.equal(e.result.length, 1);
+});
+
+test("a refresh that fails after a commit: the write stands, its caller gets its value, the other readers their update", () => {
+  const { db, execs, failing } = database();
+  const listed = db.entry("SELECT id, name FROM items", [], ["items"]);
+  const counted = db.entry("SELECT count(*) AS n FROM items", [], ["items"]);
+  let listedCalls = 0;
+  let countedCalls = 0;
+  db.subscribe(listed, () => listedCalls++);
+  db.subscribe(counted, () => countedCalls++);
+  failing.add(counted.sql);
+
+  assert.equal(db.transaction(() => { insert(db, "a"); return 42; }), 42);
+  assert.equal(count(db), 1, "saved once");
+  assert.ok(!execs.includes("ROLLBACK"), "no rollback after the commit");
+  assert.equal(listedCalls, 1);
+  assert.equal(listed.result.length, 1);
+  assert.equal(countedCalls, 1, "the failing query's readers are told");
+  assert.match(String(counted.error), /refresh failed/);
+  assert.equal(counted.result[0].n, 0, "its last good result is kept");
+
+  // The same through `run` outside a transaction.
+  assert.equal(insert(db, "b").changes, 1);
+  assert.equal(count(db), 2);
+  assert.equal(listed.result.length, 2);
+  assert.equal(countedCalls, 2);
+
+  // The next refresh that works clears the error.
+  failing.clear();
+  db.transaction(() => insert(db, "c"));
+  assert.equal(counted.error, undefined);
+  assert.equal(counted.result[0].n, 3);
+  assert.equal(countedCalls, 3);
+  assert.equal(listedCalls, 3);
+});
+
+test("a hook whose refresh fails throws to its own reader; the others draw the write", () => {
+  const { db, failing } = database();
+  class Boundary extends Component {
+    state = { error: undefined };
+    static getDerivedStateFromError(error) { return { error }; }
+    render() { return this.state.error ? h("failed", { message: this.state.error.message }) : this.props.children; }
+  }
+  const List = () => h("list", { names: useLiveQuery("SELECT id, name FROM items", [], ["items"]).map((r) => r.name).join() });
+  const Count = () => h("count", { n: useLiveQuery("SELECT count(*) AS n FROM items", [], ["items"])[0].n });
+  const r = draw(db, h(Fragment, null, h(List), h(Boundary, null, h(Count))));
+  failing.add("SELECT count(*) AS n FROM items");
+  const consoleError = console.error;
+  console.error = () => {}; // React reports the caught error
+  let value;
+  try {
+    act(() => { value = db.transaction(() => { insert(db, "a"); return "saved"; }); });
+  } finally {
+    console.error = consoleError;
+  }
+  assert.equal(value, "saved");
+  const [list, failed] = r.toJSON();
+  assert.equal(list.props.names, "a");
+  assert.equal(failed.type, "failed");
+  assert.match(failed.props.message, /refresh failed/);
+  act(() => r.unmount());
+});
+
+// T393: a query is its SQL, its parameters and its tables.
+
+const COUNTS = "CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT); CREATE VIEW counts_view AS SELECT 1 AS id, count(*) AS n FROM items;";
+const COUNT_SQL = "SELECT id, n FROM counts_view";
+const NARROW = ["counts_view"];
+const WIDE = ["counts_view", "items"];
+
+/** Draws readers of COUNT_SQL with the given tables; `seen[name]` is what each drew last. */
+function readers(db, lists) {
+  const seen = {};
+  const Reader = (props) => {
+    seen[props.name] = useLiveQuery(COUNT_SQL, [], props.tables)[0].n;
+    return null;
+  };
+  const tree = (ls) => h(Fragment, null, ...Object.entries(ls).map(([name, tables]) => h(Reader, { key: name, name, tables })));
+  const r = draw(db, tree(lists));
+  return { seen, r, update: (ls) => act(() => r.update(tree(ls))) };
+}
+
+for (const [order, lists] of [["narrow first", { narrow: NARROW, wide: WIDE }], ["wide first", { wide: WIDE, narrow: NARROW }]]) {
+  test(`two readers of one query with different tables: each refreshes on its own tables (${order})`, () => {
+    const { db } = database(COUNTS);
+    const { seen, r } = readers(db, lists);
+    act(() => { insert(db, "a"); });
+    assert.equal(seen.wide, 1, "the reader that named items sees the write");
+    assert.equal(seen.narrow, 0, "the reader that did not name items is not refreshed by it");
+    act(() => r.unmount());
+  });
+}
+
+test("changing the tables of a mounted reader subscribes it to the new ones", () => {
+  const { db } = database(COUNTS);
+  const { seen, r, update } = readers(db, { reader: NARROW });
+  update({ reader: WIDE });
+  act(() => { insert(db, "a"); });
+  assert.equal(seen.reader, 1);
+  update({ reader: NARROW });
+  const narrow = seen.reader;
+  act(() => { insert(db, "b"); });
+  assert.equal(seen.reader, narrow, "back on its narrow list, it no longer follows items");
+  act(() => r.unmount());
+});
+
+test("equal queries with equal tables share one entry, whatever the tables' order; one unmounting leaves the rest", async () => {
+  const { db } = database(COUNTS);
+  const runs = db.stats.queryRuns;
+  const { seen, update, r } = readers(db, { a: WIDE, b: ["items", "counts_view", "items"], c: NARROW });
+  assert.equal(db.stats.queryRuns - runs, 2, "one run for a and b, one for c");
+  act(() => { insert(db, "a"); });
+  assert.equal(db.stats.queryRuns - runs, 3, "a write to items re-runs the shared entry once");
+  assert.deepEqual(seen, { a: 1, b: 1, c: 0 });
+
+  update({ b: ["items", "counts_view", "items"], c: NARROW });
+  await Promise.resolve(); // an entry left without readers goes in a microtask
+  act(() => { insert(db, "b"); });
+  assert.equal(seen.b, 2, "b still follows items after a unmounted");
+  update({ b: ["items", "counts_view", "items"] });
+  await Promise.resolve();
+  act(() => { db.run("DELETE FROM items", [], ["items", "counts_view"]); });
+  assert.equal(seen.b, 0, "b still follows its tables after c unmounted");
+  act(() => r.unmount());
+});
+
+test("an entry dropped after its last reader left does not take a newer entry of the same key with it", async () => {
+  const { db } = database(COUNTS);
+  const e = db.entry(COUNT_SQL, [], WIDE);
+  // Two unsubscriptions of the same entry queue two checks; between them the entry is dropped
+  // and a new one made and subscribed.
+  db.subscribe(e, () => {})();
+  let fresh;
+  let calls = 0;
+  queueMicrotask(() => {
+    fresh = db.entry(COUNT_SQL, [], WIDE);
+    db.subscribe(fresh, () => calls++);
+  });
+  db.subscribe(e, () => {})();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.notEqual(fresh, e);
+  insert(db, "a");
+  assert.equal(calls, 1);
+  assert.equal(fresh.result[0].n, 1);
+});
+
+// Between a render and its subscription (T396): an entry made by a render is dropped in a
+// microtask unless someone subscribed, and a subscription that comes later finds the current
+// result.
+
+const LIST_SQL = "SELECT id, name FROM items ORDER BY id";
+const COUNT_ITEMS_SQL = "SELECT count(*) AS n FROM items";
+const names = (rows) => rows.map((r) => r.name).join();
+
+test("an entry made by a render that nobody subscribed to is dropped, and costs no run after", async () => {
+  const { db } = database();
+  db.entry(LIST_SQL, [], ["items"]);
+  await Promise.resolve();
+  const runs = db.stats.queryRuns;
+  insert(db, "a");
+  assert.equal(db.stats.queryRuns, runs);
+});
+
+test("a subscription after its entry was dropped re-attaches it, and re-runs it only if its tables were written since", async () => {
+  const { db } = database();
+  const rendered = db.entry(LIST_SQL, [], ["items"]);
+  await Promise.resolve();
+  db.run("INSERT INTO other DEFAULT VALUES", [], ["other"]);
+  let runs = db.stats.queryRuns;
+  let calls = 0;
+  const off = db.subscribe(rendered, () => calls++);
+  assert.equal(db.stats.queryRuns, runs, "no write to items since its run");
+  insert(db, "a");
+  assert.equal(calls, 1);
+  assert.equal(names(db.current(rendered)), "a");
+  off();
+  await Promise.resolve();
+
+  const again = db.entry(LIST_SQL, [], ["items"]);
+  await Promise.resolve();
+  insert(db, "b"); // while no entry of that key is kept
+  runs = db.stats.queryRuns;
+  db.subscribe(again, () => calls++);
+  assert.equal(db.stats.queryRuns - runs, 1, "re-run once, as it subscribes");
+  assert.equal(names(db.current(again)), "a,b");
+});
+
+test("a late subscription to an entry whose last reader left goes to the entry now under its key", async () => {
+  const { db } = database();
+  const first = db.entry(LIST_SQL, [], ["items"]);
+  const offFirst = db.subscribe(first, () => {});
+  const rendered = db.entry(LIST_SQL, [], ["items"]);
+  offFirst();
+  await Promise.resolve();
+  const current = db.entry(LIST_SQL, [], ["items"]);
+  db.subscribe(current, () => {});
+  let calls = 0;
+  db.subscribe(rendered, () => calls++);
+  insert(db, "a");
+  assert.equal(calls, 1);
+  assert.equal(names(db.current(rendered)), "a");
+});
+
+test("a write by another process between a render and its subscription is seen", async () => {
+  const file = join(dir, "external.db");
+  const db = new LiveDb(openSqliteSync(file));
+  db.raw.exec(ITEMS);
+  const stop = db.watchExternal(file);
+  try {
+    const rendered = db.entry(LIST_SQL, [], ["items"]);
+    await Promise.resolve();
+    const other = new DatabaseSync(file);
+    other.exec("INSERT INTO items (name) VALUES ('elsewhere')");
+    other.close();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    db.subscribe(rendered, () => {});
+    assert.equal(names(db.current(rendered)), "elsewhere");
+  } finally {
+    stop();
+    db.raw.close();
+  }
+});
+
+test("two queries of one table that select different columns keep their rows' identity", () => {
+  const { db } = database();
+  insert(db, "a");
+  const full = db.entry(LIST_SQL, [], ["items"]);
+  const ids = db.entry("SELECT id FROM items ORDER BY id", [], ["items"]);
+  db.subscribe(full, () => {});
+  db.subscribe(ids, () => {});
+  const [row] = full.result;
+  const [idRow] = ids.result;
+  insert(db, "b");
+  assert.equal(full.result[0], row);
+  assert.equal(ids.result[0], idRow);
+});
+
+// T396: one click, one consistent next render.
+
+/** A window of three controllers: two read the same list, one the count. Every render of each
+ *  is logged with what it drew, and every commit of the window with what was on screen then. */
+function drawWindow(db) {
+  const renders = [];
+  const commits = [];
+  const shown = {};
+  const useList = () => useLiveQuery(LIST_SQL, [], ["items"]).map((r) => r.name).join();
+  const useCount = () => useLiveQuery(COUNT_ITEMS_SQL, [], ["items"])[0].n;
+  const Part = (props) => {
+    const value = props.use();
+    renders.push(`${props.name}=${value}`);
+    useLayoutEffect(() => { shown[props.name] = value; });
+    return h("part", { name: props.name, value });
+  };
+  const onRender = () => commits.push({ ...shown });
+  const r = draw(db, h(Profiler, { id: "window", onRender },
+    h(Part, { name: "first", use: useList }),
+    h(Part, { name: "second", use: useList }),
+    h(Part, { name: "count", use: useCount })));
+  return { r, renders, commits };
+}
+
+test("a click that inserts two rows in one transaction: one publish, one render of each reader, all showing both", () => {
+  const { db } = database();
+  const runs = db.stats.queryRuns;
+  const { r, renders, commits } = drawWindow(db);
+  assert.equal(db.stats.queryRuns - runs, 2, "the two identical lists share one initial query; the count is the other");
+  const publishes = db.stats.publishes;
+  renders.length = 0;
+  commits.length = 0;
+
+  act(() => { db.transaction(() => { insert(db, "a"); insert(db, "b"); }); });
+  assert.equal(db.stats.publishes - publishes, 1, "one publish for the commit");
+  assert.equal(db.stats.queryRuns - runs, 4, "one re-run of the shared list, one of the count");
+  assert.deepEqual(renders, ["first=a,b", "second=a,b", "count=2"], "one render of each reader, each with both rows");
+  assert.deepEqual(commits, [{ first: "a,b", second: "a,b", count: 2 }], "one commit of the window, with both rows everywhere");
+  act(() => r.unmount());
+});
+
+test("a rollback exposes nothing and an unrelated write leaves the readers alone", () => {
+  const { db } = database();
+  const { r, renders, commits } = drawWindow(db);
+  const runs = db.stats.queryRuns;
+  const publishes = db.stats.publishes;
+  renders.length = 0;
+  commits.length = 0;
+  act(() => {
+    assert.throws(() => db.transaction(() => { insert(db, "a"); insert(db, "b"); throw new Error("rolled back"); }), /rolled back/);
+  });
+  act(() => { db.run("INSERT INTO other DEFAULT VALUES", [], ["other"]); });
+  assert.deepEqual(renders, []);
+  assert.deepEqual(commits, []);
+  assert.equal(db.stats.queryRuns, runs, "no query re-ran");
+  assert.equal(db.stats.publishes - publishes, 1, "the unrelated write published, to no reader");
+  assert.equal(count(db), 0);
+  act(() => r.unmount());
+});
+
+test("a reader mounted across a commit draws the current result", () => {
+  const { db } = database();
+  let drawn;
+  const Reader = () => {
+    drawn = useLiveQuery(LIST_SQL, [], ["items"]).map((x) => x.name).join();
+    return null;
+  };
+  // The writer's layout effect commits after the reader rendered and before it subscribed.
+  const Writer = () => {
+    useLayoutEffect(() => { db.transaction(() => insert(db, "a")); }, []);
+    return null;
+  };
+  const r = draw(db, h(Fragment, null, h(Reader), h(Writer)));
+  assert.equal(drawn, "a");
+  act(() => r.unmount());
+});

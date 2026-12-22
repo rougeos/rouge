@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T04:25Z
+updated: 2026-12-22T04:37Z
 ---
 
 ## Goal
@@ -128,3 +128,4 @@ Lean: 1
 - 2026-12-22T04:15Z Found while writing the review's checks: the self-test's total lost the T265 checks' failures (an augmented assignment read the count before they ran), so a failing T265 check printed FAILED but the lint job still passed. Fixed; the total now counts them.
 - 2026-12-22T04:22Z Review round: checks for R1-R10 written first in the self-test; on stage A's code 37 of 49 failed (list in the report). Fixes in: all pass, self-test 0 failed. B5 changed: later version published as an index of two architectures; record closed only after it runs.
 - 2026-12-22T04:25Z Review fixes committed and origin/main merged; self-tests pass (rouge-update, lab-tag, ci-plan). 4 base runs in progress: waiting 10 minutes before the full-run push (T424 rule).
+- 2026-12-22T04:37Z Per the coordinator: main not merged for the fix round. Selective run [updates] [lint] on 6af3fd08: run 50973603258. The full run waits for main's kernel images (run 50971688714) and the spacing check.

@@ -139,8 +139,8 @@ lines are REPORT lines and carry the ratio beside their figures.
 | Run | arm64 | macOS | x86_64 |
 | --- | --- | --- | --- |
 | push to `main` | always | always | always; the coordinator reads it as before |
-| push to a `kit/` branch | when the branch changes, against `main`, a file of the workflow's own paths, or its head commit holds one of the words below (otherwise nothing runs: below) | when the branch changes, against `main`, a file of the macOS list below, or the head commit's message holds `[macos]` | when the branch changes a file of the x86_64 list below, or the head commit's message holds `[x86_64]` |
-| started by hand (`ci x86`, `ci macos`, `ci all`, or the Actions page with the boxes ticked) | always | when ticked | when ticked |
+| push to a `kit/` branch | when the branch changes, against `main`, a file of the workflow's own paths, or its head commit holds one of the words below (otherwise nothing runs: below) | when the branch changes, against `main`, a file of the macOS list below, or the head commit's message holds `[macos]` | when the branch changes a file of the x86_64 list below, or the head commit's message holds `[x86_64]`; then only after every arm64 test job has passed (below), or at once with `[x86_64-now]` |
+| started by hand (`ci x86`, `ci macos`, `ci all`, or the Actions page with the boxes ticked) | always | when ticked | when ticked, after the arm64 tests have passed |
 
 A run on a branch that changes nothing of kit against `main` builds and checks nothing (T375). A
 push's path filter reads the files of the push, and a merge of `main` into a branch brings
@@ -194,9 +194,24 @@ workflow's own token, not the agents' shared budget). Its lists:
 If the comparison cannot be read, or lists 300 files or more, all of them run. The run's summary page
 says which reason applied to each.
 
+**x86_64 after arm64, on a branch** (T417). When a branch's run has the x86_64 jobs, they start
+only once every arm64 test job (conformance, unit-pictures and the three behaviour shards) has
+passed: the job `build (x86_64, after arm64)` needs them, and its own test jobs follow it. A red
+arm64 run starts no x86_64 job. `[x86_64-now]` in the head commit's message asks for x86_64 at
+once, beside arm64, as before (the job `build (x86_64)` and its tests); it also counts as asking
+for x86_64. On `main` nothing changes: `build (x86_64)` starts at once, and the branch's jobs are
+skipped. Why: in the three hours the weekly review read (T389, 2026-12-22), kit used 2,397
+job-minutes, x86_64 1,067 of them; on branches x86_64 was 791, and 331 of those were in five red
+runs where every x86_64 job failed exactly as arm64 had, while holding five or six runners
+each at the hours when jobs waited 10 to 17 minutes for one. What it costs: a branch that
+changes the lock files sees x86_64 about 15 to 18 minutes later than before (after the arm64
+verdict, then its own build and tests). The two x86_64 paths have separate test jobs, with the
+same names, because a job that needed both builds would wait on `main` for the second one's
+condition, which GitHub reads only when the arm64 tests have ended.
+
 To ask for them on a branch whose change matters in a way the lists miss (code under
 `#[cfg(target_arch)]`, an `unsafe` layout, a native dependency, something only macOS's linker
-sees), either put `[x86_64]` or `[macos]` in the commit message before pushing (no second run), or
+sees), either put `[x86_64]` (after arm64), `[x86_64-now]` (at once) or `[macos]` in the commit message before pushing (no second run), or
 run `kit/tests/tools/ci x86` (or `macos`, or `all`) after the push: it starts a run of the branch
 with those jobs, which replaces the run in progress on the branch (the two share its
 concurrency group). On `main` nothing changes: a run in progress is never cancelled, and only one
@@ -204,7 +219,8 @@ waits behind it.
 
 `ci status` and `ci wait` read a run without x86_64 jobs or without the macOS job as complete:
 they count the arm64 and macOS jobs, as before (a skipped job has ended), and say in one line
-what was not run. The shard guard (`behaviour
+what was not run (and, for x86_64, when the reason is a failed arm64 test). A skipped x86_64 job
+is not listed: of the two x86_64 paths, one is always skipped. The shard guard (`behaviour
 (arm64)`) checks the arm64 shards, which run in every run; each x86_64 shard, when it runs,
 reports its own counts. The task tool does not read runs.
 
@@ -288,6 +304,7 @@ seconds either way; x86_64 gives the same order):
 | `assistive`, `images`, `pictures`, `dialogs`, `spelling`, `patches` | 1 or 2 each | 3, except `patches` (2) |
 | `template` (the template app, then an app made from it by `kit-react create`, built and checked; T244, added after the measure) | about 15 on the remote machine | 3 |
 | `start-failures` (a start that cannot load its app ends at once, and the launcher bundled into one file as the image has it starts an app; T384, added after the measure) | about 12 on the remote machine (5 of them working starts left running) | 3 |
+| `live-query` (one click drawn whole in the next frame by every live query that reads it, T396, added after the measure) | 14 on the remote machine, the suite's builds of the test apps included | 3 |
 
 The parts that use our compositor (`painter`, `shape`, `patches`, `focus-at-start`) stay in
 shard 2, the one job that fetches it, so it is fetched once. Shard 2 then holds about 590 s of
@@ -302,7 +319,9 @@ shards the last jobs of a run: shard 1 was 12m04s and ended runs, against 10m10s
 stays the longest by about a minute. Of its parts only `worker` (23 s) moves without
 overshooting another shard, for about 20 s; the rest is `main`, `menus` and `tables` in one
 process (behaviour.py), `prototypes`, `prototypes-settled` and `tasks` (1m29s). A new part goes
-in shard 3, or in 2 if it needs the compositor.
+in shard 3, or in 2 if it needs the compositor. The parts that came to `main` meanwhile were
+placed by their times in `main`'s run 50980107498: `flick` (12 s) and `window-size` (4 s), which
+need the compositor, in shard 2; `start-failures` (6 s) and `live-query` (3 s) in shard 3.
 
 T359 also cut the caret checks' time without changing what they check. They had sent their
 keys one call a key, each followed by a fixed 0.25 s: 408 keys in the selection's shape alone.

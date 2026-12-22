@@ -1,11 +1,11 @@
 ---
 id: T328
 title: Rebase rougeos/linux-apple onto upstream aurora-silicon/linux
-status: queued
-owner: coordinator
+status: in-progress
+owner: mac-coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-22T04:25Z
+updated: 2026-12-22T04:55Z
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ Tracks the recurring rebase cadence agreed with the owner (same model as rougeos
   - Sequencing: land Stages B and C on 7.3.9 first, then execute T328 onto dist-7.4.0-aurora2 (or latest 7.4.x point release) on branch rouge-apple-7.4 with full pre-push D193 reading, old tags preserved, kernel-check, CI variant build, and M1 HIL gate.
 - 2026-12-22T04:25Z OS coordinator merged generic Linux 7.4 onto main (060b55f9, notice #1408).
   - When rebasing rougeos/linux-apple onto 7.4, check the two junction expected-list options dropped in linux.bst and drop vub300 from os/files/variants/apple/initramfs-required.
+- 2026-12-22T04:55Z started
