@@ -2,10 +2,10 @@
 id: T194
 title: Desktop: overlays for a system change (volume, brightness and the like)
 status: in-progress
-owner: overlays agent
+owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T13:40Z
+updated: 2026-12-22T13:47Z
 ---
 
 ## Goal
@@ -94,3 +94,5 @@ Lean: 2
 - 2026-12-22T13:40Z answered: option 2 (Yes for volume and brightness; show me the other four in that form first); Also: we will need to build this as a unified system with the now playing, as they are mutually exclusive.
 - 2026-12-22T13:40Z The owner answered, 2026-12-22T13:40Z: option 2, "Yes for volume and brightness; show me the other four in that form first", and added: "Also: we will need to build this as a unified system with the now playing, as they are mutually exclusive."
   - So: the pill that grows out of the bar with the now-playing motion is the overlay for volume and brightness. The other four (keyboard light, microphone, output device, caps lock) are shown in that form in a design round before they are accepted. And the overlay and the now-playing indicator become one system, one thing in the bar's center that is either the one or the other: that is designed in the same round, before the real piece is built.
+- 2026-12-22T13:47Z assigned: t194-overlays
+- 2026-12-22T13:47Z Design round started (overlays and now playing as one): branch kit/t194-unified-overlays from origin/main (b24ca6d9); a new entry in kit/apps/prototypes/desktop/.

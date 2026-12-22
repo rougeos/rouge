@@ -5,7 +5,9 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:46Z
+updated: 2026-12-22T13:52Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -17,6 +19,34 @@ Behind it is the owner's requirement for Files (2026-12-16): "As much as possibl
 Today the framework has neither. Closing an app's last window ends its process, after its closing handlers (T432). Starting an app a second time starts a second process. Nothing lets a running app be asked to open a window.
 
 This task is the design first, then the smallest build the Files work can stand on.
+
+## Choice
+
+The design for Files staying alive after its last window, and a launch reaching the running app, is written: kit/docs/proposals/app-lifetime.md on main.
+
+In short: the whole Files process stays (about 36 MB plus its cache, about 18 MB more than a small helper would hold), a window comes back in 1 to 6 ms instead of a cold start (about 0.8 s on the image), and a launch reaches the running app over the session bus.
+
+Six points are yours. My lean for each:
+
+(1) Files starts at sign-in, windowless, so that even the first window is instant. (Or: on first use.)
+
+(2) Only Files may stay running with no window and no indicator, for now; others are added by name when they need it. (Or: every app of ours in the image.)
+
+(3) When memory runs short, a windowless system app is ended without asking, before any dialog: it holds no unsaved work and comes back on the next launch. (Or: listed in the dialog like any app.)
+
+(4) A window that opens without the person having asked for it (no activation token) opens without the keyboard and asks for attention; it never takes the keyboard from where you are typing. Today every new window takes it. This also changes what other toolkits' apps do. (Or: as today.)
+
+(5) Every app of ours is one process with several windows, and a second launch reaches the first, as on macOS. (Or: only the apps that run without a window.)
+
+(6) Files has no Quit, like Finder; closing its windows is enough. (Or: Quit like any app.)
+
+Is that the direction?
+
+1. Yes to all six leans: build it
+2. Yes, with changes (I'll say which)
+3. Not yet: I have questions on the design
+
+Lean: 1
 
 ## Done when
 
@@ -60,3 +90,6 @@ This task is the design first, then the smallest build the Files work can stand 
 - 2026-12-22T13:46Z The design is on main (1b3768af): kit/docs/proposals/app-lifetime.md, read by the coordinator (its summary, who may stay alive, what the measurements point to, several windows, who can call a resident app, focus, and the owner's questions).
   - The agent corrected its first figures: like for like, a kept process with no window and no cache holds 35.5 MB private when started with two allocator arenas (88 MB without), against 17.0 MB for a bare helper; a cache of 10,000 entries adds about 18 MB to either. So keeping the whole process costs about 18 MB, not 55. Reopening a window: 1.3 to 5.9 ms. All measured in a container on the remote machine, drawing on the CPU; nothing on a GPU or on the image yet.
   - Its six questions go to the owner in one question, each with the coordinator's lean.
+- 2026-12-22T13:46Z asked: The design for Files staying alive after its last window, and a launch reaching the running app, is written: kit/docs/proposals/app-lifetime.md on main. In short: the whole Files process stays (about 36 MB plus its cache, about 18 MB more than a small helper would hold), a window comes back in 1 to 6 ms instead of a cold start (about 0.8 s on the image), and a launch reaches the running app over the session bus. Six points are yours. My lean for each: (1) Files starts at sign-in, windowless, so that even the first window is instant. (Or: on first use.) (2) Only Files may stay running with no window and no indicator, for now; others are added by name when they need it. (Or: every app of ours in the image.) (3) When memory runs short, a windowless system app is ended without asking, before any dialog: it holds no unsaved work and comes back on the next launch. (Or: listed in the dialog like any app.) (4) A window that opens without the person having asked for it (no activation token) opens without the keyboard and asks for attention; it never takes the keyboard from where you are typing. Today every new window takes it. This also changes what other toolkits' apps do. (Or: as today.) (5) Every app of ours is one process with several windows, and a second launch reaches the first, as on macOS. (Or: only the apps that run without a window.) (6) Files has no Quit, like Finder; closing its windows is enough. (Or: Quit like any app.) Is that the direction? (1: Yes to all six leans: build it; 2: Yes, with changes (I'll say which); 3: Not yet: I have questions on the design)
+- 2026-12-22T13:51Z The base system's coordinator ran the four image checks (T512) on its test machine: all four yes. Its two findings go into the design's section 4, by the agent: an app's name on the session bus can be taken by another program of the same person before the app starts, and a sandboxed caller's identity is its proxy's, inside the app's scope.
+- 2026-12-22T13:52Z Proposal updated with T512's checks on the image and two findings of the base system's coordinator (a bus name taken first by another program; a sandboxed caller seen as its proxy), at a0122701. Waiting for the owner's answer before any build.

@@ -5,8 +5,9 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:45Z
-blocked: Waiting for the owner's word on the bar's design in the thread (iterations 1 and 2: the battery's percentage, its icon's steps, the clock's form). The laptop trial waits for the image with desktop pin aa58988a.
+updated: 2026-12-22T13:52Z
+blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
+waiting: the owner
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
 
@@ -42,6 +43,14 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
 - 2026-12-22T13:45Z owner: - We'll need an equivalent of the Apple menu all the way to the left.
   - Let's try a battery icon with a fill bar inside rather than discrete steps. Also, that icon is very small, let's see more icons from the same set next to it (Wifi/Sound) to judge if the scale is right.
 - 2026-12-22T13:45Z agent, state: seen
+- 2026-12-22T13:46Z agent, state: Working on it: a system menu at the far left, a battery with a fill bar, and Wi-Fi and sound beside it in the canvas to judge the scale.
+- 2026-12-22T13:50Z agent, iteration 3: System menu, battery and the icons' scale, in "Menu bar: on the laptop's screen":
+  - System menu: a mark at the far left, before the app's name. We have no mark of our own, so the System menu knob switches among five from the same icon set (hexagon, circle dot, aperture, flower, asterisk). It opens nothing yet. What should it hold? About this computer, settings, sleep, restart, shut down, lock, log out?
+  - Battery: a body with a bar inside, filled to the level. When charging, a bolt is cut through it. Try the Case knob: Charging (46%), Full, Low (8%).
+  - Scale: Wi-Fi and sound sit beside the battery, from the same set (canvas only; the bar has no such items yet). The Icon size knob gives 16 pt (the prototype's), 18 and 20.
+  - Waiting for: which mark, which size, and whether the battery reads right.
+- 2026-12-22T13:51Z agent: One note on the system menu: the five marks are stand-ins from the icon set. A real mark of our own would be its own design task, not part of this bar.
+- 2026-12-22T13:52Z agent: Added one entry, "Menu bar: battery levels": the battery at 0, 5, 20, 50 and 100%, charging and not, at 16, 18 and 20 pt, to compare the sizes side by side.
 
 ## Done when
 
@@ -123,3 +132,18 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - the compositor restarted, since the folders are read at its start; its log names the piece menu-bar and its feed.
   - What the owner should see: a black bar 28 points high across the top, windows placed below it, the focused app's name at its start (Tasks, Demo; any other app by its id), the battery and the date and time at its end.
   - Ending the trial: remove the piece file, its folder and the bundle, then restart the compositor. /etc and /run are rebuilt at every boot anyway.
+- 2026-12-22T13:46Z started
+- 2026-12-22T13:46Z Owner, in the thread, 2026-12-22:
+  - "We'll need an equivalent of the Apple menu all the way to the left."
+  - "Let's try a battery icon with a fill bar inside rather than discrete steps. Also, that icon is very small, let's see more icons from the same set next to it (Wifi/Sound) to judge if the scale is right."
+  - Working on iteration 3.
+- 2026-12-22T13:50Z Iteration 3 pushed (8bd6ae9e, [skip ci]):
+  - system menu's mark at the far left (knob: five of the icon set's; opens nothing yet);
+  - battery drawn here as one glyph on the set's battery: a bar filled to the level, a bolt cut through it when charging (the set has only four steps);
+  - Wi-Fi and sound beside it in the canvas only, icon size knob 16/18/20.
+  - Checked: tsc clean; off-screen render of both entries looked at.
+- 2026-12-22T13:50Z blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
+- 2026-12-22T13:52Z Battery glyph read at 1x, as the coordinator asked (0, 5, 20, 50, 100%, charging and not, at 16, 18 and 20 pt):
+  - with the narrowest bar at 0.75 units, 5% could not be told from 0%; raised to 1.5 units (one pixel at 16 pt and 1x), and 5% now shows;
+  - 20, 50 and 100% read; the bolt reads at 18 and 20 pt and is small but legible at 16.
+  - New entry "Menu bar: battery levels". Pushed as da43c038 [skip ci].
