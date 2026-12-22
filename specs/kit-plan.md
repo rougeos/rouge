@@ -121,6 +121,8 @@ Placed on 2026-12-21, in this order after what is already in work:
 
 - **Touchpad, stage 1 (T478) and stage 2 (T479), the owner's go of 2026-12-22 on T271 (D222):** stage 1 (trace format, recorder, replay, probe app) by the design's agent; stage 2 (the glide and the scroll distance on real GTK, Qt, Chromium and Firefox windows) by the scroll agent after T331. Both change nothing a person sees; they come before stage 3, the first a person feels, which waits on stage 2's answer to the owner. Stages 3 to 8 get their tasks as each is reached.
 
+- **Renderer: a debug build does not compile since the port (T480), found 2026-12-22:** after T444 lands (the fork's head already holds its commit), by the autocorrect agent once T343 is in. Release builds are unaffected, so it waits its turn; it comes with a CI step that compiles the verify code, so it cannot return unseen.
+
 ## Waiting
 
 - **Type-ahead across a window opening (T455):** keys typed after the key that opens a window go to that window. The compositor's half of T444; design first, both outside readers. After T444 is on main.
