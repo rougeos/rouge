@@ -41,9 +41,9 @@ branch when its run is green.
 
 ## What the jobs run
 
-On `main`, fifteen jobs per run: on each architecture the build and five test jobs (unit and
-pictures in one, conformance, three behaviour shards), on arm64 the behaviour check and our
-compositor's build (below, "painter"), and one macOS job (below). On a `kit/` branch, eight: the
+On `main`, seventeen jobs per run: on each architecture the build and six test jobs (unit and
+pictures in one, conformance, four behaviour shards), on arm64 the behaviour check and our
+compositor's build (below, "painter"), and one macOS job (below). On a `kit/` branch, nine: the
 arm64 ones without the compositor and a few seconds of `plan`, plus the compositor, the macOS job
 and the x86_64 ones when the branch needs them or asks for them (below, "What runs where"). And, only in a run whose set-up has no prepared image yet, a
 `box image` job per architecture (below). All but the behaviour check and the macOS job run in a
@@ -56,7 +56,7 @@ started from the prepared image when there is one.
 | --- | --- |
 | build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh`, `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace`; hands the three files to the other jobs |
 | unit-pictures: unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros` (offline, below), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged |
-| behaviour-1, -2, -3 | the behaviour checks in three shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
+| behaviour-1 to -4 | the behaviour checks in four shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
 | unit-pictures: pictures | after unit, in the same job and container (T152), in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh`, `apps/canvas/test/switches.sh` and `packages/components/test/cap-centring.mjs` (labels centered by their cap height, in a headless canvas of its own); the snapshot folders are uploaded as `kit-pictures-<arch>` |
 | conformance | `tests/conformance/run.sh`, with the `scroll_trace` the build job made |
@@ -289,7 +289,7 @@ job of 9m30s against conformance's 8m21s, a run 1.1 minutes longer (run 50242687
 conformance 7m48s, and the run's last arm64 result was still conformance's (run 50244709457).
 Shard 1 is within seconds of conformance, so a part that grows there lengthens the run.
 
-Three shards since T359 (2026-12-21). Shard 2 had grown to 29 parts and a job of about 21
+Four shards since T436 (2026-12-22), below; three from T359 (2026-12-21) until then. Shard 2 had grown to 29 parts and a job of about 21
 minutes, against conformance's 12. That made it the last arm64 result of every run, by about 9
 minutes. Its parts' times, from behaviour-2 (arm64) of `main`'s run 50842047245 (stage 1225 s;
 a part's time is from the last line of the part before it to its own last line, so a few
@@ -319,6 +319,27 @@ shard 2, the one job that fetches it, so it is fetched once. Shard 2 then holds 
 parts and shard 3 about 520 s. A new part goes in the shorter of the two. Both come in under
 conformance once each job's set-up (about a minute) is added.
 
+Four shards since T436 (2026-12-22). With the cuts of T418 to conformance and the pictures, the
+three shards had become the last jobs of a run: 12m32s, 10m59s and 10m43s (run 50982065061),
+about 33 minutes of work against a build of about 4. Split in four by the parts' times of that
+run and of `main`'s run 50980107498 (each check's time from the line before it, summed by part;
+`behaviour.sh` now prints each part's own time, `behaviour.sh: part NAME took N s`, for the next
+evening):
+
+| Shard | Parts | Estimated |
+| --- | --- | --- |
+| 1 | `main`, `menus`, `tables` (one process, about 444 s), `prototypes-settled`, `shell`, then `worker` | about 520 s |
+| 2 | `lists` (337 s), the parts that use our compositor, `settled`, `switch`, `canvas-pan`, `cross-fade` | about 500 s |
+| 3 | `windows` (146 s), `motion-set` (119 s), `prototypes` (95 s), `animated-number`, `shell-appearance`, then `tasks` (89 s) | about 510 s |
+| 4 | every other part: `desktop`, `caret`, `fade`, `canvas-reload`, `blur` last, and the short ones | about 500 s |
+
+What the fourth shard costs, measured on the shards of those runs: a job takes 19 to 21 s from
+its start to the suite (the runner, the checkout, the artifacts, the container), and about 25 s
+more for the test apps' builds and the session before its first check: about 45 s of runner
+time a run on each architecture, two more jobs at once against the organization's limit of 60
+(T424), and the wait for those runners when the limit is reached. What it saves: the longest
+shard goes from about 12.5 minutes to about 9.5, so about 3 minutes off every verdict.
+
 T359 also cut the caret checks' time without changing what they check. They had sent their
 keys one call a key, each followed by a fixed 0.25 s: 408 keys in the selection's shape alone.
 They now send each list of keys in one call, 30 ms apart, in the same order. On the remote
@@ -341,7 +362,7 @@ longest one, and a run is bounded by the build plus conformance. In conformance,
 `canvas.sidebar-scroll` alone takes about 83 s in nearly every run, most of it waiting up to a
 minute for the canvas to show its entry count; that is the next place to look.
 
-A run on `main` is 15 jobs (a branch's 8 to 15, "What runs where"; 16 before T152, 13 before T359) and the organization runs 60 at once, shared with the OS workflows, so three
+A run on `main` is 17 jobs (a branch's 9 to 17, "What runs where"; 15 before the fourth shard, T436; 16 before T152, 13 before T359) and the organization runs 60 at once, shared with the OS workflows, so three
 or four runs in flight fill it: at a busy moment on 2026-12-17 test jobs waited up to 4 minutes
 for a runner after their build.
 

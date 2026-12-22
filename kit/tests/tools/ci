@@ -120,7 +120,7 @@ def failed(jobs):
 
 # The jobs that decide a run (x86_64 reports without deciding it). The run's test jobs appear in the
 # list only once their build has ended, so "every listed arm64 job has ended" is not enough: these
-# must all be there and ended. `behaviour (arm64)` ends after the three behaviour shards.
+# must all be there and ended. `behaviour (arm64)` ends after the behaviour shards.
 # Unit and pictures are one job since T152; a run of an older commit has them apart.
 COUNTED = ["build (arm64)", "macos (arm64)", "conformance (arm64)", "behaviour (arm64)",
            ("unit-pictures (arm64)", ("unit (arm64)", "pictures (arm64)"))]

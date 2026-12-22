@@ -34,7 +34,8 @@ Each entry says what changed, and one of:
   `NNN-NAME.sh`, that declares its name and shard (`part NAME SHARD`), may build its test app
   (`build`) and says how it runs (`run`). `tests/ci/behaviour-shards` is gone. Two branches that
   each add a part add a file each and no longer conflict. An app's behaviour check is added the
-  same way ([making-an-app.md](making-an-app.md), "Checked in the workflow").
+  same way ([making-an-app.md](making-an-app.md), "Checked in the workflow"). The parts are now in
+  four shards, one more job a run on each architecture, for about 3 minutes off a run's verdict.
 - **Note. A flick on Linux can go further than the finger moved** (T404): our compositor's
   mapping of a finger's travel can now grow with the fingers' speed (`set_scrolling`'s `top` and
   `v_grow`, desktop/compositor/README.md). Its default is unchanged until the owner has tried it on

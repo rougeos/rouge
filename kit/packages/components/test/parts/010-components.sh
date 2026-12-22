@@ -4,6 +4,6 @@
 # on a runner (measured 2026-12-18), and all four about 375 s on a slower machine.
 part main 1
 part menus 1
-part desktop 3
+part desktop 4
 part tables 1
 run() { timeout 900 python3 packages/components/test/behaviour.py; }

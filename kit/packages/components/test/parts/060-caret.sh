@@ -1,4 +1,4 @@
-part caret 3
+part caret 4
 run() {
   local failed=0
   timeout 300 python3 packages/components/test/caret_height.py || failed=$((failed + $?))

@@ -28,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", ".."))
 PARTS = os.path.join(KIT, "packages", "components", "test", "parts")
 # The stages of their own (tests/ci/suite.sh), and their shards.
-STANDALONE = {"tasks": "1", "worker": "1"}
+STANDALONE = {"tasks": "3", "worker": "1"}
 DECLARE = re.compile(r"^part\s+(\S+)\s+(\S+)\s*$")
 LINE = re.compile(r"^(PASS|FAIL|KNOWN|FIXED|UNJUDGED)\b")
 
