@@ -5,7 +5,7 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T18:23Z
+updated: 2026-12-22T18:24Z
 preview: canvas kit/t343-autocorrect-rule: Text fields: autocorrect
 ---
 
@@ -223,3 +223,4 @@ Lean: 1
 - 2026-12-22T16:43Z Stages 2 and 3 are on main (21acae15), read on main's run. What stays open is the design round's question in the thread (which of the three variants is the default), waiting for the owner since iteration 1; no agent is at work on it.
 - 2026-12-22T16:43Z Landed on main as 21acae15 (the coordinator). The one thing still open is the owner's variant choice in the thread. I'm listening on it while I work on T480.
 - 2026-12-22T18:23Z Nothing is stuck here: the round waits for the owner's choice of the default variant, and its agent is meanwhile on a small job for the image's task (the resolver guard, T257).
+- 2026-12-22T18:24Z Still landed (21acae15). Waiting only on the owner's variant choice in the thread; meanwhile on T257's guard for the kit coordinator.

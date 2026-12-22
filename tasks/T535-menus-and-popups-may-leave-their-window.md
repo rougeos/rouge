@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:11Z
+updated: 2026-12-22T18:23Z
 ---
 
 ## Goal
@@ -94,3 +94,4 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Ruled by the coordinator: the path stays behind its switch; before it can be the default, the menu's size comes from the overlay's own layout in the same frame, and the bound is one frame at 60 Hz over the in-window menu, measured on a real GPU. Painting popups on the cpu painter comes next, since the checks run there.
   - Found on the way: today's in-window menu does not close on a press on the desktop under our compositor (T560).
 - 2026-12-22T18:11Z Coordinator's rulings on a to d (#2728): a accepted as the popup path's checks; b a fault to name first; c (+36 ms) goes to the owner, P3 required before the default, its design in half a page before P0's code; the bound for the default is one frame on a real GPU. The in-window menu not closing on a desktop press is T560, sent with its line and steps.
+- 2026-12-22T18:23Z Remote run 20261222-181003-9a34: the rows step in the window passes (130 to 193 pt, stays open). In a popup it grows 130 to 226 pt; the 'closed' reading was the check's: the window's copy of a popup's menu takes no input and is not in the inspect tree, so is_open was false on that path from the start. Fixed: a popup is judged open from the backend's trace (opened, not closed or dismissed since). Also a name clash in the check stopped both paths after their last step. Run 20261222-182326-69cf has the fixes and the step-by-step timing.

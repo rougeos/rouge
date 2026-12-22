@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T14:45Z
+updated: 2026-12-22T18:21Z
 ---
 
 ## Goal
@@ -29,3 +29,4 @@ It waits for the framework's launch step; the desktop's coordinator says when th
 ## Log
 
 - 2026-12-22T14:45Z Coordinator: from the desktop coordinator (its measurement in T486's first step), for the unit of an app that runs without a window: Environment=MALLOC_ARENA_MAX=2. Without it the launcher starts itself once more to set it (about 14 ms of each cold start); with it a kept process holds about 33 MB of private memory, not 88. Since the framework's command writes the unit, this is a line of the generated unit; the image only installs it. A wider form (the same setting for every app of ours) is the desktop's T522, to come with measurements
+- 2026-12-22T18:21Z Coordinator: the framework's launch step is on main (8f26d575: the launch interface and the command that writes the three files, as the apps coordinator verified). Still to come before this can be built: Files' own declaration and activation (apps T552, in work), the fix that lets the image's resolver read the apps folder (apps T559, with the desktop's check T257), and a desktop pin that holds all three. Then the image agent prepares the element's change and I read it

@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T17:16Z
+updated: 2026-12-22T17:50Z
 ---
 
 ## Goal
@@ -105,3 +105,6 @@ Fail-safe on crash/exit (`panic = "abort"`): on Apple Silicon `snd-soc-macaudio`
   - clamp and revoke first at start; the first unlock as a transaction; stop and failure end safe; lease timing validated; a transient fault never silences the machine
 - 2026-12-22T05:18Z Selective [accounts] CI run 50973943305 on parked base/audio-dsp (f45e8b8f) finished 100% green in 37.6 min (image x86_64 11.8 min, accounts short-2 with AD 21.9 min, verdict green). Branch remains parked per OS coordinator ruling (#1464) pending T434 and future full-headroom IV-sense stage.
 - 2026-12-22T17:16Z OS coordinator: unparked by the owner's answer on T434 ('Yes let's keep muted. We've already started building the rouge dsp, why do we have to wait?'). Agreed with the Mac coordinator: stage C1a as ruled (the lease and the continuous-safe ceiling, the model out of the gain path, I1 to I8 each with its check first), then C1b (profiles at continuous-safe ceilings). Service user rouge-audio-dsp, number 853. The branch takes main by a merge after the variant's merge lands, no rebase. Kept small enough for both outside harnesses to read whole; each commit read by this coordinator before its push; the outside readings at the merge
+- 2026-12-22T17:50Z Unparked per owner T434 answer and os-coordinator alignment (#2558, #2559).
+  - Merged origin/main (22ec87f5, after base/variant-apple landed) into base/audio-dsp as SSH-signed commit 6812b8da, moving rouge-audio-dsp to UID 853 across os/files/services/users, sysusers.conf, unit, README, and AD guest tests (test_harness 40/40, service-check-test 110/110).
+  - Delegated Stage C1a cutdown strictly to lease + continuous-safe ceiling (model, PCM sense capture, and GuardController removed; ALSA TLV integer cdB verification; invariants I1-I8 test-first; < 90 KB source budget).
