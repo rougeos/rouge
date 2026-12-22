@@ -593,7 +593,9 @@ shares no build with the renderer.
     reaches as far out as the 8 points beyond the rectangle that the first round used.
   - To see them while tuning, `{"cmd":"set_grips","show":true}` tints every window's grips (edges
     blue, the diagonal orange; `src/grips_show.rs`), each pixel asked of the same function; off at
-    every start and in every picture check but its own.
+    every start and in every picture check but its own. It is drawn over the window's own popups,
+    which take their presses first: over a popup, the tint shows a grip that a press there does not
+    reach.
 
 - **What is drawn and hit follows the decoration mode a client committed.** A server frame, the
   buttons, the drag region and the radius read the decoration mode the client acknowledged and
