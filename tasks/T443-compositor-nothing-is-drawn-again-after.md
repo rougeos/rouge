@@ -5,7 +5,7 @@ status: in-progress
 owner: resume agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:46Z
+updated: 2026-12-22T06:49Z
 ---
 
 ## Goal
@@ -43,3 +43,6 @@ Why it matters: after closing and opening a lid, or any sleep, a person would se
   - Second: the loop blocked in the first frame after the resume. Third: a frame flipped that the driver does not show.
   - Ruled out from the code: the resume returning early, an empty first frame, a failed draw (each of those would be logged).
   - A two-minute probe with no new build tells the three apart (the frame counters before, during and after, and whether the control socket answers); the OS coordinator runs it on the test PC. The fix for the first is being written; the coordinator agreed to it.
+- 2026-12-22T06:49Z OS coordinator: the desktop agent's probe on the lab PC. The frame counters answer before the switch and during the pause (drawn 60, flips 60) and the control socket does not answer at all after the resume: the compositor's event loop is blocked. Its two threads sleep in a futex wait with no timeout, 0% CPU: a lock or a condition in user space, not a driver call. With the test compositor (Smithay's example at the same pin) the same switch brings the picture back, so the fault is in what ours does on the resume. No backtrace: the dev image has no debugger
+- 2026-12-22T06:49Z The probe was run on the test PC by the OS coordinator: after the resume the compositor's control socket no longer answers, and its main thread waits for ever on a lock in its own process, not in the driver. The library's own example compositor resumes correctly on the same machine. So the fault is ours.
+  - The coordinator's hypothesis, given to the agent to prove or refute: in the resume, the lock on the screens' manager is still held when the output's buffers are reset, which takes the same lock again; one thread waiting on itself. If so, no resume of ours has ever worked on any machine, and no check switches console to show it.
