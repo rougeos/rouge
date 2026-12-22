@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:35Z
+updated: 2026-12-22T19:38Z
 ---
 
 ## Goal
@@ -120,3 +120,10 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Memory with the popup open: +1.2 MB on lavapipe, +0.36 MB on the CPU painter.
   - Every check passes on both painters except T560's and the rows step on the CPU painter, which opened the menu late after the desktop press took the window's focus (fixed in the check).
   - The part (470-overlay-surfaces.sh, shard 2) took 35 s.
+- 2026-12-22T19:36Z The overlay-surfaces switch also covers macOS now, where the renderer already makes a non-activating child NSPanel. Asked the coordinator how to build on the macOS test VM: there is no toolchain in my reach there, and installing one would be a third-party download.
+- 2026-12-22T19:37Z The same-frame size (P3) is written and measured: a menu in its own surface now opens 1.6 ms later than one drawn in the window on the software GPU (it was 29.6 ms), 3.9 ms on the cpu painter. The coordinator read the three popup patches and the surface accessor whole; the fork carries the four as pin-2026-12-22m. The checks are a part in a shard (35 s). Next: the pin's own run, the feature built by default with its switch off, then macOS.
+- 2026-12-22T19:38Z The coordinator accepted P3 and put the accessor, P1, P0 and P3 into the renderer's fork at pin-2026-12-22m; the coordinator lands the pin.
+  - The spike now always sets a fitted popup's content the ordinary way, so a popup opened under an id open_fitted did not predict still shows its content.
+  - Next: remote run 20261222-193802-0466 confirms the rows step. After the pin is on main, the backend's feature goes on by default, with the run-time switch still off.
+  - macOS: the native module will come from the workflow's macOS job, on the coordinator's word. No toolchain goes on the VM.
+  - C: the small app in a window of its own, with a select and a context menu.

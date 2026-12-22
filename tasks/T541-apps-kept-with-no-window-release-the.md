@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:29Z
+updated: 2026-12-22T19:37Z
 ---
 
 ## Goal
@@ -115,3 +115,13 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - Committed 8e607e27 (the memory op counts the template lists' scratch trees and actions, rows' tables and the shared maps) and cbff16b3 (lifetime app: a 1,000-row template list; check lifetime.sway.list-cycles, private memory at close 30 within a room of close 10, room provisional).
   - Job 10 (run 20261222-192418-ecd4): both cases, the tables at closes 1, 10 and 30, private memory by mapping at closes 10 and 30, and what grew between them.
 - 2026-12-22T19:29Z Main's run 51144959754 read: the reconciler's fix is in with every job green.
+- 2026-12-22T19:36Z Job 10 (run 20261222-192418-ecd4) names the Files leak: the template lists' scratch trees, never dropped.
+  - Files, 60 closes: the backend keeps one scratch tree per template list ever opened, two per window. At close 60: 120 scratch trees, 24,349 scratch nodes, 2,219 row actions, 120 entries in rows.rs's lists and in each shared scroll, range and rect map. The core's tree is at 0.
+  - By mapping, closes 10 to 30: the main heap +38.2 MB (1.9 MB a close, glibc's in-use growth: the scratch trees); anonymous mappings +19.9 MB (1.0 MB a close, new 256 KB and 1.26 MB maps); the rest +0.3 MB.
+  - The 1.0 MB of anonymous maps is not named. The worker's own heap, as Files' check reports it, grows 0.24 MB a close.
+  - The lifetime app with a 1,000-row template list shows it without Files: 20 rows, 140 scratch nodes a close; heap +18.8 MB from close 10 to 30, anonymous maps flat. lifetime.sway.list-cycles FAILS today: growth 18.7 MB against a room of 8 MB.
+  - Fix committed as 993498bb: the core counts the nodes it deletes, and a batch that deleted any sweeps the tables of ids no longer in the tree (template scratch and actions, rows.rs's lists and busy, the shared scrolls, at_end, ranges, rects, offsets and targets).
+  - Job 11 (run 20261222-193600-812c): the list case five times at 4 CPUs and twice at 2, the buttons case three times, then Files' 60 closes with the tables.
+- 2026-12-22T19:37Z The holder of Files' growth is named by counts: the backend kept a scratch tree for every template list ever opened and never dropped it. After 60 closes: 120 scratch trees, 24,349 nodes, while the app's own tree was empty. That is 1.9 MB of the 3.2 MB a close; 0.24 MB is Files' worker; about 0.75 MB a close is not named yet.
+  - A kept app with a 1,000-row template list and no Files shows it too, and its new check fails on today's code: 18.7 MB of growth over 20 closes against a room of 8 MB.
+  - The fix is written (the backend drops its entries for nodes the tree no longer holds) and its proof job is running. The coordinator asked for the sweep's cost and for the unnamed part to be measured again after it.

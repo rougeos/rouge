@@ -5,7 +5,7 @@ status: in-progress
 owner: resize corners agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:17Z
+updated: 2026-12-22T19:35Z
 ---
 
 ## Goal
@@ -68,3 +68,6 @@ It is fixed in the library, for every overlay that closes on an outside press, a
 - 2026-12-22T19:17Z The coordinator accepted the evidence and gave its word for the workflow run, after a merge of main and one more remote check at 2 CPUs.
   - Merged origin/main (dba28cf0); the README says why desktop_press calls focus_changed (Smithay's pin), overlays.md that the switching-key case is unchecked until that key exists.
   - Remote job 20261222-191654-5c30: main, menus, dialogs, menubar and focus-dismiss at 2 CPUs on the merged head.
+- 2026-12-22T19:35Z Merged head 1ddd05ab: remote check at 2 CPUs, 208 PASS, 0 FAIL, 0 UNJUDGED (main, menus, dialogs, menubar, focus-dismiss).
+  - The push with [x86_64-now] started no run: the paths filter saw an empty push, since earlier pushes were [skip ci].
+  - Started by hand: kit 51150791385 (x86_64 and macOS asked), desktop 51150798927.

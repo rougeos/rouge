@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:35Z
+updated: 2026-12-22T19:38Z
 ---
 
 ## Goal
@@ -128,3 +128,4 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - What does not: the frame's budget and the no-idle-frames claim. A static arrangement of about 20 surfaces keeps the compositor drawing for ever; 32 tiny surfaces behind a window deny its blur for good; on the cpu painter a client that shifts its rectangle a pixel a frame starves every other client; the area budget can reach three outputs; many identical rectangles multiply the cpu cost; binding the manager many times costs quadratic time.
   - Drawing faults both found: a part near a window's corner bleeds outside the rounded outline; overlapping rounded parts depend on their order; opaque regions can disagree with what is drawn.
   - Ruled: it does not land as it is. Each finding gets a fix and a check that fails without it; the scheduling becomes one pure function with a test of its invariants and the readers' arrangements as named cases; clients are served in turn; then one second look by the reader that gave the security reading. A trial image from the branch may show the blur to the owner meanwhile.
+- 2026-12-22T19:38Z The renderer pin that the app half needs is made (pin-2026-12-22m: the surface accessor and the three popup patches, each read whole by the coordinator) and is in its own full run on kit/pin-m, 51151275230.

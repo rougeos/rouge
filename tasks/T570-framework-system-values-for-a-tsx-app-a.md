@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:33Z
+updated: 2026-12-22T19:35Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -42,3 +42,10 @@ What the study did not measure is measured here: a real app with a window, x86_6
 - 2026-12-22T19:33Z blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 - 2026-12-22T19:33Z Correction to the line above: the licences are MIT; MIT or Apache-2.0; Apache-2.0 with the LLVM exception or Apache-2.0 or MIT; Unlicense or MIT; and (MIT or Apache-2.0) and Unicode-3.0. There is no ISC crate in this closure.
 - 2026-12-22T19:33Z The helper's crates, listed one by one before any is added and approved by the coordinator: 58 crates (the D-Bus library on Tokio, serde and what they bring), the same on both architectures, each under MIT or a choice that includes MIT or Apache-2.0. The helper lives in kit/system/ with a workspace and lock of its own, so none of them enters the framework's or the compositor's build. A check will read the helper's lock and fail on a licence outside the permissive set, so that an update cannot bring one in silently.
+- 2026-12-22T19:35Z The coordinator approved the 58 crates as listed, with conditions taken as the work's own items: kit/system/ with its own workspace and lock, and a check that the three locks share no path dependency and that zbus and Tokio are in the helper's only; a licence gate in the unit job reading the helper's lock; the 58 in kit/system/README.md as the list of record; only the features named; a stage for the helper with its measured time, its cost told before the first workflow run; nothing in the image yet.
+- 2026-12-22T19:35Z Design of the power family, before code:
+  - The helper, kit-system power: a Tokio runtime of one thread; its first line {"protocol":1,"family":"power"}; then a line for the source power.battery each time what it holds changes: unknown, noService, or a value.
+  - It re-reads the power service's state on any signal the service sends, and on the service's name coming or going, so a restart of the service is a reconnect; changes are rare, so a re-read costs nothing at rest.
+  - It ends when the app closes its input, so it never outlives the app.
+  - Unknown is never zero: a time of 0 and a cycle count below 0 are the service's 'not known', and are sent as null.
+  - A stand-in power service, a second binary of the same workspace that is never shipped, serves the checks.
