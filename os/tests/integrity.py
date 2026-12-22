@@ -2861,6 +2861,174 @@ for f in /usr/share/applications/$id.desktop /usr/share/dbus-1/services/$id.serv
 done
 """
 
+# G9 (task T571): the framework's helper for system values, kit-system
+# (kit/system.bst; kit/system/README.md). `system.py static`, as root: where
+# the launcher's KIT_ADDON puts the native module (read from /usr/bin/kit-react
+# itself), the helper beside it, its mode and owner, its file capabilities
+# (the xattr, and getcap with /usr/bin/newuidmap, which has one, so that an
+# empty answer is a reading), what it links (ldd), and the sound server's
+# two tools it runs. `system.py run FAMILY HELPER`, as the user: the helper
+# started on pipes, its input held open, its first two lines with the
+# seconds each came after the start (read for at most 5 s), then its input
+# closed and its end waited for 3 s. One line of JSON each.
+G9_SYSTEM = r"""import errno, json, os, re, select, stat, subprocess, sys, time
+
+
+def static():
+    r = {}
+    try:
+        text = open("/usr/bin/kit-react").read()
+    except OSError as e:
+        print(json.dumps({"error": f"/usr/bin/kit-react: {e}"}))
+        return
+    r["kit"] = re.findall(r'^KIT=(/\S+)$', text, re.M)
+    r["addon"] = re.findall(r'^export KIT_ADDON="\$KIT/([^"/]+)"$', text, re.M)
+    if len(r["kit"]) != 1 or len(r["addon"]) != 1:
+        print(json.dumps(r))
+        return
+    h = r["helper"] = os.path.join(r["kit"][0], "kit-system")
+    r["module_there"] = os.path.isfile(os.path.join(r["kit"][0], r["addon"][0]))
+    try:
+        st = os.lstat(h)
+        r["regular"] = stat.S_ISREG(st.st_mode)
+        r["mode"] = oct(st.st_mode & 0o7777)
+        r["owner"] = [st.st_uid, st.st_gid]
+        r["size"] = st.st_size
+    except OSError as e:
+        r["stat_error"] = str(e)
+    try:
+        os.getxattr(h, "security.capability", follow_symlinks=False)
+        r["xattr_caps"] = "present"
+    except OSError as e:
+        r["xattr_caps"] = "none" if e.errno == errno.ENODATA else f"error: {e}"
+    for key, cmd in (("getcap", ["getcap", h, "/usr/bin/newuidmap"]), ("ldd", ["ldd", h])):
+        try:
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+            r[key] = [p.returncode, p.stdout[-2000:], p.stderr[-300:]]
+        except (OSError, subprocess.SubprocessError) as e:
+            r[key] = [-1, "", str(e)]
+    r["tools"] = {t: os.path.isfile(t) and os.access(t, os.X_OK) for t in ("/usr/bin/pw-dump", "/usr/bin/wpctl")}
+    print(json.dumps(r))
+
+
+def run(family, helper):
+    t0 = time.monotonic()
+    try:
+        p = subprocess.Popen([helper, family], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except OSError as e:
+        print(json.dumps({"error": str(e)}))
+        return
+    buf, lines, times = b"", [], []
+    fd = p.stdout.fileno()
+    while len(lines) < 2:
+        left = t0 + 5 - time.monotonic()
+        if left <= 0 or not select.select([fd], [], [], left)[0]:
+            break
+        chunk = os.read(fd, 65536)
+        if not chunk:
+            break
+        buf += chunk
+        while b"\n" in buf and len(lines) < 2:
+            line, buf = buf.split(b"\n", 1)
+            lines.append(line.decode("utf-8", "replace")[:2000])
+            times.append(round(time.monotonic() - t0, 3))
+    p.stdin.close()
+    try:
+        rc, ended = p.wait(timeout=3), True
+    except subprocess.TimeoutExpired:
+        p.kill()
+        rc, ended = p.wait(), False
+    err = p.stderr.read().decode("utf-8", "replace")[-600:]
+    print(json.dumps({"lines": lines, "times": times, "rc": rc, "ended": ended, "stderr": err}))
+
+
+if sys.argv[1] == "static":
+    static()
+else:
+    run(sys.argv[2], sys.argv[3])
+"""
+
+# What kit-system may link (G9): glibc's libc, libm and loader, the kernel's
+# vDSO, and GCC's unwinder (libgcc_s, which Rust's standard library links,
+# as the native module does). No libdbus, nothing of PipeWire's.
+G9_LINKS = {"linux-vdso.so.1", "libc.so.6", "libm.so.6", "libgcc_s.so.1",
+            "ld-linux-x86-64.so.2", "ld-linux-aarch64.so.1"}
+G9_TIMES = ("timeToEmpty", "timeToFull", "health", "chargeCycles")
+
+
+def g9_links(ldd_out):
+    """The libraries ldd names (the loader by its file name), or None for a
+    reading that is not one: no output, or a library not found."""
+    names = []
+    for line in ldd_out.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if "not found" in line:
+            return None
+        names.append(os.path.basename(line.split()[0]))
+    return names or None
+
+
+def g9_first(lines, family):
+    """The helper's protocol line, exactly."""
+    try:
+        return bool(lines) and json.loads(lines[0]) == {"protocol": 1, "family": family}
+    except ValueError:
+        return False
+
+
+def g9_battery(line):
+    """'none' for the no-battery line, 'battery' for a battery's line of the
+    right shape, else '' (noService, unknown, or anything malformed)."""
+    try:
+        o = json.loads(line)
+    except (TypeError, ValueError):
+        return ""
+    if not isinstance(o, dict) or set(o) != {"source", "state", "value"} or o["source"] != "power.battery" \
+            or o["state"] != "value" or not isinstance(o["value"], dict):
+        return ""
+    val = o["value"]
+    if set(val) != {"isPresent", "percentage", "state", *G9_TIMES}:
+        return ""
+
+    def num(x):
+        return x is None or (isinstance(x, (int, float)) and not isinstance(x, bool) and x > 0)
+    if val["isPresent"] is False:
+        return "none" if all(val[k] is None for k in ("percentage", "state", *G9_TIMES)) else ""
+    pc = val["percentage"]
+    if (val["isPresent"] is True and (pc is None or (isinstance(pc, (int, float)) and not isinstance(pc, bool) and 0 <= pc <= 100))
+            and val["state"] in (None, "charging", "discharging", "empty", "full", "notCharging")
+            and all(num(val[k]) for k in G9_TIMES)):
+        return "battery"
+    return ""
+
+
+def g9_sound(line):
+    """'noService', 'none' (no default output), 'output' (the default
+    output's values, each of its type or null), else ''."""
+    try:
+        o = json.loads(line)
+    except (TypeError, ValueError):
+        return ""
+    if not isinstance(o, dict) or o.get("source") != "sound.output":
+        return ""
+    if o == {"source": "sound.output", "state": "noService"}:
+        return "noService"
+    if set(o) != {"source", "state", "value"} or o["state"] != "value" or not isinstance(o["value"], dict):
+        return ""
+    val = o["value"]
+    if set(val) != {"isPresent", "name", "volume", "isMuted"}:
+        return ""
+    if val["isPresent"] is False:
+        return "none" if all(val[k] is None for k in ("name", "volume", "isMuted")) else ""
+    vol = val["volume"]
+    if (val["isPresent"] is True and (val["name"] is None or isinstance(val["name"], str))
+            and (vol is None or (isinstance(vol, (int, float)) and not isinstance(vol, bool) and vol >= 0))
+            and val["isMuted"] in (None, True, False)):
+        return "output"
+    return ""
+
 # The design's window radius in points (T450): a framed window's corners,
 # which G7 reads from the screen at the second demo window's lower corners.
 # Before T450 the compositor's frame used 10, and no picture showed it.
@@ -3024,7 +3192,9 @@ def t_play():
     came is placed again when it does); and after a switch to the text
     console and back, ours answers, draws and flips again, and the screen
     shows the desktop again, not the console (T443; sleep is not covered).
-    Then the
+    G9, from the same session (T571): the framework's helper for system
+    values, kit-system, beside the native module with no privilege, linking
+    glibc only, and answering for power and sound as the user. Then the
     opener made to fail:
     the session starts all the same and the unit is failed. Moving,
     resizing, maximizing and fullscreen are looked at by hand (T299's log),
@@ -3105,6 +3275,25 @@ def t_play():
              "stop`, within 15 s no Files process runs and its unit is neither active nor failed. Recorded: the "
              "unit's journal, the installed files, the data folder")
     checks8, ev8 = {}, []
+    # G9, recorded from the same machine and session (task T571, D228,
+    # kit/system.bst): the framework's helper for system values.
+    title9 = "The framework's helper for system values (kit-system): installed beside the native module, with no privilege, answering for power and sound"
+    crit9 = ("As root: /usr/bin/kit-react sets KIT=<folder> and KIT_ADDON=\"$KIT/<module>\", one line each, and the module "
+             "is a file there; <folder>/kit-system is a regular file, root's (0:0), mode exactly 0755 (so neither setuid nor "
+             "setgid), with no security.capability attribute (reading it gives ENODATA) and nothing from `getcap` for it, "
+             "where the same getcap call prints /usr/bin/newuidmap's cap_setuid (so that its answer is a reading); `ldd` "
+             "exits 0 and names only linux-vdso.so.1, libc.so.6, libm.so.6, libgcc_s.so.1 and the loader, libc.so.6 among "
+             "them, none not found; /usr/bin/pw-dump and /usr/bin/wpctl are executable files. After `rouge-session start`, "
+             "as the signed-in user, with its input held open: `kit-system power` prints {\"protocol\":1,\"family\":\"power\"} "
+             "and then, within 1 s of its start, the no-battery line (source power.battery, state value, isPresent false, "
+             "percentage, state, timeToEmpty, timeToFull, health and chargeCycles null, and no other key: the VM has no "
+             "battery, and upower.service runs); `kit-system sound` prints {\"protocol\":1,\"family\":\"sound\"} and then, "
+             "within 1 s, either {\"source\":\"sound.output\",\"state\":\"noService\"} or a value with exactly isPresent, "
+             "name, volume and isMuted (false and three nulls, or true with a string or null, a number of at least 0 or "
+             "null, and a boolean or null); a line of another shape, unknown, or no line fails. Each helper ends with exit "
+             "status 0 within 3 s of its input being closed. Recorded: the lines, their times, the helpers' standard error, "
+             "the binary's size, and the state of upower.service and the user's pipewire and wireplumber units")
+    checks9, ev9 = {}, []
     files_unit = "app-com.rougeos.Files.service"
     # Every process running Files, the start a launcher makes included
     # (rouge-dev-app's ends with the folder): pgrep's extended pattern.
@@ -3220,6 +3409,7 @@ def t_play():
             v.poweroff()
             record("G7", title, crit, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G8", title8, crit8, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G9", title9, crit9, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
 
@@ -3244,6 +3434,35 @@ def t_play():
             fs.get("list", "").split() == [id8] and fs.get("mode_list") == "644 root:root")
         checks8["the desktop entry is valid"] = fs.get("validate", "").split()[:1] == ["0"]
         ev8.append(f"--- Files' installed files, as root before the session\n{st}")
+
+        # G9: the helper for system values, as installed (as root).
+        with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as t:
+            t.write(G9_SYSTEM)
+        push_file(v, t.name, "/run/g7/system.py")
+        os.unlink(t.name)
+        v.run("chmod 644 /run/g7/system.py")
+        _, o9 = v.run("python3 -I /run/g7/system.py static 2>&1 | tail -1", timeout=120)
+        try:
+            s9 = json.loads(o9.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            s9 = {}
+        s9 = s9 if isinstance(s9, dict) else {}
+        helper = s9.get("helper", "")
+        gc = s9.get("getcap") or [-1, "", ""]
+        gc_lines = [x for x in gc[1].splitlines() if x.strip()]
+        links = g9_links((s9.get("ldd") or [-1, "", ""])[1])
+        checks9["beside the native module the launcher names"] = (
+            len(s9.get("kit", [])) == 1 and len(s9.get("addon", [])) == 1 and s9.get("module_there") is True
+            and helper == os.path.join(s9["kit"][0], "kit-system") and s9.get("regular") is True)
+        checks9["root's, mode 0755, no setuid"] = s9.get("mode") == "0o755" and s9.get("owner") == [0, 0]
+        checks9["no file capabilities"] = (
+            s9.get("xattr_caps") == "none" and gc[0] == 0 and len(gc_lines) == 1
+            and gc_lines[0].startswith("/usr/bin/newuidmap") and "cap_setuid" in gc_lines[0])
+        checks9["links glibc (and libgcc_s) only"] = (
+            (s9.get("ldd") or [-1])[0] == 0 and links is not None and "libc.so.6" in links and set(links) <= G9_LINKS)
+        checks9["pw-dump and wpctl are there"] = s9.get("tools") == {"/usr/bin/pw-dump": True, "/usr/bin/wpctl": True}
+        ev9.append(f"--- the helper as installed, as root\n{json.dumps(s9, indent=1)[:4000]}")
+
         with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as t:
             t.write(G7_WINDOWS)
         push_file(v, t.name, "/run/g7/windows.py")
@@ -3328,6 +3547,27 @@ def t_play():
             and "--windowless" in f8.get("cmdline", "").split()
             and files_one_process(f8, files_pid) and files_no_window(f8))
         ev8.append(f"--- after sign-in: {f8}")
+
+        # G9: the helper started as the signed-in user, as an app's package
+        # starts it (its input a pipe held open), for each family.
+        for fam, judge, want in (("power", g9_battery, ("none",)), ("sound", g9_sound, ("noService", "none", "output"))):
+            _, o = v.run(f"{mgr} python3 -I /run/g7/system.py run {fam} '{helper or '/nonexistent'}' 2>&1 | tail -1",
+                         timeout=60)
+            try:
+                r = json.loads(o.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                r = {}
+            r = r if isinstance(r, dict) else {}
+            lines, times = r.get("lines") or [], r.get("times") or []
+            kind = judge(lines[1]) if len(lines) == 2 else ""
+            checks9[f"{fam}: its protocol line, then its line within 1 s"] = (
+                g9_first(lines, fam) and kind in want and len(times) == 2 and times[1] <= 1.0)
+            checks9[f"{fam}: ends when its input is closed"] = r.get("ended") is True and r.get("rc") == 0
+            ev9.append(f"--- kit-system {fam}, as the user: {kind or 'not a line it may print'}\n{json.dumps(r, indent=1)[:3000]}")
+        _, o = v.run(f"echo upower=$(systemctl is-active upower.service); "
+                     f"echo pipewire=$({mgr} systemctl --user is-active pipewire.service pipewire.socket wireplumber.service "
+                     f"| tr '\\n' ' ')", timeout=60)
+        ev9.append(f"--- the services it reads (recorded)\n{o}")
 
         # The pieces of the shell: the strip and the painter.
         strip, painter = piece("dev-strip"), piece("painter")
@@ -4086,9 +4326,12 @@ def t_play():
             v.stop()
         checks8["harness"] = False
         ev8.append("--- the harness failed: the traceback is in G7's evidence")
+        checks9["harness"] = False
+        ev9.append("--- the harness failed: the traceback is in G7's evidence")
     ok = all(checks.values()) and bool(checks)
     record("G7", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
     record("G8", title8, crit8, all(checks8.values()) and bool(checks8), f"checks: {checks8}\n" + "\n".join(ev8))
+    record("G9", title9, crit9, all(checks9.values()) and bool(checks9), f"checks: {checks9}\n" + "\n".join(ev9))
 
 
 # --- the development door (task T216, os/docs/dev-image.md) --------------------
@@ -5405,7 +5648,7 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
-TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7 and G8 (Files, T519)
+TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519) and G9 (kit-system, T571)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
 TESTS["MS2"] = t_keeper_hook  # a hardware variant's keeper through the hook (task T260, stage 4)
