@@ -83,6 +83,10 @@
 //!                                                scroll received since the start or the last
 //!                                                scrolled-reset (axis values summed; "-": no source)
 //!   scrolled-reset                               the scroll received forgotten; "ok"
+//!   hold                                         a pointer-gestures hold object on the pointer (T449):
+//!                                                "ok", or "no gestures" when none is offered
+//!   held                                         "begins B ends E cancelled C fingers F": the holds seen
+//!                                                since `hold` (F: the last begin's fingers, 0 none)
 //!   configures                                   "configures N": the toplevel's configures seen in all
 //!   serial                                       "serial N": the last button or key event's serial
 //!                                                (`popup ... grab last` uses it)
@@ -213,6 +217,10 @@ use wayland_client::{
     },
 };
 use wayland_protocols::{
+    wp::pointer_gestures::zv1::client::{
+        zwp_pointer_gesture_hold_v1::{self, ZwpPointerGestureHoldV1},
+        zwp_pointer_gestures_v1::ZwpPointerGesturesV1,
+    },
     wp::cursor_shape::v1::client::{
         wp_cursor_shape_device_v1::{self, WpCursorShapeDeviceV1},
         wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
@@ -273,6 +281,10 @@ struct State {
     axis_stops: u32,
     axis_discrete: [i32; 2],
     axis_sources: Vec<String>,
+    /// The holds received (T449): begins, ends, of them cancelled, and the
+    /// last begin's fingers.
+    hold: Option<ZwpPointerGestureHoldV1>,
+    holds: (u32, u32, u32, u32),
     pings: u32,
     closes: u32,
     presented: u32,
@@ -1194,6 +1206,21 @@ fn main() {
                     if st.axis_sources.is_empty() { "-".to_string() } else { st.axis_sources.join(",") }
                 )
             }
+            ["hold"] => {
+                match (cx.globals.bind::<ZwpPointerGesturesV1, _, _>(&cx.qh, 3..=3, ()), cx.state.pointer.clone()) {
+                    (Ok(m), Some(p)) => {
+                        cx.state.hold = Some(m.get_hold_gesture(&p, &cx.qh, ()));
+                        cx.roundtrip();
+                        "ok".into()
+                    }
+                    _ => "no gestures".into(),
+                }
+            }
+            ["held"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let (b, e, c, f) = cx.state.holds;
+                format!("begins {b} ends {e} cancelled {c} fingers {f}")
+            }
             ["scrolled-reset"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 cx.state.axis = [0.0; 2];
@@ -1900,6 +1927,23 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
 }
 
 delegate_noop!(State: WlCompositor);
+delegate_noop!(State: ZwpPointerGesturesV1);
+
+impl Dispatch<ZwpPointerGestureHoldV1, ()> for State {
+    fn event(st: &mut Self, _: &ZwpPointerGestureHoldV1, ev: zwp_pointer_gesture_hold_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match ev {
+            zwp_pointer_gesture_hold_v1::Event::Begin { fingers, .. } => {
+                st.holds.0 += 1;
+                st.holds.3 = fingers;
+            }
+            zwp_pointer_gesture_hold_v1::Event::End { cancelled, .. } => {
+                st.holds.1 += 1;
+                st.holds.2 += u32::from(cancelled != 0);
+            }
+            _ => {}
+        }
+    }
+}
 delegate_noop!(State: WpCursorShapeManagerV1);
 delegate_noop!(State: WpCursorShapeDeviceV1);
 delegate_noop!(State: wayland_client::protocol::wl_subcompositor::WlSubcompositor);

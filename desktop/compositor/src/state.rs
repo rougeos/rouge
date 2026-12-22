@@ -195,6 +195,9 @@ pub struct Comp {
     pub viewporter_state: ViewporterState,
     pub presentation_state: PresentationState,
     pub cursor_shape_state: CursorShapeManagerState,
+    /// The touchpad's gestures (T449): only the hold is forwarded (udev.rs), to the surface under
+    /// the pointer, so that fingers resting on the pad can stop a glide.
+    pub pointer_gestures_state: smithay::wayland::pointer_gestures::PointerGesturesState,
     pub seat: Seat<Comp>,
 
     pub cursor_status: CursorImageStatus,
@@ -375,6 +378,7 @@ impl Comp {
         // (render.rs, `Rounded`; T377). Offering it needs that path first.
         let presentation_state = PresentationState::new::<Self>(&dh, clock.id() as u32);
         let cursor_shape_state = CursorShapeManagerState::new::<Self>(&dh);
+        let pointer_gestures_state = smithay::wayland::pointer_gestures::PointerGesturesState::new::<Self>(&dh);
         // The painter's protocol: the shell's processes only (painter.rs).
         let painter = crate::painter::Painter::new(&dh);
         let shape_global = crate::shape::ShapeGlobal::new(&dh);
@@ -427,6 +431,7 @@ impl Comp {
             viewporter_state,
             presentation_state,
             cursor_shape_state,
+            pointer_gestures_state,
             seat,
             cursor_status: CursorImageStatus::default_named(),
             grab_cursor: None,

@@ -15,15 +15,31 @@
 //! much"); the two values are ours, settled by trial on the hardware. A
 //! wheel's clicks, a continuous source's amounts and a finger's stop are
 //! sent as they come.
+//!
+//! Fingers that rest on a touchpad without moving are a hold (T449): the
+//! pointer-gestures protocol's hold begin and end, sent to the surface under
+//! the pointer as the input library gives them, with their finger count, so
+//! that an app can stop a glide when fingers come down. What a client does
+//! with a count (a glide stops for two or more, not for one) is the
+//! client's.
 
 use std::collections::VecDeque;
 
 use smithay::{
     backend::input::{Axis, AxisSource, InputTime},
-    input::pointer::AxisFrame,
+    input::pointer::{AxisFrame, GestureHoldBeginEvent, GestureHoldEndEvent},
+    utils::SERIAL_COUNTER,
 };
 
 use crate::state::Comp;
+
+/// Fingers resting on a touchpad: they came down (`fingers` of them), or
+/// they lifted or began a gesture of another kind (`cancelled`).
+#[derive(Clone, Copy, Debug)]
+pub enum Hold {
+    Begin { fingers: u32 },
+    End { cancelled: bool },
+}
 
 /// One scroll event as a device reports it. Each array is the horizontal
 /// axis, then the vertical one.
@@ -184,6 +200,17 @@ impl Comp {
         let pointer = self.seat.get_pointer().unwrap();
         pointer.axis(self, frame);
         pointer.frame(self);
+    }
+
+    /// A touchpad's hold, from the seat or the check's test input: sent to
+    /// the pointer's focus (Smithay keeps it to that surface's client).
+    pub fn hold_input(&mut self, hold: Hold, time: InputTime) {
+        let pointer = self.seat.get_pointer().unwrap();
+        let serial = SERIAL_COUNTER.next_serial();
+        match hold {
+            Hold::Begin { fingers } => pointer.gesture_hold_begin(self, &GestureHoldBeginEvent { serial, time, fingers }),
+            Hold::End { cancelled } => pointer.gesture_hold_end(self, &GestureHoldEndEvent { serial, time, cancelled }),
+        }
     }
 
     /// The feel of finger scrolling changed now (the control socket's

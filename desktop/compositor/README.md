@@ -52,6 +52,13 @@ shares no build with the renderer.
 
     The values last until the compositor stops. They are not settled: the owner settles them by
     trial on the hardware (T369, T404).
+  - Fingers resting on a touchpad (T449): libinput's hold gesture (fingers down without moving,
+    which it reports about 40 ms after they land) is forwarded as the pointer-gestures protocol's
+    hold (`zwp_pointer_gestures_v1`, version 3, Smithay's), begin with its finger count and end
+    with its cancelled flag, to the surface under the pointer only. That is how an app stops a
+    glide when fingers come down on the pad. What a count means is the client's: our apps stop
+    a glide for two fingers, not for one (`kit/docs/scrolling.md`). Swipes and pinches are not
+    forwarded.
   - Touchpads (T370; `src/touchpad.rs`): tap to click, tap and drag, natural scrolling and
     disable while typing are applied through libinput to every touchpad (a device libinput can
     tap on): at start, and to one plugged in later with the values in force then. All four are
@@ -665,7 +672,7 @@ shares no build with the renderer.
   the compositor lay out and draw everything again as often as it asks: that is accepted, as it
   is the same user, the socket is mode 0600, and the product session never passes `--control`
   (the test image's session does). The check's `test_click`, `test_key`, `test_motion`,
-  `test_scroll` and `test_focus` (the keyboard on a window by its id, mapped or not) answer only on
+  `test_scroll`, `test_hold` and `test_focus` (the keyboard on a window by its id, mapped or not) answer only on
   the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`.
 
   | Request | Answer |
@@ -702,6 +709,12 @@ What a client can and cannot do today:
 - Every client that can open the Wayland socket gets every global. Nothing privileged is
   exposed: no screen capture (screencopy, image copy), no virtual keyboard or pointer, no input
   injection, no output management, no session lock.
+- **A touchpad's hold** (T449, pointer-gestures): a client that asks for a hold object learns,
+  while the pointer is over one of its surfaces, that fingers rest on the touchpad, how many, and
+  when they lift or start to move (the event times are libinput's). A surface the pointer is not
+  over gets nothing (Smithay sends a hold to the pointer's focus only, and a new hold cancels one
+  in progress elsewhere). It is about as much as the same client learns from the scrolling it is
+  already sent over that surface.
 - layer-shell, with which a client can put a surface above or below every window and take the
   keyboard while it is there, is offered only on the shell's connections: those the compositor
   made itself for the processes it started (`--shell`). An ordinary client, connected through
@@ -1255,7 +1268,12 @@ units a second gets a quarter and one at 250 an eighth; a wheel's click (15 poin
 a continuous source arrive as they came; with `top` 2 and `v_grow` 750 (T404), a stroke at 750
 units a second gets one and a half times its units and one at 250 1.1 times; values out of bounds
 refused, changing nothing; `v_half` set alone keeps the gain; and `"default"` puts the defaults
-back.
+back. Then a touchpad's hold (T449) with `test_hold` (`{"phase":"begin","fingers":2}`, then
+`{"phase":"end","cancelled":false}`), the probe holding a pointer-gestures hold object: the global
+is offered at version 3; a two-finger hold's begin and end, and a one-finger one's begin and
+cancel, reach the surface under the pointer as they came; none reaches it with the pointer
+elsewhere; a malformed hold is refused. The touchpad step checks that `test_hold` is refused
+without the test input.
 
 Then the touchpads' settings (T370, `touchpad`): read back, all on by default and no device
 headless; one or two set keep the others; wrong values refused, changing nothing; `default` puts

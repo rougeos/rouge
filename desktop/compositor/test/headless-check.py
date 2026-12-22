@@ -8241,7 +8241,13 @@ def scrolling(renderer, target, work):
     first grows to 1.5 times and the second to 1.1, a wheel's click
     untouched; values out of bounds are refused and change nothing;
     "default" puts the defaults back. Events carry their own
-    times (`time_us`), so a stroke's speed is exact."""
+    times (`time_us`), so a stroke's speed is exact.
+
+    Then fingers resting on the touchpad (T449, `test_hold`): a client that
+    took a pointer-gestures hold gets its begin with the finger count and
+    its end with the cancelled flag, as the input library gives them (one
+    finger as well as two), while the pointer is over its surface, and
+    nothing while it is elsewhere; a malformed hold is refused."""
     rt = os.path.join(work, renderer + "-scrolling")
     os.mkdir(rt, 0o700)
     name = f"{renderer}: scrolling"
@@ -8328,6 +8334,30 @@ def scrolling(renderer, target, work):
         stroke(6, 10)
         g = got()
         check(abs(g["v"] - 60) < 0.02, f"{name}: and a finger's 60 units arrive as 60 points again: {g}")
+
+        # Fingers resting on the touchpad (T449).
+        r = pr("hold")
+        check(r == "ok", f"{name}: the pointer-gestures protocol is offered at version 3, with its hold: {r}")
+        hold = lambda **h: ask(ctl, dict({"cmd": "test_hold"}, **h))
+        hold(phase="begin", fingers=2)
+        hold(phase="end", cancelled=False)
+        r = pr("held")
+        check(r == "begins 1 ends 1 cancelled 0 fingers 2", f"{name}: a two-finger hold's begin and end reach the surface under the pointer: {r}")
+        hold(phase="begin", fingers=1)
+        hold(phase="end", cancelled=True)
+        r = pr("held")
+        check(r == "begins 2 ends 2 cancelled 1 fingers 1",
+              f"{name}: a one-finger hold, then its cancel, are forwarded as they came (the client decides): {r}")
+        check(w["x"] > 20 and w["y"] > 20, f"{name}: the window leaves room beside it for the pointer: {w}")
+        ask(ctl, {"cmd": "test_motion", "x": 5, "y": 5})
+        hold(phase="begin", fingers=2)
+        hold(phase="end", cancelled=False)
+        r = pr("held")
+        check(r == "begins 2 ends 2 cancelled 1 fingers 1", f"{name}: no hold reaches a surface the pointer is not over: {r}")
+        for bad in ({"phase": "begin"}, {"phase": "begin", "fingers": 0}, {"phase": "begin", "fingers": 6},
+                    {"phase": "end", "fingers": 2}, {"phase": "begin", "fingers": 2, "cancelled": True}, {"phase": "rest"}):
+            r = hold(**bad)
+            check(r.get("ok") is False and r.get("error"), f"{name}: test_hold {bad} refused: {r}")
     finally:
         pr.close()
         stop(comp, log)
@@ -8365,6 +8395,9 @@ def touchpad(renderer, target, work):
               f"{name}: a refused set changes nothing: {t['settings']}")
         r = ask(ctl, {"cmd": "set_touchpad", "default": True})
         check(r.get("ok") and r["touchpad"]["settings"] == on, f"{name}: default puts them all back on: {r}")
+        # This compositor runs without the check's test input: a hold (T449) cannot be made through the socket.
+        r = ask(ctl, {"cmd": "test_hold", "phase": "begin", "fingers": 2})
+        check(r.get("ok") is False and r.get("error") == "test input is off", f"{name}: test_hold refused without the test input: {r}")
     finally:
         stop(comp, log)
 
@@ -8975,8 +9008,8 @@ STEP_SECONDS = {
     # T377, the readings' checks: pixman 1.2 s, gles 10.2 s on the remote
     # build machine (with the 6,000 subsurfaces of the overlap bound).
     "corners_review": (2, 15),
-    # T369: not yet measured on a runner; 1.5 s and 1.4 s on an arm64 build machine.
-    "scrolling": (2, 2),
+    # T369, T449: not yet measured on a runner; 2.4 s on an arm64 build machine, both renderers.
+    "scrolling": (3, 3),
     # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.
     "touchpad": (1, 1),
     # T431: not yet measured on a runner.

@@ -40,7 +40,7 @@ use smithay::{
         },
         egl::{EGLContext, EGLDevice, EGLDisplay},
         input::{
-            AbsolutePositionEvent, Axis, Event, InputEvent, KeyboardKeyEvent, PointerAxisEvent,
+            AbsolutePositionEvent, Axis, Event, GestureBeginEvent, GestureEndEvent, InputEvent, KeyboardKeyEvent, PointerAxisEvent,
             PointerButtonEvent, PointerMotionEvent,
         },
         libinput::{LibinputInputBackend, LibinputSessionInterface},
@@ -854,6 +854,13 @@ impl Comp {
                     v120: axes.map(|a| event.amount_v120(a)),
                     time: event.time(),
                 });
+            }
+            // Fingers resting on a touchpad (scroll.rs, Hold; T449).
+            InputEvent::GestureHoldBegin { event } => {
+                self.hold_input(crate::scroll::Hold::Begin { fingers: event.fingers() }, event.time());
+            }
+            InputEvent::GestureHoldEnd { event } => {
+                self.hold_input(crate::scroll::Hold::End { cancelled: event.cancelled() }, event.time());
             }
             // A touchpad gets the values in force now (touchpad.rs, Pads).
             InputEvent::DeviceAdded { device } => {
