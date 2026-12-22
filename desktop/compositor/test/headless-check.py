@@ -9259,6 +9259,9 @@ def touchpad(renderer, target, work):
         # This compositor runs without the check's test input: a hold (T449) cannot be made through the socket.
         r = ask(ctl, {"cmd": "test_hold", "phase": "begin", "fingers": 2})
         check(r.get("ok") is False and r.get("error") == "test input is off", f"{name}: test_hold refused without the test input: {r}")
+        # Nor a raw axis frame (T479's toolkit check).
+        r = ask(ctl, {"cmd": "test_axis", "source": "finger", "dy": 10.0})
+        check(r.get("ok") is False and r.get("error") == "test input is off", f"{name}: test_axis refused without the test input: {r}")
     finally:
         stop(comp, log)
 

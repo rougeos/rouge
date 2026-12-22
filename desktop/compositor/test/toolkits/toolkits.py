@@ -1,0 +1,537 @@
+#!/usr/bin/env python3
+"""The toolkit check (T479): real GTK 4, Qt 6 (Widgets and Quick), Firefox and
+Chromium windows under our compositor's headless backend, fed scrolls through
+its test input, their scroll positions read from the windows themselves.
+
+What it asks of each toolkit (desktop/compositor/docs/proposals/touchpad.md,
+7.4): how far its content moves for the same finger movement, whether it
+glides on its own after the stop, and whether a glide sent as more finger
+frames with the stop held back (both axes' stops in one frame, after three
+frames of value 0 and a quiet gap) is followed without a glide of its own.
+
+    toolkits.py --root build/toolkits [--only gtk4,qt-quick] [--cases distance,lift]
+                [--out results.json] [--chromium-flag F]... [--firefox-pref K=V]...
+                [--env K=V]...
+
+The toolkits come from fetch.sh (Fedora's prebuilt packages, unpacked without
+root). Each case's result is one JSON line on stdout, and all of them, with
+each window's positions, in --out.
+"""
+import argparse
+import glob
+import http.server
+import json
+import math
+import os
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+COMPOSITOR_DIR = os.path.dirname(os.path.dirname(HERE))
+SIZE = (1280, 800)
+TALL = 200000
+FRAME = 1 / 60
+
+
+# The compositor, and one connection to its control socket.
+
+class Control:
+    def __init__(self, path):
+        self.path = path
+        self.connect()
+
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(10)
+        self.sock.connect(self.path)
+        self.file = self.sock.makefile("rb")
+
+    def ask(self, req):
+        for attempt in (0, 1):
+            try:
+                self.sock.sendall((json.dumps(req) + "\n").encode())
+                line = self.file.readline()
+                if line:
+                    return json.loads(line)
+            except OSError:
+                pass
+            if attempt == 0:
+                self.connect()
+        raise RuntimeError(f"the control socket did not answer {req}")
+
+
+def start_compositor(binary, work, scale):
+    rt = os.path.join(work, "rt")
+    os.mkdir(rt, 0o700)
+    env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1")
+    for k in ("WAYLAND_DISPLAY", "NOTIFY_SOCKET", "DISPLAY"):
+        env.pop(k, None)
+    log = open(os.path.join(work, "compositor.log"), "w")
+    comp = subprocess.Popen(
+        [binary, "--headless", "--size", f"{SIZE[0] * scale}x{SIZE[1] * scale}", "--scale", str(scale),
+         "--renderer", "pixman", "--socket", "toolkits", "--control", "--no-shell-folders"],
+        env=env, stdout=log, stderr=subprocess.STDOUT, cwd=work)
+    ctl = os.path.join(rt, "toolkits.control")
+    for _ in range(150):
+        if os.path.exists(ctl):
+            break
+        time.sleep(0.1)
+    else:
+        raise RuntimeError("the compositor did not start: " + open(log.name, errors="replace").read()[-2000:])
+    return comp, rt, Control(ctl)
+
+
+# The windows.
+
+class Positions:
+    """A window's scroll positions: (monotonic seconds, points)."""
+
+    def __init__(self):
+        self.rows = []
+        self.lock = threading.Lock()
+        self.ready = None
+
+    def add(self, t, y):
+        with self.lock:
+            self.rows.append((t, y))
+
+    def snapshot(self):
+        with self.lock:
+            return list(self.rows)
+
+
+def read_stdout(proc, positions, log):
+    for raw in proc.stdout:
+        line = raw.decode(errors="replace").strip()
+        log.write(line + "\n")
+        log.flush()
+        parts = line.split()
+        if len(parts) == 3 and parts[0] == "pos":
+            positions.add(float(parts[1]), float(parts[2]))
+        elif parts and parts[0] == "ready":
+            positions.ready = " ".join(parts[1:])
+
+
+class PageServer(http.server.ThreadingHTTPServer):
+    positions = None
+    page = None
+    offset = 0.0  # epoch minus monotonic
+
+
+class PageHandler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        body = self.server.page
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length", 0))
+        data = json.loads(self.rfile.read(n) or b"null")
+        if self.path == "/log":
+            for ms, y in data:
+                self.server.positions.add(ms / 1000 - self.server.offset, float(y))
+        elif self.path == "/ready":
+            self.server.positions.ready = json.dumps(data)
+        self.send_response(204)
+        self.end_headers()
+
+
+def site_packages(root):
+    return [p for p in glob.glob(os.path.join(root, "usr/lib*/python3*/site-packages"))]
+
+
+def libdirs(root):
+    """The folders under usr/lib64 that hold libraries (fetch.sh lists them),
+    but the browsers' own, which each finds by itself."""
+    try:
+        dirs = open(os.path.join(root, "libdirs")).read().split()
+    except OSError:
+        return []
+    return [d for d in dirs if not d.endswith(("/firefox", "/chromium-browser"))]
+
+
+def client_env(root, rt, extra):
+    lib = os.path.join(root, "usr/lib64")
+    env = dict(os.environ)
+    for k in ("DISPLAY", "NOTIFY_SOCKET"):
+        env.pop(k, None)
+    env.update({
+        "XDG_RUNTIME_DIR": rt,
+        "WAYLAND_DISPLAY": "toolkits",
+        "GDK_BACKEND": "wayland",
+        "QT_QPA_PLATFORM": "wayland",
+        "MOZ_ENABLE_WAYLAND": "1",
+        "GTK_A11Y": "none",
+        "NO_AT_BRIDGE": "1",
+        "LD_LIBRARY_PATH": ":".join([lib] + libdirs(root) + [os.environ.get("LD_LIBRARY_PATH", "")]).rstrip(":"),
+        "PYTHONPATH": ":".join(site_packages(root)),
+        "GI_TYPELIB_PATH": os.path.join(lib, "girepository-1.0"),
+        "QT_PLUGIN_PATH": os.path.join(lib, "qt6/plugins"),
+        "QML_IMPORT_PATH": os.path.join(lib, "qt6/qml"),
+        "QML2_IMPORT_PATH": os.path.join(lib, "qt6/qml"),
+        "XDG_DATA_DIRS": os.path.join(root, "usr/share") + ":/usr/share",
+        "GSETTINGS_SCHEMA_DIR": os.path.join(root, "usr/share/glib-2.0/schemas"),
+        "HOME": os.path.join(rt, "home"),
+    })
+    os.makedirs(env["HOME"], exist_ok=True)
+    for kv in extra:
+        k, _, v = kv.partition("=")
+        env[k] = v
+    return env
+
+
+FIREFOX_PREFS = {
+    "browser.aboutwelcome.enabled": False,
+    "browser.startup.homepage_override.mstone": "ignore",
+    "browser.shell.checkDefaultBrowser": False,
+    "datareporting.policy.dataSubmissionEnabled": False,
+    "toolkit.telemetry.reportingpolicy.firstRun": False,
+    "trailhead.firstrun.didSeeAboutWelcome": True,
+    "browser.startup.firstrunSkipsHomepage": True,
+    "app.update.disabledForTesting": True,
+    "browser.sessionstore.resume_from_crash": False,
+}
+
+
+def pref_value(v):
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, (int, float)):
+        return str(v)
+    if v in ("true", "false") or v.lstrip("-").replace(".", "", 1).isdigit():
+        return v
+    return json.dumps(v)
+
+
+def start_window(name, args, root, rt, work, url):
+    """Starts one toolkit's window; returns its process, its positions and
+    the title its window is known by."""
+    env = client_env(root, rt, args.env)
+    positions = Positions()
+    log = open(os.path.join(work, f"{name}.log"), "w")
+    py = sys.executable
+    if name in ("gtk4", "qt-widgets", "qt-quick"):
+        script = {"gtk4": "gtk_list.py", "qt-widgets": "qt_widgets.py", "qt-quick": "qt_quick.py"}[name]
+        proc = subprocess.Popen([py, os.path.join(HERE, script)], env=env, stdout=subprocess.PIPE,
+                                stderr=log, start_new_session=True)
+        threading.Thread(target=read_stdout, args=(proc, positions, log), daemon=True).start()
+        return proc, positions, "toolkit-"
+    server = PageServer(("127.0.0.1", 0), PageHandler)
+    server.page = open(os.path.join(HERE, "page.html"), "rb").read().replace(b"40000px", f"{TALL}px".encode()).replace(b"10000)", f"{TALL // 2})".encode())
+    server.positions = positions
+    server.offset = time.time() - time.monotonic()
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_address[1]}/"
+    profile = os.path.join(work, f"{name}-profile")
+    os.makedirs(profile, exist_ok=True)
+    if name == "firefox":
+        prefs = dict(FIREFOX_PREFS)
+        for kv in args.firefox_pref:
+            k, _, v = kv.partition("=")
+            prefs[k] = v
+        with open(os.path.join(profile, "user.js"), "w") as f:
+            for k, v in prefs.items():
+                f.write(f'user_pref("{k}", {pref_value(v)});\n')
+        binary = os.path.join(root, "usr/lib64/firefox/firefox")
+        argv = [binary, "--no-remote", "--new-instance", "--profile", profile, "--width", "600", "--height", "500", url]
+    else:
+        binary = os.path.join(root, "usr/lib64/chromium-browser/chromium-browser")
+        argv = [binary, "--ozone-platform=wayland", "--no-sandbox", "--no-first-run", "--no-default-browser-check",
+                "--disable-background-networking", "--disable-component-update", "--password-store=basic",
+                f"--user-data-dir={profile}", "--window-size=600,500", f"--app={url}"] + list(args.chromium_flag)
+    proc = subprocess.Popen(argv, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    proc.server = server
+    return proc, positions, "toolkit-page"
+
+
+def toolkit_of(pid):
+    """The toolkit a client's processes have loaded, from the libraries mapped
+    in them (/proc/PID/maps of it and its children): how a compositor could
+    tell, from the client's pid alone, with no list of apps."""
+    marks = {"libgtk-4.so": "gtk4", "libgtk-3.so": "gtk3", "libQt6Quick.so": "qt-quick", "libQt6Widgets.so": "qt-widgets",
+             "libQt6Gui.so": "qt", "libxul.so": "firefox", "chromium-browser": "chromium", "libelectron": "electron",
+             "libwebkitgtk": "webkitgtk"}
+    found = set()
+    pids = [pid]
+    try:
+        pids += [int(p) for p in open(f"/proc/{pid}/task/{pid}/children").read().split()]
+    except OSError:
+        pass
+    for p in pids:
+        try:
+            text = open(f"/proc/{p}/maps").read()
+        except OSError:
+            continue
+        for mark, kit in marks.items():
+            if mark in text:
+                found.add(kit)
+    return sorted(found)
+
+
+def stop_window(proc):
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+        proc.wait(5)
+    except (ProcessLookupError, subprocess.TimeoutExpired):
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    if getattr(proc, "server", None):
+        proc.server.shutdown()
+
+
+def find_window(ctl, title, timeout=40):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        for w in ctl.ask({"cmd": "windows"}).get("windows", []):
+            if w.get("mapped") and title in (w.get("title") or "") and w.get("x") is not None:
+                return w
+        time.sleep(0.2)
+    return None
+
+
+# The strokes.
+
+def flick(sign, speed=3000.0, n=12, dt=0.010):
+    return [(i * dt, {"dy": sign * speed * dt}) for i in range(n)]
+
+
+def glide(sign, v0=3000.0, tau=0.325, dt=FRAME, until=10.0, cut=None):
+    """Our glide as finger frames, from v0 down to `until`, or cut short
+    at `cut` seconds by a touch, at speed."""
+    frames, t = [], 0.0
+    while v0 * math.exp(-t / tau) > until and (cut is None or t < cut):
+        v = v0 * math.exp(-t / tau)
+        t += dt
+        frames.append((t, {"dy": sign * v * dt}))
+    return frames
+
+
+def zeros(n=3, dt=FRAME):
+    return [((i + 1) * dt, {"dy": 0.0}) for i in range(n)]
+
+
+def stops(mode):
+    if mode == "together":
+        return [(0.0, {"stop_x": True, "stop_y": True})]
+    if mode == "vertical":
+        return [(0.0, {"stop_y": True})]
+    if mode == "apart":
+        return [(0.0, {"stop_y": True}), (0.002, {"stop_x": True})]
+    raise ValueError(mode)
+
+
+def chain(*pieces):
+    """Pieces of (offset, frame) after each other; a number is a quiet gap in
+    seconds. Returns frames at absolute offsets and where the stop starts."""
+    out, t, stop_at = [], 0.0, None
+    for i, piece in enumerate(pieces):
+        if isinstance(piece, (int, float)):
+            t += piece
+            continue
+        if piece and all(("stop_x" in f or "stop_y" in f) for _, f in piece):
+            stop_at = t
+        last = 0.0
+        for dt, frame in piece:
+            out.append((t + dt, frame))
+            last = dt
+        t += last
+    return out, stop_at
+
+
+def cases(sign):
+    """Each case: its frames and what it tries."""
+    s = sign
+    return {
+        # How far the content moves for 100 points, slowly, with no glide
+        # wanted: a quiet gap longer than every toolkit's window, then the stop.
+        "distance": chain([(i * 0.010, {"dy": s * 4.0}) for i in range(25)], 0.4, stops("together")),
+        # The stop at the lift, as every Linux desktop sends it: the toolkit's own glide.
+        "lift": chain(flick(s), 0.010, stops("vertical")),
+        # Section 7.4 as written: the glide as finger frames, three zeros, 200 ms, both stops in one frame.
+        "held": chain(flick(s), glide(s), zeros(), 0.2, stops("together")),
+        # Each rule taken away in turn.
+        "held-no-zeros": chain(flick(s), glide(s), 0.2, stops("together")),
+        "held-no-gap": chain(flick(s), glide(s), zeros(), stops("together")),
+        "held-gap-100": chain(flick(s), glide(s), zeros(), 0.1, stops("together")),
+        "held-gap-300": chain(flick(s), glide(s), zeros(), 0.3, stops("together")),
+        "held-stop-vertical": chain(flick(s), glide(s), zeros(), 0.2, stops("vertical")),
+        "held-stops-apart": chain(flick(s), glide(s), zeros(), 0.2, stops("apart")),
+        "held-bare": chain(flick(s), glide(s), FRAME, stops("vertical")),
+        # A touch stops our glide at speed (about 1,400 pt/s): the frames stop.
+        "caught": chain(flick(s), glide(s, cut=0.25), zeros(), 0.2, stops("together")),
+        "caught-no-zeros": chain(flick(s), glide(s, cut=0.25), 0.2, stops("together")),
+        "caught-no-gap": chain(flick(s), glide(s, cut=0.25), zeros(), stops("together")),
+        "caught-gap-100": chain(flick(s), glide(s, cut=0.25), zeros(), 0.1, stops("together")),
+        "caught-gap-300": chain(flick(s), glide(s, cut=0.25), zeros(), 0.3, stops("together")),
+        "caught-gap-400": chain(flick(s), glide(s, cut=0.25), zeros(), 0.4, stops("together")),
+        "caught-no-zeros-gap-300": chain(flick(s), glide(s, cut=0.25), 0.3, stops("together")),
+        "caught-zeros-only": chain(flick(s), glide(s, cut=0.25), zeros(), FRAME, stops("vertical")),
+        "caught-bare": chain(flick(s), glide(s, cut=0.25), FRAME, stops("vertical")),
+        # The client late: the last frames at speed and the zeros arrive at once.
+        "caught-bunched": chain(flick(s), glide(s, cut=0.2), [(0.001 * (i + 1), {"dy": s * 1500 * FRAME}) for i in range(4)]
+                                + [(0.006 + 0.001 * i, {"dy": 0.0}) for i in range(3)], 0.2, stops("together")),
+        "caught-bunched-no-gap": chain(flick(s), glide(s, cut=0.2), [(0.001 * (i + 1), {"dy": s * 1500 * FRAME}) for i in range(4)]
+                                       + [(0.006 + 0.001 * i, {"dy": 0.0}) for i in range(3)], 0.003, stops("together")),
+        # The same 100 points with a wheel's high-resolution value on each frame (8 120ths a point,
+        # a wheel's 15 points a click), which the protocol gives wheels only.
+        "distance-v120": chain([(i * 0.010, {"dy": s * 4.0, "v120_y": s * 32.0}) for i in range(25)], 0.4, stops("together")),
+        # The same 100 points from another source.
+        "distance-continuous": chain([(i * 0.010, {"dy": s * 4.0, "source": "continuous"}) for i in range(25)], 0.4,
+                                     [(0.0, {"stop_x": True, "stop_y": True, "source": "continuous"})]),
+    }
+
+
+args_scale = 1.0
+
+
+def run_case(ctl, positions, frames, stop_at, settle=2.5):
+    t0 = time.monotonic() + 0.05
+    before = positions.snapshot()
+    p0 = before[-1][1] if before else None
+    sent = 0.0
+    sent_rows = []
+    for off, frame in frames:
+        while True:
+            now = time.monotonic()
+            if now >= t0 + off:
+                break
+            time.sleep(min(0.002, t0 + off - now))
+        req = {"cmd": "test_axis", "source": "finger"}
+        req.update(frame)
+        if args_scale != 1.0 and "dy" in req:
+            req["dy"] = req["dy"] * args_scale
+        answer = ctl.ask(req)
+        if not answer.get("ok"):
+            raise RuntimeError(f"test_axis refused: {answer}")
+        if "dy" in frame:
+            sent += req["dy"]
+            sent_rows.append((time.monotonic(), sent))
+    t_stop = t0 + (stop_at if stop_at is not None else frames[-1][0])
+    time.sleep(max(0.0, t_stop + settle - time.monotonic()))
+    rows = [r for r in positions.snapshot() if r[0] >= t0 - 0.001]
+    if p0 is None:
+        p0 = rows[0][1] if rows else 0.0
+
+    def at(t):
+        v = p0
+        for tr, y in rows:
+            if tr <= t:
+                v = y
+            else:
+                break
+        return v
+
+    # How the content followed what was sent: its ratio, and the delay that
+    # fits best (0 to 100 ms), with the rms left over in points.
+    follow = None
+    if sent_rows and abs(sent) > 0:
+        k = (at(t_stop + 0.005) - p0) / sent
+        best = None
+        for lag_ms in range(0, 101, 4):
+            errs = [at(ts + lag_ms / 1000) - p0 - k * v for ts, v in sent_rows]
+            rms = math.sqrt(sum(e * e for e in errs) / len(errs))
+            if best is None or rms < best[1]:
+                best = (lag_ms, rms)
+        follow = {"ratio": round(k, 3), "lag_ms": best[0], "rms": round(best[1], 1)}
+    p_stop = at(t_stop + 0.005)
+    p_end = at(t_stop + settle)
+    moved_after = [tr for tr, y in rows if tr > t_stop + 0.005 and abs(y - p_stop) > 0.5]
+    return {
+        "sent": round(sent, 2),
+        "during": round(p_stop - p0, 2),
+        "after": round(p_end - p_stop, 2),
+        "follow": follow,
+        "after_first_ms": round((moved_after[0] - t_stop) * 1000) if moved_after else None,
+        "after_last_ms": round((moved_after[-1] - t_stop) * 1000) if moved_after else None,
+        "rows": [(round(tr - t0, 4), y) for tr, y in rows],
+        "sent_rows": [(round(tr - t0, 4), round(v, 2)) for tr, v in sent_rows],
+        "stop_s": round(t_stop - t0, 4),
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", default="build/toolkits/root")
+    ap.add_argument("--compositor", default=os.path.join(COMPOSITOR_DIR, "target/release/rouge-compositor"))
+    ap.add_argument("--only", default="gtk4,qt-widgets,qt-quick,firefox,chromium")
+    ap.add_argument("--cases", default="distance,lift,held,held-no-zeros,held-no-gap,held-gap-100,held-gap-300,held-stop-vertical,held-stops-apart,held-bare")
+    ap.add_argument("--scale", type=int, default=1)
+    ap.add_argument("--repeat", type=int, default=1)
+    ap.add_argument("--out", default=None)
+    ap.add_argument("--chromium-flag", action="append", default=[])
+    ap.add_argument("--firefox-pref", action="append", default=[])
+    ap.add_argument("--env", action="append", default=[])
+    ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--correct", action="append", default=[],
+                    help="toolkit=factor: what is sent to that toolkit is divided by it (a correction by toolkit)")
+    args = ap.parse_args()
+    root = os.path.abspath(args.root)
+    work = tempfile.mkdtemp(prefix="toolkits-")
+    comp, rt, ctl = start_compositor(args.compositor, work, args.scale)
+    results = []
+    try:
+        for name in args.only.split(","):
+            t_start = time.monotonic()
+            proc, positions, title = start_window(name, args, root, rt, work, None)
+            try:
+                win = find_window(ctl, title)
+                if not win:
+                    print(json.dumps({"toolkit": name, "error": "no window", "log": open(os.path.join(work, f"{name}.log"), errors="replace").read()[-3000:]}), flush=True)
+                    continue
+                cx, cy = win["x"] + win["width"] / 2, win["y"] + win["height"] * 0.6
+                for _ in range(100):
+                    if positions.ready and positions.rows:
+                        break
+                    ctl.ask({"cmd": "test_motion", "x": cx, "y": cy})
+                    time.sleep(0.2)
+                motion = ctl.ask({"cmd": "test_motion", "x": cx, "y": cy})
+                time.sleep(1.0)
+                print(json.dumps({"toolkit": name, "version": positions.ready, "start_s": round(time.monotonic() - t_start, 2),
+                                  "window": {k: win[k] for k in ("x", "y", "width", "height", "app_id")}, "motion": motion}), flush=True)
+                global args_scale
+                corrections = dict(kv.split("=") for kv in args.correct)
+                args_scale = 1.0 / float(corrections.get(name, 1.0))
+                maps = toolkit_of(proc.pid)
+                print(json.dumps({"toolkit": name, "known_by_its_libraries": maps}), flush=True)
+                sign = 1
+                for case in args.cases.split(","):
+                    for rep in range(args.repeat):
+                        frames, stop_at = cases(sign)[case]
+                        r = run_case(ctl, positions, frames, stop_at)
+                        r.update({"toolkit": name, "case": case, "sign": sign, "rep": rep})
+                        results.append(r)
+                        print(json.dumps({k: v for k, v in r.items() if k not in ("rows", "sent_rows")}), flush=True)
+                        sign = -sign
+            finally:
+                stop_window(proc)
+    finally:
+        comp.terminate()
+        try:
+            comp.wait(10)
+        except subprocess.TimeoutExpired:
+            comp.kill()
+        if args.out:
+            with open(args.out, "w") as f:
+                json.dump(results, f)
+        if args.keep:
+            print(f"kept: {work}", flush=True)
+        else:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()
