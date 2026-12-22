@@ -125,7 +125,7 @@ C also removes a double launch that plain apps get today. A plain app started by
 The launcher refuses before any start, with the same rules, and its line names the kinds the app
 does declare.
 
-Its paths must be the bus's paths (a reading by the apps coordinator, 2026-12-22). Today
+Its paths must be the bus's paths (a reading by the apps coordinator, accepted by the kit coordinator, 2026-12-22). Today
 `cli.mjs` passes each through Node's `path.resolve`, which folds `..` by its text: `/a/link/../x`
 becomes `/a/x`, another file than the file system's when `link` is a link. The bus passes the
 same path as given. So, in this build:
@@ -181,10 +181,15 @@ nothing.
 2. `kit_core::launch`: the kind of a path and the checks against `kit.opens`, with unit tests.
    This covers the folder, the globs, the missing database, `Unreadable`, `type/*`, subclasses,
    and a whole call refused for one path.
-3. The running app's refusal on the bus, and the launcher's for `--open`. Behaviour checks in the
+3. The running app's refusal on the bus, and the launcher's for `--open`, with its paths as the
+   bus's (a fault on main since step 2, so it has its own check). Behaviour checks in the
    `launches` part:
    - an app that declares nothing refuses an open, and is not started;
-   - one that declares folders takes a folder and refuses a file.
+   - one that declares folders takes a folder and refuses a file;
+   - a folder reached through a link and `..` (`/a/link/../x`), by the command line and by the
+     bus, names the same path to the app, before its kind is read;
+   - an empty `--open`, one with no value, and a name holding U+FFFD are refused by name;
+   - a refused open raises nothing: the running app's window keeps its place in the order.
 4. `--from-bus`, with its bound measured first. Behaviour checks in the `launches` part:
    - a refused open to an app that is not running answers the error, shows no window, and
      evaluates no bundle (the bundle writes a mark when it is evaluated);
