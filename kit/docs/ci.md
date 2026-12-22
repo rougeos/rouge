@@ -405,6 +405,10 @@ split, from estimates, left shard 3 at 12m13s (`prototypes` took 259 s, not the 
 Four parts came after that run, each in the shard with room for it: `shell-feed` (T431, 5 s) in
 shard 1, `closing` (T432, under our compositor, 3 s) and `image-fonts` (T371, 16 s on the remote
 machine, with the fonts' fetch) in shard 2, `back-to-back` (T440, 36 s) in shard 3.
+`commands` (T094: two panels, each a focus scope, driven with real keys and the menu bar) took
+about 5 s in behaviour-3 (arm64) of run 51022116794, from the last line of `live-query` to its
+own last line, with its test app built before the session; it is in shard 1, the shortest
+without the compositor (9m27s, against 2's 9m09s plus `image-fonts` and the fonts' fetch).
 
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 

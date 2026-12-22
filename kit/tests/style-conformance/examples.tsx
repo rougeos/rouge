@@ -124,6 +124,21 @@ Object.assign(exampleCases, (() => {
 
 Object.assign(exampleCases, (() => {
   const Layout = tiwi(Column)`
+    gap-2
+    w-[480px]
+  `;
+  const Panels = tiwi(Row)`
+    gap-3
+    h-48
+  `;
+  return {
+    "focus_scopes.Layout.default": <Layout />,
+    "focus_scopes.Panels.default": <Panels />,
+  };
+})());
+
+Object.assign(exampleCases, (() => {
+  const Layout = tiwi(Column)`
     items-start
     gap-2
   `;

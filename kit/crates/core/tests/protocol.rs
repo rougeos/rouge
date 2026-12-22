@@ -50,7 +50,7 @@ fn round_trips_through_the_encoder() {
             Op::Show { id: 1, place: kit_core::props::ScrollPlace::End },
             Op::Show { id: 1, place: kit_core::props::ScrollPlace::Visible("k".into()) },
             Op::SetValue { name: "table-1:name".into(), value: -12.5 },
-            Op::Commands { doc: json!({"commands": [{"id": "file.new-folder", "isEnabled": true}]}) },
+            Op::Commands { doc: json!({"commands": [{"id": "file.newFolder", "isEnabled": true}]}) },
             Op::Blur,
         ],
         ..Default::default()
