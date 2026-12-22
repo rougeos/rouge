@@ -14,7 +14,7 @@ kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
   canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling shell-appearance patches blur min-size focus-at-start assistive session-start
-  fallback-fonts template scroll-points)
+  fallback-fonts template scroll-points drawn-on word-breaks)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -57,6 +57,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry crossFade.tsx --
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry dialogs.tsx --css app.css --out dist/dialogs.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry spelling.tsx --css app.css --out dist/spelling.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry fallbackFonts.tsx --css app.css --out dist/fallbackFonts.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry wordBreaks.tsx --css app.css --out dist/wordBreaks.mjs
 (cd "$kit/apps/shell-background" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 (cd "$kit/apps/shell-painter" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 (cd "$kit/apps/dev-strip" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
@@ -138,6 +139,12 @@ if want shape; then timeout 300 python3 packages/components/test/shape.py || fai
 # compositor sent, and a wheel click by the renderer's line (T369). UNJUDGED without the
 # compositor's binary, FAIL on main.
 if want scroll-points; then timeout 300 python3 packages/components/test/scroll_points.py || failed=$((failed + $?)); fi
+# What draws a window, as the inspect reports it and the log says: the GPU (lavapipe here) when it
+# is asked for from the first frame, the CPU on the software painter (T042).
+if want drawn-on; then timeout 300 python3 packages/components/test/drawn_on.py || failed=$((failed + $?)); fi
+# A double-click on a Japanese word selects the word the system's dictionaries (ICU) find, not one
+# ideograph (T042). UNJUDGED without libicuuc.
+if want word-breaks; then timeout 300 python3 packages/components/test/word_breaks.py || failed=$((failed + $?)); fi
 # The session's first windows against our compositor, pixman and gles: the painter and the
 # development strip from a pieces folder, under NOTIFY_SOCKET; a window opened at READY=1 lies
 # above the strip (T351). UNJUDGED without the compositor's binary, FAIL on main.
