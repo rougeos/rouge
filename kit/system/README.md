@@ -70,7 +70,8 @@ python3 tests/licences.py --metadata        # the crates against the list below
   (`tests/app.mjs`: Node with the package, after `npm ci` at the repository's root): the app
   starts its helper, sees a change, and neither wakes in 10 seconds at rest; the app's end ends
   its helper; and an app that imports the package and watches nothing starts no process and does
-  not wake.
+  not wake. The 10 seconds begin once every process has been still for 3 seconds: Node's runtime
+  posts one worker job about 2 seconds after an app starts, and is still after it.
 - `tests/licences.py` holds the crates to the list below. Without `--metadata` it reads only the
   lock and this file, with no network (the unit job); with it, it also compares each licence with
   the one cargo reads from the crate itself.
