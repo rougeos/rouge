@@ -72,9 +72,9 @@ export const Files: FC<FilesProps> = props => {
   const [forward, setForward] = useState<Visit[]>([]);
   const sort = useMemo<TableSort>(() => ({ column: "name", direction }), [direction]);
   const { snapshot: home } = useFolder("");
-  const { snapshot, preload } = useFolder(path);
+  const { snapshot, preload, byteTitle } = useFolder(path);
   const name = path.split("/").at(-1) ?? "";
-  const title = name || t`Home`;
+  const title = byteTitle || name || t`Home`;
 
   const sections = useMemo<SidebarSection[]>(() => {
     const folders = new Set(home?.entries.filter(entry => entry.kind === "directory").map(entry => entry.name));
@@ -88,7 +88,7 @@ export const Files: FC<FilesProps> = props => {
 
   const rows = useMemo(() => {
     const needle = search.toLocaleLowerCase();
-    const visible = snapshot?.entries.filter(entry => !needle || entry.name.toLocaleLowerCase().includes(needle)) ?? [];
+    const visible = snapshot?.entries.filter(entry => !needle || (entry.label ?? entry.name).toLocaleLowerCase().includes(needle)) ?? [];
     const direction = sort.direction === "ascending" ? 1 : -1;
     return visible.sort((a, b) => {
       const isFolderA = a.kind === "directory";
@@ -96,7 +96,7 @@ export const Files: FC<FilesProps> = props => {
       if (isFolderA !== isFolderB) {
         return isFolderA ? -1 : 1;
       }
-      return direction * ORDER.compare(a.name, b.name);
+      return direction * ORDER.compare(a.label ?? a.name, b.label ?? b.name);
     });
   }, [snapshot, search, sort]);
   const byName = useMemo(() => new Map(rows.map(row => [row.name, row])), [rows]);

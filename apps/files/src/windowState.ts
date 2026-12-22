@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { LiveDb } from "@rouge-kit/live-query";
 import type { ClosingReason } from "@rouge-kit/react";
+import { nameBytes } from "./byteNames.ts";
 
 export interface WindowState {
   readonly path: string;
@@ -18,6 +19,10 @@ const TABLES = ["open_windows"];
 const READ = "SELECT path, selected, direction FROM open_windows WHERE window_key = ?";
 
 function validName(value: unknown): value is string {
+  if (typeof value === "string" && value.startsWith("\0")) {
+    nameBytes(value);
+    return true;
+  }
   return typeof value === "string" && value.length > 0 && value !== "." && value !== ".."
     && !value.includes("/") && !value.includes("\0");
 }
@@ -135,7 +140,10 @@ export class FilesWindows {
       && cached.row.direction === row.direction) {
       return cached.state;
     }
-    const state = validate(row.path, JSON.parse(row.selected), row.direction);
+    // Stored paths were always relative. Reserve a slash tag for JSON paths
+    // so SQLite text never has an embedded NUL. Selection is already JSON.
+    const path = row.path.startsWith('/"') ? JSON.parse(row.path.slice(1)) : row.path;
+    const state = validate(path, JSON.parse(row.selected), row.direction);
     Object.freeze(state.selected);
     Object.freeze(state);
     this.decoded.set(key, { row, state });
@@ -150,7 +158,7 @@ export class FilesWindows {
     const { path, selected, direction } = validate(state.path, state.selected, state.direction);
     const result = this.db.run(
       "UPDATE open_windows SET path = ?, selected = ?, direction = ? WHERE window_key = ?",
-      [path, JSON.stringify(selected), direction, key], TABLES,
+      [path.includes("\0") ? "/" + JSON.stringify(path) : path, JSON.stringify(selected), direction, key], TABLES,
     );
     if (!result.changes) {
       throw new Error("Files window no longer open");

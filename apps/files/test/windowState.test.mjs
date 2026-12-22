@@ -127,7 +127,7 @@ test("restore resolves names only against their saved folder without erasing una
   assert.deepEqual(visible(restored.get(b)), []);
   assert.deepEqual(restored.get(b), missing);
   assert.deepEqual(restored.get(a), left);
-  for (const invalid of ["/", "..", "ok/../away", "foo//bar", "foo\0bar"]) {
+  for (const invalid of ["/", "..", "ok/../away", "foo//bar", "foo\0bar", "\0ff2f", "\0ff00", "\x002e2e", "\0ffz"]) {
     assert.throws(() => restored.save(a, { ...left, path: invalid }));
     assert.throws(() => restored.save(a, { ...left, selected: [invalid] }));
   }
@@ -325,4 +325,78 @@ test("only a reader that already displayed this folder can retain rows during re
   });
   assert.equal(displayed.at(-1), current);
   await act(() => { root.unmount(); });
+});
+
+test("Linux byte names retain selection and open their own directory after restore", {
+  skip: process.platform !== "linux",
+}, async t => {
+  const home = join(dir, "byte-home");
+  await mkdir(home);
+  const bytes = tail => Buffer.concat([Buffer.from("Note-"), Buffer.from(tail)]);
+  const filename = name => Buffer.concat([Buffer.from(home + "/"), name]);
+  const createFolder = async (name, marker) => {
+    await mkdir(filename(name));
+    await writeFile(Buffer.concat([filename(name), Buffer.from("/" + marker)]), "");
+  };
+  const literal = bytes("\\xFF");
+  await createFolder(bytes([255]), "ff");
+  await createFolder(bytes([254]), "fe");
+  await createFolder(bytes("�"), "replacement");
+  await createFolder(bytes("É雪"), "ordinary");
+
+  const cache = new FolderCache(home);
+  t.after(() => cache.close());
+  const listing = () => cache.get("")?.entries ?? [];
+  const label = row => row.label ?? row.name;
+  const find = text => listing().find(row => label(row) === text)?.name;
+  const waitFor = async check => {
+    for (let i = 0; i < 200 && !check(); i++) {
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    assert.ok(check());
+  };
+  await cache.preload("");
+  const ff = find("Note-\\xFF");
+  assert.ok(ff);
+  assert.equal(find("Note-É雪"), "Note-É雪");
+  assert.equal(find("Note-�"), "Note-�");
+  const database = join(dir, "bytes.sqlite");
+  let db = await LiveDb.open(database);
+  t.after(() => db.raw.close());
+  let windows = new FilesWindows(db);
+  const selection = windows.create();
+  windows.save(selection, { ...left, path: "", selected: [ff] });
+  await createFolder(literal, "literal");
+  await waitFor(() => find("Note-\\xFF ⟨/FF⟩") === ff);
+  assert.equal(find("Note-\\xFF"), "Note-\\xFF");
+  const targets = new Map([
+    [ff, "ff"], [find("Note-\\xFE"), "fe"], [find("Note-�"), "replacement"],
+    [find("Note-\\xFF"), "literal"], [find("Note-É雪"), "ordinary"],
+  ]);
+  assert.equal(targets.size, 5);
+  const saved = [];
+  for (const [path, marker] of targets) {
+    await cache.preload(path);
+    assert.deepEqual(cache.get(path).entries.map(label), [marker]);
+    const key = windows.create();
+    windows.save(key, { ...left, path, selected: [marker] });
+    saved.push({ key, path, marker });
+  }
+  db.raw.close();
+  db = await LiveDb.open(database);
+  windows = new FilesWindows(db);
+  const chosen = () => visibleSelection(windows.get(selection), new Map(listing().map(row => [row.name, row])));
+  assert.deepEqual(chosen(), [ff]);
+  const fresh = new FolderCache(home);
+  t.after(() => fresh.close());
+  for (const { key, path, marker } of saved) {
+    const state = windows.open(key).get();
+    assert.equal(state.path, path);
+    await fresh.preload(state.path);
+    const entries = fresh.get(state.path).entries;
+    assert.deepEqual(visibleSelection(state, new Map(entries.map(row => [row.name, row]))), [marker]);
+  }
+  await rm(filename(literal), { recursive: true });
+  await waitFor(() => find("Note-\\xFF") === ff);
+  assert.deepEqual(chosen(), [ff]);
 });

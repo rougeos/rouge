@@ -290,3 +290,19 @@ test("unchanged rows retain identity across a refresh", async t => {
   assert.equal(cache.get("").entries.find(item => item.name === "stable"), first.entries[0]);
   assert.equal(notifications, 2);
 });
+
+test("byte labels preserve readable spans and distinguish literal escapes", async () => {
+  const { byteNames } = await import("../src/byteNames.ts");
+  const rows = byteNames([
+    { name: Buffer.from("雪�") },
+    { name: Buffer.concat([Buffer.from("雪�"), Buffer.from([0xf0, 0x9f]), Buffer.from(".txt")]) },
+    { name: Buffer.from("\\xFF\\xFF") },
+    { name: Buffer.from([0xff, 0xff]) },
+    { name: Buffer.concat([Buffer.from("\\xFF"), Buffer.from([0xff])]) },
+  ]);
+  assert.equal(rows[0].label, "雪�");
+  assert.equal(rows[1].label, "雪�\\xF0\\x9F.txt");
+  assert.equal(rows[2].label, "\\xFF\\xFF");
+  assert.equal(new Set(rows.map(row => row.label)).size, rows.length);
+  assert.equal(new Set(rows.map(row => row.name)).size, rows.length);
+});
