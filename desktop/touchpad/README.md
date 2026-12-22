@@ -19,6 +19,11 @@ in it changes anything for a person using the desktop yet.
   tool, never in an image. It records a touchpad's contacts as a trace on a development machine.
 - **The probe log** ([docs/probe-log.md](docs/probe-log.md)): what an app received, in one format
   on our desktop and on macOS.
+- **The macOS probe** (`probe/macos/probe.swift`): a window that writes what AppKit gives it, in
+  the probe log, through public interfaces only. Built with `swiftc -O probe.swift -o
+  touchpad-probe` and run as `./touchpad-probe OUT.jsonl [--seconds S]`. It writes nothing about the
+  machine. On the owner's Mac it is opened by the owner only. What it measures there stays
+  untracked until the owner has answered Q214.
 
 The workspace is its own: its own `Cargo.toml` and lock file, a member of neither the
 compositor's workspace nor kit's. So it shares no build with the compositor or the renderer, and
@@ -89,4 +94,6 @@ The test requests answer only on the headless backend started with
 | Trace format, reader, writer, generator, unit tests | yes |
 | Replay, and the check that replays a trace twice | yes |
 | Recorder (reads a device on a development machine) | written; its decoder unit-tested, a device not yet read |
-| Probe app on our desktop (kit) and on macOS (AppKit) | after the recorder |
+| Probe on macOS (`probe/macos/probe.swift`, AppKit, public interfaces only) | built and smoke-tested on the macOS test VM with synthetic input; touches, pinches and real momentum need a trackpad |
+| Probe at the protocol level on our desktop (the compositor's probe client, `log FILE`) | yes, used by the replay's check |
+| Probe app on our desktop as a kit app (framework level) | not yet |

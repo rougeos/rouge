@@ -15,7 +15,7 @@ log is never compared with one of another level by mistake:
 | Writer | System | Level | What it sees |
 |---|---|---|---|
 | `probe-client` (`desktop/compositor/examples/probe-client.rs`, `log FILE`) | ours | `protocol` | What the compositor sent a client, event by event: `wl_pointer` at the version it binds, and the hold gesture |
-| The kit probe app | ours | `framework` | What an app of ours got through the framework |
+| The kit probe app (not yet written) | ours | `framework` | What an app of ours got through the framework |
 | `probe.swift` (`probe/macos/`) | macOS | `protocol` | What AppKit gave a window: `NSEvent`'s scroll phases and momentum, gestures, mouse events, and `NSTouch` touches, through public interfaces only |
 
 On macOS, the system's level is AppKit's events. There is no lower public one.
