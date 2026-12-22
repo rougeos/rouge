@@ -6,9 +6,8 @@
 // default button). A proposal for the owner to judge in the canvas.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
-import { useContext } from "react";
-import { ButtonSurfaceContext, isMacosSurface } from "./button-surface.ts";
 import { Icon } from "./icon.tsx";
+import { useOnMaterial } from "./material-context.ts";
 import { PressableContext, usePressable } from "./usePressable.ts";
 import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 import { useInToolbar } from "./toolbar-context.ts";
@@ -86,10 +85,12 @@ const SegTrack = tiwi.view`
 
   ${{
     equal: `flex-1`,
-    // On a material, in T185's trial (button-surface.ts): in dark the track drawn as a button of
-    // the owner's look, A, its selected segment raised on it; in light today's track.
-    darkFill: "dark:bg-white/25",
-    darkEdge: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.15),0_0.5px_1px_rgb(0_0_0/0.25)]",
+    // On a window's material (material-context.ts; T185): in dark the track is a button there
+    // (button.tsx), its selected segment raised on it; in light today's track.
+    material: `
+      dark:bg-material-control
+      dark:shadow-material-control
+    `,
   }}
 `;
 
@@ -124,12 +125,15 @@ const Segment = tiwi.view`
       selected:inactive:text-tertiary
     `,
     off: `text-tertiary`,
-    // On a material, in T185's trial: the selected segment with the buttons' edges, no dark ring.
+    // On a window's material (T185): the selected segment white in light, white 20% over the
+    // track in dark, with the material's shadow in place of shadow-xs and its dark ring.
     material: `
-      selected:shadow-[0_0.5px_1px_rgb(0_0_0/0.25)]
-      dark:selected:bg-white/20
-      dark:selected:active:bg-white/20
-      dark:selected:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.15),0_0.5px_1px_rgb(0_0_0/0.25)]
+      selected:bg-material-segment
+      selected:active:bg-material-segment
+      selected:shadow-material-control
+      dark:selected:bg-material-segment
+      dark:selected:active:bg-material-segment
+      dark:selected:shadow-material-control
     `,
   }}
 `;
@@ -147,7 +151,7 @@ export function SegmentedControl<V extends string>(props: SegmentedControlProps<
   const [selected, setSelected] = useControlled<V | undefined>(value, defaultValue, onChange as (v: V | undefined) => void);
   const size = useControlSize(sizeGiven);
   const m = useMetrics(size);
-  const surface = useContext(ButtonSurfaceContext);
+  const isOnMaterial = useOnMaterial();
 
   // A group is not one control: what a parent gives a pressable reaches none of its segments.
   return (
@@ -155,8 +159,7 @@ export function SegmentedControl<V extends string>(props: SegmentedControlProps<
       <SegTrack
         style={{ h: m.height, radius: m.radius }}
         $equal={hasEqualSegments}
-        $darkFill={isMacosSurface(surface)}
-        $darkEdge={isMacosSurface(surface)}
+        $material={isOnMaterial}
         role="radiogroup"
         aria-label={label}
         focusGroup
@@ -178,10 +181,10 @@ function SegmentItem<V extends string>(props: SegmentItemProps<V>) {
   const isInToolbar = useInToolbar();
   const host = usePressable({ label: option.label, role: "radio", isDisabled, forceState: force, onPress: onPick, testID });
   const m = useMetrics(size);
-  const surface = useContext(ButtonSurfaceContext);
+  const isOnMaterial = useOnMaterial();
 
   return (
-    <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={hasEqualSegments} $dim={isInToolbar} $off={isOff} $material={isMacosSurface(surface)} {...host} aria-checked={isSelected} aria-selected={isSelected}>
+    <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={hasEqualSegments} $dim={isInToolbar} $off={isOff} $material={isOnMaterial} {...host} aria-checked={isSelected} aria-selected={isSelected}>
       {option.icon ? <Icon icon={option.icon} size={m.icon} /> : undefined}
       {option.isIconOnly && option.icon ? undefined : <Label style={labelStyle(m)}>{option.label}</Label>}
     </Segment>

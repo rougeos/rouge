@@ -26,9 +26,9 @@
 // neighbours' on state: a column that comes after a member in the tree paints above that member's
 // edge, hence the transparency. On and open come from the members' props (`isChecked`, `isOpen`).
 import { tiwi } from "@rouge-kit/style";
-import { Children, Fragment, isValidElement, useContext, type FC, type ReactNode } from "react";
-import { ButtonSurfaceContext, isMacosSurface, isRaisedSurface } from "./button-surface.ts";
+import { Children, Fragment, isValidElement, type FC, type ReactNode } from "react";
 import { JoinedContext } from "./joined-context.ts";
+import { useOnMaterial } from "./material-context.ts";
 import { useInPreview, type ForcedState } from "./preview.tsx";
 import { useControlSize, useMetrics, type ControlSize } from "./scale.ts";
 import { useInToolbar } from "./toolbar-context.ts";
@@ -75,18 +75,13 @@ const Shape = tiwi.view`
   bg-fill-2
 
   ${{
-    // On a material (ButtonSurfaceContext): the solid button's opaque fill under the members,
-    // whose own translucent press fills land on the solid button's (fill-3 over white is #e6e6e6).
-    solid: `
-      bg-white
-      dark:bg-[#6a6a6a]
+    // On a window's material (material-context.ts): the shape is a button there (button.tsx),
+    // white in light and a translucent white in dark, with its shadow; the members' own
+    // translucent presses darken (light) or brighten (dark) their part of it (T185).
+    material: `
+      bg-material-control
+      shadow-material-control
     `,
-    raised: "shadow-xs",
-    // T185's second round (button-surface.ts): the owner's look, A, as on a button; the members'
-    // presses darken (light) or brighten (dark) the shape.
-    lightLift: "shadow-[0_0.5px_1px_rgb(0_0_0/0.25)]",
-    darkFill: "dark:bg-white/25",
-    darkEdge: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.15),0_0.5px_1px_rgb(0_0_0/0.25)]",
   }}
 `;
 
@@ -122,7 +117,7 @@ export const JoinedButtons: FC<JoinedButtonsProps> = props => {
   const size = useControlSize(sizeGiven);
   const m = useMetrics(size);
   const isDim = useInToolbar();
-  const surface = useContext(ButtonSurfaceContext);
+  const isOnMaterial = useOnMaterial();
   const items = Children.toArray(children);
   const n = items.length;
   const isPreview = useInPreview();
@@ -134,11 +129,7 @@ export const JoinedButtons: FC<JoinedButtonsProps> = props => {
     <Shape
       role="group"
       aria-label={label}
-      $solid={surface !== "today"}
-      $raised={isRaisedSurface(surface)}
-      $lightLift={isMacosSurface(surface)}
-      $darkFill={isMacosSurface(surface)}
-      $darkEdge={isMacosSurface(surface)}
+      $material={isOnMaterial}
       style={{ h: m.height, radius: m.radius }}
       testID={testID}
     >

@@ -5,6 +5,7 @@
 // preview leaves it out.
 import { tiwi } from "@rouge-kit/style";
 import { useContext, type FC, type ReactNode } from "react";
+import { OnMaterial } from "./material-context.ts";
 import { useWindowLayout, WindowCardContext, WindowChromeContext, WindowChromePreviewContext } from "./window-context.ts";
 
 //
@@ -64,7 +65,9 @@ export const WindowContent: FC<WindowContentProps> = props => {
   const isUnified = layout === "unified";
   return (
     <Content role="none" $layout={layout} $line={isUnified && preview !== "no-card-line"} $alone={isAlone && isUnified} testID={testID} style={contentFill}>
-      <WindowCardContext.Provider value={isUnified}>{children}</WindowCardContext.Provider>
+      <WindowCardContext.Provider value={isUnified}>
+        <OnMaterial.Provider value={false}>{children}</OnMaterial.Provider>
+      </WindowCardContext.Provider>
     </Content>
   );
 };

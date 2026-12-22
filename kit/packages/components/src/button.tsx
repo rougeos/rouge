@@ -8,10 +8,10 @@
 import type { FilledIcon, Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { useContext, type FC, type ReactNode } from "react";
-import { ButtonSurfaceContext, isMacosSurface, isRaisedSurface } from "./button-surface.ts";
 import { Icon, IconContext } from "./icon.tsx";
 import { JoinedContext, joinedCorners } from "./joined-context.ts";
 import { JoinedMember } from "./joinedMember.tsx";
+import { useOnMaterial } from "./material-context.ts";
 import { PressableContext, usePressable, type PressableInput, type PressableControlProps } from "./usePressable.ts";
 import { controlStyle, labelStyle, useControlSize, useMetrics, type ControlSize } from "./scale.ts";
 import { isMsg, type Text } from "@rouge-kit/intl";
@@ -92,42 +92,18 @@ const ButtonFrame = tiwi.view`
       `,
       none: "",
     },
-    // On a material (ButtonSurfaceContext): opaque fills, declared last so that they win, and the
-    // label in the primary ink (the secondary is under 3 to 1 on the dark fill).
-    solid: {
-      rest: `
-        text-primary
-        bg-white
-        active:bg-[#e6e6e6]
-        open:bg-[#e6e6e6]
-        dark:bg-[#6a6a6a]
-        dark:active:bg-[#7b7b7b]
-        dark:open:bg-[#7b7b7b]
-      `,
-      on: `
-        bg-[#e6e6e6]
-        active:bg-[#d9d9d9]
-        open:bg-[#d9d9d9]
-        dark:bg-[#7b7b7b]
-        dark:active:bg-[#8c8c8c]
-        dark:open:bg-[#8c8c8c]
-      `,
-      none: "",
-    },
-    raised: "shadow-xs",
-    // T185's second round (button-surface.ts): the owner's look, A: in light a short shadow in place of
-    // shadow-xs; in dark a translucent white that brightens, a light top edge, no ring.
-    lightLift: "shadow-[0_0.5px_1px_rgb(0_0_0/0.25)]",
-    darkFill: {
-      macos: `
-        dark:bg-white/25
-        dark:active:bg-white/35
-        dark:open:bg-white/35
-      `,
-      none: "",
-    },
-    darkEdge: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.15),0_0.5px_1px_rgb(0_0_0/0.25)]",
-    $defaultVariants: { variant: "base", fill: "none", solid: "none", darkFill: "none" },
+    // On a window's material (material-context.ts), the light button: an opaque white in light,
+    // a translucent white in dark, one rung darker (light) or brighter (dark) when pressed or
+    // open, the label in the primary ink, a short shadow and in dark a light top edge (T185).
+    // Declared last, so that it wins.
+    material: `
+      text-primary
+      bg-material-control
+      active:bg-material-control-pressed
+      open:bg-material-control-pressed
+      shadow-material-control
+    `,
+    $defaultVariants: { variant: "base", fill: "none" },
   }}
 `;
 
@@ -146,7 +122,7 @@ export const Button: FC<ButtonProps> = props => {
     testID, children, onPress, onTrack,
   } = props;
   const joined = useContext(JoinedContext);
-  const surface = useContext(ButtonSurfaceContext);
+  const isOnMaterial = useOnMaterial();
   const m = useMetrics(useControlSize(size ?? joined?.size));
   const press: PressableInput = {
     isDisabled, isDefault, isCancel, isOpen, popup, shortcut, forceState, testID, onPress, onTrack,
@@ -170,16 +146,11 @@ export const Button: FC<ButtonProps> = props => {
       </JoinedMember>
     );
   }
-  const isOnMaterial = surface !== "today" && (variant ?? (isDefault ? "primary" : "base")) !== "primary";
   return (
     <ButtonFrame
       $variant={variant ?? (isDefault ? "primary" : undefined)}
       $fill={variant === "light" ? (isBare ? "bare" : "yes") : "none"}
-      $solid={isOnMaterial ? "rest" : "none"}
-      $raised={isOnMaterial && isRaisedSurface(surface)}
-      $lightLift={isOnMaterial && isMacosSurface(surface)}
-      $darkFill={isOnMaterial && isMacosSurface(surface) ? "macos" : "none"}
-      $darkEdge={isOnMaterial && isMacosSurface(surface)}
+      $material={isOnMaterial && variant === "light" && !isBare}
       style={controlStyle(m, { pill: isPill })}
       {...host}
     >

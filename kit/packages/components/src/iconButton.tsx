@@ -3,10 +3,10 @@
 import type { FilledIcon, Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { useContext, type FC } from "react";
-import { ButtonSurfaceContext, isMacosSurface, isRaisedSurface } from "./button-surface.ts";
 import { Icon, IconContext } from "./icon.tsx";
 import { JoinedContext, joinedCorners } from "./joined-context.ts";
 import { JoinedMember } from "./joinedMember.tsx";
+import { useOnMaterial } from "./material-context.ts";
 import { PressableContext, usePressable, type PressableInput, type PressableControlProps } from "./usePressable.ts";
 import { useControlSize, useMetrics, type ControlSize } from "./scale.ts";
 import { useInToolbar } from "./toolbar-context.ts";
@@ -101,45 +101,25 @@ const IconButtonFrame = tiwi.view`
     `,
     // In a toolbar of an inactive window (toolbar-context.ts).
     dim: "inactive:text-tertiary",
-    // On a material (ButtonSurfaceContext): opaque fills, declared last so that they win.
-    solid: {
+    // On a window's material (material-context.ts), the base icon button, filled or bare: as
+    // the light text button there (button.tsx), a toggle on one rung further and two while
+    // pressed (T185). Declared last, so that it wins.
+    material: {
       rest: `
-        bg-white
-        active:bg-[#e6e6e6]
-        open:bg-[#e6e6e6]
-        dark:bg-[#6a6a6a]
-        dark:active:bg-[#7b7b7b]
-        dark:open:bg-[#7b7b7b]
+        bg-material-control
+        active:bg-material-control-pressed
+        open:bg-material-control-pressed
+        shadow-material-control
       `,
       on: `
-        bg-[#e6e6e6]
-        active:bg-[#d9d9d9]
-        open:bg-[#d9d9d9]
-        dark:bg-[#7b7b7b]
-        dark:active:bg-[#8c8c8c]
-        dark:open:bg-[#8c8c8c]
+        bg-material-control-pressed
+        active:bg-material-control-on-pressed
+        open:bg-material-control-on-pressed
+        shadow-material-control
       `,
       none: "",
     },
-    raised: "shadow-xs",
-    // T185's second round (button-surface.ts): the owner's look, A: in light a short shadow in place of
-    // shadow-xs; in dark a translucent white that brightens, a light top edge, no ring.
-    lightLift: "shadow-[0_0.5px_1px_rgb(0_0_0/0.25)]",
-    darkFill: {
-      macos: `
-        dark:bg-white/25
-        dark:active:bg-white/35
-        dark:open:bg-white/35
-      `,
-      macosOn: `
-        dark:bg-white/35
-        dark:active:bg-white/45
-        dark:open:bg-white/45
-      `,
-      none: "",
-    },
-    darkEdge: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.15),0_0.5px_1px_rgb(0_0_0/0.25)]",
-    $defaultVariants: { variant: "base", fill: "yes", solid: "none", darkFill: "none" },
+    $defaultVariants: { variant: "base", fill: "yes", material: "none" },
   }}
 `;
 
@@ -154,7 +134,7 @@ export const IconButton: FC<IconButtonProps> = props => {
     forceState, testID, onPress, onTrack,
   } = props;
   const joined = useContext(JoinedContext);
-  const surface = useContext(ButtonSurfaceContext);
+  const isOnMaterial = useOnMaterial();
   const m = useMetrics(useControlSize(size ?? joined?.size));
   const isInToolbar = useInToolbar();
   const press: PressableInput = {
@@ -176,7 +156,7 @@ export const IconButton: FC<IconButtonProps> = props => {
     );
   }
   const fill = variant === "primary" || variant === "danger" ? "none" : isBare ? "bare" : "yes";
-  const isOnMaterial = surface !== "today" && fill !== "none";
+  const hasMaterial = isOnMaterial && (variant ?? "base") === "base";
   return (
     <IconButtonFrame
       $variant={variant}
@@ -184,11 +164,7 @@ export const IconButton: FC<IconButtonProps> = props => {
       style={{ w: m.height, h: m.height, radius: isRound ? m.height / 2 : m.radius }}
       $fill={fill}
       $selected={isChecked}
-      $solid={!isOnMaterial ? "none" : isChecked ? "on" : "rest"}
-      $raised={isOnMaterial && isRaisedSurface(surface)}
-      $lightLift={isOnMaterial && isMacosSurface(surface)}
-      $darkFill={!isOnMaterial || !isMacosSurface(surface) ? "none" : isChecked ? "macosOn" : "macos"}
-      $darkEdge={isOnMaterial && isMacosSurface(surface)}
+      $material={!hasMaterial ? "none" : isChecked ? "on" : "rest"}
       {...host}
     >
       {glyph}

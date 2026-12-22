@@ -37,6 +37,20 @@ Dark mode is not an inversion. Lines and text keep their opacity steps in white;
 | `fill-4` | black 15% | white 22% | Pressed base button; switch track when off |
 | `fill-5` | black 22% | white 30% | Pressed switch track when off (ours) |
 
+### Controls on a window's material (T185)
+
+Buttons, icon buttons and joined buttons on the unified window's chrome (its bar and its sidebar,
+not its content card), and the segmented control there. Opaque in light, translucent in dark, as
+AppKit's control surface before macOS 26 (white in light, white at about 25% in dark; T185's
+canvas entry, "Buttons on a material", gives the sources). The owner's choice, 2026-12-22.
+
+| Token | Light | Dark | Role |
+| --- | --- | --- | --- |
+| `material-control` | `#ffffff` | white 25% | At rest; the joined buttons' shape; the dark segmented track |
+| `material-control-pressed` | `#e6e6e6` | white 35% | Pressed, open, a toggle on |
+| `material-control-on-pressed` | `#d9d9d9` | white 45% | A toggle on, pressed |
+| `material-segment` | `#ffffff` | white 20% | The selected segment |
+
 ### Lines
 
 | Token | Light | Dark | Used for |
@@ -232,6 +246,7 @@ Every shadow token has a light value and a dark value (T142). The light values a
 | 0 | none | | | Everything in the content plane |
 | 1 | `shadow-2xs` | 0 1 black 5% | 0.5 outline black 60%, 0 1 black 25% | (none yet) |
 | 1 | `shadow-xs` | 0 1 2 black 5% | 0.5 outline black 60%, 0 1 2 black 30% | Tooltip; the segmented control's selected segment |
+| 1 | `shadow-material-control` | 0 0.5 1 black 25% | inset 0 0.5 white 15% (a top edge), 0 0.5 1 black 25%; no outline | Controls on a window's material (T185) |
 | 1 | `shadow-sm` | 0 1 3 black 10%, 0 1 2 −1 black 10% | 0.5 outline black 60%, 0 1 3 black 40% | Switch thumb; the slider's knob in dark |
 | 2 | `shadow-md` | 0 4 6 −1 black 10%, 0 2 4 −2 black 10% | 1 outline black 60%, 0 3 6 −1 black 40%, 0 1 3 −1 black 30% | (none yet) |
 | 2 | `shadow-menu` | 0 4 12 black 12%, 0 1 3 black 8% | 1 outline black 85%, 0 3 10 black 40%, 0 1 3 black 30% | Menus, selects' lists, popovers |
