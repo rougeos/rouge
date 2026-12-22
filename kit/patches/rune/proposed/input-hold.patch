@@ -8,12 +8,12 @@ button, a key, input-method text, a touch's start or end), whether it goes now, 
 discarded; it also waits while its window has handlers of earlier input queued and not yet run.
 A held input waits with every input of its window after it, in order (motion coalesced to its
 last position, a key's repeats to one; the pointer's movement waits behind held pointer input
-only, and passes held keys). A release is never discarded. When the loop is about to wait, the
-head is asked again, and an input let go is fed through the ordinary path once its window's tree
-is rebuilt (at most 100 ms later), with the time it arrived. Lifecycle, focus, geometry, redraws
-and close requests never wait, and pointer motion, scrolling and gestures never start a hold.
-input_held() and input_replayed() tell the hook's owner when to wake the loop and whether an
-event came out of the hold.
+only, and passes held keys). A release is never discarded, past the cap of 256 held inputs too.
+When the loop is about to wait, the head is asked again, and an input let go is fed through the
+ordinary path once its window's tree is rebuilt (at most 100 ms later; the loop is woken then),
+with the time it arrived. Lifecycle, focus, geometry, redraws and close requests never wait, and
+pointer motion, scrolling and gestures never start a hold. input_held() and input_replayed()
+tell the hook's owner when to wake the loop and whether an event came out of the hold.
 
 A press counts its clicks by the input's arrival time, so two presses held and fed together are
 a double click only if they came within the interval.
@@ -23,12 +23,13 @@ the app's answer to the first was judged against the tree from before it.
 ---
  changelog/unreleased/2026-12-22-input-hold.md          |   1 +
  crates/rune-host/src/input.rs                          |   2 +
- crates/rune-host/src/input/hold.rs                     | 280 +++++++++++++++++++++++++++++++++++++
+ crates/rune-host/src/input/hold.rs                     | 287 +++++++++++++++++++++++++++++++++++++
  crates/rune-host/src/input/time.rs                     |   5 +
  crates/rune-host/src/window/handler.rs                 |  17 +++
+ crates/rune-host/src/window/handler/lifecycle.rs       |   1 +
  crates/rune-runtime/src/runtime/input/pointer/press.rs |   4 +-
  crates/rune/src/lib.rs                                 |   2 +
- 7 files changed, 309 insertions(+), 2 deletions(-)
+ 8 files changed, 317 insertions(+), 2 deletions(-)
 
 diff --git a/changelog/unreleased/2026-12-22-input-hold.md b/changelog/unreleased/2026-12-22-input-hold.md
 new file mode 100644
@@ -52,10 +53,10 @@ index 3c2e9e00..80b0ffe4 100644
  #[doc(hidden)] pub mod key_diagnostics;
 diff --git a/crates/rune-host/src/input/hold.rs b/crates/rune-host/src/input/hold.rs
 new file mode 100644
-index 00000000..314ae762
+index 00000000..a2521d0a
 --- /dev/null
 +++ b/crates/rune-host/src/input/hold.rs
-@@ -0,0 +1,280 @@
+@@ -0,0 +1,287 @@
 +//! Discrete input held, in order, while the app has an answer outstanding ([`set_input_hold`]).
 +//!
 +//! A host that hands input to an app running on another thread can have the app's answer to one
@@ -105,7 +106,8 @@ index 00000000..314ae762
 +static HOOK: OnceLock<fn(HoldInput) -> InputHold> = OnceLock::new();
 +static HELD: AtomicBool = AtomicBool::new(false);
 +
-+/// Most inputs kept at once; past it new input is discarded.
++/// Most inputs kept at once; past it new input is discarded, but a release, which is kept past
++/// it so that nothing stays pressed.
 +const CAP: usize = 256;
 +/// How long an input the hold let go waits at most for its window's tree to be rebuilt.
 +const REBUILD_WAIT: Duration = Duration::from_millis(100);
@@ -119,9 +121,9 @@ index 00000000..314ae762
 +/// commands and direct commits, its current event; Win32's activating press), which a held event
 +/// would find gone or replaced by a later one's.
 +pub fn set_input_hold(hold: fn(HoldInput) -> InputHold) {
-+    #[cfg(all(unix, not(target_os = "macos")))]
++    #[cfg(target_os = "linux")]
 +    let _ = HOOK.set(hold);
-+    #[cfg(not(all(unix, not(target_os = "macos"))))]
++    #[cfg(not(target_os = "linux"))]
 +    let _ = hold;
 +}
 +
@@ -147,6 +149,12 @@ index 00000000..314ae762
 +    static REPLAY: Cell<Option<Instant>> = const { Cell::new(None) };
 +    /// Since when the input at the head was let go while its window's tree was not rebuilt.
 +    static LET_GO: Cell<Option<Instant>> = const { Cell::new(None) };
++}
++
++/// When the loop must turn again for the input at the head, let go while its window's tree is not
++/// rebuilt: it goes then, rebuilt or not, whatever else arrives meanwhile.
++pub(crate) fn deadline() -> Option<Instant> {
++    LET_GO.with(Cell::get).map(|since| since + REBUILD_WAIT)
 +}
 +
 +/// The arrival time of the event being fed from the hold (`input::time::arrived`).
@@ -254,7 +262,7 @@ index 00000000..314ae762
 +        if !behind && verdict != Some(InputHold::Wait) && !(k.is_some() && queued) {
 +            return Some(event);
 +        }
-+        if q.len() >= CAP {
++        if q.len() >= CAP && !is_release(&event) {
 +            return None;
 +        }
 +        // Motion behind a held input keeps only its last position; the one before a held
@@ -387,6 +395,18 @@ index 7d121784..27f19dab 100644
          self.finish_event_loop_turn(event_loop);
      }
  
+diff --git a/crates/rune-host/src/window/handler/lifecycle.rs b/crates/rune-host/src/window/handler/lifecycle.rs
+index a67ed745..faf1c4b4 100644
+--- a/crates/rune-host/src/window/handler/lifecycle.rs
++++ b/crates/rune-host/src/window/handler/lifecycle.rs
+@@ -277,6 +277,7 @@ impl Windows {
+                 .chain(this.quit_cleanup.deadline())
+                 .chain(inspect_deadline)
+                 .chain(wayland_drop_feedback_deadline)
++                .chain(crate::input::hold::deadline())
+                 .min();
+             if !event_loop.exiting()
+                 && !crate::quit::quitting()
 diff --git a/crates/rune-runtime/src/runtime/input/pointer/press.rs b/crates/rune-runtime/src/runtime/input/pointer/press.rs
 index 6e2dca74..3a74e6e0 100644
 --- a/crates/rune-runtime/src/runtime/input/pointer/press.rs

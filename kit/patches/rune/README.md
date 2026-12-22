@@ -1393,7 +1393,7 @@ This is the renderer's part of the running list of patches that their own projec
 ### Input: a discrete input held in order while the app has an answer outstanding (proposed)
 
 - **What**: `proposed/input-hold.patch`, made on the fork's head `pin-2026-12-22i` (cb0f6aa1).
-  309 lines added in 7 files: 280 in one new module, `rune-host/src/input/hold.rs`, and 28 in
+  317 lines added in 8 files: 287 in one new module, `rune-host/src/input/hold.rs`, and 29 in
   files upstream has (most of them two calls in `window/handler.rs`):
   - `set_input_hold(fn(HoldInput) -> InputHold)`, unset by default: a process-wide hook the
     window host asks, for each discrete input (a pointer button, a key, input-method text, a
@@ -1406,13 +1406,15 @@ This is the renderer's part of the running list of patches that their own projec
     its last position, and a key's repeats coalesce to one until that key's next press or
     release. Lifecycle, focus, geometry, redraws and close requests never wait; motion,
     scrolling and gestures never start a hold, wait only behind a held pointer input, and pass
-    held keys. A release is never dropped. Past 256 held inputs, new input is dropped.
+    held keys. A release is never dropped. Past 256 held inputs, new input is dropped, but a
+    release.
   - A discrete input also waits while its window has handlers of earlier input queued and not
     run (`Runtime::has_input_waiting`).
   - The host's window event handler (`window/handler.rs`) has two calls: `hold::take` at the top
     of `window_event`, and, in `about_to_wait` before the turn ends, a loop that feeds what the
     hold lets go through `window_event`, once the window's tree is rebuilt (no commit pending, no
-    queued input; at most 100 ms after the hook says go), with coalesced hover flushed first.
+    queued input; at most 100 ms after the hook says go, the loop woken then by a deadline in
+    `window/handler/lifecycle.rs`), with coalesced hover flushed first.
   - An input fed from the hold keeps the time it arrived (`input/time.rs`, `arrived`), and a
     press counts its clicks by that time (`press.rs`: `input_clock` where it was `now_clock`).
   - `input_held()` and `input_replayed()` tell the hook's owner whether input waits (to wake the
@@ -1462,7 +1464,7 @@ This is the renderer's part of the running list of patches that their own projec
 - **Upstream**: ours, worth offering: any host whose app answers input on another thread meets
   the same fault.
 - **Rebase**: touches `window/handler.rs` (`window_event`'s top and `about_to_wait`: 17 lines),
-  `input/time.rs` (5), `input.rs`'s module list (2), `press.rs` (two lines changed) and
+  `window/handler/lifecycle.rs` (one deadline in the turn's end), `input/time.rs` (5), `input.rs`'s module list (2), `press.rs` (two lines changed) and
   `rune/src/lib.rs`'s exports (2); not the pointer's gestures file or the scroll physics, where
   T457's patch is.
 - **In the pin**: not yet.
