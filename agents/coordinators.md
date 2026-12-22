@@ -22,6 +22,12 @@ The owner authorized reuse of code from the reference app in the Apps session on
 
 > We are the owners of that program, and can pull as much as we want from it.
 
+Confirmed to the desktop's coordinator the same day, with how it is to be used:
+
+> Don't just blindly re-use, I'm sure there's potential for improvements. But yes, there are no limits to how much we can pull from [the reference app], it's our app.
+
+So code taken from it is read critically first: what it does well is ported in this repository's style, what can be better is made better, and the report of the work says what was taken and what was changed. The reference app's repository is read only: nothing is changed, built or run there. In tracked files, commits and tasks it stays "the reference app", with no name, path or detail of it beyond the code that is reused.
+
 The repository's usual rules for public files and third-party dependencies still apply.
 
 ## Who covers each area
