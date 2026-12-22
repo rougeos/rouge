@@ -80,7 +80,10 @@ const KEEP: Duration = Duration::from_secs(1);
 pub const AREA_OUTPUTS: i64 = 2;
 /// The most the kept pictures hold, all materials together, as outputs'
 /// worth of pixels. Past it the pictures of materials not in this frame go
-/// first, oldest first; then a material is drawn without its blur.
+/// first, oldest first; then a material is drawn without its blur, and
+/// waits, asking for no frame, until a kept picture can give way to it (one
+/// not used in a frame, or of a surface gone): so materials past the bound
+/// cost no frames while nothing changes.
 pub const KEPT_OUTPUTS: usize = 4;
 
 /// The blur's standard deviation in pixels at a scale.
@@ -478,6 +481,10 @@ struct Entry<T> {
     /// It was not blurred when it should have been (`AREA_OUTPUTS`): it goes
     /// first in the next frames' budget.
     owed: Option<u64>,
+    /// It was drawn without its blur for the pictures' bound
+    /// (`KEPT_OUTPUTS`): not tried again until a kept picture can go
+    /// (`Cache::retry_starved`), so that it asks for no frame of its own.
+    starved: bool,
     /// Its last blurs' times (ms), the newest last, at most `TIMES`.
     times: Vec<f64>,
     /// The choice for the move under way, made once as it starts: frozen
@@ -644,9 +651,34 @@ impl<T> Cache<T> {
         Admit::Blur
     }
 
-    fn sweep(&mut self) {
+    /// The entries of surfaces gone or not seen for `KEEP`; whether a kept
+    /// picture went with them.
+    fn sweep(&mut self) -> bool {
         let now = Instant::now();
-        self.entries.retain(|_, e| e.surface.upgrade().is_ok() && now.duration_since(e.used) < KEEP);
+        let mut freed = false;
+        self.entries.retain(|_, e| {
+            let keep = e.surface.upgrade().is_ok() && now.duration_since(e.used) < KEEP;
+            freed |= !keep && e.bytes > 0;
+            keep
+        });
+        freed
+    }
+
+    /// After a prepass: the materials drawn without for the pictures' bound
+    /// are tried again, in one more frame, when a kept picture can now give
+    /// way to them (one not used this frame, or one that went); else they
+    /// wait, asking for nothing.
+    fn retry_starved(&mut self, freed: bool) {
+        if !self.entries.values().any(|e| e.starved) {
+            return;
+        }
+        let spare = self.entries.values().any(|e| e.bytes > 0 && e.used < self.frame);
+        if freed || spare {
+            for e in self.entries.values_mut() {
+                e.starved = false;
+            }
+            self.refresh = true;
+        }
     }
 
     fn bytes(&self) -> usize {
@@ -683,10 +715,11 @@ fn defer<T>(entry: &mut Entry<T>, p: &Plan, frame_no: u64, refresh: &mut bool, s
 }
 
 /// Over the pictures' bound: drawn without its blur this frame.
-fn without<T>(entry: &mut Entry<T>, frame_no: u64, stats: &mut Stats) {
+fn without<T>(entry: &mut Entry<T>, stats: &mut Stats) {
     entry.tex = None;
     entry.bytes = 0;
-    entry.owed.get_or_insert(frame_no);
+    entry.owed = None;
+    entry.starved = true;
     stats.without += 1;
 }
 
@@ -801,10 +834,13 @@ where
 /// what changed. `out`: the pass's pixels.
 pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<GlesTexture>) {
     let t0 = Instant::now();
-    cache.sweep();
+    let freed = cache.sweep();
     let list = materials(elems);
     if list.is_empty() {
         cache.stats.materials = 0;
+        cache.stats.seen = 0;
+        cache.stats.kept = cache.entries.len();
+        cache.stats.bytes = cache.bytes();
         return;
     }
     if !programs(r) {
@@ -843,6 +879,7 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
             bag: DamageBag::default(),
             frozen: false,
             owed: None,
+            starved: false,
             times: Vec::new(),
             choice: None,
             geo,
@@ -862,13 +899,14 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
             let Some(entry) = cache.entries.get_mut(&key) else { continue };
             entry.used = Instant::now();
             // Always live (the ruling of T530: a GPU blurs a window in time).
-            let again = cache.again || entry.owed.is_some() || entry.tex.is_none() || entry.scale != scale || entry.at != p.at || changed(elems, i, &entry.behind, &p.behind, p.region, scale);
+            let again = cache.again || entry.owed.is_some() || (entry.tex.is_none() && !entry.starved) || entry.scale != scale || entry.at != p.at || changed(elems, i, &entry.behind, &p.behind, p.region, scale);
             if again {
                 let admit = cache.admit(&key, p);
                 let Some(entry) = cache.entries.get_mut(&key) else { continue };
                 match admit {
                     Admit::Blur => {
                         entry.owed = None;
+                        entry.starved = false;
                         let t = Instant::now();
                         match blur_gles(r, &elems[start(elems, i)..], p.region, p.at, scale, &mut cache.gles_chain, entry.tex.take().filter(|t| t.size().w == p.at.size.w && t.size().h == p.at.size.h)) {
                             Ok(tex) => {
@@ -893,7 +931,7 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
                         }
                     }
                     Admit::Defer => defer(entry, p, cache.frame_no, &mut cache.refresh, &mut cache.stats),
-                    Admit::Without => without(entry, cache.frame_no, &mut cache.stats),
+                    Admit::Without => without(entry, &mut cache.stats),
                 }
             } else {
                 // Nothing behind changed where it is read: what changed
@@ -921,6 +959,7 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
         }
     }
     cache.again = false;
+    cache.retry_starved(freed);
     cache.stats.materials = list.len();
     cache.stats.seen = seen_n;
     cache.stats.kept = cache.entries.len();
@@ -1214,10 +1253,13 @@ fn blur_gles(
 /// Gives every material of `elems` its picture (pixman), as `prepass_gles`.
 pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRenderer>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<PixmanTexture>) {
     let t0 = Instant::now();
-    cache.sweep();
+    let freed = cache.sweep();
     let list = materials(elems);
     if list.is_empty() {
         cache.stats.materials = 0;
+        cache.stats.seen = 0;
+        cache.stats.kept = cache.entries.len();
+        cache.stats.bytes = cache.bytes();
         return;
     }
     let out = Rectangle::from_size(out);
@@ -1250,6 +1292,7 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
             bag: DamageBag::default(),
             frozen: false,
             owed: None,
+            starved: false,
             times: Vec::new(),
             choice: None,
             geo,
@@ -1290,7 +1333,7 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
                 && (cache.again
                     || entry.frozen
                     || entry.owed.is_some()
-                    || entry.tex.is_none()
+                    || (entry.tex.is_none() && !entry.starved)
                     || entry.scale != scale
                     || entry.at != p.at
                     || entry.parts != parts
@@ -1307,6 +1350,7 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
                     Admit::Blur => {
                         entry.frozen = false;
                         entry.owed = None;
+                        entry.starved = false;
                         let t = Instant::now();
                         match blur_pixman(r, &elems[start(elems, i)..], p.region, p.at, &p.seen, &parts, scale, &mut cache.pixman_scratch) {
                             Ok(tex) => {
@@ -1331,7 +1375,7 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
                         }
                     }
                     Admit::Defer => defer(entry, p, cache.frame_no, &mut cache.refresh, &mut cache.stats),
-                    Admit::Without => without(entry, cache.frame_no, &mut cache.stats),
+                    Admit::Without => without(entry, &mut cache.stats),
                 }
             } else {
                 // Nothing behind changed where it is read: what changed
@@ -1359,6 +1403,7 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
         }
     }
     cache.again = false;
+    cache.retry_starved(freed);
     cache.stats.materials = list.len();
     cache.stats.seen = seen_n;
     cache.stats.kept = cache.entries.len();

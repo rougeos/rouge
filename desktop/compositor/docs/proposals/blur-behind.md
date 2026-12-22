@@ -200,7 +200,9 @@ slower CPU than the build machine's for pixman.
     still gets its picture;
   - at most four outputs' worth of pixels held in kept pictures, all materials together
     (`KEPT_OUTPUTS`, 64 MB at 2560x1600); past it the pictures of materials not in the frame go
-    first, oldest first, then a material is drawn without. Pictures not used for a second go.
+    first, oldest first, then a material is drawn without. It then waits, asking for no frame,
+    until a kept picture can give way (one not in a frame, or of a surface gone): materials past
+    the bound cost no frames while nothing changes. Pictures not used for a second go.
   - So a hostile client costs at most about two full-output blurs a frame (on the build machine's
     software renderers at 2560x1600, extrapolated from section 7 by area: about 60 ms with OpenGL
     ES on llvmpipe, about 100 ms on pixman; on a GPU, not measured) and 64 MB, however many surfaces it makes. It slows other
