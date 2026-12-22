@@ -28,8 +28,9 @@ press **(D)**, `crates/rune-runtime/src/runtime/input/pointer/press.rs` in our f
 handles the second input after the first one's handler, because both wait in its main thread's
 queue.
 
-The check `back-to-back` (`packages/components/test/back_to_back.py`) keeps these cases, marked
-KNOWN under T444: `pointer-burst`, `pointer-slow-app` and `keys-slow-app`.
+The check `back-to-back` (`packages/components/test/back_to_back.py`) keeps these cases:
+`pointer-burst`, `pointer-slow-app` and `keys-slow-app` (KNOWN under T444 until the patch; plain
+checks on this branch, which needs the patched renderer).
 
 ## 2. The rule
 

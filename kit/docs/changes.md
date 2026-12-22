@@ -29,6 +29,20 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. A click or a key right after another waits for the app's answer to the first** (T444;
+  docs/threads.md, "Input in order"). Nothing to change, once the renderer's patch is carried.
+  - Two clicks in one burst, the first enabling the control the second lands on, now both land;
+    so does Space then Tab. Before, the second was judged against the tree from before the
+    app's answer, and lost.
+  - Typing does not wait when the app answers at once. A field whose change handler takes long
+    gets the keys typed meanwhile in order, at the pace of its answers; a held key's repeats
+    come one an answer.
+  - Two clicks made 600 ms apart are two single clicks even when the app's answer let both go
+    at once: clicks are counted by when they were made.
+  - Checks: the inspect interface's `idle` waits for the app's answers and for held input
+    (docs/backend.md). The test pointer tool (`tests/tools/vinput`) has a keyboard whose keys
+    repeat (`key CODE down|up`).
+
 - **Note. The inspect interface's `act` acts on what the app has answered** (T440;
   `crates/backend-rune/src/inspect.rs`, docs/backend.md). Nothing to change.
   - An `act` now waits, up to 2 s, until the app has answered every event sent before it, then

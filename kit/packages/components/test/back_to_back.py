@@ -11,11 +11,12 @@ tree is the one from before, where the second control is still disabled.
   before it (crates/backend-rune/src/inspect.rs); before T440 it was refused ("target declined
   action").
 - With real input, pointer and keyboard: a second click or a Tab that comes before the app's
-  answer is judged against the old tree and lost. That is T444, known: these lines print KNOWN
-  while it holds, and FIXED when they pass. The control (the second control already enabled)
-  must pass.
+  answer must land too. Before T444 it was judged against the old tree and lost
+  (`pointer-burst`, `pointer-slow-app`, `keys-slow-app`); now it waits in the renderer until the
+  app has answered (docs/threads.md, "Input in order"). The control (the second control already
+  enabled) must pass.
 """
-import json, os, subprocess, sys, time
+import os, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -25,18 +26,6 @@ from kitapp import SESSION, App, InspectError, centre  # noqa: E402
 from behaviour import check, failures, focused, node  # noqa: E402
 
 N = 15
-T444 = "T444: input that comes before the app's answer to the input before it is judged against the tree from before that answer"
-
-
-def known(name, ok, seen):
-    """A defect that is known and being fixed (T444): reported, not counted; a pass is reported
-    loudly so that the mark is removed when the fix lands."""
-    if ok:
-        print(f"FIXED back-to-back.{name}: passes; remove its known mark (T444) {json.dumps(seen)}", flush=True)
-    else:
-        print(f"KNOWN back-to-back.{name}: {T444}: {json.dumps(seen)}", flush=True)
-
-
 def main():
     a = App(bundle=os.path.join(HERE, "app", "dist", "backToBack.mjs"), size="600x300")
     try:
@@ -124,12 +113,12 @@ def main():
         check("back-to-back.pointer-control", seen["second_lost"] == 0 and seen["first_lost"] == 0, seen)
         seen = clicks(0, "square")
         check("back-to-back.pointer-first-click", seen["first_lost"] == 0, seen)
-        known("pointer-burst", seen["second_lost"] == 0, seen)
+        check("back-to-back.pointer-burst", seen["second_lost"] == 0, seen)
         set_answer("slow")
         # A person's pace against an app that takes 150 ms to answer.
         seen = clicks(0.05, "square")
         check("back-to-back.pointer-first-click-slow", seen["first_lost"] == 0, seen)
-        known("pointer-slow-app", seen["second_lost"] == 0, seen)
+        check("back-to-back.pointer-slow-app", seen["second_lost"] == 0, seen)
 
         # The keyboard, the app still taking 150 ms: Space on the focused Round segment, then Tab
         # in the same burst, as a person types ahead. Tab goes to the bar, which the Space has just
@@ -154,7 +143,7 @@ def main():
                         where.append(f)
         seen = {"tries": N, "tab_skipped_the_bar": skipped, "focus_elsewhere": elsewhere, "elsewhere": where}
         check("back-to-back.keys-focus", elsewhere == 0, seen)
-        known("keys-slow-app", skipped == 0, seen)
+        check("back-to-back.keys-slow-app", skipped == 0, seen)
         set_answer("fast")
     finally:
         a.stop()

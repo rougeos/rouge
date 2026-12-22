@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Moving to a newer upstream
 
@@ -1361,6 +1361,60 @@ This is the renderer's part of the running list of patches that their own projec
   left long ago. The renderer's own tests are not run.
 - **Upstream**: ours, worth offering (xdg-shell lets a client choose its floating size).
 - **In the pin** since 2026-12-22: de03c1af (tag pin-2026-12-22d), on d86d455f.
+
+### Input: a discrete input held in order while the app has an answer outstanding (proposed)
+
+- **What**: `proposed/input-hold.patch`, against `pin-2026-12-22f` (28df50bc). About 250 lines in
+  six files, most of it one new module, `rune-host/src/input/hold.rs`:
+  - `set_input_hold(fn(HoldInput) -> InputHold)`, unset by default: a process-wide hook the
+    window host asks, for each discrete input (a pointer button, a key, input-method text, a
+    touch's start or end), whether it goes now, waits or is dropped.
+  - A held input waits with every input of its window after it, in order. Motion behind it keeps
+    its last position, and a key's repeats coalesce to one until that key's next press or
+    release. Lifecycle, focus, geometry, redraws and close requests never wait; motion,
+    scrolling and gestures never start a hold. Past 256 held inputs, new input is dropped.
+  - A discrete input also waits while its window has handlers of earlier input queued and not
+    run (`Runtime::has_input_waiting`).
+  - The host's window event handler (`window/handler.rs`) has two calls: `hold::take` at the top
+    of `window_event`, and, in `about_to_wait` before the turn ends, a loop that feeds what the
+    hold lets go through `window_event`, once the window's tree is rebuilt (no commit pending, no
+    queued input; at most 100 ms after the hook says go), with coalesced hover flushed first.
+  - An input fed from the hold keeps the time it arrived (`input/time.rs`, `arrived`), and a
+    press counts its clicks by that time (`press.rs`: `input_clock` where it was `now_clock`).
+  - `input_held()` and `input_replayed()` tell the hook's owner whether input waits (to wake the
+    loop when its answer comes) and whether the event being handled came out of the hold.
+  - A changelog entry, `changelog/unreleased/2026-12-22-input-hold.md`.
+- **Why**: T440 found, and T444 fixes, that a click or a key that comes before the app's answer
+  to the input before it is judged against the tree from before that answer: two clicks in one
+  burst, the first enabling the second's control, lost the second 20 times of 20; Space then Tab
+  skipped the group Space enabled 16 of 20. The design, its bound and its costs are in
+  `docs/proposals/held-input.md`.
+- **Used by**: `kit-backend-rune` sets the hook at start (`platform.rs`), answered by
+  `busy::hold_verdict` (`busy.rs`): go when nothing is outstanding; once the window is drawn
+  busy, a press is dropped and a key waits up to 10 s more; otherwise wait, and the app is
+  pinged at once. `KIT_INPUT_HOLD=0` leaves the hook unset.
+- **Cost**, measured on the remote machine, the patched renderer against itself with the hook
+  unset (T444's log has the runs): typing into the Tasks app holds no key, idle or with every
+  core busy; a drag whose handler takes 12 ms a change shows no larger step, the same frame
+  intervals (17.7 ms median), and a release 11 ms later at the median (it waits for the one
+  answer outstanding); list scrolling's frame work is the same (wheel, fling, slow).
+- **Tests**: none in the renderer; its own suite is not run. In the framework, each fails
+  without the patch:
+  - behaviour `back-to-back` (shard 3): `pointer-burst`, `pointer-slow-app`, `keys-slow-app`,
+    KNOWN under T444 at the pin, FIXED with the patch; their marks are removed with the move
+    that carries it. `pointer-first-click-slow` and `keys-focus` must still pass.
+  - behaviour `held-typing` (shard 2): `tasks-idle` (no key held), `double` (two clicks held
+    through a 900 ms stall, 600 ms apart, are two single clicks: the `press.rs` change),
+    `stall` (keys typed through a stall land in order; a click on the busy window is not
+    delivered), `repeat` (a key held against a slow handler stops typing within 450 ms of its
+    release).
+  - behaviour `held-drag` (shard 2): `no-jump`, and the release's delay as numbers.
+- **Upstream**: ours, worth offering: any host whose app answers input on another thread meets
+  the same fault.
+- **Rebase**: touches `window/handler.rs` (`window_event`'s top and `about_to_wait`),
+  `input/time.rs`, `input.rs`'s module list, `press.rs` (two lines) and `rune/src/lib.rs`'s
+  exports; not the pointer's gestures file or the scroll physics, where T457's patch is.
+- **In the pin**: not yet.
 
 ## Open
 

@@ -116,6 +116,21 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
 
   The layer takes every pointer event. It stays until the app answers: its next batch, or a
   `pong`.
+- **Input in order** (T444; [proposals/held-input.md](proposals/held-input.md)). A discrete
+  input (a pointer button, a key, input-method text, a touch's start or end) that comes while
+  the app has an answer outstanding waits in the renderer, with every input of its window after
+  it, until the app has answered and the tree is rebuilt from that answer; then it is judged
+  against that tree, with the time it was made. Nothing waits while nothing is outstanding:
+  typing at 15 keys a second into the Tasks app holds no key, idle or with every core busy.
+  - The question is `busy::hold_verdict`, asked by the renderer for each such input: go when
+    nothing is outstanding; once the window is drawn busy, a press is dropped (the layer took it
+    before) and a key waits up to 10 s more (type-ahead through a stall); otherwise wait, and the
+    app is pinged at once, so the wait is its answer time.
+  - Motion behind a held input is kept to its last position, and a key's repeats to one; motion,
+    scrolling and gestures never start a hold. Lifecycle, focus, geometry and close never wait,
+    nor does what the compositor does with a press before any client sees it.
+  - `KIT_INPUT_HOLD=0` turns it off, to measure without it. The renderer's side is the patch
+    `patches/rune/proposed/input-hold.patch` until it is carried on the fork.
 
 **When the app's worker ends** (T062). In the worker model the launcher's thread is held in the
 drawing loop, so its JavaScript never runs again: a `worker.on("error")` or `on("exit")` there
