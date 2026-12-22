@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:08Z
+updated: 2026-12-22T17:33Z
 ---
 
 ## Goal
@@ -54,3 +54,4 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - pixman, scale 2: 2.8 / 2.7 / 15.2 ms; drag 14.7 median, 14.8 p95; one blur 12.1 ms; 10.0 MB.
   - Idle 1 s: no frame, no blur, on all four.
   - The background layer failed in that run (layer-shell is for shell processes only) and the test painter's shadows are flat black; fixed in the script, pictures again in 20261222-170820-e6cd.
+- 2026-12-22T17:33Z Pictures of job 20261222-170820-e6cd showed a band inside the material window's edge: the window's shadow slices reach under its edge by its radius and were drawn over the material. Fixed: the material is drawn in front of its own shadow, and the shadow is left out of what it blurs. Measured again in that job (frozen mode too): pixman scale 2 drag 18.0 ms median while blurring, 3.4 ms frozen; llvmpipe scale 2 drag 15.4, frozen 10.5. Pictures again in 20261222-173344-32ba.

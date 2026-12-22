@@ -5,7 +5,7 @@ status: in-progress
 owner: Files window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T17:00Z
+updated: 2026-12-22T17:35Z
 blocked: Awaiting both architectures in Kit run 51116698218 on the combined Files and Settings test branch.
 parent: T117
 preview: canvas kit/files-window: Browse Home
@@ -163,3 +163,10 @@ Begin the real app in apps/files using Kit. Reuse the Files design for browsing 
 - 2026-12-22T17:00Z I reviewed the merged light and dark previews. Both keep the approved layout with dotfiles visible, folders first and no extra sidebar favorites.
   - Verified the two source trees against the combined head 60b35564. Kit run 51116698218 started at 16:59 UTC. Its plan includes arm64 and then x86_64.
 - 2026-12-22T17:00Z blocked: Awaiting both architectures in Kit run 51116698218 on the combined Files and Settings test branch.
+- 2026-12-22T17:13Z At 17:13 UTC the arm64 build and all four behavior shards passed on 60b35564. Pictures, conformance, the aggregate result and x86_64 are still pending.
+  - The Apps coordinator and backup both watch the Files thread directly. Checked the Kit T532 note. Neither Files nor the Settings trial uses the affected animation controls.
+- 2026-12-22T17:24Z At 17:23 UTC the arm64 verdict and the x86_64 build passed. Waiting on the x86_64 suites. Sent Kit the Files entry for the T539 count because it is still absent from main.
+- 2026-12-22T17:24Z Verified all 44 signatures on the branch since its common history with main. A trial merge into c5d0ab00 has no conflicts and exactly the same 38 reviewed files. Nothing landed yet.
+  - Kit confirmed the normal main workflow will cover its Table, animation, Sidebar and compositor landings. Share the run ID with Kit after the branch passes.
+- 2026-12-22T17:35Z At 17:34 UTC the x86_64 behavior shard 3 failed on the notification prototype animation check onblack.edge-eases-into-rest. It reports a rise from 1050 to 1330 points per second after the peak. The arm64 check passed.
+  - The same check failed intermittently in T203 and T313. Reported the trace to Kit. Hold the merge for a passing verdict on both architectures.

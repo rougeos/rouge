@@ -29,6 +29,28 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. The menu bar, an early version** (T430; `apps/shell-menubar`). Nothing to change.
+  - A new shell piece: a black band 28 pt high along the top of the screen, its height reserved,
+    never taking the keyboard. At its start, the system menu's place (the icon set's asterisk, a
+    placeholder that opens nothing yet) and the focused app's name; at its end, the battery when
+    the machine has one, then the date and time.
+  - The name comes from the compositor's feed (`readsShellFeed`). Our apps are named from a small
+    table in the bar (`focusedAppName.tsx`); any other app is shown by the id its window gave. An
+    app that wants its name there sets the same `kit.id` it already declares; a new app of ours
+    gets its line in that table until the shell reads installed declarations.
+  - `kit/tests/lib/kitapp.py`: `App` takes `pass_fds`, descriptors the app inherits (the bar's
+    check hands it a feed that way). A check that starts an app needs nothing new.
+  - Its check is the behaviour part `menubar` (shard 1).
+
+- **Note. A Sidebar with `scrollFade`: its rows start on the content panel's top line, and its
+  scroll bar ends 2 points inside the panel's lines** (T298; `packages/components/src/sidebar.tsx`,
+  `FADE_TOP_INSET`, `FADE_BAR_INSET`). Nothing to change.
+  - The owner, 2026-12-22: "Let's go for Lines -2 for now." and "Let's do 0 for now."
+  - The list's content inset above its first row is 0 (it was 4), so the first section's title
+    sits 4 points higher. In the unified layout the bar's thumb stops 2 points below the
+    content card's top line and 2 points above its bottom line (it was on the lines), which is
+    10 points above the window's bottom. A Sidebar without `scrollFade` is unchanged.
+
 - **Note. What surrounds an animated size follows only when given the same spring** (T532;
   docs/protocol.md, "Motion"). A `CrossFade` (with `resize` animated) or an `AnimatedNumber` moves
   its own size on `spring-settle`, and what is beside it in the same row follows. A box around it
@@ -63,6 +85,20 @@ Each entry says what changed, and one of:
     and the keyboard's move to the first or the last row show it, and the scroll bar's track keeps
     its ends. It is not a prop: an app that added its own padding around a table's rows drops it.
   - Row heights do not change (20, 24 and 28 pt by size). Pictures of tables move down 8 pt.
+
+- **New. A shell piece's inspect tree holds its content, and the requests take a surface** (T543;
+  `crates/backend-rune`, `docs/backend.md`, "The inspect interface"). For the authors of shell
+  pieces and of their checks.
+  - `tree`: each `shellSurface` node now holds the surface's content, as a window's tree does
+    (roles, test ids, labels, states, bounds in the surface's points). A check finds a test id or
+    reads a text in a piece with `find`, instead of reading the display's pixels.
+  - `act`, `idle`, `drawn` and `snapshot` take `"surface"`, the surface's name
+    (`app.inspect.idle(5, surface="menu-bar")` in `kitapp`). Without one they take the one surface
+    shown, and answer an error when none or several are. Name the surface in a piece's checks, so
+    that a second surface in the same app does not break them.
+  - On a surface, `act` sends a press only, as a pointer press at the node; `focus` answers an
+    error. `snapshot` answers an error: a surface's picture is what the display shows there,
+    `kitapp.surface_picture(app, surface, rect, path)`, at the place the check gave the surface.
 
 - **New. Launches that reach the running app** (T486, D225; docs/app-structure.md, "Launches").
   - On Linux an app with an id and a window is one process: it owns its id on the session bus. A

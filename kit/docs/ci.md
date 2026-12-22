@@ -326,6 +326,7 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 | `dialogs` (a dialog's control sizes and its one-line title, T286) | not measured yet | 2 |
 | `patches` (checks that prove a renderer patch nothing else sees, T042: `patches.present-confirmed`, and `patches.layer-only` with our compositor) | not measured yet | 2 |
 | `range` (a list at rest tells its app no range, T471) | 32 s on arm64, 2026-12-22 | 3 |
+| `bar-center` (the bar's middle as one system: the overlay's pill and the now-playing panel, the title change frame by frame, T194) | 12 s on the remote machine, 2026-12-22, its test app built with the prototypes' | 1 |
 | `tasks`, `worker` | 57 s and 42 s | 1 |
 
 Each of those times held 10 s per app started, the whole timeout of a wait for a socket that
@@ -430,6 +431,10 @@ took 8 s on the remote build machine's container, with its 22 checks (13 s befor
 cut; three pauses of 1.1 s remain, past the rate a caller is held to). It is in shard 2 beside `lifetime`, and needs no compositor: the bus is
 the same under ours. The session sets `KIT_NEW_INSTANCE=test` (tests/lib/session.sh), so that
 every other check's starts of one app are processes of their own; `launches` unsets it.
+
+`menubar` (T430: the menu bar as it ships, under sway, read from the display's pixels) took 14 s
+in behaviour-1 (arm64) of run 51116298447, and 4 s on the remote machine; it is in shard 1
+beside `shell` and `shell-feed`, for the same reason as `commands`.
 
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T17:11Z
+updated: 2026-12-22T17:39Z
 preview: canvas kit/t061-frost: Materials
 ---
 
@@ -283,3 +283,15 @@ Lean: 1
 - 2026-12-22T17:10Z The proof job resubmitted with the new remote tool (170341-36c4) failed after 55 s in the tool's own container set-up, before the agent's command ran (permission errors on the job's source link). Resubmitted once more. The tool's agent is asked to find the cause: likely the shared job script rewritten by an older copy of the tool while this run waited.
 - 2026-12-22T17:11Z Proof job 20261222-170341-36c4 failed in the remote tool's own container set-up (permission denied on /src, runuser as non-root) before the script ran. Resubmitted once on the coordinator's word: 20261222-170943-1b36, first in the line.
 - 2026-12-22T17:11Z Correction: the 55 s failure was not the tool. The agent's command held the remote tool's own job script instead of its own (the same bytes as the copy on the machine), so the set-up script ran a second time inside the container and failed; the agent's stages never ran, in this job or the one before. The agent is told to stop the third copy and submit its own script. The tool gets a guard that names this mistake.
+- 2026-12-22T17:14Z The remote proof jobs 164316-b95b, 170341-36c4 and 170943-1b36 never ran my script. Its file in the session's shared scratchpad (job.sh) had been overwritten by another session with the remote tool's own job.sh.
+  - The script now lives in the worktree's gitignored build/ under its own name, its decoded first line checked.
+  - Submitted once with --proof on the coordinator's word: 20261222-171450-b7be.
+- 2026-12-22T17:15Z The cause of the three lost jobs: the agent's script was in the session's shared scratch folder under a common name, and another agent wrote a file of the same name over it. The script now lives in the agent's own worktree, its first line is checked before submitting, and job 171450-b7be is submitted. Every agent at work is told the rule.
+- 2026-12-22T17:17Z Which file overwrote the agent's script: the remote tool's own test files, extracted to the shared scratch folder under the same plain name at the times of the three runs. Its author removed them and keeps its files in its own worktree.
+- 2026-12-22T17:34Z Proof run 20261222-171450-b7be on 592049d9 passed (833 s).
+  - Build, type check, pictures suite 614 PASS / 0 FAIL, behaviour shard 3 584 PASS / 0 FAIL.
+  - window-edge passes with the light chrome at #e5e5e5 and #ececec, before and after the ±2° mean. Worst after: 1.07; before: 1.18.
+  - T168's fault (corners circular) fails 15 checks before and after the fix, light and dark, at all three scales.
+  - Sent to the coordinator; waiting for the go for the landing run.
+- 2026-12-22T17:34Z The proof ran at last (remote 171450-b7be, 833 s) and passed: build, type check, the pictures suite whole (614 PASS, 0 FAIL), behaviour shard 3 whole (584 PASS, 0 FAIL). The card's line measured as the mean over two degrees each side: worst point 1.04 to 1.07 on both interim chromes, against 1.11 to 1.18 with the single crossing. T168's fault is still caught: 15 checks fail with it, before and after. The coordinator gave the go for the second landing run, on the head merged with main, both architectures side by side.
+- 2026-12-22T17:39Z Landing run 51125261281 on 6a861fe5 ([x86_64-now]), after merging main (66700f26; only changes.md conflicted, both sides kept; tsc clean).

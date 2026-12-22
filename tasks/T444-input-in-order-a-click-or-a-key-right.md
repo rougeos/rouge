@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:08Z
+updated: 2026-12-22T17:32Z
 blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
 ---
 
@@ -299,3 +299,12 @@ The first step is a design, not code: what waits for what (presses and keys held
 - 2026-12-22T17:08Z A/B on the menu bar's Right key, 2 CPUs, ten tries each: sampled through, 9 of 10 between with the hold and 10 of 10 without it; not sampled through, 0 of 10 both ways.
   - So that failure comes from sending the key while the sampler runs, not from the hold; keys stay unsampled, as on main.
 - 2026-12-22T17:08Z The A/B on the key check at 2 CPUs, ten each: with the key sent while the sampler runs, 9 of 10 (hold on) and 10 of 10 (hold off) show a picture between; unsampled, 0 of 10 either way. So that failure is the sampling, not the hold, and keys stay unsampled as on main. The coordinator added the rule for a control with a pressed look: while held, a sample may differ from before only inside the pressed control's bounds.
+- 2026-12-22T17:13Z The coordinator's rule for a button's pressed look, written (d6059bcb, 19625ec1, [skip ci]).
+  - Before the settled picture, a sample may differ from the picture before only inside the clicked control's own bounds, grown by its shadow's reach (3 pt).
+  - It is stated, not learned: no picture of the pressed state is taken.
+  - Two more seeded cases: a pressed look with a mark outside the control must FAIL, and a pressed look alone must PASS.
+  - The third limit is in the doc comment: a wrong frame inside the control during the hold is not judged.
+  - Main's own settled parts on 2 CPUs are waiting for a slot on the remote machine.
+- 2026-12-22T17:32Z Main's own settled parts on 2 CPUs: ten of ten clean, 37 PASS each (remote 20261222-170815-f72a). So the trouble does not predate the hold.
+  - This round, ten times on 2 CPUs, is running (remote 20261222-173151-8910).
+- 2026-12-22T17:32Z Main's own settled checks, ten times at 2 CPUs (remote 170815-f72a, main c54ecc49): 37 PASS and nothing else in every round. So the failures of this round do not predate the held input. The pressed-look rule is written with its two seeded cases; the round is running ten times at 2 CPUs, then ten at 4.

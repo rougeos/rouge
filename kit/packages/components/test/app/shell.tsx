@@ -11,6 +11,10 @@
 //   panel       a panel above everything with keyboard="whileShown" and a field that prints what is
 //               typed in it ("shell-typed: TEXT" on standard error); unmounted when the state file
 //               says `{"panel": false}`
+//   inspect     a top bar 40 high (#c02040) whose content the inspect interface reads (T543): a text
+//               (si-clock, "12:34"), a button that counts presses (si-press, its label "pressed N"),
+//               and from the first press a square that fades in over 3 s (si-fader), mounted
+//               again at each press
 import { useEffect, useState, type FC } from "react";
 import { render, ShellSurface } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -76,6 +80,35 @@ const Button = tiwi.view`
   bg-[#c0c0c0]
 `;
 
+const InspectRow = tiwi.view`
+  w-full
+  h-[40px]
+  flex-row
+  items-center
+  gap-4
+  px-4
+  bg-[#c02040]
+`;
+
+const Clock = tiwi.text`
+  text-white
+`;
+
+const SmallButton = tiwi.view`
+  h-[28px]
+  w-[80px]
+  bg-[#c0c0c0]
+`;
+
+// A fade long enough that a check reads the surface while it plays.
+const Fader = tiwi.view`
+  size-6
+  bg-white
+  enter-fade
+  duration-3000
+  ease-linear
+`;
+
 //
 // Component.
 //
@@ -108,6 +141,20 @@ const WindowPage: FC = () => {
       <Field testID="sh-field" />
       <Button testID="sh-press" role="button" aria-label={`pressed ${count}`} onPress={() => setCount(c => c + 1)} />
     </Page>
+  );
+};
+
+const InspectBar: FC = () => {
+  const [count, setCount] = useState(0);
+
+  return (
+    <ShellSurface name="inspect-bar" level="aboveWindows" edge="top" thickness={40}>
+      <InspectRow>
+        <Clock testID="si-clock">12:34</Clock>
+        <SmallButton testID="si-press" role="button" aria-label={`pressed ${count}`} onPress={() => setCount(c => c + 1)} />
+        {count > 0 && <Fader key={count} testID="si-fader" />}
+      </InspectRow>
+    </ShellSurface>
   );
 };
 
@@ -145,6 +192,8 @@ const App: FC = () => {
           </Panel>
         </ShellSurface>
       );
+    case "inspect":
+      return <InspectBar />;
     default:
       return <WindowPage />;
   }

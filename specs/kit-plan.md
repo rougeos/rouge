@@ -157,6 +157,10 @@ Placed on 2026-12-21, in this order after what is already in work:
 - A standard header navigation pattern for windows with pages inside a pane, Settings first (T545; owner, 2026-12-22: "The settings app is going to need a standard header navigation pattern."): now, as a design round; it unblocks the Settings app's build, which the apps side starts from.
 - What the header navigation round found missing in the library, each its own task, built when the owner has chosen the pattern (they are needed by any header with pages, whichever is chosen): a CrossFade's long text is cut with an ellipsis (T547, first: every title needs it); the mouse's back and forward buttons and a sideways swipe run the Back and Forward commands (T548, the swipe with the touchpad work); a scroll view's position can be saved and given back (T549, also needed to reopen a window where it was, D501).
 - Checks judge the frames presented, not snapshots asked of the app (T546): waits; it makes the settled and first-frame checks stricter and unblocks nobody, unless a wrong frame gets past them.
+- The notification edge's easing check fails on a runner's uneven frame times (T553): now, since it turned another team's run red on 2026-12-22 for the third failure in two days; the check must judge the curve, not the pacing.
+- Two picture checks fail on the Mac's renderer at scale 2 and pass on Linux (T551): waits; the Mac is where the framework is developed, not the product.
+- The menu bar's battery, Wi-Fi and sound glyphs move into the shared icon set (T554): after the bar is on the laptop; Settings and the control center will need the same glyphs with their states, so it comes before their builds.
+- The bar's overlay and now playing as a real shell piece (T555): its design now (each value's source, what is asked of the base system, who takes the volume and brightness keys), since those asks take the longest; its build after the bar is on the laptop and menus may leave their window (T535).
 
 ## Waiting
 

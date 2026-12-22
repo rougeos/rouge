@@ -6,10 +6,11 @@
 // half-written file must never show as broken for a frame. No JSX: runs under plain Node.
 import { readdirSync, readFileSync, statSync, watch, type FSWatcher } from "node:fs";
 import { execFile, execFileSync } from "node:child_process";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import type { LiveDb } from "@rouge-kit/live-query";
 import { AREAS_FILE, isTaskFileName, parseTask } from "./parse.ts";
-import { applyChanges, createSchema, filesOf, type FileChange } from "./store.ts";
+import { reportPlace } from "./report.ts";
+import { applyChanges, applyReports, createSchema, filesOf, reportFilesOf, type FileChange } from "./store.ts";
 
 /** The files the app reads: the tasks, and the list of areas. */
 const isRead = (name: string) => isTaskFileName(name) || name === AREAS_FILE;
@@ -47,6 +48,12 @@ export function defaultFolder(cwd = process.cwd()): string {
     if (first) return join(first.slice("worktree ".length), "tasks");
   } catch {}
   return resolve(cwd, "tasks");
+}
+
+/** The coordinators' reports (reports/README.md): `REPORTS_DIR`, else the `reports/` folder beside
+ *  the task folder (both are at the top of the repository). */
+export function reportsFolder(tasks: string): string {
+  return process.env.REPORTS_DIR ? resolve(process.env.REPORTS_DIR) : join(dirname(tasks), "reports");
 }
 
 /** tools/task: `TASK_TOOL`, else the one in the main checkout of the repository the app runs from. */
@@ -236,6 +243,140 @@ export class FolderWatch {
       changes.push({ file, text });
     }
     applyChanges(this.db, this.dir, changes);
+    if (changes.length) this.opts.onApplied?.(changes);
+  }
+}
+
+/** The reports' files, as paths inside the folder: `2026-12-21/kit.md`. */
+function listReports(dir: string): string[] {
+  const out: string[] = [];
+  let days: string[];
+  try {
+    days = readdirSync(dir);
+  } catch {
+    return out;
+  }
+  for (const day of days) {
+    let files: string[];
+    try {
+      files = readdirSync(join(dir, day));
+    } catch {
+      continue;
+    }
+    for (const f of files) if (reportPlace(`${day}/${f}`)) out.push(`${day}/${f}`);
+  }
+  return out;
+}
+
+/** The coordinators' reports folder (reports/README.md), shown in the window's Reports section:
+ *  a folder a day, a file an area in it. Read before the first frame and watched as the task
+ *  folder is: the folder and each day's folder with the runtime's file events, gathered for a
+ *  moment and applied in one transaction, and a re-scan as the safety net (it also finds a day's
+ *  folder made since). A report is shown whatever it holds (report.ts), so nothing is read twice.
+ *  Its rows are kept under the task folder's name: the window asks for one folder. */
+export class ReportsWatch {
+  private known = new Map<string, string | null>();
+  private pending = new Set<string>();
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private rescanTimer: ReturnType<typeof setInterval> | null = null;
+  private watchers = new Map<string, FSWatcher>();
+  private stopped = false;
+  readonly opts: Required<Omit<WatchOptions, "onApplied" | "retryMs">> & Pick<WatchOptions, "onApplied">;
+
+  readonly db: LiveDb;
+  /** The task folder the rows are kept under. */
+  readonly folder: string;
+  readonly dir: string;
+
+  constructor(db: LiveDb, folder: string, dir: string, opts: WatchOptions = {}) {
+    this.db = db;
+    this.folder = folder;
+    this.dir = dir;
+    this.opts = { gatherMs: opts.gatherMs ?? 25, rescanMs: opts.rescanMs ?? 2000, onApplied: opts.onApplied };
+  }
+
+  /** Reads every report now, in the caller's pass (before the first frame). */
+  loadSync() {
+    createSchema(this.db);
+    const files = listReports(this.dir);
+    const changes: FileChange[] = files.map((file) => ({ file, text: read(this.dir, file) }));
+    for (const f of files) this.known.set(f, signature(this.dir, f));
+    for (const gone of reportFilesOf(this.db, this.folder)) if (!this.known.has(gone)) changes.push({ file: gone, text: null });
+    applyReports(this.db, this.folder, changes);
+    return this;
+  }
+
+  start() {
+    this.attach();
+    this.rescanTimer = setInterval(() => this.rescan(), this.opts.rescanMs);
+    return this;
+  }
+
+  stop() {
+    this.stopped = true;
+    for (const w of this.watchers.values()) w.close();
+    this.watchers.clear();
+    if (this.timer) clearTimeout(this.timer);
+    if (this.rescanTimer) clearInterval(this.rescanTimer);
+  }
+
+  /** Watches the folder (a day's folder made or removed) and each day's folder in it. */
+  private attach() {
+    if (this.stopped) return;
+    const days = new Set([""]);
+    try {
+      for (const d of readdirSync(this.dir)) if (reportPlace(`${d}/x.md`)) days.add(d);
+    } catch {
+      days.delete("");
+    }
+    for (const [d, w] of this.watchers) if (!days.has(d)) { w.close(); this.watchers.delete(d); }
+    for (const d of days) {
+      if (this.watchers.has(d)) continue;
+      try {
+        const w = watch(join(this.dir, d), (_ev, name) => {
+          const f = name == null ? "" : String(name);
+          if (!d || !f) this.rescan();
+          else if (reportPlace(`${d}/${f}`)) this.note(`${d}/${f}`);
+        });
+        // Removed or unreadable: the re-scan attaches again when it is back.
+        w.on("error", () => { w.close(); if (this.watchers.get(d) === w) this.watchers.delete(d); });
+        this.watchers.set(d, w);
+      } catch {}
+    }
+  }
+
+  private note(file: string) {
+    if (this.stopped) return;
+    this.pending.add(file);
+    if (!this.timer) this.timer = setTimeout(() => this.flush(), this.opts.gatherMs);
+  }
+
+  /** Lists the folder and notes every report that appeared, went or changed since it was read. */
+  rescan() {
+    if (this.stopped) return;
+    this.attach();
+    const now = new Set(listReports(this.dir));
+    for (const f of now) if (!this.known.has(f) || this.known.get(f) !== signature(this.dir, f)) this.note(f);
+    for (const f of this.known.keys()) if (!now.has(f)) this.note(f);
+  }
+
+  private flush() {
+    this.timer = null;
+    if (this.stopped) return;
+    const changes: FileChange[] = [];
+    for (const file of this.pending) {
+      const sig = signature(this.dir, file);
+      const text = sig == null ? null : read(this.dir, file);
+      if (text == null) {
+        if (this.known.has(file)) changes.push({ file, text: null });
+        this.known.delete(file);
+        continue;
+      }
+      this.known.set(file, sig);
+      changes.push({ file, text });
+    }
+    this.pending.clear();
+    applyReports(this.db, this.folder, changes);
     if (changes.length) this.opts.onApplied?.(changes);
   }
 }
