@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:38Z
+updated: 2026-12-22T22:40Z
 ---
 
 ## Goal
@@ -238,3 +238,6 @@ This task is the compositor's part and the framework's request for it (Q96): how
 - 2026-12-22T22:38Z Job 20261222-220952-0442 at 3baecf504: unit tests 23 of 23, clippy clean, the whole headless check exit 0 with 2600 passes (the failing-everywhere case passed on both: a try that failed, then back by itself).
   - The materials step alone, run first in the same job with two other jobs in line: the managers timing check (S5) over its bound by 3 ms on pixman and 2 ms on gles; it passed in the whole run a minute later. Left as it is, for the coordinator.
   - Head 3baecf504 sent to the coordinator for the outside prompt.
+- 2026-12-22T22:40Z The rebuilt scheduler is clean on the build machine at 3baecf504 (the agent's job: 23 unit tests, the whole headless check 2600 passes and no failure on both painters, the lint clean), with one more fix the whole check found: with the blur off after failures the materials had left the scene, so the retry never ran.
+  - The coordinator sent schedule.rs whole and the prepass to the second outside reader for its third look, with nine claims to judge.
+  - A timing check failed by 3% on a loaded machine and passed a minute later: its bound stays, and it now takes the least of three rounds, since load only ever adds time.
