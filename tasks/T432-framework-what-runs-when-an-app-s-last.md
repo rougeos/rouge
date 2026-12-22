@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:04Z
+updated: 2026-12-22T07:06Z
 ---
 
 ## Goal
@@ -110,3 +110,7 @@ With apps keeping their working state in the database (D501), an app must have o
   - So under Node the guard never fires, and a nohup app is ended by a hang-up. Today it ends gracefully, with the event (status 0, written ended); before T432 it was killed.
   - The new check closing.sway.ignored.SIGHUP prints KNOWN with what happened. It turns into a PASS/FAIL check if a runtime keeps the disposition.
   - Remote run: 13 PASS, 1 KNOWN, 0 FAIL; with main's backend, 10 FAIL.
+- 2026-12-22T07:06Z Per the coordinator (#1604): no KNOWN line. closing.sway.ignored.SIGHUP is now a plain check: an app started with the hang-up ignored still ends at a hang-up, with the event and its write (status 0, 40 ms).
+  - One row of app-structure.md's table says why: the runtime resets the inherited ignore before our code runs.
+  - The guard stays in the code.
+  - Remote run at d6117a2f: 14 PASS, 0 FAIL; canvas-control passes. Waiting for the coordinator's word to merge main (T244 stage 2 lands first).

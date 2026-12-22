@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:03Z
+updated: 2026-12-22T07:11Z
 ---
 
 ## Goal
@@ -52,3 +52,8 @@ Two things to find out: why a click is declined at that moment (the control bein
   - FAIL back-to-back.act-slow (the app answering after 150 ms): 7 of 15 refused, and 8 more not chosen as the state ran out of step after a refusal.
   - pointer-burst and pointer-slow-app: 15 of 15 second clicks lost, KNOWN under T444; the control (bar already enabled) 0 lost, PASS.
   - The keyboard burst against the small app answering at once lost nothing (FIXED, wrongly): moved to the slow answer, where a person's type-ahead meets it.
+- 2026-12-22T07:11Z The fix, on the remote build machine (arm64) at c76c0c99:
+  - part back-to-back three times: act-fast 0 of 30 refused, act-slow 0 of 15, each time; the control PASS; the real-input cases KNOWN under T444 (14 or 15 of 15 lost).
+  - part prototypes: 0 failures, the corners loop included.
+  - The stopped-script line on stand-in scripts: one that raises prints FAIL stopped.<script> with the last check, its line and the error; one that hangs past its timeout prints it with stopped by its timeout; a script with one FAIL and exit 1, and a passing one, print nothing more.
+  - Started the branch's workflow run with the x86_64 jobs.
