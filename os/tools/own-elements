@@ -18,8 +18,8 @@
 #   kitbuild  the framework's build tools (kit/tools/*.bst, task T257), kept
 #           apart: build-only, with a key that moves only with their elements
 #   repro   what repro.yml builds twice and compares: the kernel, Node, the cache
-#           list without the sealing tools (compared through two sealings),
-#           and the images
+#           list without the sealing tools (compared through two sealings)
+#           and oci/stack.bst (a stack), and the images
 #
 # KERNEL and ACCOUNTS are the build options of the same names (rouge or
 # fdsdk; own or homed). VARIANT, the option `variant` (default generic): for
@@ -46,7 +46,7 @@ cache_elements() {
   if [ "${accounts}" = homed ]; then echo rouge/accounts-homed.bst
   else printf '%s\n' rouge/accounts.bst test/accounts-test-hook.bst test/session.bst; fi
   printf '%s\n' rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst \
-    rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/firmware.bst rouge/memory.bst \
+    rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/firmware.bst rouge/memory.bst rouge/fonts.bst \
     rouge/flatpak.bst rouge/flatpak-config.bst rouge/xdg-desktop-portal.bst \
     test/autologin.bst test/dev.bst test/install.bst test/sleep-evidence.bst test/memory-tests.bst test/node-addon.bst
   # The graphics test tools (task T069), TEST image only.
@@ -60,6 +60,10 @@ cache_elements() {
   echo kit/play.bst
   echo kit/painter.bst
   if nvidia; then printf '%s\n' nvidia/kernel-modules.bst nvidia/userspace.bst nvidia/settings.bst nvidia/stack.bst; fi
+  # The product image's stack, which the TEST image's holds: base.yml's
+  # image job builds it, and the job that composes the product images after
+  # it (task T320) restores it from this entry instead of building it again.
+  echo oci/stack.bst
 }
 
 case "${what}" in
@@ -72,7 +76,10 @@ case "${what}" in
     kernel_elements
     echo rouge/nodejs.bst
     echo kit/node-host.bst
-    cache_elements | grep -vx rouge/seal-tools.bst
+    # Without the sealing tools (compared through two sealings) and the
+    # product image's stack (no files of its own; repro.yml reads every oci/
+    # element as an image).
+    cache_elements | grep -vx -e rouge/seal-tools.bst -e oci/stack.bst
     printf '%s\n' oci/image.bst oci/test/image.bst
     if nvidia; then echo oci/nvidia/image.bst; fi
     ;;

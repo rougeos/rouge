@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T02:30Z
+updated: 2026-12-22T03:11Z
 ---
 
 ## Goal
@@ -475,3 +475,21 @@ Lean: 1
   - The blank window on a missing bundle is its own task, T384.
   - The runner, for the record: 4 processors, 15.9 GB, no GPU device, software Vulkan.
   - Still asked of the agent before landing: a window that needs the software GPU under default settings seen to draw on the runner, and the cost of a part that compares GPU pictures with CPU ones.
+- 2026-12-22T02:48Z Run 50954380806 (c56ad4fc) passed every job on both architectures, macOS and the compositor's included.
+  - drawn-on on the runners: gpu first frame 0.3 s (gpu-software, llvmpipe), cpu 0.1 s; the shipped setting stays on cpu for edgeFade and the test app.
+  - Added gpu-pictures (9eefcd16, 32e01142): three screens drawn by lavapipe against the CPU painter; on the remote machine the largest difference was 1 of 255, and the part took 14 s.
+  - The reading of what draws a window at the port is in the patch notes (e823b002).
+  - origin/main merged: 1287f6ef. Final run 50957309732.
+- 2026-12-22T02:49Z The full run on c56ad4fc (50954380806) passed every job on both architectures, macOS and the compositor job included (the port agent, 02:48Z; the coordinator reads the final run itself before landing). The check that a window was drawn by the GPU, on the runners: GPU first frame 0.3 s on software Vulkan, CPU 0.1 s; with the shipped setting both apps stay on the CPU through three appearance changes.
+  - New part gpu-pictures (shard 3, 14 s): three entries drawn by the GPU path and by the CPU path and compared; largest difference 1 of 255 on each, no pixel over the tolerance (a channel over 16, at most 0.5% of the pixels); not judged when no capture can be taken.
+  - The reading of when a window moves to the software GPU is in the patch notes.
+  - main merged (1287f6ef); the final run is 50957309732.
+- 2026-12-22T03:09Z Final run 50957309732 on 1287f6ef (main fe66dca9 merged) passed every job on arm64, x86_64, macOS and the compositor.
+  - drawn-on: gpu first frame 0.2 to 0.3 s on lavapipe; cpu 0.1 s.
+  - gpu-pictures: largest difference 0 to 1 of 255 on all three entries, both architectures.
+  - Ready for the coordinator to land; the patched merge and the pin tag are the coordinator's (README step 8).
+- 2026-12-22T03:11Z On main (083ccff0, from kit/t042-rebase at 1287f6ef). Read by the coordinator: the final run 50957309732, green on every job (build, unit tests and pictures, conformance, the three behaviour shards and their guard, on arm64 and x86_64; the macOS compile; the compositor job).
+  - The fork: tag pin-2026-12-22b on the pinned commit 1ae1efae; its patched branch moved forward to the port by a merge that keeps the port's tree (37bd182b), nothing rewritten.
+  - A landing detail: the landing script's scan for attribution lines matched the words 'regenerated without' in the patch notes; a false match, the pattern now matches whole words only.
+  - Next: the Mac module rebuilt and the owner's canvas and Tasks app reopened on it; localization stage 2 merges and lands; the image's next pin carries the element changes, gated on what drew a window in the image's own graphics run; the next rebase is a task in two to four weeks.
+  - For the owner: spell checking at this pin uses the renderer's own engine (MIT), no longer the MPL-2.0 crate that D211 allowed.

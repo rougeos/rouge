@@ -532,7 +532,9 @@ shares no build with the renderer.
 - **The pointer.** Our vector set when there is a painter (above, and
   [docs/cursors.md](docs/cursors.md)); without one, a plain built-in arrow (`src/cursor.rs`) for
   every shape a client names. A client's own cursor surface is drawn instead when it sets one, if
-  it is no larger than 256 logical pixels a side, made of at most 32 surfaces, and still alive;
+  it is no larger than 256 logical pixels a side, made of at most 32 surfaces, and still alive (its
+  hot spot follows the buffer offsets it commits, wl_surface.offset, as wl_pointer.set_cursor
+  says: task T382);
   otherwise the arrow is drawn. A picture from our cursor theme is drawn as our cursor of that
   kind (task T106, docs/cursors.md); the cursor debug mark shows which way each was taken.
 - **The session's side.**
@@ -1122,7 +1124,8 @@ square on a recognized picture, a magenta one on a changed one, and the miss sai
 off, no mark. A cursor whose pool is cut before it is read: the read faults, and the compositor
 lives on. With `ROUGE_CURSOR_RECOGNITION=off` (and the mark switched on at start: magenta), and
 with a theme folder that does not exist, the picture is drawn as sent and the log says so in one
-line.
+line. A cursor's hot spot moved by a buffer offset (T382): a custom cursor drawn where it asked, a
+theme picture recognized at its new hot spot, and offsets at the integer's ends overflow nothing.
 
 Then the window shadow's reach (T329, `shadow_reach`), at scale 1 and 2, with the test painter's
 band: the design's reach (104 points) accepted and drawn all the way; a reach over the limit

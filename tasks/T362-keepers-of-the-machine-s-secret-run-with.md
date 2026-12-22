@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T01:29Z
+updated: 2026-12-22T02:21Z
 ---
 
 ## Goal
@@ -70,3 +70,12 @@ The fix belongs in the dispatcher, once for every keeper: it runs itself and eac
   - M4: MS3 judges the unit at 0/0, print-fatal-signals 0 and exception-trace 0 on aarch64. By hand on main's aarch64 image: unit-limit-zero no; with the new unit, script and dispatcher bound over /usr: all eight results yes, the area restarts and opens.
   - M3: sealing.md 5.5, the keeper rule in hardware-variant.md and the docstring rewritten to the rulings.
   - Merged origin/main first. Pushed c69af0ff, named run [integrity:machine] [lint].
+- 2026-12-22T02:15Z Named run 50945126063 on c69af0ff ([integrity:machine] [lint]): success.
+  - lint x86_64: 94 host tests OK, the new Callers tests and the caller-of-call() test ran (not skipped).
+  - integrity machine: U3, MS1, MS2, MS3 pass; MS3's eight results yes on x86_64 (unit 0/0, print-fatal-signals 0; exception-trace 1 there, judged on aarch64 only).
+  - No full run from me, as asked: ready for the coordinator's combined full run.
+- 2026-12-22T02:16Z Coordinator: this branch and the other small one (T362's core-dump fix, T373's fonts) are merged together on base/small-1 (2cb025b3, on main at 575b47a1) for one full run, pushed with no job named. I merge both on that run
+- 2026-12-22T02:16Z Coordinator: the fix round read by me (c69af0ff): M1 to M4 as ruled. The machine area's unit has LimitCORE=0 and its script lowers its own limit; the only reader of the key is that script; call() lowers its caller's limit and preexec_fn is gone; the notes say what the handler still records. Narrow run 50945126063 green (lint with 94 host tests, the machine group with MS3's eight results).
+  - The new callers test did its work at once: on the combined tree it failed on the Mac variant's keeper, landed tonight, which names the dispatcher's contract. It asks for no key, so I added it to the files that only name it; 94 of 94 pass.
+  - No second outside round: what changed is the readers' own findings, each with its failing check first
+- 2026-12-22T02:21Z Coordinator: the CI cuts (base/ci-cuts, 02725f95, its own full run 50945892855 green in 41.0 min) are folded into the combined branch with the fonts and the core-dump fix: base/small-1 at ec8222c7, one full run for the three, then one merge and one run of main. The run that had started on the two alone was replaced after ten minutes. Local checks on the merged tree: the workflows parse, lab-tag's and ci-plan's self-tests pass, the harness's and the dispatcher's host tests pass
