@@ -25,6 +25,9 @@
 //!                       `output` may name it (there is one); `way`:
 //!                       "exact" or "shrink" (scale.rs); `nudge`: true to
 //!                       move it to the nearest scale the screen divides by
+//!   {"cmd":"cursor_debug","on":true}   the cursor debug mark on or off
+//!                       (cursor.rs, docs/cursors.md "Seeing a miss");
+//!                       answers what it is now
 //!
 //! Test input only (the check's): `test_click`, `test_drag`, `test_key`,
 //! `test_piece` (a painter's piece shown at a place), `test_radius` (a
@@ -84,6 +87,8 @@ enum Request {
     Scale,
     /// An output's scale set: a number, or "default".
     SetScale { scale: Option<Value>, output: Option<String>, way: Option<String>, nudge: Option<bool> },
+    /// The cursor debug mark on or off (cursor.rs).
+    CursorDebug { on: bool },
     /// Test input, refused unless the check turned it on (headless only).
     /// `slow_frame_ms`: the loop then held that long (at most 5000) after
     /// the click, in the same turn, before anything the click made is sent,
@@ -557,6 +562,12 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 Ok(s) => json!({"ok": true, "scale": s, "output": scale_report(state)}),
                 Err(e) => json!({"ok": false, "error": e}),
             }
+        }
+        Request::CursorDebug { on } => {
+            state.cursor_mark.on = on;
+            tracing::info!("cursor debug mark {}", if on { "on" } else { "off" });
+            state.schedule_redraw();
+            json!({"ok": true, "cursor_debug": on})
         }
         Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
         Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestMotion { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }

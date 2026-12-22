@@ -72,11 +72,19 @@ change nothing.
 `--cursor-theme DIR` names the theme's folder (`/usr/share/icons/rouge` on the image). At start the
 compositor reads `DIR/cursors/<name>` for each cursor of our set and hashes every frame (64-bit
 SipHash, keyed at random for each start). So what it recognizes is what the image ships, never a
-second table that could disagree.
+second table that could disagree. The theme is read once, at start: on an image whose files
+change only with an update, which restarts the session, that is enough.
+
+A file is read only if it is a plain file of at most 4 MB, opened once without waiting (a FIFO or a
+device in the folder is skipped, said in the log, and the start goes on), and only if its images
+fit in it without sharing bytes. A picture that is a frame of two kinds, or of one kind with two
+hot spots, is recognized as neither; the log says so at start. Our theme has none, and a unit test
+holds it to that.
 
 A client's cursor is recognized when all of these hold:
 
-- it is one surface, with no subsurfaces, and its buffer is wl_shm ARGB8888;
+- it is one surface, with no subsurfaces, and its buffer is wl_shm ARGB8888, not turned or
+  flipped (its buffer transform is `normal`);
 - its size in pixels is the size of a frame of the theme (24x24 to 84x120); a buffer of any
   other size is never read;
 - its pixels, copied once a commit, hash to a frame of that size;
@@ -99,12 +107,19 @@ That is the case for:
 - a size we do not ship: a toolkit that asks for a size other than 24, 36, 48 or 72 pixels and
   gets a frame scaled to it (libXcursor's resize option, off by default), or a viewport sized for
   a scale whose frame we do not ship (SDL at 1.25 shows a 36-pixel frame at 29 points);
-- a cursor in a dmabuf, in another format, or made of several surfaces;
+- a cursor in a dmabuf, in another format, made of several surfaces, or with its buffer turned or
+  flipped;
 - a theme frame with any pixel changed (a toolkit that tints or shadows it);
 - GTK 4, which draws its own cursors and never reads a theme (it names its cursor through
   cursor-shape on our desktop anyway).
 
 Until the painter has drawn our cursor of that kind, the picture is drawn as sent for that frame.
+
+A recognized picture's surface is treated as shown: its frame callbacks come at the display's
+rate and its buffer is released when the next one replaces it, as for a picture drawn as sent.
+So a toolkit that drives its cursor from frame callbacks is not slowed, and a client cannot tell
+from their timing whether its picture was recognized. What it can learn by sending a picture is
+whether that picture is one of ours, which the theme on the image tells anyone anyway.
 
 **Turning it off on a running image**, if a fault is found in it after it ships: start the
 compositor with `ROUGE_CURSOR_RECOGNITION=off` in its environment (a drop-in for its unit, in
@@ -114,8 +129,31 @@ goes on.
 
 **Its log** is the target `rouge_compositor::cursor_recognize`, at `debug`
 (`ROUGE_COMPOSITOR_LOG=warn,rouge_compositor=info,rouge_compositor::cursor_recognize=debug`). It
-writes a line for each buffer read (recognized as a kind, or not and why) and for each picture
-that matched but was shown at another size or with its hot spot elsewhere.
+writes a line for each buffer read (recognized as a kind, or not and why), and for a picture that
+matched but is shown at another size or with its hot spot elsewhere, when that changes (not each
+frame).
+
+### Seeing a miss
+
+The cursor debug mark shows at a glance where the pointer's picture comes from: a square of 8
+points just below and to the right of the hot spot, drawn by the compositor in front of the
+cursor.
+
+- **Green**: a client's picture recognized as ours.
+- **Magenta**: a client's picture drawn as it sent it (not recognized, recognition off, or our
+  drawing not ready yet).
+- **Blue**: ours by name (a client named it through cursor-shape, or it is the compositor's own:
+  over no window, a window's edge, a move or a resize).
+
+With it on, the reason for each miss is also written at `info`, once for each distinct miss (at
+most 256, then at `debug` only), so it can be read without changing the log's level. It is off
+unless switched on, and it is never part of what a client sent.
+
+On a running session with the control socket (a development build, `--control`):
+
+    {"cmd":"cursor_debug","on":true}
+
+At start: `ROUGE_CURSOR_DEBUG=on` in the compositor's environment.
 
 What a client can do with it is in the README's security notes: it gets our cursor of that kind,
 which it could have asked for by name, and nothing else.
