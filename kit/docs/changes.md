@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. The app's language reaches the text engine** (T371, D217). The renderer sends it before
+  the first commit and on each change (`onLanguageChange` and `languageTag` in `@rouge-kit/intl`;
+  the protocol's `language` request). Nothing to change: the interface is in English today, so
+  nothing drawn moves. With a language of its own, Han text takes that language's forms.
+
 - **Act. One npm workspace, at the repository's root; our apps in `apps/`** (T244). The
   repository's `package.json` and its one `package-lock.json` hold the framework's packages and
   every folder of `apps/` (the pattern `apps/*`); `kit/package.json` and `kit/package-lock.json`

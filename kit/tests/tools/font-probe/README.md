@@ -12,8 +12,11 @@ A line in each script that our own fonts (Inter, Fira Code) lack is drawn at 400
   regional forms Han takes when the text has no language.
 
 `probe.py` first starts the app as an app starts and takes a picture of each line. Then it starts
-the app again for each candidate face, with that one face (copied and renamed) as the interface
-font, and takes the same pictures. A line was drawn in the candidate whose pixels are the same.
+the app again for each candidate face, with a fontconfig that holds that one face (copied out of
+its collection) and nothing else, and takes the same pictures: the line drawn the same way, by the
+renderer's fallback, in the only face there is. A line was drawn in the candidate whose pixels are
+the same. (Until T371 the candidate was the app's interface font instead: a path no app takes,
+where Noto Sans Devanagari places its i-sign differently, so no face matched that line.)
 The renderer is not asked anything, so the probe reads every pin the same way, the port to
 upstream's head included. The candidates and the report are described at the top of `probe.py`.
 
@@ -21,9 +24,10 @@ upstream's head included. The candidates and the report are described at the top
 loads. With the whole page, the emoji line loads the symbol families first, DejaVu Sans among
 them, and the result differs.
 
-`queries.py` asks fontconfig what the renderer at main's pin asks it, the same way (in process,
-the script's sample characters, no FcDefaultSubstitute), and needs no session. It describes
-fontique 0.12, the font library under main's renderer; the port to upstream's head has its own.
+`queries.py` asks fontconfig what the renderer asks it, the same way (in process: the family
+sans-serif, the script's sample characters, FcConfigSubstitute, FcDefaultSubstitute, FcFontSort),
+and needs no session. `--no-family` asks without the family, as the renderer did before our patch
+(kit/patches/rune, "Text: the script fallback asks for sans-serif").
 
 ## In the build machine's box
 
@@ -36,6 +40,16 @@ The branch must hold this folder and the app. For a branch that does not, such a
 
 This needs a headless session and the box's fonts (`tests/ci/setup-fedora.sh`), which are
 Fedora's, not the image's. The report and the pictures go to `tests/results/font-probe`.
+
+## On the image's fonts, in the workflow
+
+The behaviour part `image-fonts` (`packages/components/test/image_fonts.py`, shard 3) runs the
+probe with the image's own fonts and fontconfig files and nothing else, and fails a line not drawn
+in the face we intend. The workflow reads them from the published dev image, pinned by digest in
+`tests/ci/image_fonts.py`, once per digest and architecture, and carries them between runs as a
+workflow artifact. On the remote machine:
+
+    kit/tests/tools/remote run BRANCH -- 'python3 tests/ci/image_fonts.py pull /tmp/f && python3 tests/ci/image_fonts.py unpack /tmp/f && crates/node-host/build-addon.sh >/dev/null && eval "$(tests/lib/session.sh start 1)" && python3 packages/components/test/image_fonts.py'
 
 ## On the image
 
