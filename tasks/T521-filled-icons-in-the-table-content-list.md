@@ -1,11 +1,11 @@
 ---
 id: T521
 title: Filled icons in the table content list for Files
-status: in-progress
+status: done
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:57Z
+updated: 2026-12-22T18:16Z
 parent: T484
 ---
 
@@ -17,7 +17,7 @@ Support the filled variant for a column without changing existing rows or the si
 
 ## Done when
 
-- [ ] Files can choose a filled glyph in the name column, and existing table columns retain their defaults.
+- [x] Files can choose a filled glyph in the name column, and existing table columns retain their defaults.
 
 ## Log
 
@@ -46,3 +46,11 @@ Support the filled variant for a column without changing existing rows or the si
 - 2026-12-22T16:55Z Proof at 995462e4, remote 20261222-162227-cd1c: everything green (see T523's log). Ready for the coordinator to land.
 - 2026-12-22T16:56Z Landed on main as 8197b0d9, with T523, on run 51096458417 (red only on two checks that held the old rule) plus remote proof 162227-cd1c of the fixed checks: behaviour-3 whole 584 PASS, behaviour-4 whole 457 PASS, assistive three passes, pictures and table-icon-ink 36 PASS, nothing failed or unjudged. The proven head was merged with main from before the pin moved to l; main's next run covers the combination.
 - 2026-12-22T16:57Z Landed by the coordinator as 8197b0d9 (with T523), on run 51096458417 and the remote proof 20261222-162227-cd1c. My work on it is finished.
+- 2026-12-22T18:16Z checked: Files can choose a filled glyph in the name column, and existing table columns retain their defaults.
+- 2026-12-22T18:16Z done
+
+## Result
+
+A table column can show a filled glyph, and Files uses it for its name column; the other columns keep their defaults.
+
+Main's run 51129720537 on bacd3199, read by the coordinator: every job green on both architectures; 717 picture lines, 252 conformance lines and the four behaviour shards pass with nothing failing; the only unjudged lines are the parts that run under our compositor on x86_64, which never gets one there (kit/docs/ci.md).

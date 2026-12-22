@@ -218,6 +218,16 @@ workflow's own token, not the agents' shared budget). Its lists:
   the floors move only with the rule or its lists, which a branch has already shown. `[autocorrect]`
   in a commit message, or the Actions page with `autocorrect` ticked (on `main` too: the weekly
   performance review runs it so), asks for it.
+- **debug** (T480; the job `debug check (arm64)`, which needs no other job: it starts the
+  container and runs `cargo check --locked -p kit-node-host` in the dev profile,
+  `tests/ci/suite.sh debug-check`): the macOS list above, since it is what the native module is
+  compiled from. On `main` always. `[debug]` in a commit message asks for it. Every other job
+  builds with the release profile, so code compiled only with debug assertions (the renderer's
+  verify code, `debug_assert!`, `cfg(debug_assertions)`) is checked nowhere else: a move of the
+  renderer on 2026-12-22 left it uncompilable, unseen for a day. 2m17s a job, the check 85 s
+  with an empty cargo home (run 51118089540; where it failed at that pin, as it should, it
+  stopped at 43 s, 1m27s a job, run 51070372088): beside the build, so no time to a verdict,
+  about 2.3 runner-minutes a run.
 
 If the comparison cannot be read, or lists 300 files or more, all of them run. The run's summary page
 says which reason applied to each.
@@ -326,6 +336,7 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 | `dialogs` (a dialog's control sizes and its one-line title, T286) | not measured yet | 2 |
 | `patches` (checks that prove a renderer patch nothing else sees, T042: `patches.present-confirmed`, and `patches.layer-only` with our compositor) | not measured yet | 2 |
 | `range` (a list at rest tells its app no range, T471) | 32 s on arm64, 2026-12-22 | 3 |
+| `bar-center` (the bar's middle as one system: the overlay's pill and the now-playing panel, the title change frame by frame, T194) | 12 s on the remote machine, 2026-12-22, its test app built with the prototypes' | 1 |
 | `tasks`, `worker` | 57 s and 42 s | 1 |
 
 Each of those times held 10 s per app started, the whole timeout of a wait for a socket that
@@ -425,6 +436,15 @@ the kept process with no window, is set from that container's figures: 32.9 to 3
 runs (the test app, a window of 40 rows). The room, about 40 %, is for the x86_64 runner, whose
 figure the first workflow run gives, and for the framework's own growth; what the bound is there
 to catch is the allocator's pools coming back, which put the same process at about 88 MB.
+`launches` (T486: launches that reach a running app, on the session bus of the shard's session)
+took 8 s on the remote build machine's container, with its 22 checks (13 s before its waits were
+cut; three pauses of 1.1 s remain, past the rate a caller is held to). It is in shard 2 beside `lifetime`, and needs no compositor: the bus is
+the same under ours. The session sets `KIT_NEW_INSTANCE=test` (tests/lib/session.sh), so that
+every other check's starts of one app are processes of their own; `launches` unsets it.
+
+`menubar` (T430: the menu bar as it ships, under sway, read from the display's pixels) took 14 s
+in behaviour-1 (arm64) of run 51116298447, and 4 s on the remote machine; it is in shard 1
+beside `shell` and `shell-feed`, for the same reason as `commands`.
 
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 

@@ -1,0 +1,32 @@
+[workspace]
+
+[package]
+name = "rouge-biometrics-apple"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Zero-dependency Apple Silicon Touch ID D-Bus service (io.rouge.Biometrics) over /dev/sep-bio v5"
+
+[features]
+mock = []
+
+[dependencies]
+
+[lib]
+name = "rouge_biometrics_apple"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rouge-biometrics-apple"
+path = "src/main.rs"
+
+[[test]]
+name = "dbus_e2e"
+required-features = ["mock"]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

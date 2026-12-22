@@ -202,6 +202,7 @@ jobs:
       x86_64_now: ${{ steps.plan.outputs.x86_64_now }}
       macos: ${{ steps.plan.outputs.macos }}
       autocorrect: ${{ steps.plan.outputs.autocorrect }}
+      debug: ${{ steps.plan.outputs.debug }}
     steps:
     - id: plan
       env:
@@ -263,6 +264,7 @@ jobs:
           esac
           return 1
         }
+        debug() { macos "$1"; } # what the native module is compiled from, as for macOS
         decide() { # decide KIND ASKED: KIND is also the name of its file matcher above
           local why= f
           # Nothing of kit's runs: neither do these (a list may hold a file the paths leave out).
@@ -293,6 +295,7 @@ jobs:
         fi | tee -a "$GITHUB_STEP_SUMMARY"
         decide macos "$ASK_MACOS"
         decide autocorrect "$ASK_AUTOCORRECT"
+        decide debug false
 
   # Our compositor (desktop/compositor), for the behaviour parts that run under it (painter,
   # shape, flick, scroll-points, window-size and others; T258): built beside the build job on the
@@ -366,6 +369,37 @@ jobs:
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: kit-logs-autocorrect-${{ runner.arch }}
+        path: build/ci-logs
+        retention-days: 14
+
+  # The native module checked without the release profile (T480): the renderer's verify code is
+  # compiled only with debug assertions, which every other job builds without, and a move of the
+  # renderer that broke it went unseen. A `cargo check` of kit-node-host, beside the build (it
+  # needs no other job and no job needs it). On main always; on a branch when the plan says so
+  # (what the macOS job is compiled from changed, or [debug] in the head commit).
+  debug-arm64:
+    name: debug check (arm64)
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.debug == 'true') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Start the Fedora 44 container
+      timeout-minutes: 25
+      run: kit/tests/ci/box.sh start --rust
+    - name: Check
+      run: kit/tests/ci/suite.sh debug-check
+    - name: Summary
+      if: ${{ !cancelled() }}
+      run: python3 kit/tests/ci/summary.py "$KIT_CI_LOGS" "debug check ($RUNNER_ARCH)"
+    - name: Upload logs
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: kit-logs-debug-${{ runner.arch }}
         path: build/ci-logs
         retention-days: 14
 

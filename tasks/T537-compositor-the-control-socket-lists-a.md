@@ -5,7 +5,7 @@ status: done
 owner: display scale agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:24Z
+updated: 2026-12-22T17:45Z
 ---
 
 ## Goal
@@ -55,6 +55,8 @@ It reads and changes nothing. It is for the control socket only, which is a deve
   - Its headless check step passes on pixman and gles.
   - Its unit tests decode an EDID built in the test and refuse broken EDIDs without a panic.
   - Clean-up: one remote job removes the patch files I left on the remote machine.
+- 2026-12-22T17:37Z Clean-up done: remote job 20261222-172425-f2c9 removed the patch folder and the applied diffs, and checked both are gone.
+- 2026-12-22T17:45Z Clean-up, second part: remote job 20261222-174323-80f4 removed build/t292-sys and build/t292-target from every slot (948 MB); a listing found none left. My own scratch files are removed. The branch stays, as the coordinator ruled.
 
 ## Result
 

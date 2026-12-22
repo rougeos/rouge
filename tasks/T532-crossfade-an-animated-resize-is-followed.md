@@ -1,11 +1,11 @@
 ---
 id: T532
 title: CrossFade: an animated resize is followed by the boxes around it
-status: in-progress
+status: done
 owner: cross-fade agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:12Z
+updated: 2026-12-22T18:16Z
 ---
 
 ## Goal
@@ -91,3 +91,12 @@ To find out first: whether the control can report its animated size as its layou
 - 2026-12-22T17:12Z Landed on main as 1ed0d02c: the documented rule (what surrounds an animated size follows when given the same spring), the example both ways with its measurements, and the checks (33 of 33 cross-fade checks on the remote machine, run 170146-e9f8; with the spring the row and both words are within 0.00 of the text box's growth in every frame; without it they jump in the first frame). No component code changed. No design round: nothing a person sees changes; the coordinator tells the owner. Stays open until main's next run has seen it.
 - 2026-12-22T17:12Z Landed by the coordinator as 1ed0d02c: docs and checks, no component code. No design round, since nothing a person sees changes; the coordinator takes the second Done-when item.
   - The agent removed its read-only copy of the pinned renderer source (448 MB, in its worktree's build folder).
+- 2026-12-22T18:16Z done
+
+## Result
+
+An animated resize of a CrossFade is followed by the boxes around it, on the same spring, so a title that changes no longer makes its neighbors jump.
+
+Landed as 1ed0d02c. Main's run 51129720537 on bacd3199, read by the coordinator: every job green on both architectures; 717 picture lines, 252 conformance lines and the four behaviour shards pass with nothing failing; the only unjudged lines are the parts that run under our compositor on x86_64, which never gets one there (kit/docs/ci.md).
+
+Left for T547: a cross-fade in a row too narrow for its text.
