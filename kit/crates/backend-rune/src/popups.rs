@@ -77,6 +77,8 @@ struct State {
     window: (f32, f32),
     /// When each overlay was first wanted, until its first frame is out (KIT_OVERLAY_TRACE).
     since: HashMap<NodeId, Instant>,
+    /// The overlays whose first window frame, since the view asked for them, was traced.
+    framed: std::collections::HashSet<NodeId>,
     /// Overlays drawn in the window waiting for their first frame (KIT_OVERLAY_TRACE).
     in_window: Vec<(NodeId, Instant)>,
     /// The in-window overlays of the last build and of this one (KIT_OVERLAY_TRACE).
@@ -188,8 +190,16 @@ pub(crate) fn frame_drawn() {
         return;
     }
     ST.with(|s| {
-        for (id, t) in s.borrow_mut().in_window.drain(..) {
+        let s = &mut *s.borrow_mut();
+        for (id, t) in s.in_window.drain(..) {
             eprintln!("kit: overlay-first-frame path=window id={id} ms={:.2} wall={:.1}", t.elapsed().as_secs_f64() * 1e3, crate::now_ms());
+        }
+        // The popup path: the window's first frame with the overlay's measured copy in it.
+        s.framed.retain(|id| s.since.contains_key(id));
+        for (id, t) in &s.since {
+            if !s.shown.contains_key(id) && s.framed.insert(*id) {
+                eprintln!("kit: overlay-step id={id} window-frame ms={:.2}", t.elapsed().as_secs_f64() * 1e3);
+            }
         }
     });
 }
