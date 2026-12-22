@@ -1761,8 +1761,7 @@ impl Comp {
             self.render_after(wait);
             return;
         }
-        let held = self.grab_window.is_some();
-        self.backend.set_material_held(held);
+        self.backend.set_material_held(self.grab_window.is_some(), self.grabs_started);
         match &self.backend {
             crate::backend::Backend::Headless(_) => self.render_headless(),
             crate::backend::Backend::Udev(_) => self.render_udev(),

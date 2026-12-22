@@ -29,7 +29,8 @@
 //!   move starts, from the median of its last blurs (`FREEZE_OVER_MS`):
 //!   live, or its picture kept as it was until the move ends (the box
 //!   stops and no pointer grab holds it); then it is made again in the next
-//!   frame, with no fade.
+//!   frame, with no fade. Each grab is a move of its own: a release and a
+//!   new press within one frame do not carry the earlier choice over.
 
 use std::{
     collections::HashMap,
@@ -490,6 +491,8 @@ struct Entry<T> {
     /// The choice for the move under way, made once as it starts: frozen
     /// (true) or live. None between moves.
     choice: Option<bool>,
+    /// The grab the choice was made in (`Cache::move_no`).
+    choice_move: u64,
     /// The element's place in the last frame, and whether it drew.
     geo: Rectangle<i32, Physical>,
     drew: bool,
@@ -513,6 +516,9 @@ pub struct Cache<T> {
     /// A move or resize by the pointer is under way: a move that pauses
     /// has not ended (its choice holds).
     pub held: bool,
+    /// The grabs started so far: a choice made in an earlier grab is not
+    /// this one's, even with no frame drawn between the two.
+    pub move_no: u64,
     /// This frame's budget (`begin`): the area it may blur, the area blurred,
     /// the area kept for owed materials not yet reached, the most bytes the
     /// pictures may hold, and when the prepass began.
@@ -539,6 +545,7 @@ impl<T> Default for Cache<T> {
             again: false,
             freeze: None,
             held: false,
+            move_no: 0,
             budget: 0,
             spent: 0,
             reserved: 0,
@@ -882,6 +889,7 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
             starved: false,
             times: Vec::new(),
             choice: None,
+            choice_move: 0,
             geo,
             drew: false,
         });
@@ -1295,6 +1303,7 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
             starved: false,
             times: Vec::new(),
             choice: None,
+            choice_move: 0,
             geo,
             drew: false,
         });
@@ -1315,16 +1324,17 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
             // either is a new picture.
             let same = entry.tex.is_some() && entry.scale == scale && entry.at.size == p.at.size;
             let moving = same && entry.at.loc != p.at.loc;
-            // TEMPORARY (T530, the frozen drag at scale 2): why a move is not `same`.
-            {
-                static SAID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-                if !same && entry.tex.is_some() && SAID.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 6 {
-                    tracing::info!("material: debug: not same: scale {} vs {}, at {:?} vs {:?}, seen {:?}", entry.scale, scale, entry.at, p.at, p.seen);
-                }
             }
             // The choice is made once, as a move starts, and holds until it
             // ends: the box stops moving and no grab holds it.
+            // A new grab is a new move: an earlier one's choice goes, even
+            // when no frame was drawn between the two (a release and a new
+            // press within a frame).
+            if entry.choice.is_some() && entry.choice_move != cache.move_no {
+                entry.choice = None;
+            }
             if moving && entry.choice.is_none() {
+                entry.choice_move = cache.move_no;
                 let frozen = cache.freeze.unwrap_or_else(|| median(&entry.times) > FREEZE_OVER_MS);
                 entry.choice = Some(frozen);
                 if frozen {

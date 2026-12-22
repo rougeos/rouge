@@ -253,6 +253,9 @@ pub struct Comp {
     /// The window a move or resize grab of ours is on (grabs.rs): ended
     /// when that window changes mode, unmaps or goes.
     pub grab_window: Option<Window>,
+    /// How many move or resize grabs of ours have started: a new one is a
+    /// new move for the material's choice (blur.rs, `Cache::move_no`).
+    pub grabs_started: u64,
     /// The last grab a client was given (a popup grab, a move or resize
     /// it asked for, a drag and drop it started): whose, and the serial it
     /// was installed with. Ended at the moment its client is marked not
@@ -469,6 +472,7 @@ impl Comp {
             pointer_recheck: false,
             pointer_moved: false,
             grab_window: None,
+            grabs_started: 0,
             client_grab: None,
             kept_presses: Vec::new(),
             activating: None,
@@ -1162,6 +1166,7 @@ impl Comp {
             }
         }
         self.grab_window = Some(w.clone());
+        self.grabs_started += 1;
         // The press goes to the grab, which hands it to no surface.
         let state = smithay::backend::input::ButtonState::Pressed;
         pointer.button(self, &smithay::input::pointer::ButtonEvent { button, state, serial, time });
@@ -2099,6 +2104,7 @@ impl XdgShellHandler for Comp {
         self.cancel_hold();
         pointer.set_grab(self, MoveGrab::new(start_data, window.clone(), initial), serial, Focus::Clear);
         self.grab_window = Some(window);
+        self.grabs_started += 1;
         self.note_client_grab(surface.wl_surface(), serial);
     }
 
@@ -2125,6 +2131,7 @@ impl XdgShellHandler for Comp {
         self.cancel_hold();
         pointer.set_grab(self, grab, serial, Focus::Clear);
         self.grab_window = Some(window);
+        self.grabs_started += 1;
         self.note_client_grab(surface.wl_surface(), serial);
     }
 
