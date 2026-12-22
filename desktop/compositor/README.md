@@ -865,6 +865,11 @@ What a client can and cannot do today:
     client presents for a popup's grab or a drag), and its release is not forwarded either. The
     same decision is made for the releases the compositor sends when the session pauses, for a
     kept VT key as for a system key; Caps Lock is read again after them.
+  - A key held while the focus moves is in no client's keyboard enter: at our Smithay pin an
+    enter lists only the keys that were forwarded, so a kept key needs nothing of ours there, and
+    no client gets a press it never sees released. The headless check is the proof at the pin,
+    and fails if a move of the pin changes that: it holds volume up, then moves the focus by a new
+    window and by a press, and reads the keys each enter lists.
   - A key is one line, `{"key":"volumeUp","repeat":false}` (names: `volumeUp`, `volumeDown`,
     `mute`, `micMute`, `brightnessUp`, `brightnessDown`, `keyboardLightUp`, `keyboardLightDown`,
     `play`, `next`, `previous`). Key lines are events, not state: each goes, in order, at once,
