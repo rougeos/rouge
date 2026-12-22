@@ -1,7 +1,7 @@
 // Live queries (src/index.ts): the write path's transactions (T394), what identifies a query
-// (T393), and one click giving one consistent next render (T396). The source is compiled with
-// esbuild first (Node's type stripping refuses its parameter properties), and hooks are drawn
-// with react-test-renderer: no native host.
+// (T393), one click giving one consistent next render (T396), and a reader made inside a write
+// that is undone (T509). The source is compiled with esbuild first (Node's type stripping refuses
+// its parameter properties), and hooks are drawn with react-test-renderer: no native host.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
@@ -519,4 +519,228 @@ test("every parameter SQLite takes works in a live query and its key", () => {
   act(() => { db.run("UPDATE things SET name = ? WHERE id = ?", ["uno", 1n], ["things"]); });
   assert.equal(drawn, "uno");
   act(() => r.unmount());
+});
+
+// T509: a reader made inside a write transaction reads what the transaction wrote so far; when
+// that is undone, its next read is what SQLite holds.
+
+/** A database whose one item is saved as "saved". */
+function saved(schema = ITEMS) {
+  const made = database(schema);
+  insert(made.db, "saved");
+  return made;
+}
+const rename = (db, name) => db.run("UPDATE items SET name = ?", [name], ["items"]);
+const abandon = (db, fn) => assert.throws(() => db.transaction(() => { fn(); throw new Error("abandoned"); }), /abandoned/);
+
+test("a first reader made inside a transaction that rolls back reads SQLite's value as soon as it ends", async () => {
+  const { db } = saved();
+  let made;
+  abandon(db, () => {
+    rename(db, "never");
+    made = db.entry(LIST_SQL, [], ["items"]);
+    assert.equal(names(db.current(made)), "never", "inside, the transaction's own write");
+  });
+  assert.equal(db.get("SELECT name FROM items").name, "saved");
+  assert.equal(names(db.current(made)), "saved", "the next synchronous read is SQLite's");
+  assert.equal(names(db.current(db.entry(LIST_SQL, [], ["items"]))), "saved", "and so is a reader made after it, in the same turn");
+  await Promise.resolve();
+  assert.equal(names(db.current(made)), "saved", "and after the turn");
+});
+
+test("a first reader subscribed inside a transaction that rolls back is told, and keeps SQLite's value after the turn", async () => {
+  const { db } = saved();
+  let made;
+  let calls = 0;
+  abandon(db, () => {
+    rename(db, "never");
+    made = db.entry(LIST_SQL, [], ["items"]);
+    db.subscribe(made, () => calls++);
+  });
+  assert.equal(names(db.current(made)), "saved");
+  assert.equal(calls, 1, "its reader saw the undone value: it is told once, after the rollback");
+  await Promise.resolve();
+  assert.equal(names(db.current(made)), "saved", "it outlives the turn with the saved value");
+  rename(db, "later");
+  assert.equal(names(db.current(made)), "later", "and follows the next write");
+  assert.equal(calls, 2);
+});
+
+test("a first reader made inside a failed transaction and subscribed after it, in the same turn, keeps SQLite's value", async () => {
+  const { db } = saved();
+  let made;
+  abandon(db, () => {
+    rename(db, "never");
+    made = db.entry(LIST_SQL, [], ["items"]);
+  });
+  let calls = 0;
+  db.subscribe(made, () => calls++);
+  await Promise.resolve();
+  assert.equal(names(db.current(made)), "saved");
+  assert.equal(calls, 0);
+});
+
+test("a component mounted during a transaction that rolls back draws the saved value", async () => {
+  const { db } = saved();
+  let drawn;
+  const Reader = () => {
+    drawn = useLiveQuery(LIST_SQL, [], ["items"]).map((x) => x.name).join();
+    return null;
+  };
+  setDb(db);
+  let r;
+  // The act inside the transaction draws the component and subscribes it there; what the
+  // rollback tells it comes outside any act, so it is drawn by React's scheduler, a task later.
+  const consoleError = console.error;
+  console.error = () => {}; // React reports the update outside act
+  try {
+    abandon(db, () => {
+      rename(db, "never");
+      act(() => { r = create(h(Reader)); });
+      assert.equal(drawn, "never");
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+  } finally {
+    console.error = consoleError;
+  }
+  assert.equal(drawn, "saved");
+  act(() => r.unmount());
+});
+
+test("a first reader made inside a nested transaction that is undone reads the outer one's state, and the saved one after it", async () => {
+  const { db } = saved();
+  let inner;
+  let calls = 0;
+  db.transaction(() => {
+    db.run("INSERT INTO other DEFAULT VALUES", [], ["other"]);
+    assert.throws(() => db.transaction(() => {
+      rename(db, "never");
+      inner = db.entry(LIST_SQL, [], ["items"]);
+      db.subscribe(inner, () => calls++);
+      throw new Error("inner");
+    }), /inner/);
+    assert.equal(names(db.current(inner)), "saved", "after the savepoint is undone, the outer transaction's state");
+  });
+  assert.equal(count(db, "other"), 1, "the outer one committed");
+  assert.equal(names(db.current(inner)), "saved");
+  assert.equal(calls, 1, "its reader is told once, after the outer commit");
+  await Promise.resolve();
+  assert.equal(names(db.current(inner)), "saved");
+
+  // Read again at the outer level after the inner one is undone, then the outer one fails.
+  let outer;
+  abandon(db, () => {
+    rename(db, "outer");
+    assert.throws(() => db.transaction(() => {
+      rename(db, "inner");
+      outer = db.entry("SELECT id, name FROM items WHERE id = ?", [1], ["items"]);
+      throw new Error("inner");
+    }), /inner/);
+    assert.equal(names(db.current(outer)), "outer");
+  });
+  assert.equal(names(db.current(outer)), "saved");
+});
+
+test("a first reader made inside a transaction that commits shows the new value, with one run for the commit", () => {
+  const { db } = saved();
+  const runs = db.stats.queryRuns;
+  let made;
+  let calls = 0;
+  db.transaction(() => {
+    rename(db, "kept");
+    made = db.entry(LIST_SQL, [], ["items"]);
+    db.subscribe(made, () => calls++);
+  });
+  assert.equal(names(db.current(made)), "kept");
+  assert.equal(db.stats.queryRuns - runs, 2, "its first run and one re-run after the commit");
+  assert.equal(calls, 0, "what its reader read is what was committed: nothing to tell");
+  rename(db, "after");
+  assert.equal(names(db.current(made)), "after");
+  assert.equal(calls, 1);
+});
+
+// T509's siblings.
+
+test("readers of one query with different tables, made inside a failed transaction, both read SQLite's value (T393)", async () => {
+  const { db } = database(COUNTS);
+  let narrow;
+  let wide;
+  abandon(db, () => {
+    insert(db, "never");
+    narrow = db.entry(COUNT_SQL, [], NARROW);
+    wide = db.entry(COUNT_SQL, [], WIDE);
+    assert.notEqual(narrow, wide);
+    assert.equal(db.current(narrow)[0].n, 1);
+  });
+  assert.equal(db.current(narrow)[0].n, 0, "the reader whose tables the transaction did not name");
+  assert.equal(db.current(wide)[0].n, 0, "the reader whose tables it named");
+
+  // Committed, a new narrow reader's read is the commit's: true, though no table of its own moved.
+  await Promise.resolve(); // the first ones are dropped
+  db.transaction(() => {
+    insert(db, "kept");
+    narrow = db.entry(COUNT_SQL, [], NARROW);
+  });
+  assert.equal(db.current(narrow)[0].n, 1);
+});
+
+test("a reader made, read and let go inside a failed transaction reads SQLite's value when it comes back", async () => {
+  const { db } = saved();
+  let made;
+  abandon(db, () => {
+    rename(db, "never");
+    made = db.entry(LIST_SQL, [], ["items"]);
+    db.current(made);
+    db.subscribe(made, () => {})();
+  });
+  assert.equal(names(db.current(made)), "saved");
+  await Promise.resolve(); // dropped
+  let calls = 0;
+  db.subscribe(made, () => calls++);
+  assert.equal(names(db.current(made)), "saved");
+  rename(db, "later");
+  assert.equal(calls, 1);
+  assert.equal(names(db.current(made)), "later");
+});
+
+test("a second reader that joins an entry made inside a failed transaction shares it, with SQLite's value", () => {
+  const { db } = saved();
+  const runs = db.stats.queryRuns;
+  let first;
+  abandon(db, () => {
+    rename(db, "never");
+    first = db.entry(LIST_SQL, [], ["items"]);
+    assert.equal(db.entry(LIST_SQL, [], ["items"]), first, "joined inside the transaction");
+  });
+  const after = db.entry(LIST_SQL, [], ["items"]);
+  assert.equal(after, first, "joined after it, in the same turn");
+  assert.equal(names(db.current(after)), "saved");
+  assert.equal(db.stats.queryRuns - runs, 2, "one run inside, one after the rollback");
+});
+
+test("a reader made inside a failed transaction whose re-read fails gives its error, not the undone value (T394)", () => {
+  const { db, failing } = saved();
+  let made;
+  let calls = 0;
+  abandon(db, () => {
+    rename(db, "never");
+    made = db.entry(LIST_SQL, [], ["items"]);
+    db.subscribe(made, () => calls++);
+    failing.add(LIST_SQL);
+  });
+  assert.equal(count(db), 1);
+  assert.equal(db.get("SELECT name FROM items").name, "saved", "the rollback happened");
+  assert.throws(() => db.current(made), /refresh failed/);
+  assert.equal(calls, 1);
+  failing.clear();
+  rename(db, "later");
+  assert.equal(names(db.current(made)), "later", "the next write's refresh clears it");
+
+  // A table made inside the transaction is gone after it: its reader gets SQLite's error.
+  let gone;
+  abandon(db, () => {
+    db.raw.exec("CREATE TABLE scratch (id INTEGER PRIMARY KEY)");
+    gone = db.entry("SELECT id FROM scratch", [], ["scratch"]);
+  });
+  assert.throws(() => db.current(gone), /no such table/);
 });
