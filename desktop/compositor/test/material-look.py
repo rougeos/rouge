@@ -94,7 +94,8 @@ def scene(renderer, scale, target, work, out, also_print):
     rt = os.path.join(work, name)
     os.mkdir(rt, 0o700)
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
-    hc.SIZE = SIZE
+    # The mode in pixels: the same scene in points at every scale.
+    hc.SIZE = (SIZE[0] * scale, SIZE[1] * scale)
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
     comp, ctl, cenv, log = hc.start(renderer, target, rt, name, env,
                                     ("--no-shell-folders", "--scale", str(scale), "--shell", f"{tp} --set s --styled"))
