@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T00:53Z
+updated: 2026-12-22T00:55Z
 ---
 
 ## Goal
@@ -432,3 +432,8 @@ Lean: 1
   - Everything else passed, scroll-points included, on both architectures, macOS and the compositor job.
   - The module links only libc, libm and libgcc_s again (read from the run's arm64 module).
   - Item 5 sent to the base system's coordinator: crates 482 to 280 in the lock, 293 to 115 compiled; spellbook (MPL) gone, the renderer's own MIT engine; run-time libraries, what each one's absence does and the check that covers it.
+- 2026-12-22T00:54Z From the port agent's notes for the image's element: at the port an app's GPU path on Linux is Vulkan only (the EGL libraries are no longer loaded); without a Vulkan loader and driver a window stays on the CPU painter, quietly. Argued from the code, not observed, and no check of ours exercises it (the suites paint on the CPU).
+  - The coordinator's gate for the image's move, added: a reading on the image that a window with the GPU allowed was drawn by the GPU, in the GPU virtual machine, before the element moves; and the Mac variant's answer on whether its graphics stack gives apps a Vulkan driver. Asked of both coordinators.
+  - Also noted for the owner at the landing: the spelling engine at the port is the renderer's own (MIT), no longer the MPL-2.0 crate of D211; upstream describes it as an engine of its own design that matches the other's behaviour in places.
+- 2026-12-22T00:54Z The Mac hardware coordinator answered the Vulkan question: yes, its variant's image carries the Vulkan loader, a hardware driver and the software one, and it was tried on the laptop. So no hold for that variant; the gate that remains for the image's move is the reading that the GPU drew a window, in the image's graphics run.
+- 2026-12-22T00:55Z OS coordinator: for the image's step. The port agent's answers on the image's risks: ICU is looked up as libicuuc.so.85 down to .58 with versioned symbols (the image has .78: in range); a failed GPU hand-over prints a line and a diagnostic, and the positive reading (the adapter's name and the shader of the first GPU frame) exists in the renderer but is not exposed by the framework yet; under a software Vulkan driver the window stays on the CPU painter at idle by design, so the check must turn CPU-first off. Read on the lab PC's image (x86_64): every library loaded by name is present, with ICD files for lavapipe, virtio, Intel, Radeon, nouveau and Nvidia

@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T00:53Z
+updated: 2026-12-22T00:54Z
 ---
 
 ## Goal
@@ -31,3 +31,4 @@ It is the look of every window on the first machine the owner tries.
 ## Log
 
 - 2026-12-22T00:53Z Started on kit/t377-gles-corners from main at 95f1de51.
+- 2026-12-22T00:54Z Consistent with the cause: the Mac hardware coordinator reports that our apps hand the compositor dmabuf buffers on the laptop, which is the case the mask path cannot round.

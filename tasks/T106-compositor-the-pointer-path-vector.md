@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T00:46Z
+updated: 2026-12-22T01:01Z
 parent: T101
 ---
 
@@ -122,3 +122,7 @@ Lean: 1
 - 2026-12-22T00:46Z Review findings received: the first reader's four (correctness) and the second reader's seven (security), plus the debug mark the owner asked for (a mark on each cursor showing whether it was recognized).
   - All go in one push: each with a check first, seen failing where a check can show it; then the local suite, the run, and a line per finding to the coordinator.
   - Done so far: finding 1 (the two parts of the progress cursor published together; the path cannot be reached today, so no check can fail) and finding 2 (an ambiguous picture is refused at load; its unit test failed first).
+- 2026-12-22T01:01Z Review fixes and the debug mark committed on kit/t106-recognize as 972612cb (not pushed yet; the full local suite is running first).
+  - Seen failing first, against the old code: shared pictures, a FIFO in the theme, 1024 entries over one image, frame callbacks of a recognized cursor (0 in 0.5 s), a miss logged every frame (11 lines over ten frames), and the mark.
+  - Pass either way, as expected: the cut pool (the guard already held in this build), the offsets far off (cannot wrap on 64-bit), the buffer transform (the code already refused it; only the docs lacked it), and buffer release (the same in both cases at the pin).
+  - Clippy is clean, 32 unit tests pass, and the cursor steps pass on pixman and gles (247 checks).

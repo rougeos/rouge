@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:53Z
+updated: 2026-12-22T00:56Z
 ---
 
 ## Goal
@@ -74,3 +74,6 @@ This stage: measure what a finger's travel gives on each system, then give the c
   - The pin move to the fork's 8a60ba7f is pushed (e8bc1b4d on kit/t369-scroll-distance), with the compositor's mapping (linear by default, a gain and a speed term adjustable on the control socket). Its run is the one the coordinator lands on.
 - 2026-12-22T00:53Z The pin move's run shows what was foreseen: the conformance checks that drive two fingers through the compositor (the scroll bar's shrink past an end, the bounce of a short list) now send a twelfth of what they sent, and fall under their thresholds; everything else passed on the port's run, the new scroll-points check included.
   - Ruled by the coordinator: each check keeps its meaning by sending 12 times its old amounts, written as real distances, and no threshold is loosened. Changed once, on this branch, for every finger-driven check; the renderer update's branch merges it.
+- 2026-12-22T00:56Z The coordinator's ruling: the checks that drive two fingers through the session's virtual pointer send 12 times what they sent, written as real distances at each caller, no threshold moved.
+  - Changed from the list of callers (commit e15381ce, not pushed yet): scroll_bar.py, mac_list.py, list_checks.py, canvas_checks.py, the components' lists.py and blur.py, the canvas's pan.py, the lists and threads benches; vinput's help says points.
+  - Running them on the remote machine at pin 8a60ba7f before the push (run 20261222-005609-99d9, from a scratch copy that starts no workflow).

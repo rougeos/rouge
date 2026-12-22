@@ -5,7 +5,7 @@ status: in-progress
 owner: desktop checks agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:44Z
+updated: 2026-12-22T01:00Z
 ---
 
 ## Goal
@@ -60,3 +60,9 @@ The cut: the two renderers run as two jobs side by side, and the check's own ste
   - README updated (34f38e6b, Markdown only, no run). Two more runs of the same head started by hand for the verdict's three.
 - 2026-12-22T00:44Z checked: The two renderers run as two jobs; no step is lost (the list of steps run on each renderer printed and compared with today's); a failure in one renderer still names its step
 - 2026-12-22T00:44Z checked: The waits found are removed where a condition can be waited for instead; none by weakening a check
+- 2026-12-22T01:00Z Verdict, the arm64 desktop workflow, green runs from created to done:
+  - Before (main, one job, both renderers in turn): 23.0 min (50921910956), 23.3 (50916346695), 23.2 (50856519403).
+  - Two jobs, one a renderer (stage 1, on main): 12.5 min (50928386798).
+  - After (four parts, head 34f38e6b; code as 5110a4f7): 6m56s (50936401357), 6m48s (50937880340), 6m43s (50939175649); every part green, 61 of 61 steps each time, no queue.
+  - The first part ends last each time: it also runs the unit tests, clippy and the theme check (about 25 s).
+  - Head to land: 34f38e6b on kit/t365-desktop-time. The proposed AGENTS.md sentence is in my report to the coordinator.
