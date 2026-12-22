@@ -1,11 +1,11 @@
 ---
 id: T541
 title: Apps kept with no window: release the closed window's host and tree
-status: in-progress
+status: done
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:18Z
+updated: 2026-12-22T22:06Z
 ---
 
 ## Goal
@@ -262,3 +262,26 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - React unit cases 37/37; types clean; lifetime and launches whole: 62 PASS, 0 FAIL, 1 UNJUDGED (lifetime.ours: no compositor in the container).
   - At 2 CPUs, kept-release and rest PASS.
   - Workflow run 51172273542 started on 88325d81, on the coordinator's word: x86_64 after arm64, and macOS.
+- 2026-12-22T22:01Z Run 51172273542 on 88325d81 passed, every job.
+  - lifetime.sway.rest +1.1 and +3.5 MB (arm64, x86_64) against the 16 MB room; worst pause on a runner 19.4 ms.
+  - kept-release PASS on both; cycles and list-cycles PASS.
+  - Counts, arm64: unit-pictures 838, conformance 252, behaviour 411/492/596/457 PASS; no FAIL.
+  - behaviour-2 (x86_64) has 13 UNJUDGED, all 'no compositor'.
+  - The lines went to the kit coordinator and the apps coordinator. The second landing is ready for the kit coordinator to land.
+- 2026-12-22T22:02Z The second part is on main as 6b4b4ca7: a kept app at rest runs the collection that gives its heap back, held off while a window is opening. From run 51172273542, read by the coordinator: no failure on either architecture or on macOS; at rest an app grows 1.1 MB (arm64) and 3.5 MB (x86_64) over 60 closes against 16 MB of room; the worst pause 19.4 ms, with no window open. The apps side repeats its Files workload on it.
+- 2026-12-22T22:02Z Both landings are on main: 88012e40, the native fix, and 6b4b4ca7, the collection at rest.
+  - What remains, sent to the coordinator: cut 2 (Box<Node> in the core's node map; patch in scratch, unbuilt, its condition of conformance and canvas-switching timings at 2 and 4 CPUs unmet).
+  - The props are T566's. The hybrid collection and the young cap are unbuilt options.
+  - Branches kit/t541-release-tree and kit/t541-forget are landed.
+  - Proposed: close with cut 2 as a follow-up. The coordinator decides.
+- 2026-12-22T22:03Z Correction: the id in the entry before this one is wrong. That push was refused (main had moved) and the coordinator logged before reading its result. The landing is on main as f4c3e3f5, the same tree.
+- 2026-12-22T22:03Z done
+- 2026-12-22T22:06Z The apps side repeated its Files workload on the landing (f4c3e3f5): 1,000 entries, 60 window closes, 30 command-line opens, all 21 checks passed. Files kept with no window grew 4.4 MB over 60 closes, against 78.9 MB before this part: 94 percent less. The worker's heap stayed at 9.4 to 10.0 MB throughout. A window opens in 30 ms (median); the command-line open's median was 5 to 7 ms higher in this one run than before, which is the collection held off, as designed, and is watched.
+
+## Result
+
+A kept app no longer grows with each window it opens and closes. Two landings: the native side forgets a closed window's nodes (88012e40), and at rest the app runs the collection that gives its heap back, held off while a window is opening (f4c3e3f5).
+
+Measured on the hosted runners at the landing: over 60 closes an app at rest grows 1.1 MB (arm64) and 3.5 MB (x86_64); the worst pause is 19.4 ms, with no window open.
+
+What is left is its own task: the node map's growth by doubling (the task created with this one's closing). The props' size is T566. A hybrid collection and a cap on the young generation were weighed and not built.

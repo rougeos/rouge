@@ -22,6 +22,11 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
 - **list-cycles**: a list of 1,000 rows built from a template, opened and closed 30 times: the
   memory after the last close is within LIST_ROOM_KB of the tenth close's (T541: a list that goes
   takes its rows with it).
+- **rest**: a page of 1,000 buttons opened and closed REST_CLOSES times, kept between, its
+  private memory read with no collection of the check's own (what the machine holds): after the
+  last close within REST_ROOM_KB of the REST_FROM-th, each read after a collection at rest (T541:
+  the framework collects the worker's heap at the last close; react's release.ts). Its cycles
+  reopen at once, which holds each of their closes' collection.
 - **arenas**: the process runs with MALLOC_ARENA_MAX=2 (the launcher's one new start, `execve`,
   keeps its process id) and an app that does not declare it runs with the allocator's default.
 - **quit**: asked to quit with its window open, then with none: `closing` with `quit`, status 0.
@@ -130,6 +135,16 @@ RELEASE_WAIT_S = 0.5
 LIST_ROWS = 1000
 LIST_FROM = 10
 LIST_ROOM_KB = 4 * 1024
+# The rest case (T541): the page of the cycles case, its memory read as it is, with no collection
+# of the check's own: the worker's heap is what the framework's collection at rest gave back
+# (react's release.ts). Without it Files held 115 to 123 MB at its 60th close, 40 to 43 with it.
+# Close 10 to 60, on the remote machine's container: seven runs +2.4 to +4.5 MB (heap pages 7.7 to
+# 8.5 MB), and seven more +2.9 to +9.2 MB (job 19); with the collection off (job 16), ten runs +30.9 to +62.3 MB, and with a full
+# collection in its place (job 18), seven runs +25.5 to +61.2 MB: a room 6.8 MB above the worst
+# good run, 14.9 MB below the lowest run with it off and 9.5 MB below the lowest with a full one.
+REST_CLOSES = 60
+REST_FROM = 10
+REST_ROOM_KB = 16 * 1024
 
 
 def folder(work, name, kit):
@@ -429,6 +444,54 @@ def early_close(work, side, env, windows, close):
             finally:
                 e.stop()
 
+    # A first render of nothing at a visible start (the app reads its data first), then the
+    # `<Window>` after the hold: the start window stays mapped until that `<Window>` takes it,
+    # with no unmapping between; a close made meanwhile is told to it, and it opens closed.
+    def mapped_while(e, seconds):
+        """Whether the app has a window mapped, every 20 ms for `seconds`."""
+        seen, end = [], time.time() + seconds
+        while time.time() < end:
+            seen.append(bool(windows(e)))
+            time.sleep(0.02)
+        return seen
+
+    e = Early(work, f"{side}-null-first", EARLY, dict(env, LIFETIME_NULL_FIRST="1"), False)
+    try:
+        first = wait_for(lambda: next(iter(windows(e)), None), 10, 0.002)
+        mapped_at = time.time() * 1000
+        seen = mapped_while(e, HOLD_MS / 1000 + 1.0)
+        rendered = e.rendered_at()
+        # Mapped well before the `<Window>` came, and never unmapped from then on.
+        check(f"lifetime.{side}.early-close.null-first.no-flash",
+              bool(first) and all(seen) and rendered is not None and rendered - mapped_at > HOLD_MS / 2,
+              {"trace": traced(e.err_path), "mapped_first": bool(first), "samples": len(seen), "mapped_samples": sum(seen),
+               "mapped_before_render_ms": round(rendered - mapped_at) if rendered else None})
+    finally:
+        e.stop()
+
+    # An app that wants no window for its start says so with `<Window isShown={false}>`: the start
+    # window is unmapped once and stays so; a launch after it shows the window.
+    e = Early(work, f"{side}-hidden-start", EARLY, dict(env, LIFETIME_HIDDEN_START="1", LIFETIME_HOLD_MS="0"), False)
+    try:
+        wait_for(lambda: len(e.events("launch")) >= 1 or not e.alive(), 10, 0.01)
+        hidden = wait_for(lambda: not windows(e), 5, 0.005)
+        seen = mapped_while(e, 1.5)
+        asked = lambda: [t for t in traced(e.err_path) if t.startswith("a:request")]
+        before = asked()
+        code = activate(e.id) if wait_for(lambda: bus_owner(e.id), 5, 0.05) else None
+        shown = wait_for(lambda: next(iter(windows(e)), None), 10, 0.005)
+        check(f"lifetime.{side}.early-close.hidden-start", bool(hidden) and not any(seen) and code == 0 and bool(shown)
+              and before == ["a:request open=false"] and asked() == ["a:request open=false", "a:request open=true"],
+              {"trace": traced(e.err_path), "hidden": bool(hidden), "mapped_samples": sum(seen), "activate": code, "shown": bool(shown)})
+    finally:
+        e.stop()
+    e = Early(work, f"{side}-null-first-close", EARLY, dict(env, LIFETIME_NULL_FIRST="1"), False)
+    try:
+        gone, closed_at = closed_early(e)
+        kept_and_told(e, f"lifetime.{side}.early-close.null-first", after_render(e, closed_at) if gone else None)
+    finally:
+        e.stop()
+
     # An app that is not kept: closed before its first render, it is told as it renders
     # (`closing`, `closed`), retires its window and ends with 0.
     for by_bus in (False, True):
@@ -611,6 +674,38 @@ def list_cycles_on_sway(work):
         s.stop()
 
 
+def rest_on_sway(work):
+    """REST_CLOSES opens and closes of the cycles case's page, kept with no window between, read
+    with no collection of the check's own."""
+    s = Started(work, "sway-rest", KEPT, args=["--windowless"], env={"LIFETIME_ROWS": str(CYCLES_ROWS)}, wait_frame=False)
+
+    def rest_kb():
+        time.sleep(RELEASE_WAIT_S)
+        return s.steady_private_kb()
+
+    try:
+        time.sleep(KEPT_WAIT_S)
+        start_kb = rest_kb()
+        t = time.monotonic()
+        for _ in range(REST_FROM):
+            one_cycle(s)
+        from_kb = rest_kb()
+        at_from = s.cmd("rest")
+        for _ in range(REST_CLOSES - REST_FROM):
+            one_cycle(s)
+        last_kb = rest_kb()
+        last = s.cmd("rest")
+        secs = round(time.monotonic() - t, 1)
+        # Each cycle reopens at once, so its close's collection is held (react's release.ts); the
+        # reads wait past it, so each read follows one.
+        check("lifetime.sway.rest", last_kb - from_kb <= REST_ROOM_KB and at_from.get("releases", 0) >= 1 and last.get("releases", 0) > at_from.get("releases", 0),
+              {"start_kb": start_kb, f"close_{REST_FROM}_kb": from_kb, f"close_{REST_CLOSES}_kb": last_kb, "growth_kb": last_kb - from_kb,
+               "room_kb": REST_ROOM_KB, "collections": last.get("releases"), "held": last.get("held"), "max_collection_ms": last.get("maxMs"), "s": secs})
+        print("  lifetime.sway.rest " + json.dumps({"from": at_from, "last": last}), flush=True)
+    finally:
+        s.stop()
+
+
 def windowless_on_sway(work):
     s = Started(work, "sway-windowless", KEPT, args=["--windowless"], wait_frame=False)
     try:
@@ -780,6 +875,7 @@ def main():
         early_close(work, "sway", {}, lambda e: sway_windows(e.pid), lambda e, w: sway_close(e.pid))
         cycles_on_sway(work)
         list_cycles_on_sway(work)
+        rest_on_sway(work)
         refused(work)
         unchanged_on_sway(work, kept_cold)
         if os.access(COMPOSITOR, os.X_OK):

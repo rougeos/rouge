@@ -1,0 +1,38 @@
+---
+id: T579
+title: Framework: an app's unit follows its bus name, and closing hands over with no gap
+status: in-progress
+owner: app launch agent
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T22:05Z
+---
+
+## Goal
+
+An app that closes lets its bus name go first and exits up to 200 ms later. With the unit as generated today, a launch in that gap hangs, and the app cannot be opened through the bus for two minutes.
+
+Found by the OS coordinator on the lab machine with a stand-in program, 2026-12-22; with two lines in the unit (Type=dbus and BusName=) there was no gap: the next launch was answered by a new process in 80 ms, 20 of 20.
+
+The generator writes those two lines for every app that takes its name, and the closing is made right under them: the service manager's stop, which now follows the release at once, is taken as the closing already under way and not as a second one that cuts it short.
+
+## Done when
+
+- [ ] The generated unit of an app that takes its name holds Type=dbus and BusName=, with the generator's test
+- [ ] A stop signal that arrives right after the name is released lets the closing's handlers run to their end: state saved, exit status 0, checked in the lifetime part with the signal sent by the check
+- [ ] A launch already routed to a process that has released its name is answered with the retryable error and never success; our launcher sends it again and it is delivered once
+- [ ] The handoff under the real unit is shown on an image by the OS side (a line for its task)
+
+## Log
+
+- 2026-12-22T21:56Z Created from the OS coordinator's two trials on the lab machine and the app launch agent's reading that the closing on main has the same gap. Design, the coordinator's: the unit gets Type=dbus and BusName=; ending is one path for the closing and for the quiet door of T558: the name is let go first and never taken back, what was already routed is answered (a launch that would be taken gets the retryable error, never success), the handlers run to their end, exit 0; the manager's stop that follows the release is that same ending. Our launcher sends once more. Its own branch from main, landing before T558.
+- 2026-12-22T21:56Z started
+- 2026-12-22T21:57Z Read in the code by the app launch agent: the name is taken before any of the app's code runs in both kinds of start; exactly one path lets it go, the closing, first thing. Also found on main: a start through the unit asks the manager once, so a start that meets a unit still ending gives up after 10 s; it now asks again each time the name is seen without an owner. The OS coordinator's third trial: a process that dies holding its name is replaced with no stall, and a call it never read gets the bus's error at once.
+- 2026-12-22T22:01Z Built on kit/t579-unit-bus-name at 20c279c80, from main, as ruled in #3187 and #3189.
+  - The unit: Type=dbus and BusName=, with the generator's test.
+  - closing.rs: a signal once the closing has begun is that closing. It starts no second one, and the exit status stays 0; a trace line names it.
+  - bus.rs: the name goes first. Then the socket is read until 20 ms quiet, and no more. Calls are still judged in the closing: a refused one is answered as refused, one that would be taken with Ending.
+  - A start through the unit sends StartUnit again, at most every 200 ms, while nobody holds the name.
+  - Checks in launches, part handoff: the stop signal sent by the check the moment the name goes; eight launcher starts across an app's end, each delivered once.
+  - Remote job 20261222-220124-6333 started. My queued T558 core-test job was stopped for it, since T579 goes first.
+- 2026-12-22T22:05Z The OS coordinator's fourth trial: when a development copy holds the app's name and the unit's own start cannot take it, an exit status of 1 leaves the unit in its start limit, and launches through the bus fail for about two minutes after the copy has gone; an exit status of 0 leaves nothing behind. Decided: that one case ends with status 0 and a log line.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:39Z
+updated: 2026-12-22T21:45Z
 ---
 
 ## Goal
@@ -229,3 +229,7 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - memory had no priority: pictures are kept up to four screens' worth, and once that is full (five or six large overlapping translucent windows, ordinary use) the next surface to need one, the window just opened or the bar, was drawn without for as long as the others stayed. Room is now given in the same order as taking part: the shell's, the focused window's, then front to back; the ones furthest back are drawn without.
   - 'the blur fails everywhere' was for the compositor's life after 16 failures in a row; it now tries again after 10 s, doubling to 5 minutes.
   - Then the outside look, once.
+- 2026-12-22T21:43Z The coordinator's reading of 940a38450 (#3164): room for pictures had no order (a window opened focused could be drawn without behind five large ones), and a failure everywhere was for ever.
+  - Tests written first, run on fd604ffbb (job 20261222-214205-0def): a_window_opened_focused_has_room_first FAILED (the new one drawn without while the one furthest back held a picture), and the random scenes FAILED on the same assertion. Seen to fail before the fix.
+  - The fix: room given in the taking-part order; a failure everywhere tried again after 10 s, doubling to 5 minutes.
+- 2026-12-22T21:45Z Fix pushed, 1e33aefd4 [skip ci]: room for pictures in the taking-part order (step, before the claims; the entry passes that trimmed kept and owed pictures and the wants loop's no-room branch can no longer fire and are gone); a failure everywhere tried again after 10 s, doubling to 5 minutes (Retry in blur.rs, instants as inputs, its unit case), clients told when it is back; set_material retry_ms for the check. README and section 8 state the limit as it is. Job 20261222-214518-2bb5 started: build, tests, materials, clippy and the whole headless check.

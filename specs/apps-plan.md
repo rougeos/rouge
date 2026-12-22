@@ -2,6 +2,8 @@
 
 Apps owns working versions of the [first-party apps](17-first-party-apps.md). The coordinator watches the `apps` area of the [board](14-task-board.md) and receives local messages as `apps-coordinator`. Keep an active wait on the Apps area and the current design thread during review (T487, T525). Kit continues the Settings design round (T372) and Quick Look (T102).
 
+Check that the Apps inbox and board both stay covered when messages arrive close together. Test recovery on the coordinator’s own mailbox (T580).
+
 For apps we ship, use `com.rougeos` as the namespace and confirm it with the owner before the first release ([D227](../decisions/D227-app-ids-under-com-rougeos.md)). Files uses `com.rougeos.Files` for both its app ID and its private data directory (T495).
 
 ## Order of work

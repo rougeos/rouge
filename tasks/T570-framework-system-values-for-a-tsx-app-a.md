@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:35Z
+updated: 2026-12-22T21:45Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -98,3 +98,7 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - The window opened 1.0 s after the ready line, before that one-shot. Proposed to the coordinator: the window opens on a condition (that thread has run after start-up, then 0.5 s still), both lines absolute. Waiting for the choice.
 - 2026-12-22T21:35Z The wakeups line's failure explained, by 20 rounds at 2 CPUs and a bare Node process sampled for 15 s: the runtime itself posts one worker job about 2 s after start (13 of 13 rounds), on two of its own threads; nothing of ours, and a resting app is at 0 after it. The check's window opened 1 s after the ready line, before it. The helper was 0 in every round.
   - Decided: the window opens once every thread has been still for 3 s in a row (a condition, at most 15 s), and both lines are then absolute: the watching app and its helper 0; the control 0. The bound is not loosened.
+- 2026-12-22T21:45Z The rest window now opens once every process has been still for 3 s, polled every 100 ms, at most 15 s after the ready line, else FAIL naming the thread. Two lines replace one: watching-adds-no-wakeups (the app, its helper, a helper alone, all 0) and a-resting-app-has-0-wakeups (the control 0), both absolute (fc698693).
+  - 20 rounds at 2 CPUs on the remote (20261222-213729-6af0): 20 of 20, 26 PASS 0 FAIL each.
+  - The window opened 5.0 to 5.2 s after the watching app's first value; the power check takes 16.7 s a round.
+  - Pushed 019925de (the stage's time in kit/docs/ci.md). Run 51177626726, x86_64 after arm64, started by hand.

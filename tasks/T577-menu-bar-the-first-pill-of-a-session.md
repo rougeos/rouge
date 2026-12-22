@@ -5,7 +5,7 @@ status: in-progress
 owner: bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:36Z
+updated: 2026-12-22T21:49Z
 ---
 
 ## Goal
@@ -61,3 +61,10 @@ The cause is not known. The agent's guess, not checked: the session's first shap
 - 2026-12-22T21:32Z Confirmed by test: with the pill's blur off the first pill is on time with an empty cache (240 ms against 812), and the 70 ms gap in every later process goes too. The renderer's own warming of effects would cover it with one call, but it refuses to run on a software graphics adapter, which is what the hosted runner and any machine without a GPU use.
   - Decided by the coordinator: the bar lands without waiting (T555): the check is split into 'the pill is drawn' (within 6 s, must pass) and 'on time' (1.5 s, unchanged, KNOWN on the runner with this task until fixed). Then here: the one call that turns the warming on for real GPUs; a small opt-in in the fork for software rendering, riding the next pin; and a stat that says the warming is done, which the on-time line waits for.
 - 2026-12-22T21:36Z Job 20261222-212418-63e2 also showed one unexplained 190 ms gap (750 to 940 ms) after the pill was black, in the blur-off first round. Noted on the coordinator's word; no chase now.
+- 2026-12-22T21:40Z Read in the renderer: it refuses to warm effects on software rendering 'so they do not spend CPU and RAM compiling shaders that apps avoid on software renderers', which is not our case. A shell surface such as the bar does not report which effects it has built. Decided: the patch for the fork is an opt-in to warm on software rendering plus a query for what a surface has warmed; the backend names the fade's blur and the menu's backdrop blur, and any other effect only where its first use is measured to cost more than a frame.
+- 2026-12-22T21:49Z Part 2 written on branch kit/t577-effect-warm (4737dd90, merged with main at 42b9dee7):
+  - The backend names LAYER_BLUR | BACKDROP_BLUR | ON_SOFTWARE (lib.rs).
+  - Proposed renderer patch kit/patches/rune/proposed/effect-warm-on-software.patch: an ON_SOFTWARE bit honored by host_prewarm_effects, plus OverlayHandle::effect_warm() (planned set and the worker's own finish slot), each with a test beside the fork's own.
+  - A shell surface's inspect node says warmed:blur; menubar.caps-lock-pill.on-time waits for it before the key.
+  - Found while reading: a shell surface delivers no frame observations at all, and a warmed pipeline is harvested only by a frame, so the done signal reads the worker's own slot.
+  - Next: one remote job that builds with the patch (the fork's source copied into the slot's build/t577), runs the menubar part cold and warm at 2 CPUs, and prints the pipeline builds of the components' test apps.
