@@ -417,6 +417,13 @@ What changes for an app that declares it:
   without it the pools of the process's threads held most of what a kept process held (T486's
   figures, in the proposal, section 2).
 
+- **What a program it starts inherits.** `MALLOC_ARENA_MAX=2` and the `KIT_` variables
+  (`KIT_APP_ID`, `KIT_RUNS_WITHOUT_WINDOW`, `KIT_WINDOWLESS`), as any app's child inherits
+  `KIT_APP_ID`: an app that starts others' programs clears from their environment what it does
+  not mean to pass.
+- **Linux only, for now.** It is checked on Linux. On macOS the renderer's `keep_running` is
+  untested: do not declare the field in an app meant for macOS yet.
+
 Not yet: a second launch that reaches the running app (opening a folder in it), the bus name and
 the session's files, a status icon for apps that are not ours, several windows. Those are the next
 steps of [proposals/app-lifetime.md](proposals/app-lifetime.md), section 9.

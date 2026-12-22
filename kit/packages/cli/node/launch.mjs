@@ -174,7 +174,12 @@ function takeShellDescriptors(host, decl, addon) {
  * docs/proposals/app-lifetime.md, section 2). The allocator reads its limit as the process
  * starts, before any of this runs, so on Linux the launcher starts itself again once, in the
  * same process (`execve`), with MALLOC_ARENA_MAX=2, unless the environment already sets it (a
- * unit file may, and saves that start).
+ * unit file may, and saves that start). Nothing has been started by then: the command line, the
+ * imports and the bundle's read (`unreadable`, a file opened and closed) are all that ran.
+ *
+ * A program the app starts inherits MALLOC_ARENA_MAX=2, as it inherits the KIT_ variables
+ * (KIT_APP_ID, KIT_RUNS_WITHOUT_WINDOW, KIT_WINDOWLESS and the rest): an app that starts others'
+ * programs clears from their environment what it does not mean to pass.
  */
 function keptArenas(launchedAt) {
   if (process.platform !== "linux" || process.env.MALLOC_ARENA_MAX !== undefined) return;
@@ -214,7 +219,9 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
     // The interface thread runs Node's loop through the window's state, which such an app gives
     // up while it has no window (docs/threads.md).
     if (thread !== "worker") throw new Error(`an app that runs without a window (kit.runsWithoutWindow) runs its JavaScript in a worker, not on the ${thread} thread`);
-    keptArenas(launchedAt);
+    // Not in dev mode: a .Devel app's memory is not what the pools are for, and a second start
+    // under a watcher or a debugger would lose them.
+    if (!dev) keptArenas(launchedAt);
   } else if (windowless) {
     throw new Error("--windowless is for an app that runs without a window (kit.runsWithoutWindow in its package.json)");
   }
