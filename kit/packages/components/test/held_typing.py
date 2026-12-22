@@ -66,7 +66,9 @@ REPEAT_STOP_MS = 450
 # 500 ms of a held wait, at most: a loop that spins would take most of the 500.
 WAIT_CPU_MS = 60
 # The view's builds over that wait, the count's own and the tap's answer included, at most: a
-# rebuild at each turn of the loop would be hundreds.
+# rebuild at each turn of the loop would be hundreds. Seen to fail: with the view rebuilt at
+# every verdict that waits, the line read 17,215 builds over one wait (remote run
+# 20261222-131304-6e80); without, 2.
 WAIT_VIEWS = 6
 
 

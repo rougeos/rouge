@@ -10,10 +10,11 @@ and while the hold waited for every event to be answered, its keys waited for a 
 2.9 s. Here the app scrolls its own view every 16 ms and works 8 ms on each scroll event, so
 it is busy with the stream most of the time; keys (the session's virtual keyboard, 120 ms apart)
 and clicks (400 ms apart) are made through it, and each must reach the app's handler within
-`BOUND_MS` of being sent, against the clock both share.
+its bound of being sent (`KEY_BOUND_MS`, `CLICK_BOUND_MS`), against the clock both share.
 
 - `held-stream.keys`, `held-stream.clicks`: through the stream, every key and every click
-  reached the app, each within `BOUND_MS`.
+  reached the app, each within its bound; the line gives the worst of them (`worst_ms`), so
+  that a drift toward the bound shows in a run that passes.
 - `held-stream.alone`: the same with the stream off, and the stream's rate: the numbers.
   UNJUDGED, and the two above too, when the stream ran slower than `MIN_RATE` events a second
   (nothing was tested).
@@ -22,9 +23,9 @@ What an input waits for through the stream is the app's own queue, not the hold:
 the stream (8 ms of work) before its own, and a click two, as its press is answered before its
 release goes. On the remote machine that is 0 to 21 ms for a key and 16 to 44 ms for a click
 (three runs, T444's log); with j's hold, keys came 0.8 to 5.3 s late or never, and no click
-came. A line that would fail on a runner the speed gauge
-finds slow (tests/conformance/speed.py, docs/ci.md "Unjudged by speed") is UNJUDGED with the
-gauge's figures, not FAIL; the bound is never scaled.
+came. A line that would fail on a runner the speed gauge finds slow
+(tests/conformance/speed.py, docs/ci.md "Unjudged by speed") is UNJUDGED with the gauge's
+figures, not FAIL; the bounds are never scaled.
 
 Not with the hold trace (`KIT_HOLD_TRACE`): it pings the app after every event, which changes
 the timing this part is about.
@@ -39,7 +40,12 @@ sys.path.insert(0, os.path.join(KIT, "tests", "conformance"))
 from kitapp import SESSION, App, centre, find  # noqa: E402
 from speed import runner_speed, too_slow  # noqa: E402
 
-BOUND_MS = 50
+# A key waits for at most the stream event ahead of it.
+KEY_BOUND_MS = 50
+# A click's press waits for the stream event ahead of it, and its release for the press's own
+# answer: about two frames, whatever the work. The fault this line exists for is seconds late
+# or never.
+CLICK_BOUND_MS = 100
 MIN_RATE = 30
 # a s d f g h j k l ; (evdev codes), 120 ms apart.
 KEY_CODES = [30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
@@ -92,8 +98,8 @@ def phase(a, tap):
     }
 
 
-def within(ds):
-    return all(d is not None and d <= BOUND_MS for d in ds)
+def within(ds, bound):
+    return all(d is not None and d <= bound for d in ds)
 
 
 def main():
@@ -120,15 +126,18 @@ def main():
         focus_field()
         streamed = phase(a, tap)
         a.action("stream-toggle")
-        seen = {"bound_ms": BOUND_MS, "alone": alone, "stream": streamed}
+        seen = {"key_bound_ms": KEY_BOUND_MS, "click_bound_ms": CLICK_BOUND_MS, "alone": alone, "stream": streamed}
         if streamed["stream_per_s"] < MIN_RATE:
             for name in ("keys", "clicks", "alone"):
                 print(f"UNJUDGED held-stream.{name}: the stream ran at {streamed['stream_per_s']} a second, under {MIN_RATE}: {json.dumps(seen)}", flush=True)
             return 0
         failed = 0
-        for name, ok, what in (("keys", within(streamed["keys_ms"]), streamed["keys_ms"]),
-                               ("clicks", within(streamed["clicks_ms"]), streamed["clicks_ms"])):
-            line = {"bound_ms": BOUND_MS, "ms": what, "stream_per_s": streamed["stream_per_s"]}
+        for name, bound in (("keys", KEY_BOUND_MS), ("clicks", CLICK_BOUND_MS)):
+            what = streamed[f"{name}_ms"]
+            ok = within(what, bound)
+            arrived = [d for d in what if d is not None]
+            line = {"bound_ms": bound, "worst_ms": max(arrived) if len(arrived) == len(what) and arrived else None,
+                    "ms": what, "stream_per_s": streamed["stream_per_s"]}
             slow = None if ok else too_slow(runner_speed())
             if slow:
                 line["speed"] = runner_speed()
