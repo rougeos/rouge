@@ -2973,9 +2973,14 @@ def g9_links(ldd_out):
 def g9_first(lines, family):
     """The helper's protocol line, exactly."""
     try:
-        return bool(lines) and json.loads(lines[0]) == {"protocol": 1, "family": family}
+        o = json.loads(lines[0]) if lines else None
     except ValueError:
         return False
+    # The integer 1 as the helper prints it. Python holds true and 1.0 equal
+    # to it: true fails the package's strict comparison, and 1.0 is refused
+    # here as a line the helper never writes (the package would take it).
+    return (isinstance(o, dict) and set(o) == {"protocol", "family"} and type(o["protocol"]) is int
+            and o["protocol"] == 1 and o["family"] == family)
 
 
 def g9_battery(line):
@@ -3025,7 +3030,7 @@ def g9_sound(line):
     vol = val["volume"]
     if (val["isPresent"] is True and (val["name"] is None or isinstance(val["name"], str))
             and (vol is None or (isinstance(vol, (int, float)) and not isinstance(vol, bool) and vol >= 0))
-            and val["isMuted"] in (None, True, False)):
+            and (val["isMuted"] is None or isinstance(val["isMuted"], bool))):
         return "output"
     return ""
 
