@@ -5,7 +5,7 @@ status: in-progress
 owner: bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:29Z
+updated: 2026-12-22T21:32Z
 ---
 
 ## Goal
@@ -58,3 +58,5 @@ The cause is not known. The agent's guess, not checked: the session's first shap
   - The renderer's prewarm_effects(LAYER_BLUR) did not help: the fork skips speculative prewarm on a software adapter (host_prewarm_effects, rune-host window/surface/setup.rs).
   - With an empty cache, the bar's first frame takes about 0.9 s against 0.15 s warm, separately from the pill.
   - Sent the coordinator the hook's shape: an opt-in to prewarm on software adapters. Stopped there, as asked.
+- 2026-12-22T21:32Z Confirmed by test: with the pill's blur off the first pill is on time with an empty cache (240 ms against 812), and the 70 ms gap in every later process goes too. The renderer's own warming of effects would cover it with one call, but it refuses to run on a software graphics adapter, which is what the hosted runner and any machine without a GPU use.
+  - Decided by the coordinator: the bar lands without waiting (T555): the check is split into 'the pill is drawn' (within 6 s, must pass) and 'on time' (1.5 s, unchanged, KNOWN on the runner with this task until fixed). Then here: the one call that turns the warming on for real GPUs; a small opt-in in the fork for software rendering, riding the next pin; and a stat that says the warming is done, which the on-time line waits for.

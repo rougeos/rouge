@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:17Z
+updated: 2026-12-22T21:31Z
 ---
 
 ## Goal
@@ -213,3 +213,9 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - Passed: told, translucent, drawn, opaque-none, off-opaque, off-opaque-region, on-again, resized, divided two and opaque, at both scales; resized-no-stale at scale 2.
   - The job grew slot 1's debug target by about 15 GB (path crates, incremental); the coordinator's rule since: CARGO_INCREMENTAL=0, release, own outputs removed, no such job without telling first.
 - 2026-12-22T21:17Z The agent corrected one point of the coordinator's smaller design before building it: within one claim the blurs go back to front, not front to back. Front to back blurs a front material before those behind it, which makes it stale again: 64 stacked full-output materials would ask for some 500 frames; back to front each is blurred once and the frames end after 32. The order between claims (oldest first) is unchanged.
+- 2026-12-22T21:31Z The smaller scheduler (#3103, #3122, #3134) written and pushed, 1dca96d86 [skip ci]:
+  - schedule.rs: taking_part (the shell, the focused window, then front to back, 64) and step(state, scene), pure; simulated frames over random scenes and the named cases.
+  - blur.rs: the prepass observes, calls step, carries out its actions back to front; a new picture per blur on OpenGL ES.
+  - C1 o·(1 − Π(1 − cᵢ)) on both painters, every part in one pass on OpenGL ES; N3, N4 (once a streak, failure everywhere told), N6 caps, AtomicBool.
+  - README security note: the 64-surface limit (N2) and the timing note (N5).
+  - Job 20261222-213114-c300 started (build, tests, the materials step, clippy).
