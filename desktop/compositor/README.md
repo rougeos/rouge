@@ -1503,3 +1503,20 @@ whole output compiles a variant of its own (about 68 ms on a runner, against the
 timings. Each step then starts from a copy of Mesa's shader cache as that warm-up left it, and
 from nothing an earlier step compiled: the order of the steps, which the parts change whenever a
 step is added or weighed again, cannot change a step's timings.
+
+### Other toolkits: a check run by hand
+
+`test/toolkits/` runs real GTK 4, Qt 6 (Widgets and Quick), Firefox and Chromium windows under the
+headless backend and reads each one's own scroll position. It tells how far each toolkit's content
+moves for a finger's movement, and whether it adds a glide of its own to the compositor's.
+The findings and how to run it are in `docs/toolkits.md` (T479).
+
+- **What it takes**: Fedora's prebuilt packages, unpacked without root by `fetch.sh`: 456 MB
+  downloaded in about 50 s, 1.4 GB unpacked. A window starts in 1.6 to 3 s. One toolkit with
+  three cases takes 13 to 15 s, so all five take about 75 s plus the download.
+- **Where**: by hand, on the remote build machine (`kit/tests/tools/remote`), in the kit
+  container. Not in the desktop workflow: that is too much download for every run while nothing
+  is built on it yet.
+- **When**: at a release of one of these toolkits, and with any change to how the compositor
+  scrolls other toolkits' windows.
+- It drives the windows with `test_axis`, test input only.

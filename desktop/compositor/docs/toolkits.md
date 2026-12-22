@@ -131,9 +131,32 @@ the glide.
 | --- | --- | --- | --- |
 | **A correction by the compositor, by toolkit**: finger values divided by the toolkit's factor for that client | Tried with 100 points sent: GTK 4, Qt Widgets' scroll area, Firefox and Chromium each moved 100 points, within 0.2%. Qt Widgets keeps the fractions. It reaches every app, Flatpak included, with nothing changed in the app. | Qt Widgets has no single factor: 2 × the app's wheel lines × the widget's step (6 for a scroll area, 5.1 by whole rows for a list). GTK 3 depends on the page's size. A process that mixes toolkits gets one factor for all: a Qt app with a web view, a GTK app with WebKitGTK. An unknown toolkit gets none. | A table of about five factors, checked at each toolkit release by this check. How the toolkit is known (below). |
 | **How the toolkit is known**, without a list of apps | From the client's pid (the socket's credentials), the libraries its process maps: `libgtk-4`, `libQt6Widgets` or `libQt6Quick`, `libxul`, the Chromium binary. Right for all five here. The browsers also map GTK 3, so a browser's library wins. | Not tried inside a Flatpak sandbox, whose process the compositor would have to read the same way. A toolkit's library name can change. | Reading a file at a client's start. |
+| **A client that maps none of them** | | It gets the protocol's plain values, as every client does today. | |
 | **The high-resolution value** (`axis_value120`) on finger frames | Nothing. | It changes GTK 4 (2.5 → 4.2), Qt Widgets (6 → 4) and Chromium (12 → 8), and the protocol gives it to wheels only. | |
 | **A setting the toolkit reads** | Firefox: `mousewheel.default.delta_multiplier_y` 25 gives exactly 1, and `apz.gtk.kinetic_scroll.enabled` false removes its own glide (6,000 → 120 points, and none with the multiplier). Chromium: `--enable-features=WaylandUnscaledTouchpadScrolling` gives 2.5 instead of 12; its glide stays. Qt Widgets: the app's wheel lines (1 gives 2). | GTK 4 has none (its factor is a constant in its code, read for the proposal). The `apz.gtk.pangesture.*` prefs did not change Firefox's factor. A setting reaches only the apps we ship or configure (our own browser, D69), not one a person installs into its own profile. | One default per app we ship. |
 | **A patch we carry** | Any factor, in the toolkit. | A patch to GTK or Qt reaches only apps on our base's libraries; Flatpak apps carry their runtime's own. Chromium cannot be built on the owner's machine (AGENTS.md). | A rebase at each release of each toolkit. Not tried. |
+
+## Knowing a sandboxed app's toolkit
+
+This is argued from the kernel's and Flatpak's documentation. It was not tried.
+
+- **The pid.** The compositor would take it from the Wayland socket's credentials (`SO_PEERCRED`,
+  or `SO_PEERPIDFD` since Linux 6.5). A Flatpak app runs in a pid namespace of its own, but the
+  kernel gives a peer's pid in the reader's namespace, so the compositor gets the app's pid as
+  the host sees it. A Flatpak app connects to the session's Wayland socket itself: the socket is
+  bound into its sandbox, so the peer is the app's own process.
+- **Reading its libraries.** `/proc/<pid>/maps` needs the reader to pass the kernel's ptrace
+  "read" check (proc(5)). For a process of the same user that is dumpable, the session's user
+  passes it. Yama's `ptrace_scope` restricts attaching only, not reading. A Flatpak app runs as the
+  same user, mapped to the same uid in its user namespace. The library paths inside the sandbox
+  are the runtime's (under `/usr` or `/app` as the app sees them), but the file names
+  (`libgtk-4.so.1`, `libQt6Widgets.so.6`) are the same.
+- **What could go wrong.** A process that made itself not dumpable cannot be read: it gets the
+  plain values. A pid reused between the credentials and the read is possible only if the
+  process that connected has exited while a child keeps its connection. With a pidfd it cannot
+  happen. Either way, the read only chooses a number from the table for that client's scrolls.
+  **The worst case is a wrong scroll factor for that one client, nothing else**: nothing is
+  executed or trusted from the file, and it is read once per client.
 
 ## Running it
 
@@ -152,4 +175,7 @@ Each case prints one JSON line:
 - `after`: its travel in the 2.5 s after the stop;
 - `follow`: the ratio and the best-fitting delay.
 
-It is not in the desktop workflow: that waits for the coordinator's word, on these sizes and times.
+It is not in the desktop workflow: 456 MB and about two minutes on every run, for a path nothing is
+built on yet (the coordinator, 2026-12-22). It is run by hand, on the remote build machine
+(`kit/tests/tools/remote`). Run it at a release of one of these toolkits, and with any change to
+how the compositor scrolls other toolkits' windows (the touchpad work's stage 3 and later).
