@@ -2,10 +2,12 @@
 // a menu at its bottom right, which leaves the window when it opens in a popup, a button under
 // where the menu falls in the window (a press outside must not reach it), and a button the check
 // presses through the inspect interface to make the menu's rows longer a moment later, once open.
+// For a person to try (T535's preview): a select at the bottom left, and a context menu with a
+// submenu over the space between, to open near the window's right and bottom edges.
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Menu, type MenuEntry } from "../../src/index.ts";
+import { Button, ContextMenu, Menu, Select, type MenuEntry } from "../../src/index.ts";
 
 //
 // Constants.
@@ -27,6 +29,26 @@ const LONG: MenuEntry[] = [
   { value: "golf", label: "Golf" },
   { value: "hotel", label: "Hotel" },
   { value: "india", label: "India" },
+];
+
+const EDIT: MenuEntry[] = [
+  { value: "cut", label: "Cut", shortcut: "Mod+X" },
+  { value: "copy", label: "Copy", shortcut: "Mod+C" },
+  { value: "paste", label: "Paste", shortcut: "Mod+V" },
+  { separator: true },
+  { value: "transform", label: "Transformations", submenu: [
+    { value: "upper", label: "Make Upper Case" },
+    { value: "lower", label: "Make Lower Case" },
+    { value: "title", label: "Capitalize" },
+  ] },
+];
+
+const SIZES = [
+  { value: "small", label: "Small" },
+  { value: "medium", label: "Medium" },
+  { value: "large", label: "Large" },
+  { value: "larger", label: "Larger" },
+  { value: "largest", label: "Largest" },
 ];
 
 //
@@ -58,10 +80,23 @@ const Top = tiwi.view`
   gap-2
 `;
 
+const Target = tiwi.view`
+  flex
+  flex-col
+  grow
+  items-center
+  justify-center
+`;
+
+const Hint = tiwi.text`
+  text-xs
+  text-secondary
+`;
+
 const Bottom = tiwi.view`
   flex
   flex-row
-  justify-end
+  justify-between
 `;
 
 const Readout = tiwi.text`
@@ -89,7 +124,13 @@ const App: FC = () => {
         <Out id="out-picked" v={picked} />
         <Out id="out-presses" v={presses} />
       </Top>
+      <ContextMenu label="Edit" entries={EDIT} onAction={setPicked} shouldFill testID="edge-context">
+        <Target>
+          <Hint>Right-click near an edge</Hint>
+        </Target>
+      </ContextMenu>
       <Bottom>
+        <Select label="Size" options={SIZES} defaultValue="medium" width={120} onChange={setPicked} testID="edge-select" />
         <Menu testID="edge" label="Edge" entries={isLong ? LONG : SHORT} onAction={setPicked} trigger={<Button>Edge</Button>} />
       </Bottom>
     </Page>
