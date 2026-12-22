@@ -205,8 +205,16 @@ def main():
         at_start = label(bar, "bar-overlay-change")
         send(ours, {"capsLock": True})
         on = label_once(bar, "bar-overlay-change", "Caps Lock on", 3)
-        time.sleep(0.6)
-        out = colour_at(px, py)
+        # The words are in the tree before the pill has grown on screen; a loaded runner draws the
+        # spring's frames late. Read until the pill's black is there, well inside its 2 s stay.
+        shown_at, out = time.time(), None
+        while time.time() - shown_at < 1.5:
+            out = colour_at(px, py)
+            if near(out, (0, 0, 0), 8):
+                break
+            time.sleep(0.1)
+        pill = (find(bar.tree(), "bar-overlay") or {}).get("bounds")
+        black_after = round(time.time() - shown_at, 2)
         send(ours, {"capsLock": False})
         off = label_once(bar, "bar-overlay-change", "Caps Lock off", 3)
         gone = label_once(bar, "bar-overlay-change", None, 5)
@@ -215,7 +223,8 @@ def main():
         check("menubar.caps-lock-pill",
               at_start is None and on == "Caps Lock on" and near(out, (0, 0, 0), 8) and off == "Caps Lock off"
               and gone is None and not near(after, (0, 0, 0), 40),
-              {"at_start": at_start, "on": on, "pill": out, "off": off, "then": gone, "there_after": after})
+              {"at_start": at_start, "on": on, "pill": out, "black_after_s": black_after, "pill_bounds": pill,
+               "at": [px, py], "off": off, "then": gone, "there_after": after})
 
         # A second bar in UTC, which the compositor puts under the first; both clocks read in the
         # same minute, away from a minute's turn. The words are compared space for space as words:
