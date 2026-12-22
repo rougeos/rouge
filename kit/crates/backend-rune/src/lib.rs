@@ -49,7 +49,6 @@ mod shell;
 mod template;
 mod view;
 mod window;
-mod t486_probe;
 
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -300,8 +299,6 @@ fn run_loop(w: WindowSpec) {
     // An app of shell surfaces opens no window: its tree waits in the app's state until the
     // first surface is mounted (shell.rs).
     let app = if w.shell { app.windowless() } else { app };
-    let app = if t486_probe::keep() { app.keep_running() } else { app };
-    let app = if t486_probe::release() { app.release_gpu_when_closed() } else { app };
     // The window's frame first: on Linux it may ask the compositor (shape.rs), which the
     // platform's frame hooks then need to know.
     let app = platform::apply(window::apply(app, w.title_bar, w.shell), w.platform).args(rune_args(&w)).on_frame_encoded(|f: &rune::FrameEncoded| {
@@ -310,11 +307,9 @@ fn run_loop(w: WindowSpec) {
         drags::frame_encoded(f);
         if f.outcome() == rune::FrameOutcome::Drawn {
             present::frame_drawn(f.seq());
-            t486_probe::drawn();
         }
     });
     let _ = HANDLE.set(Handle { app: app.handle() });
-    t486_probe::start();
     if let Some(path) = &w.inspect
         && let Err(e) = kit_core::inspect::serve(path, Arc::new(inspect::RuneInspector::new(path)))
     {

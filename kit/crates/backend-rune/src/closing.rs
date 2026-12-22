@@ -44,9 +44,6 @@ static ENDED: AtomicBool = AtomicBool::new(false);
 /// the event is the process's, not a window's). Posting Node's runs through a window that is still
 /// open, not through the one closing, keeps the interface thread's handlers running meanwhile.
 pub(crate) fn close_requested(_: &mut Host, tx: &mut Tx) -> CloseResponse {
-    if crate::t486_probe::keep() {
-        return CloseResponse::Close;
-    }
     CLOSE_ASKED.store(true, Ordering::Relaxed);
     tx.quit();
     CloseResponse::Defer
