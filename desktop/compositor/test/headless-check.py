@@ -7327,9 +7327,16 @@ def corners_review(renderer, target, work):
 
         # A client's lever (the coordinator's reading): many opaque
         # subsurfaces stacked over one corner cost no more than the same
-        # stacked in the middle of the window.
+        # stacked in the middle of the window. The two medians are taken in
+        # the same step, one after the other; on the remote build machine
+        # the middle one was 4.23 to 4.32 ms over three runs, and the corner
+        # one 17.34 before the bound and 5.50 after: the bound (twice, plus
+        # 1 ms) sits well between. Judged only when neither measure ran on
+        # a loaded machine (as the frame time checks: fewer than one free
+        # core, or waiting for a processor more than a tenth of the time);
+        # otherwise UNJUDGED, which is not a pass.
         N = 6000
-        times = {}
+        times, load = {}, []
         for where, (x, y) in (("in the middle", (146, 96)), ("over a corner", (0, 0))):
             comp, ctl, cenv, log = comp_at(1)
             probes = []
@@ -7338,15 +7345,24 @@ def corners_review(renderer, target, work):
                 made = pr(f"subsurfaces {N} {x} {y} 8 8")
                 settled(ctl)
                 ask(ctl, {"cmd": "bench", "frames": 5}, timeout=120)
+                a = cpu_sample(comp.pid)
                 ms = sorted(ask(ctl, {"cmd": "bench", "frames": 30}, timeout=120)["ms"])
+                b = cpu_sample(comp.pid)
+                span = b[0] - a[0]
+                load.append((os.cpu_count() - ((b[1] - a[1]) - (b[2] - a[2])) / span, (b[3] - a[3]) / span))
                 times[where] = (made, ms[len(ms) // 2])
             finally:
                 finish(comp, log, probes)
         (mm, mid), (mc, cor) = times["in the middle"], times["over a corner"]
-        print(f"MEASURE gles: {N} opaque 8x8 subsurfaces stacked in the middle of a window ({mm}): a frame drawn whole {mid:.2f} ms (median of 30); "
-              f"over its corner ({mc}): {cor:.2f} ms (T377 overlap bound)", flush=True)
-        check(mm == mc == f"ok {N}" and cor <= 2 * mid + 1,
-              f"gles: {N} opaque subsurfaces over a corner draw within twice the time of the same in the middle, plus 1 ms: {cor:.2f} against {mid:.2f} ms (T377 overlap bound)")
+        seen = (f"{N} opaque 8x8 subsurfaces stacked in the middle of a window ({mm}): a frame drawn whole {mid:.2f} ms (median of 30); "
+                f"over its corner ({mc}): {cor:.2f} ms; free cores and time waited, middle then corner: "
+                + ", ".join(f"{free:.1f} and {100 * waited:.0f}%" for free, waited in load))
+        print(f"MEASURE gles: {seen} (T377 overlap bound)", flush=True)
+        check(mm == mc == f"ok {N}", f"gles: {N} subsurfaces made each time: {mm}, {mc} (T377 overlap bound)")
+        if any(free < 1.0 or waited > 0.1 for free, waited in load):
+            print(f"UNJUDGED gles: not judged, the machine is loaded: {seen} (T377 overlap bound)", flush=True)
+        else:
+            check(cor <= 2 * mid + 1, f"gles: opaque subsurfaces over a corner draw within twice the time of the same in the middle, plus 1 ms: {seen} (T377 overlap bound)")
 
         # Damage: a radius flip, and a resize step.
         comp, ctl, cenv, log = comp_at(1)
