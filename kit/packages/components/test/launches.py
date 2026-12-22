@@ -1341,7 +1341,9 @@ def from_bus(work):
             known = len(edge.launches())
             code, said = edge.call("Open", f"['file://{note}']", "{}")
             t0 = time.monotonic()
-            folders = [os.path.join(base, f"edge-{offset}-{i}") for i in range(10)]
+            # Nine, so that with the refused call they are the ten a caller may send one process
+            # in a second (MAX_PER_SECOND), whichever process takes them all.
+            folders = [os.path.join(base, f"edge-{offset}-{i}") for i in range(PER_SECOND - 1)]
             for f in folders:
                 os.makedirs(f, exist_ok=True)
             time.sleep(max(0, t0 + offset / 1000 - time.monotonic()))

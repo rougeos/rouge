@@ -170,10 +170,6 @@ impl Shared {
         }
     }
 
-    fn first(&self) -> First {
-        *self.first.0.lock().unwrap()
-    }
-
     /// Wakes `first_call` when the serving thread ends.
     fn set_gone(&self) {
         self.gone.store(true, Ordering::Release);
