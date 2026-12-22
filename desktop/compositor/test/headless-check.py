@@ -8573,35 +8573,53 @@ def desktop_corners(renderer, target, work):
 
 
 def focus_feed(renderer, target, work):
-    """T431: the focused window, for the shell's pieces only (feed.rs). A
-    piece's inherited descriptor (ROUGE_SHELL_FEED) carries lines of JSON:
-    the version, the state at its start, then one line a change. Here:
-    - the first lines are {"feed":1} and {"focus":null}; an ordinary client
-      has no feed, and the piece cannot write to its own;
-    - a window that takes the focus, a change of its title (escaped as
-      JSON), another window, its close, each a line; a layer surface that
-      takes the keyboard is no line;
-    - a title of 600 characters is cut to 512;
-    - a piece that does not read holds nothing back: 2,000 titles of 500
-      characters set while it reads nothing, the compositor answers at
-      once, and the piece then reads fewer lines than that, the last the
-      latest title;
+    """T431: the focused window, for the shell's pieces that ask for it only
+    (feed.rs). A piece whose file says `feed = yes` gets an inherited
+    descriptor (ROUGE_SHELL_FEED) carrying lines of JSON: the version, the
+    state at its start, then one line a change. Here:
+    - the first lines are {"feed":1} and {"focus":null}; a folder piece
+      without the key, a `--shell` piece and an ordinary client have none;
+      the piece cannot write to its own;
+    - a window that takes the focus as it opens, a change of its title
+      (escaped as JSON), another window, its close, each a line; the same
+      state is never a line twice; a layer surface that takes the keyboard
+      is no line, a popup that takes it neither (it is its window's);
+    - a window unmapped (a null buffer) while a layer surface has the
+      keyboard is no longer the focus: a line says none; mapped again, it is;
+    - control characters, line and paragraph separators and the explicit
+      bidirectional controls are taken out; a title of 600 characters is cut
+      to 512;
+    - 10,000 titles set by a window without the focus build no line; set by
+      the focused one, a line a turn of the loop at most (the control
+      socket's `feed` counts the lines built);
+    - a piece that does not read (its socket full) holds nothing back: the
+      compositor answers at once, and the piece then reads fewer lines than
+      were built, the last the latest; a feed that cannot wait for its piece
+      (the check's fault) is closed, in one line of the log;
     - a piece started again gets a new feed, from the version line."""
     rt = os.path.join(work, renderer + "-focus-feed")
     os.mkdir(rt, 0o700)
-    sock = os.path.join(rt, "probe.sock")
-    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    listener.bind(sock)
-    listener.listen(4)
-    probe = os.path.join(target, "examples", "probe-client")
+    folder = os.path.join(rt, "shell.d")
+    os.mkdir(folder)
+    socks = {k: os.path.join(rt, f"{k}.sock") for k in ("bar", "strip", "sh")}
+    listeners = {}
+    for k, path in socks.items():
+        listeners[k] = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listeners[k].bind(path)
+        listeners[k].listen(4)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    with open(os.path.join(folder, "bar.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {socks['bar']}\norder = 10\nfeed = yes\n")
+    with open(os.path.join(folder, "strip.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {socks['strip']}\norder = 20\n")
     comp, ctl, cenv, log = start(renderer, target, rt, "wayland-feed", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
-                                 ("--shell", f"{probe} --connect {sock}"))
-    probes, sh = [], None
+                                 ("--shell-folders", folder, "--shell", f"{probe} --connect {socks['sh']}"))
+    probes, shells = [], {}
     APP = "org.rouge.CompositorProbe"
 
     def feed():
-        r = sh("feed")
-        return json.loads(r) if r.startswith("{") else {"lines": [], "error": r}
+        r = shells["bar"]("feed")
+        return json.loads(r) if r.startswith("{") else {"lines": [], "error": r, "partial": -1}
 
     def last():
         lines = feed()["lines"]
@@ -8610,10 +8628,22 @@ def focus_feed(renderer, target, work):
     def focus(title):
         return {"focus": {"app_id": APP, "title": title}}
 
+    def built():
+        r = ask(ctl, {"cmd": "feed"})
+        return (r.get("feed") or {}).get("built", -1)
+
     try:
-        sh = ShellProbe(listener)
+        for k in ("bar", "strip", "sh"):
+            try:
+                shells[k] = ShellProbe(listeners[k])
+            except OSError as e:
+                check(False, f"{renderer}: the piece `{k}` started and connected: {e!r} (T431 feed)")
+                return
+        sh = shells["bar"]
         f = wait_for(lambda: (lambda v: v if len(v["lines"]) >= 2 else None)(feed()), 5) or feed()
-        check(f["lines"][:2] == ['{"feed":1}', '{"focus":null}'], f"{renderer}: a piece's feed starts with its version and no focus: {f} (T431 feed)")
+        check(f["lines"][:2] == ['{"feed":1}', '{"focus":null}'], f"{renderer}: a piece that asks has a feed, its version and no focus first: {f} (T431 feed)")
+        got = (shells["strip"]("feed"), shells["sh"]("feed"))
+        check(got == ("feed none", "feed none"), f"{renderer}: a piece that does not ask and a --shell piece have no feed: {got} (T431 feed)")
         o = Probe(target, cenv)
         probes.append(o)
         check(o("feed") == "feed none", f"{renderer}: an ordinary client has no feed (T431 feed)")
@@ -8621,8 +8651,8 @@ def focus_feed(renderer, target, work):
         check(w.startswith("refused"), f"{renderer}: the piece cannot write to its feed: {w} (T431 feed)")
 
         o("toplevel 300 200 3355aa")
-        got = wait_for(lambda: last() == focus("probe"), 5)
-        check(got, f"{renderer}: a window that takes the focus is a line: {last()} (T431 feed)")
+        check(wait_for(lambda: last() == focus("probe"), 5), f"{renderer}: a window that takes the focus as it opens is a line: {last()} (T431 feed)")
+        check(feed()["lines"].count('{"focus":null}') == 1, f"{renderer}: the state at the start is not sent again: {feed()['lines'][:4]} (T431 feed)")
         title = 'Hello, "world" \\ ✓'
         o("title " + title)
         check(wait_for(lambda: last() == focus(title), 5), f"{renderer}: its new title is a line, as JSON: {feed()['lines'][-1:]} (T431 feed)")
@@ -8635,53 +8665,132 @@ def focus_feed(renderer, target, work):
         probes.remove(o2)
         check(wait_for(lambda: last() in (focus(title), {"focus": None}), 5),
               f"{renderer}: its close is a line, the focus back or none: {last()} (T431 feed)")
-        ask(ctl, {"cmd": "test_click", "x": window(ctl)["x"] + 50, "y": window(ctl)["y"] + 50})
+        wa = window(ctl)
+        ask(ctl, {"cmd": "test_click", "x": wa["x"] + 50, "y": wa["y"] + 50})
         wait_for(lambda: last() == focus(title), 5)
+        lines = feed()["lines"]
+        dup = [i for i in range(3, len(lines)) if lines[i] == lines[i - 1]]
+        check(not dup, f"{renderer}: the same state is never two lines in a row: {[lines[i][:40] for i in dup]} (T431 feed)")
+
+        # A popup with the keyboard is its window's; a layer surface's is no line.
+        n = len(feed()["lines"])
+        serial = o("serial").split()[-1]
+        r = o(f"popup 40 40 ff0000 grab {serial}")
+        time.sleep(0.3)
+        check(r.startswith("ok") and len(feed()["lines"]) == n and last() == focus(title),
+              f"{renderer}: a popup that takes the keyboard is its window's, no line: {r}, {feed()['lines'][n:]} (T431 feed)")
+        o("popup-destroy")
+        time.sleep(0.2)
         n = len(feed()["lines"])
         sh("layer launcher overlay 100 100 ff00ff anchor=tl keyboard=exclusive")
         time.sleep(0.3)
         check(len(feed()["lines"]) == n, f"{renderer}: a layer surface that takes the keyboard is no line: {feed()['lines'][n:]} (T431 feed)")
+        # Unmapped under it: no longer the focus.
+        o("unmap")
+        check(wait_for(lambda: last() == {"focus": None}, 3), f"{renderer}: a window unmapped while a layer surface has the keyboard is no longer the focus: {last()} (T431 feed)")
         sh("layer-destroy launcher")
-        time.sleep(0.2)
-        o("title " + "x" * 600)
-        check(wait_for(lambda: (last() or {}).get("focus") and len(last()["focus"]["title"]) == 512, 5),
-              f"{renderer}: a title of 600 characters is cut to 512: {len(((last() or {}).get('focus') or {}).get('title', ''))} (T431 feed)")
+        # Mapped again (with the same toplevel, whose title and app id the
+        # unmap reset, as the protocol has it): the focus again.
+        o("remap")
+        check(wait_for(lambda: last() == {"focus": {"app_id": "", "title": ""}}, 5), f"{renderer}: mapped again, it is the focus again: {last()} (T431 feed)")
+        o("title " + title)
+        wait_for(lambda: last() == {"focus": {"app_id": "", "title": title}}, 5)
 
-        # A piece that does not read.
-        n = len(feed()["lines"])
-        t0 = time.monotonic()
-        o("title-flood 2000 500")
-        t1 = time.monotonic()
+        # What the strings carry.
+        o("title-hex " + "a\x01b\x1b[31mc\u2028d\u2029e\u202ef\u2066g\u0085h".encode().hex())
+        check(wait_for(lambda: (last() or {}).get("focus", {}) and last()["focus"]["title"] == "ab[31mcdefgh", 5),
+              f"{renderer}: control characters, separators and bidirectional controls are taken out: {feed()['lines'][-1:]} (T431 feed)")
+        o("title " + "\u202e" + "x" * 600)
+        check(wait_for(lambda: (last() or {}).get("focus") and last()["focus"]["title"] == "x" * 512, 5),
+              f"{renderer}: a title of 600 characters is cut to 512, its override taken out: {len(((last() or {}).get('focus') or {}).get('title', ''))} (T431 feed)")
+
+        # Floods: a window without the focus, then the focused one.
+        o2 = Probe(target, cenv)
+        probes.append(o2)
+        o2("toplevel 200 150 aa5533")
+        wait_for(lambda: last() == focus("probe"), 5)
+        wins = sorted((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]), key=lambda w: w["id"])
+        w1, w2 = wins[0], wins[-1]
+        inside = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]
+        px, py = next((x, y) for y in range(w1["y"] + 2, w1["y"] + w1["height"], 4)
+                      for x in range(w1["x"] + 2, w1["x"] + w1["width"], 4) if not inside(w2, x, y))
+        ask(ctl, {"cmd": "test_click", "x": px, "y": py})
+        if not wait_for(lambda: (last() or {}).get("focus", {}) and last()["focus"]["title"].startswith("xxx"), 5):
+            print(f"    NOTE {renderer}: the first window did not take the focus back: {last()}", flush=True)
+        n, b0 = len(feed()["lines"]), built()
+        o2("title-flood 10000 40")
+        time.sleep(0.3)
+        b1 = built()
+        check(b1 == b0 and len(feed()["lines"]) == n, f"{renderer}: 10,000 titles of a window without the focus build no line: {b1 - b0} built, {len(feed()['lines']) - n} lines (T431 feed)")
+        o("title-flood 10000 40")
+        wait_for(lambda: (last() or {}).get("focus", {}) and last()["focus"]["title"].startswith("009999"), 5)
+        b2 = built()
+        print(f"MEASURE {renderer}: 10,000 titles of the focused window built {b2 - b1} lines, {len(feed()['lines']) - n} read (T431 feed)", flush=True)
+        check(0 < b2 - b1 <= 1000 and last()["focus"]["title"].startswith("009999"),
+              f"{renderer}: 10,000 titles of the focused window build a line a turn at most: {b2 - b1} (T431 feed)")
+
+        # A piece that does not read: 20,000 titles of 500 characters, a
+        # line a turn of the loop, fill its socket.
+        n, b0 = len(feed()["lines"]), built()
+        o("title-flood 20000 500")
         a = time.monotonic()
         info = ask(ctl, {"cmd": "info"}, timeout=5)
         answered = time.monotonic() - a
-        # Once it reads, the compositor sends what waited: the rest of a
-        # line, then only the latest state.
         lastt = lambda f: json.loads(f["lines"][-1])["focus"]["title"] if len(f["lines"]) > n else ""
-        f = wait_for(lambda: (lambda v: v if lastt(v).startswith("001999") else None)(feed()), 3) or feed()
-        new = f["lines"][n:]
-        lastt = lastt(f)
-        print(f"MEASURE {renderer}: 2000 titles of 500 characters set in {t1 - t0:.2f} s while the piece read nothing; the control socket answered in "
-              f"{answered * 1000:.0f} ms; the piece then read {len(new)} lines (T431 feed)", flush=True)
+        f = wait_for(lambda: (lambda v: v if lastt(v).startswith("019999") else None)(feed()), 3) or feed()
+        new, made = f["lines"][n:], built() - b0
+        print(f"MEASURE {renderer}: 20,000 titles of 500 characters while the piece read nothing; the control socket answered in "
+              f"{answered * 1000:.0f} ms; {made} lines built, the piece then read {len(new)} (T431 feed)", flush=True)
         check(info.get("ok") and answered < 1.0, f"{renderer}: a piece that does not read holds nothing back: the compositor answered in {answered * 1000:.0f} ms (T431 feed)")
-        check(0 < len(new) < 2000 and lastt.startswith("001999") and f["partial"] == 0,
-              f"{renderer}: what a slow piece missed is not kept, the last line is the latest: {len(new)} lines, the last {lastt[:12]}..., {f['partial']} bytes of a line (T431 feed)")
+        check(0 < len(new) < made and lastt(f).startswith("019999") and f["partial"] == 0,
+              f"{renderer}: what a slow piece missed is not kept, the last line is the latest: {len(new)} lines of {made} built, the last {lastt(f)[:12]}..., {f['partial']} bytes of a line (T431 feed)")
 
         # Started again: a new feed.
         sh("exit 1 bye")
         sh.close()
-        sh = ShellProbe(listener)
+        shells["bar"] = ShellProbe(listeners["bar"])
         f = wait_for(lambda: (lambda v: v if len(v["lines"]) >= 2 else None)(feed()), 5) or feed()
-        check(f["lines"][:1] == ['{"feed":1}'] and json.loads(f["lines"][1])["focus"]["title"].startswith("001999"),
+        check(f["lines"][:1] == ['{"feed":1}'] and json.loads(f["lines"][1])["focus"]["title"].startswith("019999"),
               f"{renderer}: a piece started again gets a new feed, the version and the state now: {[l[:60] for l in f['lines'][:2]]} (T431 feed)")
     finally:
         for pr in probes:
             pr.close()
-        if sh:
-            sh.close()
+        for sp in shells.values():
+            sp.close()
         stop(comp, log)
-        listener.close()
 
+    # A feed whose wait for the piece cannot be set (the check's fault) is
+    # closed, in one line of the log with the piece's name; the compositor
+    # goes on.
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-feed-fault",
+                                 {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_FAULT": "feed-watch"},
+                                 ("--shell-folders", folder, "--socket", "wayland-feed-fault"))
+    probes, shells = [], {}
+    try:
+        try:
+            shells["bar"] = ShellProbe(listeners["bar"])
+            shells["strip"] = ShellProbe(listeners["strip"])
+        except OSError as e:
+            check(False, f"{renderer}: the pieces started again, with the fault: {e!r} (T431 feed)")
+            return
+        o = Probe(target, cenv)
+        probes.append(o)
+        o("toplevel 300 200 3355aa")
+        o("title-flood 20000 500")
+        info = ask(ctl, {"cmd": "info"}, timeout=5)
+        f = wait_for(lambda: (lambda v: v if v.get("eof") else None)(feed()), 3) or feed()
+        text = open(os.path.join(rt, "wayland-feed-fault.log")).read()
+        said = [l for l in text.splitlines() if "shell process `bar`: its feed of the focused window is closed" in l]
+        check(info.get("ok") and f.get("eof") and len(said) == 1,
+              f"{renderer}: a feed that cannot wait for its piece is closed, in one line of the log with its name: eof {f.get('eof')}, {said[:1]} (T431 feed)")
+    finally:
+        for pr in probes:
+            pr.close()
+        for sp in shells.values():
+            sp.close()
+        stop(comp, log)
+        for ls in listeners.values():
+            ls.close()
 
 # Each step's time on a hosted arm64 runner, pixman and gles, in seconds
 # (T365: measured on run 50933242678; the first gles step of each part there

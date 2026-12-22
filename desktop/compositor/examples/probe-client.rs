@@ -108,6 +108,7 @@
 //!   feed-write                                   a write to the feed: "wrote" or "refused KIND"
 //!   title TEXT                                   the window's title set
 //!   title-flood N LEN                            N titles of LEN characters set in a row
+//!   title-hex HEX                                the title set to these UTF-8 bytes (any character)
 //!   exit N REASON                                REASON on standard error, then exit with status N
 //!   has GLOBAL                                   "yes" or "no": whether the global is offered
 //!   toplevel ... whole | fractional              draw at the scale the compositor tells (scale.rs): whole,
@@ -1575,6 +1576,20 @@ fn main() {
                     wn.toplevel.set_title(rest.join(" "));
                     cx.roundtrip();
                     "ok".into()
+                }
+                None => "no window".into(),
+            },
+            ["title-hex", hex] => match &win {
+                Some(wn) => {
+                    let bytes: Option<Vec<u8>> = (0..hex.len()).step_by(2).map(|k| hex.get(k..k + 2).and_then(|h| u8::from_str_radix(h, 16).ok())).collect();
+                    match bytes.and_then(|b| String::from_utf8(b).ok()) {
+                        Some(t) => {
+                            wn.toplevel.set_title(t);
+                            cx.roundtrip();
+                            "ok".into()
+                        }
+                        None => "bad hex".into(),
+                    }
                 }
                 None => "no window".into(),
             },
