@@ -6750,6 +6750,21 @@ def cursor_pictures(renderer, target, work):
             r = [pr("cursor-offset -2147483648 -2147483648"), pr("cursor-offset -2147483648 2147483647"), pr("cursor-offset 2147483647 -2147483648")]
             time.sleep(0.3)
             check(comp.poll() is None and ask(ctl, {"cmd": "info"}).get("ok") is True, f"{at}: offsets at the integer's ends: the compositor lives on ({r})")
+            # A hot spot set at the integer's ends (set_cursor), on a theme
+            # picture and on a custom cursor, with offsets on top: nothing
+            # overflows, a frame is drawn, the compositor lives on.
+            r = []
+            for setup in (f"cursor-xcursor {files}/text {nominal} 0 {style}", "cursor 00ff00"):
+                r.append(pr(setup))
+                for hx, hy in ((2147483647, 2147483647), (-2147483648, -2147483648), (2147483647, -2147483648)):
+                    r.append(pr(f"cursor-hot {hx} {hy}"))
+                    ask(ctl, {"cmd": "test_motion", "x": mx + 1, "y": my})
+                    r.append(pr("cursor-offset 1 -1"))
+                    ask(ctl, {"cmd": "test_motion", "x": mx, "y": my})
+                    time.sleep(0.05)
+            p = at_pointer(mx, my)
+            check(comp.poll() is None and ask(ctl, {"cmd": "info"}).get("ok") is True,
+                  f"{at}: hot spots at the integer's ends, with offsets: the compositor lives on and draws ({sorted(set(r))}; {p})")
             pr("cursor-hide")
             p = at_pointer(mx, my)
             check(near(p, (0x33, 0x55, 0xaa), 8), f"{at}: a hidden pointer: the window under it, {p}")

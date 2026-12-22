@@ -136,6 +136,7 @@
 //!   cursor-frames MS                             the cursor surface committed again (damage, no new buffer)
 //!                                                with a frame callback each time the last one is done, for
 //!                                                MS ms: "done N"
+//!   cursor-hot HX HY                             the cursor surface set again with this hot spot: "ok"
 //!   cursor-offset DX DY                          the last cursor picture attached again in a new buffer with
 //!                                                wl_surface.offset DX DY, committed: "ok"
 //!   cursor-again                                 the last cursor-xcursor picture attached again in a new
@@ -692,6 +693,15 @@ fn main() {
                     }
                 }
                 format!("done {}", cx.state.done - start)
+            }
+            ["cursor-hot", hx, hy] => {
+                // The current cursor surface set again with this hot spot.
+                let s = cx.state.cursor.clone().expect("a cursor surface");
+                if let Some(p) = &cx.state.pointer {
+                    p.set_cursor(cx.state.enter_serial, Some(&s), hx.parse().unwrap(), hy.parse().unwrap());
+                }
+                cx.roundtrip();
+                "ok".into()
             }
             ["cursor-offset", dx, dy] => {
                 // The last picture again in a new buffer, moved by
