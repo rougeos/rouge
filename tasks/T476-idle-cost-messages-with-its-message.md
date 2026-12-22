@@ -5,7 +5,8 @@ status: in-progress
 owner: t042-rebase
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:33Z
+updated: 2026-12-22T13:42Z
+blocked: the cause is in the renderer's CPU painter; the coordinator chooses a fork commit or a kit-side change
 ---
 
 ## Goal
@@ -18,7 +19,7 @@ So a focused field keeps frames coming (the caret, most likely), and in Messages
 
 ## Done when
 
-- [ ] The cause named with measurements: what asks for the frames (the caret's blink, something else), and what makes each frame cost 5 to 8 ms in Messages and 0.2 ms elsewhere (the long list, the translucent header's blur, a whole-window repaint for a caret-sized change).
+- [x] The cause named with measurements: what asks for the frames (the caret's blink, something else), and what makes each frame cost 5 to 8 ms in Messages and 0.2 ms elsewhere (the long list, the translucent header's blur, a whole-window repaint for a caret-sized change).
 - [ ] Fixed in the library where the fault is general: a blinking caret repaints what it must and no more; an idle app with a focused field stays near the small app's 1% in Messages too.
 - [ ] A check that fails before the fix: CPU time of the app's process over a few idle seconds with a field focused, in Messages or a fixture with the same expensive parts; in a part and a shard, unjudged on a runner the speed gauge finds slow.
 - [ ] Checked by the coordinator and on main; the apps' coordinator told.
@@ -42,3 +43,14 @@ So a focused field keeps frames coming (the caret, most likely), and in Messages
 - 2026-12-22T13:33Z My remote runs that waited for a slot were lost ("KR_SCRATCH_DAYS: unbound variable" in the machine's job script): I was starting them with an old copy of kit/tests/tools/remote, from before T456, which does not pass that variable. Mine to fix: runs now start from main's copy of the tool.
   - Not reproduced in a small fixture (a column of 60 bubbles under a header with the same 12 pt backdrop blur, a field under it or in another column, a growing text area or a one-line input, inside a clipping rounded card or not): 0.2 to 1.8% in every case (remote 20261222-131628-33be, 20261222-131900-a37c, 20261222-132120-6c3e).
   - In Messages, a one-line field in place of the text area costs the same (17.9%, 6.65 ms a frame), and drops to 0.6% without the blur (20261222-132139-eaf7). So: the blur, a caret in the blur's column, and something else of Messages' structure. Now: the blur's kept result switched off (RUNE_CPU_BLUR_KEEP=0), and the fixture's card drawn as a layer of its own (20261222-133308-f1b0, 20261222-133310-b6b3).
+- 2026-12-22T13:41Z The cause, named (remote, Messages and the fixture, CPU painter):
+  - Messages' content column is a window card (WindowContent in the unified layout): rounded continuous corners and overflow-hidden. Without the clip, or without the corners, the message field at rest costs 0.4 to 0.6% (from 38%; 20261222-133707-f6e7). Without the card's ring: unchanged.
+  - The fixture reproduces it once the column is drawn as a layer of its own (a card at opacity 0.99): caret in the column 42.9% and 8.89 ms a frame; caret in the other column 0.8%; no blur 1.2% (20261222-133308-f1b0).
+  - The blur's kept result changes nothing: RUNE_CPU_BLUR_KEEP=0 gives 20% against 35% kept, the search field 0.8% either way (20261222-133310-b6b3).
+  - So in the renderer's CPU painter, a layer drawn through a buffer of its own that holds a backdrop blur (the blur's backdrop root, bin.rs and bin/cold.rs) is drawn again whole, its blur with it, when anything inside it changes: here each of the caret's ten blink steps a second. A caret outside the layer costs only its tiles.
+  - The cause is in the renderer, not in kit: stopped here, as the brief says, and told the coordinator. A kit-side way round exists (the window card without its clip or corners), but it changes the card's look.
+- 2026-12-22T13:41Z checked: The cause named with measurements: what asks for the frames (the caret's blink, something else), and what makes each frame cost 5 to 8 ms in Messages and 0.2 ms elsewhere (the long list, the translucent header's blur, a whole-window repaint for a caret-sized change).
+- 2026-12-22T13:41Z blocked: the cause is in the renderer's CPU painter; the coordinator chooses a fork commit or a kit-side change
+- 2026-12-22T13:42Z Cause named by the agent, in the renderer: a layer drawn through a buffer of its own that holds a backdrop blur is redrawn whole, blur included, whenever anything inside it changes; a blinking caret does that ten times a second.
+  - In Messages that layer is the window's card (continuous corners with clipping) holding the blurred header: 38% of a processor, 7.9 ms a frame. Without the clip or the corners 0.4 to 0.6%; with the caret outside the card 1%. Reproduced in a fixture (42.9% near, 0.8% far, 1.2% without blur). On the GPU painter (software GPU on the remote machine) 13.7% against 2.2%.
+  - The coordinator's decision: fix it in the renderer (damage tracked inside such a layer, or the blurred result kept while what is under it has not changed), not by changing the card's look. Every window with a blurred header and a focused field pays this, so it goes ahead of polish.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t271-touchpad
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:40Z
+updated: 2026-12-22T13:42Z
 ---
 
 ## Goal
@@ -55,3 +55,5 @@ Clean room, the owner's word on T271 (2026-12-21): "we'll probably go for our ow
   - Runners are busy: the run is queued.
 - 2026-12-22T13:40Z The macOS probe (desktop/touchpad/probe/macos/probe.swift, public AppKit interfaces only) built and smoke-tested on the macOS test VM with synthetic input: moves, a click, a finger scroll with its phases and a wheel's click came back in the probe log. Touches, pinches and real momentum need a trackpad. Pushed 1ef0946d [skip ci].
 - 2026-12-22T13:40Z Waiting: the desktop run 51071116951 (at 1dc9e387) has been queued for about 20 minutes at its first job; the organization's runners look full. Trying the remote build machine beside it.
+- 2026-12-22T13:42Z The coordinator, on the agent's question: the probe as an app of the framework (the kit half of item 3) is split out as T510-, to start after this task's first parts and the held input are on main, since it needs a renderer build and touches the backend files those change. This task's item 3 is met here by the macOS probe and the log format; the framework half is T510-'s.
+  - Reported by the agent at 1ef0946d: trace format v1 with reader, writer, generator and unit tests; the replay and its twice-equal check as a new job of the desktop workflow; the recorder; the macOS probe, built and smoke-tested on the macOS test VM. Not verified yet: its workflow run is waiting for an x86_64 runner; the compositor side, the recorder and the lint have not compiled anywhere.

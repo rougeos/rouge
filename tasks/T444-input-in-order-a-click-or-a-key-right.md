@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:34Z
+updated: 2026-12-22T13:41Z
 blocked: Waiting for the coordinator's word on the narrower verdict (wait only for the answer to events that came of input).
 ---
 
@@ -245,3 +245,7 @@ The first step is a design, not code: what waits for what (presses and keys held
   - The prototypes part: 312 PASS and no FAIL, UNJUDGED or KNOWN line. The settled and prototypes-settled parts: 37 PASS between them, no FAIL.
 - 2026-12-22T13:34Z The probe on main's tree (remote run 20261222-132628-1654): 480 first clicks across back-to-back's four pointer cases, and none was lost, so 'lost, then found' is 0.
   - Main merged as 0e06623f (two conflicts, both sides kept). Remote run 20261222-133430-b6c1 is running on that head before the landing push.
+- 2026-12-22T13:41Z The coordinator's word on the stream check: keys keep their 50 ms bound and clicks get 100 ms. A click's press waits for the stream event ahead of it and its release for the press's own answer, about two frames whatever the work; the fault the line exists for is seconds late or never.
+  - UNJUDGED by the speed gauge stays on top, and the bound is not scaled.
+  - The PASS line now gives the worst key and the worst click.
+  - On main's first click: 0 lost in 480 tries neither confirms nor refutes the explanation; the intermittent on main is left to its own task.

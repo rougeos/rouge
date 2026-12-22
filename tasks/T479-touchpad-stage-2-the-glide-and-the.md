@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:31Z
+updated: 2026-12-22T13:41Z
 ---
 
 ## Goal
@@ -32,3 +32,7 @@ The owner, 2026-12-22, added to it: "we need solutions for the scroll distance d
   - Clean room: the toolkits' public code is read only to understand what they do with the protocol; nothing of it is copied.
   - Sizes and times are measured and sent to the coordinator before anything goes near the desktop workflow.
   - Each version is recorded, with where the Flatpak runtimes' versions could differ. Electron is treated as Chromium unless found to differ.
+- 2026-12-22T13:41Z First pieces on kit/t479-toolkits (bf2b0c02), no run yet:
+  - The compositor's test input gets test_axis: one axis frame sent as given, past the feel, so a finger frame of value 0 can be sent without being a stop, and stops can go alone or together.
+  - desktop/compositor/test/toolkits/: fetch.sh (Fedora's packages, unpacked without root), a GTK 4, a Qt Widgets and a Qt Quick window and a page for the browsers, each reporting its own scroll position, and the driver toolkits.py with the cases of section 7.4 and each rule taken away in turn.
+  - The packages' download, measured on the remote machine: GTK 4 19 MB, PyQt6 and Qt Quick 105 MB, Firefox 232 MB, Chromium 214 MB (about 570 MB in all, under a minute).
