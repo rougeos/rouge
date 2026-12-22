@@ -18,6 +18,11 @@ where the code still leans on things only Rune does, and what is left on Rune's 
   (`inspect.rs`) with its review requests (`review.rs`), the tree described for them
   (`describe.rs`) and style overrides (`overrides.rs`). Its dependencies are serde and
   serde_json. Its tests run with no window and no display.
+- `crates/autocorrect` (`kit-autocorrect`): ours, and names no renderer and no dictionary. The
+  rule that corrects a typed word, its word lists (`data/`, under their own licences) and their
+  loader, which reads them off the asking thread (its README; docs/proposals/autocorrect.md).
+  Its one dependency is flate2. The caller says which words the user's dictionary accepts: in
+  kit, the renderer's `accepted_in`, from stage 3.
 - `crates/backend-rune` (`kit-backend-rune`): the only crate that names Rune. It turns the
   core's tree into Rune elements each time Rune runs its view (`view.rs`, `paint.rs`,
   `motion.rs`, `live.rs`, `icons.rs`), turns Rune's callbacks into the core's events

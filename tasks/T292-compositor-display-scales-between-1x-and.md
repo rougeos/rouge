@@ -1,13 +1,11 @@
 ---
 id: T292
 title: Compositor: display scales between 1x and 2x, exact and drawn-at-2-and-shrunk, with a switch
-status: in-progress
+status: done
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T01:36Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T13:43Z
 ---
 
 ## Goal
@@ -44,11 +42,15 @@ Known today, so that neither way is judged on it: windows have square corners on
 3. Keep both, with a switch in Settings
 4. Not compared yet; ask me again later
 
+## Answer
+
+- 2026-12-22T13:42Z option 1: Exact: apps draw at the fractional scale; It's honestly very close. Let's do exact for now. I might do more tests with different displays in the future, so maybe keep it fairly easy to switch. No need to expose in settings though.
+
 ## Done when
 
 - [x] The compositor runs at 1.25, 1.5 and 1.75 in both ways, switched without a restart
 - [x] Checks: a window's pixels one for one in the exact way; no gap or blur between neighbors at 1.5
-- [ ] The owner has compared both on a real screen
+- [x] The owner has compared both on a real screen
 
 ## Log
 
@@ -198,3 +200,16 @@ Known today, so that neither way is judged on it: windows have square corners on
 - 2026-12-21T14:07Z The follow-up is T352: the exact way's seams, the filter chosen for each surface, the bar piece's span, the scale told to a window opened after a switch to the shrink way, and a plain way for the owner to switch scale and way on the play image. The owner's comparison waits for it, so that neither way is judged on a fault.
 - 2026-12-21T23:56Z Seen on real hardware by the Mac coordinator, 2026-12-21, pictures read by the kit coordinator: on an M1 laptop's own panel (2560 by 1600, 227 pixels an inch) the scale picked from the panel's size is 2; rouge-session scale dev 1.5 exact, then shrink, then default: no error in the journal, no seam, text and borders clean in both ways. This is the first run of the filter change on a real display path (the buffers are made again there), which no check covered.
 - 2026-12-22T01:36Z asked: Display scale between 1 and 2: both ways run on the laptop, and the last open item is yours, the comparison on a real screen. You said (2026-12-21): "we'll also do a test with a full 2x scale that we scale down. I haven't fully decided." To compare, on the laptop, in a terminal of the play session: - `rouge-session scale dev 1.5 exact`: every app draws at 1.5 itself - `rouge-session scale dev 1.5 shrink`: every app draws at 2 and the picture is scaled down, as macOS does - `rouge-session scale dev default`: back to the panel's own scale Things worth looking at in each: small text, one-pixel lines and separators, window edges side by side, and how it feels to drag a window. Known today, so that neither way is judged on it: windows have square corners on the laptop (being fixed, T377). (1: Exact: apps draw at the fractional scale; 2: Shrink: draw at 2, scale the picture down; 3: Keep both, with a switch in Settings; 4: Not compared yet; ask me again later)
+- 2026-12-22T13:42Z answered: option 1 (Exact: apps draw at the fractional scale); It's honestly very close. Let's do exact for now. I might do more tests with different displays in the future, so maybe keep it fairly easy to switch. No need to expose in settings though.
+- 2026-12-22T13:43Z checked: The owner has compared both on a real screen
+- 2026-12-22T13:43Z done
+
+## Result
+
+The owner compared both ways on a real screen and chose, 2026-12-22: "Exact: apps draw at the fractional scale; It's honestly very close. Let's do exact for now. I might do more tests with different displays in the future, so maybe keep it fairly easy to switch. No need to expose in settings though."
+
+Exact drawing is the one used; it already was the compositor's default, so nothing changes in what runs.
+
+Drawing at 2 and shrinking stays behind the compositor's switch and the session tool's command, with its checks, for later comparisons. The choice is not shown in Settings.
+
+Recorded as a refinement of D208 (1c5e720f).
