@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:02Z
+updated: 2026-12-22T14:21Z
 ---
 
 ## Goal
@@ -54,3 +54,9 @@ Lean: 1
 - 2026-12-22T14:02Z The scroll agent found the stop in the renderer and wrote the change as a proposed patch (five files, 43 changed lines): a switch on the scroll physics, off in every preset, read at the gesture's own sites (the touchpad pan's routing, the lift, the coast and its edge return, the two-way pan). Left jumping under Reduce Motion: a scroll asked by code and key paging, a scroll into view, a wheel click's smooth step, a fling asked by code, stick to bottom.
   - The coordinator's calls on three cases the agent did not decide: a flick on a list with snap points glides to its snap point (the settle is where the person's own flick ends); a touch screen's fling and pull follow the same switch; a glide toward an end that shrank under it stays as it is. These are the coordinator's reading of the owner's answer, which named the flick.
   - The patch goes to the fork after one proof on the remote machine with the switch set.
+- 2026-12-22T14:21Z Proof on the remote machine (run 20261222-140830-6d68), kit at the fork's pin-2026-12-22k with and without the proposed patch and the switch, reduced motion forced through inspect.
+  - Without: flick.flick-short.reduced-motion, flick.flick.reduced-motion and flick.medium.reduced-motion FAIL (travel 370, 405 and 244 points against 4,570, 3,178 and 843 with it off).
+  - With: all three PASS, within 0.1% of the travel with it off.
+  - A scroll asked by code still jumps under reduced motion (flick.code-scroll.jumps) and glides without it (flick.code-scroll.glides), on both builds.
+  - With reduced motion off, nothing else changed: behaviour flick, hold, scroll-points and canvas-pan, and conformance mac-list, pan-both, scroll-replay and scroll-bar (104 PASS), give the same verdict on every line.
+  - The patch now covers a settle onto a snap point where a gesture ends, as the coordinator decided.

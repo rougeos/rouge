@@ -5,9 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:52Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T14:22Z
 ---
 
 ## Goal
@@ -48,10 +46,15 @@ Is that the direction?
 
 Lean: 1
 
+## Answer
+
+- 2026-12-22T14:20Z option 1: Yes to all six leans: build it; I think the one difference with macOS is that we might exit apps on last window close.
+- 2026-12-22T14:20Z option 1: Yes to all six leans: build it; I think the one difference with macOS is that we might exit the app on last window close, unless there's a status icon.
+
 ## Done when
 
 - [x] A design in kit/docs/proposals/: how an app says it stays running with no window (and who may: D85's rule that nothing runs unseen, with the owner's exception for our system apps); how a second launch reaches the running process and what it carries (open a window, open these files); who starts it (the session at login, on demand, both) and who stops it; how it is brought to the front without an app being able to steal focus; what it costs in memory while idle, measured on the image's numbers we have; what a Flatpak app would need; what happens when it crashes or hangs. Options with a recommendation, and the questions that are the owner's.
-- [ ] What it asks of the compositor, the session and the base system, said to their coordinators as tasks.
+- [x] What it asks of the compositor, the session and the base system, said to their coordinators as tasks.
 - [ ] The smallest build, agreed with the apps' coordinator: an app of ours that keeps its process and its state after its last window closes, and a second launch that opens a window in it, with behaviour checks; measured: the time from the launch to the first frame, warm against cold.
 - [ ] kit/docs/changes.md and kit/docs/app-structure.md say how an app uses it; read by the coordinator on a run; on main.
 
@@ -93,3 +96,12 @@ Lean: 1
 - 2026-12-22T13:46Z asked: The design for Files staying alive after its last window, and a launch reaching the running app, is written: kit/docs/proposals/app-lifetime.md on main. In short: the whole Files process stays (about 36 MB plus its cache, about 18 MB more than a small helper would hold), a window comes back in 1 to 6 ms instead of a cold start (about 0.8 s on the image), and a launch reaches the running app over the session bus. Six points are yours. My lean for each: (1) Files starts at sign-in, windowless, so that even the first window is instant. (Or: on first use.) (2) Only Files may stay running with no window and no indicator, for now; others are added by name when they need it. (Or: every app of ours in the image.) (3) When memory runs short, a windowless system app is ended without asking, before any dialog: it holds no unsaved work and comes back on the next launch. (Or: listed in the dialog like any app.) (4) A window that opens without the person having asked for it (no activation token) opens without the keyboard and asks for attention; it never takes the keyboard from where you are typing. Today every new window takes it. This also changes what other toolkits' apps do. (Or: as today.) (5) Every app of ours is one process with several windows, and a second launch reaches the first, as on macOS. (Or: only the apps that run without a window.) (6) Files has no Quit, like Finder; closing its windows is enough. (Or: Quit like any app.) Is that the direction? (1: Yes to all six leans: build it; 2: Yes, with changes (I'll say which); 3: Not yet: I have questions on the design)
 - 2026-12-22T13:51Z The base system's coordinator ran the four image checks (T512) on its test machine: all four yes. Its two findings go into the design's section 4, by the agent: an app's name on the session bus can be taken by another program of the same person before the app starts, and a sandboxed caller's identity is its proxy's, inside the app's scope.
 - 2026-12-22T13:52Z Proposal updated with T512's checks on the image and two findings of the base system's coordinator (a bus name taken first by another program; a sandboxed caller seen as its proxy), at a0122701. Waiting for the owner's answer before any build.
+- 2026-12-22T14:20Z answered: option 1 (Yes to all six leans: build it); I think the one difference with macOS is that we might exit apps on last window close.
+- 2026-12-22T14:20Z The owner answered: yes to all six leans, build it, with the remark that apps may exit on their last window's close, unlike macOS. Read as: only apps that declare running without a window stay; with Q5, every app of ours becomes single-instance. Asked the kit coordinator for the go to build step 1.
+- 2026-12-22T14:20Z answered: option 1 (Yes to all six leans: build it); I think the one difference with macOS is that we might exit the app on last window close, unless there's a status icon.
+- 2026-12-22T14:21Z The owner's answer was amended: apps exit on their last window's close unless there is a status icon. Matches D173 and section 1 of the design (system apps on the list, Files, exempt per Q2). Waiting for the coordinator's go.
+- 2026-12-22T14:22Z checked: What it asks of the compositor, the session and the base system, said to their coordinators as tasks.
+- 2026-12-22T14:22Z The owner answered, 2026-12-22T14:20Z, as read by the coordinator in this file: "option 1: Yes to all six leans: build it; I think the one difference with macOS is that we might exit the app on last window close, unless there's a status icon." (first given without its last clause, completed in the same minute).
+  - Recorded as D225, on main (2413e5ff) with the framework spec's paragraph, the design's status and the plan's line. The remark is D173's answer 5 restated: an app ends with its last window unless it shows a status icon; Files stays without one by point 2's exception.
+  - Asked of others as tasks: T518 (session: the unit's name, Files at sign-in, the memory guard's order) and T519 (image: the launch files per app, the system apps' list, the image test), both area os; T511 (activation tokens, compositor) was already queued.
+  - The agent has the go for step 1 (the kept process). Its reading that every app of ours with an id owns its bus name at step 2 (point 5: every app single-instance) is accepted; that widens what any local process can call, so step 2 goes to both outside readers before it merges.

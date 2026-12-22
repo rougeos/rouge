@@ -5,7 +5,7 @@ status: in-progress
 owner: t042-rebase
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:19Z
+updated: 2026-12-22T14:22Z
 ---
 
 ## Goal
@@ -90,3 +90,15 @@ So a focused field keeps frames coming (the caret, most likely), and in Messages
   - Read its cgroup's CPU time (cpu.stat, usage_usec) over 30 s three times: message field focused, search field focused, no field focused.
   - With an Nvidia GPU, nvidia-smi's use and power once a second meanwhile.
   - The image's Messages is an app window, which does not have the costly card even on the CPU painter, so this measures what a blinking caret costs that hardware: the question the coordinator's rule asks.
+- 2026-12-22T14:21Z The coordinator's ruling (14:19Z): no patch is written. The 38% was the canvas's entry on the CPU painter; the app's own window pays on neither painter. The CPU painter's path (a blurred layer inside a stage) is queued as T517.
+  - Sent to the coordinator:
+  - the reading for real Linux hardware, in a form to forward;
+  - the answer on the blink's rate (below).
+  - The blink's rate, from the code:
+  - Ten frames a second come from our theme's cycle: on 500 ms, two fades of 150 ms in 4 steps, off 200 ms, a 1 s period. The renderer wakes once per part and once per step.
+  - Two of the ten wakes change nothing: the fade out's first step is held at full opacity, and the fade in's first at zero. Skipping a wake whose opacity is unchanged is about 10 lines in the renderer (blink.rs) and saves 20% of the blink's frames.
+  - Fades at the display's rate would draw more: 18 frames a cycle against 8.
+  - The renderer rests the caret solid 60 s after the last activity, so a field left focused costs nothing after a minute.
+  - The macOS test VM is tidy: my session is ended; my folder there is kept (11 GB).
+- 2026-12-22T14:22Z The agent's last points, 2026-12-22: the blink is ten wakes a cycle of which two change nothing (T520 queued for that, about ten lines in the fork); a caret rests solid 60 s after the last activity, so a field left focused costs nothing after a minute; its test VM session is ended, its folder kept (~/rouge-test/t476, about 11 GB as du counts it, mostly a copy-on-write clone).
+  - The reading on real Linux hardware is sent to the OS and Mac coordinators as a script that builds nothing.
