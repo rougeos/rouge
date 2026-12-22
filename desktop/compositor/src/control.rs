@@ -197,7 +197,9 @@ enum Request {
     /// A button (default the left, 0x110) pressed or released at (x, y);
     /// `still`: where the pointer stands, with no motion first (x and y
     /// unused), so that a focus the scene left stale is what a press meets.
-    /// `time_us` as for `test_scroll`.
+    /// `state` "release-press": released and pressed again in this one
+    /// request, with no frame between (a grab let go and taken again within
+    /// a frame). `time_us` as for `test_scroll`.
     TestButton { x: f64, y: f64, state: String, button: Option<u32>, still: Option<bool>, time_us: Option<u64> },
     /// The quiet time after a take-out ended now (mode.rs), so that a
     /// check need not wait ten seconds before each part.
@@ -885,15 +887,18 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             let time = time_us.map_or_else(InputTime::now, InputTime::from_micros);
             let out = state.output_rect();
             let pos = (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into();
-            let st = match which.as_str() {
-                "press" => ButtonState::Pressed,
-                "release" => ButtonState::Released,
-                _ => return (json!({"ok": false, "error": "state is press or release"}), None),
+            let states: &[ButtonState] = match which.as_str() {
+                "press" => &[ButtonState::Pressed],
+                "release" => &[ButtonState::Released],
+                "release-press" => &[ButtonState::Released, ButtonState::Pressed],
+                _ => return (json!({"ok": false, "error": "state is press, release or release-press"}), None),
             };
             if still != Some(true) {
                 state.pointer_to(pos, time);
             }
-            state.button_input(button.unwrap_or(BTN_LEFT), st, time);
+            for st in states {
+                state.button_input(button.unwrap_or(BTN_LEFT), *st, time);
+            }
             json!({"ok": true})
         }
         Request::TestQuietOver => {

@@ -10145,6 +10145,43 @@ def materials(renderer, target, work):
                 check(kept, f"{name}: {look}: the client gone, no picture kept: {stats()['kept']} (gone)")
             if scale != 1:
                 return
+            if renderer == "pixman":
+                # Two moves back to back within one frame (a grab let go
+                # and taken again): the second is judged by its own choice,
+                # not the first's. The first is made live, then the rule set
+                # to freeze; the second must freeze, blurring nothing.
+                p, wid = new(f"toplevel 240 160 {LIGHT}")
+                for c in ("shape radius 18", "shape drag 0 0 240 40", "shape commit", "material win rects 0 0 240 160 0", "material win commit"):
+                    p(c)
+                w = byid(wid)
+                x, y = w["x"] + 120, w["y"] + 20
+                wait_for(lambda: stats()["kept"] >= 1, 3)
+
+                def moves(n, dx):
+                    nonlocal x
+                    for _ in range(n):
+                        f = frames(ctl)
+                        x += dx
+                        ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
+                        wait_for(lambda: frames(ctl) > f, 2)
+                ask(ctl, {"cmd": "set_material", "on": True, "freeze": "off"})
+                ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
+                moves(3, -10)
+                f = frames(ctl)
+                ask(ctl, {"cmd": "set_material", "on": True, "freeze": "on"})
+                wait_for(lambda: frames(ctl) > f, 1)
+                s0 = stats()
+                ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "release-press"})
+                moves(4, 10)
+                s1 = stats()
+                ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "release"})
+                ask(ctl, {"cmd": "set_material", "on": True, "freeze": "auto"})
+                moved = byid(wid)["x"] - w["x"]
+                check(s1["moves_frozen"] - s0["moves_frozen"] == 1 and s1["blurs"] - s0["blurs"] == 0 and moved == 10,
+                      f"{name}: a move let go and taken again within a frame: the second chose frozen "
+                      f"({s1['moves_frozen'] - s0['moves_frozen']} frozen moves, {s1['blurs'] - s0['blurs']} blurs, moved {moved}) (move)")
+                p.close()
+                probes.remove(p)
             # A popup's material, over an opaque window of the background's colour.
             p, wid = new("toplevel 360 260 %02x%02x%02x" % BG)
             for c in ("shape radius 18", "shape commit"):
