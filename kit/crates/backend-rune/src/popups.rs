@@ -360,7 +360,10 @@ pub(crate) fn after_build(cx: &Cx<Host>, root_el: El) -> El {
         for (id, key) in new {
             if let Some(r) = cx.window_layout(&key) {
                 s.anchors.insert(id, r);
-                trace(id, "anchored-at-view");
+                // Not `trace`: the state is borrowed here.
+                if let Some(t) = s.since.get(&id).filter(|_| tracing()) {
+                    eprintln!("kit: overlay-step id={id} anchored-at-view ms={:.2} wall={:.1}", t.elapsed().as_secs_f64() * 1e3, crate::now_ms());
+                }
             }
         }
         // What changed in this view is shown in the popups already open; a new one opens now,
