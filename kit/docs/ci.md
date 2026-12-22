@@ -459,8 +459,20 @@ one PASS line with the time and the kind of file made (a Mach-O arm64 library).
 
 What it covers: everything of ours that is compiled for macOS into the native module (the
 `#[cfg(target_os = "macos")]` code of the backend and the node host, and the renderer's macOS
-code at the pin), and the link against the system frameworks. What it does not: nothing is run
-or drawn there, no window, no test, no snapshot; the canvas's macOS scripts, the JavaScript
+code at the pin), and the link against the system frameworks. Then one check runs a window
+there: `scroll.mac-flick.glides` (T457; `tests/conformance/mac_flick.py`, its window
+`crates/backend-rune/examples/mac_flick.rs`), a flick posted through the system's event tap with
+the system's momentum after the lift, which must glide on our physics. It needs the runner's
+session to take posted input with its times, and Reduce Motion off: GitHub's macOS runners
+have it on, under which a lift makes no glide by design, so the step turns it off first (and the
+check reads it again). The runner draws on the CPU (its GPU refuses the renderer's shaders) and
+merges posted movements, so the check judges against the launch the window measured from the
+events it took. Where the session does not let it judge, it says UNJUDGED with the
+reason, as a warning on the run and in its summary, and the job stays green: UNJUDGED is not a
+pass, and the fork's gate then runs the check in the macOS test VM (`patches/rune/README.md`,
+step 5). It adds about 3 minutes to the job (its window's build, 140 s on a fresh runner, and
+about 25 s of check). What it
+does not: no other window, no test, no snapshot; the canvas's macOS scripts, the JavaScript
 workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
 it runs, so they are not checked; x86_64 Macs are not built for. A patched renderer
 (`KIT_RUNE_PATCH` in `build-mac`) is a local matter and is not built here.

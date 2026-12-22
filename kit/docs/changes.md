@@ -45,6 +45,11 @@ Each entry says what changed, and one of:
   each add a part add a file each and no longer conflict. An app's behaviour check is added the
   same way ([making-an-app.md](making-an-app.md), "Checked in the workflow"). The parts are now in
   four shards, one more job a run on each architecture, for about 3 minutes off a run's verdict.
+- **Note. Fix: on macOS a flick glides again after the fingers lift** (T457;
+  `crates/backend-rune/src/platform.rs`, the renderer's patch `own-glide.patch`). Since the
+  renderer's move to upstream's head on 2026-12-21, a list on macOS stopped where the fingers
+  left it. Nothing to change in an app; [scrolling.md](scrolling.md#the-systems-momentum-on-macos)
+  says what is done with the system's momentum.
 - **Note. The app's language reaches the text engine** (T371, D217). The renderer sends it before
   the first commit and on each change (`onLanguageChange` and `languageTag` in `@rouge-kit/intl`;
   the protocol's `language` request). Nothing to change: the interface is in English today, so

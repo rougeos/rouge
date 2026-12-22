@@ -178,6 +178,14 @@ pub fn with_lift(p: rune::ScrollPhysics, lift: kit_core::backend::LiftReturn) ->
     platform::with_lift(p, lift)
 }
 
+/// Our scrolling on a window of the renderer's, of any state, as every app's window has it: the
+/// default physics, the wheel, and on macOS the system's momentum dropped (platform.rs), for the
+/// macOS flick check (examples/mac_flick.rs).
+#[doc(hidden)]
+pub fn with_our_scrolling<S: 'static>(app: rune::App<S>) -> rune::App<S> {
+    platform::scrolling(app, kit_core::backend::ScrollPhysics::default()).on_window_event(platform::on_scroll_event::<S>)
+}
+
 /// Points one mouse-wheel line scrolls in the framework's own scrolling on macOS, shown at once
 /// (no easing), for the same example and check.
 #[doc(hidden)]
