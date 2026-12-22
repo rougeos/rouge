@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T01:05Z
+updated: 2026-12-22T01:20Z
 ---
 
 ## Goal
@@ -442,3 +442,11 @@ Lean: 1
   - word-breaks: a double-click on a Japanese word replaces the whole word found by ICU (東京), not one ideograph.
   - The renderer tries libicuuc .85 down to .58 with versioned symbols, so the image's ICU 78 is found; no patch needed.
 - 2026-12-22T01:05Z On the port's branch (0731e2e8), while it waits for the scroll branch: a real reading of what draws a window (the inspect's window report says gpu, a software GPU, or cpu, with the adapter's name and the reason when the GPU was given up, and one log line when it changes), with a behaviour check that read a software GPU under the workflow container's own Vulkan driver on the build machine; and a check that a double-click selects a whole Japanese word, which passed there. The system's ICU version on the image is inside what the renderer tries, so no patch.
+- 2026-12-22T01:12Z T369's finger checks merged (e15381ce, every swipe distance multiplied by 12, no threshold moved). Head 84cb2b66; run 50938291659 started.
+- 2026-12-22T01:12Z Correction: the head is 89af0985 and the run is 50942158369 (the ids in the entry before were wrong).
+- 2026-12-22T01:17Z Merged kit/t369-scroll-distance debf9f44 (which brings main 3716956c, localization included) into kit/t042-rebase: c461c8f7, pushed [skip ci] for the remote checks.
+  - Conflicts only in the parts list and shard 3: both kept (scroll-points, template, drawn-on, word-breaks).
+  - kit/Cargo.toml and Cargo.lock unchanged by the merge: the port's pin stays.
+  - Remote run 20261222-011708-3c69: build, typecheck and npm test (the localization package's tests included) at the port.
+- 2026-12-22T01:20Z Remote run 20261222-011708-3c69 at c461c8f7 passed: build, tsc, npm test (localization 45/45), Cargo.lock unchanged.
+  - Workflow run 50943624123 started by dispatch on c461c8f7 with x86_64, macOS and the painter's job, at the coordinator's word; it replaces 50942158369.

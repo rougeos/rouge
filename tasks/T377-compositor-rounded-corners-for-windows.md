@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T01:05Z
+updated: 2026-12-22T01:20Z
 ---
 
 ## Goal
@@ -45,3 +45,12 @@ It is the look of every window on the first machine the owner tries.
   - FAIL pixman at 1, 1.5, 1.75 and 2: square corners as expected, but radius_drawn 16 (it is 0 in what is drawn), and nothing in its log (0 lines).
   - Passing on main already: the shadow is drawn 3 points out of the left edge at every scale on GLES (item 5: the painter's shadow is there; on the laptop it was hidden by the square corners over it).
   - Main's corners on GLES and pixman are both the mask path today: the largest difference between them at 1 and 2 is 1 of 255 (the background's rounding).
+- 2026-12-22T01:20Z The shader path is built (on the branch, not pushed yet), and the check passes on the remote machine (GLES on llvmpipe):
+  - How: Smithay's custom texture shader at our pin (compile_custom_texture_shader), set as the frame's texture program (override_default_tex_program) only while the damage inside the round corners' squares is drawn; the rest of each surface is drawn by the default program, blending and opaque fast path as before. Same pass, same target: no pass of its own, no copy.
+  - Why this and not a pixel shader element: a pixel shader draws its own colour, it cannot sample the client's texture; the texture shader receives the client's texture whatever it is (shared memory, dmabuf, external), with Smithay's own variants (EXTERNAL, NO_ALPHA).
+  - The curve: the design's continuous corner (the renderer fork's sd_continuous, the same formula), at the radius times the scale in device pixels, coverage = signed distance + half a pixel, clamped. Subsurfaces are cut the same; popups are not. A stuck window's dark layer is cut the same (one black pixel stretched, through the same program).
+  - The fragment's position comes from the inverse of the frame's projection and viewport, so an output transform or the shrink way's inner pass are cut right.
+  - PASS gles at 1, 1.5, 1.75 and 2 (a buffer through a viewport): outside each corner's curve the background (41, 46, 59); inside, the window (51, 85, 170); the shadow drawn (0, 0, 0) 3 points out; radius_drawn 16.
+  - Shader against pixman's mask path, the same shared-memory window drawn at its scale: largest difference 8 of 255 at 1, 12 of 255 at 2 (where the mask's piece stops at the radius and the curve goes on to 1.25 times it, and 8-bit rounding).
+  - A first run found a panic of mine on pixman (the new log line read the window's id while its data was borrowed): fixed before anything was pushed.
+  - Now running: clippy and the whole check on both renderers.

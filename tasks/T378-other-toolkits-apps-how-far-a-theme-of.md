@@ -5,7 +5,7 @@ status: in-progress
 owner: toolkit look agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T01:04Z
+updated: 2026-12-22T01:28Z
 ---
 
 ## Goal
@@ -34,3 +34,8 @@ What it must answer:
 
 - 2026-12-22T01:02Z Started: reading the design tokens, the portal specs and the remote machine docs; branch kit/t378-toolkit-look.
 - 2026-12-22T01:04Z Base system's answer (os coordinator, read on main's image): no portal backend at all (nothing serves the Settings portal); GTK 3 and gsettings schemas in the image, no GTK 4, libadwaita, Qt or dconf (gsettings is in-memory only); no settings.ini, no toolkit variables, no kdeglobals; icons hicolor only; Inter not installed; one Flatpak global override (our file policy) under the D190 ceiling.
+- 2026-12-22T01:13Z Read the sources: GTK 4 (main) takes its Wayland settings from the Settings portal only since 4.21/4.22 (no GSettings fallback; with a portal, its built-in defaults beat settings.ini); GTK 3 reads the portal only in a sandbox, else GSettings; libadwaita reads the portal first, maps any accent to the nearest of its nine (ours -> yellow #c88800).
+  - Started the remote run 20261222-011257-0876: Fedora container, our compositor headless, a Settings backend of ours (Python) behind the portal frontend, apps: adwaita-1-demo, gnome-calculator, gtk4-widget-factory, gtk3-widget-factory, a PyQt6 and a PyQt5 window.
+- 2026-12-22T01:28Z Pictures under way (run 20261222-012737-52ed): our compositor built in the container (20 s) and runs headless; no root there, so the packages (GTK 4.22, libadwaita 1.9, GTK 3.24, Qt 6.11, Qt 5.15, xdg-desktop-portal 1.22) are unpacked into a folder, not installed; a Settings backend of ours (about 80 lines of Python) behind the real portal frontend now answers.
+  - Measured inside the libraries: GTK 4's own theme uses no CSS variable and almost no named color in its rules (so named colors cannot recolor plain GTK 4 apps); libadwaita's uses variables 749 times; adw-gtk3 reads libadwaita's named colors.
+  - Flatpak cannot run in this container (bubblewrap refused: no user namespaces); the sandboxed case will be argued from Flatpak's source.
