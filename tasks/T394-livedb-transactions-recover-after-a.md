@@ -5,7 +5,7 @@ status: in-progress
 owner: live-query agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:56Z
+updated: 2026-12-22T04:19Z
 parent: T392
 ---
 
@@ -38,3 +38,4 @@ A small test can fail the first begin, then write and throw in the next transact
 - 2026-12-22T03:55Z checked: The next transaction after a failed begin rolls back cleanly on error and later edits publish normally.
 - 2026-12-22T03:55Z checked: A failed refresh after commit leaves a single saved change and no rollback attempt, with a clear result for the caller.
 - 2026-12-22T03:56Z Merged main into the branch (b4cbdcfd; the parts list and shard 3 now hold both pseudo-entries and live-query). Run 50967422303 of the kit workflow started on it; the hand-started run before it is cancelled by this push.
+- 2026-12-22T04:19Z Run 50967422303: every arm64 job green but unit-pictures, where the controller rule failed on the new test app (two controllers in one file). Fixed (28ac4130: useItems.ts, useItemCount.ts); on the remote machine the whole npm test, the typecheck and the live-query part pass. A new kit run started by hand on 28ac4130.
