@@ -56,6 +56,7 @@ export function shellPiece(decl, { name, installed, bundle = "dist/app.mjs", lau
     `order = ${o}`,
     ...(reserves ? ["reserves = yes"] : []),
     ...(decl.readsShellFeed ? ["feed = yes"] : []),
+    ...(decl.readsShellFeed && decl.takesSystemKeys ? ["keys = system"] : []),
     "",
   ].join("\n");
 }

@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:08Z
+updated: 2026-12-22T21:56Z
 ---
 
 ## Goal
@@ -137,3 +137,29 @@ Two parts, the first small:
   - The Files check allows only the namespace advisory beside its one refusal.
   - --open, --files and --app are made absolute once, before chdir; a kept app's start again gets those paths. New launches.first.relative lines.
   - Remote job 20261222-210842-fa86 is queued.
+- 2026-12-22T21:16Z Apps review of part 1 closed: no remaining objections (#3129), verified on 6d39b1b0.
+  - Taken in this revision: the Files hunk's advisory, relative paths through the start again, U+FFFD in the starting folder's name, and --app not folded.
+  - The one remote job for the revision: 20261222-211557-b706 at 6d39b1b0.
+- 2026-12-22T21:22Z Part 1's remote jobs passed at cec67705.
+  - 20261222-211940-88f0: launches 64 PASS, 0 FAIL; files-home 49 PASS, 0 FAIL (both unsupported-open lines on native storage, FILES_TEST_ROOT=/tmp).
+  - 20261222-211557-b706: kit-core 34/34, launcher tests 33/33, typecheck OK; its 3 failures were the check's own, fixed in cec67705.
+  - The diff and the outside readers' prompt are with the coordinator.
+- 2026-12-22T21:23Z Part 1's revision passed its remote job at cec67705 (launches 64 PASS, Files' home part 49 PASS, core 34 of 34, launcher 33 of 33), after four review points from the apps side were taken in: the Files test's count, relative paths made absolute before the second start, a relative path refused from a folder whose name is not text, and the app's folder not folded through a link. The apps side has no objection left. Both outside readers were started by the coordinator on the launch refusal; no workflow run before their findings.
+- 2026-12-22T21:31Z Both outside readers read part 1; the coordinator read both answers whole. It does not land as it is.
+  - Reader one (correctness only; it declined the attack questions, which is not worked around): a name starting with '--' refused after --files; the JS side accepting more kinds than the Rust side; the database loaded only when a file is judged, so a folder's alias depends on the order of paths; one unreadable line losing a whole database file; which path a refusal names; eight tests that pass without proving their name.
+  - Reader two: the start by the bus. A first call whose body does not decode, or whose paths take long to judge, lets a timer start the app with a window; a valid call close behind a refused one is answered success and dropped as the process exits; refused calls to a stopped app spend the unit's start limit. Also: the glob order differs from the database's rule (archive.tar.Z), a test variable for the database's folder is honored in a shipped process, --app is not held to the names' rule, and options that take a value are read in four places four ways.
+  - Ruled by the coordinator: once a call has come only its outcome decides, never a timer; no caller is answered success for a launch not delivered; after a refusal the process stays as a quiet door for a stated time, so refusals cannot spend the start limit. A link's kind from the name given, and the swap between check and open, stay as designed and are written as limits.
+  - The start-by-the-bus part goes back to reader two once after the revision.
+- 2026-12-22T21:36Z The start by the bus, the design agreed before it is built: a guard notes a refusal on every way out of a call that has come, and no timer decides; the judging of paths runs on its own thread with a bound of 10 s (a disk that has spun down must get its folder; a mount that never answers is refused, under the bus's own 25 s), at most four stuck; after a refusal the start stays a quiet door for 30 s from the last call, takes a valid call as its first launch, and at the end still judges what was routed to it before its name was released. Two starts from refusals are at least 30 s apart, so they cannot spend a start limit of three a minute; a test reads both constants.
+- 2026-12-22T21:48Z Reader one's six points and reader two's revision built, as the kit coordinator ruled (#3146, #3148, #3161), on kit/t558-opens at e72ad0ffb, merged with main at 5e2675d5a.
+  - The start by the bus: a call that has come decides alone, with a guard on every way out. The wrong signature and an unknown method are now seen by the handler. After a refusal it stays 30 s (QUIET_FOR), then lets its name go, judging what was routed before the release.
+  - An open is judged on a thread of its own within 10 s (JUDGE_WITHIN), at most four left stuck: Refusal Stalled. A forwarded open waits 12 s.
+  - Globs ranked as the shared MIME-info specification says; the database always the image's (KIT_MIME_DIR gone: no check used it), read before the first path; bad lines skipped.
+  - One table of options that take a value for every reader of the command line; --app with U+FFFD refused; names beginning with -- taken after --files; kit.opens bounded at 256 on both sides.
+  - Tests: the judge at its real bound (3 s delivered, 10 s refused), the start-limit arithmetic read from both files, launches' from-bus part rewritten (refusals then a taken call, two at once, the quiet end read last), the refused loop paced by the limiter's window.
+  - Remote job 20261222-214819-3838 started.
+- 2026-12-22T21:54Z The OS coordinator tried the end of the quiet door on the lab machine with a stand-in: with the unit as generated today, a call arriving after the process lets its name go and before it exits hangs, and the app cannot be opened by the bus for two minutes. With Type=dbus and BusName= in the unit there is no gap: the next call is answered by a new process in 80 ms.
+  - Decided by the coordinator: the generator writes Type=dbus and BusName= for an app that takes its name; a process never lets its name go while it lives; the quiet door ends by answering what it has read with a retryable error and exiting; our launcher tries once more.
+- 2026-12-22T21:56Z Remote job 20261222-214819-3838 at 5e2675d5a passed: launches 67 PASS, 0 FAIL in 52 s (the quiet end at 30.05 s, status 0); files-home 49 PASS; cli 37/37; typecheck OK. kit-core 40 of 41: one test's own timing, fixed in 38b4a6aaa and being run again.
+  - The OS side's trial (#3172, #3184, #3186): with Type=exec, a call between a release and the exit stalls the app's bus starts for two minutes. With Type=dbus and BusName, and the name kept until the exit, there is no stall.
+  - The kit coordinator ruled Type=dbus, the name never let go while the process lives, and the Ending gate at the quiet end (#3177, #3180, #3182). My code check of it, with four open points (the closing on main, the retry on no-reply, StartUnit again after the owner goes, a test hook for a short quiet time), went in #3188. Waiting on the answer before building.

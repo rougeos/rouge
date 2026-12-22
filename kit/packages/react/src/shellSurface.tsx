@@ -35,11 +35,18 @@ export interface ShellSurfaceProps {
    *  that needs more is clipped, and a line says so once. Required with `isSpaceReserved`, so
    *  that the space is reserved before anything is drawn. None: its content's size. */
   readonly thickness?: number;
+  /** With `isSpaceReserved`: the part of the thickness, from the edge, that windows are kept
+   *  out of, when less than the whole (a bar 28 points tall whose surface is taller, for what
+   *  grows out of it). More than the thickness, or not more than 0: it is not shown, and a line
+   *  says why. None: the whole thickness. */
+  readonly reservedThickness?: number;
   /** When it has the keyboard: `never` (the default), when pressed (`onPress`), or the whole time
    *  it is shown (`whileShown`), given back when it is removed. */
   readonly keyboard?: "never" | "onPress" | "whileShown";
-  /** Whether presses stop at it (`all`, the default) or go through to what is under it (`none`). */
-  readonly pointer?: "all" | "none";
+  /** Whether presses stop at it (`all`, the default), go through to what is under it (`none`),
+   *  or stop only at the elements inside it that take the pointer (`regions`: `takesPointer`),
+   *  going through elsewhere. */
+  readonly pointer?: "all" | "none" | "regions";
   /** The display it is on, by name; none: the main display. */
   readonly display?: string;
   /** The display server closed it (its display went away). */
@@ -55,10 +62,10 @@ export interface ShellSurfaceProps {
 //
 
 export const ShellSurface: FC<ShellSurfaceProps> = props => {
-  const { name, level, edge, align, offset, isSpaceReserved, thickness, keyboard, pointer, display, onClose, className, style, testID, children } = props;
+  const { name, level, edge, align, offset, isSpaceReserved, thickness, reservedThickness, keyboard, pointer, display, onClose, className, style, testID, children } = props;
 
   // Only what is given goes on the wire: the core takes a missing field as its default.
-  const given = { edge, align, offset, reserves: isSpaceReserved, thickness, keyboard, pointer, display };
+  const given = { edge, align, offset, reserves: isSpaceReserved, thickness, reservedThickness, keyboard, pointer, display };
   const shell = { name, level, ...Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined)) };
 
   return (

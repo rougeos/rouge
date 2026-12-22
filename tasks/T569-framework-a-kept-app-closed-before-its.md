@@ -5,7 +5,7 @@ status: done
 owner: app-launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:46Z
+updated: 2026-12-22T21:54Z
 ---
 
 ## Goal
@@ -97,6 +97,7 @@ Their guess, not confirmed: the window's close reaches the reconciler before the
   - Head and counts sent to the kit coordinator for the landing.
 - 2026-12-22T20:45Z checked: The fix, with the kept window state consistent after such a close
 - 2026-12-22T20:46Z done
+- 2026-12-22T21:54Z The follow-up fix is on main as 538f62e8: an app whose first render shows no window opens none (no flash of an empty window), and a window can start hidden. From run 51170974280, read by the coordinator: both architectures green, 0 failures; the three new early-close lines pass under both compositors.
 
 ## Result
 

@@ -138,6 +138,29 @@ if (!order) {
       assert.deepEqual(JSON.parse(r.out), { seen: want, shown: isShown, asked: wantAsked });
     });
   }
+  // A visible start whose first commit has no `<Window>` (the app reads its data first): the start
+  // window waits for the first `<Window>`, so nothing is asked of it before; a close made
+  // meanwhile is told to that `<Window>`, which opens closed; a launch after the close shows it.
+  for (const [o, want, isShown, wantAsked] of [
+    ["", [], true, []],
+    ["windowclosed", ["close"], false, []],
+    ["windowclosed,activate", ["activate"], true, [true]],
+  ]) {
+    test(`a first commit of nothing, then ${o || "no close"}, then a <Window>`, () => {
+      const r = run(o || "none", "null-first");
+      assert.equal(r.status, 0, r.err);
+      assert.deepEqual(JSON.parse(r.out), { seen: want, shown: isShown, asked: wantAsked });
+    });
+  }
+  // An app that wants no window for a visible start says so with `<Window isShown={false}>`: the
+  // start window is hidden once and not shown again, until a launch shows it.
+  for (const [o, wantAsked] of [["none", [false]], ["activate", [false, true]]]) {
+    test(`a visible start with <Window isShown={false}>, then ${o === "none" ? "nothing" : "an activate"}`, () => {
+      const r = run(o, "hidden");
+      assert.equal(r.status, 0, r.err);
+      assert.deepEqual(JSON.parse(r.out).asked, wantAsked);
+    });
+  }
   // The `<Window>` that was to be told removed before it told: nobody is told (no `<Window>` is
   // left), the launches go on, and one that shows the app opens one window.
   test("held activate,windowclosed,activate, the <Window> removed before it told", () => {
@@ -153,6 +176,32 @@ if (!order) {
 } else {
   // The window the start opened is shown (KIT_WINDOWLESS unset). The held events come at the
   // connection, in the first render(), before its first commit (as T569's trace has them).
+  if (style === "hidden") {
+    const Hidden = () => {
+      const [isShown, setShown] = useState(false);
+      useEffect(() => onLaunch(() => setShown(true)), []);
+      return h(Window, { isShown, onClose: () => seen.push("close") }, h("view", {}));
+    };
+    render(h(Hidden));
+    await turns();
+    if (order === "activate") send(JSON.stringify({ t: "launch", kind: "activate" }));
+    await turns();
+    process.stdout.write(JSON.stringify({ seen, shown, asked }) + "\n");
+    process.exit(0);
+  }
+  if (style === "null-first") {
+    render(null);
+    await turns();
+    for (const e of order === "none" ? [] : order.split(",")) {
+      if (e === "windowclosed") send(JSON.stringify({ t: "windowclosed" }));
+      else send(JSON.stringify({ t: "launch", kind: e }));
+    }
+    await turns();
+    render(h(App));
+    await turns();
+    process.stdout.write(JSON.stringify({ seen, shown, asked }) + "\n");
+    process.exit(0);
+  }
   if (style === "files") {
     filesOpen();
     onLaunch(filesHandler);

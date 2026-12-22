@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:11Z
+updated: 2026-12-22T22:10Z
 ---
 
 ## Goal
@@ -208,3 +208,30 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - Unchanged and already told to the owner: a client can tell from its frame timing when something behind it changes; the reader adds roughly where, and how much of it windows in front cover. No pixel reaches a client.
   - The coordinator's ruling, since a second failed look questions the design: the scheduling gets smaller, not more fixes. No rotation (the shell's pieces, the focused window, then front to back, at most 64; the rest drawn without and costing nothing); no turns per client (oldest owed first); the whole per-frame transition a pure function, tested by simulating frames on random arrangements with the reader's as named cases. One limit is accepted and written down: an app with 64 material surfaces in front of a window denies that window its blur while they stay there, the shell and the focused window excepted.
 - 2026-12-22T21:11Z Second look (reader two) on the readers' round: do not merge as it is. S3 to S6 and C2 gone; S1, S2 not (past 64 materials: the rotation), N1 to N6 new. The coordinator changed the design to a smaller one (#3103): no rotation (taking part a pure function of the scene: shell, focused, front to back, 64), no turns by client, the whole frame's transition pure (step), simulated frames in the tests; N3, N4, N6, C1 fixed in it; README limits for N2 and N5. The app half parked.
+- 2026-12-22T21:16Z App job 20261222-210448-f3b2 (parked half, 6c0c2b65c, the renderer with the proposed patch): it built; backend unit tests 3 passed.
+  - Failed, to diagnose when the half is unparked: clippy on backend-rune exit 101; material resized-no-stale at scale 1 (229 at rest against 253 seen); divided occludes (the stats did not move between the two reads); jump declared (panel and content read the same colour) and a TypeError in the check itself.
+  - Passed: told, translucent, drawn, opaque-none, off-opaque, off-opaque-region, on-again, resized, divided two and opaque, at both scales; resized-no-stale at scale 2.
+  - The job grew slot 1's debug target by about 15 GB (path crates, incremental); the coordinator's rule since: CARGO_INCREMENTAL=0, release, own outputs removed, no such job without telling first.
+- 2026-12-22T21:17Z The agent corrected one point of the coordinator's smaller design before building it: within one claim the blurs go back to front, not front to back. Front to back blurs a front material before those behind it, which makes it stale again: 64 stacked full-output materials would ask for some 500 frames; back to front each is blurred once and the frames end after 32. The order between claims (oldest first) is unchanged.
+- 2026-12-22T21:31Z The smaller scheduler (#3103, #3122, #3134) written and pushed, 1dca96d86 [skip ci]:
+  - schedule.rs: taking_part (the shell, the focused window, then front to back, 64) and step(state, scene), pure; simulated frames over random scenes and the named cases.
+  - blur.rs: the prepass observes, calls step, carries out its actions back to front; a new picture per blur on OpenGL ES.
+  - C1 o·(1 − Π(1 − cᵢ)) on both painters, every part in one pass on OpenGL ES; N3, N4 (once a streak, failure everywhere told), N6 caps, AtomicBool.
+  - README security note: the 64-surface limit (N2) and the timing note (N5).
+  - Job 20261222-213114-c300 started (build, tests, the materials step, clippy).
+- 2026-12-22T21:35Z Job 20261222-213114-c300 on 1dca96d86: built; the materials step 108 passed, 0 failed, both painters (the new case of a failure everywhere included).
+  - Unit tests 20 of 21: the random scenes found a material owed whose backdrop went back to what its picture shows (a raise and back), blurred with nothing changed. The rule is now: such a one is kept and owed no more (header said so).
+  - clippy: four (an unused import, an unused field, an unused test helper, a type to name).
+  - Fixed in 940a38450; job 20261222-213455-c6b6 started.
+- 2026-12-22T21:36Z Job 20261222-213455-c6b6 at 940a38450 passed: unit tests 21 of 21, the materials step 108 passed 0 failed on both painters at 1, 2 and 1.5, clippy clean. The diff of schedule.rs and the prepass sent to the coordinator for the call on one more outside look.
+- 2026-12-22T21:39Z The smaller scheduler is built (two pure functions, frames simulated in its tests) and its remote job passed: 21 unit cases, the materials step 108 of 108 on both painters, clippy clean. The simulation found one fault of the rules before anyone else did (a surface blurred again after a raise and back, with nothing changed), now fixed.
+  - The coordinator read the scheduler and the prepass and found two things before the outside look:
+  - memory had no priority: pictures are kept up to four screens' worth, and once that is full (five or six large overlapping translucent windows, ordinary use) the next surface to need one, the window just opened or the bar, was drawn without for as long as the others stayed. Room is now given in the same order as taking part: the shell's, the focused window's, then front to back; the ones furthest back are drawn without.
+  - 'the blur fails everywhere' was for the compositor's life after 16 failures in a row; it now tries again after 10 s, doubling to 5 minutes.
+  - Then the outside look, once.
+- 2026-12-22T21:43Z The coordinator's reading of 940a38450 (#3164): room for pictures had no order (a window opened focused could be drawn without behind five large ones), and a failure everywhere was for ever.
+  - Tests written first, run on fd604ffbb (job 20261222-214205-0def): a_window_opened_focused_has_room_first FAILED (the new one drawn without while the one furthest back held a picture), and the random scenes FAILED on the same assertion. Seen to fail before the fix.
+  - The fix: room given in the taking-part order; a failure everywhere tried again after 10 s, doubling to 5 minutes.
+- 2026-12-22T21:45Z Fix pushed, 1e33aefd4 [skip ci]: room for pictures in the taking-part order (step, before the claims; the entry passes that trimmed kept and owed pictures and the wants loop's no-room branch can no longer fire and are gone); a failure everywhere tried again after 10 s, doubling to 5 minutes (Retry in blur.rs, instants as inputs, its unit case), clients told when it is back; set_material retry_ms for the check. README and section 8 state the limit as it is. Job 20261222-214518-2bb5 started: build, tests, materials, clippy and the whole headless check.
+- 2026-12-22T22:10Z Job 20261222-214518-2bb5 at 1e33aefd4: unit tests 23 of 23; the materials step 105 passed, 2 failed (the new failing-everywhere case on both painters: no try while off, because materials off for a failure left the scene, so the retry had nothing to try); clippy one (a field set after Default). The whole check ran (1423 s) but its lines were lost to set -e in my script.
+  - Fixed in 3baecf504: off for a failure, the materials stay in the scene, drawn as nothing. Script fixed. Job 20261222-220952-0442 started.
