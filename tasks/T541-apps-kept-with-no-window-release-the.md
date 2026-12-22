@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:32Z
+updated: 2026-12-22T18:46Z
 ---
 
 ## Goal
@@ -76,3 +76,12 @@ An app that is kept for hours with no window (Files, by design) should hold what
 - 2026-12-22T18:32Z Its run was cancelled while it waited in the queue (about 20 jobs at once for the whole repository, eight runs waiting). It is checked with three other landings in one run on a combined branch (kit/train-1222a, run 51137026675), which the coordinator reads and lands from.
 - 2026-12-22T18:32Z The workflow proof of the reconciler fix moved to the coordinator's train kit/train-1222a (run 51137026675), which carries kit/t541-forget at 88da4703. The coordinator cancelled the branch's own run and reads the train's run itself.
   - A run on kit/t541-release-tree was started by my merge push ff478268, which lacked [skip ci]. The coordinator cancelled it, and every push there now carries [skip ci].
+- 2026-12-22T18:45Z The block is named: kit-core's Tree.nodes, a HashMap<NodeId, Node> (jobs 5 and 6, runs 20261222-182833-68e9 and 20261222-183541-6ebf).
+  - Job 5 found what points into the block: one word in the main heap, then the words 0x1fff, 0x1ba7, 0 and a random hash key. That is a hashbrown table of 8,192 buckets (mask 8,191) holding 0 items, with 7,079 inserts left before it next grows.
+  - Its control bytes start 28,377,088 bytes into the block, so 3,464 bytes a bucket. Job 6 measured size_of::<(NodeId, Node)>() = 3,464 (Node 3,456, Props 3,360).
+  - 4,096 buckets give 13,862 kB and 8,192 give 27,720 kB: the two sizes seen.
+  - The first word is the key of a removed entry, a node id, which is why it grows by the nodes made at each open.
+  - So it is ours, not the renderer's. A map never shrinks, so it keeps room for the largest tree ever shown; the tombstones of removed nodes make it grow once at a random cycle. Bounded, not a leak.
+  - The core's own counts stay right (0 nodes after a close); only the table's capacity is kept.
+- 2026-12-22T18:46Z The native 14 MB block is named: the core tree's own map of nodes. Each entry is 3,464 bytes, the node's props stored inline being 3,360 of them; the map never shrinks, so it keeps room for the largest tree ever shown, and it grew once when removed entries' marks filled it. Proven from the block's size (4,096 and 8,192 buckets give exactly the 13.9 and 27.7 MB seen), the one pointer into it, and the measured size of an entry.
+  - Ruled: when the tree is empty the map is replaced by an empty one, and memory is given back to the system after the last window's close (3.7 ms, no cost to the next open), now; the node boxed in the map next, on a measurement of frame times; the props' own size is a task of its own (T566).
