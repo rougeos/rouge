@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:21Z
+updated: 2026-12-22T06:57Z
 waiting: the owner
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
@@ -89,3 +89,8 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - shell: 15 PASS on both.
   - Reported to kit-coordinator for landing.
 - 2026-12-22T06:21Z Feed kit side: merged origin/main into kit/t431-feed-kit (65fa883c; conflicts in the shards, the parts list and changes.md, resolved with main's shards and shell-feed beside shell). The shard guard passes (50 parts in 3 shards). Run with [painter] [x86_64] started by the push.
+- 2026-12-22T06:57Z Feed kit side: kit/t431-feed-kit 65fa883c (main merged): run 50989266834 green, x86_64 included.
+  - shell-feed: 23 PASS on each architecture.
+  - painter: 43 PASS against our compositor with the new renderer pin.
+  - shell: 15 PASS on each.
+  - Reported to kit-coordinator for landing.

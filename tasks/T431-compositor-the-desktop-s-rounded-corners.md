@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:16Z
+updated: 2026-12-22T06:58Z
 ---
 
 ## Goal
@@ -120,3 +120,6 @@ And one thing a bar needs: which window has the focus (its app and its title), g
 - 2026-12-22T06:16Z The compositor's side is on main as 649c1e10: the rounded desktop corners and the focus feed, from head fef4bd76 on desktop run 50987015853, read by the coordinator (132 corner lines and 50 feed lines pass, none fail, on both renderers).
   - The feed's other end, the framework's launcher and the function a piece reads it with, is on its own branch with its run in progress; the second item is ticked when that lands and the bar reads it.
   - Found on the way and made its own task (T441): the keyboard is left on no window when an app goes away with a menu open.
+- 2026-12-22T06:58Z The feed's launcher side is on main as af6b2bfe, from head 65fa883c on run 50989266834, read by the coordinator: the feed's own 23 lines pass on both architectures, the painter's 43 against our compositor, the shell's 15 on both.
+  - A piece that declares it reads the feed gets it from one call; every other app gets nothing. A child of a piece inherits neither descriptor.
+  - Left: the menu bar reading it (T430's branch), and the owner's words on the corners' radius.
