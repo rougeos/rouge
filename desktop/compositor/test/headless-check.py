@@ -10597,8 +10597,11 @@ def materials(renderer, target, work):
             p("material popup commit")
             ok, got = becomes(w["x"] + 180, w["y"] + 130, over(LIGHT, saturate(BG)))
             if not ok:
-                print(f"    NOTE {name}: popup: window {w}, its center {px(w['x'] + 60, w['y'] + 60)}, "
-                      f"stats {stats()}, windows {ask(ctl, {'cmd': 'windows'})['windows']}", flush=True)
+                rows = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+                grid = [[pixel(rows, round((w["x"] + gx) * scale), round((w["y"] + gy) * scale)) for gx in range(140, 330, 20)]
+                        for gy in range(90, 230, 15)]
+                print(f"    NOTE {name}: popup: window at {w['x']},{w['y']}, the popup at +170,+120 120x80; "
+                      f"pixels from +140,+90 every 20 across, 15 down: {grid}; stats {stats()}", flush=True)
             check(ok, f"{name}: a popup's material: {got} ({r}) (popup)")
             p.close()
             probes.remove(p)

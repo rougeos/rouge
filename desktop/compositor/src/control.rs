@@ -130,7 +130,9 @@ enum Request {
     /// "on" or "off" (blur.rs, `Cache::freeze`).
     SetMaterial { on: bool, freeze: Option<String> },
     Windows,
-    Picture,
+    /// The output's last frame as a PNG; `rect` (x, y, width, height in pixels): only that part
+    /// of it, cut to the output (a check sampling frames quickly).
+    Picture { rect: Option<[i32; 4]> },
     Frames,
     /// Each output's scale, its default and why.
     Scale,
@@ -557,7 +559,7 @@ fn pump(conn: &Shared, state: &mut Comp) {
     };
     let line = String::from_utf8_lossy(&line);
     let (answer, payload) = match serde_json::from_str::<Request>(line.trim()) {
-        Ok(Request::Picture) if state.control_picture_busy => {
+        Ok(Request::Picture { .. }) if state.control_picture_busy => {
             (json!({"ok": false, "error": "busy: another picture is being sent"}), None)
         }
         Ok(req) => handle_request(state, req),
@@ -1108,9 +1110,21 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 None => json!({"ok": false, "error": "no such window"}),
             }
         }
-        Request::Picture if !state.backend.is_active() => json!({"ok": false, "error": "the session is paused"}),
-        Request::Picture => {
-            match state.picture().and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
+        Request::Picture { .. } if !state.backend.is_active() => json!({"ok": false, "error": "the session is paused"}),
+        Request::Picture { rect } => {
+            let cut = |(w, h, data): (u32, u32, Vec<u8>)| -> (u32, u32, Vec<u8>) {
+                let Some([x, y, cw, ch]) = rect else { return (w, h, data) };
+                let (x0, y0) = (x.clamp(0, w as i32) as usize, y.clamp(0, h as i32) as usize);
+                let (x1, y1) = (x.saturating_add(cw).clamp(0, w as i32) as usize, y.saturating_add(ch).clamp(0, h as i32) as usize);
+                let (cw, ch) = (x1.saturating_sub(x0), y1.saturating_sub(y0));
+                let mut out = Vec::with_capacity(cw * ch * 4);
+                for row in y0..y0 + ch {
+                    let at = (row * w as usize + x0) * 4;
+                    out.extend_from_slice(&data[at..at + cw * 4]);
+                }
+                (cw as u32, ch as u32, out)
+            };
+            match state.picture().map(cut).and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
                 Err(e) => json!({"ok": false, "error": e}),
                 Ok((w, h, png)) => {
                     return (json!({"ok": true, "width": w, "height": h, "bytes": png.len()}), Some(png));
