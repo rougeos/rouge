@@ -41,6 +41,11 @@
 // table's (`bind`), which the table sets in the commit that carries the new width
 // (`native.setValue`); the core lays the built rows out again in that frame, header and rows
 // together.
+//
+// Filled icons (owner, 2026-12-22, T484: "Let's try with filled icons in the full content list
+// maybe?"; T521): a column with `isIconFilled` draws its icons as their filled twins, in the 16 pt
+// box and the ink the outline takes, as `Icon` draws a filled glyph; a glyph with no twin keeps
+// its outline. One choice for the column, a constant of the row's template.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronUp } from "@rouge-kit/icons";
 import { native, TemplateList, type AdjustEvent, type HostNode, type KeyDownEvent, type TrackEvent } from "@rouge-kit/react";
@@ -74,6 +79,9 @@ export interface TableColumn<T> {
   readonly isSortable?: boolean;
   /** An icon before the cell's text (the first column only: a file's or a folder's icon). */
   readonly icon?: (row: T) => IconData;
+  /** The column's icons are drawn as their filled twins, in the same place, size and ink as the
+   *  outline; a glyph that has no filled twin keeps its outline. Default: the outline. */
+  readonly isIconFilled?: boolean;
   /** The separator at the column's end can be dragged to change its width (`onColumnResize`).
    *  Needs `width`, which the app then keeps: the table stores nothing. Not the last column,
    *  which has no separator at its end. */
@@ -658,6 +666,8 @@ export function Table<T>(props: TableProps<T>) {
   const look = useSelectionLook(ownLook, "list");
   const family = selectionFamily(look, isFocused);
   const iconOf = cols[0]?.icon;
+  // The same for every row: a constant of the template's icon, not a field of the records.
+  const isIconFilled = !!cols[0]?.isIconFilled;
 
   // The template's handlers are captured once: they reach the current props through this.
   const open = useRef(onOpen);
@@ -925,7 +935,7 @@ export function Table<T>(props: TableProps<T>) {
                         const Soft = c.isNumeric ? CellNumberSecondary : CellTextSecondary;
                         return (
                           <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>
-                            {i === 0 && iconOf ? <CellIcon role="none" $ink={r.ink.is(...ROW_INKS)}><Glyph glyph={r.g0} stroke={1.75} /></CellIcon> : undefined}
+                            {i === 0 && iconOf ? <CellIcon role="none" $ink={r.ink.is(...ROW_INKS)}><Glyph glyph={r.g0} filled={isIconFilled} stroke={1.75} /></CellIcon> : undefined}
                             {c.tone === "secondary"
                               ? <Soft style={lower} $tone={r.tone.is(...TONES)}>{(r as any)[CELLS[i]!]}</Soft>
                               : <T style={lower}>{(r as any)[CELLS[i]!]}</T>}

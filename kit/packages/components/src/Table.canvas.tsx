@@ -3,7 +3,7 @@
 import { useMemo, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
-import { fileText, folder, image, music, video } from "@rouge-kit/icons";
+import { file, fileImage, fileMusic, fileSpreadsheet, fileText, folder, image, music, video, type Icon as IconData } from "@rouge-kit/icons";
 import { Table, type TableColumn, type TableSort } from "./table.tsx";
 import type { ForcedState } from "./preview.tsx";
 import { List, type ListItem } from "./list.tsx";
@@ -18,6 +18,7 @@ import { Toolbar, ToolbarTitle } from "./toolbar.tsx";
 //
 
 type File = { id: string; name: string; kind: string; size: number; modified: string; stamp: number; locked?: boolean };
+type Item = { id: string; name: string; kind: string; size: string; icon: IconData };
 
 //
 // Constants.
@@ -97,6 +98,29 @@ const resizableColumns = (w: ResizeWidths): TableColumn<File>[] => [
 
 // The focus ring and the selection's look (T164; this was the compare entry "where the focus ring
 // goes", never put to the owner: the owner's rule answers it for the accent).
+// Filled icons (T521): folders and files whose glyphs have a filled twin, and three file kinds
+// whose glyphs have none (the image, the audio and the spreadsheet), which keep their outlines.
+const ITEMS: Item[] = [
+  { id: "projects", name: "Projects", kind: "Folder", size: "--", icon: folder },
+  { id: "receipts", name: "Receipts", kind: "Folder", size: "--", icon: folder },
+  { id: "notes", name: "Meeting Notes", kind: "Document", size: "14 KB", icon: fileText },
+  { id: "figures", name: "Quarterly Figures", kind: "Spreadsheet", size: "88 KB", icon: fileSpreadsheet },
+  { id: "harbor", name: "Harbor at Dusk", kind: "PNG Image", size: "2.4 MB", icon: fileImage },
+  { id: "theme", name: "Opening Theme", kind: "MP3 Audio", size: "6.1 MB", icon: fileMusic },
+  { id: "untitled", name: "Untitled", kind: "Plain Text", size: "1 KB", icon: file },
+];
+const itemColumns = (isIconFilled: boolean): TableColumn<Item>[] => [
+  { id: "name", title: "Name", value: (f) => f.name, icon: (f) => f.icon, isIconFilled },
+  { id: "kind", title: "Kind", value: (f) => f.kind, width: 100, tone: "secondary" },
+  { id: "size", title: "Size", value: (f) => f.size, width: 70, isNumeric: true, tone: "secondary" },
+];
+const ICON_CASES = [
+  { look: "fill", isFocused: true, caption: "Fill, Focused" },
+  { look: "accent", isFocused: true, caption: "Accent, Focused" },
+  { look: "tint", isFocused: true, caption: "Tint, Focused" },
+  { look: "accent", isFocused: false, caption: "Accent, Not Focused" },
+] as const;
+
 const RING_CASES = [
   { look: "fill", sel: true, caption: "Gray: the Ring on the Keyboard's Row" },
   { look: "accent", sel: true, caption: "Accent: No Ring, the Accent Shows the Focus" },
@@ -118,6 +142,13 @@ interface FilesTableProps {
   readonly look?: "fill" | "accent" | "tint";
   readonly forceState?: ForcedState[];
   readonly testID?: string;
+}
+
+interface IconTableProps {
+  readonly isIconFilled: boolean;
+  readonly look: "fill" | "accent" | "tint";
+  readonly isFocused: boolean;
+  readonly testID: string;
 }
 
 //
@@ -319,6 +350,17 @@ const FramedBox = tiwi.view`
   h-[200px]
 `;
 
+const IconBox = tiwi.view`
+  flex
+  flex-col
+  w-[340px]
+  h-[208px]
+`;
+
+const IconNote = tiwi(Note)`
+  w-[1408px]
+`;
+
 //
 // Component.
 //
@@ -350,6 +392,16 @@ const ResizableTable: FC = () => {
       <Readout testID="table-resize-widths">{`Name ${widths.name} pt, Date Modified ${widths.modified} pt, Size ${widths.size} pt (at most 160), Kind takes the rest`}</Readout>
       <ResizeNote>Drag the separator at a column's end (a 7 pt zone around it, the column-resize cursor over it and through the drag): the column follows the pointer, the columns after it move, the ones before keep their widths. The widths above are this entry's state: the table reports every change and draws what it is given, so it keeps nothing. A column stops at its title and sort mark, Size at 160, and Name where Kind would go below its own minimum: the table does not scroll sideways. 10,000 rows: the rows follow the header in the same frame without being rendered again.</ResizeNote>
     </Stack3>
+  );
+};
+
+/** A small files table, its first column's icons filled or outlined. */
+const IconTable: FC<IconTableProps> = props => {
+  const { isIconFilled, look, isFocused, testID } = props;
+  const columns = useMemo(() => itemColumns(isIconFilled), [isIconFilled]);
+  return (
+    <Table label="Files" rows={ITEMS} rowKey={(f) => f.id} columns={columns} defaultSelected={["receipts", "notes"]} look={look}
+      isFramed forceState={isFocused ? ["focus"] : undefined} testID={testID} />
   );
 };
 
@@ -489,3 +541,21 @@ export const TableEdges = entry("Table: edges", () => (
     </FramedSide>
   </Edges>
 ), { group: "Components/List and Table", size: "content", padding: 24, background: "sunken" });
+
+export const TableFilledIcons = entry("Table: filled icons", () => (
+  <Preview>
+    <Stack3>
+      <IconNote>A column with isIconFilled draws its icons as their filled twins, in the outline's place, size and ink: secondary at rest, the selection's ink on a selected row. A glyph with no filled twin keeps its outline (the spreadsheet, the image and the audio file here). Above filled, below the same tables with outlines; focused from the keyboard, then the accent unfocused.</IconNote>
+      {[true, false].map((isIconFilled) => (
+        <Row4 key={String(isIconFilled)}>
+          {ICON_CASES.map((c) => (
+            <Labeled key={c.caption}>
+              <Caption>{`${isIconFilled ? "Filled" : "Outline"}: ${c.caption}`}</Caption>
+              <IconBox><IconTable isIconFilled={isIconFilled} look={c.look} isFocused={c.isFocused} testID={`tfi-${isIconFilled ? "filled" : "outline"}-${c.look}${c.isFocused ? "" : "-rest"}`} /></IconBox>
+            </Labeled>
+          ))}
+        </Row4>
+      ))}
+    </Stack3>
+  </Preview>
+), { group: "Components/List and Table", size: [1480, 600] });

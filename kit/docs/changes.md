@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **New. A table's icon column can draw its icons filled** (T521; `table.tsx`, `TableColumn`).
+  - Set `isIconFilled: true` on the column that has `icon` (the first): its icons are drawn as
+    their filled twins, in the outline's place, size and ink, on a selection too. A glyph with no
+    filled twin keeps its outline. Without it nothing changes. Canvas: "Table: filled icons".
+
 - **New. A text area corrects a typing slip on Linux** (T343; D216, D221;
   `crates/autocorrect/README.md`).
   - By default a `TextArea` corrects (`spelling="correct"`), a `TextInput` only marks misspelled
