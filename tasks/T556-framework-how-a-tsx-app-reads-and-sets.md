@@ -5,7 +5,7 @@ status: in-progress
 owner: painter agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:55Z
+updated: 2026-12-22T19:12Z
 ---
 
 ## Goal
@@ -24,7 +24,7 @@ What is not known: what Settings needs first (the apps coordinator's list), what
 
 ## Done when
 
-- [ ] A short written study: the three ways against the bar's four values and Settings' first screens, with measured start time and memory where a prototype is cheap, and what a sandboxed app may reach, from the OS coordinator
+- [x] A short written study: the three ways against the bar's four values and Settings' first screens, with measured start time and memory where a prototype is cheap, and what a sandboxed app may reach, from the OS coordinator
 - [ ] The coordinator's recommendation; a question to the owner only if it touches D224
 - [ ] Placed before the bar's volume step (T555 step 2) and told to the apps coordinator
 
@@ -62,3 +62,8 @@ What is not known: what Settings needs first (the apps coordinator's list), what
   - Memory: the measure's private total counted the Node binary's pages when no other Node ran; the anonymous private memory (Private_Dirty) is the one to read, and the module's adds less than the spread between runs (about 1.5 MB).
   - The volume's monitor, three times: 0 wakeups at rest each time; 0.9, 0.9 and 2.8 MB private.
   - One more short job (20261222-185544-90be) measures the baseline with a stand-in package of the same shape, so that 'an app that asks for neither' is compared with like.
+- 2026-12-22T19:12Z The study is written: kit/docs/proposals/system-values.md on kit/t556-system-values, head 4a845e5f ([skip ci]).
+  - Fifth job (20261222-185544-90be): an app that imports the package and asks for nothing, against a baseline that imports a stand-in of the same shape, seven runs each: no module mapped, no child, no thread more, 0 wakeups, memory inside the baseline's own spread.
+  - Recommendation: the second way, one helper of ours per family of values (power, sound first), on the D-Bus library's Tokio runtime, behind one typed interface that the author's controller hooks read; D224 is not touched, so no question for the owner.
+  - The prototypes stay throwaway under build/t556; the slots' build/t556 entries are kept until the coordinator has read the numbers.
+- 2026-12-22T19:12Z checked: A short written study: the three ways against the bar's four values and Settings' first screens, with measured start time and memory where a prototype is cheap, and what a sandboxed app may reach, from the OS coordinator

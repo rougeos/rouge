@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:09Z
+updated: 2026-12-22T19:10Z
 ---
 
 ## Goal
@@ -99,3 +99,4 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - So the fix keeps 14 MB less at the first close and about 27 MB less at the 30th. The 30 cycles take 4.0 s.
   - The verdict line cut the native figures off, so they now print on a line of their own. Job 8 (run 20261222-190641-8f4a) samples every 5 cycles to 60 to find where the remaining growth goes.
 - 2026-12-22T19:09Z The reconciler's fix landed on main as 6ff61289 from the combined run (the unit test 'unmounting the whole tree forgets every host node' passes on both architectures). The native cuts go on.
+- 2026-12-22T19:10Z The apps side measured Files (1,000 entries, 60 closes) before and after the reconciler fix, same native build: the worker's heap at the end fell from 63.1 to 28.1 MB, but the process's private memory still rose from 59.8 to 253.8 MB (before: 56.3 to 260.9), about 3.2 MB a close, not leveling. The block named so far (the core's node map) is bounded at 27.7 MB at most, so it does not explain this. Ruled: cut 1 with the trim is measured against this case before anything else; if the growth remains, the cause is not named and a heap profile between closes 10 and 30 comes next.
