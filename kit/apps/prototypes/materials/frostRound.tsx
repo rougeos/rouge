@@ -11,7 +11,7 @@ import { useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { t, Tr, type Text } from "@rouge-kit/intl";
 import { Button, Column, Row, SegmentedControl } from "@rouge-kit/components";
-import { FROST_LOOKS, FROST_PHRASES, FROST_START, frostPaint, frostValues, type FrostLook, type FrostTunings, type FrostView, type FrostValues } from "./frost-round.ts";
+import { FROST_LOOKS, FROST_PHRASES, FROST_START, FROST_TUNED, frostPaint, frostValues, liftOf, liftTone, type FrostLook, type FrostTunings, type FrostView, type FrostValues } from "./frost-round.ts";
 import { FrostSlider } from "./frostSlider.tsx";
 import { FrostScene } from "./frostScene.tsx";
 import { FrostMenu } from "./frostMenu.tsx";
@@ -79,7 +79,7 @@ export const FrostRound: FC<FrostRoundProps> = props => {
   const { defaultLook, defaultView } = props;
   const [look, setLook] = useState(defaultLook);
   const [view, setView] = useState(defaultView);
-  const [tunings, setTunings] = useState<FrostTunings>(FROST_START);
+  const [tunings, setTunings] = useState<FrostTunings>(FROST_TUNED);
 
   const candidate = look === "today" ? undefined : look;
   const isToday = candidate === undefined;
@@ -93,6 +93,11 @@ export const FrostRound: FC<FrostRoundProps> = props => {
   // The tint's slider moves the light value; the dark one keeps its distance from it, as measured.
   const onTint = (light: number) => tune((v, start) => ({ ...v, tint: { l: light, d: clamp(light + start.tint.d - start.tint.l) } }));
 
+  // The dark tone's slider lifts (or deepens) the dark tint's color from material.ts's.
+  const onDarkTone = (lift: number) => tune((v, start) => ({ ...v, base: { ...v.base, d: liftTone(start.base.d, lift) } }));
+
+  const darkTone = current.base.d;
+  const darkLift = candidate === undefined ? 0 : liftOf(darkTone, FROST_START[candidate].base.d);
   const tintLight = Math.round(current.tint.l * 100);
   const tintDark = Math.round(current.tint.d * 100);
   const blur = current.blur;
@@ -112,6 +117,8 @@ export const FrostRound: FC<FrostRoundProps> = props => {
           isDisabled={isToday} testID="frost-blur" onChange={(b) => tune((v) => ({ ...v, blur: b }))} />
         <FrostSlider label={t`Saturation`} reading={t`${saturation}×`} value={current.saturation} min={1} max={2.6} step={0.05}
           isDisabled={isToday} testID="frost-saturation" onChange={(s) => tune((v) => ({ ...v, saturation: s }))} />
+        <FrostSlider label={t`Dark tone`} reading={darkTone} value={darkLift} min={-16} max={48} step={1}
+          isDisabled={isToday} testID="frost-dark-tone" onChange={onDarkTone} />
         <Button size="small" isDisabled={isToday} testID="frost-reset" onPress={() => tune((_, start) => start)}>
           <Tr>Reset</Tr>
         </Button>

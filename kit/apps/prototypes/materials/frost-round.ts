@@ -69,6 +69,14 @@ export const FROST_START: FrostTunings = {
   h: values(MORE[4]!),
 };
 
+/** What the round starts from: the candidates as in material.ts, but G's dark tone a little
+ *  lighter (the owner, 2026-12-22: "in dark mode the base color is just a little too dark and can
+ *  blend with the content background"), #161616 to #222222. Reset goes back to material.ts's. */
+export const FROST_TUNED: FrostTunings = {
+  ...FROST_START,
+  g: { ...FROST_START.g, base: { ...FROST_START.g.base, d: liftTone(FROST_START.g.base.d, 12) } },
+};
+
 /** Each surface as it is drawn today: frosted-2 for the menu and the menu bar, frosted-1 for a
  *  bar that content scrolls under, and the opaque chrome tone for the sidebar. */
 const TODAY: Readonly<Record<FrostSurface, FrostValues>> = {
@@ -81,6 +89,16 @@ const TODAY: Readonly<Record<FrostSurface, FrostValues>> = {
 //
 // Paint.
 //
+
+/** `hex` (#rrggbb) with `by` added to each channel, kept within 0 to 255: the same hue, lighter
+ *  or darker. */
+export function liftTone(hex: string, by: number) {
+  const channel = (i: number) => Math.min(255, Math.max(0, parseInt(hex.slice(i, i + 2), 16) + by)).toString(16).padStart(2, "0");
+  return `#${channel(1)}${channel(3)}${channel(5)}`;
+}
+
+/** How much lighter `hex` is than `from`, by their first channel (as `liftTone` made it). */
+export const liftOf = (hex: string, from: string) => parseInt(hex.slice(1, 3), 16) - parseInt(from.slice(1, 3), 16);
 
 /** The values of `surface` under `look`: today's, or the candidate's as tuned. */
 export function frostValues(look: FrostLook, tunings: FrostTunings, surface: FrostSurface): FrostValues {
