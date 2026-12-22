@@ -231,7 +231,7 @@ jobs:
           echo "kit=true" >> "$GITHUB_OUTPUT"; echo "kit jobs: yes ($why)"
         else
           echo "kit=false" >> "$GITHUB_OUTPUT"
-          echo "kit jobs: no. Against $BASE this branch changes nothing of this workflow's paths ($n files changed, none here), so nothing is built or checked; a merge of main brings the other part's files into the push, which started this run. Start a run by hand to have it anyway."
+          echo "kit jobs: no. This branch changes $n file(s) against $BASE, none of them under this workflow's paths: nothing is built or checked. (A merge of main brings other parts' files into a push, and starts this run.) Start a run by hand to have it anyway."
         fi | tee -a "$GITHUB_STEP_SUMMARY"
         x86_64() {
           case "$1" in
