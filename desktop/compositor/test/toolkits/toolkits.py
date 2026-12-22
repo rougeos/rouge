@@ -256,6 +256,30 @@ def start_window(name, args, root, rt, work, url):
     return proc, positions, "toolkit-page"
 
 
+def toolkit_of(pid):
+    """The toolkit a client's processes have loaded, from the libraries mapped
+    in them (/proc/PID/maps of it and its children): how a compositor could
+    tell, from the client's pid alone, with no list of apps."""
+    marks = {"libgtk-4.so": "gtk4", "libgtk-3.so": "gtk3", "libQt6Quick.so": "qt-quick", "libQt6Widgets.so": "qt-widgets",
+             "libQt6Gui.so": "qt", "libxul.so": "firefox", "chromium-browser": "chromium", "libelectron": "electron",
+             "libwebkitgtk": "webkitgtk"}
+    found = set()
+    pids = [pid]
+    try:
+        pids += [int(p) for p in open(f"/proc/{pid}/task/{pid}/children").read().split()]
+    except OSError:
+        pass
+    for p in pids:
+        try:
+            text = open(f"/proc/{p}/maps").read()
+        except OSError:
+            continue
+        for mark, kit in marks.items():
+            if mark in text:
+                found.add(kit)
+    return sorted(found)
+
+
 def stop_window(proc):
     try:
         os.killpg(proc.pid, signal.SIGTERM)
@@ -285,9 +309,11 @@ def flick(sign, speed=3000.0, n=12, dt=0.010):
     return [(i * dt, {"dy": sign * speed * dt}) for i in range(n)]
 
 
-def glide(sign, v0=3000.0, tau=0.325, dt=FRAME, until=10.0):
+def glide(sign, v0=3000.0, tau=0.325, dt=FRAME, until=10.0, cut=None):
+    """Our glide as finger frames, from v0 down to `until`, or cut short
+    at `cut` seconds by a touch, at speed."""
     frames, t = [], 0.0
-    while v0 * math.exp(-t / tau) > until:
+    while v0 * math.exp(-t / tau) > until and (cut is None or t < cut):
         v = v0 * math.exp(-t / tau)
         t += dt
         frames.append((t, {"dy": sign * v * dt}))
@@ -345,7 +371,25 @@ def cases(sign):
         "held-stop-vertical": chain(flick(s), glide(s), zeros(), 0.2, stops("vertical")),
         "held-stops-apart": chain(flick(s), glide(s), zeros(), 0.2, stops("apart")),
         "held-bare": chain(flick(s), glide(s), FRAME, stops("vertical")),
+        # A touch stops our glide at speed (about 1,400 pt/s): the frames stop.
+        "caught": chain(flick(s), glide(s, cut=0.25), zeros(), 0.2, stops("together")),
+        "caught-no-zeros": chain(flick(s), glide(s, cut=0.25), 0.2, stops("together")),
+        "caught-no-gap": chain(flick(s), glide(s, cut=0.25), zeros(), stops("together")),
+        "caught-gap-100": chain(flick(s), glide(s, cut=0.25), zeros(), 0.1, stops("together")),
+        "caught-zeros-only": chain(flick(s), glide(s, cut=0.25), zeros(), FRAME, stops("vertical")),
+        "caught-bare": chain(flick(s), glide(s, cut=0.25), FRAME, stops("vertical")),
+        # The client late: the last frames at speed and the zeros arrive at once.
+        "caught-bunched": chain(flick(s), glide(s, cut=0.2), [(0.001 * (i + 1), {"dy": s * 1500 * FRAME}) for i in range(4)]
+                                + [(0.006 + 0.001 * i, {"dy": 0.0}) for i in range(3)], 0.2, stops("together")),
+        "caught-bunched-no-gap": chain(flick(s), glide(s, cut=0.2), [(0.001 * (i + 1), {"dy": s * 1500 * FRAME}) for i in range(4)]
+                                       + [(0.006 + 0.001 * i, {"dy": 0.0}) for i in range(3)], 0.003, stops("together")),
+        # The same 100 points from another source.
+        "distance-continuous": chain([(i * 0.010, {"dy": s * 4.0, "source": "continuous"}) for i in range(25)], 0.4,
+                                     [(0.0, {"stop_x": True, "stop_y": True, "source": "continuous"})]),
     }
+
+
+args_scale = 1.0
 
 
 def run_case(ctl, positions, frames, stop_at, settle=2.5):
@@ -362,11 +406,13 @@ def run_case(ctl, positions, frames, stop_at, settle=2.5):
             time.sleep(min(0.002, t0 + off - now))
         req = {"cmd": "test_axis", "source": "finger"}
         req.update(frame)
+        if args_scale != 1.0 and "dy" in req:
+            req["dy"] = req["dy"] * args_scale
         answer = ctl.ask(req)
         if not answer.get("ok"):
             raise RuntimeError(f"test_axis refused: {answer}")
         if "dy" in frame:
-            sent += frame["dy"]
+            sent += req["dy"]
             sent_rows.append((time.monotonic(), sent))
     t_stop = t0 + (stop_at if stop_at is not None else frames[-1][0])
     time.sleep(max(0.0, t_stop + settle - time.monotonic()))
@@ -424,6 +470,8 @@ def main():
     ap.add_argument("--firefox-pref", action="append", default=[])
     ap.add_argument("--env", action="append", default=[])
     ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--correct", action="append", default=[],
+                    help="toolkit=factor: what is sent to that toolkit is divided by it (a correction by toolkit)")
     args = ap.parse_args()
     root = os.path.abspath(args.root)
     work = tempfile.mkdtemp(prefix="toolkits-")
@@ -448,6 +496,11 @@ def main():
                 time.sleep(1.0)
                 print(json.dumps({"toolkit": name, "version": positions.ready, "start_s": round(time.monotonic() - t_start, 2),
                                   "window": {k: win[k] for k in ("x", "y", "width", "height", "app_id")}, "motion": motion}), flush=True)
+                global args_scale
+                corrections = dict(kv.split("=") for kv in args.correct)
+                args_scale = 1.0 / float(corrections.get(name, 1.0))
+                maps = toolkit_of(proc.pid)
+                print(json.dumps({"toolkit": name, "known_by_its_libraries": maps}), flush=True)
                 sign = 1
                 for case in args.cases.split(","):
                     for rep in range(args.repeat):
