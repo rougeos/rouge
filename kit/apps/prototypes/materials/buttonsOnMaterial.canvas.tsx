@@ -2,7 +2,7 @@
 // "Let's do a test of a new style of button just for when used on transclucent material that has
 // a solid white background. Maybe even raised a little (like the segmented selected state), and
 // have a canvas show it with the files app."). The Files window with its chrome in the desktop's
-// material (materialsDesktop.tsx, candidate A) over a light and a dark part of a wallpaper, and under it a
+// material (materialsDesktop.tsx, the theme's material, T061) over a light and a dark part of a wallpaper, and under it a
 // strip of buttons at each size and in every state, on the same material. The switch sets
 // ButtonSurfaceContext for this entry only; nothing else changes until the owner chooses.
 import { useState, type FC } from "react";
@@ -15,7 +15,7 @@ import {
 } from "@rouge-kit/components";
 import { Files } from "../files/files.tsx";
 import { FIXTURE, NOW } from "../files/fixture.ts";
-import { chromeMaterial } from "./desktop.ts";
+import { MATERIAL } from "./material.ts";
 import { Poster } from "./poster.tsx";
 
 //
@@ -122,7 +122,7 @@ const Controls = tiwi(Row)`
 
 export const ButtonsOnMaterial: FC = () => {
   const [surface, setSurface] = useState<ButtonSurface>("today");
-  const paint = chromeMaterial("a");
+  const paint = MATERIAL;
 
   const scene = (isDark: boolean) => (
     <Column className="gap-1.5">

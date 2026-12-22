@@ -1,11 +1,11 @@
 ---
 id: T541
 title: Apps kept with no window: release the closed window's host and tree
-status: queued
-owner: unassigned
+status: in-progress
+owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:59Z
+updated: 2026-12-22T18:17Z
 ---
 
 ## Goal
@@ -25,3 +25,37 @@ An app that is kept for hours with no window (Files, by design) should hold what
 ## Log
 
 - 2026-12-22T16:59Z Found while proving T486's first step (2026-12-22): asked for idle, a window the app has closed times out in 3 of 5 rounds at 4 CPUs, never at 2 CPUs, and not when the app's last batch is delayed 300 ms after the close. The agent's reading, not proven: a batch that lands while the window is being torn down leaves its host marked as having work that no frame will ever do. To measure with this task: whether a kept app in that state is at rest (no CPU, no frames).
+- 2026-12-22T17:44Z From T486's proof (2026-12-22, six rounds at 4 CPUs with the old check): a kept app whose closed window does not answer idle (1 round in 6: timed out after 5 s) is at rest all the same: under 10 ms of CPU in the 3 s after the close and in the 3 s after the wait, and its frame counter does not move over 6 s. So the fault is in the idle answer for a window the app has closed, not in the app.
+- 2026-12-22T17:46Z Raised to now, 2026-12-22: the apps side measured the Files app kept with no window (1,000 files, two watches): 36.2 MB of private memory before its first window, 50.8 MB after one open and close, 163.3 MB after thirty. About 4 MB a cycle, without bound.
+  - A lead from the Files agent, confirmed by the coordinator reading the reconciler on main: every host node is put in the reconciler's map of nodes when created, and only the root of a removed subtree is taken out of it (removeChild and removeChildFromContainer forget the child alone); the node's props, with their handlers and records, stay reachable for every descendant. React calls detachDeletedInstance for each host node of a deleted subtree, which today only releases image bytes.
+  - So this is not only the kept app: any subtree removed in any app leaves its descendants behind. How much of the 4 MB a cycle is this, and how much the renderer's own kept host, is to measure.
+- 2026-12-22T17:46Z assigned: performance agent
+- 2026-12-22T17:46Z started
+- 2026-12-22T17:46Z started
+- 2026-12-22T17:50Z The apps side's control run, 2026-12-22 (the test's inspection turned off, to rule the instrumentation out): the same growth, 51.0 MB of private memory after the first close and 160.3 MB after the thirty-first, unchanged after 4 s at rest. So the inspection is not the cause.
+  - The same run read the JavaScript heap: 12.9 MB before the first reopen, 23.1 MB before the thirtieth. So of about 109 MB of growth, about 10 MB is in JavaScript (the reconciler's map is there) and about 99 MB is native: the core's tree, the renderer's kept host, or what they hold (text, images, layers). The coordinator's reading: the reconciler's leak is real and the smaller part; the native side is where the measurement goes first.
+- 2026-12-22T17:54Z Branch kit/t541-release-tree, head ce2368af ([skip ci]); measuring job 20261222-175355-913d submitted.
+  - The lead holds, in the reconciler we pin (react-reconciler 0.34): after the commit, React visits each fiber of a deleted subtree and calls detachDeletedInstance for every host component in it, the root included. It is reached only through a parent's deletions, never for a node still mounted. removeChild sees the root alone. So the fix is to forget each node in detachDeletedInstance (commit 8b0d36f6).
+  - A message for an id that is gone: the handler's lookup returns at once. The one exception is 'rows', which is answered so that a frame waiting for rows does not hang. Nothing else reads the map.
+  - The core's tree deletes a removed subtree recursively, with its inputs, rows, lists and arrangements. Reading it shows no table that keeps the removed nodes.
+  - New counters: stats.nodes (the reconciler's map), and an inspect op 'memory' with the core's tables, the backend's editors, and glibc's bytes in use against those it holds free. The lifetime app takes LIFETIME_ROWS (that many buttons, each with a handler) and a 'memory' command (JS heap after a forced collection, the map's count, live HostNodes).
+  - The check, kit/packages/react/test/forget.test.mjs, is part of npm test: after a subtree's removal, the map's count is back to its value before the subtree, exactly, and so is the count of live HostNodes.
+  - The job measures, at 4 CPUs, thirty cycles with 1,000 buttons, before and after the fix: private memory by mapping, the JS heap, the map, the core's tables and malloc's in-use bytes.
+- 2026-12-22T17:58Z Waiting: job 20261222-175355-913d is fourth in the remote machine's line for a slot (submitted 17:53Z). Meanwhile I'm reading the renderer's close path: release_gpu_when_closed destroys the window and its GPU device on close, and an open recreates them.
+- 2026-12-22T18:08Z Job 1 (20261222-175355-913d, at 4 CPUs, 1,000 buttons, thirty cycles, before and after the reconciler's fix):
+  - The check fails before the fix: after one removal 152 nodes where 2 were expected; after thirty cycles 4,652 where 152 were; after a full unmount 4,651 where 0 were.
+  - Private_Dirty from the first close to the 30th: 85.0 to 157.1 MB before (+72), 82.8 to 106.2 MB with the fix (+23).
+  - JS heap in use after a forced collection: 7.9 to 42.7 MB before, 6.7 to 6.2 MB with the fix. The map grew 2,000 a cycle before (60,000 at the 30th, as many HostNodes alive) and stays at 0 with it.
+  - The core's tree holds 0 nodes after every close, both ways: not a source.
+  - Native, both ways: malloc's bytes in use go from 30.2 to 44.7 MB in one step between cycles 10 and 20. glibc holds about 42 MB free from the first close on, the open window's peak not given back. That free memory is most of the difference between the windowless start (33 MB) and the first close (83 MB).
+  - The reopen's first frame is unchanged: a median of about 64 ms before and 59 ms with the fix.
+  - Job 2 (20261222-180841-4ace) runs eighty cycles with the fix, then trims the allocator: whether the native step is bounded, and how much the free memory is.
+- 2026-12-22T18:09Z First split, from the agent's job on the remote machine (an app with 1,000 buttons opened and closed thirty times, 4 CPUs): private memory from the first close to the thirtieth grows by 72 MB before the fix and by 23 MB with the reconciler's fix. The JS heap went from 7.9 to 42.7 MB and is flat at 6.5 MB with the fix; the reconciler's table kept 2,000 nodes a cycle, all alive, and keeps none now. The core's tree is empty after every close, both ways.
+  - What is left is native and the same both ways: the bytes in use step from 30 to 45 MB once between the tenth and twentieth cycle, and the allocator holds about 42 MB free from the first close on, the open window's peak not given back.
+  - Ruled by the coordinator: the reconciler's fix lands now on its own branch with its failing-first check, after the parts where subtrees leave mid-animation are run ten times at 2 and at 4 CPUs; the native side follows from the agent's second job (80 cycles, then a trim).
+- 2026-12-22T18:11Z The reconciler's fix is on its own branch for landing: kit/t541-forget, head 4f2ede9c, from main, [skip ci].
+  - It holds the fix, forget.test.mjs, stats.nodes, and a Note in kit/docs/changes.md: a late event no longer calls a removed descendant's handler. The commit lists each message that can still arrive for a removed id and what it does now.
+  - The parts job the coordinator asked for, where subtrees leave while something happens to them (menus, dialogs, cross-fade, animated number, closing, lifetime, canvas reload; lists and windows), costs about 90 minutes of slot time for the first set at 10+10 rounds, and 2 h 15 more for lists and windows. A split is proposed to the coordinator; job 2 runs first.
+- 2026-12-22T18:11Z On the coordinator's word, job 3 is cut to about 35 minutes. On kit/t541-forget it runs the first set (menus, dialogs, cross-fade, animated-number, closing, lifetime, canvas-reload) three rounds at 2 CPUs and three at 4, then lists and windows once at 2 CPUs. The workflow on both architectures is the rest of the proof. It goes in after job 2, which is fourth of five in the line.
+- 2026-12-22T18:16Z A change of plan by the coordinator: the reconciler's fix goes straight to a workflow run on its own branch instead of a 35-minute job on the remote machine, since the workflow has runners free (main's last run: 16 minutes, no job waiting) and the remote line is five deep.
+- 2026-12-22T18:17Z On the coordinator's word, job 3 is dropped and the workflow is the proof for the reconciler's fix. kit/t541-forget has main merged; head 88da4703, with [x86_64-now] in its message, starts the run: every part once on both architectures. Job 2 (the native side) keeps its place in the remote line.

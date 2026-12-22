@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T15:13Z
+updated: 2026-12-22T17:13Z
 ---
 
 ## Goal
@@ -79,3 +79,4 @@ Lean: 1
   - Not yet proved: the updates job (R1: both versions in bootc status, the same-files case), the lab's double seal with the version, the dev rehearsal on the runner, the arm64 boot showing the version; items 1 and 2 need main.
   - Open points, for the coordinator and the owner: the os-release constant (VERSION_ID and PRETTY_NAME still read 0.1), D194's 'anything that does not match is refused' against 'unversioned orders lowest', no git tag per release, repro.yml seals with no version.
 - 2026-12-22T15:13Z Coordinator: change of plan on the run. I had meant to cancel run 51069679756 once its image-products job finished, to give its five waiting test jobs' runners to landings. That job was still running at 15:13Z (64 minutes), and meanwhile the queue moved: the updates jobs got runners by themselves and the run's later jobs started. Cancelling now would throw away work in progress, so the cancel is called off and the run is left to finish; I read its result. The docs commit bc0634bd stays unpushed until then (a push would cancel the run)
+- 2026-12-22T17:13Z Coordinator: run 51069679756 at 17:13Z: 14 jobs green (both images, lint aarch64, the five updates parts and their verdict, the three dev jobs on aarch64). One left, image products x86_64, in its build step since 14:09Z: it started just after the cache was evicted (T538) and is building Node, the kernel and what freedesktop-sdk's cache cannot serve from nothing; the lab job and the dev jobs on x86_64 wait behind it. Left alone: three hours of build are in it. Order from here: the Mac variant's merge goes to main first; then this branch takes main, gets its docs commit and one full run with no jobs named (the rule for the last run before a merge); then the merge

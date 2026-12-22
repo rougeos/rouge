@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:13Z
+updated: 2026-12-22T18:11Z
 ---
 
 ## Goal
@@ -76,3 +76,21 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Popup path: the popup is placed and leaves the window (menu at y 524 to 654, window bottom at 534); a press on the window's button and one on the desktop close it, the button not pressed; the window closing with it open ends the app cleanly in 20 ms.
   - But the popup's first frame came about 5 s after the view asked for it, every time: the popup host's events and the view's second pass waited for a later frame. So opens, keys, hover, press and longer failed on that path. Fix: the host's waker steps the popups on the tree's thread, and the overlay's measured size runs the view again at once.
 - 2026-12-22T17:13Z Remote run 20261222-165915-47b9: the popup path's Escape and keys now pass (Down, Return picks the first row in the popup, through P1). Still about 5 s from the view to the popup: the trace shows the size known 17 to 24 ms after the view, but the popup opened only at the next input event (the check's retry press). The anchor's place was read with the view's layout read, which did not run the view again. Next: the anchor read after layout from the measured copy's handler (Tx::read_layout), which runs the view again; a trace line for each view.
+- 2026-12-22T17:35Z Remote run 20261222-171310-8b59: on the popup path the handlers now all work through P1: keys (Down, Return), hover (the pointer's row, then Return), a press on a row, Escape, a press on the window (closes, presses nothing), a press on the desktop, the window closing. The trace shows why the popup still waited about 5 s: its size and its anchor were known 22 ms after the view, but the window does not run its view again for a layout, so it opened at the next input. Next run (20261222-173537-f920): the popup opens from the read after the layout itself.
+- 2026-12-22T17:45Z Remote run 20261222-173537-f920: the popup now opens about 25 ms after the view asks for it (size and anchor known after the window's next layout, 19 ms; open to placed 6 ms), against 2 to 3 ms for the in-window menu. The check stopped on a trace line without its times (fixed: such a try is not counted). Seen on today's in-window menu under our compositor: a press on the desktop does not close it (os.window.desktop).
+- 2026-12-22T17:52Z Remote run 20261222-174549-4b58, both paths on lavapipe under our compositor, 20 tries each:
+  - Press to the menu's first frame: in the window median 22.8 ms (18.6 to 227.9); in a popup median 62.3 ms (55.6 to 268.8); difference +39.5 ms, 2.4 frames at 60 Hz. From the view: 2.6 ms against 27.7 ms (the popup waits for the window's next layout for its size, then 6 ms from open to placed).
+  - Memory (RSS, warm app, menu open against closed): +0 kB in the window, +896 kB for the popup.
+  - Popup path, all pass: opens 20/20, Escape 20/20, keys, hover, press, a press on the window (closes, the button not pressed), a press on the desktop, the window closing with it open. It leaves the window at the bottom (y 524 to 654, window bottom 534).
+  - Rows added while open: the popup grew from 130 to 226 pt, but the menu was found closed after; run 20261222-175244-38e1 tells whether the check's press caused it.
+  - Today's in-window menu under our compositor does not close on a press on the desktop.
+- 2026-12-22T18:06Z Sent t530-blur the popup's hunk for the shared accessor patch (wayland-surface.patch, coordinator #2694): PopupHost::wayland_surface(id), the popup's wl_display and wl_surface while it is open, made inside open before its first commit with a buffer. Not compiled yet: t530-blur's job builds it first.
+- 2026-12-22T18:10Z Reported the spike's a to d to the coordinator (agentcom #2727). Remote run 20261222-175244-38e1 agrees with the one before:
+  - press to first frame: window 22.4 ms, popup 58.4 ms, +36.0 ms (2.2 frames at 60 Hz) on lavapipe;
+  - memory: +0 kB in the window, +960 kB for the popup.
+  - The rows step: the popup grows from 130 to 226 pt, then is found closed. Run 20261222-181003-9a34 traces why.
+- 2026-12-22T18:10Z The spike's figures, from the agent (our compositor headless, the app on the software GPU painter, one menu at the bottom right of a small window, twenty tries each): every handler works through the popup path (opens, Escape, keys, pointer, a press outside, the window closing with it open), and the menu leaves the window (it ends 120 pt below the window's bottom).
+  - Press to the menu's first frame: 22.4 ms in the window, 58.4 ms in a popup, 36 ms more, 2.2 frames at 60 Hz. About 19 ms of it is waiting for the window's next layout before the popup's size and anchor are known. Memory: 0.9 MB more while the menu is open, nothing kept after.
+  - Ruled by the coordinator: the path stays behind its switch; before it can be the default, the menu's size comes from the overlay's own layout in the same frame, and the bound is one frame at 60 Hz over the in-window menu, measured on a real GPU. Painting popups on the cpu painter comes next, since the checks run there.
+  - Found on the way: today's in-window menu does not close on a press on the desktop under our compositor (T560).
+- 2026-12-22T18:11Z Coordinator's rulings on a to d (#2728): a accepted as the popup path's checks; b a fault to name first; c (+36 ms) goes to the owner, P3 required before the default, its design in half a page before P0's code; the bound for the default is one frame on a real GPU. The in-window menu not closing on a desktop press is T560, sent with its line and steps.

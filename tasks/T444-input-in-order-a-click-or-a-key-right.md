@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:32Z
+updated: 2026-12-22T18:13Z
 blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
 ---
 
@@ -308,3 +308,16 @@ The first step is a design, not code: what waits for what (presses and keys held
 - 2026-12-22T17:32Z Main's own settled parts on 2 CPUs: ten of ten clean, 37 PASS each (remote 20261222-170815-f72a). So the trouble does not predate the hold.
   - This round, ten times on 2 CPUs, is running (remote 20261222-173151-8910).
 - 2026-12-22T17:32Z Main's own settled checks, ten times at 2 CPUs (remote 170815-f72a, main c54ecc49): 37 PASS and nothing else in every round. So the failures of this round do not predate the held input. The pressed-look rule is written with its two seeded cases; the round is running ten times at 2 CPUs, then ten at 4.
+- 2026-12-22T17:50Z This round on 2 CPUs: ten of ten clean, 43 PASS each (remote 20261222-173151-8910).
+  - The four seeded failures fail every time; the plain click and the pressed look alone pass.
+  - Every click sampled through passes, the folder's double click and the conversation change included.
+  - Main merged again (0898df56). Ten runs on 4 CPUs are running on that head (remote 20261222-175005-5746).
+- 2026-12-22T17:54Z Waiting on the remote machine's line since 17:50 for the 4-CPU job (now first in line).
+- 2026-12-22T18:05Z This round on 4 CPUs, on the merged head 0898df56: ten of ten clean, 43 PASS each (remote 20261222-175005-5746). The seeded verdicts are the same as on 2 CPUs.
+  - Twenty runs with no fault. Reported to the coordinator; the landing run is the coordinator's call.
+- 2026-12-22T18:05Z The round with the pressed-look rule is clean: ten runs of ten at 2 CPUs and ten of ten at 4 (remote 173151-8910 and 175005-5746), 43 PASS each, nothing failing and nothing unjudged, with the six seeded cases giving their verdicts in every run (a flash, a return, a half-drawn state and a mark outside the control fail; a plain click and a pressed look pass). The coordinator gave the go for the landing run on the head merged with main, both architectures side by side.
+- 2026-12-22T18:09Z started
+- 2026-12-22T18:09Z On the coordinator's word: main merged again with no conflict and no source file changed on both sides, and pushed for the landing run on both architectures at once (a31ad698).
+- 2026-12-22T18:12Z The landing run 51132063199 went red in the debug check: the lock file had lost vinput's two dependencies when the first merge today took main's lock whole.
+  - Put back exactly those entries (96ed4283) and pushed again for the landing run.
+- 2026-12-22T18:13Z The first landing run went red in a minute, in the debug check that landed today: a merge had taken main's Cargo.lock whole and dropped two entries of the branch's own, and the remote proofs build without --locked, so they repaired it quietly. The agent put the two entries back and pushed again; no settled line was involved. The remote machine's doc now says a cargo command there carries --locked.
