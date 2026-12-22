@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:20Z
+updated: 2026-12-22T08:25Z
 ---
 
 ## Goal
@@ -63,3 +63,6 @@ The values (how far along an edge the diagonal reaches, how far inside the outli
   - One UNJUDGED line, not this change's: gles frame time with six windows, one fullscreen, on a loaded runner (part 3).
   - corner_grips took 16.5 s (pixman) and 16.7 s (gles) on the runner; its table entry says 26.
   - Ready for the coordinator; the owner's trial on the laptop is what remains.
+- 2026-12-22T08:25Z Merged origin/main (T370, T446 and others) and set corner_grips' step time to the measured 17 (a09d53ac).
+  - At the coordinator's asking (T450 will change FRAME_RADIUS), the checks now take the frame's and the shaped windows' radius as one value each (FRAME_RADIUS, SHAPE_RADIUS at the top of the step) and compute the notch, the point 1 inside the curve, the points beside the corners and the reach from it; grips.rs's unit tests give the radius explicitly and use no FRAME_RADIUS.
+  - The build machine refused the run (14 GB free, 15 needed), so the desktop workflow was started by hand on the head.
